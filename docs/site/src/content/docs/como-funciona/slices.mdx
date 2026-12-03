@@ -19,7 +19,7 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 
 4. **El plan:** un agente lee el spec y el código, y parte el trabajo en slices. ronin las guarda como las tareas del trabajo y las muestra en el issue como un checklist, en la sección `## Slices`. En el issue de donde salió el spec, agrega esa sección al final, sin tocar la descripción. El checklist lo escribe ronin: si lo editas a mano, ronin lo vuelve a escribir en el siguiente cambio de una slice.
 
-5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`. ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Cada pull request sale con [`ronin:auto-merge`](/ronin/referencia/comandos/#auto-merge): aprobado y en verde, se mergea solo.
+5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`. ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Cada pull request sale con [`ronin:auto-merge`](/ronin/referencia/acciones/#auto-merge): aprobado y en verde, se mergea solo.
 
 6. **Al mergearse la última**, el issue pasa a `ronin:done` y ronin lo cierra como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que su pedido está resuelto.
 
@@ -34,7 +34,7 @@ Un **issue asignado directamente** sigue el mismo camino con una sola slice: el 
 - **Por defecto, en secuencia:** la siguiente slice arranca cuando no queda ningún pull request abierto del issue, es decir, cuando se mergeó la anterior.
 - **Con `ronin:stack-prs`** en el issue de tracking, apiladas: cada pull request se abre sobre la rama de la slice anterior, sin esperar el merge. Al mergearse una, ronin mueve a su base los pull requests de arriba.
 
-ronin no rebasea los pull requests contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [`/resolve-conflicts`](/ronin/referencia/comandos/#resolve-conflicts).
+ronin no rebasea los pull requests contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [Resolver conflictos](/ronin/referencia/acciones/#resolver-conflictos) desde el tablero.
 
 ## Mientras tanto
 

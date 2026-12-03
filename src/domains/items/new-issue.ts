@@ -4,11 +4,14 @@ import { config } from '@platform/config/config.js';
 import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
-import { commentOnIssue, createIssue } from '@platform/github/github-as-user.js';
+import { createIssue } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { host } from '@platform/host/host.js';
-import type { Db } from '@platform/db/db.js';
+import { getDb, type Db } from '@platform/db/db.js';
+import { issueResource } from '@platform/locks/locks.js';
+import { log } from '@platform/logger.js';
+import type { Wake } from './types.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { createCommand } from '@platform/commands/store.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
@@ -18,14 +21,13 @@ import { workItemId } from './works.js';
 // whoever is logged in (#93), never through Linear — with the two-way sync
 // it shows up there too, and the button keeps working if Linear goes. Then,
 // if asked: delegated to ronin (the route's `delegate`, items/actions.ts's
-// delegateIssue, in every mode since B5c), or a /spike or /spec commented on
-// it as the person, which reaches ronin through its webhook like one written
-// on GitHub.
+// delegateIssue, in every mode since B5c), or a spike or a spec asked of
+// ronin as from the issue's Acciones (#831: nothing is asked in a comment).
 // With Linear (#101), a project and a cycle can be chosen: applied once the
 // sync creates the issue there (platform/linear/linear-assign.ts).
 //
-// In personal mode (#503) ronin reads no comments, so a /spike or a /spec
-// isn't offered — a spike is asked from the issue's Acciones.
+// In personal mode (#503) a spike or a spec isn't offered: a spike is asked
+// from the issue's Acciones.
 //
 // With the workspace's issues in another tracker (Linear), it's created
 // there instead, and made a work of the model right away (createInTracker):
@@ -123,11 +125,6 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
   return { title, body, after, app, ...(instruction ? { instruction } : {}) };
 }
 
-// The comment that asks ronin for a /spike or /spec, as commands.ts reads it.
-export function commandComment(roninLogin: string, issue: NewIssue): string {
-  return `@${roninLogin} /${issue.after} ${issue.app}${issue.instruction ? ` ${issue.instruction}` : ''}`;
-}
-
 // `delegate`: what hands the new issue to ronin. Without it (no database),
 // it's assigned to ronin's account on GitHub, as before B5c.
 export async function createFromDashboard(
@@ -136,6 +133,7 @@ export async function createFromDashboard(
   issue: NewIssue,
   roninLogin: string,
   delegate?: (number: number) => Promise<void>,
+  wake: Wake = async () => {},
 ): Promise<{ id: string; number: number; url: string }> {
   const created = await createIssue(session.token, entry.productRepo, {
     title: issue.title,
@@ -143,8 +141,21 @@ export async function createFromDashboard(
     ...(issue.after === 'assign' && !delegate ? { assignees: [roninLogin] } : {}),
   });
   if (issue.after === 'assign' && delegate) await delegate(created.number);
-  // A spec (#772) is asked for by the dashboard right after, as from the issue's Acciones.
-  if (issue.after === 'spike') await commentOnIssue(session.token, entry.productRepo, created.number, commandComment(roninLogin, issue));
+  // A spec (#772) is asked for by the dashboard right after, as from the
+  // issue's Acciones; a spike, here, the same way (items/actions/ask.ts).
+  if (issue.after === 'spike') {
+    await createCommand(getDb(), {
+      repo: entry.productRepo,
+      number: created.number,
+      kind: 'spike',
+      args: { app: issue.app, ...(issue.instruction ? { text: issue.instruction } : {}) },
+      requestedBy: session.login,
+      dedupeKey: `spike:${entry.productRepo}#${created.number}`,
+    });
+    await wake(entry.productRepo, [issueResource(created.number)], ['issue-commands']).catch((error) =>
+      log.error(`tablero: no se pudo despertar #${created.number}; lo toma el próximo tick`, error),
+    );
+  }
   if (issue.projectId || issue.cycleId) {
     await withActiveRepo(entry, () =>
       queueLinearAssignment({

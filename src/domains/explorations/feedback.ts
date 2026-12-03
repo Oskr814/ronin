@@ -7,7 +7,6 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { listIssueComments, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
-import { mentionsHandle } from '@domains/commands/mentions.js';
 import { explorationTask } from './prompts.js';
 import type { FindingFeedback, FindingSummary, GeneralFeedback, IssueId, FeedbackChange, FichaComment, RedoItem } from './types.js';
 import { appendKnowledge, findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';
@@ -16,7 +15,7 @@ import { appsWithMemory, commitAndPush, ensureBatchWorktree, explorationBranch, 
 import { closeExplorationIssue, openExplorationIssue } from './tracker.js';
 import { clip, LIMITS, replaceProposal } from './output.js';
 import { feedbackCommitChange } from './commit-changes.js';
-import { before, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand } from './comments.js';
+import { before, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand, mentionsHandle } from './comments.js';
 
 // The reviewers' comments on the open exploration PR, applied: reject,
 // edit, add to the knowledge, open a follow-up issue. Redoing an after image

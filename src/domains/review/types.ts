@@ -59,15 +59,6 @@ export interface TrustedFixCandidate {
   openThreads: ReviewThread[];
 }
 
-// A non-fork PR where someone mentioned ronin inside a review thread — each
-// mention is handled in its own thread by thread-reply-external, instead of
-// triggering a review of the whole PR.
-export interface ThreadMentionCandidate {
-  prNumber: number;
-  headRefName: string;
-  mentions: Comment[];
-}
-
 export type FindingType = 'bug' | 'decision' | 'improvement';
 
 export type FindingSeverity = 'critical' | 'important' | 'minor';

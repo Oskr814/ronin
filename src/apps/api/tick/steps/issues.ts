@@ -6,7 +6,6 @@ import { issueResource, prResource } from '@platform/locks/locks.js';
 import { getDb } from '@platform/db/db.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { prsForIssue, workBranchOf } from '@domains/slices/stack.js';
-import { findUnprocessedMentions } from '@domains/commands/mentions.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { dispatchOutbox } from '@domains/outbox/outbox.js';
 import { applyTracked, closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingWorks } from '@domains/model/ingest.js';
@@ -15,7 +14,7 @@ import { log } from '@platform/logger.js';
 import { targetOf, branchOf, nameOf, claim, getSlices, trackingIssueOf } from '../work.js';
 import { syncMergedSlices } from './slice-pr.js';
 import { planIssue, runIssueStep } from './plan-issue.js';
-import { type TickJob, prJob } from '../jobs.js';
+import type { TickJob } from '../jobs.js';
 
 // One job per in-progress issue: its whole pipeline (fixes, then a possible
 // new-slice start) as one unit, holding the issue — and with it every PR of
@@ -85,42 +84,6 @@ export async function inProgressIssues(): Promise<TrackingIssue[]> {
     }),
   );
   return read.filter((issue): issue is TrackingIssue => issue !== null);
-}
-
-// A slice PR is only processed while its issue is in progress, and that's
-// where its mentions are read. Once the issue is blocked (or done with a PR
-// left open), nothing read them: a /preview on Contoso/contoso#367, whose
-// issue a transient gh error had blocked, went unanswered. Commands don't
-// depend on the issue — findUnprocessedMentions answers /help and typos,
-// launches /preview and applies /auto-merge on its own — so they're handled
-// here for those PRs. A request in plain words waits for the issue to be
-// back in progress, as before.
-export function idleCommandJobs(allPrs: PullRequestStatus[], inProgress: TrackingIssue[]): TickJob[] {
-  const active = new Set(inProgress.map((issue) => String(branchOf(issue))));
-  return allPrs.flatMap((pr) => {
-    const work = workBranchOf(pr.headRefName);
-    if (work === null || active.has(work)) return [];
-    return [
-      {
-        ...prJob('idle-commands', pr.number, async () => {
-          await findUnprocessedMentions(pr.number).catch((error) =>
-            log.error(`pull request #${pr.number}: no se pudieron leer los comandos (su trabajo no está en curso)`, error),
-          );
-        }),
-        resources: [prResource(pr.number), issueResource(work)],
-      },
-    ];
-  });
-}
-
-// A command on a PR (help, /preview, /resolve-conflicts, /auto-merge — see
-// apps/api/webhooks/events.ts), straight to what answers it: findUnprocessedMentions,
-// nothing else. Any plain-words mention it leaves is picked up by its usual
-// flow; mentions.ts's claimComment keeps the two from answering one twice.
-export function commandJob(prNumber: number): TickJob {
-  return prJob('pr-commands', prNumber, async () => {
-    await findUnprocessedMentions(prNumber).catch((error) => log.error(`pull request #${prNumber}: no se pudieron atender los comandos`, error));
-  });
 }
 
 // The works whose issue was closed outside, in the tracker (their

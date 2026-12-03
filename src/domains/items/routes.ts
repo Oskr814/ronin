@@ -126,7 +126,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
             log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
           );
         };
-        const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin, delegate);
+        const created = await createFromDashboard(entry, c.env.session, issue, config.githubLogin, delegate, wake);
         // Listed right away, so it can be opened; the read that follows brings the rest.
         updateGithub(entry.productRepo, (gh) => ({
           ...gh,
@@ -168,7 +168,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         if (found) warmFiles(c.env.access, c.req.param('id'), c.env.session);
         return found ? c.json(found, 200) : c.json(NO_ITEM, 404);
       })
-      .route('/', filesRoutes())
+      .route('/', filesRoutes({ wake }))
       .route('/', presentationRoutes())
       .route('/', itemExplorationRoutes({ wake }))
       .route('/', actionsRoutes({ wake }))

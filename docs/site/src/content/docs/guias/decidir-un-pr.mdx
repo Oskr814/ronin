@@ -24,13 +24,13 @@ Las **decisiones propias** van destacadas. Si una no te convence, es lo primero 
 
 ## Las preguntas
 
-Si la descripción tiene preguntas, la ficha las muestra debajo del encabezado, en todas las pestañas, con las respuestas que sugiere ronin como botones. Se elige una, o **Otra respuesta** para escribir la tuya, y **Mandar** se las pasa a ronin directo, como un pedido bajo la actividad del ítem (en el pull request de un spec, comentadas en GitHub mencionando a ronin). ronin aplica las respuestas, saca las preguntas y, con el commit nuevo, vuelve a pasar la review interna.
+Si la descripción tiene preguntas, la ficha las muestra debajo del encabezado, en todas las pestañas, con las respuestas que sugiere ronin como botones. Se elige una, o **Otra respuesta** para escribir la tuya, y **Mandar** se las pasa a ronin directo, como un pedido bajo la actividad del ítem (en el pull request de un spec, a su conversación). ronin aplica las respuestas, saca las preguntas y, con el commit nuevo, vuelve a pasar la review interna.
 
 No hace falta contestarlas todas a la vez: las que no respondiste quedan. Mientras quede alguna, el pull request no se mergea solo, aunque lo apruebes: **Aprobar** te lo avisa.
 
 ## Las tres decisiones
 
-Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull request abierto que no sea borrador, lo haya abierto ronin o una persona. En el pull request de una persona, **Ajustar** hace que ronin suba los cambios a la rama de ese pull request, como con `/fix-comments`. Si el pull request viene de un fork, ronin no puede subir nada y lo dice en el pedido. Cada una se despliega debajo del botón y te dice qué se va a mandar, a tu nombre, antes de mandarlo.
+Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull request abierto que no sea borrador, lo haya abierto ronin o una persona. En el pull request de una persona, **Ajustar** hace que ronin suba los cambios a la rama de ese pull request, con los hilos de review abiertos. Si el pull request viene de un fork, ronin no puede subir nada y lo dice en el pedido. Cada una se despliega debajo del botón y te dice qué se va a mandar, a tu nombre, antes de mandarlo.
 
 <CardGrid>
   <Card title="Aprobar · A" icon="approve-check-circle">
@@ -56,7 +56,7 @@ Si cierras el pull request y dejas el issue abierto, ronin lo bloquea y te avisa
 
 En **Archivos**, un Markdown (`.md`) se ve formateado, con sus diagramas Mermaid dibujados (cada uno entero al principio; se acerca con los botones, con <kbd>Ctrl</kbd> y la rueda o con doble clic, se mueve arrastrándolo y se ve en pantalla completa), y **Código** en su encabezado muestra el diff para comentarlo, como el *rich diff* de GitHub pero al revés: formateado por defecto.
 
-En un pull request de ronin, la pestaña **Archivos** sirve para comentar líneas, pero no tiene **Terminar revisión**: tus comentarios pendientes los lleva **Ajustar**, y la barra dice cuántos hay. Al mandarlo, se manda tu revisión y después `@ronin-agent /fix-comments` con tu texto.
+En un pull request de ronin, la pestaña **Archivos** sirve para comentar líneas, pero no tiene **Terminar revisión**: tus comentarios pendientes los lleva **Ajustar**, y la barra dice cuántos hay. Al mandarlo, se manda tu revisión y después se le pide a ronin que atienda los comentarios, con tu texto.
 
 Para pedir un cambio puntual, sin juntar comentarios: haz clic en una línea (Shift+clic para un rango) o en **Comentar archivo**, escribe qué debería cambiar y **Pedírselo a ronin**. Le llega a ronin al instante, con el archivo y las líneas, y responde en el historial, como un ajuste. No se comenta nada en GitHub ni toca tu revisión pendiente. Sirve también en el pull request de una persona, que no esté en draft.
 

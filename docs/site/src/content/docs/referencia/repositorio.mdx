@@ -46,7 +46,7 @@ La configuración de cada repositorio se guarda como un objeto JSON, con estos c
 | `linear` | `apiKeyEnv`: el nombre de la variable de `.env` con la key de Linear del workspace. Manda la conexión de Linear del workspace, si eligió su equipo. `explorationProject`: aplicación → proyecto donde van los issues de su exploración. Ver [Linear](/ronin/operar/linear/). |
 | `portal` | El repositorio en el [portal de pedidos](/ronin/operar/portal/): `name` (como lo ve la gente), `apps` (las claves son las de `ronin.app.json`, con `name` y `description`) y `notifyTo` (correos de respaldo del equipo). |
 | `deploy` | Que se pueda [desplegar](/ronin/guias/desplegar/) desde el tablero: `prerelease`, `selective` y `auto` (los pedidos del portal se despliegan solos, con el patrón de su tag: `{ "tag": "v{major}.{minor}.{patch+1}" }`). |
-| `model` | El [modelo propio de ronin](https://github.com/Oskr814/ronin/blob/main/docs/INTEGRATIONS.md) ([#501](https://github.com/Oskr814/ronin/issues/501)): la importación, la escritura del modelo, el planificador y los labels como reflejo del modelo van siempre (`import`, `write`, `decide` y `reflect` ya no hacen nada). `"commentOrders": false` hace que ronin deje de leer órdenes en comentarios: todo se pide desde el tablero. Ver [El modelo propio](#el-modelo-propio). Todavía no se cambia desde Ajustes. |
+| `model` | El [modelo propio de ronin](https://github.com/Oskr814/ronin/blob/main/docs/INTEGRATIONS.md) ([#501](https://github.com/Oskr814/ronin/issues/501)): la importación, la escritura del modelo, el planificador y los labels como reflejo del modelo van siempre (`import`, `write`, `decide`, `reflect` y `commentOrders` ya no hacen nada). Ver [El modelo propio](#el-modelo-propio). Todavía no se cambia desde Ajustes. |
 
 <Aside type="note">
 Ajustes cambia casi todos los campos. Los que todavía no tienen dónde cambiarse ahí (`model`, y en `agent` los de cada tipo de tarea: `models`, `efforts` y `reviewWorkerModel`) se quedan como estaban. Después de sumar un repositorio, corre `pnpm init-labels` y, con el servidor, `pnpm init-webhooks <url>`.
@@ -88,15 +88,11 @@ Los labels salen del modelo **por la cola de escrituras**: unos segundos despué
 
 ### Sin órdenes por comentario
 
-Con `"commentOrders": false`, ronin deja de leer órdenes en los comentarios de GitHub de ese repositorio: ni `@ronin-agent <pedido>` ni [los comandos](/ronin/referencia/comandos/). Todo se pide desde el tablero, con las [acciones](/ronin/referencia/acciones/) de cada ficha. A cada mención nueva le contesta una vez, donde la escribieron, que eso se pide desde el tablero, con el enlace a la ficha. Sigue atendiendo:
+`"commentOrders"` ya no hace nada: desde [#831](https://github.com/Oskr814/ronin/issues/831) ronin no lee órdenes en los comentarios de GitHub de ningún repositorio. Todo se pide desde el tablero, con las [acciones](/ronin/referencia/acciones/) de cada ficha. Una configuración que todavía la tiene carga como antes. Sigue atendiendo:
 
 - las reviews que piden cambios en sus pull requests;
 - los comentarios en las fichas del pull request de una exploración, que son su revisión;
 - sacar o poner `ronin:blocked` a mano, que destraba o bloquea el issue: es su estado, no una orden.
 
-El pie de sus pull requests deja de traer la tabla de comandos y solo enlaza el pull request en el tablero. Lo que se pide desde el tablero en un pull request (*Ajustar*, las respuestas a sus preguntas) lo contesta el planificador antes de decidir el resto, en la misma pasada. Es independiente de las otras marcas. Antes de prenderla, avísale al equipo. Para volver atrás alcanza con sacarla. En [modo personal](/ronin/operar/modo-personal/) es siempre así, y ahí ni siquiera contesta las menciones, porque son para ti.
-
-```json
-{ "productRepo": "acme/tienda", "productRepoPath": "/srv/repos/tienda", "model": { "commentOrders": false } }
-```
+El pie de sus pull requests enlaza el pull request en el tablero. Lo que se pide desde el tablero en un pull request (*Ajustar*, las respuestas a sus preguntas) lo contesta el planificador antes de decidir el resto, en la misma pasada.
 

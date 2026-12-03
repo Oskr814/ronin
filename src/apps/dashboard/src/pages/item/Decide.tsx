@@ -72,7 +72,7 @@ export function useDecide(v: ItemPage | null) {
     try {
       const sent = (await ok(
         client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: given.kind, text: given.text, closeIssue: given.closeIssue } }),
-      )) as { url?: string; autoMergeUrl?: string; issueUrl?: string; command?: ItemCommand; approvedHere?: boolean };
+      )) as { url?: string; issueUrl?: string; command?: ItemCommand; approvedHere?: boolean };
       decided.delete(id);
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (sent.command) showCommand(id, sent.command);
@@ -173,7 +173,6 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   const pr = d.pr!;
   const n = v.files.pending.length;
   const me = session.me;
-  const bot = d.ronin;
   // The text keeps the focus when it's asked for (opened, a suggestion added), its end selected.
   useLayoutEffect(() => {
     const el = text.current;
@@ -247,13 +246,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       <div className="drop ok" role="dialog" aria-label="Aprobar y mergear">
         <div className="dt">
           Lo apruebas como <b>{me}</b>
-          {autoMerge && (
-            <>
-              {' '}
-              y comentas <code>{`@${bot} /auto-merge`}</code> a tu nombre
-            </>
-          )}
-          . {when}
+          {autoMerge && ' y le pides el auto-merge a ronin'}. {when}
           {unreviewed}
           {n > 0 && (
             <p className="warnbox">
@@ -331,13 +324,11 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           </>
         ) : n ? (
           <>
-            Se manda una revisión con {oneOr(n, 'tu comentario', `tus ${n} comentarios`)} y después <code>{`@${bot} /fix-comments`}</code> con este texto, a tu
-            nombre.
+            Se manda una revisión con {oneOr(n, 'tu comentario', `tus ${n} comentarios`)} a tu nombre, y ronin los atiende con este texto. Su respuesta queda
+            aquí.
           </>
         ) : (
-          <>
-            Se comenta <code>{`@${bot}`}</code> y este texto en {w.change.the}, a tu nombre.
-          </>
+          <>Va a ronin, no a GitHub, y su respuesta queda aquí.</>
         )}
       </p>
       {err}

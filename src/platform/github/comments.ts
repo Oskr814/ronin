@@ -308,16 +308,6 @@ export async function botReactedBefore(commentId: number, kind: CommentKind, bot
   return raw.some((r) => sameLogin(r.user.login, botLogin) && r.created_at < before);
 }
 
-// The "got it" 👀 the webhook server puts on a mention the moment it
-// arrives, before anything is processed (apps/api/webhooks/github.ts). Whether it's
-// done is tracked apart (processed-comments.ts). Takes the repo itself: the
-// server isn't inside withActiveRepo.
-export async function addAckReaction(repo: string, commentId: number, kind: CommentKind): Promise<void> {
-  const path = reactionsPath(kind);
-  if (!path) return;
-  await ghApi(['api', `repos/${repo}/${path}/${commentId}/reactions`, '-f', 'content=eyes']);
-}
-
 export async function addReaction(commentId: number, kind: CommentKind, content: 'eyes'): Promise<void> {
   const path = reactionsPath(kind);
   if (!path) return;

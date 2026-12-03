@@ -6,10 +6,11 @@ import { reposInDb } from './repos-store.js';
 // The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
 export const MAX_REPO_CONCURRENCY = 10;
 
-// The own model's flags of a repo (#501, §8): only commentOrders still
-// decides something. `import`, `write`, `decide` and `reflect` were the
-// steps to turn on one by one; since plan B (B2a and B2c) they're always
-// on, and a repo's configuration that still has them loads as before.
+// The own model's flags of a repo (#501, §8). `import`, `write`, `decide`
+// and `reflect` were the steps to turn on one by one; since plan B (B2a and
+// B2c) they're always on, and a repo's configuration that still has them
+// loads as before. `commentOrders` too: since #831 no order is read in a
+// comment, so it decides nothing.
 const MODEL_FLAGS = ['import', 'write', 'reflect', 'commentOrders'];
 const DECIDE_VALUES: unknown[] = [undefined, false, true, 'shadow'];
 

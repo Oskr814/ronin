@@ -52,7 +52,7 @@ vi.mock('@platform/state/processed-comments.js', () => ({
   markProcessed: (c: { id: number; kind: string }) => addReaction(c.id, c.kind, 'eyes'),
 }));
 
-const { applyAutoMergeCommand, autoMergeBlockers, labelNewSlicePrs, sweepAutoMerge, sweepOwnApproved } = await import('../auto-merge.js');
+const { setAutoMerge, autoMergeBlockers, labelNewSlicePrs, sweepAutoMerge, sweepOwnApproved } = await import('../auto-merge.js');
 
 type Overrides = Partial<{
   number: number;
@@ -253,44 +253,34 @@ describe('sweepAutoMerge', () => {
   });
 });
 
-describe('applyAutoMergeCommand', () => {
-  const comment = { id: 5, kind: 'issue' as const };
-
+describe('setAutoMerge', () => {
   it('turns it on and says what is still missing', async () => {
     listOpenPrsForAutoMerge.mockResolvedValue([candidate({ reviewDecision: 'REVIEW_REQUIRED' })]);
 
-    await applyAutoMergeCommand(10, comment, 'on');
+    const { reply, refused } = await setAutoMerge(10, 'on');
 
     expect(addIssueLabel).toHaveBeenCalledWith(10, 'ronin:auto-merge');
-    expect(replyToComment).toHaveBeenCalledWith(10, comment, expect.stringContaining('Falta: una aprobación.'));
-    expect(replyToComment.mock.calls[0][2]).toContain('`@ronin /auto-merge off`');
-    expect(addReaction).toHaveBeenCalledWith(5, 'issue', 'eyes');
+    expect(reply).toContain('Falta: una aprobación.');
+    expect(reply).toContain('desactívalo desde el tablero');
+    expect(refused).toBe(false);
   });
 
   it('does not turn it on for a PR that already conflicts', async () => {
     listOpenPrsForAutoMerge.mockResolvedValue([candidate({}, { conflicting: true })]);
 
-    await applyAutoMergeCommand(10, comment, 'on');
+    const { reply, refused } = await setAutoMerge(10, 'on');
 
     expect(addIssueLabel).not.toHaveBeenCalled();
-    expect(replyToComment).toHaveBeenCalledWith(10, comment, expect.stringContaining('No activé el auto-merge: este pull request tiene conflictos'));
+    expect(reply).toContain('No activé el auto-merge: este pull request tiene conflictos');
+    expect(refused).toBe(true);
   });
 
   it('turns it off, even when the label was not there', async () => {
     removeIssueLabel.mockRejectedValue(new Error("'ronin:auto-merge' not found"));
 
-    await applyAutoMergeCommand(10, comment, 'off');
+    const { reply } = await setAutoMerge(10, 'off');
 
-    expect(replyToComment).toHaveBeenCalledWith(10, comment, expect.stringContaining('Auto-merge desactivado'));
-    expect(addReaction).toHaveBeenCalledWith(5, 'issue', 'eyes');
-  });
-
-  it('leaves no 👀 when the reply failed, so the next tick retries', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate()]);
-    replyToComment.mockRejectedValue(new Error('gh down'));
-
-    await expect(applyAutoMergeCommand(10, comment, 'on')).rejects.toThrow('gh down');
-    expect(addReaction).not.toHaveBeenCalled();
+    expect(reply).toContain('Auto-merge desactivado');
   });
 });
 

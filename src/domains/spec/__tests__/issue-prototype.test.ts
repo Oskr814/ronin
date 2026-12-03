@@ -22,7 +22,7 @@ describe('renderPrototypeComment', () => {
     expect(body).toContain('**Antes**: El modal hoy');
     expect(body).toContain('<img src="https://ejemplo.test/despues-1.png" alt="Más ancho" width="320">');
     expect(body).toContain('<details><summary>Cambio borrador usado para el después</summary>');
-    expect(body).toContain('`@ronin-bot /prototype backoffice <qué cambiar>`');
+    expect(body).toContain('**Prototipar** en el tablero');
     expect(body).not.toContain('desde el tablero');
   });
 

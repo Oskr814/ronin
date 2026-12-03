@@ -1,4 +1,4 @@
-import type { CommentKind, Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/github/github.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 
 // The types of the domain that more than one of its files uses, or that
@@ -9,9 +9,7 @@ export type AutoMergeAction = 'on' | 'off';
 export interface ConflictsWorkerRequest {
   repo: string;
   prNumber: number;
-  // The /resolve-conflicts comment, to answer in its own place; or the
-  // command asked from the tablero (#446), to answer there.
-  comment?: { id: number; kind: CommentKind };
+  // The command asked from the tablero (#446), to answer there.
   command?: string;
 }
 

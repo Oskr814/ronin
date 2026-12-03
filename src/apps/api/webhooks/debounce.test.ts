@@ -30,13 +30,13 @@ describe('the debounce windows (#370)', () => {
     expect(debouncer.open).toBe(0);
   });
 
-  it('brings a check suite\'s window forward when a comment about the same PR comes in', () => {
+  it("brings a check suite's window forward when a comment about the same PR comes in", () => {
     debouncer.schedule('acme/app', scope(['auto-merge']), BURST);
     vi.advanceTimersByTime(2000);
-    debouncer.schedule('acme/app', scope(['pr-commands']), SHORT);
+    debouncer.schedule('acme/app', scope(['review']), SHORT);
     vi.advanceTimersByTime(SHORT);
     expect(start).toHaveBeenCalledTimes(1);
-    expect(start.mock.calls[0][1]).toEqual({ flows: ['auto-merge', 'pr-commands'], resources: ['pr-12'] });
+    expect(start.mock.calls[0][1]).toEqual({ flows: ['auto-merge', 'review'], resources: ['pr-12'] });
   });
 
   it('never makes a comment wait longer because a check suite came after it', () => {
@@ -49,7 +49,7 @@ describe('the debounce windows (#370)', () => {
 
   it('keeps different PRs apart, each with its own window', () => {
     debouncer.schedule('acme/app', scope(['auto-merge'], ['pr-12']), BURST);
-    debouncer.schedule('acme/app', scope(['pr-commands'], ['pr-13']), SHORT);
+    debouncer.schedule('acme/app', scope(['review'], ['pr-13']), SHORT);
     vi.advanceTimersByTime(SHORT);
     expect(start.mock.calls.map((c) => (c[1] as { resources: string[] }).resources)).toEqual([['pr-13']]);
     vi.advanceTimersByTime(BURST);

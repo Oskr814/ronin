@@ -86,7 +86,7 @@ describe('renderPreviewReady', () => {
     expect(body).toContain('**https://runner.tail.ts.net:5173**');
     expect(body).toContain('`abcdef1`');
     expect(body).toContain('| Admin | `admin@x.com` | `password` |');
-    expect(body).toContain('`@ronin-agent /preview stop`');
+    expect(body).toContain('Desde el tablero se baja antes.');
   });
 
   it('says when it goes on its own', () => {
@@ -102,7 +102,7 @@ describe('renderPreviewReady', () => {
     const body = renderPreviewReady(result, 'ronin', 60);
 
     expect(body.split('\n')[0]).toBe(
-      '🚀 Preview de `webapp` lista: **https://h:20001** (commit `abcdef1`, solo desde la tailnet; se baja sola en 1 hora). `@ronin /preview stop` la baja antes.',
+      '🚀 Preview de `webapp` lista: **https://h:20001** (commit `abcdef1`, solo desde la tailnet; se baja sola en 1 hora). Desde el tablero se baja antes.',
     );
     expect(body).not.toContain('se suma a lo que piden');
     expect(body.length).toBeLessThan(260);

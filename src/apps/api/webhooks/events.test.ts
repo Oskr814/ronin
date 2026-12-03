@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
-import { verifyAnySignature, verifySignature, scopeForEvent, ackTarget, commentOf } from './events.js';
+import { verifyAnySignature, verifySignature, scopeForEvent, commentOf } from './events.js';
 
 const SECRET = 'test-secret';
 
@@ -115,29 +115,25 @@ describe('scopeForEvent', () => {
         'ronin-agent',
       )?.scope,
     ).toEqual({
-      flows: ['issues', 'idle-commands', 'review', 'exploration'],
+      flows: ['issues', 'review', 'exploration'],
       resources: ['pr-40'],
       // #370: the comment itself, so the run doesn't read it again.
       comments: [{ number: 40, comment: { id: 1, kind: 'issue', body: '@ronin-agent revisá esto', reactionsEyes: 0, authorLogin: '' } }],
     });
   });
 
-  it('reads a comment on an issue only as a command on it', () => {
-    expect(scopeForEvent('issue_comment', { action: 'created', issue: { number: 9 }, repository }, tracked, 'ronin-agent')?.scope).toEqual({
-      flows: ['issue-commands'],
-      resources: ['issue-9'],
-    });
+  it('ignores a comment on an issue: nothing is asked there (#831)', () => {
+    expect(scopeForEvent('issue_comment', { action: 'created', issue: { number: 9 }, repository }, tracked, 'ronin-agent')).toBeNull();
   });
 
   it('reads a new inline review comment and a submitted review as PR activity', () => {
     expect(scopeForEvent('pull_request_review_comment', { action: 'created', pull_request: slicePr, repository }, tracked, 'ronin-agent')?.scope.flows).toEqual(
-      ['issues', 'idle-commands', 'review', 'exploration'],
+      ['issues', 'review', 'exploration'],
     );
     expect(scopeForEvent('pull_request_review', { action: 'submitted', pull_request: slicePr, repository }, tracked, 'ronin-agent')?.scope.flows).toEqual([
       'auto-merge',
       'assign',
       'issues',
-      'idle-commands',
       'review',
       'exploration',
     ]);
@@ -208,44 +204,15 @@ describe('scopeForEvent', () => {
     expect(scopeForEvent('issues', { action: 'labeled', issue: { number: 7 }, repository }, tracked, 'ronin-agent')).toBeNull();
   });
 
-  it('goes straight to the command for a command on a PR, in a general or an inline comment', () => {
-    for (const body of [
-      '@ronin-agent /help',
-      '@ronin-agent /preview un cliente con 40 catálogos',
-      '@Ronin-Agent /auto-merge off',
-      '@ronin-agent /fix-coments',
-    ]) {
-      expect(
-        scopeForEvent(
-          'issue_comment',
-          { action: 'created', issue: { number: 40, pull_request: {} }, comment: { id: 1, body }, repository },
-          tracked,
-          'ronin-agent',
-        )?.scope,
-      ).toMatchObject({
-        flows: ['pr-commands'],
-        resources: ['pr-40'],
-      });
-    }
-    expect(
-      scopeForEvent(
-        'pull_request_review_comment',
-        { action: 'created', pull_request: slicePr, comment: { id: 1, body: '@ronin-agent /help' }, repository },
-        tracked,
-        'ronin-agent',
-      )?.scope.flows,
-    ).toEqual(['pr-commands']);
-  });
-
-  it('leaves /fix-comments to its flow: it needs the issue pipeline or the review', () => {
+  it('reads a command written in a comment as one more comment: nothing is asked there (#831)', () => {
     expect(
       scopeForEvent(
         'issue_comment',
-        { action: 'created', issue: { number: 40, pull_request: {} }, comment: { id: 1, body: '@ronin-agent /fix-comments' }, repository },
+        { action: 'created', issue: { number: 40, pull_request: {} }, comment: { id: 1, body: '@ronin-agent /preview' }, repository },
         tracked,
         'ronin-agent',
       )?.scope.flows,
-    ).toEqual(['issues', 'idle-commands', 'review', 'exploration']);
+    ).toEqual(['issues', 'review', 'exploration']);
   });
 
   // #370: Linear's bot links each issue with a comment, and each one was a
@@ -323,34 +290,6 @@ describe('scopeForEvent', () => {
     expect(scopeForEvent('pull_request_review', { action: 'submitted', pull_request: externalPr, sender, repository }, tracked, 'ronin-agent')).toBeNull();
     // Its own PRs still count: one it just opened is part of an issue's stack.
     expect(scopeForEvent('pull_request', { action: 'opened', pull_request: slicePr, sender, repository }, tracked, 'ronin-agent')).not.toBeNull();
-  });
-});
-
-describe('ackTarget', () => {
-  it('acknowledges a new comment that mentions ronin, general or inline', () => {
-    expect(
-      ackTarget('issue_comment', { action: 'created', comment: { id: 5, body: '@ronin-agent /help' }, sender: { login: 'someone' } }, 'ronin-agent'),
-    ).toEqual({ commentId: 5, kind: 'issue' });
-    expect(
-      ackTarget(
-        'pull_request_review_comment',
-        { action: 'created', comment: { id: 6, body: 'che @ronin-agent mirá esto' }, sender: { login: 'someone' } },
-        'ronin-agent',
-      ),
-    ).toEqual({ commentId: 6, kind: 'review' });
-  });
-
-  it("leaves alone a comment without a mention, an edit, and ronin's own comments", () => {
-    expect(ackTarget('issue_comment', { action: 'created', comment: { id: 5, body: 'lgtm' }, sender: { login: 'someone' } }, 'ronin-agent')).toBeNull();
-    expect(
-      ackTarget('issue_comment', { action: 'edited', comment: { id: 5, body: '@ronin-agent /help' }, sender: { login: 'someone' } }, 'ronin-agent'),
-    ).toBeNull();
-    expect(
-      ackTarget('issue_comment', { action: 'created', comment: { id: 5, body: 'Usá @ronin-agent /help' }, sender: { login: 'ronin-agent' } }, 'ronin-agent'),
-    ).toBeNull();
-    expect(
-      ackTarget('issue_comment', { action: 'created', comment: { id: 5, body: 'mail a x@ronin-agent.com' }, sender: { login: 'someone' } }, 'ronin-agent'),
-    ).toBeNull();
   });
 });
 

@@ -28,7 +28,7 @@ const request = workerRequest<EventHandlerRequest>();
 // what the tick's job for that PR holds.
 async function withSliceIssues(scope: Scope): Promise<Scope> {
   const resources = [...scope.resources];
-  if (!scope.flows.some((flow) => flow === 'issues' || flow === 'idle-commands')) return scope;
+  if (!scope.flows.some((flow) => flow === 'issues')) return scope;
   for (const resource of scope.resources) {
     const match = resource.match(/^pr-(\d+)$/);
     if (!match) continue;

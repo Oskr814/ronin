@@ -10,6 +10,13 @@ import { claimCommand, finishCommand, getCommand, listCommands, noteCommand, req
 
 export const TABLERO_MENTION_KINDS = ['adjust', 'answer'];
 
+// An adjustment that asks for the PR's open review threads (#831): the
+// tablero writes it first, and the PR's run sends it to fix-comments
+// instead of review-request, with the rest as what was asked.
+export const FIX_COMMENTS = '/fix-comments';
+
+export const isFixCommentsRequest = (m: Pick<Comment, 'body'>): boolean => m.body.startsWith(FIX_COMMENTS);
+
 const asMention = (c: Command): Comment => ({
   id: Number(c.id),
   kind: 'command',

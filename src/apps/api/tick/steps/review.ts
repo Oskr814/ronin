@@ -1,6 +1,5 @@
 // Reviews and fixes on PRs ronin didn't open, and on spec PRs.
-import { markProcessed } from '@platform/state/processed-comments.js';
-import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleTableroMention, TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
+import { claimTableroMentions, releaseTableroMentions, settleTableroMention, TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { waitingNumbers } from '@platform/commands/store.js';
 import { listAllOpenRoninPrs, setReviewStatus } from '@platform/github/github.js';
 import { runJobs } from '@platform/workers/concurrency.js';
@@ -9,7 +8,7 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { runExternalReview } from '@domains/review/publish.js';
 import { findPrsNeedingReview } from '@domains/review/external.js';
-import type { ReviewCandidate, ThreadMentionCandidate, TrustedFixCandidate } from '@domains/review/types.js';
+import type { ReviewCandidate, TrustedFixCandidate } from '@domains/review/types.js';
 import { getDb } from '@platform/db/db.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { setLastReviewedSha } from '@platform/state/local-state.js';
@@ -41,11 +40,6 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
     await runExternalReview(candidate);
     await setReviewStatus(candidate.prNumber, 'success', 'Review posteada', { sha: candidate.headSha });
     await setLastReviewedSha(candidate.prNumber, candidate.headSha);
-    // Only after a successful run: not being marked done is what makes
-    // findUnprocessedMentions treat these same comments as unprocessed and
-    // retry them on the next tick — same reasoning as the planner's own
-    // loop above.
-    for (const m of candidate.mentions) await markProcessed(m);
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(candidate.prNumber, error, { sha: candidate.headSha }).catch((e) =>
@@ -89,61 +83,20 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
       }),
     );
     await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos', { context: 'ronin/fix-comments' });
-    // Only after a successful run — same reasoning as the planner's own
-    // loop: not being marked done is what makes
-    // findTrustedFixCommentsCommand treat this comment as unprocessed and
-    // retry it on the next tick.
-    for (const m of candidate.trigger) await (isTableroMention(m) ? settleTableroMention(m) : markProcessed(m));
+    // Only after a successful run: one that failed goes back to waiting.
+    for (const m of candidate.trigger) await settleTableroMention(m);
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(candidate.prNumber, error, { context: 'ronin/fix-comments' }).catch((e) =>
         log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
       );
-      await releaseTableroMentions(candidate.trigger.filter(isTableroMention).map((m) => m.id)).catch(() => {});
+      await releaseTableroMentions(candidate.trigger.map((m) => m.id)).catch(() => {});
       logQuotaWait(`fix-comments-external PR #${candidate.prNumber}`, error);
       return;
     }
     await setReviewStatus(candidate.prNumber, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
-    for (const m of candidate.trigger.filter(isTableroMention))
-      await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+    for (const m of candidate.trigger) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     log.error(`fix-comments-external failed for PR #${candidate.prNumber}`, error);
-  }
-}
-
-// Mentions inside review threads of a non-fork PR ronin didn't open — each
-// one is handled in its own thread. Same isolation as
-// processTrustedFixCandidate, and the same retry: not marked done on failure.
-export async function processThreadMentionCandidate(candidate: ThreadMentionCandidate): Promise<void> {
-  const waiting = await quotaWait();
-  if (waiting) {
-    await postQuotaWait(candidate.prNumber, waiting, { context: 'ronin/thread-reply' }).catch((e) =>
-      log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
-    );
-    return;
-  }
-
-  try {
-    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está atendiendo comentarios…', { context: 'ronin/thread-reply' });
-    await runAgentTask(
-      reviewTask({
-        type: 'thread-reply-external',
-        prNumber: candidate.prNumber,
-        headRefName: candidate.headRefName,
-        mentions: candidate.mentions,
-      }),
-    );
-    await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos', { context: 'ronin/thread-reply' });
-    for (const m of candidate.mentions) await markProcessed(m);
-  } catch (error) {
-    if (isQuotaWait(error)) {
-      await postQuotaWait(candidate.prNumber, error, { context: 'ronin/thread-reply' }).catch((e) =>
-        log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
-      );
-      logQuotaWait(`thread-reply-external PR #${candidate.prNumber}`, error);
-      return;
-    }
-    await setReviewStatus(candidate.prNumber, 'error', 'La respuesta en el hilo falló — ver logs del tick', { context: 'ronin/thread-reply' });
-    log.error(`thread-reply-external failed for PR #${candidate.prNumber}`, error);
   }
 }
 
@@ -155,16 +108,14 @@ export async function processThreadMentionCandidate(candidate: ThreadMentionCand
 export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
   let reviewCandidates: ReviewCandidate[];
   let trustedFixCandidates: TrustedFixCandidate[];
-  let threadMentionCandidates: ThreadMentionCandidate[];
   try {
-    ({ reviewCandidates, trustedFixCandidates, threadMentionCandidates } = await findPrsNeedingReview(only));
+    ({ reviewCandidates, trustedFixCandidates } = await findPrsNeedingReview(only));
   } catch (error) {
     log.info(`tick: findPrsNeedingReview falló, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   }
   return [
     ...trustedFixCandidates.map((c) => prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate(c))),
-    ...threadMentionCandidates.map((c) => prJob('thread-reply-external', c.prNumber, () => processThreadMentionCandidate(c))),
     ...reviewCandidates.map((c) => prJob('external-review', c.prNumber, () => processExternalReviewCandidate(c))),
   ];
 }
@@ -185,10 +136,7 @@ export async function askedExternalJobs(only?: number[]): Promise<TickJob[]> {
     log.info(`tick: no se pudieron leer los pedidos del tablero en los pull requests ${waiting.join(', ')}: ${(error as Error).message}`);
     return [];
   }
-  return trustedFixCandidates.flatMap((c) => {
-    const trigger = c.trigger.filter(isTableroMention);
-    return trigger.length ? [prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate({ ...c, trigger }))] : [];
-  });
+  return trustedFixCandidates.map((c) => prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate(c)));
 }
 
 export async function runExternalReviews(): Promise<void> {

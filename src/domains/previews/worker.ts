@@ -5,7 +5,7 @@
 // runs, and answers the comment that asked for it — or the PR, for an
 // update nobody asked for. Asked from the tablero (#446), it answers in its
 // command instead, and so do the updates of a preview asked from there.
-import { commentOnSpecPr, getPrHead, replyToComment } from '@platform/github/github.js';
+import { commentOnSpecPr, getPrHead } from '@platform/github/github.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -53,7 +53,6 @@ async function reply(body: string, failed = false): Promise<void> {
     }
     if (command && db) await noteCommand(db, command, body);
     else if (request.action === 'update') await commentOnSpecPr(request.prNumber, body);
-    else if (request.comment) await replyToComment(request.prNumber, request.comment, body);
   } catch (error) {
     log.error(`preview pull request #${request.prNumber}: no se pudo responder`, error);
   }

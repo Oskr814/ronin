@@ -38,7 +38,6 @@ export const DELETED = 'deleted';
 export const DESTINATION: Record<string, string> = {
   access: 'access',
   autonomy: 'develop',
-  commands: DELETED,
   deploys: 'deploys',
   develop: 'develop',
   explorations: 'explorations',

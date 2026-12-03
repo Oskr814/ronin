@@ -105,7 +105,7 @@ describe('sweepPreviews', () => {
     expect(removeWorktreeDir).toHaveBeenCalledWith(join(base, 'preview-pr-818'), 'stopPreview');
     expect(commentOnSpecPr).toHaveBeenCalledTimes(1);
     expect(commentOnSpecPr).toHaveBeenCalledWith(818, expect.stringContaining('llevaba 1 hora arriba'));
-    expect(commentOnSpecPr.mock.calls[0][1]).toContain('`@ronin-agent /preview`');
+    expect(commentOnSpecPr.mock.calls[0][1]).toContain('Se puede levantar de nuevo desde el tablero.');
   });
 
   it('leaves a preview alone before its TTL', async () => {

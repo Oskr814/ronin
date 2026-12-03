@@ -11,7 +11,12 @@ vi.mock('@platform/github/github-as-user.js', () => ({
   commentOnIssue: (...args: unknown[]) => commentOnIssue(...args),
 }));
 
-const { commandComment, createFromDashboard, NewIssueError, parseNewIssue, repoAppPaths } = await import('../new-issue.js');
+// A spike is asked of ronin as a command (#831), not in a comment.
+const createCommand = vi.fn();
+vi.mock('@platform/commands/store.js', () => ({ createCommand: (...args: unknown[]) => createCommand(...args) }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ({ name: 'db' }) }));
+
+const { createFromDashboard, NewIssueError, parseNewIssue, repoAppPaths } = await import('../new-issue.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const SESSION = { login: 'Oskr814', token: 'gho_x' };
@@ -19,6 +24,7 @@ const SESSION = { login: 'Oskr814', token: 'gho_x' };
 beforeEach(() => {
   createIssue.mockReset().mockResolvedValue({ number: 950, url: 'https://github.com/acme/product/issues/950' });
   commentOnIssue.mockReset().mockResolvedValue({ id: 1, url: 'c' });
+  createCommand.mockReset().mockResolvedValue({ command: { id: 'C1' }, existing: false });
 });
 
 describe('parseNewIssue', () => {
@@ -92,20 +98,25 @@ describe('createFromDashboard', () => {
     expect(delegate).toHaveBeenCalledWith(950);
   });
 
-  it('asks for a /spike with a comment as the person, and leaves a spec to the dashboard (#772)', async () => {
+  it('asks ronin for a spike, and leaves a spec to the dashboard (#772)', async () => {
     // Arrange
     const spike = { title: 't', body: '', after: 'spike' as const, app: 'backoffice', instruction: 'con permisos' };
     const spec = { ...spike, after: 'spec' as const };
 
     // Act
-    await createFromDashboard(ENTRY, SESSION, spike, 'ronin-agent');
-    await createFromDashboard(ENTRY, SESSION, spec, 'ronin-agent');
+    const wake = vi.fn(async () => {});
+    await createFromDashboard(ENTRY, SESSION, spike, 'ronin-agent', undefined, wake);
+    await createFromDashboard(ENTRY, SESSION, spec, 'ronin-agent', undefined, wake);
 
     // Assert
     expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: '' });
-    expect(commentOnIssue).toHaveBeenCalledTimes(1);
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_x', 'acme/product', 950, '@ronin-agent /spike backoffice con permisos');
-    expect(commandComment('ronin-agent', { ...spike, instruction: undefined })).toBe('@ronin-agent /spike backoffice');
+    expect(createCommand).toHaveBeenCalledTimes(1);
+    expect(createCommand).toHaveBeenCalledWith(
+      { name: 'db' },
+      expect.objectContaining({ repo: 'acme/product', number: 950, kind: 'spike', args: { app: 'backoffice', text: 'con permisos' }, requestedBy: 'Oskr814' }),
+    );
+    expect(wake).toHaveBeenCalledWith('acme/product', ['issue-950'], ['issue-commands']);
+    expect(commentOnIssue).not.toHaveBeenCalled();
   });
 });
 

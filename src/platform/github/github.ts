@@ -67,7 +67,6 @@ export {
   reviewBodyComments,
   threadOf,
   botReactedBefore,
-  addAckReaction,
   addReaction,
   replyToComment,
   postIssueComment,

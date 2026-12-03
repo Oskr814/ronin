@@ -18,7 +18,7 @@ En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.en
 | `RONIN_PRESET` | `team` | El preajuste de la instalación: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). Cada ajuste se puede cambiar por separado ([Los ajustes de la instalación](#los-ajustes-de-la-instalación)). `RONIN_MODE` es su nombre de antes y sigue sirviendo. |
 | `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
 | `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria**, salvo si ronin trabaja como una [GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app). Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo aquí ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
-| `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta: su mención es la que ronin escucha. **Obligatoria**, salvo en modo personal o con una GitHub App, cuyo bot es el login. |
+| `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta. **Obligatoria**, salvo en modo personal o con una GitHub App, cuyo bot es el login. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Sin ellas, los agentes leen con `RONIN_GITHUB_TOKEN`. |
 | `WORKTREE_BASE_PATH` | junto a cada repositorio | Dónde viven los worktrees. Con más de un repositorio, se deja vacío. |
 | `WORKTREE_BASE_REF` | `origin/main` | La rama base, si el repositorio no trae la suya en su [configuración del repositorio](/ronin/referencia/repositorio/). |
@@ -129,7 +129,7 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `EXPLORE_FUNCTIONS_PER_RUN` | `3` | Funciones por corrida de `/explore`. |
+| `EXPLORE_FUNCTIONS_PER_RUN` | `3` | Funciones por corrida de *Explorar* en un issue. |
 | `EXPLORE_FINDINGS_PER_RUN`, `EXPLORE_IDEAS_PER_RUN` | `8`, `2` | Cuántos hallazgos e ideas se publican por corrida. |
 | `EXPLORE_PUBLISH_EVIDENCE` | `true` | Subir las capturas a la rama `ronin/evidence` del repositorio. |
 | `EXPLORE_TIMEZONE` | `America/Tegucigalpa` | La zona horaria de la ventana nocturna. |

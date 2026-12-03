@@ -68,7 +68,8 @@ export function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issu
       />
       <div className="cf">
         <span>
-          Comentas como {session.me} en {(tab === 'pr' ? w.change : w.issue).ref(number)}. Sin mencionar a ronin, lo lee con el resto cuando lo trabaja.
+          Comentas como {session.me} en {(tab === 'pr' ? w.change : w.issue).ref(number)}. ronin lo lee con el resto cuando lo trabaja. Para pedirle algo, usa
+          Acciones.
         </span>
         <span className="kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>

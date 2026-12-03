@@ -33,21 +33,13 @@ vi.mock('@platform/state/local-state.js', () => ({
   pruneLastReviewedSha: (...args: unknown[]) => pruneLastReviewedSha(...args),
 }));
 
-const findUnprocessedMentions = vi.fn();
-vi.mock('@domains/commands/mentions.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@domains/commands/mentions.js')>();
-  return {
-    findUnprocessedMentions: (...args: unknown[]) => findUnprocessedMentions(...args),
-    trustedFixCommands: actual.trustedFixCommands,
-    trustedThreadMentions: actual.trustedThreadMentions,
-  };
-});
-
+const tableroMentions = vi.fn();
 const refuseTableroMention = vi.fn();
 vi.mock('@platform/commands/mentions.js', () => ({
-  isTableroMention: (m: { kind: string }) => m.kind === 'command',
+  tableroMentions: (...args: unknown[]) => tableroMentions(...args),
   refuseTableroMention: (...args: unknown[]) => refuseTableroMention(...args),
 }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/app' }) }));
 
 import { findPrsNeedingReview } from '../external.js';
 
@@ -65,7 +57,7 @@ beforeEach(() => {
   listAllOpenReviewThreads.mockReset().mockResolvedValue([]);
   getLastReviewedSha.mockReset().mockResolvedValue(undefined);
   pruneLastReviewedSha.mockReset().mockResolvedValue(undefined);
-  findUnprocessedMentions.mockReset().mockResolvedValue([]);
+  tableroMentions.mockReset().mockResolvedValue([]);
   refuseTableroMention.mockReset().mockResolvedValue(undefined);
 });
 
@@ -81,28 +73,7 @@ describe('findPrsNeedingReview — reviewCandidates (read-only path, unchanged b
     ]);
   });
 
-  it('includes a PR with an unprocessed @mention even though its head SHA is unchanged', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
-    getLastReviewedSha.mockResolvedValue('sha-a');
-    findUnprocessedMentions.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0, authorLogin: 'someone' }]);
-
-    const { reviewCandidates } = await findPrsNeedingReview();
-
-    expect(reviewCandidates).toHaveLength(1);
-    expect(reviewCandidates[0].mentions).toEqual([{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0, authorLogin: 'someone' }]);
-  });
-
-  it('fetches review threads for a PR included only because of a mention', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
-    getLastReviewedSha.mockResolvedValue('sha-a');
-    findUnprocessedMentions.mockResolvedValue([{ id: 1, kind: 'issue', body: '@ronin fijate esto', reactionsEyes: 0, authorLogin: 'someone' }]);
-
-    await findPrsNeedingReview();
-
-    expect(listBotReviewThreads).toHaveBeenCalledWith(10, 'ronin');
-  });
-
-  it('excludes a PR whose head SHA matches the last recorded review and has no mention', async () => {
+  it('excludes a PR whose head SHA matches the last recorded review', async () => {
     listAllOpenExternalPrs.mockResolvedValue([extPr()]);
     getLastReviewedSha.mockResolvedValue('sha-a');
 
@@ -222,60 +193,28 @@ describe('findPrsNeedingReview — reviewCandidates (read-only path, unchanged b
 });
 
 describe('findPrsNeedingReview — trustedFixCandidates', () => {
-  it('routes a non-fork PR with a trusted /fix-comments command to trustedFixCandidates, not reviewCandidates', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
-    findUnprocessedMentions.mockResolvedValue([{ id: 9, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
-    listAllOpenReviewThreads.mockResolvedValue([{ id: 'T1', body: 'finding from Copilot' }]);
-
-    const { reviewCandidates, trustedFixCandidates } = await findPrsNeedingReview();
-
-    expect(trustedFixCandidates).toEqual([
-      {
-        prNumber: 10,
-        headRefName: 'feature/x',
-        trigger: [{ id: 9, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }],
-        openThreads: [{ id: 'T1', body: 'finding from Copilot' }],
-      },
-    ]);
-    expect(reviewCandidates).toEqual([]);
-    expect(listAllOpenReviewThreads).toHaveBeenCalledWith(10);
-  });
+  const asked = { id: 9, kind: 'command' as const, body: '/fix-comments', reactionsEyes: 0, authorLogin: 'someone' };
 
   it('includes threads the bot opened itself in an earlier automatic review pass', async () => {
     listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
-    findUnprocessedMentions.mockResolvedValue([{ id: 9, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
+    tableroMentions.mockResolvedValue([asked]);
     listAllOpenReviewThreads.mockResolvedValue([{ id: 'T1', body: 'finding ronin itself posted earlier' }]);
 
     const { trustedFixCandidates } = await findPrsNeedingReview();
 
     expect(trustedFixCandidates[0].openThreads).toEqual([{ id: 'T1', body: 'finding ronin itself posted earlier' }]);
+    expect(listAllOpenReviewThreads).toHaveBeenCalledWith(10);
   });
 
-  it('never routes a fork PR to trustedFixCandidates, even with a trusted command', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: true })]);
-    findUnprocessedMentions.mockResolvedValue([{ id: 9, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
-
-    const { trustedFixCandidates } = await findPrsNeedingReview();
-
-    expect(trustedFixCandidates).toEqual([]);
-    expect(listAllOpenReviewThreads).not.toHaveBeenCalled();
-  });
-
-  it('treats a /fix-comments mention on a fork PR as a plain review request', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: true })]);
-    findUnprocessedMentions.mockResolvedValue([{ id: 9, kind: 'issue', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' }]);
-
-    const { reviewCandidates } = await findPrsNeedingReview();
-
-    expect(reviewCandidates.map((c) => c.mentions.map((m) => m.id))).toEqual([[9]]);
-  });
-
-  it("lists each PR's mentions only once", async () => {
+  it("reads each PR's requests once, from the tablero of the repo", async () => {
     listAllOpenExternalPrs.mockResolvedValue([extPr({ number: 10 }), extPr({ number: 11 })]);
 
     await findPrsNeedingReview();
 
-    expect(findUnprocessedMentions.mock.calls).toEqual([[10], [11]]);
+    expect(tableroMentions.mock.calls).toEqual([
+      ['acme/app', 10],
+      ['acme/app', 11],
+    ]);
   });
 
   it("keeps the PRs' own order when they finish out of order", async () => {
@@ -290,7 +229,7 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
     expect(reviewCandidates.map((c) => c.prNumber)).toEqual([10, 11]);
   });
 
-  it('leaves a non-fork PR with no trusted command out of trustedFixCandidates', async () => {
+  it('leaves a non-fork PR with nothing asked out of trustedFixCandidates', async () => {
     listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
 
     const { trustedFixCandidates } = await findPrsNeedingReview();
@@ -299,70 +238,12 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
   });
 });
 
-describe('findPrsNeedingReview — threadMentionCandidates', () => {
-  const threadMention = { id: 7, kind: 'review' as const, body: '@ronin aplicá esta sugerencia', reactionsEyes: 0, authorLogin: 'someone' };
-
-  it('routes a mention inside a review thread of a non-fork PR to threadMentionCandidates, not reviewCandidates', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
-    getLastReviewedSha.mockResolvedValue('sha-a');
-    findUnprocessedMentions.mockResolvedValue([threadMention]);
-
-    const { reviewCandidates, threadMentionCandidates } = await findPrsNeedingReview();
-
-    expect(threadMentionCandidates).toEqual([{ prNumber: 10, headRefName: 'feature/x', mentions: [threadMention] }]);
-    expect(reviewCandidates).toEqual([]);
-  });
-
-  it('leaves a general mention on the same PR for a later tick, unprocessed', async () => {
-    const general = { id: 8, kind: 'issue' as const, body: '@ronin revisá todo', reactionsEyes: 0, authorLogin: 'someone' };
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
-    findUnprocessedMentions.mockResolvedValue([general, threadMention]);
-
-    const { reviewCandidates, threadMentionCandidates } = await findPrsNeedingReview();
-
-    expect(threadMentionCandidates[0].mentions).toEqual([threadMention]);
-    expect(reviewCandidates).toEqual([]);
-  });
-
-  it('gives /fix-comments precedence over a thread mention', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
-    findUnprocessedMentions.mockResolvedValue([
-      threadMention,
-      { id: 9, kind: 'review', body: '@ronin /fix-comments', reactionsEyes: 0, authorLogin: 'someone' },
-    ]);
-
-    const { trustedFixCandidates, threadMentionCandidates } = await findPrsNeedingReview();
-
-    expect(trustedFixCandidates.map((c) => c.trigger.map((m) => m.id))).toEqual([[9]]);
-    expect(threadMentionCandidates).toEqual([]);
-  });
-
-  it('keeps a thread mention on a fork PR in the read-only review', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: true })]);
-    findUnprocessedMentions.mockResolvedValue([threadMention]);
-
-    const { reviewCandidates, threadMentionCandidates } = await findPrsNeedingReview();
-
-    expect(threadMentionCandidates).toEqual([]);
-    expect(reviewCandidates.map((c) => c.mentions.map((m) => m.id))).toEqual([[7]]);
-  });
-
-  it('ignores a thread mention with no author identity', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
-    findUnprocessedMentions.mockResolvedValue([{ ...threadMention, authorLogin: '' }]);
-
-    const { threadMentionCandidates } = await findPrsNeedingReview();
-
-    expect(threadMentionCandidates).toEqual([]);
-  });
-});
-
 describe('findPrsNeedingReview — an adjustment asked from the tablero (#446)', () => {
   const asked = { id: 31, kind: 'command' as const, body: 'Agregá un test para el total en cero', reactionsEyes: 0, authorLogin: 'ana-dev' };
 
   it('is a trusted fix on a PR a person opened: ronin pushes it to that branch', async () => {
     listAllOpenExternalPrs.mockResolvedValue([extPr()]);
-    findUnprocessedMentions.mockResolvedValue([asked]);
+    tableroMentions.mockResolvedValue([asked]);
 
     const { trustedFixCandidates, reviewCandidates } = await findPrsNeedingReview();
 
@@ -374,7 +255,7 @@ describe('findPrsNeedingReview — an adjustment asked from the tablero (#446)',
   it("is refused on a fork, whose branch ronin can't push to, and doesn't start a review", async () => {
     listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: true })]);
     getLastReviewedSha.mockResolvedValue('sha-a');
-    findUnprocessedMentions.mockResolvedValue([asked]);
+    tableroMentions.mockResolvedValue([asked]);
 
     const { trustedFixCandidates, reviewCandidates } = await findPrsNeedingReview();
 

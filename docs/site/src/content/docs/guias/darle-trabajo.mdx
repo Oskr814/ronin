@@ -30,7 +30,7 @@ ronin lo lee entero, con sus comentarios, y:
     ![El diálogo Delegar a ronin, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
   </TabItem>
   <TabItem label="Desde GitHub" icon="github">
-    Asigna el issue a `ronin-agent` con el picker de **Assignees**. Si quieres dejarle contexto, coméntalo en el issue antes, sin mencionarlo: a una mención sin comando te responde con la lista de comandos.
+    Asigna el issue a `ronin-agent` con el picker de **Assignees**. Si quieres dejarle contexto, coméntalo en el issue antes.
   </TabItem>
 </Tabs>
 
@@ -42,11 +42,11 @@ Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de 
 
 En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te muestre el cambio en capturas o que escriba un spec, sin que lo implemente:
 
-| | Qué hace | Desde el tablero | Desde GitHub |
-|---|---|---|---|
-| **Investigar** | Lee el código en solo lectura y agrega al issue una sección de contexto: archivos, hipótesis, preguntas abiertas. | *Acciones* → **Investigar (spike)**, eligiendo la aplicación | `@ronin-agent /spike <aplicación> [qué]` |
-| **Prototipar** | Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. | *Acciones* → **Prototipar**, eligiendo la aplicación | `@ronin-agent /prototype <aplicación> [qué mostrar]` |
-| **Un spec** | Conversa contigo en el issue mientras escribe el spec. Ver [La conversación del spec](#la-conversación-del-spec). | *Acciones* → **Pedir un spec**, eligiendo la aplicación | — (`/spec` responde con el enlace al tablero) |
+| | Qué hace | Desde el tablero |
+|---|---|---|
+| **Investigar** | Lee el código en solo lectura y agrega al issue una sección de contexto: archivos, hipótesis, preguntas abiertas. | *Acciones* → **Investigar (spike)**, eligiendo la aplicación |
+| **Prototipar** | Levanta la aplicación, aplica un cambio borrador con lo que pide el issue y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. | *Acciones* → **Prototipar**, eligiendo la aplicación |
+| **Un spec** | Conversa contigo en el issue mientras escribe el spec. Ver [La conversación del spec](#la-conversación-del-spec). | *Acciones* → **Pedir un spec**, eligiendo la aplicación |
 
 ## Un spec
 
@@ -113,4 +113,4 @@ Si lo cierras con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar 
 
 Con un spec en carpeta, las slices son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
 
-Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Con el label <Badge text="ronin:stack-prs" variant="note" /> en el issue de tracking, las apila sin esperar. Los pull requests de slice salen con [auto-merge](/ronin/referencia/comandos/#auto-merge).
+Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Con el label <Badge text="ronin:stack-prs" variant="note" /> en el issue de tracking, las apila sin esperar. Los pull requests de slice salen con [auto-merge](/ronin/referencia/acciones/#auto-merge).

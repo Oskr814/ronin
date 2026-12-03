@@ -74,7 +74,7 @@ export function renderPrototypeComment(result: PrototypeResult, login: string, a
     lines.push('<details><summary>Cambio borrador usado para el después</summary>', '', '```diff', patch, '```', '', '</details>', '');
   }
   lines.push(
-    `_Es un borrador para discutir: no hay rama ni pull request. Para que lo implemente, asígname el issue; para otro prototipo, \`@${login} /prototype ${result.appName} <qué cambiar>\` aquí mismo o **Prototipar** en el tablero._`,
+    `_Es un borrador para discutir: no hay rama ni pull request. Para que lo implemente, asígname el issue; para otro prototipo, **Prototipar** en el tablero._`,
   );
   return lines.join('\n');
 }

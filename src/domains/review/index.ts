@@ -7,4 +7,4 @@ export { findPrsNeedingReview } from './external.js';
 export { runInternalReview } from './internal.js';
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';
-export type { ReviewCandidate, ThreadMentionCandidate, TrustedFixCandidate } from './types.js';
+export type { ReviewCandidate, TrustedFixCandidate } from './types.js';

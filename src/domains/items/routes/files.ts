@@ -11,10 +11,11 @@ import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
 import { filesContext } from '../service.js';
 import { MAX_BODY, NO_PR } from './shared.js';
+import type { Wake } from '../types.js';
 
 // A PR's changed files and review threads, as "Files changed" (#111), and
 // what's done on them as the person.
-export function filesRoutes() {
+export function filesRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
@@ -65,6 +66,7 @@ export function filesRoutes() {
           given,
           config.githubLogin,
           await knownPending(c.env.session, ctx.entry.productRepo, ctx.prNumber),
+          wake,
         );
         // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
         expirePersonFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
