@@ -305,7 +305,7 @@ export function expiredMail(request: PortalRequest, user: PortalUser, portalUrl:
   };
 }
 
-// To the dev team (teamTo in notify.ts), when ronin opened the PR of an approved
+// To the dev team (teamTo in platform/notify/notifications.ts), when ronin opened the PR of an approved
 // request: it merges once one of them approves it and CI is green.
 export function teamPrMail(request: PortalRequest, user: PortalUser | undefined, to: string, prUrl: string): Mail {
   const who = user ? `${user.name} <${user.email}>` : request.userId;
@@ -360,7 +360,7 @@ export function teamWroteMail(request: PortalRequest, user: PortalUser, portalUr
   };
 }
 
-// To the team (teamTo in notify.ts), when the person answered them: it's
+// To the team (teamTo in platform/notify/notifications.ts), when the person answered them: it's
 // theirs, ronin doesn't read it.
 export function personRepliedMail(request: PortalRequest, user: PortalUser | undefined, to: string, text: string, images: number, dashboardUrl: string): Mail {
   const who = user ? `${user.name} <${user.email}>` : request.userId;
@@ -376,7 +376,7 @@ export function personRepliedMail(request: PortalRequest, user: PortalUser | und
   return { to, subject: `[ronin] ${user?.name ?? 'La persona'} respondió sobre el pedido P-${request.number}: ${request.title}`, text: body, team: true };
 }
 
-// To the dev team (teamTo in notify.ts), when a request waits for a dev to
+// To the dev team (teamTo in platform/notify/notifications.ts), when a request waits for a dev to
 // decide before ronin makes it (#353): what the person approved (or the
 // error ronin can fix), and where to decide.
 export function decideMail(request: PortalRequest, user: PortalUser | undefined, to: string, dashboardUrl: string): Mail {
@@ -426,7 +426,7 @@ function teamKind(request: PortalRequest): string {
   return request.verdict?.kind === 'minor' ? 'ajuste chico' : 'pedido grande';
 }
 
-// To the dev team (teamTo in notify.ts): a request that's theirs now (too big, or
+// To the dev team (teamTo in platform/notify/notifications.ts): a request that's theirs now (too big, or
 // its prototype turned down or impossible), with its issue and its
 // conversation. `patch` is the last prototype's diff, or a reported error's
 // last reproduction's.

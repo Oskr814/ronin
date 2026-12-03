@@ -1,7 +1,7 @@
 import { config } from '../config/config.js';
 import { log } from '../logger.js';
 import { getDb } from '../db/db.js';
-import type { RepoEntry } from '../agents/repo-context.js';
+import { activeRepo, type RepoEntry } from '../agents/repo-context.js';
 
 // Who of the team gets each email ronin sends them (#174, stage 4). Each
 // person chooses, repo by repo, in Ajustes → Notificaciones; their choice
@@ -80,3 +80,8 @@ export async function recipientsFor(repo: string, entry: Pick<RepoEntry, 'portal
   const to = [...new Set([...chosen, ...old.filter((a) => !theirs.has(a))])];
   return to.length ? to.join(', ') : config.notifyTo;
 }
+
+// Inside withActiveRepo: who of the active repo's team chose that email in
+// Ajustes → Notificaciones (#174), never another repo's; until they choose,
+// its portal.notifyTo in repos.json; NOTIFY_TO when nobody.
+export const teamTo = (event: NotifyEvent) => recipientsFor(activeRepo().productRepo, activeRepo(), event);

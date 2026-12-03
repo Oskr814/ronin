@@ -10,7 +10,6 @@ export { dropCloseNote, followPortalIssues, noteClosing, requestBehind } from '.
 export { clientIp, missingPortalConfig } from './http.js';
 export { sweepPortalRequests } from './launch.js';
 export { PORTAL_FROM_NAME, updateMail, updateUrl } from './mail.js';
-export { teamTo } from './notify.js';
 export { knowledgeLine, runningApp } from './prompts.js';
 export { distinctPairs } from './prototype.js';
 export { RateLimit } from './rate-limit.js';
