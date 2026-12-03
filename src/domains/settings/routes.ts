@@ -28,7 +28,7 @@ import {
   workspacesView,
 } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
-import { forgetGithub } from '../items/github.js';
+import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
 import { autonomyView, setAutonomyLevel } from './autonomy.js';
@@ -203,7 +203,7 @@ export function settingsRoutes() {
       .post('/repos/:owner/:name', repos, onlyJson, json(), anyObject(), async (c) => {
         const repo = repoParam(c);
         const out = await editRepo(c.env.session.login, repo, c.req.valid('json'), await loadRepos());
-        forgetGithub(repo);
+        notifyChange({ type: 'github', repo, forget: true });
         return c.json(out, 200);
       })
 

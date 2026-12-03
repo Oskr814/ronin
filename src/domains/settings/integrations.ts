@@ -16,7 +16,7 @@ import {
 import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
 import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
 import { loadIdentities } from '@platform/integrations/registry/identities.js';
-import { forgetReadiness } from '../items/service.js';
+import { notifyChange } from '@platform/events/changes.js';
 import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
@@ -197,7 +197,7 @@ export async function linearKey(login: string, body: Record<string, unknown>, sl
 
 export async function linearRemove(login: string, slug?: string | null): Promise<unknown> {
   await removeLinear(login, slug);
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   return integrationsView(slug);
 }
 
@@ -214,7 +214,7 @@ export async function chooseGithubIssues(login: string, slug?: string | null): P
   } catch (error) {
     throw new SettingsError((error as Error).message, { status: 409 });
   }
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: await about(db, before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'GitHub Issues' });
   return integrationsView(slug);
 }
@@ -228,7 +228,7 @@ export async function chooseLinearIssues(login: string, slug?: string | null): P
   } catch (error) {
     throw new SettingsError((error as Error).message, { status: 409 });
   }
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: await about(db, before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'Linear' });
   return integrationsView(slug);
 }
@@ -239,7 +239,7 @@ export async function removeIssues(login: string, slug?: string | null): Promise
   const issues = await connectionRow(db, workspace?.issues_connection_id ?? null);
   if (issues) {
     await stopUsingIssues(db, login, slug);
-    forgetReadiness();
+    notifyChange({ type: 'workspaces' });
     await record({
       login,
       what: await about(db, workspace, 'issues'),
@@ -277,7 +277,7 @@ export async function removeCodeCredential(login: string, slug?: string | null):
   // It shared the default's (#688): now it has its own, empty, to choose; the default's stays.
   if (own && own !== workspace?.code_connection_id) {
     await loadIdentities(db, config.connectionsKey);
-    forgetReadiness();
+    notifyChange({ type: 'workspaces' });
     await record({ login, what: `${WHAT} · código`, from: 'el GitHub del workspace principal', to: 'el suyo, sin credencial' });
     return integrationsView(slug);
   }
@@ -288,7 +288,7 @@ export async function removeCodeCredential(login: string, slug?: string | null):
   await clearGithubCredential(db, code.id, login);
   if (await isDefaultConnection(db, code.id)) forgetGithubCredential();
   await loadIdentities(db, config.connectionsKey);
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · código`, from: was, to: 'sin credencial' });
   return integrationsView(slug);
 }
@@ -322,7 +322,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
     applyGithubToken(token);
   }
   await loadIdentities(db, config.connectionsKey);
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · código · token`, from: before ? 'guardado' : 'sin token', to: `otro, de ${check.login ?? 'GitHub'}` });
   return integrationsView(slug);
 }

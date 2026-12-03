@@ -10,7 +10,7 @@ import { ownCodeConnection } from '@domains/model/connections.js';
 import { CONNECTION_CREDENTIAL_PURPOSE } from '@platform/integrations/registry/purpose.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { log } from '@platform/logger.js';
-import { forgetReadiness } from '../items/service.js';
+import { notifyChange } from '@platform/events/changes.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
 
@@ -246,7 +246,7 @@ export async function appInstalled(by: string, query: Record<string, unknown>, d
     if (token) applyGithubToken(token);
   }
   await loadIdentities(db, config.connectionsKey);
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({
     login: by,
     what: 'Integraciones · código · GitHub App',
