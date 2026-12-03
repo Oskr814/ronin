@@ -7,10 +7,10 @@ import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middlewar
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal, visibleRuns } from '@domains/access/visible.js';
 import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
-import { askQuestion, listQuestions, listReviewed, MAX_QUESTION, setReviewed } from '@domains/presentations/questions.js';
-import { codeRuns } from '@domains/presentations/transcript.js';
-import { getPresentation, latestPresentation, requestPresentation } from '@domains/presentations/store.js';
-import { launchAnswerWorker, launchPresentWorker } from '@domains/presentations/launch.js';
+import { askQuestion, listQuestions, listReviewed, MAX_QUESTION, setReviewed } from '@domains/review/present/questions.js';
+import { codeRuns } from '@domains/review/present/transcript.js';
+import { getPresentation, latestPresentation, requestPresentation } from '@domains/review/present/store.js';
+import { launchAnswerWorker, launchPresentWorker } from '@domains/review/present/launch.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
 import { filesContext } from '../service.js';

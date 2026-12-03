@@ -5,6 +5,11 @@
 
 export { findPrsNeedingReview } from './external.js';
 export { runInternalReview } from './internal.js';
+export { launchAnswerWorker, launchPresentWorker } from './present/launch.js';
+export { MAX_QUESTION, askQuestion, listQuestions, listReviewed, setReviewed } from './present/questions.js';
+export { getPresentation, latestPresentation, requestPresentation } from './present/store.js';
+export { codeRuns } from './present/transcript.js';
+export type { AskedQuestion, Part, Presentation, PresentationRow, PresentedFile } from './present/types.js';
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';
 export type { ReviewCandidate, TrustedFixCandidate } from './types.js';

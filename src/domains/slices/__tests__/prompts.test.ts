@@ -224,6 +224,16 @@ describe('sliceTask — fix-e2e (#257)', () => {
   });
 });
 
+// The self-review is for tasks that answer a review (review/prompts.ts).
+describe('runAgentTask — no self-review', () => {
+  it('is not added to tasks that do not answer a review', async () => {
+    const { prompt } = await buildTask({ type: 'fix-e2e', issue: githubTaskIssue(228), prNumber: 229 });
+
+    expect(prompt).not.toContain('Self-review');
+    expect(loadReviewCriteria).not.toHaveBeenCalled();
+  });
+});
+
 describe('sliceTask — plan (#257)', () => {
   it("reads the spec and may only leave the work's tasks, which go to the model", async () => {
     const { prompt, actions, tasks } = await buildTask({

@@ -53,14 +53,10 @@ vi.mock('node:fs/promises', () => ({
   writeFile: (...args: unknown[]) => writeFile(...args),
 }));
 
-const loadReviewCriteria = vi.fn();
-vi.mock('@domains/review/criteria.js', () => ({ loadReviewCriteria: (...args: unknown[]) => loadReviewCriteria(...args) }));
-
 const { explorationTask } = await import('../prompts.js');
 const buildTask = (task: Parameters<typeof explorationTask>[0]) => explorationTask(task).prepare();
 
 beforeEach(() => {
-  loadReviewCriteria.mockResolvedValue({ text: '# Criterio\n## No marcar\n- sin constantes en migraciones', blobHash: 'h' });
   vi.clearAllMocks();
   activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   ensureWorktree.mockResolvedValue('/tmp/worktree');
