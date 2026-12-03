@@ -19,7 +19,7 @@ import { NO_SCOPE } from '../access/workspace-scope.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { can } from '../access/team.js';
 import { trackerQueues } from './tracker.js';
-import { branchIdOf } from '../slices/stack.js';
+import { branchIdOf } from '../model/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { detail, snapshot, todayWithCycles, warmFiles, workRef } from './service.js';

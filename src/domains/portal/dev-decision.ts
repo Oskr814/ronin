@@ -2,7 +2,7 @@ import { config } from '@platform/config/config.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
-import { branchIdOf } from '@domains/slices/stack.js';
+import { branchIdOf } from '@domains/model/stack.js';
 import { stop as stopSpec } from '@domains/spec/lifecycle.js';
 import { openSessionOf } from '@domains/spec/store.js';
 import { getUser } from './accounts.js';

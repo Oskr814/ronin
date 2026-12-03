@@ -8,7 +8,7 @@ import { config } from '@platform/config/config.js';
 import { getPrHead } from '@platform/github/github.js';
 import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
-import { workBranchOf } from '@domains/slices/stack.js';
+import { workBranchOf } from '@domains/model/stack.js';
 import { launchPreviewUpdates } from '@domains/previews/preview.js';
 import { runScoped, type Scope } from '../tick/tick.js';
 import { runAsJob } from '../jobs/child.js';

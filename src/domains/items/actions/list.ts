@@ -1,4 +1,4 @@
-import { branchIdOf } from '@domains/slices/stack.js';
+import { branchIdOf } from '@domains/model/stack.js';
 import { appsTouched } from '@domains/product-app/manifest.js';
 import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';

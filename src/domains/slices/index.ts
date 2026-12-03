@@ -6,16 +6,4 @@
 export { githubTaskIssue, sliceTask } from './prompts.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';
 export { answerSpecCandidate, answerWorkSpecs } from './spec-flow.js';
-export {
-  branchIdOf,
-  issueFromSliceBranch,
-  issueFromSpecBranch,
-  planBranch,
-  prsForIssue,
-  sliceIndexFromBranch,
-  specBranch,
-  spikeBranch,
-  toStackedPrs,
-  workBranchOf,
-} from './stack.js';
-export type { BranchId, StackedPr, TaskIssue } from './types.js';
+export type { TaskIssue } from './types.js';

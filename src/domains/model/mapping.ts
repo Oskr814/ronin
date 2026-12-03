@@ -4,7 +4,7 @@ import type { ChangeState, TaskState, WorkOrigin, WorkState } from '@platform/db
 import { linearIdInPr, linearRefFrom } from '@platform/linear/linear.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import { parseSlices } from '@platform/integrations/github/checklist.js';
-import { issueFromSliceBranch, issueFromSpecBranch, sliceIndexFromBranch } from '@domains/slices/stack.js';
+import { issueFromSliceBranch, issueFromSpecBranch, sliceIndexFromBranch } from './stack.js';
 import { LABEL_IDEA, LABEL_PROPOSAL } from '@domains/explorations/pr.js';
 
 // From the labels to the model (#501, docs/INTEGRATIONS.md §8 step 1): what

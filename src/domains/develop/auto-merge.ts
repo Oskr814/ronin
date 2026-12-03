@@ -20,7 +20,7 @@ import {
 import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { sliceIndexFromBranch, workBranchOf } from '../slices/stack.js';
+import { sliceIndexFromBranch, workBranchOf } from '../model/stack.js';
 import { noteMergedChange } from '../autonomy/outcomes.js';
 import type { AutoMergeAction } from './types.js';
 

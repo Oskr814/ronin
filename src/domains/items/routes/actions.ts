@@ -8,7 +8,7 @@ import { dropCloseNote, noteClosing, requestBehind } from '@domains/portal/follo
 import type { DashboardEnv } from '@domains/access/types.js';
 import { PERM_REFUSAL, refusal, visibleRepos } from '@domains/access/visible.js';
 import { can } from '@domains/access/team.js';
-import { branchIdOf } from '@domains/slices/stack.js';
+import { branchIdOf } from '@domains/model/stack.js';
 import { ActionError, listActions, NOT_PLANNED, REASON_FOR_REQUEST, recordIssueAnswers, runAction, runComment } from '../actions.js';
 import type { Wake, WorkItemRef } from '../types.js';
 import { addDetailComment, expireDetails } from '../detail.js';

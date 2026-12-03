@@ -16,7 +16,7 @@ import { makePrototype, PrototypeDeclined, releasePrototypeLock, waitForPrototyp
 import type { PrototypeDraft } from '@domains/portal/types.js';
 import { distinctPairs } from '../portal/prototype.js';
 import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
-import { branchIdOf } from '../slices/stack.js';
+import { branchIdOf } from '../model/stack.js';
 import { getPrototype, updatePrototype } from './prototypes.js';
 import type { PrototypeShot, SpecPrototype, SpecPrototypeRequest } from './types.js';
 import { specPrototypeTask } from './prototype-task.js';

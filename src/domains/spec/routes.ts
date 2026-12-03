@@ -12,7 +12,7 @@ import { adoptRepoIssue, adoptTrackerWork } from '../model/tracker-work.js';
 import { forgetOpen, trackerIssue } from '../items/tracker.js';
 import { expireGithub } from '../items/github.js';
 import { refKey } from '../model/keys.js';
-import { branchIdOf, specBranch } from '../slices/stack.js';
+import { branchIdOf, specBranch } from '../model/stack.js';
 import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from './attachments.js';
 import type { Upload } from './types.js';
 import { start, stop, wake } from './lifecycle.js';
