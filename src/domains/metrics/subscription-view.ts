@@ -3,7 +3,7 @@ import { usageHistory } from '@platform/claude/claude-usage.js';
 import { repoDataOf } from './view.js';
 import { computeSubscription, type Subscription } from './subscription.js';
 import { accountsView } from '../settings/claude-accounts.js';
-import { listRuns } from '../runs/data.js';
+import { listRuns } from '@platform/agents/runs.js';
 
 // GET /api/metrics/subscription[?account=<account>] (#234, admins only): each
 // Claude account's use of its plan, computed by domains/metrics/subscription.ts

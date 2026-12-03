@@ -4,7 +4,7 @@ import { loadRepos } from '@platform/config/repos.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv, Access } from '@domains/access/types.js';
 import { sees } from '../access/access.js';
-import { HISTORY_DAYS } from '../runs/data.js';
+import { HISTORY_DAYS } from '@platform/agents/runs.js';
 import { decisionScope, requestDetail, requestImage, requestPatch, requestRow, withTeamPr } from './board.js';
 import { repoGithub } from '../items/github.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';

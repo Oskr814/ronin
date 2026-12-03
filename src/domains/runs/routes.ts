@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { sees } from '../access/access.js';
-import { readRunLines, runPath, summarizeRun } from './data.js';
+import { readRunLines, runPath, summarizeRun } from '@platform/agents/runs.js';
 import { readEvidence } from './evidence.js';
 import { visibleRepos } from '../access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';

@@ -6,7 +6,7 @@ import type { Db } from '@platform/db/db.js';
 import { getDb } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
 import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
-import { HISTORY_DAYS, itemKey } from '@domains/runs/data.js';
+import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
 import { explorationReview, isExplorationPr } from '@domains/explorations/review.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';

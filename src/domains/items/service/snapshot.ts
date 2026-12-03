@@ -18,7 +18,7 @@ import { sees } from '@domains/access/access.js';
 import type { Access } from '@domains/access/types.js';
 import { forgetWorkspaces } from '@domains/access/workspace-scope.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
-import { hostLoad, readTickInfo } from '@domains/runs/data.js';
+import { hostLoad, readTickInfo } from '@platform/agents/runs.js';
 import { explorationRows, liveRuns, prsOf } from '@domains/explorations/board.js';
 import { isOpen, requestRow, withTeamPr } from '@domains/portal/board.js';
 import { can } from '@domains/access/team.js';

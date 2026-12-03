@@ -9,7 +9,7 @@ import { exploreWorkerBusy, launchExploreWorker, type ExploreWorkerRequest } fro
 import { CHARTERS, EXPLORATION_DIR, VIEWPORTS, parseInventory } from './memory.js';
 import { hasFocus } from './plan.js';
 import { listRunRecords } from './run-log.js';
-import type { RunSummary } from '../runs/data.js';
+import type { RunSummary } from '@platform/agents/runs.js';
 import { explorationReview, isExplorationPr, readBranchFile } from './review.js';
 import { DomainError } from '@platform/errors.js';
 

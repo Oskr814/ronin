@@ -6,7 +6,7 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 import { getDb } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
 import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
-import { HISTORY_DAYS, itemKey } from '@domains/runs/data.js';
+import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
 import { stuckWritesOf } from '@domains/model/stuck-writes.js';
 import type { StuckWrites } from '@domains/model/types.js';
 import { readPreviewOf } from '@domains/previews/preview.js';

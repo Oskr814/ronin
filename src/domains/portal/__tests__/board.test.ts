@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { PortalRequest } from '../requests.js';
-import type { RunSummary } from '@domains/runs/data.js';
+import type { RunSummary } from '@platform/agents/runs.js';
 import { activity, requestRuns, waitsOn, withTeamPr } from '../board.js';
 
 const request = (over: Partial<PortalRequest> = {}): PortalRequest => ({

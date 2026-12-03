@@ -5,7 +5,7 @@ import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
 import { log } from '@platform/logger.js';
 import { delegateIssue } from './actions.js';
 import { issueResource } from '@platform/locks/locks.js';
-import { HISTORY_DAYS, itemKey } from '../runs/data.js';
+import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
 import type { Wake } from './types.js';
 import { expireGithub, repoGithub, updateGithub } from './github.js';
 import { itemRunKeys } from './list.js';

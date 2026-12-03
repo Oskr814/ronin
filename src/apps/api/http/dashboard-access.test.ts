@@ -72,8 +72,8 @@ const run = (runId: string, repo: string) => ({
   steps: 1,
   issueNumber: 1,
 });
-vi.mock('@domains/runs/data.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/runs/data.js')>()),
+vi.mock('@platform/agents/runs.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/agents/runs.js')>()),
   listRuns: () => [run('r-sc', SC), run('r-bm', BM)],
   readQueue: () => [
     { kind: 'issue', label: '#1', repo: SC, since: '' },

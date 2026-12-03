@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostLoad, readTickInfo, summarizeRun, type RunLine } from '../data.js';
+import { hostLoad, readTickInfo, summarizeRun, type RunLine } from './runs.js';
 
 let logs: string;
 beforeEach(() => {
