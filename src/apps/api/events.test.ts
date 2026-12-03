@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventHub, LiveEvent } from '@platform/events/bus.js';
-import { eventsRoutes } from '../routes.js';
+import { eventsRoutes } from './events.js';
 
 // The stream of what changed, on a hub of its own: only the repos the
 // session sees, and a 404 without a database.

@@ -14,7 +14,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 }));
 
 const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, trackerQueues } = await import('../tracker.js');
-const { findWorkExplores } = await import('@domains/commands/spike.js');
+const { findWorkExplores } = await import('@domains/develop/spike.js');
 const { adoptTrackerWork } = await import('@domains/model/tracker-work.js');
 
 // Delegating an issue of a Linear team from the dashboard (#501, B6d),

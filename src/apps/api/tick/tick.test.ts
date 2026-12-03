@@ -162,7 +162,7 @@ vi.mock('@domains/commands/mentions.js', () => ({
 const runExternalReview = vi.fn();
 vi.mock('@domains/review/publish.js', () => ({ runExternalReview }));
 const sweepAutoMerge = vi.fn(async () => {});
-vi.mock('@domains/commands/auto-merge.js', async (importOriginal) => ({ ...(await importOriginal<object>()), sweepAutoMerge: () => sweepAutoMerge() }));
+vi.mock('@domains/develop/auto-merge.js', async (importOriginal) => ({ ...(await importOriginal<object>()), sweepAutoMerge: () => sweepAutoMerge() }));
 // Done for every head unless a test says otherwise (#194).
 const internalReviewDue = vi.fn(async () => false);
 const runInternalReview = vi.fn();
@@ -211,7 +211,7 @@ vi.mock('@domains/review/external.js', () => ({
 }));
 
 const findIssuesNeedingSpike = vi.fn();
-vi.mock('@domains/commands/spike.js', () => ({
+vi.mock('@domains/develop/spike.js', () => ({
   findIssuesNeedingSpike: (...args: unknown[]) => findIssuesNeedingSpike(...args),
 }));
 

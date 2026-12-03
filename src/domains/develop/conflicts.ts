@@ -25,7 +25,7 @@ import type { ConflictsWorkerRequest } from './types.js';
 // git.push takes it, in fast-forward.
 
 export function launchConflictsWorker(request: ConflictsWorkerRequest): void {
-  const pid = launchWorker('domains/commands/conflicts-worker', request);
+  const pid = launchWorker('domains/develop/conflicts-worker', request);
   log.info(`conflictos: worker lanzado para el pull request #${request.prNumber} (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 }
 

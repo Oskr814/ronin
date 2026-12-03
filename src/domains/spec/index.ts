@@ -3,6 +3,7 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { launchPrototypeWorker } from './issue-prototype.js';
 export { stop, sweepSpecs, wake } from './lifecycle.js';
 export { conversationUrl } from './milestones.js';
 export { specRoutes } from './routes.js';

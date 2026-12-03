@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { eventHub, type LiveEvent } from '@platform/events/bus.js';
-import { sees } from '../access/access.js';
+import { sees } from '@domains/access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 
 // The tablero's stream of what changed (#446) — apps/api/routes.ts mounts it:

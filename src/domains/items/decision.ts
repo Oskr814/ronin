@@ -22,7 +22,7 @@ import { issueResource, prResource } from '@platform/locks/locks.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { autoMergeDirect } from './actions.js';
-import { sweepOwnApproved } from '../commands/auto-merge.js';
+import { sweepOwnApproved } from '../develop/auto-merge.js';
 import { withPending } from './pending.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { openSessionOf } from '@domains/spec/store.js';

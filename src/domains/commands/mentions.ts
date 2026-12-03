@@ -2,13 +2,14 @@ import { listIssueComments, listRecentIssueComments, listRecentPrComments, listR
 import { eventCommentsFor, inGithubMemo } from '@platform/github/run-memo.js';
 import { isProcessed, markProcessed, unprocessed } from '@platform/state/processed-comments.js';
 import { classifyMetaCommand, renderMetaReply, renderMovedReply } from './help.js';
-import type { CommandContext, AutoMergeAction } from './types.js';
+import type { CommandContext } from './types.js';
+import type { AutoMergeAction } from '../develop/types.js';
 import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { launchPreviewWorker } from '@domains/previews/preview.js';
 import { tableroIssueCommands, tableroMentions } from '@platform/commands/mentions.js';
-import { applyAutoMergeCommand } from './auto-merge.js';
-import { launchConflictsWorker } from './conflicts.js';
+import { applyAutoMergeCommand } from '../develop/auto-merge.js';
+import { launchConflictsWorker } from '../develop/conflicts.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';

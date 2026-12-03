@@ -12,7 +12,7 @@ import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { releasePrototypeLock, waitForPrototypeLock } from '../portal/app-run.js';
-import { renderPrototypeComment, renderPrototypeFailed, runIssuePrototype } from './prototype.js';
+import { renderPrototypeComment, renderPrototypeFailed, runIssuePrototype } from './issue-prototype.js';
 import type { PrototypeWorkerRequest } from './types.js';
 
 const request = workerRequest<PrototypeWorkerRequest>();

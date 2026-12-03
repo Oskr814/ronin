@@ -8,7 +8,7 @@ vi.mock('@platform/github/github.js', () => ({
 const findTrustedSpikeCommand = vi.fn();
 const findTrustedExploreCommand = vi.fn();
 const parseSpikeCommand = vi.fn();
-vi.mock('../mentions.js', () => ({
+vi.mock('@domains/commands/mentions.js', () => ({
   // One read per issue now returns both commands; the tests drive each half.
   findTrustedIssueCommands: async (...args: unknown[]) => ({
     spike: await findTrustedSpikeCommand(...args),
