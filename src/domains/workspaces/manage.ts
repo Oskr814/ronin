@@ -14,7 +14,7 @@ import {
   changeWorkspaceSlug,
   setWorkspaceAgent,
   WorkspaceError,
-} from '@domains/model/workspaces.js';
+} from '@domains/workspaces/workspaces.js';
 import { cloneIfMissing } from '@platform/git/clone.js';
 import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';

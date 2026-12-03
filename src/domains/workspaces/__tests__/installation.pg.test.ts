@@ -3,8 +3,8 @@ import { accountName } from '@platform/claude/claude-usage.js';
 import { config } from '@platform/config/config.js';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { prepareInstallation } from '../installation.js';
-import { createWorkspace, listWorkspaces } from '../workspaces.js';
+import { prepareInstallation } from '@domains/model/installation.js';
+import { createWorkspace, listWorkspaces } from '@domains/workspaces/workspaces.js';
 
 // An installation before its first workspace (#662): the API makes its
 // GitHub and Claude connections when it starts, and the first workspace,

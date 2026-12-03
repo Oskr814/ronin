@@ -5,7 +5,6 @@
 
 export { applyGithubChange, applyLiveEvent, githubChangeOf } from './freshness.js';
 export { repoGithub } from './github.js';
-export { repoAppPaths, repoApps } from './new-issue.js';
 export { boardRoutes, itemsRoutes } from './routes.js';
 export { issueOfItem, prOfItem, warmDashboard } from './service.js';
 export { forgetOpen, trackerIssue } from './tracker.js';

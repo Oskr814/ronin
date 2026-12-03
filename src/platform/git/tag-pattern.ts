@@ -1,4 +1,6 @@
-import type { TagProblem } from './types.js';
+// What's wrong with a pattern against the last tag (deploys/auto.ts says it).
+export type TagProblem = 'pattern-invalid' | 'no-base' | 'base-mismatch';
+
 // The tag of an automatic batch (#353), from the repo's pattern in
 // repos.json (deploy.auto.tag): {major}, {minor} and {patch} come from the
 // last release's tag, each with a +k to add to it ({patch+1}); {yyyy}, {mm}

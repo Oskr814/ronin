@@ -109,4 +109,4 @@ export interface DeployRecord {
   notifiedAt?: string;
 }
 
-export type TagProblem = 'pattern-invalid' | 'no-base' | 'base-mismatch';
+export type { TagProblem } from '@platform/git/tag-pattern.js';

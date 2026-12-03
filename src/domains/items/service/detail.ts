@@ -7,7 +7,7 @@ import { isExplorationPr } from '@domains/explorations/review.js';
 import { askReasonForRequest, listActions } from '../actions.js';
 import { refIssue } from '../detail.js';
 import type { ItemRef } from '../types.js';
-import { repoAppPaths } from '../new-issue.js';
+import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
 import { itemContext } from './context.js';
 

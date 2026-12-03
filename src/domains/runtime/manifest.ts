@@ -1,5 +1,7 @@
 import { join, matchesGlob } from 'node:path';
 import { host } from '@platform/host/host.js';
+import { config } from '@platform/config/config.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { AppDefinition, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
 
 // ronin.app.json, at the root of the product repo: how to bring each of its
@@ -297,4 +299,29 @@ export function renderTemplate(template: string, ctx: TemplateContext): string {
     if (value === undefined) throw new Error(`variable de plantilla desconocida: {{${key}}}`);
     return String(value);
   });
+}
+
+// The apps of the repo's ronin.app.json, each with its folder: the one on
+// the base branch ronin works from (the checkout can be on any branch), or
+// the checkout's if git can't say. None if there's no manifest.
+export async function repoAppPaths(entry: RepoEntry): Promise<Record<string, string>> {
+  const base = entry.worktreeBaseRef ?? config.worktreeBaseRef;
+  const raw = await host()
+    .exec('git', ['show', `${base}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: 10 * 1024 * 1024 })
+    .then(
+      ({ stdout }) => stdout,
+      () => host().fs.readFile(join(entry.productRepoPath, APP_MANIFEST_FILE), 'utf8'),
+    )
+    .catch(() => null);
+  if (raw === null) return {};
+  try {
+    return Object.fromEntries(Object.entries(parseAppManifest(raw).apps).map(([name, app]) => [name, app.path]));
+  } catch {
+    return {};
+  }
+}
+
+// Their names, for /spike, /spec, /prototype and /preview.
+export async function repoApps(entry: RepoEntry): Promise<string[]> {
+  return Object.keys(await repoAppPaths(entry));
 }

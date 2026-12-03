@@ -6,7 +6,7 @@ import { getPrFileStatuses } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { countsAsCode, scopeOf, SCOPES, type ChangeFacts, type Scope, type TechnicalProposal } from '@platform/agents/scope.js';
 import { readZones, zonesTouched, type Zone } from '@platform/agents/zones.js';
-import { repoAppPaths } from '../items/new-issue.js';
+import { repoAppPaths } from '@domains/runtime/manifest.js';
 import type { Deviation, Outcome } from './types.js';
 
 // What came of each change ronin made (#739). The scope that counts is the

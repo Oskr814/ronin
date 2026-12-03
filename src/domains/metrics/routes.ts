@@ -11,7 +11,7 @@ import { getDb } from '@platform/db/db.js';
 import { listOutcomes } from '../autonomy/outcomes.js';
 import { computeAutonomy } from '../autonomy/view.js';
 import { readinessByRepo, titlesOf } from '../autonomy/readiness.js';
-import { listWorkspaces } from '@domains/model/workspaces.js';
+import { listWorkspaces } from '@domains/workspaces/workspaces.js';
 import { decideProposal, listProposals, ProposalError } from '../autonomy/improve.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { appendSettingsLog } from '@platform/config/settings-store.js';

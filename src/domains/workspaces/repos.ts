@@ -5,8 +5,8 @@ import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
 import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
-import { repoApps } from '../items/new-issue.js';
-import { patternProblem } from '../deploys/tag-pattern.js';
+import { repoApps } from '@domains/runtime/manifest.js';
+import { patternProblem } from '@platform/git/tag-pattern.js';
 
 // Ajustes → Repos (#174, stage 5), admins only:
 //   GET  /api/settings/repos                  each repo, with what can be changed from here
@@ -16,7 +16,7 @@ import { patternProblem } from '../deploys/tag-pattern.js';
 // Each repo's entry lives in the database (#662), in its project: what
 // changes here is written there, checked with the same rules that read it
 // (validateRepos). Adding or removing a repo is in Ajustes → Workspaces
-// (settings/workspaces.ts).
+// (workspaces/manage.ts).
 
 const MODELS = ['opus', 'sonnet', 'haiku'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];

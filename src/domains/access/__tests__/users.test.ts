@@ -28,7 +28,7 @@ const ENTRIES = [
   { productRepo: SC, productRepoPath: '/sc' },
   { productRepo: BM, productRepoPath: '/bm' },
 ];
-// The workspace as Ajustes reads it (settings/workspaces.ts, workspaceRef).
+// The workspace as Ajustes reads it (workspaces/manage.ts, workspaceRef).
 const W = { slug: 'default', name: 'ronin', repos: [BM, SC] };
 // GitHub: ana can push to shoppingcart only; ghost doesn't exist.
 const fetchMock = vi.fn(async (url: string) => {

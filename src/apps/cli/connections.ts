@@ -33,7 +33,7 @@ import {
   workspaceBySlug,
   workspacesReadiness,
 } from '@platform/integrations/registry/credentials.js';
-import { useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
+import { useGithubIssues, useLinearIssues } from '@domains/workspaces/connections.js';
 import { nextSteps } from './next-steps.js';
 import { install } from '@platform/config/reach.js';
 

@@ -40,7 +40,7 @@ const {
   workspaceAgent,
   workspaceAgentSettings,
   workspacesView,
-} = await import('../workspaces.js');
+} = await import('../manage.js');
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };

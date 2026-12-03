@@ -7,7 +7,18 @@ export { appDown, appRerun, appStateDir, appUp, checkoutAgent, ensureAppWorktree
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
 export { readEvidence } from './evidence.js';
-export { APP_MANIFEST_FILE, appsTouched, loadAppDefinition, parseAppManifest, publicPortsIn, publicUrl, publicizeTemplate, stepsToRerun } from './manifest.js';
+export {
+  APP_MANIFEST_FILE,
+  appsTouched,
+  loadAppDefinition,
+  parseAppManifest,
+  publicPortsIn,
+  publicUrl,
+  publicizeTemplate,
+  repoAppPaths,
+  repoApps,
+  stepsToRerun,
+} from './manifest.js';
 export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
 export { appStack, runServices } from './services.js';
 export type { AppDefinition, AppSession, AppStep, AppUser, EvidenceFile, TemplateContext } from './types.js';

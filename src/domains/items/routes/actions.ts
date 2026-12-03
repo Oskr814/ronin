@@ -14,7 +14,7 @@ import type { Wake, WorkItemRef } from '../types.js';
 import { addDetailComment, expireDetails } from '../detail.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
-import { repoApps } from '../new-issue.js';
+import { repoApps } from '@domains/runtime/manifest.js';
 import { runPendingAction } from '../tracker.js';
 import { closingRef, itemContext } from '../service.js';
 import { MAX_BODY, NO_ITEM, numbersOf } from './shared.js';

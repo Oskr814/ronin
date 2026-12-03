@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { settingsRoutes } from '@domains/settings/routes.js';
+import { settingsRoutes } from '@domains/workspaces/routes.js';
 import { deployRoutes } from '@domains/deploys/routes.js';
 import { explorationRoutes } from '@domains/explorations/routes.js';
 import { boardRoutes, itemsRoutes } from '@domains/items/routes.js';

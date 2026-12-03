@@ -51,9 +51,8 @@ export const DESTINATION: Record<string, string> = {
   meetings: 'meetings',
   metrics: 'metrics',
   model: 'model',
-  'model/workspaces': 'workspaces',
-  'model/connections': 'workspaces',
   'model/run': DELETED,
+  'model/__tests__/import.pg.test': DELETED,
   'model/mapping': DELETED,
   'model/apply': DELETED,
   'model/github-read': DELETED,
@@ -67,14 +66,14 @@ export const DESTINATION: Record<string, string> = {
   review: 'review',
   runtime: 'runtime',
   runs: APPS,
-  settings: 'workspaces',
-  'settings/autonomy': 'develop',
   slices: 'develop',
   'slices/spec-content': 'spec',
   'slices/spec-flow': 'spec',
   'slices/spec-revise': DELETED,
   spec: 'spec',
   updates: 'deploys',
+  workspaces: 'workspaces',
+  'workspaces/autonomy': 'develop',
 };
 
 function files(dir: string): string[] {

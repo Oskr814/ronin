@@ -35,8 +35,8 @@ vi.mock('@domains/items/github.js', () => ({
   updateGithub: vi.fn(),
 }));
 vi.mock('@domains/items/linear.js', () => ({ repoLinear: async () => undefined, cycleView: () => null }));
-vi.mock('@domains/items/new-issue.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/items/new-issue.js')>()),
+vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
   repoApps: async () => [],
 }));
 const warmPrFiles = vi.fn(async (..._args: unknown[]) => {});

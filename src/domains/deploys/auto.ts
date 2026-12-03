@@ -9,7 +9,7 @@ import { addEvent, listRequests, updateRequest } from '@domains/portal/requests.
 import type { PortalRequest } from '@domains/portal/types.js';
 import { DeployError, lastRelease, pendingChanges, planRelease, problemText, publishRelease, readRepo } from './deploy.js';
 import type { Problem, TagProblem } from './types.js';
-import { nextTag } from './tag-pattern.js';
+import { nextTag } from '@platform/git/tag-pattern.js';
 import { followSoon } from './follow.js';
 
 // The automatic deploy of the portal's requests (#353), a step of the tick

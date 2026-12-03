@@ -28,7 +28,7 @@ import {
   workspacesView,
   workspaceRef,
   workspaceRefs,
-} from './workspaces.js';
+} from './manage.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
@@ -68,19 +68,19 @@ const inWorkspace = zValidator(
 // Ajustes (#174) from the dashboard, in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them under /api/settings. The profile and the
 // notifications are everyone's own; the rest, admins only:
-//   GET  /                        the person's profile, and for admins the settings (settings/settings.ts)
+//   GET  /                        the person's profile, and for admins the settings (workspaces/settings.ts)
 //   GET  /log                     every change made in Ajustes
-//   GET  /integrations            issues, code, agents and notices, and what's missing (#501, settings/integrations.ts)
+//   GET  /integrations            issues, code, agents and notices, and what's missing (#501, workspaces/integrations.ts)
 //   POST /integrations/issues/github   the issues on GitHub Issues
 //   POST /integrations/issues/remove   no issues connection
 //   POST /integrations/code/token      another token for the code connection
 //   POST /integrations/code/remove     neither App nor token, to choose again (#610)
 //   POST /integrations/code/app/manifest, GET …/created, GET …/installed: ronin's GitHub App (#610)
-//   POST /integrations/linear/key      { key }: the workspace's Linear key, checked and sealed (settings/linear.ts)
+//   POST /integrations/linear/key      { key }: the workspace's Linear key, checked and sealed (workspaces/linear.ts)
 //   POST /integrations/linear/remove   the workspace's Linear out (#713)
 //   POST /integrations/linear/team     { connection, team }: the workspace's Linear team
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
-//   GET  /workspaces              the workspaces, their repos and agents (#501, settings/workspaces.ts)
+//   GET  /workspaces              the workspaces, their repos and agents (#501, workspaces/manage.ts)
 //   POST /workspaces              { name, slug }: a new one
 //   POST /workspaces/<slug>       { name }: renames it
 //   POST /workspaces/<slug>/delete          deletes an empty one
@@ -94,9 +94,9 @@ const inWorkspace = zValidator(
 //   GET  /workspaces/<slug>/access          its Acceso (#713, access/workspace-access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
-//   GET  /repos                   the repos of ronin (settings/repos.ts)
+//   GET  /repos                   the repos of ronin (workspaces/repos.ts)
 //   POST /repos/<owner>/<repo>    edits one
-//   GET  /accounts                the Claude accounts and their plans (#234, settings/claude-accounts.ts)
+//   GET  /accounts                the Claude accounts and their plans (#234, workspaces/claude-accounts.ts)
 //   POST /accounts/<account>      sets an account's plan
 //   POST /accounts/<account>/token          sets the token its runs go on
 //   POST /accounts/<account>/token/remove   takes it out

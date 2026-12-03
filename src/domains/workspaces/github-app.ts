@@ -6,7 +6,7 @@ import { botLogin, mintInstallationToken, type AppFetch, type AppSecrets } from 
 import { applyGithubApp, applyGithubToken } from '@platform/integrations/registry/boot.js';
 import { codeCredential, connectionRow, githubConnection, setGithubApp, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
 import { loadIdentities } from '@platform/integrations/registry/identities.js';
-import { ownCodeConnection } from '@domains/model/connections.js';
+import { ownCodeConnection } from '@domains/workspaces/connections.js';
 import { CONNECTION_CREDENTIAL_PURPOSE } from '@platform/integrations/registry/purpose.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { log } from '@platform/logger.js';

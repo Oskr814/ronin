@@ -1,13 +1,10 @@
-import { join } from 'node:path';
-import { APP_MANIFEST_FILE, parseAppManifest } from '../runtime/manifest.js';
-import { config } from '@platform/config/config.js';
+import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
 import { createIssue } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { host } from '@platform/host/host.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
@@ -51,31 +48,6 @@ export class NewIssueError extends DomainError {}
 
 const TITLE_MAX = 256;
 const BODY_MAX = 60_000;
-
-// The apps of the repo's ronin.app.json, each with its folder: the one on
-// the base branch ronin works from (the checkout can be on any branch), or
-// the checkout's if git can't say. None if there's no manifest.
-export async function repoAppPaths(entry: RepoEntry): Promise<Record<string, string>> {
-  const base = entry.worktreeBaseRef ?? config.worktreeBaseRef;
-  const raw = await host()
-    .exec('git', ['show', `${base}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: 10 * 1024 * 1024 })
-    .then(
-      ({ stdout }) => stdout,
-      () => host().fs.readFile(join(entry.productRepoPath, APP_MANIFEST_FILE), 'utf8'),
-    )
-    .catch(() => null);
-  if (raw === null) return {};
-  try {
-    return Object.fromEntries(Object.entries(parseAppManifest(raw).apps).map(([name, app]) => [name, app.path]));
-  } catch {
-    return {};
-  }
-}
-
-// Their names, for /spike, /spec, /prototype and /preview.
-export async function repoApps(entry: RepoEntry): Promise<string[]> {
-  return Object.keys(await repoAppPaths(entry));
-}
 
 // The projects and cycles a project or a cycle can be chosen from.
 interface Planning {
