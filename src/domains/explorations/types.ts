@@ -17,17 +17,6 @@ export interface FeedbackChange {
   redo?: boolean;
 }
 
-export type FindingDecisionKind = 'aprobar' | 'rechazar';
-
-export interface FindingDecision {
-  ficha: string;
-  decision: FindingDecisionKind;
-  reason: string | null;
-  by: string;
-  at: string;
-  applied: boolean;
-}
-
 export interface RedoItem {
   app: string;
   findingId: string;

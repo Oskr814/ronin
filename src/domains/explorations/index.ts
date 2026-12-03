@@ -5,7 +5,6 @@
 
 export { explorationRows, liveRuns, prsOf } from './board.js';
 export type { ExplorationListRow, ExplorationRow } from './board.js';
-export { listDecisions } from './decisions.js';
 export { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from './flow.js';
 export { insideDir } from './output.js';
 export { LABEL_IDEA, LABEL_PROPOSAL } from './pr.js';
@@ -13,4 +12,4 @@ export { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment
 export { expireExploration, explorationReview, isExplorationPr } from './review.js';
 export { explorationRoutes } from './routes.js';
 export { maybeLaunchNightlyExploration } from './schedule.js';
-export type { ExplorationReview, FindingDecision } from './types.js';
+export type { ExplorationReview } from './types.js';

@@ -66,7 +66,7 @@ vi.mock('../pr.js', async (importOriginal) => ({
 // The team's decisions from the tablero (#446): none, unless a test says.
 const decisions = vi.hoisted(() => ({ listDecisions: vi.fn(async () => [] as unknown[]), markApplied: vi.fn(async () => {}) }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
-vi.mock('../decisions.js', () => decisions);
+vi.mock('@domains/knowledge/decisions.js', () => decisions);
 // Nothing asked on the findings from the tablero, unless a test says.
 const asked = vi.hoisted(() => ({ ficha: [] as unknown[], general: [] as unknown[], settled: [] as unknown[][], answered: [] as unknown[][] }));
 vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({

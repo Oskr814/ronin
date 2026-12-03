@@ -1,6 +1,7 @@
 import { config } from '@platform/config/config.js';
-import { listDecisions } from '@domains/explorations/decisions.js';
-import type { FindingDecision, ExplorationReview } from '@domains/explorations/types.js';
+import { listDecisions } from '@domains/knowledge/decisions.js';
+import type { ExplorationReview } from '@domains/explorations/types.js';
+import type { FindingDecision } from '@domains/knowledge/types.js';
 import { listCommands, type Command } from '@platform/commands/store.js';
 import type { Db } from '@platform/db/db.js';
 import { getDb } from '@platform/db/db.js';

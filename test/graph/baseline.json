@@ -17,7 +17,6 @@
   "domains/develop/prompts.ts → domains/portal/prompts.ts",
   "domains/develop/prompts.ts → domains/portal/types.ts",
   "domains/explorations/__tests__/prompts.test.ts → domains/review/criteria.ts",
-  "domains/explorations/decisions.ts → domains/explorations/types.ts",
   "domains/explorations/routes.ts → domains/items/github.ts",
   "domains/items/routes/exploration.ts → domains/items/freshness.ts",
   "domains/items/routes/exploration.ts → domains/items/routes/shared.ts",
