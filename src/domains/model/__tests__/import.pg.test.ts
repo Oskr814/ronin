@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { openBlock } from '@domains/work/blocks.js';
+import { openBlock } from '@domains/model/work/blocks.js';
 import type { GithubIssue, GithubPr, Snapshot } from '../types.js';
 import { useGithubIssues } from '../connections.js';
 import { runModelImport, type ImportOptions } from '../run.js';

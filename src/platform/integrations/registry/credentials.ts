@@ -39,7 +39,7 @@ export const PERSONAL_TOKEN_SOURCE = 'gh auth token (modo personal)';
 
 const SOURCE = 'integrations';
 
-// An event of the model (domains/work/events.ts writes the same row), for a
+// An event of the model (domains/model/work/events.ts writes the same row), for a
 // credential: who and when, never the value.
 async function credentialEvent(trx: Querier, connectionId: string, kind: string, by: string): Promise<void> {
   await trx

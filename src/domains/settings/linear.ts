@@ -4,7 +4,7 @@ import { getDb } from '@platform/db/db.js';
 import { checkLinearKey, type LinearCheck } from '@platform/linear/linear-api.js';
 import { applyLinearKeys } from '@platform/integrations/registry/boot.js';
 import { openCredential, setConnectionCredential, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
-import { recordEvent } from '@domains/work/events.js';
+import { recordEvent } from '@domains/model/work/events.js';
 import { record, SettingsError } from './settings.js';
 
 // Linear in a workspace (#501, PR 1 of the plan of 16 Nov), admins only: its

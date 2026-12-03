@@ -4,7 +4,7 @@ import type { WorkOrigin } from '@platform/db/schema.js';
 import type { IdempotencyKey } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, NewWork } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
-import { recordEvent } from '@domains/work/events.js';
+import { recordEvent } from '@domains/model/work/events.js';
 
 // Where a work came from, as the model keeps it: a request's has its
 // request (works_request), and the options are the work's (the tick reads them).

@@ -34,7 +34,7 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 // a connection's id and a role in, that connection's adapter out, built
 // from its `connections` row and kept for the life of the process. It's
 // what the outbox's dispatcher resolves each write with (it satisfies
-// domains/outbox's IntegrationRegistry), and what the core will call to
+// domains/model/outbox's IntegrationRegistry), and what the core will call to
 // read.
 //
 // From the row:

@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import type { WorkOrigin, WorkState } from '@platform/db/schema.js';
-import { openBlock, resolveBlock } from '@domains/work/blocks.js';
+import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import { BLOCK_LABELED, IMPORT_BLOCK_REASONS } from './mapping.js';
 import type { MappedBlock, MappedRepo, Diff, DiffClass } from './types.js';
 import { canonical, changedFields, same, type Recorder } from './recorder.js';

@@ -294,7 +294,7 @@ vi.mock('@domains/model/ingest.js', () => ({
 }));
 // The outbox's writes sent right then (finishMergedWorks): the works they were about.
 const outbox = vi.hoisted(() => ({ dispatched: [] as string[] }));
-vi.mock('@domains/outbox/outbox.js', async (importOriginal) => ({
+vi.mock('@domains/model/outbox/outbox.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   dispatchOutbox: async (_db: unknown, opts: { concerns?: { id: string } }) => {
     outbox.dispatched.push(opts.concerns?.id ?? '*');

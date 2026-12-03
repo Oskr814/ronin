@@ -1,8 +1,8 @@
 import { sql } from 'kysely';
 import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { UNKNOWN_LIMIT_RETRY_MS } from '@platform/claude/claude-usage.js';
-import { openBlock, openBlocksOf, resolveBlock, resolveDueBlocks } from '@domains/work/blocks.js';
-import type { BlockedThing, EventContext, Querier } from '@domains/work/types.js';
+import { openBlock, openBlocksOf, resolveBlock, resolveDueBlocks } from '@domains/model/work/blocks.js';
+import type { BlockedThing, EventContext, Querier } from '@domains/model/work/types.js';
 import { BLOCK_QUOTA } from './keys.js';
 
 // A work whose agent ran out of quota (#501, S3, #508) is blocked in the

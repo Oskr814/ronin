@@ -7,7 +7,7 @@ import { getDb } from '@platform/db/db.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { prsForIssue, workBranchOf } from '@domains/model/stack.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { dispatchOutbox } from '@domains/outbox/outbox.js';
+import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
 import { applyTracked, closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingWorks } from '@domains/model/ingest.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';

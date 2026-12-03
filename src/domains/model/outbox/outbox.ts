@@ -1,7 +1,7 @@
 import { sql, type Kysely, type Selectable } from 'kysely';
-import { openBlock as openModelBlock, resolveBlock } from '@domains/work/blocks.js';
-import type { BlockedThing } from '@domains/work/types.js';
-import { recordEvent } from '@domains/work/events.js';
+import { openBlock as openModelBlock, resolveBlock } from '@domains/model/work/blocks.js';
+import type { BlockedThing } from '@domains/model/work/types.js';
+import { recordEvent } from '@domains/model/work/events.js';
 import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
 import type { Actor, ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
