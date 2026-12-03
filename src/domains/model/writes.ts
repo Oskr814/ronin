@@ -10,10 +10,10 @@ import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/int
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
-import { openBlock, resolveBlock } from '@domains/work/blocks.js';
-import { recordEvent } from '@domains/work/events.js';
-import type { EventContext, Querier } from '@domains/work/types.js';
-import { moveChange, moveTask, moveWork, settleProgress } from '@domains/work/work.js';
+import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
+import { recordEvent } from '@domains/model/work/events.js';
+import type { EventContext, Querier } from '@domains/model/work/types.js';
+import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
 import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkRef } from './types.js';
 import { blockOnQuota } from './quota-blocks.js';

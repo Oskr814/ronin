@@ -1,9 +1,9 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { recordEvent } from '@domains/work/events.js';
-import type { EventContext, Querier } from '@domains/work/types.js';
-import { isClosedWork } from '@domains/work/states.js';
+import { recordEvent } from '@domains/model/work/events.js';
+import type { EventContext, Querier } from '@domains/model/work/types.js';
+import { isClosedWork } from '@domains/model/work/states.js';
 import { refKey, refOfTarget } from './keys.js';
 import type { WorkTarget, SlicePr, WorkRef } from './types.js';
 

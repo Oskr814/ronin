@@ -17,7 +17,9 @@ export {
 } from './ingest.js';
 export { prepareInstallation } from './installation.js';
 export { REFLECTED_BLOCK_REASONS, refKey, refOfTarget } from './keys.js';
+export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { settleQuotaBlocks } from './quota-blocks.js';
+export { DEFAULT_DAYS, importStatus, runModelImport } from './run.js';
 export {
   baseBranchFor,
   branchIdOf,
@@ -31,11 +33,12 @@ export {
   toStackedPrs,
   workBranchOf,
 } from './stack.js';
-export { DEFAULT_DAYS, importStatus, runModelImport } from './run.js';
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
 export { formatSummary, matchingLine, summaryLine } from './summary.js';
 export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from './tracker-work.js';
 export type { BranchId, ClosedAs, ModelSlice, StackedPr, StuckWrites, TickWork, WorkTarget, WorkingWork } from './types.js';
+export { recordEvent } from './work/events.js';
+export { InvalidMoveError } from './work/states.js';
 export {
   WorkspaceError,
   addRepo,

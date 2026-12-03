@@ -1,9 +1,9 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
-import { resolveBlock } from '@domains/work/blocks.js';
-import { recordEvent } from '@domains/work/events.js';
-import type { EventContext, Querier } from '@domains/work/types.js';
-import { moveWork } from '@domains/work/work.js';
+import { resolveBlock } from '@domains/model/work/blocks.js';
+import { recordEvent } from '@domains/model/work/events.js';
+import type { EventContext, Querier } from '@domains/model/work/types.js';
+import { moveWork } from '@domains/model/work/work.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
 import { WORKING } from './constants.js';

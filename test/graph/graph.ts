@@ -61,7 +61,6 @@ export const DESTINATION: Record<string, string> = {
   'model/github-read': DELETED,
   'model/recorder': DELETED,
   'model/summary': DELETED,
-  outbox: 'model',
   planner: 'develop',
   portal: 'portal',
   'portal/app-run': 'runtime',
@@ -82,7 +81,6 @@ export const DESTINATION: Record<string, string> = {
   'slices/spec-revise': DELETED,
   spec: 'spec',
   updates: 'deploys',
-  work: 'model',
 };
 
 function files(dir: string): string[] {

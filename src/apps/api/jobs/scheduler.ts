@@ -8,7 +8,7 @@ import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { workingIssues } from '@domains/model/ingest.js';
-import { hasDueWrites } from '@domains/outbox/outbox.js';
+import { hasDueWrites } from '@domains/model/outbox/outbox.js';
 import { GithubClient } from '@platform/integrations/github/client.js';
 import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
 import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';

@@ -5,7 +5,7 @@ import type { WorkState } from '@platform/db/schema.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkReflection } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
-import { openBlock } from '@domains/work/blocks.js';
+import { openBlock } from '@domains/model/work/blocks.js';
 import { reflectWork } from '../reflect.js';
 import { LinearClient } from '@platform/integrations/linear/client.js';
 import { LinearIssues } from '@platform/integrations/linear/issues.js';

@@ -6,7 +6,7 @@ import { getDb } from '@platform/db/db.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { log } from '@platform/logger.js';
 import { runWorker } from '@platform/workers/run.js';
-import { dispatchOutbox } from '@domains/outbox/outbox.js';
+import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
 import { runAsJob } from './child.js';
 
 runWorker('outbox', async () => {

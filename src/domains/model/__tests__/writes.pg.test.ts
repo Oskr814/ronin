@@ -3,7 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
-import { InvalidMoveError } from '@domains/work/states.js';
+import { InvalidMoveError } from '@domains/model/work/states.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { ModelWrites, forgetImports } from '../writes.js';

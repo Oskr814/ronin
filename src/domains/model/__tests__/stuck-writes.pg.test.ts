@@ -3,7 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
-import { dispatchOutbox, type IntegrationRegistry } from '@domains/outbox/outbox.js';
+import { dispatchOutbox, type IntegrationRegistry } from '@domains/model/outbox/outbox.js';
 import { reflectWork } from '../reflect.js';
 import { stuckWritesOf, unblockStuckWrites } from '../stuck-writes.js';
 

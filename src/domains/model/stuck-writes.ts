@@ -1,8 +1,8 @@
 import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { BLOCK_WRITE_EXPIRED, BLOCK_WRITE_FAILED, unblockWrites } from '@domains/outbox/outbox.js';
-import type { UnblockAction } from '@domains/outbox/types.js';
-import type { Querier, BlockedThing } from '@domains/work/types.js';
+import { BLOCK_WRITE_EXPIRED, BLOCK_WRITE_FAILED, unblockWrites } from '@domains/model/outbox/outbox.js';
+import type { UnblockAction } from '@domains/model/outbox/types.js';
+import type { Querier, BlockedThing } from '@domains/model/work/types.js';
 import { refKey } from './keys.js';
 import type { StuckWrites } from './types.js';
 
