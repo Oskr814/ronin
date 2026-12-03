@@ -1,5 +1,4 @@
-import type { WorkTarget } from '@domains/model/types.js';
-import type { PullRequestStatus } from '@platform/github/github.js';
+import type { BranchId, WorkTarget } from '@domains/model/types.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
@@ -14,14 +13,4 @@ export interface TaskIssue {
   key: string;
   // Its work's id in the model, for the run's record (B6b).
   workId?: string;
-}
-
-// A work's branches are named after its key (#501, plan B, step B1): the
-// part of `ronin/<id>/…` that says whose they are. On GitHub Issues the key
-// is owner/repo#552 and the id its number, as always (`ronin/552/…`); on
-// another tracker, its key in lowercase (ENG-12 → `ronin/eng-12/…`).
-export type BranchId = number | string;
-
-export interface StackedPr extends PullRequestStatus {
-  sliceIndex: number;
 }

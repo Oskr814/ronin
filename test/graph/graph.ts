@@ -82,7 +82,6 @@ export const DESTINATION: Record<string, string> = {
   'settings/claude-accounts': 'access',
   'settings/autonomy': 'develop',
   slices: 'develop',
-  'slices/stack': 'model',
   'slices/spec-content': 'spec',
   'slices/spec-flow': 'spec',
   'slices/spec-revise': DELETED,

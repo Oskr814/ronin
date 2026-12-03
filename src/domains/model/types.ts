@@ -1,3 +1,4 @@
+import type { PullRequestStatus } from '@platform/github/github.js';
 import type { Db } from '@platform/db/db.js';
 import type { WorkState, TaskState, WorkOrigin, ChangeState } from '@platform/db/schema.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
@@ -272,4 +273,14 @@ export interface StuckWrites {
   // Failed, or a day without going out.
   expired: boolean;
   writes: StuckWrite[];
+}
+
+// A work's branches are named after its key (#501, plan B, step B1): the
+// part of `ronin/<id>/…` that says whose they are. On GitHub Issues the key
+// is owner/repo#552 and the id its number, as always (`ronin/552/…`); on
+// another tracker, its key in lowercase (ENG-12 → `ronin/eng-12/…`).
+export type BranchId = number | string;
+
+export interface StackedPr extends PullRequestStatus {
+  sliceIndex: number;
 }

@@ -79,7 +79,6 @@
   "domains/slices/index.ts → domains/slices/spec-content.ts",
   "domains/slices/index.ts → domains/slices/spec-flow.ts",
   "domains/slices/spec-flow.ts → domains/develop/types.ts",
-  "domains/slices/stack.ts → domains/slices/types.ts",
   "domains/spec/__tests__/routes.pg.test.ts → domains/items/service.ts",
   "domains/spec/branch.ts → domains/live-edit/types.ts",
   "domains/spec/daemon.ts → domains/items/vocabulary.ts",

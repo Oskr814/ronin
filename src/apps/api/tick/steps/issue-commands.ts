@@ -10,7 +10,7 @@ import { findIssueCommands, findWorkExplores } from '@domains/develop/spike.js';
 import { launchPrototypeWorker } from '@domains/spec/issue-prototype.js';
 import type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidate } from '@domains/develop/types.js';
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
-import { spikeBranch, branchIdOf } from '@domains/slices/stack.js';
+import { spikeBranch, branchIdOf } from '@domains/model/stack.js';
 import { answerSpecCandidate, answerWorkSpecs } from '@domains/slices/spec-flow.js';
 import { removeWorktree } from '@platform/git/worktree.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/flow.js';

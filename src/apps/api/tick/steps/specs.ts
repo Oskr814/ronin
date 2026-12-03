@@ -18,7 +18,7 @@ import {
 import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/slices/spec-content.js';
 import { githubTaskIssue, sliceTask } from '@domains/slices/prompts.js';
 import type { TaskIssue } from '@domains/slices/types.js';
-import { planBranch, issueFromSpecBranch, branchIdOf } from '@domains/slices/stack.js';
+import { planBranch, issueFromSpecBranch, branchIdOf } from '@domains/model/stack.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';

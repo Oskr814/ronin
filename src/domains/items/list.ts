@@ -1,4 +1,4 @@
-import { branchIdOf } from '../slices/stack.js';
+import { branchIdOf } from '../model/stack.js';
 import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';

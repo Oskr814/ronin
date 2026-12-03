@@ -5,7 +5,7 @@ import { issueJobPriority } from '@platform/workers/priority.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';
 import { getDb } from '@platform/db/db.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
-import { prsForIssue, workBranchOf } from '@domains/slices/stack.js';
+import { prsForIssue, workBranchOf } from '@domains/model/stack.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { dispatchOutbox } from '@domains/outbox/outbox.js';
 import { applyTracked, closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingWorks } from '@domains/model/ingest.js';

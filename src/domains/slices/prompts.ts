@@ -4,7 +4,7 @@ import { getPullRequestStatus } from '@platform/github/github.js';
 import { COMMIT_STYLE_RULE, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
-import { baseBranchFor, planBranch, sliceBranch } from './stack.js';
+import { baseBranchFor, planBranch, sliceBranch } from '../model/stack.js';
 import type { TaskIssue } from './types.js';
 import { runServices } from '../product-app/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';

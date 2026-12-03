@@ -11,8 +11,8 @@ import {
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/slices/prompts.js';
-import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/slices/stack.js';
-import type { StackedPr } from '@domains/slices/types.js';
+import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
+import type { StackedPr } from '@domains/model/types.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';

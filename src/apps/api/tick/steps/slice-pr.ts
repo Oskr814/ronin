@@ -16,7 +16,7 @@ import {
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import type { StackedPr } from '@domains/slices/types.js';
+import type { StackedPr } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
 import { withDashboardFooter } from '@platform/github/pr-body.js';
 import { modelWrites } from '@domains/model/writes.js';
