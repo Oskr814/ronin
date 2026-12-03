@@ -59,7 +59,6 @@ export const DESTINATION: Record<string, string> = {
   planner: 'develop',
   portal: 'portal',
   'portal/app-run': 'runtime',
-  presentations: 'review',
   previews: 'previews',
   review: 'review',
   runtime: 'runtime',

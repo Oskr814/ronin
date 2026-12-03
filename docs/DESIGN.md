@@ -1187,7 +1187,7 @@ Ante un PR de ronin casi siempre se decide una de tres cosas, y se decide leyend
 - **Después de decidir,** el aviso de abajo (toast) dice qué se hizo, una sola vez: bajo el encabezado no queda otra línea que lo repita. Se descartan las cachés de archivos, de la ficha y de la lectura del repo.
 - **Servidor:** `POST /api/items/<id>/decision` (`domains/items/decision.ts`), a nombre de quien entró (`platform/github/github-as-user.ts`, 15.3) y con el permiso `acciones`. Rechaza con 400 lo que no es un PR abierto de ronin fuera de draft (salvo su spec), una decisión que no existe y un ajuste vacío.
 
-#### 15.16 Presentar un PR (#479, `domains/presentations/`)
+#### 15.16 Presentar un PR (#479, `domains/review/present/`)
 
 Cuando alguien presenta su PR a sus compañeros, cuenta qué cambió, qué decidió y por qué, qué descartó y qué sentido tiene cada parámetro. ronin hace eso con cualquier PR: un recorrido del cambio archivo por archivo y parte por parte, que el tablero muestra en globos junto a las líneas.
 

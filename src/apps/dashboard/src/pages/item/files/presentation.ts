@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import type { Part, PresentedFile, Presentation, PresentationRow, AskedQuestion } from '@domains/presentations/types.js';
+import type { Part, PresentedFile, Presentation, PresentationRow, AskedQuestion } from '@domains/review/present/types.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { itemParam } from '../model.js';
 import { hunksOf, type PrFile } from './diff.js';

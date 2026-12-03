@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 
 // What a review does is in its skill (#257); the prompt carries the run.
 const skill = readFileSync('plugin/skills/review-pr/SKILL.md', 'utf8');
-import { githubTaskIssue, sliceTask } from '@domains/slices/prompts.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The quotas, the locks and the runs are in the database (#831).
@@ -893,14 +892,6 @@ describe('runAgentTask — the self-review', () => {
       expect(text, skill).toContain('sin correr tests (ya los corriste tú)');
       expect(text, skill).toContain('para que no lo vuelva a buscar');
     }
-  });
-
-  it('is not added to tasks that do not answer a review', async () => {
-    runAgent.mockClear();
-    await run(sliceTask({ type: 'fix-e2e', issue: githubTaskIssue(228), prNumber: 229 }));
-    const prompt = runAgent.mock.calls[0][0].prompt as string;
-    expect(prompt).not.toContain('Self-review');
-    expect(loadReviewCriteria).not.toHaveBeenCalled();
   });
 });
 

@@ -434,7 +434,7 @@ export interface LiveTokensTable {
   used_at: MaybeStamp;
 }
 
-// A PR presented by ronin, per head (domains/presentations/store.ts, #479).
+// A PR presented by ronin, per head (domains/review/present/store.ts, #479).
 export interface PrPresentationsTable {
   repo: string;
   pr: number;
@@ -449,7 +449,7 @@ export interface PrPresentationsTable {
   finished_at: MaybeStamp;
 }
 
-// What's asked about a part of a presentation, and ronin's answer (domains/presentations/questions.ts, #479).
+// What's asked about a part of a presentation, and ronin's answer (domains/review/present/questions.ts, #479).
 export interface PresentationQuestionsTable {
   id: Generated<string>;
   repo: string;
