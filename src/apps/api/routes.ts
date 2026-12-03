@@ -8,7 +8,7 @@ import { metricsRoutes } from '@domains/metrics/routes.js';
 import { requestsRoutes, portalAdminRoutes } from '@domains/portal/routes-dashboard.js';
 import { evidenceRoutes, runsRoutes } from '@domains/runs/routes.js';
 import { eventsRoutes } from './events.js';
-import { liveRoutes } from '@domains/live-edit/routes.js';
+import { liveRoutes } from '@apps/api/live-edit.js';
 import { specRoutes } from '@domains/spec/routes.js';
 import { followsRoutes } from '@domains/follows/routes.js';
 import type { DashboardEnv } from '@domains/access/types.js';

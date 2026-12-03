@@ -46,8 +46,6 @@ export const DESTINATION: Record<string, string> = {
   'items/routes/exploration': 'explorations',
   'items/service/exploration': 'explorations',
   knowledge: 'knowledge',
-  'live-edit': 'previews',
-  'live-edit/checkout': PLATFORM,
   meetings: 'meetings',
   metrics: 'metrics',
   model: 'model',

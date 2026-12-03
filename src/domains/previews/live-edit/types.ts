@@ -1,14 +1,9 @@
-import type { AgentUser } from '@platform/agents/agent-user.js';
+import type { LiveFile } from '@platform/git/live-checkout.js';
+
+export type { LiveCheckout, LiveFile } from '@platform/git/live-checkout.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
-
-export interface LiveCheckout {
-  dir: string;
-  // The shared clone of the repo, root's.
-  repo: string;
-  user: AgentUser | null;
-}
 
 export interface LiveDaemonRequest {
   repo: string;
@@ -29,17 +24,6 @@ export type CloseReason = 'idle' | 'closed' | 'lost';
 export type LeftoverState = 'kept' | 'resumed' | 'applied' | 'discarded';
 
 export type LiveRole = 'owner' | 'viewer';
-
-// A pending change, as the dashboard's Archivos shows it.
-export interface LiveFile {
-  path: string;
-  status: 'added' | 'modified' | 'removed';
-  additions: number;
-  deletions: number;
-  patch: string;
-  // The requests that touched it, by number.
-  requests: number[];
-}
 
 export interface LiveSession {
   id: string;

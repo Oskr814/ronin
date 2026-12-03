@@ -8,5 +8,4 @@ export { repoGithub } from './github.js';
 export { boardRoutes, itemsRoutes } from './routes.js';
 export { issueOfItem, prOfItem, warmDashboard } from './service.js';
 export { forgetOpen, trackerIssue } from './tracker.js';
-export { repoVocabularies } from './vocabulary.js';
 export { workItemId } from './works.js';

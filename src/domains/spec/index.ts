@@ -7,6 +7,6 @@ export { launchPrototypeWorker } from './issue-prototype.js';
 export { stop, sweepSpecs, wake } from './lifecycle.js';
 export { conversationUrl } from './milestones.js';
 export { specRoutes } from './routes.js';
-export { openSessionOf, sessionsWithPr, specViews } from './store.js';
 export { addMessage } from './store-messages.js';
+export { openSessionOf, sessionsWithPr, specViews } from './store.js';
 export type { SpecView } from './types.js';

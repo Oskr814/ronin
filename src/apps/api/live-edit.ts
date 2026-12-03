@@ -5,15 +5,24 @@ import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { readPreviewOf } from '@domains/previews/preview.js';
-import { prOfItem } from '../items/service.js';
-import { refusal } from '../access/visible.js';
-import { sees } from '../access/access.js';
+import { prOfItem } from '@domains/items/service.js';
+import { refusal } from '@domains/access/visible.js';
+import { sees } from '@domains/access/access.js';
 import { sameLogin } from '@platform/github/login.js';
 import type { DashboardEnv } from '@domains/access/types.js';
-import { createSession, getSession, issueToken, LIVE_WORKER, listRequests, openSessionOf, SessionTaken, updateSession } from './store.js';
-import type { LiveSession } from './types.js';
-import { applyKept, discardKept, KeptRefused } from './kept.js';
-import { toSession } from './control.js';
+import {
+  createSession,
+  getSession,
+  issueToken,
+  LIVE_WORKER,
+  listRequests,
+  openSessionOf,
+  SessionTaken,
+  updateSession,
+} from '@domains/previews/live-edit/store.js';
+import type { LiveSession } from '@domains/previews/live-edit/types.js';
+import { applyKept, discardKept, KeptRefused } from '@domains/previews/live-edit/kept.js';
+import { toSession } from '@domains/previews/live-edit/control.js';
 
 // The dashboard's side of a live session (#752), under /api/live:
 //   POST /api/live { item }   opens one on the item's PR's preview, or

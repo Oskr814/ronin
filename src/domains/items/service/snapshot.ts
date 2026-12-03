@@ -26,7 +26,7 @@ import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { missingPortalConfig } from '@domains/portal/http.js';
 import { repoGithub } from '../github.js';
 import type { RepoGithub } from '../types.js';
-import { githubVocabularies, repoVocabularies } from '../vocabulary.js';
+import { githubVocabularies, repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
 import { buildItems } from '../list.js';
 import { cycleView, repoLinear } from '../linear.js';
 import { repoApps } from '@domains/runtime/manifest.js';

@@ -309,7 +309,7 @@ export interface ImprovementProposalsTable {
   result: string | null;
 }
 
-// A live edit session on a preview (domains/live-edit/store.ts, #752).
+// A live edit session on a preview (domains/previews/live-edit/store.ts, #752).
 export interface LiveSessionsTable {
   id: string;
   repo: string;

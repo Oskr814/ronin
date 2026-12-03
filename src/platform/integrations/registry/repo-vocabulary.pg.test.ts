@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { repoVocabularies } from '../vocabulary.js';
+import { repoVocabularies } from './repo-vocabulary.js';
 
 // Each repo's words (#611), by the integrations of its workspace.
 describe.skipIf(!TEST_DATABASE_URL)('repoVocabularies', () => {
