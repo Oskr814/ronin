@@ -27,8 +27,8 @@ export const COOKIE = '__ronin_live';
 const PREFIX = '/__ronin/';
 const MAX_BODY = 64 * 1024;
 const HERE = dirname(fileURLToPath(import.meta.url));
-// dist/domains/live-edit, or src/domains/live-edit with tsx.
-export const LIVE_WEB_ROOT = join(resolve(HERE, '..', '..', '..'), 'dist', 'public', 'live');
+// dist/domains/previews/live-edit, or src/domains/previews/live-edit with tsx.
+export const LIVE_WEB_ROOT = join(resolve(HERE, '..', '..', '..', '..'), 'dist', 'public', 'live');
 
 export interface Viewer {
   login: string;

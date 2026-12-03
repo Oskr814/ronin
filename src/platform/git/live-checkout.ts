@@ -1,8 +1,27 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { host } from '@platform/host/host.js';
-import { asAgent } from '@platform/agents/agent-user.js';
-import type { LiveFile, LiveCheckout } from './types.js';
+import { asAgent, type AgentUser } from '@platform/agents/agent-user.js';
+
+// A checkout of a live-edit session (domains/previews/live-edit): its folder, the
+// repo's shared clone and the agent's user that owns it.
+export interface LiveCheckout {
+  dir: string;
+  // The shared clone of the repo, root's.
+  repo: string;
+  user: AgentUser | null;
+}
+
+// A pending change, as the dashboard's Archivos shows it.
+export interface LiveFile {
+  path: string;
+  status: 'added' | 'modified' | 'removed';
+  additions: number;
+  deletions: number;
+  patch: string;
+  // The requests that touched it, by number.
+  requests: number[];
+}
 
 // The preview's checkout, as a live session works on it (#752): the agent
 // edits its files, and ronin reads what changed, takes photos of it to undo

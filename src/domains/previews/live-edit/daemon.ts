@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
-import { repoVocabularies } from '@domains/items/vocabulary.js';
+import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
 import { getPrHead } from '@platform/github/github.js';
 import { fetchPrHead } from '@platform/git/worktree.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -32,7 +32,7 @@ import {
   releasePreviewLock,
 } from '@domains/previews/preview.js';
 import { LiveClaude } from '@platform/agents/live-claude.js';
-import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot } from './checkout.js';
+import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot } from '@platform/git/live-checkout.js';
 import type { LiveCheckout, LiveOutcome, LiveDaemonRequest } from './types.js';
 import { host } from '@platform/host/host.js';
 import { createLiveProxy } from './proxy.js';

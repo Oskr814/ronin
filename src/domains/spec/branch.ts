@@ -1,7 +1,7 @@
 import { asAgent } from '@platform/agents/agent-user.js';
 import { host } from '@platform/host/host.js';
-import { takeHead } from '../live-edit/checkout.js';
-import type { LiveCheckout } from '@domains/live-edit/types.js';
+import { takeHead } from '@platform/git/live-checkout.js';
+import type { LiveCheckout } from '@platform/git/live-checkout.js';
 
 // The spec's branch on GitHub (#772): its first commit opens the pull
 // request, and each answer after that pushes one more. Before a turn the

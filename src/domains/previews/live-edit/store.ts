@@ -21,7 +21,7 @@ import type {
 
 // The worker that starts a session's process (worker.ts), by its name for
 // launchWorker: importing worker.ts would run it in the importer's process.
-export const LIVE_WORKER = 'domains/live-edit/worker';
+export const LIVE_WORKER = 'domains/previews/live-edit/worker';
 
 // How long a link to enter lasts.
 export const TOKEN_TTL_MS = 10 * 60_000;

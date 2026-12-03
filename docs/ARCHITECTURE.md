@@ -99,7 +99,7 @@ src/
 │   └── live/          el chat de una sesión en vivo sobre una preview (#752), sin React: src/main.ts y public/loader.js
 ├── domains/           la lógica de ronin, una carpeta por dominio, con sus rutas (routes.ts), su lógica y su almacenamiento
 │                      portal, meetings, deploys, explorations, metrics, workspaces, items, runs, access,
-│                      slices, review, develop, previews, live-edit, updates, runtime
+│                      slices, review, develop, previews, updates, runtime
 ├── platform/          lo técnico que usan todos: config/, db/, github/, linear/, git/, claude/, agents/, state/, locks/, workers/, notify/,
 │                      http/, store/, fs/, logger, timing, errors.ts
 └── ui/                React compartido por el tablero y el portal: components/, api-client.ts, time.ts

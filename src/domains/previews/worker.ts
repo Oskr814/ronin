@@ -28,8 +28,8 @@ import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand } from '@platform/commands/store.js';
 import { install } from '@platform/config/reach.js';
 import { getCommand } from '@platform/commands/store.js';
-import { openSessionOf } from '../live-edit/store.js';
-import { toSession } from '../live-edit/control.js';
+import { openSessionOf } from './live-edit/store.js';
+import { toSession } from './live-edit/control.js';
 
 const request = workerRequest<PreviewWorkerRequest>();
 
