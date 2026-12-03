@@ -42,7 +42,7 @@ export interface RepoEntry {
   // Absent: the repo can't be deployed from ronin.
   deploy?: DeployConfig;
   // false: ronin's slice PRs open without ronin:auto-merge, and wait for
-  // someone to merge them (domains/commands/auto-merge.ts's labelNewSlicePrs).
+  // someone to merge them (domains/develop/auto-merge.ts's labelNewSlicePrs).
   // Absent or true: they merge as soon as a dev approves them and CI is green.
   autoMerge?: boolean;
   // A PR approved in ronin (#658: one's own, in personal mode, which GitHub

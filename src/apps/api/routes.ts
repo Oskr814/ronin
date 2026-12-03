@@ -7,7 +7,7 @@ import { meetingsRoutes } from '@domains/meetings/routes.js';
 import { metricsRoutes } from '@domains/metrics/routes.js';
 import { requestsRoutes, portalAdminRoutes } from '@domains/portal/routes-dashboard.js';
 import { evidenceRoutes, runsRoutes } from '@domains/runs/routes.js';
-import { eventsRoutes } from '@domains/commands/routes.js';
+import { eventsRoutes } from './events.js';
 import { liveRoutes } from '@domains/live-edit/routes.js';
 import { specRoutes } from '@domains/spec/routes.js';
 import { followsRoutes } from '@domains/follows/routes.js';

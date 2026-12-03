@@ -21,7 +21,7 @@ vi.mock('@platform/github/github-as-user.js', () => ({
 
 const recordOwnApproval = vi.fn();
 const sweepOwnApproved = vi.fn();
-vi.mock('@domains/commands/auto-merge.js', () => ({ sweepOwnApproved: (...args: unknown[]) => sweepOwnApproved(...args) }));
+vi.mock('@domains/develop/auto-merge.js', () => ({ sweepOwnApproved: (...args: unknown[]) => sweepOwnApproved(...args) }));
 vi.mock('@platform/state/local-state.js', () => ({ recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...args) }));
 
 // A spec's conversation (#831): the database is there only for those tests.

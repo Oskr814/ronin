@@ -18,7 +18,7 @@ import { runInternalReview } from '@domains/review/internal.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
 import { answerPrMentions, commentOrders } from '@domains/commands/mentions.js';
-import { sweepAutoMerge, sweepOwnApproved } from '@domains/commands/auto-merge.js';
+import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { WorkTarget } from '@domains/model/types.js';

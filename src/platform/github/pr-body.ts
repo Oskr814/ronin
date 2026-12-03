@@ -25,7 +25,7 @@ export function closingRefs(body: string): string[] {
 
 // The section where ronin leaves what only a person can decide: in a PR's
 // description, its internal review (#194), and while it has a question,
-// auto-merge waits (domains/commands/auto-merge.ts); in an issue (#660),
+// auto-merge waits (domains/develop/auto-merge.ts); in an issue (#660),
 // a spike in its body or a run that stopped to ask in a comment.
 export const QUESTIONS_SECTION = 'Preguntas';
 

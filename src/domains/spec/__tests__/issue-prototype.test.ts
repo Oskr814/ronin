@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-bot' } }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
-const { renderPrototypeComment, renderPrototypeFailed } = await import('../prototype.js');
+const { renderPrototypeComment, renderPrototypeFailed } = await import('../issue-prototype.js');
 
 const result = {
   appName: 'backoffice',

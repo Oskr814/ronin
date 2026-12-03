@@ -51,11 +51,11 @@ vi.mock('@platform/locks/locks.js', () => ({
 const launchPreviewWorker = vi.fn();
 vi.mock('@domains/previews/preview.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
 const applyAutoMergeCommand = vi.fn();
-vi.mock('../auto-merge.js', () => ({ applyAutoMergeCommand: (...args: unknown[]) => applyAutoMergeCommand(...args) }));
+vi.mock('@domains/develop/auto-merge.js', () => ({ applyAutoMergeCommand: (...args: unknown[]) => applyAutoMergeCommand(...args) }));
 const repo = vi.hoisted(() => ({ productRepo: 'acme/product', model: {} as { commentOrders?: boolean } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => repo }));
 const launchConflictsWorker = vi.fn();
-vi.mock('../conflicts.js', () => ({ launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args) }));
+vi.mock('@domains/develop/conflicts.js', () => ({ launchConflictsWorker: (...args: unknown[]) => launchConflictsWorker(...args) }));
 
 import { withGithubMemo } from '@platform/github/run-memo.js';
 import {
@@ -210,7 +210,7 @@ describe('parseAutoMergeCommand', () => {
   });
 
   it('is only the command right after the mention', () => {
-    expect(parseAutoMergeCommand('@ronin revisá src/domains/commands/auto-merge.ts', 'ronin')).toBeNull();
+    expect(parseAutoMergeCommand('@ronin revisá src/domains/develop/auto-merge.ts', 'ronin')).toBeNull();
     expect(parseAutoMergeCommand('@ronin /auto-merge.ts', 'ronin')).toBeNull();
     expect(parseAutoMergeCommand('@ronin /auto-merged', 'ronin')).toBeNull();
     expect(parseAutoMergeCommand('/auto-merge', 'ronin')).toBeNull();

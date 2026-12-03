@@ -19,7 +19,7 @@ import { autoDeploy } from '@domains/deploys/auto.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
-import { sweepAutoMerge, sweepOwnApproved } from '@domains/commands/auto-merge.js';
+import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { concurrencyFor, config } from '@platform/config/config.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';

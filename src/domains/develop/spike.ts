@@ -1,7 +1,7 @@
 import { listOpenUnmanagedIssues } from '@platform/github/github.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { issuesWithTableroCommands } from '@platform/commands/mentions.js';
-import { findTrustedIssueCommands, parseExploreCommand, parsePrototypeCommand, parseSpecCommand, parseSpikeCommand } from './mentions.js';
+import { findTrustedIssueCommands, parseExploreCommand, parsePrototypeCommand, parseSpecCommand, parseSpikeCommand } from '../commands/mentions.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { config } from '@platform/config/config.js';

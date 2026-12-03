@@ -8,7 +8,7 @@ import { makePrototype } from '../portal/app-run.js';
 import type { PrototypeDraft } from '@domains/portal/types.js';
 import { distinctPairs } from '../portal/prototype.js';
 import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
-import { commandTask } from './prompts.js';
+import { commandTask } from '../develop/prompts.js';
 import type { PrototypeWorkerRequest } from './types.js';
 
 // A prototype of what an issue asks (/prototype <app> [qué], or Prototipar
@@ -18,7 +18,7 @@ import type { PrototypeWorkerRequest } from './types.js';
 // only the delivery is the issue's. See docs/DESIGN.md §11.11.
 
 export function launchPrototypeWorker(request: PrototypeWorkerRequest): void {
-  const pid = launchWorker('domains/commands/prototype-worker', request);
+  const pid = launchWorker('domains/spec/issue-prototype-worker', request);
   log.info(`prototipo issue #${request.issueNumber}: worker lanzado (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 }
 

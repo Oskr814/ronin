@@ -25,7 +25,7 @@ export function planBranch(issueNumber: BranchId): string {
 }
 
 // The 'spike' task's branch — same reasoning as planBranch: only ever
-// rewrites the issue body (see domains/commands/prompts.ts), never opens a PR, so its
+// rewrites the issue body (see domains/develop/prompts.ts), never opens a PR, so its
 // caller (processSpikeCandidate in tick.ts) is responsible for cleaning up
 // the worktree itself, same as discoverAssignedSpecs does for planBranch.
 export function spikeBranch(issueNumber: BranchId): string {

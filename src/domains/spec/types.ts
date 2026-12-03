@@ -226,3 +226,13 @@ export interface IssueText {
   body: string;
   comments: Array<{ author: string | null; at: string; body: string }>;
 }
+
+export interface PrototypeWorkerRequest {
+  repo: string;
+  issueNumber: number;
+  appName: string;
+  instruction?: string;
+  // The issue comments that asked for it, and what was asked from the
+  // tablero (#446): each is answered.
+  trigger: { commentIds: number[]; commands?: number[] };
+}

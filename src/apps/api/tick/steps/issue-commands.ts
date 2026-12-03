@@ -5,10 +5,10 @@ import { claimTableroMentions, isTableroMention, releaseTableroMentions, settleT
 import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { commandTask } from '@domains/commands/prompts.js';
-import { findIssueCommands, findWorkExplores } from '@domains/commands/spike.js';
-import { launchPrototypeWorker } from '@domains/commands/prototype.js';
-import type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidate } from '@domains/commands/types.js';
+import { commandTask } from '@domains/develop/prompts.js';
+import { findIssueCommands, findWorkExplores } from '@domains/develop/spike.js';
+import { launchPrototypeWorker } from '@domains/spec/issue-prototype.js';
+import type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidate } from '@domains/develop/types.js';
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { spikeBranch, branchIdOf } from '@domains/slices/stack.js';
 import { answerSpecCandidate, answerWorkSpecs } from '@domains/slices/spec-flow.js';
@@ -56,7 +56,7 @@ export async function processSpikeCandidate(candidate: SpikeCandidate): Promise<
         await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     }
   } finally {
-    // 'spike' never opens a PR (see domains/commands/prompts.ts) so it never goes through
+    // 'spike' never opens a PR (see domains/develop/prompts.ts) so it never goes through
     // the merge-time worktree cleanup below — same reasoning as
     // discoverAssignedSpecs's own cleanup of planBranch.
     await removeWorktree(spikeBranch(candidate.issueNumber)).catch(() => {});
