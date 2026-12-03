@@ -141,7 +141,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 git pull && scripts/deploy.sh
 ```
 
-Recrea primero `ronin`, que vuelve en segundos, y después `runner`. El runner se toma su tiempo: deja de tomar trabajos y espera a que terminen los que están corriendo, con sus agentes, antes de irse. No espera a las previews: las que estén arriba se bajan con el runner viejo, y se vuelven a pedir con `/preview`. Mientras tanto, los webhooks y el tablero siguen andando y lo que llega queda en la cola para el runner nuevo. `docker compose logs -f runner` dice a cuántos procesos espera.
+Recrea primero `ronin`, que vuelve en segundos, y después `runner`. El runner se toma su tiempo: deja de tomar trabajos y espera a que terminen los que están corriendo, con sus agentes, antes de irse. No espera a las previews: las que estén arriba se bajan con el runner viejo, y se vuelven a pedir desde el tablero. Mientras tanto, los webhooks y el tablero siguen andando y lo que llega queda en la cola para el runner nuevo. `docker compose logs -f runner` dice a cuántos procesos espera.
 
 Si el cambio es solo de la API (el tablero, el portal, los webhooks), alcanza con `scripts/deploy.sh api`, que no toca la cola. `scripts/deploy.sh runner` despliega solo el runner. En `compose.yml`, la API es el servicio `ronin`.
 
@@ -227,7 +227,7 @@ Una preview corre el código de un pull request. Si se publicara en el mismo hos
 
 Si la política vieja le abría `PREVIEW_PORT_RANGE` a externos en el tag del nodo del tablero, sácalo: ese nodo ya no publica previews.
 
-**Al actualizar una instalación que ya corría:** baja antes las previews activas con `/preview stop` (quedaron publicadas en el nodo del tablero, y ronin ya no las despublica de ahí), suma `TS_PREVIEWS_AUTHKEY` al `.env` y cambia la política. Todos vuelven a entrar al tablero una vez.
+**Al actualizar una instalación que ya corría:** baja antes las previews activas con **Bajar la preview** en el tablero (quedaron publicadas en el nodo del tablero, y ronin ya no las despublica de ahí), suma `TS_PREVIEWS_AUTHKEY` al `.env` y cambia la política. Todos vuelven a entrar al tablero una vez.
 
 **Instalación a mano.** Con un solo `tailscaled` en la máquina y sin `TAILSCALE_PREVIEWS_SOCKET`, las previews se publican en el mismo nodo que el tablero, como antes, y el log lo avisa. Funciona, pero es la opción menos segura. Para separarlas, corre un segundo `tailscaled` con su propio estado, su socket (`--socket=…`) y su puerto UDP (`--port=0`), y pon su socket en `TAILSCALE_PREVIEWS_SOCKET`.
 
@@ -247,7 +247,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
 3. **Construye la imagen** antes de la ventana, para que no la alargue: `docker compose build ronin`.
 
-4. **Espera a que la cola esté quieta** (el tablero la muestra) y baja las previews activas con `/preview stop`: corren en el Docker del host y no pasan. Lo que no esté pusheado en un worktree se pierde.
+4. **Espera a que la cola esté quieta** (el tablero la muestra) y baja las previews activas con **Bajar la preview** en el tablero: corren en el Docker del host y no pasan. Lo que no esté pusheado en un worktree se pierde.
 
 5. **Frena la instalación vieja:**
 

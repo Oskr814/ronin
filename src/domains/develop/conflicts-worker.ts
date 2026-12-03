@@ -1,9 +1,9 @@
 // One /resolve-conflicts in its own process — started by the tick (see
 // conflicts.ts's launchConflictsWorker), never inside it: an agent resolving
 // conflicts and running tests takes minutes. Takes the request as a JSON
-// argument, holds the PR's lock while it runs, and answers the comment that
-// asked for it — or its command, asked from the tablero (#446).
-import { getPrHead, replyToComment } from '@platform/github/github.js';
+// argument, holds the PR's lock while it runs, and answers its command,
+// asked from the tablero (#446).
+import { getPrHead } from '@platform/github/github.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -21,11 +21,7 @@ import { answerer } from '@platform/commands/answer.js';
 
 const request = workerRequest<ConflictsWorkerRequest>();
 
-const answer = answerer(
-  request.command,
-  (body) => (request.comment ? replyToComment(request.prNumber, request.comment, body) : Promise.resolve()),
-  `conflictos pull request #${request.prNumber}`,
-);
+const answer = answerer(request.command, () => Promise.resolve(), `conflictos pull request #${request.prNumber}`);
 const reply = (body: string, failed = false) => answer.say(body, failed);
 
 async function run(): Promise<void> {

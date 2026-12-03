@@ -40,7 +40,7 @@ Plegado en **Detalle** está todo lo demás: el tipo, la severidad y la categor�
 
 - **Corregirlo** en un commit: en la vuelta siguiente, ronin lo confirma y resuelve el hilo.
 - **Una decisión intencional:** resolver el hilo.
-- **Que lo corrija ronin:** [`/fix-comments`](/ronin/referencia/comandos/#fix-comments) en el pull request, si lo pide alguien del equipo.
+- **Que lo corrija ronin:** [*Ajustar*](/ronin/referencia/acciones/#atender-los-comentarios) desde el tablero, si lo pide alguien del equipo.
 
 ## Los pull requests de ronin
 
@@ -51,7 +51,7 @@ Todo el código de un pull request de ronin lo escribió la IA, así que antes d
 3. Las decisiones que dejó la review las toma ronin y las anota en **Decisiones propias**: un texto, un detalle de la pantalla, un valor por defecto, cuál de dos arreglos razonables.
 4. Solo pregunta lo que es un **bloqueo real**: lo que ni el issue, ni el código, ni sus tests resuelven, y donde equivocarse cuesta caro o le toca decidirlo a una persona (datos que se pierden, quién puede ver o hacer qué, plata, una integración con otro sistema, algo que contradice el issue). Lo escribe en la descripción, en una sección **Preguntas**, con palabras simples. Debajo de cada pregunta deja las respuestas sugeridas en un bloque oculto, que GitHub no muestra y el tablero muestra como botones.
 
-Las preguntas se contestan [desde el tablero](/ronin/guias/decidir-un-pr/#las-preguntas), o mencionando a ronin en el pull request: aplica la respuesta y saca la pregunta. Mientras quede alguna, el [auto-merge](/ronin/referencia/comandos/#auto-merge) espera. También espera a que termine la review del último commit.
+Las preguntas se contestan [desde el tablero](/ronin/guias/decidir-un-pr/#las-preguntas): ronin aplica la respuesta y saca la pregunta. Mientras quede alguna, el [auto-merge](/ronin/referencia/acciones/#auto-merge) espera. También espera a que termine la review del último commit.
 
 Mientras revisa, el pull request muestra el check `ronin/review-interna`. Cada commit nuevo (una respuesta, un ajuste pedido) se revisa solo en lo que cambió.
 

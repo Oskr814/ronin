@@ -21,7 +21,7 @@ ronin no es un proceso que queda corriendo con un agente adentro. Hay dos formas
 
 4. Sigue los pedidos del portal y los despliegues, y, donde está prendido, publica un release con los pull requests de pedidos mergeados que no salieron todavía ([Desplegar](/ronin/guias/desplegar/#los-pedidos-solos)). Solo en el tick del cron, no con cada evento: así lo que se mergea entre ticks sale junto.
 
-5. Junta el resto: reviews de pull requests de personas, `/spike` y `/prototype` en issues (un `/spec` recibe el enlace al tablero), las entradas de [Novedades](/ronin/guias/pedidos-del-portal/#novedades), el pull request de exploración y la exploración nocturna.
+5. Junta el resto: reviews de pull requests de personas, los spikes, prototipos y exploraciones pedidos en issues desde el tablero, las entradas de [Novedades](/ronin/guias/pedidos-del-portal/#novedades), el pull request de exploración y la exploración nocturna.
 
 </Steps>
 
@@ -29,17 +29,16 @@ Cada acción es una corrida de Claude aislada en su worktree, que termina al com
 
 ## Los eventos
 
-Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handler: un proceso que corre solo los flujos que ese evento puede mover, solo sobre ese issue o pull request. Un comentario en un pull request mueve sus comandos, su review y su issue; un CI que termina, el auto-merge y el issue de esa suite.
+Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handler: un proceso que corre solo los flujos que ese evento puede mover, solo sobre ese issue o pull request. Un comentario en un pull request mueve su review y su issue; un CI que termina, el auto-merge y el issue de esa suite.
 
-- **El 👀 llega al instante:** el servidor lo pone apenas recibe un comentario que menciona a ronin, antes de procesarlo.
 - **Lo propio no cuenta:** los comentarios y reviews de la cuenta de ronin no lanzan nada.
 - **El tick sigue:** levanta lo que ningún handler hizo (un webhook que no llegó, un runner apagado) y el trabajo periódico.
 
 ## Quién trabaja en qué
 
 - **Un lock por recurso:** cada trabajo toma lo que toca (`issue-N` para todo el stack de un issue, `pr-N` para un pull request ajeno) antes de leer GitHub. El tick saltea lo que está tomado; un handler espera a que se libere, así lo que lee es el estado posterior.
-- **Un cupo por repositorio:** a lo sumo `concurrency` (o `TICK_CONCURRENCY`) agentes a la vez en cada repositorio, y cada repositorio tiene su cola: uno con mucho asignado nunca deja esperando a otro. Los comandos que no corren un agente, como `/help`, no esperan cupo.
-- **Qué va primero:** cuando hay más trabajo que cupos (por ejemplo, cuando vuelve la cuota de Claude), primero lo que espera una persona: atender una review o comentarios, la review interna de un pull request, la conversación de un spec, un pedido del portal. Después la review de los pull requests de otros, después el trabajo nuevo (slices, planes, `/spike`) y al final lo de fondo (exploración, Novedades). Lo que lleva más de 20 horas esperando pasa delante de todo.
+- **Un cupo por repositorio:** a lo sumo `concurrency` (o `TICK_CONCURRENCY`) agentes a la vez en cada repositorio, y cada repositorio tiene su cola: uno con mucho asignado nunca deja esperando a otro. Lo que no corre un agente, como lanzar un prototipo, no espera cupo.
+- **Qué va primero:** cuando hay más trabajo que cupos (por ejemplo, cuando vuelve la cuota de Claude), primero lo que espera una persona: atender una review o comentarios, la review interna de un pull request, la conversación de un spec, un pedido del portal. Después la review de los pull requests de otros, después el trabajo nuevo (slices, planes, spikes) y al final lo de fondo (exploración, Novedades). Lo que lleva más de 20 horas esperando pasa delante de todo.
 - **Entre runners:** el primero que toma un trabajo lo tiene, anotado en el modelo, hasta que se bloquea o termina; los otros runners lo saltean. Dos que lo intentan a la vez no lo pueden tomar los dos.
 
 ## Cuota de Claude

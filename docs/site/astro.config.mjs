@@ -37,7 +37,6 @@ export default defineConfig({
         {
           label: 'Referencia',
           items: [
-            'referencia/comandos',
             'referencia/acciones',
             'referencia/atajos',
             'referencia/bloqueos',

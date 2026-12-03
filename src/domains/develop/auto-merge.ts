@@ -1,13 +1,10 @@
-import { markProcessed } from '@platform/state/processed-comments.js';
 import {
   addIssueLabel,
   commentOnSpecPr,
   listOpenPrsForAutoMerge,
   mergePullRequest,
   removeIssueLabel,
-  replyToComment,
   type AutoMergeCandidate,
-  type Comment,
 } from '@platform/github/github.js';
 import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
 import {
@@ -213,18 +210,8 @@ async function turnOff(prNumber: number, reason: string): Promise<void> {
   }
 }
 
-// The command itself: puts the label on or off and answers in the comment's
-// own place with what the merge is still waiting for — or, for a PR that
-// already conflicts, why it wasn't turned on. It's marked done last,
-// so a failure halfway is retried next tick (adding or removing the label
-// twice is harmless).
-export async function applyAutoMergeCommand(prNumber: number, comment: Pick<Comment, 'id' | 'kind'>, action: AutoMergeAction): Promise<void> {
-  await replyToComment(prNumber, comment, (await setAutoMerge(prNumber, action)).reply);
-  await markProcessed(comment);
-}
-
-// The label put on or taken off, and what to answer: also for what's asked
-// from the tablero (#446), answered there. `refused`: it couldn't be turned on.
+// The label put on or taken off, and what to answer: asked from the
+// tablero (#446), answered there. `refused`: it couldn't be turned on.
 export async function setAutoMerge(prNumber: number, action: AutoMergeAction): Promise<{ reply: string; refused: boolean }> {
   const login = config.githubLogin;
   if (action === 'off') {
@@ -244,16 +231,16 @@ export async function setAutoMerge(prNumber: number, action: AutoMergeAction): P
 // --- replies ---
 
 export function renderAutoMergeOn(blockers: AutoMergeBlockers, login: string): string {
-  const cancel = `Para cancelarlo: \`@${login} /auto-merge off\`, o saca el label \`${LABEL_AUTO_MERGE}\`.`;
+  const cancel = `Para cancelarlo: desactívalo desde el tablero, o saca el label \`${LABEL_AUTO_MERGE}\`.`;
   if (blockers.disable) {
-    return `⚠️ No activé el auto-merge: este pull request ${blockers.disable}. Cuando esté resuelto, vuelve a pedir \`@${login} /auto-merge\`.`;
+    return `⚠️ No activé el auto-merge: este pull request ${blockers.disable}. Cuando esté resuelto, vuelve a pedirlo desde el tablero.`;
   }
   const status = blockers.waits.length === 0 ? 'Ya está aprobado y en verde: lo mergeo en el próximo tick.' : `Falta: ${blockers.waits.join(', ')}.`;
   return `🔀 Auto-merge activado: mergeo este pull request apenas esté aprobado y con los checks en verde. ${status} ${cancel}`;
 }
 
 export function renderAutoMergeOff(login: string): string {
-  return `Auto-merge desactivado: este pull request no se va a mergear solo. Para volver a activarlo: \`@${login} /auto-merge\`.`;
+  return `Auto-merge desactivado: este pull request no se va a mergear solo. Para volver a activarlo, pídelo desde el tablero.`;
 }
 
 export function renderAutoMerged(): string {
@@ -261,5 +248,5 @@ export function renderAutoMerged(): string {
 }
 
 export function renderAutoMergeDisabled(reason: string, login: string): string {
-  return `⚠️ Desactivé el auto-merge de este pull request: ${reason}. Cuando esté resuelto, vuelve a pedir \`@${login} /auto-merge\`.`;
+  return `⚠️ Desactivé el auto-merge de este pull request: ${reason}. Cuando esté resuelto, vuelve a pedirlo desde el tablero.`;
 }

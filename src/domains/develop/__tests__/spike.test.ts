@@ -4,133 +4,91 @@ const listOpenUnmanagedIssues = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
   listOpenUnmanagedIssues: (...args: unknown[]) => listOpenUnmanagedIssues(...args),
 }));
-
-const findTrustedSpikeCommand = vi.fn();
-const findTrustedExploreCommand = vi.fn();
-const parseSpikeCommand = vi.fn();
-vi.mock('@domains/commands/mentions.js', () => ({
-  // One read per issue now returns both commands; the tests drive each half.
-  findTrustedIssueCommands: async (...args: unknown[]) => ({
-    spike: await findTrustedSpikeCommand(...args),
-    explore: await findTrustedExploreCommand(...args),
-    spec: [],
-  }),
-  parseSpikeCommand: (...args: unknown[]) => parseSpikeCommand(...args),
-  parseSpecCommand: () => null,
-  parseExploreCommand: (body: string) => {
-    const match = body.match(/\/explore\s+(\S+)(?:\s+(\d+))?/);
-    return match ? { appName: match[1], ...(match[2] ? { maxFunctions: Number(match[2]) } : {}) } : null;
-  },
-}));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/app' }) }));
+vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin' } }));
 
 import { findIssueCommands, findIssuesNeedingSpike } from '../spike.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import { createCommand } from '@platform/commands/store.js';
 
-// What was asked from the tablero is in the database (#831); here, nothing.
-useTestDb(['commands']);
-vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/commands/mentions.js')>()),
-  issuesWithTableroCommands: async () => [],
-}));
+// What's asked from the tablero on an issue (#446) is all there is (#831):
+// nothing is read in a GitHub comment.
+const db = useTestDb(['commands']);
 
-function issue(overrides: Partial<{ number: number; title: string; updatedAt: string }> = {}) {
-  return { number: 500, title: 'Login redirects to 404', updatedAt: new Date().toISOString(), ...overrides };
-}
+const ask = (number: number, kind: string, args: Record<string, unknown> = {}, repo = 'acme/app') =>
+  createCommand(db(), { repo, number, kind, args, requestedBy: 'persona' });
 
-function comment(overrides: Partial<{ id: number; kind: 'issue' | 'review'; body: string; reactionsEyes: number; authorLogin: string }> = {}) {
-  return { id: 1, kind: 'issue' as const, body: '@ronin /spike backoffice', reactionsEyes: 0, authorLogin: 'someone', ...overrides };
+function issue(number: number) {
+  return { number, title: 'Login redirects to 404', updatedAt: new Date().toISOString() };
 }
 
 beforeEach(() => {
   listOpenUnmanagedIssues.mockReset().mockResolvedValue([]);
-  findTrustedSpikeCommand.mockReset().mockResolvedValue([]);
-  findTrustedExploreCommand.mockReset().mockResolvedValue([]);
-  parseSpikeCommand.mockReset().mockReturnValue({ appName: 'backoffice', instruction: undefined });
 });
 
 describe('findIssuesNeedingSpike', () => {
-  it('returns a candidate for an issue with a valid trusted /spike command', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue()]);
-    findTrustedSpikeCommand.mockResolvedValue([comment()]);
-    parseSpikeCommand.mockReturnValue({ appName: 'backoffice', instruction: 'revisá el flujo de checkout' });
+  it('returns a candidate for a spike asked from the tablero, with its app and instruction', async () => {
+    listOpenUnmanagedIssues.mockResolvedValue([issue(500)]);
+    await ask(500, 'spike', { app: 'backoffice', text: 'revisa el flujo de checkout' });
 
     const result = await findIssuesNeedingSpike();
 
-    expect(result).toEqual([{ issueNumber: 500, appName: 'backoffice', instruction: 'revisá el flujo de checkout', trigger: [comment()] }]);
+    expect(result).toEqual([
+      expect.objectContaining({
+        issueNumber: 500,
+        appName: 'backoffice',
+        instruction: 'revisa el flujo de checkout',
+        trigger: [expect.objectContaining({ kind: 'command' })],
+      }),
+    ]);
   });
 
-  it('skips an issue with no /spike command at all', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue()]);
-    findTrustedSpikeCommand.mockResolvedValue([]);
+  it("doesn't read GitHub at all when nothing was asked", async () => {
+    const result = await findIssuesNeedingSpike();
+
+    expect(result).toEqual([]);
+    expect(listOpenUnmanagedIssues).not.toHaveBeenCalled();
+  });
+
+  it('skips one without an app', async () => {
+    listOpenUnmanagedIssues.mockResolvedValue([issue(500)]);
+    await ask(500, 'spike');
 
     const result = await findIssuesNeedingSpike();
 
     expect(result).toEqual([]);
   });
 
-  it('skips a malformed command missing app_name', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue()]);
-    findTrustedSpikeCommand.mockResolvedValue([comment({ body: '@ronin /spike' })]);
-    parseSpikeCommand.mockReturnValue(null);
+  it('never takes an issue ronin already manages, nor one of another repo', async () => {
+    listOpenUnmanagedIssues.mockResolvedValue([issue(501)]);
+    await ask(500, 'spike', { app: 'backoffice' });
+    await ask(501, 'spike', { app: 'backoffice' }, 'acme/otro');
 
     const result = await findIssuesNeedingSpike();
 
     expect(result).toEqual([]);
-  });
-
-  it('never sees an already ronin-managed issue — listOpenUnmanagedIssues already excludes it', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([]);
-
-    const result = await findIssuesNeedingSpike();
-
-    expect(result).toEqual([]);
-    expect(findTrustedSpikeCommand).not.toHaveBeenCalled();
-  });
-
-  it('isolates a failure on one issue from the rest', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue({ number: 500 }), issue({ number: 501, title: 'Other issue' })]);
-    findTrustedSpikeCommand.mockRejectedValueOnce(new Error('gh: HTTP 500')).mockResolvedValueOnce([comment()]);
-
-    const result = await findIssuesNeedingSpike();
-
-    expect(result).toEqual([{ issueNumber: 501, appName: 'backoffice', instruction: undefined, trigger: [comment()] }]);
   });
 });
 
 describe('findIssueCommands', () => {
-  it('finds /explore with its app and optional function count, next to /spike', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue({ number: 500 }), issue({ number: 501 })]);
-    findTrustedSpikeCommand.mockResolvedValueOnce([comment()]).mockResolvedValueOnce([]);
-    findTrustedExploreCommand.mockResolvedValueOnce([]).mockResolvedValueOnce([comment({ id: 9, body: '@ronin /explore backoffice 2' })]);
+  it('finds each kind with its arguments, the function count of an exploration too', async () => {
+    listOpenUnmanagedIssues.mockResolvedValue([issue(500), issue(501), issue(502)]);
+    await ask(500, 'spike', { app: 'backoffice' });
+    await ask(501, 'explore', { app: 'backoffice', text: '2' });
+    await ask(502, 'prototype', { app: 'webapp', text: 'el modal más ancho' });
 
-    const { spikes, explores } = await findIssueCommands();
-
-    expect(spikes.map((s) => s.issueNumber)).toEqual([500]);
-    expect(explores).toEqual([
-      { issueNumber: 501, appName: 'backoffice', maxFunctions: 2, trigger: [comment({ id: 9, body: '@ronin /explore backoffice 2' })] },
-    ]);
-  });
-});
-
-// gh listed only 30 open issues, so a command on any past those was never
-// seen. Now all of them are listed, and only the ones updated lately have
-// their comments read.
-describe('findIssueCommands — which issues it reads', () => {
-  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
-
-  it('reads the comments of the issues updated in the last days, not of the ones nobody touched', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue({ number: 500, updatedAt: daysAgo(1) }), issue({ number: 501, updatedAt: daysAgo(10) })]);
-    findTrustedSpikeCommand.mockResolvedValue([comment()]);
-
-    const { spikes } = await findIssueCommands();
+    const { spikes, explores, prototypes, specs } = await findIssueCommands();
 
     expect(spikes.map((s) => s.issueNumber)).toEqual([500]);
-    expect(findTrustedSpikeCommand).toHaveBeenCalledTimes(1);
+    expect(explores).toEqual([expect.objectContaining({ issueNumber: 501, appName: 'backoffice', maxFunctions: 2 })]);
+    expect(prototypes).toEqual([expect.objectContaining({ issueNumber: 502, appName: 'webapp', instruction: 'el modal más ancho' })]);
+    expect(specs).toEqual([]);
   });
 
-  it('reads the issues an event names, however long ago they were updated', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue({ number: 500, updatedAt: daysAgo(10) }), issue({ number: 501, updatedAt: daysAgo(10) })]);
-    findTrustedSpikeCommand.mockResolvedValue([comment()]);
+  it('reads only the issues an event names', async () => {
+    listOpenUnmanagedIssues.mockResolvedValue([issue(500), issue(501)]);
+    await ask(500, 'spike', { app: 'backoffice' });
+    await ask(501, 'spike', { app: 'backoffice' });
 
     const { spikes } = await findIssueCommands([501]);
 

@@ -9,7 +9,7 @@ export function describeTtl(minutes: number): string {
 }
 
 export function renderPreviewExpired(ttlMinutes: number, login: string): string {
-  return `⌛ Bajé la preview de este pull request: llevaba ${describeTtl(ttlMinutes)} arriba. Pide \`@${login} /preview\` para levantarla de nuevo.`;
+  return `⌛ Bajé la preview de este pull request: llevaba ${describeTtl(ttlMinutes)} arriba. Se puede levantar de nuevo desde el tablero.`;
 }
 
 export function renderPreviewStarting(sha: string, withData: boolean): string {
@@ -42,12 +42,12 @@ export function untouchedAppNote(appName: string, path: string): string {
 
 // What's seen when it's up (#678): the address and how long it lives in
 // one line, what was prepared and the users to enter with. How to take it
-// down, update it or ask for more data is in /help and the docs, not here
+// down, update it or ask for more data is in the docs, not here
 // every time.
 export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
   const lifetime = ttlMinutes > 0 ? `se baja sola en ${describeTtl(ttlMinutes)}` : 'se baja sola al mergear o cerrar el pull request';
   const where = personal() ? 'se abre en este equipo' : 'solo desde la tailnet';
-  const stop = personal() ? '' : ` \`@${login} /preview stop\` la baja antes.`;
+  const stop = personal() ? '' : ' Desde el tablero se baja antes.';
   const users = result.users.map((u) => `| ${u.role} | \`${u.username}\` | \`${u.password}\` |`);
   return [
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}** (commit \`${result.sha.slice(0, 7)}\`, ${where}; ${lifetime}).${stop}`,

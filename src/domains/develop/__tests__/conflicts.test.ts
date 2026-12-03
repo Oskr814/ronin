@@ -295,6 +295,6 @@ describe('renderConflictsOutcome', () => {
   });
 
   it('asks to run it again when the branch moved', () => {
-    expect(renderConflictsOutcome({ kind: 'branch-moved', base: 'main' }, 'ronin')).toContain('`@ronin /resolve-conflicts`');
+    expect(renderConflictsOutcome({ kind: 'branch-moved', base: 'main' }, 'ronin')).toContain('Vuelve a pedirlo desde el tablero.');
   });
 });

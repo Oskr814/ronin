@@ -229,7 +229,7 @@ export function renderConflictsOutcome(outcome: ConflictsOutcome, login: string)
     case 'merged-clean':
       return `✅ Traje ${base} al pull request (${outcome.sha.slice(0, 7)}). No había conflictos que git no pudiera resolver solo.`;
     case 'branch-moved':
-      return `⚠️ La rama del pull request recibió commits mientras resolvía los conflictos, así que no subí nada. Vuelve a pedirlo con \`@${login} /resolve-conflicts\`.`;
+      return `⚠️ La rama del pull request recibió commits mientras resolvía los conflictos, así que no subí nada. Vuelve a pedirlo desde el tablero.`;
     case 'unresolved': {
       const parts = [
         `⚠️ No pude resolver los conflictos con ${base}: ${outcome.reason}. No subí nada.`,

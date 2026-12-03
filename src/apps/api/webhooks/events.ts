@@ -31,7 +31,7 @@ const LABEL_IN_PROGRESS = 'ronin:in-progress';
 // The flows each event/action can move — tick.ts runs only those, and only
 // for the event's issue or PR (see Scope). Everything else (push, label,
 // etc.) is noise nothing reacts to.
-const PR_ACTIVITY: Flow[] = ['issues', 'idle-commands', 'review', 'exploration'];
+const PR_ACTIVITY: Flow[] = ['issues', 'review', 'exploration'];
 const FLOWS: Record<string, Record<string, Flow[]>> = {
   // A portal request's issue closing tells the person (#114).
   // ronin:in-progress put back by hand: the issue is taken up again right then.
@@ -124,24 +124,11 @@ function resourcesOf(eventName: string, payload: EventPayload): string[] {
   return [payload.issue?.pull_request ? `pr-${number}` : `issue-${number}`];
 }
 
-// A comment that's a command — "@<login> /<something>" — other than
-// /fix-comments: help, typos and misplaced commands, /preview,
-// /resolve-conflicts, /auto-merge. All of them are answered or launched by
-// findUnprocessedMentions alone (mentions.ts), without an agent run, so its
-// handler goes straight to that and nothing else (tick.ts's 'pr-commands').
-// /fix-comments does need its flow: the issue's pipeline, or the external
-// PR's review.
-function isQuickCommand(body: string, botLogin: string): boolean {
-  // botLogin is operator config (RONIN_GITHUB_LOGIN), never comment input —
-  // same reasoning as mentions.ts's mentionsHandle.
-  return new RegExp(`\\B@${botLogin}\\s+/[\\w-]`, 'i').test(body) && !/\/fix-comments\b/i.test(body);
-}
-
 const COMMENT_EVENTS = ['issue_comment', 'pull_request_review_comment', 'pull_request_review'];
 const BOT_COMMENT_EVENTS = ['issue_comment', 'pull_request_review_comment'];
 
-// botLogin is operator config (RONIN_GITHUB_LOGIN), never comment input —
-// same reasoning as isQuickCommand's.
+// botLogin is operator config (RONIN_GITHUB_LOGIN), never comment input, and
+// a GitHub login has no regex metacharacters.
 const mentions = (body: string, botLogin: string): boolean => new RegExp(`\\B@${botLogin}\\b`, 'i').test(body);
 
 // Whether a delivery comes in a burst, and so waits the long debounce window
@@ -171,7 +158,7 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   // (ronin reads that link later, in the issue's own run). A bot's review
   // still counts: it may matter to auto-merge.
   if (BOT_COMMENT_EVENTS.includes(eventName) && payload.sender?.type === 'Bot' && !mentions(payload.comment?.body ?? '', botLogin)) return null;
-  // Only ronin:auto-merge going on (by hand or by /auto-merge): ronin changes
+  // Only ronin:auto-merge going on (by hand or from the tablero): ronin changes
   // other labels on its own PRs as it works, and each of those would start
   // another run.
   if (eventName === 'pull_request' && payload.action === 'labeled' && payload.label?.name !== LABEL_AUTO_MERGE) return null;
@@ -183,12 +170,10 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   )
     return null;
 
-  let flows = payload.action === undefined ? undefined : FLOWS[eventName]?.[payload.action];
+  const flows = payload.action === undefined ? undefined : FLOWS[eventName]?.[payload.action];
   if (!flows) return null;
-  // A comment on an issue (not a PR) can only be a command on it.
-  if (eventName === 'issue_comment' && !payload.issue?.pull_request) flows = ['issue-commands'];
-  else if ((eventName === 'issue_comment' || eventName === 'pull_request_review_comment') && isQuickCommand(payload.comment?.body ?? '', botLogin))
-    flows = ['pr-commands'];
+  // A comment on an issue (not a PR) asks nothing: orders go by the tablero (#831).
+  if (eventName === 'issue_comment' && !payload.issue?.pull_request) return null;
   const resources = resourcesOf(eventName, payload);
   // A suite on a branch with no PR (a push to main) has nothing to look at.
   if (resources.length === 0) return null;
@@ -230,18 +215,5 @@ export function commentOf(eventName: string, payload: EventPayload): EventCommen
       },
     };
   }
-  return null;
-}
-
-// The comment to put the "got it" 👀 on as soon as the event arrives
-// (github.ts's addAckReaction): a new comment mentioning ronin, by someone
-// other than ronin. Null for anything else.
-export function ackTarget(eventName: string, payload: EventPayload, botLogin: string): { commentId: number; kind: 'issue' | 'review' } | null {
-  if (payload.action !== 'created' || typeof payload.comment?.id !== 'number') return null;
-  if (sameLogin(payload.sender?.login, botLogin)) return null;
-  // Same rule as mentions.ts's mentionsHandle.
-  if (!new RegExp(`\\B@${botLogin}\\b`, 'i').test(payload.comment.body ?? '')) return null;
-  if (eventName === 'issue_comment') return { commentId: payload.comment.id, kind: 'issue' };
-  if (eventName === 'pull_request_review_comment') return { commentId: payload.comment.id, kind: 'review' };
   return null;
 }

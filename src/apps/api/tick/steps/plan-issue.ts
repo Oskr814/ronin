@@ -17,7 +17,6 @@ import { reviewTask } from '@domains/review/prompts.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
-import { answerPrMentions, commentOrders } from '@domains/commands/mentions.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
@@ -82,32 +81,27 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
 
 // The issue's pass with the planner deciding (#501, S3 step 3). First what
 // happened outside: merged slices and the stack's PRs in the checklist and
-// the model. With orders in comments, their mentions too, which the tick
-// answers. Then the planner reads the model and decides, and
+// the model. Then the planner reads the model and decides, and
 // domains/planner/execute.ts carries it out: the model is written (B2c),
 // and the labels go out from it by the outbox.
 //
-// Without orders in comments (§8 step 4) what's asked on a PR comes only
-// from the tablero, and the planner sees it: it answers that first, and
-// then reads and decides again, as the tick reads the PR again after
-// answering. A mention on GitHub only gets its answer, here.
+// What's asked on a PR comes only from the tablero (#831), and the planner
+// sees it: it answers that first, and then reads and decides again, as the
+// tick reads the PR again after answering.
 export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus[]): Promise<void> {
   const stopped = await modelWrites().stopped(targetOf(issue));
   if (stopped) {
     log.info(`${nameOf(issue)}: tiene un bloqueo abierto (${stopped}), el planificador no lo toca`);
     return;
   }
-  const orders = commentOrders();
   const allPrs = await syncMergedSlices(issue, openPrs);
   const prs = new Map<number, StackedPr>();
   for (const stacked of toStackedPrs(prsForIssue(allPrs, branchOf(issue)))) {
     await recordSlice(issue, stacked);
-    if (!orders && !stacked.isDraft)
-      await answerPrMentions(stacked.number).catch((error) => log.error(`pull request #${stacked.number}: no se pudieron contestar las menciones`, error));
-    prs.set(stacked.number, stacked.isDraft || !orders ? stacked : await answerMentions(issue, stacked));
+    prs.set(stacked.number, stacked);
   }
 
-  let planned = await planWork(plannerDeps(hasSpec(issue), { requests: !orders }), targetOf(issue));
+  let planned = await planWork(plannerDeps(hasSpec(issue), { requests: true }), targetOf(issue));
   if (!planned) {
     log.info(`${nameOf(issue)}: el modelo todavía no lo tiene; el planificador lo toma en la próxima pasada`);
     return;

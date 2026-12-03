@@ -158,7 +158,7 @@ export function Questions({ v }: { v: ItemPage }) {
       <footer>
         <span className="m">
           {asking.on === 'pr'
-            ? `Se comenta en ${w.change.the} a tu nombre, mencionando a ronin.`
+            ? 'Van a ronin, no a GitHub, y su respuesta queda aquí.'
             : `Quedan en ronin, no en GitHub${asking.blocked ? `, y destraban ${w.issue.the}` : ''}.`}
         </span>
         <button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>

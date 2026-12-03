@@ -1,7 +1,25 @@
-// Where ronin's own footer starts in the body of a PR it opened: the
-// commands table (domains/commands/help.ts). What goes before it is the PR's
-// description, which ronin rewrites and links to Linear above the footer.
+// Where ronin's own footer starts in the body of a PR it opened: the link
+// to its item in the tablero (withDashboardFooter). What goes before it is
+// the PR's description, which ronin rewrites and links to Linear above the
+// footer. The name stays from when the footer was the commands table: PRs
+// already open carry it.
 export const HELP_FOOTER_MARKER = '<!-- ronin:help -->';
+
+// The footer of every PR ronin opens: where to ask it for something, the
+// PR's item in the tablero (#831: nothing is asked in GitHub comments).
+// Idempotent: a body that already has it is left as it is.
+export function withDashboardFooter(body: string, itemUrl?: string): string {
+  if (body.includes(HELP_FOOTER_MARKER)) return body;
+
+  const footer = [
+    HELP_FOOTER_MARKER,
+    ...(itemUrl
+      ? [`🥷 [Abrir en el tablero de ronin](${itemUrl}): lo que necesites de ronin en este pull request se pide desde ahí, y ahí están sus respuestas.`]
+      : []),
+  ].join('\n');
+
+  return body.trim() ? `${body.trimEnd()}\n\n${footer}` : footer;
+}
 
 // The first line of a PR ronin opened for a work (#501, plan B's B4): the
 // reference its issues integration gives ("Closes #12", "Parte de #12",

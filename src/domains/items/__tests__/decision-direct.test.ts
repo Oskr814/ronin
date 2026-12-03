@@ -109,13 +109,14 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     ).rejects.toThrow('el pull request no cambia ese archivo');
   });
 
-  it('keeps on GitHub what lives there: line comments from Archivos, or no way to wake the run', async () => {
+  it('sends the line comments from Archivos as a review, and asks ronin for them as a command (#831)', async () => {
     pendingReview.mockResolvedValueOnce({ id: 'PRR_1', threads: [] });
+
     await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Mirá los comentarios' }, 'ronin-agent', wake);
-    expect(commentOnIssue).toHaveBeenLastCalledWith('gho_user', 'acme/product', 918, '@ronin-agent /fix-comments\n\nMirá los comentarios');
-    await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Sin cola' }, 'ronin-agent');
-    expect(commentOnIssue).toHaveBeenLastCalledWith('gho_user', 'acme/product', 918, '@ronin-agent Sin cola');
-    expect(await listCommands(db, 'acme/product', [918])).toEqual([]);
-    expect(wake).not.toHaveBeenCalled();
+
+    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1', event: 'COMMENT' }));
+    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect((await listCommands(db, 'acme/product', [918])).map((c) => c.args.text)).toEqual(['/fix-comments\n\nMirá los comentarios']);
+    expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
   });
 });

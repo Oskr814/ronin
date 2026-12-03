@@ -57,9 +57,8 @@ export interface RepoEntry {
   // import, the model written as ronin goes and the planner are always on
   // (plan B, B2a): `import`, `write` and `decide` are still read, and do
   // nothing. `reflect`: the state labels and ronin:blocked out from the
-  // model by the outbox, as its reflection. `commentOrders: false` (§8 step
-  // 4): no orders read in comments, only from the dashboard; a mention gets
-  // one answer that says so.
+  // model by the outbox, as its reflection. `commentOrders` decides nothing
+  // since #831: no order is read in a comment.
   model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean; commentOrders?: boolean };
 }
 

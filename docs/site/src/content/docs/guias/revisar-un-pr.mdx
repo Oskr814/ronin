@@ -41,7 +41,7 @@ Todo queda en GitHub a tu nombre, igual que en *Files changed*:
 | **Comentar el archivo** | **Comentar archivo**, en su encabezado. |
 | **Sugerir un cambio** | **± Sugerir cambio**, en el editor: pone el código de esas líneas para editarlo. En GitHub queda como sugerencia, con el botón para aplicarla. |
 | **Conversaciones** | **Responder…**, **Resolver conversación** o **Reabrir**. |
-| **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del pull request. Se crea a tu nombre, o en el tracker del workspace si sus issues no están en GitHub ([Nuevo issue](/ronin/referencia/acciones/#nuevo-issue)). Para que lo escriba ronin, mirando el código, menciónalo en el hilo: [Abrir un issue](/ronin/referencia/comandos/#abrir-un-issue). |
+| **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del pull request. Se crea a tu nombre, o en el tracker del workspace si sus issues no están en GitHub ([Nuevo issue](/ronin/referencia/acciones/#nuevo-issue)). Para que lo escriba ronin, mirando el código, pídeselo con *Ajustar*: [Abrir un issue](/ronin/referencia/acciones/#abrir-un-issue). |
 | **Visto** | El mismo *Viewed* de GitHub. Si el archivo cambia, GitHub lo vuelve a marcar sin ver. |
 
 ### Comentar lo que seleccionas
@@ -62,13 +62,13 @@ Para mandarla, **Terminar revisión ▾** (arriba en la ficha, en la barra de Ar
 
 - un resumen opcional;
 - **Comentar**, **Aprobar** o **Pedir cambios**. En tu propio pull request solo puedes comentar: GitHub no deja aprobarlo ni pedirle cambios;
-- en un draft de ronin, **Que ronin los atienda ahora**: después de la revisión comenta `@ronin-agent /fix-comments` a tu nombre. Hace falta porque ronin no lee el resumen de una revisión;
+- en un draft de ronin, **Que ronin los atienda ahora**: después de la revisión se lo pide a ronin, y su respuesta queda en el tablero. Hace falta porque ronin no lee el resumen de una revisión;
 - **Descartar** borra la revisión pendiente con todo lo que tenía.
 
 Al mandarla, el panel se cierra y la conversación del pull request la muestra *enviando…*. Al aprobar o pedir cambios, el tablero lo muestra enseguida (*aprobado*, *cambios pedidos*) en la ficha, la lista, *Hoy* y el pedido, sin esperar a la próxima lectura de GitHub. Si GitHub no la toma, se deshace y el panel vuelve con el resumen y el motivo.
 
 <Aside type="tip" title="Que ronin aplique los comentarios">
-En el pull request de una persona (no fork), `@ronin-agent /fix-comments` aplica en un solo pase todos los hilos abiertos. Ver [`/fix-comments`](/ronin/referencia/comandos/#fix-comments).
+En el pull request de una persona (no fork), **Ajustar** aplica en un solo pase todos los hilos abiertos. Ver [Atender los comentarios](/ronin/referencia/acciones/#atender-los-comentarios).
 </Aside>
 
 En un pull request de exploración la revisión no aparece: se aprueba desde **Fichas**. Ver [Explorar una aplicación](/ronin/guias/explorar-una-app/).

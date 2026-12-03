@@ -22,8 +22,6 @@ export type Flow =
   // apps/api/webhooks/handler.ts); the cron pass does it in the sweeps.
   | 'previews'
   | 'issues'
-  | 'idle-commands'
-  | 'pr-commands'
   | 'review'
   | 'issue-commands'
   | 'updates'

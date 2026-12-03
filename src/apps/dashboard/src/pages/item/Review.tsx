@@ -44,7 +44,7 @@ export const reviewLabel = (v: ItemPage, w: Words) =>
 // Whether approving offers the auto-merge: only to approve, on a PR that
 // doesn't have it yet, isn't a draft (ronin doesn't read commands on a
 // human's draft) and doesn't conflict (the command would refuse it), and
-// never along with /fix-comments.
+// never along with the comments for ronin.
 function autoMergeChoice(event: ReviewEvent, v: ItemPage, withFix: boolean): 'offer' | 'with-fix' | null {
   const d = v.detail?.data;
   if (event !== 'APPROVE' || !d?.ronin || !d.pr || d.pr.isDraft || d.pr.mergeable === 'CONFLICTING' || d.pr.labels?.includes('ronin:auto-merge')) return null;
@@ -63,7 +63,7 @@ export function useReview(v: ItemPage | null) {
     if (next && !v.files.data) v.files.load();
   };
   // What's sent, from the panel's state: the event (only Comment on one's
-  // own PR), /fix-comments on ronin's when there's something to fix.
+  // own PR), the comments asked of ronin on its own when there's something to fix.
   const shape = (r: Reviewing) => {
     const data = v?.files.data;
     if (!v || !data) return null;
@@ -101,9 +101,9 @@ export function useReview(v: ItemPage | null) {
             autoMerge: s.autoMerge,
           },
         }),
-      )) as { url?: string; fixUrl?: string; autoMergeUrl?: string };
+      )) as { url?: string; fix?: unknown; autoMerge?: unknown };
       shell.toast(
-        `${sentSaid[s.event]}${sent.fixUrl ? '; ronin ya tiene el /fix-comments' : ''}${sent.autoMergeUrl ? ' y le pediste el auto-merge' : ''}.`,
+        `${sentSaid[s.event]}${sent.fix ? '; ronin ya tiene el pedido de atender los comentarios' : ''}${sent.autoMerge ? ' y le pediste el auto-merge' : ''}.`,
         sent.url,
       );
       // It comes back as a review, not a comment: the note goes once the item is read again.
@@ -220,9 +220,7 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
             <input type="checkbox" id="rfix" checked={p.fix} onChange={(e) => review.setP({ ...p, fix: e.target.checked })} />
             <span>
               <b>Que ronin los atienda ahora</b>
-              <small>
-                Después de la revisión comenta <code>{`@${d!.ronin} /fix-comments`}</code> a tu nombre.
-              </small>
+              <small>Después de la revisión se le pide a ronin, y su respuesta queda aquí.</small>
             </span>
           </label>
         )}
@@ -239,10 +237,10 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
               <b>Mergear apenas pasen los checks</b>
               <small>
                 {merge === 'with-fix' ? (
-                  'No junto con /fix-comments: se mergearía antes de que ronin los atienda. El auto-merge se puede pedir cuando estén.'
+                  'No junto con los comentarios para ronin: se mergearía antes de que los atienda. El auto-merge se puede pedir cuando estén.'
                 ) : (
                   <>
-                    Después de aprobar comenta <code>{`@${d!.ronin} /auto-merge`}</code> a tu nombre (el label <code>ronin:auto-merge</code>).
+                    Después de aprobar se le pide a ronin (el label <code>ronin:auto-merge</code>).
                   </>
                 )}
               </small>

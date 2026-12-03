@@ -1,11 +1,9 @@
-import { listOpenUnmanagedIssues } from '@platform/github/github.js';
+import { listOpenUnmanagedIssues, type Comment } from '@platform/github/github.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { issuesWithTableroCommands } from '@platform/commands/mentions.js';
-import { findTrustedIssueCommands, parseExploreCommand, parsePrototypeCommand, parseSpecCommand, parseSpikeCommand } from '../commands/mentions.js';
+import { asIssueCommand, issuesWithTableroCommands, tableroIssueCommands } from '@platform/commands/mentions.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { config } from '@platform/config/config.js';
-import { asIssueCommand } from '@platform/commands/mentions.js';
 import { waitingWorkCommands, type Command } from '@platform/commands/store.js';
 import type { SpikeCandidate, ExploreCandidate, SpecCandidate, PrototypeCandidate } from './types.js';
 
@@ -16,59 +14,69 @@ export interface IssueCommandCandidates {
   prototypes: PrototypeCandidate[];
 }
 
-// Separate module from tick.ts (orchestrator) and github.ts (low-level `gh`
-// layer) — same split as domains/review/external.ts and mentions.ts.
+// What's asked from the tablero on an issue (#446) comes written as the
+// command it was before #831 ("@ronin /spike backoffice revisa el checkout",
+// platform/commands/mentions.ts's asIssueCommand): the kind, an app and an
+// optional instruction. Null without the app: nothing to build a candidate from.
+function parseCommand(body: string, kind: string): { appName: string; instruction?: string } | null {
+  const match = body.match(new RegExp(`/${kind}\\s+(\\S+)(?:\\s+([\\s\\S]+))?`, 'i'));
+  if (!match) return null;
+
+  const instruction = match[2]?.trim();
+
+  return { appName: match[1]!, ...(instruction ? { instruction } : {}) };
+}
+
+// /explore's instruction may start with how many functions to look at, ten at most.
+function parseExplore(body: string): { appName: string; maxFunctions?: number } | null {
+  const match = body.match(/\/explore\s+([\w.-]+)(?:\s+(\d+))?/i);
+  if (!match) return null;
+
+  const max = match[2] ? Number(match[2]) : undefined;
+
+  return { appName: match[1]!, ...(max && max > 0 ? { maxFunctions: Math.min(max, 10) } : {}) };
+}
+
+// The kind a command was asked as: the first "/<kind>" of its body.
+const kindOf = (c: Comment): string | undefined => c.body.match(/\/(spike|explore|spec|prototype)\b/i)?.[1]?.toLowerCase();
+
+// Separate module from tick.ts (orchestrator) and github.ts (low-level `gh` layer).
 export async function findIssuesNeedingSpike(): Promise<SpikeCandidate[]> {
   return (await findIssueCommands()).spikes;
 }
 
-// A command is a comment, and a comment updates its issue: an issue nobody
-// touched in this long has no new command. Far longer than a tick, so a
-// few ticks that failed in a row still find it; one already handled is
-// skipped anyway (processed-comments.ts).
-const COMMAND_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+// The spikes, explorations, specs and prototypes asked from the tablero on
+// the repo's open unmanaged issues. `only` narrows it to those issues: the
+// event that names them just happened.
+export async function findIssueCommands(only?: number[]): Promise<IssueCommandCandidates> {
+  const repo = activeRepo().productRepo;
+  const asked = only ?? (await issuesWithTableroCommands(() => repo));
+  const found: IssueCommandCandidates = { spikes: [], explores: [], specs: [], prototypes: [] };
+  if (asked.length === 0) return found;
 
-// /spike, /explore, /spec and /prototype, found in one
-// pass over the open unmanaged issues updated lately: their comments are
-// read one issue at a time.
-// `only` narrows it to those issues, like findPrsNeedingReview's, however
-// long ago they were updated: the event that names them just happened.
-export async function findIssueCommands(only?: number[], now = Date.now()): Promise<IssueCommandCandidates> {
-  const open = await listOpenUnmanagedIssues();
-  // One asked from the tablero (#446) doesn't touch the issue on GitHub.
-  const asked = new Set(only ? [] : await issuesWithTableroCommands(() => activeRepo().productRepo));
-  const issues = only
-    ? open.filter((issue) => only.includes(issue.number))
-    : open.filter((issue) => now - Date.parse(issue.updatedAt) <= COMMAND_WINDOW_MS || asked.has(issue.number));
-  const spikes: SpikeCandidate[] = [];
-  const explores: ExploreCandidate[] = [];
-  const specs: SpecCandidate[] = [];
-  const prototypes: PrototypeCandidate[] = [];
-  for (const issue of issues) {
-    // Per-issue isolation: one flaky comment-listing call or malformed
-    // comment must not throw out of the whole loop and zero out /spike for
-    // every other candidate this tick — same reasoning as
-    // findPrsNeedingReview's own per-PR try/catch.
+  const open = new Set((await listOpenUnmanagedIssues()).map((issue) => issue.number));
+  for (const number of asked.filter((n) => open.has(n))) {
+    // Per-issue isolation: one that fails must not leave out every other
+    // candidate of this tick.
     try {
-      const { spike, explore, spec, prototype } = await findTrustedIssueCommands(issue.number);
-      // Uses the first unprocessed command's params — the common case is
-      // exactly one. A malformed command (missing app_name) has nothing
-      // actionable to build a candidate from, so it's skipped rather than
-      // escalated: /spike is advisory, not a task a human is waiting on the
-      // way an assigned issue is.
-      const parsedSpike = spike.length > 0 ? parseSpikeCommand(spike[0].body) : null;
-      if (parsedSpike) spikes.push({ issueNumber: issue.number, appName: parsedSpike.appName, instruction: parsedSpike.instruction, trigger: spike });
-      const parsedExplore = explore.length > 0 ? parseExploreCommand(explore[0].body) : null;
-      if (parsedExplore) explores.push({ issueNumber: issue.number, ...parsedExplore, trigger: explore });
-      const parsedSpec = spec.length > 0 ? parseSpecCommand(spec[0].body) : null;
-      if (parsedSpec) specs.push({ issueNumber: issue.number, appName: parsedSpec.appName, instruction: parsedSpec.instruction, trigger: spec });
-      const parsedPrototype = prototype.length > 0 ? parsePrototypeCommand(prototype[0].body) : null;
-      if (parsedPrototype) prototypes.push({ issueNumber: issue.number, ...parsedPrototype, trigger: prototype });
+      const commands = await tableroIssueCommands(repo, number, config.githubLogin);
+      const of = (kind: string) => commands.filter((c) => kindOf(c) === kind);
+      // The first one's arguments: the common case is exactly one.
+      const [spike, explore, spec, prototype] = [of('spike'), of('explore'), of('spec'), of('prototype')];
+      const parsedSpike = spike[0] ? parseCommand(spike[0].body, 'spike') : null;
+      if (parsedSpike) found.spikes.push({ issueNumber: number, ...parsedSpike, trigger: spike });
+      const parsedExplore = explore[0] ? parseExplore(explore[0].body) : null;
+      if (parsedExplore) found.explores.push({ issueNumber: number, ...parsedExplore, trigger: explore });
+      const parsedSpec = spec[0] ? parseCommand(spec[0].body, 'spec') : null;
+      if (parsedSpec) found.specs.push({ issueNumber: number, ...parsedSpec, trigger: spec });
+      const parsedPrototype = prototype[0] ? parseCommand(prototype[0].body, 'prototype') : null;
+      if (parsedPrototype) found.prototypes.push({ issueNumber: number, ...parsedPrototype, trigger: prototype });
     } catch (error) {
-      log.error(`findIssueCommands: issue #${issue.number} falló al evaluar, se salta este tick`, error);
+      log.error(`findIssueCommands: issue #${number} falló al evaluar, se salta este tick`, error);
     }
   }
-  return { spikes, explores, specs, prototypes };
+
+  return found;
 }
 
 // The /explore asked from the tablero on works of another tracker (#501,

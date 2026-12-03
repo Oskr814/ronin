@@ -6,7 +6,6 @@ import {
   addReviewReply,
   addReviewThread,
   commentOnDiff,
-  commentOnIssue,
   deleteReviewComment,
   discardReview,
   editReviewComment,
@@ -23,6 +22,10 @@ import {
 } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { withPending } from './pending.js';
+import { askRonin, fixCommentsRequest } from './decision.js';
+import { autoMergeDirect } from './actions.js';
+import type { Command } from '@platform/commands/store.js';
+import type { Wake } from './types.js';
 
 // What can be done on a PR's files from the dashboard (#111), as whoever is
 // logged in (platform/github/github-as-user.ts): comment a line, a range or the whole file,
@@ -78,8 +81,8 @@ function pendingComment(pending: PendingReview | null, nodeId: unknown) {
 }
 
 // `review`: the comment or reply goes into the person's pending review
-// instead of out at once. `botLogin`: ronin's, to ask it for /fix-comments
-// or /auto-merge. `known`: the person's pending review as the dashboard
+// instead of out at once. `botLogin`: ronin's, whose PRs can ask it to take
+// the review's comments (#446, as commands since #831). `known`: the person's pending review as the dashboard
 // keeps it (#504); without it, what needs it reads it from GitHub first.
 export async function runFilesAction(
   entry: RepoEntry,
@@ -89,7 +92,8 @@ export async function runFilesAction(
   body: Record<string, unknown>,
   botLogin: string,
   known?: PendingReview | null,
-): Promise<Posted | { ok: true } | { url: string; fixUrl?: string; autoMergeUrl?: string }> {
+  wake: Wake = async () => {},
+): Promise<Posted | { ok: true } | { url: string; fix?: Command; autoMerge?: Command }> {
   const repo = entry.productRepo;
   const reviewed = <T>(use: (pending: PendingReview | null, wrote: Wrote) => Promise<T>) =>
     withPending(known, () => pendingReview(session.token, repo, prNumber), use);
@@ -150,19 +154,15 @@ export async function runFilesAction(
         return wrote(submitReview(session.token, repo, { prId: files.prId, commitId, ...(pending ? { pendingId: pending.id } : {}), event, body: summary }));
       });
       // ronin doesn't read a review's summary, only its comments, and only
-      // acts on them when asked: the ask goes as its own comment, after.
+      // acts on them when asked: the ask goes to ronin, after (#446).
       if (body.fixComments === true && same(files.author, botLogin)) {
-        const fix = await commentOnIssue(session.token, repo, prNumber, `@${botLogin} /fix-comments`);
-        return { url: sent.url, fixUrl: fix.url };
+        const { command } = await askRonin(repo, { prNumber, pr: { author: files.author } }, session.login, 'adjust', fixCommentsRequest(''), wake, botLogin);
+        return { url: sent.url, fix: command };
       }
-      // An approval can turn on the PR's auto-merge too, on any PR: the same
-      // `/auto-merge` the person would comment, so ronin answers with what's
-      // still missing. Never along with /fix-comments: it would merge before
-      // ronin got to them.
-      if (body.autoMerge === true && event === 'APPROVE') {
-        const auto = await commentOnIssue(session.token, repo, prNumber, `@${botLogin} /auto-merge`);
-        return { url: sent.url, autoMergeUrl: auto.url };
-      }
+      // An approval can turn on the PR's auto-merge too, on any PR, and ronin
+      // answers with what's still missing. Never along with the fix-comments:
+      // it would merge before ronin got to them.
+      if (body.autoMerge === true && event === 'APPROVE') return { url: sent.url, autoMerge: await autoMergeDirect(entry, prNumber, session.login, true) };
       return sent;
     }
     default:

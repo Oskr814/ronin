@@ -36,10 +36,9 @@ export function issueJob(kind: string, issue: BranchId, run: () => Promise<void>
   return { kind, label, lock: issueResource(issue), resources: [issueResource(issue)], run };
 }
 
-// Jobs that never run an agent — they answer, launch a worker or apply a
-// label — so they don't take a slot of the quota, and never wait behind
-// three long `claude -p` runs to answer a /help.
-const NO_SLOT_KINDS = new Set(['pr-commands', 'idle-commands', 'explore-launch', 'prototype-launch']);
+// Jobs that never run an agent — they launch a worker — so they don't take
+// a slot of the quota, and never wait behind three long `claude -p` runs.
+const NO_SLOT_KINDS = new Set(['explore-launch', 'prototype-launch']);
 
 // The job as it runs: holding its lock, then a slot of the runner-wide
 // quota (shared with every other process, see locks.ts's withSlots) — the

@@ -1,4 +1,3 @@
-import type { CommentKind } from '@platform/github/github.js';
 import type { AppUser } from '@domains/product-app/types.js';
 
 // The types of the domain that more than one of its files uses, or that
@@ -14,9 +13,7 @@ export type PreviewWorkerRequest =
       // What followed the command: an app and/or what the data should look
       // like — see resolvePreviewArgs.
       args?: string;
-      // The /preview comment, to answer in its own place; or the command
-      // asked from the tablero (#446), to answer there.
-      comment?: { id: number; kind: CommentKind };
+      // The command asked from the tablero (#446), to answer there.
       command?: string;
     }
   | { repo: string; prNumber: number; action: 'update' };

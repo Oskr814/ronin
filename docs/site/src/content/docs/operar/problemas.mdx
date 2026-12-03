@@ -7,7 +7,7 @@ description: "Qué revisar cuando algo del runner, el tablero, el portal o los d
 
 - **No toma un issue asignado:** revisa el log del día (`logs/tick-$(date +%F).log`) y que el cron esté instalado (`crontab -l`). Sin webhooks, lo toma en el próximo tick.
 - **Corre una versión vieja:** el cron y el servidor corren `dist/`. Después de un `git pull`, `pnpm build` (y reiniciar el servidor).
-- **Un comentario no recibió 👀:** ronin no lo procesó todavía, o falló y lo reintenta en el tick siguiente. Con webhooks, mira *Recent Deliveries* del webhook en el repositorio: tienen que dar 202.
+- **Un pedido del tablero no avanza:** su estado está en la conversación del ítem. Si espera, ronin lo toma en el tick siguiente. Con webhooks, mira *Recent Deliveries* del webhook en el repositorio: tienen que dar 202.
 
 ## El tablero
 

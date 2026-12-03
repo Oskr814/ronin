@@ -36,6 +36,13 @@ vi.mock('@domains/spec/store-messages.js', () => ({ addMessage: (...args: unknow
 vi.mock('@domains/spec/lifecycle.js', () => ({ wake: (...args: unknown[]) => wakeSpec(...args) }));
 vi.mock('@domains/spec/milestones.js', () => ({ conversationUrl: () => 'https://ronin.example.com/acme/product/issues/912' }));
 
+// What's asked of ronin goes to it as a command (#446, the only way since #831).
+const createCommand = vi.fn();
+const autoMergeDirect = vi.fn();
+vi.mock('@platform/commands/store.js', () => ({ createCommand: (...args: unknown[]) => createCommand(...args) }));
+vi.mock('../actions.js', () => ({ autoMergeDirect: (...args: unknown[]) => autoMergeDirect(...args) }));
+const askedText = (n = 0) => (createCommand.mock.calls[n]![1] as { args: { text: string } }).args.text;
+
 const { DecisionError, decidable, runDecision } = await import('../decision.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
@@ -77,6 +84,8 @@ beforeEach(() => {
   openSessionOf.mockReset().mockResolvedValue(null);
   addMessage.mockReset().mockResolvedValue(3);
   wakeSpec.mockReset().mockResolvedValue(true);
+  createCommand.mockReset().mockResolvedValue({ command: { id: 'C1' }, existing: false });
+  autoMergeDirect.mockReset().mockResolvedValue({ id: 'AM' });
 });
 
 describe('decidable', () => {
@@ -167,9 +176,10 @@ describe('runDecision', () => {
   });
 
   it('approves and asks ronin for the auto-merge, as the person', async () => {
-    expect(await run({ decision: 'approve' })).toEqual({ url: 'review', autoMergeUrl: 'comment' });
+    expect(await run({ decision: 'approve' })).toEqual({ url: 'review', command: { id: 'AM' } });
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, event: 'APPROVE', body: '' });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 918, '@ronin-agent /auto-merge');
+    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, 918, 'oskr814', true);
+    expect(commentOnIssue).not.toHaveBeenCalled();
   });
 
   it("sends the pending comments with the approval, and leaves the auto-merge alone when it's on or can't merge", async () => {
@@ -177,34 +187,41 @@ describe('runDecision', () => {
     expect(await run({ decision: 'approve' }, { labels: ['ronin:auto-merge'] })).toEqual({ url: 'review' });
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1', event: 'APPROVE' }));
     await run({ decision: 'approve' }, { mergeable: 'CONFLICTING' });
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(autoMergeDirect).not.toHaveBeenCalled();
   });
 
-  it('asks for an adjustment with a mention: the review-request flow', async () => {
-    expect(await run({ decision: 'adjust', text: ' sin dirección, estimá el envío ' })).toEqual({ id: 1, url: 'comment' });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 918, '@ronin-agent sin dirección, estimá el envío');
+  it('asks ronin for an adjustment: the review-request flow', async () => {
+    expect(await run({ decision: 'adjust', text: ' sin dirección, estimá el envío ' })).toEqual({ command: { id: 'C1' } });
+    expect(createCommand).toHaveBeenCalledWith(null, {
+      repo: 'acme/product',
+      number: 918,
+      kind: 'adjust',
+      args: { text: 'sin dirección, estimá el envío' },
+      requestedBy: 'oskr814',
+    });
+    expect(commentOnIssue).not.toHaveBeenCalled();
     expect(submitReview).not.toHaveBeenCalled();
   });
 
-  it('sends the line comments as a review and /fix-comments with the text, when there are some', async () => {
+  it('sends the line comments as a review and asks ronin for them with the text, when there are some', async () => {
     pendingReview.mockResolvedValue(PENDING);
     await run({ decision: 'adjust', text: 'y un test' });
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_1', event: 'COMMENT', body: '' });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 918, '@ronin-agent /fix-comments\n\ny un test');
+    expect(askedText(0)).toBe('/fix-comments\n\ny un test');
     await run({ decision: 'adjust' });
-    expect(commentOnIssue).toHaveBeenLastCalledWith('gho_user', 'acme/product', 918, '@ronin-agent /fix-comments');
+    expect(askedText(1)).toBe('/fix-comments');
   });
 
   it('refuses an empty adjustment, and one that reads as a command', async () => {
     await expect(run({ decision: 'adjust', text: '  ' })).rejects.toThrow('escribe qué debería cambiar ronin');
     await expect(run({ decision: 'adjust', text: '/auto-merge' })).rejects.toThrow('usa Acciones');
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(createCommand).not.toHaveBeenCalled();
   });
 
-  it('answers the questions with a mention, leaving the pending comments of Archivos alone', async () => {
+  it('answers the questions to ronin, leaving the pending comments of Archivos alone', async () => {
     pendingReview.mockResolvedValue(PENDING);
-    expect(await run({ decision: 'answer', text: 'Respuestas:\n1. ¿Sí?\n   Respuesta: Sí' })).toEqual({ id: 1, url: 'comment' });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 918, '@ronin-agent Respuestas:\n1. ¿Sí?\n   Respuesta: Sí');
+    expect(await run({ decision: 'answer', text: 'Respuestas:\n1. ¿Sí?\n   Respuesta: Sí' })).toEqual({ command: { id: 'C1' } });
+    expect(createCommand).toHaveBeenCalledWith(null, expect.objectContaining({ kind: 'answer', args: { text: 'Respuestas:\n1. ¿Sí?\n   Respuesta: Sí' } }));
     expect(submitReview).not.toHaveBeenCalled();
     await expect(run({ decision: 'answer', text: ' ' })).rejects.toThrow('al menos una respuesta');
   });
@@ -237,7 +254,7 @@ describe('runDecision with the pending review kept', () => {
     submitReview.mockRejectedValueOnce(new Error('Could not resolve to a node with the global id of PRR_1'));
     pendingReview.mockResolvedValue(null);
 
-    expect(await kept(PENDING, { decision: 'approve' })).toEqual({ url: 'review', autoMergeUrl: 'comment' });
+    expect(await kept(PENDING, { decision: 'approve' })).toEqual({ url: 'review', command: { id: 'AM' } });
 
     expect(submitReview).toHaveBeenCalledTimes(2);
     expect(submitReview).toHaveBeenLastCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, event: 'APPROVE', body: '' });
@@ -309,8 +326,8 @@ describe('the notes of Archivos (#796)', () => {
       [{ path: 'web/src/Lista.tsx', subject: 'file', commitId: SHA }, '**Cambio para ronin:** Que tenga un test.'],
     ]);
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, pendingId: 'PRR_9', event: 'COMMENT', body: '' });
-    const asked = commentOnIssue.mock.calls[0]![3] as string;
-    expect(asked).toMatch(/^@ronin-agent oskr814 dejó en Archivos/);
+    const asked = askedText();
+    expect(asked).toMatch(/^oskr814 dejó en Archivos/);
     expect(asked).toContain('1. Pregunta · `web/src/Lista.tsx` · línea 4 · comentario 502\n¿Por qué 4?');
     expect(asked).toContain('2. Cambio · `web/src/Lista.tsx` · el archivo · comentario 503\nQue tenga un test.');
   });

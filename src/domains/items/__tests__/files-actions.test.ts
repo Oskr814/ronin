@@ -29,6 +29,15 @@ vi.mock('@platform/github/github-as-user.js', () => ({
   setFileViewed: (...args: unknown[]) => setFileViewed(...args),
 }));
 
+// What's asked of ronin goes to it straight (#446, the only way since #831).
+const askRonin = vi.fn();
+const autoMergeDirect = vi.fn();
+vi.mock('../decision.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../decision.js')>()),
+  askRonin: (...args: unknown[]) => askRonin(...args),
+}));
+vi.mock('../actions.js', () => ({ autoMergeDirect: (...args: unknown[]) => autoMergeDirect(...args) }));
+
 const { FilesActionError, runFilesAction } = await import('../files-actions.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
@@ -92,6 +101,8 @@ beforeEach(() => {
   pendingReview.mockReset().mockResolvedValue(null);
   startReview.mockReset().mockResolvedValue('PRR_new');
   submitReview.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1' });
+  askRonin.mockReset().mockResolvedValue({ command: { id: 'C1' } });
+  autoMergeDirect.mockReset().mockResolvedValue({ id: 'AM' });
 });
 
 describe('runFilesAction', () => {
@@ -163,7 +174,7 @@ describe('runFilesAction', () => {
     await expect(run({ action: 'discard' })).rejects.toThrow('no tienes');
   });
 
-  it('sends the pending review, and asks ronin for /fix-comments after when told to', async () => {
+  it('sends the pending review, and asks ronin for its comments after when told to', async () => {
     pendingReview.mockResolvedValue(PENDING);
     const sent = await run({ action: 'submit', event: 'REQUEST_CHANGES', text: ' dos cosas ', commitId: SHA, fixComments: true });
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', {
@@ -173,23 +184,32 @@ describe('runFilesAction', () => {
       event: 'REQUEST_CHANGES',
       body: 'dos cosas',
     });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 904, '@ronin-agent /fix-comments');
-    expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', fixUrl: 'u' });
+    expect(askRonin).toHaveBeenCalledWith(
+      'acme/product',
+      { prNumber: 904, pr: { author: 'ronin-agent' } },
+      'oskr814',
+      'adjust',
+      '/fix-comments',
+      expect.any(Function),
+      'ronin-agent',
+    );
+    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', fix: { id: 'C1' } });
   });
 
   it('approves with no pending review, and never asks ronin on a PR that is not its own', async () => {
     await run({ action: 'submit', event: 'APPROVE', fixComments: true }, { ...FILES, author: 'valeria' });
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, event: 'APPROVE', body: '' });
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(askRonin).not.toHaveBeenCalled();
   });
 
   it('turns the auto-merge on with an approval, on any PR, and only with one', async () => {
     const sent = await run({ action: 'submit', event: 'APPROVE', autoMerge: true }, { ...FILES, author: 'valeria' });
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 904, '@ronin-agent /auto-merge');
-    expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', autoMergeUrl: 'u' });
-    commentOnIssue.mockClear();
+    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, 904, 'oskr814', true);
+    expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', autoMerge: { id: 'AM' } });
+    autoMergeDirect.mockClear();
     await run({ action: 'submit', event: 'COMMENT', text: 'nota', autoMerge: true }, { ...FILES, author: 'valeria' });
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(autoMergeDirect).not.toHaveBeenCalled();
   });
 
   it("refuses what GitHub would: approving one's own PR, an empty comment review, an unknown event", async () => {

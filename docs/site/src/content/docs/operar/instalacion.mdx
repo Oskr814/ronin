@@ -52,7 +52,7 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
 ## Opcional
 
 - **Reaccionar al instante y el tablero:** el [servidor de ronin](/ronin/operar/servidor/), con [el tablero](/ronin/operar/tablero/) y el [portal](/ronin/operar/portal/).
-- **Previews, prototipos y exploración:** un [`ronin.app.json`](/ronin/referencia/app-json/) en el repositorio del producto y `pnpm browsers:install` una vez. `/preview` necesita además Tailscale en el runner.
+- **Previews, prototipos y exploración:** un [`ronin.app.json`](/ronin/referencia/app-json/) en el repositorio del producto y `pnpm browsers:install` una vez. Las previews necesitan además Tailscale en el runner.
 - **Un token de lectura para los agentes:** una GitHub App de ronin, para que el agente lea GitHub con un token de solo lectura que dura una hora, mientras ronin se queda con el de escritura. Sin ella, el agente lee con el token de ronin. Ver [abajo](#el-token-de-lectura-de-los-agentes).
 - **Memoria entre corridas:** en el repositorio del producto, un `docs/agent-notes/INDEX.md` vacío y una sección en su `CLAUDE.md` que apunte a él. Ahí dejan los agentes lo que aprenden. Sin esto la convención queda inerte, sin error.
 
@@ -95,7 +95,7 @@ GitHub no deja asignarle un issue a una App. El trabajo se le da a ronin desde e
 
 ## El token de lectura de los agentes
 
-Cuando un agente trabaja con las acciones de ronin (por ahora, [`/fix-comments`](/ronin/referencia/comandos/#fix-comments) en un pull request que no abrió ronin), lo que escribe en GitHub lo escribe ronin con su token. Para leer, ronin le crea en cada corrida un token de una GitHub App: solo lectura, solo para el repositorio de esa corrida y vence en una hora.
+Cuando un agente trabaja con las acciones de ronin (por ahora, [*Ajustar*](/ronin/referencia/acciones/#atender-los-comentarios) en un pull request que no abrió ronin), lo que escribe en GitHub lo escribe ronin con su token. Para leer, ronin le crea en cada corrida un token de una GitHub App: solo lectura, solo para el repositorio de esa corrida y vence en una hora.
 
 1. **Crea la App** desde la cuenta dueña de las organizaciones o desde una de ellas (*Settings → Developer settings → GitHub Apps → New GitHub App*):
    - un nombre cualquiera y como *Homepage URL* el repositorio de ronin;

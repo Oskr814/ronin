@@ -34,3 +34,10 @@ export function developRequest(body: string): string | null {
   const match = DEVELOP_RE.exec(body);
   return match ? match[1].trim() : null;
 }
+
+// Whether a comment mentions ronin's account. `handle` comes from operator
+// config (RONIN_GITHUB_LOGIN), never from a comment, and a GitHub login has
+// no regex metacharacters.
+export function mentionsHandle(body: string, handle: string): boolean {
+  return new RegExp(`\\B@${handle}\\b`, 'i').test(body);
+}

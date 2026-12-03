@@ -35,7 +35,7 @@ import { discoverAssignedIssues, discoverDelegatedIssues } from './steps/assign.
 import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
 import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands.js';
 import { JOB_CAPS, guarded } from './jobs.js';
-import { issueJobs, ingestOutside, inProgressIssues, idleCommandJobs, commandJob, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
+import { issueJobs, ingestOutside, inProgressIssues, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
 import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
 
 // What the tick exports, from the module of each step.
@@ -43,16 +43,9 @@ export { type Flow, type Scope } from './scope.js';
 export { type TickJob } from './jobs.js';
 export { adoptSpecOrigin, discoverAssignedSpecs, primarySpecPath, renderTrackingIssueBody, specPathsOf, trackSpec } from './steps/specs.js';
 export { agentTaskFor, discoverAssignedIssues, discoverDelegatedIssues, needsMoreInfo } from './steps/assign.js';
-export {
-  askedExternalJobs,
-  externalReviewJobs,
-  processExternalReviewCandidate,
-  processThreadMentionCandidate,
-  processTrustedFixCandidate,
-  runExternalReviews,
-} from './steps/review.js';
+export { askedExternalJobs, externalReviewJobs, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews } from './steps/review.js';
 export { branchOf, nameOf, targetOf, trackingIssueOf } from './work.js';
-export { cycleFirst, finishClosedIssues, finishMergedWorks, idleCommandJobs } from './steps/issues.js';
+export { cycleFirst, finishClosedIssues, finishMergedWorks } from './steps/issues.js';
 export {
   explorationPrJobs,
   launchExploreCandidate,
@@ -211,7 +204,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   let jobsMs: number | undefined;
   try {
     const discoveryStart = performance.now();
-    if (runs('issues') || runs('idle-commands')) {
+    if (runs('issues')) {
       // What a person did in the tracker, before deciding with the model.
       await ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error));
       inProgress = await inProgressIssues();
@@ -262,9 +255,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     const issues = resources ? numbersOf(resources, 'issue') : undefined;
     const discovered = await Promise.all([
       runs('issues') && allPrs ? issueJobs(inProgress, allPrs) : [],
-      runs('idle-commands') && allPrs ? idleCommandJobs(allPrs, inProgress) : [],
-      // Only ever in an event's scope: a command on a PR, straight to it.
-      runs('pr-commands') && prs ? prs.map((pr) => commandJob(pr)) : [],
       runs('review') ? externalReviewJobs(prs) : asksPersonal('review') ? askedExternalJobs(prs) : [],
       runs('issue-commands') ? spikeJobs(issues) : [],
       runs('updates') ? updateJobs() : [],
