@@ -4,9 +4,9 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { openBlock } from '@domains/model/work/blocks.js';
 import type { GithubIssue, GithubPr, Snapshot } from '../types.js';
-import { useGithubIssues } from '../connections.js';
+import { useGithubIssues } from '@domains/workspaces/connections.js';
 import { runModelImport, type ImportOptions } from '../run.js';
-import { seedWorkspace } from '../testing.js';
+import { seedWorkspace } from '@domains/workspaces/testing.js';
 
 // The import to the model (#501, §8 step 1) against a real Postgres, with
 // GitHub's read replaced by an invented snapshot.

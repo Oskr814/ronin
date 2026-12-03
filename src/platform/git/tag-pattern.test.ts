@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextTag, patternProblem } from '../tag-pattern.js';
+import { nextTag, patternProblem } from '@platform/git/tag-pattern.js';
 
 const tags = (...t: string[]) => new Set(t);
 

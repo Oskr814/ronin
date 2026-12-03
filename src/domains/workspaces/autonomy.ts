@@ -2,11 +2,11 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
-import { listWorkspaces } from '@domains/model/workspaces.js';
+import { listWorkspaces } from '@domains/workspaces/workspaces.js';
 import { CEILING, LEVEL_NAME, LEVELS, LevelError, levelOf, listLevels, setLevel, setTacitHours, TACIT_HOURS } from '../autonomy/levels.js';
 import type { ReviewLevel } from '@domains/autonomy/types.js';
 import { readinessByRepo } from '../autonomy/readiness.js';
-import { repoAppPaths } from '../items/new-issue.js';
+import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { record, SettingsError } from './settings.js';
 
 // Ajustes → Workspaces → <workspace> → Autonomía (#739): how much review

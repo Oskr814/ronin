@@ -4,7 +4,7 @@ import { linearKeyEnv } from '../linear/key-env.js';
 
 // The repos in the database (#662). Each repo's entry is its project's
 // `config`: that's where loadRepos reads them and where Ajustes writes
-// them. A repo comes in from Ajustes → Workspaces (domains/model/workspaces.ts's
+// them. A repo comes in from Ajustes → Workspaces (domains/workspaces/workspaces.ts's
 // addRepo); repos.json isn't read anymore.
 
 // The entries, in the order they were added; null while the base has none.
@@ -69,7 +69,7 @@ export function withWorkspaceAgent(
   return out;
 }
 
-// One repo's entry, written whole (Ajustes, domains/settings/repos.ts).
+// One repo's entry, written whole (Ajustes, domains/workspaces/repos.ts).
 export async function saveRepoConfig(db: Db, repo: string, config: Record<string, unknown>): Promise<void> {
   const done = await db
     .updateTable('projects')

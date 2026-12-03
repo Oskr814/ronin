@@ -131,7 +131,7 @@ describe('portal admin', () => {
   it('records each change in the Registro of Ajustes (#174)', async () => {
     const { user } = await runPortalAdmin(ctx, '/api/portal-admin/users', { email: 'persona@x.com', name: 'María', grants: [grant] });
     await runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { name: 'María José', dailyLimit: 9, disabled: true });
-    const { readSettingsLog } = await import('@domains/settings/settings.js');
+    const { readSettingsLog } = await import('@domains/workspaces/settings.js');
     expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
       'Usuarios · persona@x.com · cuenta: activa → desactivada',
       'Usuarios · persona@x.com · pedidos por día: el de General → 9',

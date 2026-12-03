@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const PLAN = { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' };
-vi.mock('@domains/settings/claude-accounts.js', () => ({
+vi.mock('@domains/workspaces/claude-accounts.js', () => ({
   accountsView: () => ({
     cuentas: [
       { account: 'northwind', repos: ['northwind/shoppingcart'], plan: PLAN },

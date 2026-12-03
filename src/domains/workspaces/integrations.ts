@@ -14,7 +14,7 @@ import {
   type Querier,
 } from '@platform/integrations/registry/credentials.js';
 import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
-import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/model/connections.js';
+import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/workspaces/connections.js';
 import { loadIdentities } from '@platform/integrations/registry/identities.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';

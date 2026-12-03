@@ -16,7 +16,8 @@ const createCommand = vi.fn();
 vi.mock('@platform/commands/store.js', () => ({ createCommand: (...args: unknown[]) => createCommand(...args) }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({ name: 'db' }) }));
 
-const { createFromDashboard, NewIssueError, parseNewIssue, repoAppPaths } = await import('../new-issue.js');
+const { createFromDashboard, NewIssueError, parseNewIssue } = await import('../new-issue.js');
+const { repoAppPaths } = await import('@domains/runtime/manifest.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const SESSION = { login: 'Oskr814', token: 'gho_x' };

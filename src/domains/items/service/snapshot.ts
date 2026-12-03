@@ -29,7 +29,7 @@ import type { RepoGithub } from '../types.js';
 import { githubVocabularies, repoVocabularies } from '../vocabulary.js';
 import { buildItems } from '../list.js';
 import { cycleView, repoLinear } from '../linear.js';
-import { repoApps } from '../new-issue.js';
+import { repoApps } from '@domains/runtime/manifest.js';
 import { today, WEEK_DAYS } from '../today.js';
 
 // The sidebar and the status bar (snapshot), and Hoy.

@@ -6,7 +6,7 @@ import type { PortalUser, UserFields } from '@domains/access/types.js';
 import { portalApps, validGrants } from './apps.js';
 import { startedTodayByUser } from './requests.js';
 import { sendPasswordLink } from './send-link.js';
-import { record } from '../settings/settings.js';
+import { record } from '../workspaces/settings.js';
 import { DomainError } from '@platform/errors.js';
 
 // The request portal's accounts from the dashboard (#114), for its admins

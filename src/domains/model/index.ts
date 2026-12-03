@@ -3,8 +3,7 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export { requestData } from './bootstrap.js';
-export { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from './connections.js';
+export { installationConnections, requestData } from './bootstrap.js';
 export {
   applyTracked,
   closedOutsideIssues,
@@ -19,7 +18,8 @@ export { prepareInstallation } from './installation.js';
 export { REFLECTED_BLOCK_REASONS, refKey, refOfTarget } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { settleQuotaBlocks } from './quota-blocks.js';
-export { DEFAULT_DAYS, importStatus, runModelImport } from './run.js';
+export { Recorder } from './recorder.js';
+export { DEFAULT_DAYS, claudeAccounts, importStatus, runModelImport } from './run.js';
 export {
   baseBranchFor,
   branchIdOf,
@@ -39,17 +39,5 @@ export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue,
 export type { BranchId, ClosedAs, ModelSlice, StackedPr, StuckWrites, TickWork, WorkTarget, WorkingWork } from './types.js';
 export { recordEvent } from './work/events.js';
 export { InvalidMoveError } from './work/states.js';
-export {
-  WorkspaceError,
-  addRepo,
-  changeWorkspaceSlug,
-  createWorkspace,
-  deleteWorkspace,
-  listWorkspaces,
-  removeRepo,
-  renameWorkspace,
-  setDefaultAgent,
-  setWorkspaceAgent,
-  setWorkspaceAgentSettings,
-} from './workspaces.js';
+export type { Querier } from './work/types.js';
 export { modelWrites } from './writes.js';

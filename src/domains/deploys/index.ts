@@ -8,5 +8,4 @@ export { recordFoundReleases } from './deploy.js';
 export { followDeploys } from './follow.js';
 export { deployRoutes } from './routes.js';
 export { claimNotice, getDeploy, listDeploys } from './store.js';
-export { patternProblem } from './tag-pattern.js';
 export type { DeployRecord } from './types.js';

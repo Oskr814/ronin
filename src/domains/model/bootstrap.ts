@@ -237,7 +237,7 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
   }
 
   // The workspaces are made by hand (#662), never here: each repo's project
-  // is already in one (Ajustes → Workspaces, model/workspaces.ts's addRepo),
+  // is already in one (Ajustes → Workspaces, workspaces/workspaces.ts's addRepo),
   // with its agents and its integrations, which only someone changes. A repo
   // without a project isn't in ronin, and is left out.
   const projectByRepo = new Map<string, string>();

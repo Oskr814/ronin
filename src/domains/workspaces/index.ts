@@ -4,6 +4,8 @@
 // test/structure.test.ts fails on an import that this list doesn't have.
 
 export { accountsView } from './claude-accounts.js';
+export { useGithubIssues, useLinearIssues } from './connections.js';
 export { GITHUB_WEB } from './github-app.js';
 export { settingsRoutes } from './routes.js';
 export { record } from './settings.js';
+export { listWorkspaces } from './workspaces.js';

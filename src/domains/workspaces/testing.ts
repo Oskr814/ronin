@@ -1,8 +1,8 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
-import { installationConnections } from './bootstrap.js';
-import { Recorder } from './recorder.js';
-import { claudeAccounts } from './run.js';
+import { installationConnections } from '../model/bootstrap.js';
+import { Recorder } from '../model/recorder.js';
+import { claudeAccounts } from '../model/run.js';
 import { addRepo, createWorkspace } from './workspaces.js';
 
 // For tests (#662): an installation as someone leaves it before the first

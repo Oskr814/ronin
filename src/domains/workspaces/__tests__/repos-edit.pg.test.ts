@@ -11,7 +11,10 @@ vi.mock('@platform/config/config.js', () => ({
 }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: () => null, teamPlanning: async () => null }));
-vi.mock('@domains/items/new-issue.js', () => ({ repoApps: async () => ['backoffice', 'tienda'] }));
+vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
+  repoApps: async () => ['backoffice', 'tienda'],
+}));
 
 const { readSettingsLog } = await import('../settings.js');
 const { editRepo, reposView } = await import('../repos.js');

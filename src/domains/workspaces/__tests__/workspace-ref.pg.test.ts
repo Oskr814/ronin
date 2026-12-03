@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
-import { seedWorkspace } from '@domains/model/testing.js';
-import { workspaceRef, workspaceRefs } from '../workspaces.js';
+import { seedWorkspace } from '@domains/workspaces/testing.js';
+import { workspaceRef, workspaceRefs } from '../manage.js';
 
 // The workspace that Acceso and Usuarios get (#833): read here, in Ajustes,
 // and passed to access. Invented repos.
