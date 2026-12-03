@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { sees } from '../access/access.js';
 import type { Access, DashboardEnv } from '@domains/access/types.js';
 import { HISTORY_DAYS } from '@platform/agents/runs.js';
-import { expireGithub } from '../items/github.js';
+import { notifyChange } from '@platform/events/changes.js';
 import { MAX_UPLOAD_BODY, meetingDetail, meetingOriginal, meetingRow, parseUpload } from './board.js';
 import { approveMeeting, discardMeeting } from './approve.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
@@ -92,7 +92,7 @@ export function meetingsRoutes() {
       if (refused) return refused;
       const outcome = await approveMeeting(entry, meeting.number, c.env.session, c.req.valid('json').items);
       // The next snapshot lists the new issues: it waits for the read that starts now.
-      expireGithub(entry.productRepo, { wait: true });
+      notifyChange({ type: 'github', repo: entry.productRepo, wait: true });
       return c.json(outcome, 200);
     });
 }

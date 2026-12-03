@@ -21,7 +21,7 @@ import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, set
 import { claudeConnectionOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
 import { accountName } from '@platform/claude/claude-usage.js';
-import { forgetReadiness } from '../items/service.js';
+import { notifyChange } from '@platform/events/changes.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { record, SettingsError } from './settings.js';
 
@@ -96,7 +96,7 @@ export async function editWorkspace(login: string, slug: string, body: Record<st
     if (now !== slug) await record({ login, what: `${WHAT} · ${before?.name ?? slug} · slug`, from: slug, to: now });
     forgetWorkspaces();
   }
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   return { ...((await workspacesView()) as object), slug: now };
 }
 
@@ -115,7 +115,7 @@ export async function workspaceAgent(login: string, slug: string, body: Record<s
   // The one that runs its tasks (#713).
   if (body.default === true) {
     if (await run(() => setDefaultAgent(db, slug, connection, login))) {
-      forgetReadiness();
+      notifyChange({ type: 'workspaces' });
       const name = (await db.selectFrom('connections').select('name').where('id', '=', connection).executeTakeFirst())?.name ?? connection;
       await record({ login, what: `${WHAT} · ${slug} · agente por defecto`, from: '', to: name });
     }
@@ -124,7 +124,7 @@ export async function workspaceAgent(login: string, slug: string, body: Record<s
   const on = body.on !== false;
   const changed = await run(() => setWorkspaceAgent(db, slug, connection, on, login));
   if (changed) {
-    forgetReadiness();
+    notifyChange({ type: 'workspaces' });
     const name = (await db.selectFrom('connections').select('name').where('id', '=', connection).executeTakeFirst())?.name ?? connection;
     await record({ login, what: `${WHAT} · ${slug} · agentes`, from: on ? '' : name, to: on ? name : 'sin ese agente' });
   }
@@ -144,7 +144,7 @@ export async function addRepoTo(login: string, slug: string, body: Record<string
   const path = given || (dir ? `${dir.replace(/\/+$/, '')}/${repo}/repo` : '');
   if (!path.startsWith('/')) throw new SettingsError('falta dónde clonarlo: una ruta absoluta');
   const added = await run(() => addRepo(db, repo, slug, path, login));
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${repo}`, from: added.back ? 'quitado' : 'no estaba', to: `en ${slug}` });
   void cloneIfMissing(repo, added.path).catch((error) => log.error(`repositorios: no se pudo clonar ${repo} en ${added.path}`, error));
   return { ...((await workspacesView()) as object), added: { repo, back: added.back, path: added.path } };
@@ -157,7 +157,7 @@ export async function removeRepoFrom(login: string, body: Record<string, unknown
   const repo = typeof body.repo === 'string' ? body.repo.trim() : '';
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new SettingsError('el repositorio va como owner/nombre');
   await run(() => removeRepo(db, repo, login));
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${repo}`, from: 'en ronin', to: 'quitado' });
   return workspacesView();
 }
@@ -237,7 +237,7 @@ export async function connectWorkspaceClaude(login: string, slug: string, body: 
   await setClaudeAccountToken(account, token, login).catch((error: unknown) => {
     throw new SettingsError((error as Error).message, { status: 409 });
   });
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${slug} · Claude`, from: 'sin token', to: `${account}, conectada` });
   return workspacesView();
 }
@@ -254,7 +254,7 @@ export async function removeWorkspaceClaude(login: string, slug: string): Promis
   const shared = all.some((x) => x.slug !== slug && x.agents.some((a) => a.id === current.id));
   if (!shared && current.account) await removeClaudeAccountToken(current.account, login);
   await run(() => setWorkspaceAgent(db, slug, current.id, false, login));
-  forgetReadiness();
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${slug} · Claude`, from: current.account ?? current.name, to: 'sin cuenta' });
   return workspacesView();
 }

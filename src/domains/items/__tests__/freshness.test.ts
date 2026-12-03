@@ -3,7 +3,11 @@ import { describe, it, expect, vi } from 'vitest';
 const expired: string[] = [];
 // What was read again, and " (waits)" when the next request waits for it.
 const waits = (opts?: { wait?: boolean }) => (opts?.wait ? ' (waits)' : '');
-vi.mock('../github.js', () => ({ expireGithub: (repo: string, opts?: { wait?: boolean }) => expired.push(`repo ${repo}${waits(opts)}`) }));
+vi.mock('../github.js', () => ({
+  expireGithub: (repo: string, opts?: { wait?: boolean }) => expired.push(`repo ${repo}${waits(opts)}`),
+  forgetGithub: (repo: string) => expired.push(`forgot ${repo}`),
+}));
+vi.mock('../service/snapshot.js', () => ({ forgetReadiness: () => expired.push('readiness') }));
 vi.mock('../detail.js', () => ({ expireDetails: (repo: string, n: number, opts?: { wait?: boolean }) => expired.push(`page ${repo}#${n}${waits(opts)}`) }));
 vi.mock('../files.js', () => ({
   expireFiles: (repo: string, n: number, opts?: { wait?: boolean }) => expired.push(`files ${repo}#${n}${waits(opts)}`),
@@ -14,6 +18,7 @@ vi.mock('@domains/explorations/review.js', () => ({
 }));
 
 const { applyGithubChange, applyLiveEvent, githubChangeOf } = await import('../freshness.js');
+const { notifyChange } = await import('@platform/events/changes.js');
 
 const TRACKED = ['acme/tienda'];
 const repository = { full_name: 'acme/tienda' };
@@ -100,5 +105,26 @@ describe('what the event bus changes on the dashboard', () => {
     applyLiveEvent({ type: 'reconnected' });
 
     expect(expired).toEqual([]);
+  });
+});
+
+// #832: another domain says what it changed, and the tablero clears its own cache.
+describe('what another domain changes on the dashboard', () => {
+  it('the workspaces: what the installation is ready for', () => {
+    expired.length = 0;
+
+    notifyChange({ type: 'workspaces' });
+
+    expect(expired).toEqual(['readiness']);
+  });
+
+  it('a repo: its sidebar, read again or from scratch', () => {
+    expired.length = 0;
+
+    notifyChange({ type: 'github', repo: 'acme/tienda' });
+    notifyChange({ type: 'github', repo: 'acme/tienda', wait: true });
+    notifyChange({ type: 'github', repo: 'acme/tienda', forget: true });
+
+    expect(expired).toEqual(['repo acme/tienda', 'repo acme/tienda (waits)', 'forgot acme/tienda']);
   });
 });

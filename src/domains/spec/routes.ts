@@ -4,13 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
+import { notifyChange } from '@platform/events/changes.js';
 import { refusal } from '../access/visible.js';
 import { sees } from '../access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { issueOfItem } from '../items/service.js';
 import { adoptRepoIssue, adoptTrackerWork } from '../model/tracker-work.js';
 import { forgetOpen, trackerIssue } from '../items/tracker.js';
-import { expireGithub } from '../items/github.js';
 import { refKey } from '../model/keys.js';
 import { branchIdOf, specBranch } from '../model/stack.js';
 import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from './attachments.js';
@@ -171,7 +171,7 @@ export function specRoutes() {
         start(session);
         void withActiveRepo(found.entry, () => announce(db, session, { kind: 'started', by: login }));
         // The sidebar shows it at once; a tracker's issue it took leaves that list.
-        expireGithub(repo);
+        notifyChange({ type: 'github', repo });
         forgetOpen();
         log.info(`tablero: ${login} pidió el spec de ${session.issueKey}`);
 

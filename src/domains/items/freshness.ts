@@ -1,8 +1,10 @@
 import { expireExploration } from '../explorations/review.js';
 import { expireDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
-import { expireGithub } from './github.js';
+import { expireGithub, forgetGithub } from './github.js';
+import { forgetReadiness } from './service/snapshot.js';
 import type { LiveEvent } from '@platform/events/bus.js';
+import { onChange } from '@platform/events/changes.js';
 
 // What GitHub tells the webhook server (#368), on the dashboard's caches:
 // the server and the dashboard are one process, so a webhook about an issue
@@ -97,3 +99,11 @@ export function applyLiveEvent(event: LiveEvent): void {
   expireItem(repo, numbers);
   for (const n of numbers) expireExploration(repo, n, { wait: true });
 }
+
+// What another domain changed, on the caches of the tablero (#832): the
+// workspaces, on what the installation is ready for; a repo, on its sidebar.
+onChange((change) => {
+  if (change.type === 'workspaces') forgetReadiness();
+  else if (change.forget) forgetGithub(change.repo);
+  else expireGithub(change.repo, { wait: change.wait });
+});
