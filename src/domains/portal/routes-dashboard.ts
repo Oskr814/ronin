@@ -12,7 +12,7 @@ import { createAccount, editAccount, portalAdminView, sendAccountLink } from './
 import type { PortalAdminContext } from './types.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { missingPortalConfig } from './http.js';
-import { listUsers } from './accounts.js';
+import { listUsers } from '@domains/access/accounts.js';
 import { requestWorkChanges, requestWorkItem } from './tracker.js';
 import { getDb } from '@platform/db/db.js';
 import { devDecide, parseDevDecision } from './dev-decision.js';

@@ -5,7 +5,7 @@ import { readRepoData, syncRepo } from './collect.js';
 import type { RepoData, Period } from './types.js';
 import { computeMetrics, PERIODS } from './compute.js';
 import { computeRequestMetrics } from './requests.js';
-import { listUsers } from '../portal/accounts.js';
+import { listUsers } from '@domains/access/accounts.js';
 import { listRequests } from '../portal/requests.js';
 
 export { PERIODS } from './compute.js';

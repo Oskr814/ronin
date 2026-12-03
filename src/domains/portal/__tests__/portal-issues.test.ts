@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
-import { createUser, setMailPrefs } from '../accounts.js';
+import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest, type PortalRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 

@@ -15,8 +15,8 @@ import {
   setEmail,
   setLogin,
   updateUser as updateAccount,
-} from '@domains/portal/accounts.js';
-import type { LinkKind, PortalUser } from '@domains/portal/types.js';
+} from './accounts.js';
+import type { LinkKind, PortalUser } from './types.js';
 import { readTeam, withTeam } from './team.js';
 import { forgetAccount } from './account-cache.js';
 import type { Send, AccountOf } from './types.js';

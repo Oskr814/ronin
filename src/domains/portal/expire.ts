@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { expiredMail, reminderMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { addEvent, addRoninMessage, EXPIRING, listRequests, updateRequest, type PortalRequest } from './requests.js';
@@ -21,7 +21,8 @@ import { addEvent, addRoninMessage, EXPIRING, listRequests, updateRequest, type 
 // already waiting when this shipped, a tick that didn't run) pushes the
 // cancellation back.
 
-export const expiredReply = (hours: number) => `Cancelamos este pedido porque no tuvimos respuesta en ${hours} horas. Si todavía lo necesitas, puedes enviar uno nuevo.`;
+export const expiredReply = (hours: number) =>
+  `Cancelamos este pedido porque no tuvimos respuesta en ${hours} horas. Si todavía lo necesitas, puedes enviar uno nuevo.`;
 export const EXPIRED_ANSWERED_REPLY = 'Cerramos este pedido. Si necesitas algo más, puedes enviar uno nuevo.';
 
 const HOUR = 3600_000;

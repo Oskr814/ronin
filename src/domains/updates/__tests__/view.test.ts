@@ -9,7 +9,8 @@ const { saveUpdate } = await import('../store.js');
 const { addDeploy } = await import('@domains/deploys/store.js');
 const { createRequest, updateRequest } = await import('@domains/portal/requests.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
-import type { PortalUser, PortalApp } from '@domains/portal/types.js';
+import type { PortalApp } from '@domains/portal/types.js';
+import type { PortalUser } from '@domains/access/types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The portal, the meetings, the deploys and the sessions are in the database (#831).

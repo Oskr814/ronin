@@ -44,7 +44,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => tracker.issues, forget: () => {} }),
 }));
 
-const { createUser } = await import('../accounts.js');
+const { createUser } = await import('@domains/access/accounts.js');
 const { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest } = await import('../requests.js');
 const { cancelComment, issueMarker, openPortalIssue } = await import('../issue.js');
 const { followPortalIssues } = await import('../follow.js');

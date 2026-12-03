@@ -6,6 +6,24 @@
 export { sees } from './access.js';
 export { accountOf, forgetAccount } from './account-cache.js';
 export {
+  AccountError,
+  adminView,
+  createUser,
+  findUserByEmail,
+  getUser,
+  isLogin,
+  issueLink,
+  listUsers,
+  mailPrefs,
+  markUpdatesSeen,
+  normalizeEmail,
+  recordLogin,
+  redeemLink,
+  setMailPrefs,
+  updateUser,
+  userForLink,
+} from './accounts.js';
+export {
   DashboardAccountError,
   accountView,
   accountsByLogin,
@@ -18,6 +36,7 @@ export {
   sendDashboardLink,
   takeAccount,
 } from './dashboard-accounts.js';
+export { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
 export { connectGithub, connectedGithubToken, disconnectGithub, myAccounts } from './my-accounts.js';
 export {
   applyTeam,
@@ -37,7 +56,22 @@ export {
   withTeam,
   workspaceDefault,
 } from './team.js';
+export { portalCookie, readPortalSession, sealPortalSession } from './session.js';
 export type { Role } from './team.js';
-export type { Access, AccountOf, DashboardEnv, Member, RepoGrant, Send, Session, TeamFile } from './types.js';
+export type {
+  Access,
+  AccountOf,
+  DashboardEnv,
+  LinkKind,
+  MailTopic,
+  Member,
+  PortalGrant,
+  PortalUser,
+  RepoGrant,
+  Send,
+  Session,
+  TeamFile,
+  UserFields,
+} from './types.js';
 export { PERM_REFUSAL, refusal, visibleRepos, visibleRuns } from './visible.js';
 export { NO_SCOPE, forgetWorkspaces, scopeRequest } from './workspace-scope.js';

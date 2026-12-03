@@ -1,9 +1,19 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { teamWroteMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
-import { activePriority, addEvent, nextMessageId, PRIORITY_IMPACTS, RequestError, updateRequest, type PortalRequest, type Priority, type PriorityImpact } from './requests.js';
+import {
+  activePriority,
+  addEvent,
+  nextMessageId,
+  PRIORITY_IMPACTS,
+  RequestError,
+  updateRequest,
+  type PortalRequest,
+  type Priority,
+  type PriorityImpact,
+} from './requests.js';
 
 // A request approved as prioritario: the person says why it can't wait, it
 // goes first in the tablero and in their list, and the team hears of it by
@@ -41,7 +51,14 @@ export async function removePriority(n: number, input: { reason: string; by: str
     if (!p) throw new RequestError('Este pedido ya no es prioritario.');
     const at = now.toISOString();
     p.removed = { by: input.by, reason, at };
-    r.messages.push({ id: nextMessageId(r), from: 'team', by: input.by, text: `${reason}\n\nLe quitamos la prioridad: el pedido sigue, en el orden normal.`, images: [], at });
+    r.messages.push({
+      id: nextMessageId(r),
+      from: 'team',
+      by: input.by,
+      text: `${reason}\n\nLe quitamos la prioridad: el pedido sigue, en el orden normal.`,
+      images: [],
+      at,
+    });
     addEvent(r, { kind: 'priority-removed', by: input.by }, now);
     return r;
   });

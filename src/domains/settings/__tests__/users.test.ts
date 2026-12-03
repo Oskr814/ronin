@@ -82,13 +82,13 @@ describe("a person's account", () => {
   });
 
   it("takes the portal's account with the same email: they're the same from now on", async () => {
-    const { createUser } = await import('@domains/portal/accounts.js');
+    const { createUser } = await import('@domains/access/accounts.js');
     const portal = await createUser({ email: 'ana@example.com', name: 'Ana', grants: [], createdBy: 'jefa' });
     await addUser('jefa', { login: 'ana' });
 
     await giveUserAccount('jefa', 'ana', { email: 'ana@example.com' });
 
-    const { findUserByLogin } = await import('@domains/portal/accounts.js');
+    const { findUserByLogin } = await import('@domains/access/accounts.js');
     expect((await findUserByLogin('ana'))?.id).toBe(portal.id);
   });
 
@@ -97,7 +97,7 @@ describe("a person's account", () => {
 
     await removeUser('jefa', 'ana');
 
-    const { findUserByEmail } = await import('@domains/portal/accounts.js');
+    const { findUserByEmail } = await import('@domains/access/accounts.js');
     expect((await findUserByEmail('ana@example.com'))?.login).toBeUndefined();
   });
 });

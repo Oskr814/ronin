@@ -13,7 +13,7 @@ import {
   updateMail,
   updateUrl,
 } from '../mail.js';
-import type { PortalUser } from '../types.js';
+import type { PortalUser } from '@domains/access/types.js';
 import type { PortalRequest } from '../requests.js';
 
 const user: PortalUser = {

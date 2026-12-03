@@ -83,7 +83,7 @@ export interface MeetingsTable {
   updated_at: Stamp;
 }
 
-// The portal's accounts (domains/portal/accounts.ts), each its record as a document.
+// The portal's accounts (domains/access/accounts.ts), each its record as a document.
 export interface PortalUsersTable {
   id: string;
   email: string;

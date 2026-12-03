@@ -1,5 +1,5 @@
-import { getUser } from '@domains/portal/accounts.js';
-import type { PortalUser } from '@domains/portal/types.js';
+import { getUser } from './accounts.js';
+import type { PortalUser } from './types.js';
 
 // The account behind each dashboard session (#617), read at most every few
 // seconds: the page makes several requests at once. What this process

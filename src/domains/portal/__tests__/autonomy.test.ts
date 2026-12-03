@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { createUser } from '../accounts.js';
+import { createUser } from '@domains/access/accounts.js';
 import { createRequest, getRequest, updateRequest, type PortalRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 

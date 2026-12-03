@@ -1,8 +1,9 @@
 import { log } from '@platform/logger.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { issueLink } from './accounts.js';
-import type { LinkKind, PortalUser, Send } from './types.js';
+import { issueLink } from '@domains/access/accounts.js';
+import type { Send } from './types.js';
+import type { LinkKind, PortalUser } from '@domains/access/types.js';
 import { grantedApps } from './apps.js';
 import { linkMail, linkUrl, PORTAL_FROM_NAME } from './mail.js';
 

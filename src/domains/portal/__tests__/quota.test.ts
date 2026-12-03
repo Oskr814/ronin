@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
-import { createUser, setMailPrefs } from '../accounts.js';
+import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, updateRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 

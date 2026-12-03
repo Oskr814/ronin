@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
-import { createUser, getUser, MAIL_DEFAULTS, mailPrefs, setMailPrefs } from '../accounts.js';
+import { createUser, getUser, MAIL_DEFAULTS, mailPrefs, setMailPrefs } from '@domains/access/accounts.js';
 import { closedMail, reminderMail } from '../mail.js';
 import { createRequest, getRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';

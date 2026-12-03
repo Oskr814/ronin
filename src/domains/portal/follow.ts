@@ -6,7 +6,7 @@ import { approvePr } from '@platform/github/github-as-user.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { saveResolved } from '../knowledge/knowledge.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { deciderToken, dropDeciderToken } from './dev-decision.js';
 import { closedMail, doneMail, teamPrMail } from './mail.js';
 import { sendPortalMails, teamTo } from './notify.js';

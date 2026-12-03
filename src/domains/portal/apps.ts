@@ -1,5 +1,6 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { PortalGrant, PortalApp } from './types.js';
+import type { PortalApp } from './types.js';
+import type { PortalGrant } from '@domains/access/types.js';
 
 // What the portal offers (#114): each app of a repo's `portal.apps` in
 // repos.json, with the names people see. A grant for an app that's no longer

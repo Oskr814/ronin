@@ -10,10 +10,10 @@ vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) 
 const { announceUpdate, WAIT_FOR_ENTRY_MS, WAIT_FOR_RETRY_MS } = await import('../announce.js');
 const { saveUpdate } = await import('../store.js');
 const { addDeploy, listDeploys } = await import('@domains/deploys/store.js');
-const { createUser, issueLink, redeemLink, setMailPrefs, updateUser } = await import('@domains/portal/accounts.js');
+const { createUser, issueLink, redeemLink, setMailPrefs, updateUser } = await import('@domains/access/accounts.js');
 const { createRequest, getRequest, updateRequest } = await import('@domains/portal/requests.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
-import type { PortalGrant } from '@domains/portal/types.js';
+import type { PortalGrant } from '@domains/access/types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The portal, the meetings, the deploys and the sessions are in the database (#831).
