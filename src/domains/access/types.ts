@@ -155,3 +155,11 @@ export interface UserFields {
   grants: PortalGrant[];
   dailyLimit?: number | null;
 }
+
+// A workspace as Acceso and Usuarios show it: whoever calls them reads it
+// from the workspaces.
+export interface WorkspaceRef {
+  slug: string;
+  name: string;
+  repos: string[];
+}

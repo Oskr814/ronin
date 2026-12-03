@@ -1,8 +1,9 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { SettingsError, notificationsOf, record } from './settings.js';
-import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, readTeam, withTeam } from '../access/team.js';
+import { recordChange, SettingsError } from '@platform/config/settings-store.js';
+import { eventsOf } from '@platform/notify/notifications.js';
+import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, readTeam, withTeam } from './team.js';
 import type { Member, TeamFile, AccountOf } from '@domains/access/types.js';
 import { githubFetch } from '@platform/github/rest.js';
 import {
@@ -14,16 +15,17 @@ import {
   renameAccount,
   resendAccountLink,
   takeAccount,
-} from '../access/dashboard-accounts.js';
+} from './dashboard-accounts.js';
 import { isLogin } from '@domains/access/accounts.js';
-import { rolesByWorkspace, workspacesOf } from './access.js';
+import { rolesByWorkspace } from './workspace-access.js';
+import type { WorkspaceRef } from '@domains/access/types.js';
 
 // Ajustes → Usuarios (#174, stage 2), admins only:
 //   GET  /api/settings/users                 the team, who gets in, and each one's role in each workspace
 //   GET  /api/settings/users/<login>         one of them, with their role in each workspace (#713)
 //   POST /api/settings/users                 { login, role, email? }: adds someone, with their account if there's an email
 //   POST /api/settings/users/<login>         { role? | name? | email? }
-// What each one does in a workspace is in its Acceso (settings/access.ts).
+// What each one does in a workspace is in its Acceso (access/workspace-access.ts).
 //   POST /api/settings/users/<login>/remove  takes them off the list, and their account off the dashboard
 //   POST /api/settings/users/<login>/account { email }: their account of ronin (#617), and the link to set its password
 //   POST /api/settings/users/<login>/account/link    a new link
@@ -71,11 +73,10 @@ function row(team: TeamFile, login: string, account?: AccountOf) {
   };
 }
 
-export async function usersView(entries: RepoEntry[]): Promise<unknown> {
+export async function usersView(workspaces: WorkspaceRef[]): Promise<unknown> {
   const team = await readTeam();
   const logins = [...new Set([...envAdmins(), ...Object.keys(team.people)])].sort();
   const accounts = await accountsByLogin();
-  const workspaces = await workspacesOf(entries);
   const people = logins.map((login) => {
     const account = accounts.get(login);
     return { ...row(team, login, account && accountView(account)), workspaces: rolesByWorkspace(team, login, workspaces) };
@@ -92,7 +93,7 @@ export async function usersView(entries: RepoEntry[]): Promise<unknown> {
   };
 }
 
-export async function userView(login: string, entries: RepoEntry[]): Promise<unknown | null> {
+export async function userView(login: string, entries: RepoEntry[], workspaces: WorkspaceRef[]): Promise<unknown | null> {
   const team = await readTeam();
   if (!team.people[login] && !envAdmins().includes(login)) return null;
   const account = (await accountsByLogin()).get(login);
@@ -102,8 +103,19 @@ export async function userView(login: string, entries: RepoEntry[]): Promise<unk
     entrada: entryModeOf(team),
     // Theirs to choose; an admin only sees them.
     notificaciones: notificationsOf(team.people[login], entries),
-    workspaces: rolesByWorkspace(team, login, await workspacesOf(entries)),
+    workspaces: rolesByWorkspace(team, login, workspaces),
   };
+}
+
+// Each repo the person sees, with the emails they get from it: what they
+// chose, or the defaults (platform/notify/notifications.ts).
+export function notificationsOf(member: Member | undefined, entries: RepoEntry[]) {
+  return entries.map((entry) => ({
+    repo: entry.productRepo,
+    events: eventsOf(member ?? {}, entry.productRepo, entry),
+    chosen: Boolean(member?.notify?.[entry.productRepo]),
+    deploy: Boolean(entry.deploy),
+  }));
 }
 
 const normalized = (login: unknown) => (typeof login === 'string' ? login.trim().replace(/^@/, '').toLowerCase() : '');
@@ -121,7 +133,7 @@ export async function addUser(admin: string, body: Record<string, unknown>): Pro
     return true;
   });
   if (!added) throw new SettingsError(`@${login} ya está en la lista.`, { status: 409 });
-  await record({ login: admin, what: `Usuarios · @${login}`, from: '—', to: role === 'admin' ? 'agregado como administrador' : 'agregado como miembro' });
+  await recordChange({ login: admin, what: `Usuarios · @${login}`, from: '—', to: role === 'admin' ? 'agregado como administrador' : 'agregado como miembro' });
   log.info(`usuarios: ${admin} agregó a ${login} (${role})`);
   if (typeof body.email !== 'string' || !body.email.trim()) return { login };
   return { login, ...(await giveUserAccount(admin, login, { email: body.email, name: body.name })) };
@@ -138,13 +150,13 @@ export async function giveUserAccount(admin: string, login: string, body: Record
   if (!team.people[login] && !envAdmins().includes(login)) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
   const given = await giveAccount(admin, login, { email: body.email, name: body.name });
   applyTeam(await readTeam());
-  await record({ login: admin, what: `Usuarios · @${login} · cuenta`, from: '—', to: given.account.email });
+  await recordChange({ login: admin, what: `Usuarios · @${login} · cuenta`, from: '—', to: given.account.email });
   return { account: given.account, ...linkFor(given) };
 }
 
 export async function sendUserLink(admin: string, login: string): Promise<unknown> {
   const sent = await resendAccountLink(login);
-  await record({
+  await recordChange({
     login: admin,
     what: `Usuarios · @${login} · cuenta`,
     from: '—',
@@ -156,12 +168,18 @@ export async function sendUserLink(admin: string, login: string): Promise<unknow
 export async function takeUserAccount(admin: string, login: string): Promise<unknown> {
   if (login === admin) throw new SettingsError('No puedes quitarte tu propia cuenta.', { status: 409 });
   await takeAccount(login);
-  await record({ login: admin, what: `Usuarios · @${login} · cuenta`, from: 'entra al tablero', to: 'sin cuenta' });
+  await recordChange({ login: admin, what: `Usuarios · @${login} · cuenta`, from: 'entra al tablero', to: 'sin cuenta' });
   return { account: null };
 }
 
 // POST /api/settings/users/<login>: one change at a time, as the page saves.
-export async function updateUser(admin: string, login: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
+export async function updateTeamUser(
+  admin: string,
+  login: string,
+  body: Record<string, unknown>,
+  entries: RepoEntry[],
+  workspaces: WorkspaceRef[],
+): Promise<unknown> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
   // One email per person (#663): an admin changes someone else's, and with
   // it the one their account enters with, first, so a taken one changes nothing.
@@ -206,8 +224,8 @@ export async function updateUser(admin: string, login: string, body: Record<stri
   // One name per person (#663): their account's too.
   if (typeof body.name === 'string' && body.name.trim())
     await renameAccount(login, body.name).catch((error) => log.error(`equipo: no se pudo poner el nombre de la cuenta de ${login}`, error));
-  for (const change of changes) await record({ login: admin, ...change });
-  return userView(login, entries);
+  for (const change of changes) await recordChange({ login: admin, ...change });
+  return userView(login, entries, workspaces);
 }
 
 // POST /api/settings/users/<login>/remove. With entrada "lista", they're
@@ -224,7 +242,7 @@ export async function removeUser(admin: string, login: string): Promise<unknown>
   if (!removed) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
   // Their account stays, for the portal; it no longer enters the dashboard.
   await takeAccount(login);
-  await record({ login: admin, what: `Usuarios · @${login}`, from: 'en la lista', to: 'quitado' });
+  await recordChange({ login: admin, what: `Usuarios · @${login}`, from: 'en la lista', to: 'quitado' });
   return { ok: true };
 }
 
@@ -252,6 +270,6 @@ export async function updateTeamDefaults(admin: string, body: Record<string, unk
     applyTeam(team);
     return { entrada: entryModeOf(team), porDefecto: team.porDefecto ?? 'todo' };
   });
-  for (const change of changes) await record({ login: admin, ...change });
+  for (const change of changes) await recordChange({ login: admin, ...change });
   return view;
 }

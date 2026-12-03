@@ -1,11 +1,9 @@
 import { log } from '@platform/logger.js';
-import { getDb } from '@platform/db/db.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { SettingsError, record } from './settings.js';
+import { recordChange, SettingsError } from '@platform/config/settings-store.js';
 import { githubRole } from './users.js';
-import { applyTeam, envAdmins, isAdmin, isRole, readTeam, repoRoleOf, roleIn, withTeam, workspaceDefault, type Role } from '../access/team.js';
-import type { Member, RepoGrant, TeamFile } from '@domains/access/types.js';
-import { listWorkspaces } from '../model/workspaces.js';
+import { applyTeam, envAdmins, isAdmin, isRole, readTeam, repoRoleOf, roleIn, withTeam, workspaceDefault, type Role } from './team.js';
+import type { Member, RepoGrant, TeamFile, WorkspaceRef } from '@domains/access/types.js';
 
 // A workspace's Acceso (#713), admins only: who works in it and what they
 // can do. A role per person holds for all its repos; a repo can have its
@@ -18,21 +16,9 @@ import { listWorkspaces } from '../model/workspaces.js';
 
 export const ROLE_NAME: Record<Role, string> = { todo: 'Todo', reuniones: 'Reuniones', lectura: 'Lectura', ninguno: 'Sin acceso' };
 
-// The workspaces, their names and repos.
-export async function workspacesOf(entries: RepoEntry[]): Promise<Array<{ slug: string; name: string; repos: string[] }>> {
-  const db = getDb();
-  return (await listWorkspaces(db)).map((w) => ({ slug: w.slug, name: w.name, repos: w.repos }));
-}
-
-async function workspaceOf(slug: string, entries: RepoEntry[]): Promise<{ slug: string; name: string; repos: string[] }> {
-  const w = (await workspacesOf(entries)).find((x) => x.slug === slug);
-  if (!w) throw new SettingsError(`No hay un workspace ${slug}.`, { status: 404 });
-  return w;
-}
-
 // A member's role in each workspace, for Usuarios: the chosen one or the
 // default, and how many of its repos have their own.
-export function rolesByWorkspace(team: TeamFile, login: string, workspaces: Array<{ slug: string; name: string; repos: string[] }>) {
+export function rolesByWorkspace(team: TeamFile, login: string, workspaces: WorkspaceRef[]) {
   const m = team.people[login];
   return workspaces.map((w) => {
     const chosen = m?.workspaces?.[w.slug]?.role;
@@ -53,8 +39,8 @@ const needPerson = (team: TeamFile, login: string) => {
 
 const deployLabel = (on: boolean) => (on ? ' + desplegar' : '');
 
-export async function workspaceAccessView(slug: string, entries: RepoEntry[]): Promise<unknown> {
-  const w = await workspaceOf(slug, entries);
+export async function workspaceAccessView(w: WorkspaceRef, entries: RepoEntry[]): Promise<unknown> {
+  const { slug } = w;
   const team = await readTeam();
   const deploys = entries.some((e) => w.repos.includes(e.productRepo) && e.deploy);
   const logins = [...new Set([...envAdmins(), ...Object.keys(team.people)])].sort();
@@ -107,8 +93,8 @@ const loginOf = (body: Record<string, unknown>) => (typeof body.login === 'strin
 
 // A person's role in the workspace, and whether they deploy its repos.
 // role null: back to the workspace's default.
-export async function setWorkspaceRole(admin: string, slug: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
-  const w = await workspaceOf(slug, entries);
+export async function setWorkspaceRole(admin: string, w: WorkspaceRef, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
+  const { slug } = w;
   const login = loginOf(body);
   if (body.role !== undefined && body.role !== null && !isRole(body.role)) throw new SettingsError('Ese rol no existe.');
   if (body.desplegar !== undefined && typeof body.desplegar !== 'boolean') throw new SettingsError('Desplegar es sí o no.');
@@ -136,13 +122,12 @@ export async function setWorkspaceRole(admin: string, slug: string, body: Record
       `${g.role ? ROLE_NAME[g.role] : `${ROLE_NAME[workspaceDefault(team, slug)]} (por defecto)`}${deployLabel(g.desplegar === true)}`;
     return { from: label(before), to: label(grant) };
   });
-  if (change.from !== change.to) await record({ login: admin, what: `Acceso · ${w.name} · @${login}`, ...change });
-  return workspaceAccessView(slug, entries);
+  if (change.from !== change.to) await recordChange({ login: admin, what: `Acceso · ${w.name} · @${login}`, ...change });
+  return workspaceAccessView(w, entries);
 }
 
 // A repo's own role for the person, or none (role and desplegar null: as the workspace).
-export async function setRepoRole(admin: string, slug: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
-  const w = await workspaceOf(slug, entries);
+export async function setRepoRole(admin: string, w: WorkspaceRef, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
   const login = loginOf(body);
   const repo = typeof body.repo === 'string' ? body.repo : '';
   if (!w.repos.includes(repo)) throw new SettingsError(`${repo || 'Ese repositorio'} no está en ${w.name}.`);
@@ -176,13 +161,13 @@ export async function setRepoRole(admin: string, slug: string, body: Record<stri
         .join(', ');
     return { from: label(before), to: label(ownOf(grant)) };
   });
-  if (change.from !== change.to) await record({ login: admin, what: `Acceso · ${w.name} · @${login} · ${repo}`, ...change });
-  return workspaceAccessView(slug, entries);
+  if (change.from !== change.to) await recordChange({ login: admin, what: `Acceso · ${w.name} · @${login} · ${repo}`, ...change });
+  return workspaceAccessView(w, entries);
 }
 
 // The role of whoever enters the workspace without one chosen.
-export async function setWorkspaceDefault(admin: string, slug: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
-  const w = await workspaceOf(slug, entries);
+export async function setWorkspaceDefault(admin: string, w: WorkspaceRef, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
+  const { slug } = w;
   if (!isRole(body.role)) throw new SettingsError('Ese rol no existe.');
   const role = body.role;
   const before = await withTeam((team) => {
@@ -191,6 +176,6 @@ export async function setWorkspaceDefault(admin: string, slug: string, body: Rec
     applyTeam(team);
     return was;
   });
-  if (before !== role) await record({ login: admin, what: `Acceso · ${w.name} · rol por defecto`, from: ROLE_NAME[before], to: ROLE_NAME[role] });
-  return workspaceAccessView(slug, entries);
+  if (before !== role) await recordChange({ login: admin, what: `Acceso · ${w.name} · rol por defecto`, from: ROLE_NAME[before], to: ROLE_NAME[role] });
+  return workspaceAccessView(w, entries);
 }

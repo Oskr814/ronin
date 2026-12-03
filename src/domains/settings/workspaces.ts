@@ -24,6 +24,7 @@ import { accountName } from '@platform/claude/claude-usage.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { record, SettingsError } from './settings.js';
+import type { WorkspaceRef } from '@domains/access/types.js';
 
 // Ajustes → Workspaces (#501, the plan of 15 Nov), admins only, also in
 // personal mode: the workspaces of the installation, their repos and their
@@ -43,6 +44,18 @@ async function run<T>(change: () => Promise<T>): Promise<T> {
     if (error instanceof WorkspaceError) throw new SettingsError(error.message, { status: error.status });
     throw error;
   }
+}
+
+// The workspaces, their names and repos, for Acceso and Usuarios.
+export async function workspaceRefs(): Promise<WorkspaceRef[]> {
+  return (await listWorkspaces(getDb())).map((w) => ({ slug: w.slug, name: w.name, repos: w.repos }));
+}
+
+export async function workspaceRef(slug: string): Promise<WorkspaceRef> {
+  const w = (await workspaceRefs()).find((x) => x.slug === slug);
+  if (!w) throw new SettingsError(`No hay un workspace ${slug}.`, { status: 404 });
+
+  return w;
 }
 
 export async function workspacesView(): Promise<unknown> {

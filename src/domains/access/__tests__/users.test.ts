@@ -19,9 +19,8 @@ vi.mock('@platform/config/config.js', async (importOriginal) => {
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { config } = await import('@platform/config/config.js');
-const { readSettingsLog } = await import('../settings.js');
-const { seedWorkspace } = await import('@domains/model/testing.js');
-const { addUser, giveUserAccount, removeUser, updateTeamDefaults, updateUser, userView, usersView } = await import('../users.js');
+const { readSettingsLog } = await import('@platform/config/settings-store.js');
+const { addUser, giveUserAccount, removeUser, updateTeamDefaults, updateTeamUser, userView, usersView } = await import('../users.js');
 
 const SC = 'northwind/shoppingcart';
 const BM = 'Contoso/contoso';
@@ -29,6 +28,8 @@ const ENTRIES = [
   { productRepo: SC, productRepoPath: '/sc' },
   { productRepo: BM, productRepoPath: '/bm' },
 ];
+// The workspace as Ajustes reads it (settings/workspaces.ts, workspaceRef).
+const W = { slug: 'default', name: 'ronin', repos: [BM, SC] };
 // GitHub: ana can push to shoppingcart only; ghost doesn't exist.
 const fetchMock = vi.fn(async (url: string) => {
   const u = String(url);
@@ -40,7 +41,6 @@ const fetchMock = vi.fn(async (url: string) => {
 });
 
 // The installation's one workspace, with both repos.
-beforeAll(() => seedWorkspace(db(), ENTRIES));
 
 beforeEach(() => {
   process.env.DASHBOARD_ADMINS = 'jefa';
@@ -55,7 +55,7 @@ describe('addUser', () => {
     await addUser('jefa', { login: '@Ana', role: 'member' });
     await expect(addUser('jefa', { login: 'ana' })).rejects.toThrow(/ya está/);
     await expect(addUser('jefa', { login: 'no válido' })).rejects.toThrow(/solo puede tener/);
-    const view = (await usersView(ENTRIES)) as {
+    const view = (await usersView([W])) as {
       people: Array<{ login: string; role: string; addedBy?: string; workspaces: unknown[] }>;
     };
     expect(view.people.map((p) => p.login)).toEqual(['ana', 'jefa']);
@@ -74,7 +74,7 @@ describe("a person's account", () => {
   it('gives it with the email, the link coming back when the mail does not go out', async () => {
     const out = (await addUser('jefa', { login: 'ana', email: 'Ana@Example.com' })) as { sent: boolean; url?: string };
 
-    const view = (await userView('ana', ENTRIES)) as { account: { email: string; hasPassword: boolean; link?: { kind: string } }; email: string };
+    const view = (await userView('ana', ENTRIES, [W])) as { account: { email: string; hasPassword: boolean; link?: { kind: string } }; email: string };
     expect(out.sent).toBe(false);
     expect(out.url).toMatch(/^https:\/\/ronin\.example\.com\/contrasena\?token=/);
     expect(view.account).toMatchObject({ email: 'ana@example.com', hasPassword: false, link: { kind: 'invite' } });
@@ -102,27 +102,27 @@ describe("a person's account", () => {
   });
 });
 
-describe('updateUser', () => {
+describe('updateTeamUser', () => {
   it('makes an admin, who then gets in as one', async () => {
     await addUser('jefa', { login: 'ana' });
-    await updateUser('jefa', 'ana', { role: 'admin' }, ENTRIES);
+    await updateTeamUser('jefa', 'ana', { role: 'admin' }, ENTRIES, [W]);
     expect(config.dashboard.admins).toEqual(['jefa', 'ana']);
   });
 
   it('never touches an admin of .env, nor lets one demote themselves', async () => {
-    await expect(updateUser('luis', 'jefa', { role: 'member' }, ENTRIES)).rejects.toThrow(/DASHBOARD_ADMINS/);
+    await expect(updateTeamUser('luis', 'jefa', { role: 'member' }, ENTRIES, [W])).rejects.toThrow(/DASHBOARD_ADMINS/);
     await addUser('jefa', { login: 'luis', role: 'admin' });
-    await expect(updateUser('luis', 'luis', { role: 'member' }, ENTRIES)).rejects.toThrow(/a ti mismo/);
+    await expect(updateTeamUser('luis', 'luis', { role: 'member' }, ENTRIES, [W])).rejects.toThrow(/a ti mismo/);
   });
 
   // #713: what they do is in each workspace's Acceso; here, only their role in each.
   it('shows their role in each workspace, and how many repos have their own', async () => {
     await addUser('jefa', { login: 'ana' });
-    const { setRepoRole, setWorkspaceRole } = await import('../access.js');
-    await setWorkspaceRole('jefa', 'default', { login: 'ana', role: 'lectura' }, ENTRIES);
-    await setRepoRole('jefa', 'default', { login: 'ana', repo: BM, role: 'ninguno' }, ENTRIES);
+    const { setRepoRole, setWorkspaceRole } = await import('../workspace-access.js');
+    await setWorkspaceRole('jefa', W, { login: 'ana', role: 'lectura' }, ENTRIES);
+    await setRepoRole('jefa', W, { login: 'ana', repo: BM, role: 'ninguno' }, ENTRIES);
 
-    const view = (await userView('ana', ENTRIES)) as { workspaces: unknown[]; repos?: unknown };
+    const view = (await userView('ana', ENTRIES, [W])) as { workspaces: unknown[]; repos?: unknown };
 
     expect(view.workspaces).toEqual([{ slug: 'default', name: 'ronin', role: 'lectura', default: 'todo', exceptions: 1 }]);
     expect(view.repos).toBeUndefined();
@@ -130,9 +130,9 @@ describe('updateUser', () => {
 
   it('corrects their name and email', async () => {
     await addUser('jefa', { login: 'ana' });
-    await updateUser('jefa', 'ana', { name: 'Ana Rivera', email: 'Persona@Gmail.com' }, ENTRIES);
-    expect(await userView('ana', ENTRIES)).toMatchObject({ name: 'Ana Rivera', email: 'persona@gmail.com' });
-    await expect(updateUser('jefa', 'ana', { email: 'nada' }, ENTRIES)).rejects.toThrow(/correo/);
+    await updateTeamUser('jefa', 'ana', { name: 'Ana Rivera', email: 'Persona@Gmail.com' }, ENTRIES, [W]);
+    expect(await userView('ana', ENTRIES, [W])).toMatchObject({ name: 'Ana Rivera', email: 'persona@gmail.com' });
+    await expect(updateTeamUser('jefa', 'ana', { email: 'nada' }, ENTRIES, [W])).rejects.toThrow(/correo/);
   });
 });
 
@@ -140,7 +140,7 @@ describe('removeUser', () => {
   it('takes someone off, but never an admin of .env nor oneself', async () => {
     await addUser('jefa', { login: 'ana' });
     await removeUser('jefa', 'ana');
-    expect(await userView('ana', ENTRIES)).toBeNull();
+    expect(await userView('ana', ENTRIES, [W])).toBeNull();
     await expect(removeUser('luis', 'jefa')).rejects.toThrow(/DASHBOARD_ADMINS/);
     await addUser('jefa', { login: 'luis', role: 'admin' });
     await expect(removeUser('luis', 'luis')).rejects.toThrow(/a ti mismo/);
