@@ -26,7 +26,7 @@ vi.mock('@domains/items/service.js', () => ({
   },
 }));
 
-const { specRoutes } = await import('../routes.js');
+const { specRoutes } = await import('./spec.js');
 
 const member = (acciones: boolean): Access => ({
   admin: false,
@@ -151,7 +151,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     // Arrange
     const started = (await (await call('/', json({ item: `${REPO}#46` }))).json()) as { session: { id: string } };
     const id = started.session.id;
-    const { updateSession } = await import('../store.js');
+    const { updateSession } = await import('@domains/spec/store.js');
 
     // Act
     const early = await call(`/${id}/pr`, { method: 'POST' });

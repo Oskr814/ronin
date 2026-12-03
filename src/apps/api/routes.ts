@@ -10,7 +10,7 @@ import { requestsRoutes, portalAdminRoutes } from '@domains/portal/routes-dashbo
 import { evidenceRoutes, runsRoutes } from '@domains/runs/routes.js';
 import { eventsRoutes } from './events.js';
 import { liveRoutes } from '@apps/api/live-edit.js';
-import { specRoutes } from '@domains/spec/routes.js';
+import { specRoutes } from '@apps/api/spec.js';
 import { followsRoutes } from '@domains/follows/routes.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { getDb } from '@platform/db/db.js';

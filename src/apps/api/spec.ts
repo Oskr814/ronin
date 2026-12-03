@@ -5,23 +5,24 @@ import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { notifyChange } from '@platform/events/changes.js';
-import { refusal } from '../access/visible.js';
-import { sees } from '../access/access.js';
+import { refusal } from '@domains/access/visible.js';
+import { sees } from '@domains/access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
-import { issueOfItem } from '../items/service.js';
-import { adoptRepoIssue, adoptTrackerWork } from '../model/tracker-work.js';
-import { forgetOpen, trackerIssue } from '../items/tracker.js';
-import { refKey } from '../model/keys.js';
-import { branchIdOf, specBranch } from '../model/stack.js';
-import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from './attachments.js';
-import type { Upload } from './types.js';
-import { start, stop, wake } from './lifecycle.js';
-import { announce } from './milestones.js';
+import { issueOfItem } from '@domains/items/service.js';
+import { adoptRepoIssue, adoptTrackerWork } from '@domains/model/tracker-work.js';
+import { forgetOpen, trackerIssue } from '@domains/items/tracker.js';
+import { refKey } from '@domains/model/keys.js';
+import { branchIdOf, specBranch } from '@domains/model/stack.js';
+import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from '@domains/spec/attachments.js';
+import type { Upload } from '@domains/spec/types.js';
+import { start, stop, wake } from '@domains/spec/lifecycle.js';
+import { announce } from '@domains/spec/milestones.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { withProductRepo } from '@platform/workers/run.js';
-import { addMessage, createSession, getSession, lastSessionOf, listMessages, requestPr, SpecTaken, type SpecMessage, type SpecSession } from './store.js';
-import { specDirFor } from './turn.js';
-import { getPrototype, listPrototypes, viewOf } from './prototypes.js';
+import { createSession, getSession, lastSessionOf, listMessages, requestPr, SpecTaken, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
+import { addMessage } from '@domains/spec/store-messages.js';
+import { specDirFor } from '@domains/spec/turn.js';
+import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
