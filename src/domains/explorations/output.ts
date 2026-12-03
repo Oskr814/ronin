@@ -1,5 +1,6 @@
 import { SEVERITIES, SIGNALS, VIEWPORTS, type Severity, type Signal, type ViewportName } from './memory.js';
 import type { TriedTask, Candidate, Evidence, FindingImage, FindingBodyParts } from './types.js';
+import { insideDir } from '@platform/fs/inside-dir.js';
 
 // What an explore-function run writes (result.json) and what the evaluator
 // writes (verdicts.json), and their validation — same pattern as the
@@ -61,20 +62,6 @@ function text(value: unknown, field: string, max: number): string {
 function oneOf<T extends string>(value: unknown, options: readonly T[], field: string): T {
   if (typeof value !== 'string' || !options.includes(value as T)) throw new Error(`"${field}" inválido: ${String(value)}`);
   return value as T;
-}
-
-// A path the agent reports must stay inside the run's own output dir: it is
-// later read and published, so "../../.env" must never get through.
-export function insideDir(path: unknown, outDir: string): string | undefined {
-  if (typeof path !== 'string' || path.length === 0) return undefined;
-  const absolute = path.startsWith('/') ? path : `${outDir}/${path}`;
-  const normalized = absolute.split('/').reduce<string[]>((acc, part) => {
-    if (part === '..') acc.pop();
-    else if (part !== '.' && part !== '') acc.push(part);
-    return acc;
-  }, []);
-  const result = `/${normalized.join('/')}`;
-  return result.startsWith(`${outDir.replace(/\/$/, '')}/`) ? result : undefined;
 }
 
 export function parseCandidate(raw: unknown, functionId: string, outDir: string): Candidate {

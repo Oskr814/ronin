@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { settingsRoutes } from '@domains/workspaces/routes.js';
 import { autonomyRoutes } from '@domains/develop/autonomy/routes.js';
 import { deployRoutes } from '@domains/deploys/routes.js';
-import { explorationRoutes } from '@domains/explorations/routes.js';
+import { explorationRoutes } from '@apps/api/explorations.js';
 import { boardRoutes, itemsRoutes } from '@domains/items/routes.js';
 import { meetingsRoutes } from '@domains/meetings/routes.js';
 import { metricsRoutes } from '@domains/metrics/routes.js';
