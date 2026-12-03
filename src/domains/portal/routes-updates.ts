@@ -5,7 +5,7 @@ import type { NodeEnv } from '@platform/http/middleware.js';
 import { IMAGE_TYPES } from '../updates/media.js';
 import { getUpdate, updateMediaDir } from '../updates/store.js';
 import { canSeeRelease, changesFor } from '../updates/view.js';
-import { markUpdatesSeen } from './accounts.js';
+import { markUpdatesSeen } from '@domains/access/accounts.js';
 import { grantedApps, portalApps } from './apps.js';
 import { portalUser } from './http.js';
 import type { PortalConfig, PortalDeps } from './types.js';

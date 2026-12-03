@@ -2,9 +2,9 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { log } from '@platform/logger.js';
 import { parseCookies } from '@platform/http/cookies.js';
-import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink } from '@domains/portal/accounts.js';
-import type { PortalUser } from '@domains/portal/types.js';
-import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/portal/password.js';
+import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink } from '@domains/access/accounts.js';
+import type { PortalUser } from '@domains/access/types.js';
+import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/access/password.js';
 import { RateLimit } from '@domains/portal/rate-limit.js';
 import { clientIp } from '@domains/portal/http.js';
 import { sendDashboardLink } from '@domains/access/dashboard-accounts.js';
@@ -14,7 +14,7 @@ import { authLog } from './auth-log.js';
 import { newSessionId, sessionStore, type SessionStore } from './sessions.js';
 
 // The dashboard's login (#617): ronin's own accounts, with an email and a
-// password (domains/portal/accounts.ts, the same the portal uses), each
+// password (domains/access/accounts.ts, the same the portal uses), each
 // entering as its login (domains/access/dashboard-accounts.ts). Nobody signs
 // up: an admin gives the account and the person sets their password from a
 // link by email, which is also how a forgotten one is changed. GitHub is no

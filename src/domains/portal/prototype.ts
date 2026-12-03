@@ -11,7 +11,7 @@ import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { portalTask } from './prompts.js';
 import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { prototypeMail } from './mail.js';
 import { launchPortalWorker } from './launch.js';
 import { decideHint } from './classify.js';

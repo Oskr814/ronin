@@ -34,7 +34,7 @@ vi.mock('@platform/agents/agent-task.js', () => ({
 }));
 const base = join(tmpdir(), `ronin-followup-${process.pid}`);
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: base }) }));
-vi.mock('../accounts.js', () => ({ getUser: async () => ({ id: 'u1', email: 'persona@gmail.com', name: 'Ana Pérez' }) }));
+vi.mock('@domains/access/accounts.js', () => ({ getUser: async () => ({ id: 'u1', email: 'persona@gmail.com', name: 'Ana Pérez' }) }));
 const sendPortalMails = vi.fn(async () => {});
 vi.mock('../notify.js', () => ({ handOverMail: vi.fn(async () => {}), sendPortalMails: (...a: unknown[]) => sendPortalMails(...(a as [])) }));
 

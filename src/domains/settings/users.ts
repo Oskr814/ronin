@@ -15,7 +15,7 @@ import {
   resendAccountLink,
   takeAccount,
 } from '../access/dashboard-accounts.js';
-import { isLogin } from '../portal/accounts.js';
+import { isLogin } from '@domains/access/accounts.js';
 import { rolesByWorkspace, workspacesOf } from './access.js';
 
 // Ajustes → Usuarios (#174, stage 2), admins only:

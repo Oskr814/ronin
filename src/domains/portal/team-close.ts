@@ -1,7 +1,7 @@
 import { config } from '@platform/config/config.js';
 import { closeIssue, commentOnIssue } from '@platform/github/github-as-user.js';
 import { log } from '@platform/logger.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { closedReply, dropCloseNote } from './follow.js';
 import { closedMail } from './mail.js';
 import { sendPortalMails } from './notify.js';

@@ -1,7 +1,8 @@
 import type { IncomingMessage } from 'node:http';
-import { getUser } from './accounts.js';
-import type { PortalUser, Send, PortalConfig } from './types.js';
-import { readPortalSession } from './session.js';
+import { getUser } from '@domains/access/accounts.js';
+import type { Send, PortalConfig } from './types.js';
+import type { PortalUser } from '@domains/access/types.js';
+import { readPortalSession } from '@domains/access/session.js';
 
 // What the portal's routes (routes.ts, routes-requests.ts) share: how it's
 // set up, and who's asking.

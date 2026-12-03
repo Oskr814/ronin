@@ -5,7 +5,7 @@ import { log } from '@platform/logger.js';
 import { resumeText } from '@platform/quotas/gate.js';
 import { noticeOnce } from '@platform/quotas/quotas.js';
 import { UNKNOWN_LIMIT_RETRY_MS } from '@platform/claude/claude-usage.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { replyMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { addRoninMessage, updateUnlessClosed } from './requests.js';

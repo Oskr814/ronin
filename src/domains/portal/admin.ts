@@ -1,7 +1,8 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import { AccountError, adminView, createUser, getUser, listUsers, updateUser } from './accounts.js';
-import type { PortalUser, UserFields, Send, PortalAdminContext } from './types.js';
+import { AccountError, adminView, createUser, getUser, listUsers, updateUser } from '@domains/access/accounts.js';
+import type { Send, PortalAdminContext } from './types.js';
+import type { PortalUser, UserFields } from '@domains/access/types.js';
 import { portalApps, validGrants } from './apps.js';
 import { startedTodayByUser } from './requests.js';
 import { sendPasswordLink } from './send-link.js';

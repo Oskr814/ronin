@@ -1,5 +1,4 @@
 import type { Mail } from '@platform/notify/notifier.js';
-import type { LinkKind } from '@domains/portal/types.js';
 import type { HttpBindings } from '@hono/node-server';
 import type { Perm, Role, SetName } from './team.js';
 import type { NotifyEvent } from '@platform/notify/notifications.js';
@@ -104,4 +103,55 @@ export interface WorkspaceOption {
 export interface WorkspaceScope {
   current: string | null;
   list: WorkspaceOption[];
+}
+
+export interface PortalGrant {
+  // productRepo, and an app of its `portal.apps` in repos.json.
+  repo: string;
+  app: string;
+}
+
+export interface PortalUser {
+  id: string;
+  email: string;
+  name: string;
+  // The dashboard's login it enters as (#617): its key in the team, the
+  // admins and everything the dashboard says who did. For whoever entered
+  // with GitHub before, their GitHub login. Absent: a portal account only.
+  login?: string;
+  // Absent until the person sets it from their invitation.
+  passwordHash?: string;
+  grants: PortalGrant[];
+  // Requests per day; absent, PORTAL_DAILY_LIMIT.
+  dailyLimit?: number;
+  disabled: boolean;
+  // Every session cookie carries it; changing the password or disabling the
+  // account bumps it, so every session open until then stops working.
+  sessionVersion: number;
+  link?: { tokenHash: string; kind: LinkKind; expiresAt: string };
+  createdAt: string;
+  // The dashboard login of the admin who created it.
+  createdBy: string;
+  lastLoginAt?: string;
+  // When they last opened Novedades (#462): what came out since is new to them.
+  updatesSeenAt?: string;
+  // The emails about their requests they chose (#461); what's absent is
+  // MAIL_DEFAULTS.
+  mails?: Partial<MailPrefs>;
+}
+
+// The person's emails about their requests, in three groups (#461): when
+// ronin or the team asks or writes them something, the request's other
+// news, and when it's live in the app. The account's own (invitation,
+// password) always go.
+export type MailTopic = 'answer' | 'updates' | 'deployed';
+
+export type MailPrefs = Record<MailTopic, boolean>;
+
+export type LinkKind = 'invite' | 'reset';
+
+export interface UserFields {
+  name: string;
+  grants: PortalGrant[];
+  dailyLimit?: number | null;
 }

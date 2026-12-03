@@ -5,7 +5,7 @@ import { getDb } from '@platform/db/db.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { stop as stopSpec } from '@domains/spec/lifecycle.js';
 import { openSessionOf } from '@domains/spec/store.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { closedReply } from './follow.js';
 import { launchPortalWorker } from './launch.js';
 import { closedMail } from './mail.js';

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
-import { getUser, setLogin } from '../accounts.js';
+import { getUser, setLogin } from '@domains/access/accounts.js';
 import { createRequest } from '../requests.js';
 import { portalAdminView, runPortalAdmin } from '../admin.js';
 import type { PortalAdminContext } from '../types.js';

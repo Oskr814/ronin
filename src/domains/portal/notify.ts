@@ -5,8 +5,9 @@ import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { recipientsFor, type NotifyEvent } from '@platform/notify/notifications.js';
 import { sendMail, type Mail } from '@platform/notify/notifier.js';
-import { getUser, mailPrefs } from './accounts.js';
-import type { PortalUser, PersonMail } from './types.js';
+import { getUser, mailPrefs } from '@domains/access/accounts.js';
+import type { PersonMail } from './types.js';
+import type { PortalUser } from '@domains/access/types.js';
 import { bigRequestMail, decideMail, PORTAL_FROM_NAME, teamRequestMail } from './mail.js';
 import { activePriority, noteEvent, patchOf, prototypePatchPath, requestDir, type PortalRequest } from './requests.js';
 

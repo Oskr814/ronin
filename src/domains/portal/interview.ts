@@ -1,5 +1,5 @@
 import { log } from '@platform/logger.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import type { ImageUpload } from './types.js';
 import { launchPortalWorker } from './launch.js';
 import { handOverMail } from './notify.js';

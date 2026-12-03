@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { PortalUser, PatchScope } from './types.js';
+import type { PatchScope } from './types.js';
+import type { PortalUser } from '@domains/access/types.js';
 import {
   activePriority,
   hasIssue,

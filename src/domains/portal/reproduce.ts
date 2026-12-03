@@ -8,7 +8,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { portalTask } from './prompts.js';
 import { insideDir } from '@domains/explorations/output.js';
-import { getUser } from './accounts.js';
+import { getUser } from '@domains/access/accounts.js';
 import { MAX_QUESTIONS } from './classify.js';
 import { replyMail } from './mail.js';
 import { awaitingDevMail, handOverMail, sendPortalMails } from './notify.js';

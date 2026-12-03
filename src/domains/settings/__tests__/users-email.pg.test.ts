@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { createUser, findUserByLogin } from '@domains/portal/accounts.js';
+import { createUser, findUserByLogin } from '@domains/access/accounts.js';
 import { alignWithAccounts } from '@domains/access/dashboard-accounts.js';
 import { readTeam, withTeam } from '@domains/access/team.js';
 import { updateUser } from '../users.js';

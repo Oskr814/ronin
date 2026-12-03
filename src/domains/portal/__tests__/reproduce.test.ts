@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import type { PrototypeTarget } from '../app-run.js';
 import type { AppRun } from '../types.js';
-import { createUser, setMailPrefs } from '../accounts.js';
+import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, MAX_REPRODUCTIONS, prototypePatchPath, requestImagePath, updateRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
