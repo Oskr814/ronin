@@ -4,5 +4,6 @@
 // test/structure.test.ts fails on an import that this list doesn't have.
 
 export { withCodeKnowledge } from './code.js';
+export { decide, listDecisions, markApplied, undecide } from './decisions.js';
 export { knowledgeForRun, parseLearned, saveLearned, saveResolved } from './knowledge.js';
-export type { KnowledgeForRun, Learned } from './types.js';
+export type { FindingDecision, KnowledgeForRun, Learned } from './types.js';

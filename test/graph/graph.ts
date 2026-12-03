@@ -41,7 +41,6 @@ export const DESTINATION: Record<string, string> = {
   deploys: 'deploys',
   develop: 'develop',
   explorations: 'explorations',
-  'explorations/decisions': 'knowledge',
   follows: APPS,
   items: APPS,
   'items/routes/exploration': 'explorations',

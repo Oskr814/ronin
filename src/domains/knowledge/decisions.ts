@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import type { FindingDecision, FindingDecisionKind } from './types.js';
+import type { FindingDecision, FindingDecisionKind } from '@domains/knowledge/types.js';
 
 // The team's decision on each finding of an exploration PR (#446): approve
 // or reject, kept in ronin instead of a comment on its file, so everyone

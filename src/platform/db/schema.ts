@@ -241,7 +241,7 @@ export interface CommandsTable {
   finished_at: MaybeStamp;
 }
 
-// The team's decision on a finding of an exploration PR (domains/explorations/decisions.ts, #446).
+// The team's decision on a finding of an exploration PR (domains/knowledge/decisions.ts, #446).
 export interface FindingDecisionsTable {
   repo: string;
   pr: number;

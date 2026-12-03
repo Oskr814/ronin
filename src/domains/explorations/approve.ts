@@ -8,7 +8,7 @@ import { findingFileName, issueRef, loadMemory, memoryDirFor } from './memory.js
 import type { IssueId } from './types.js';
 import { appsWithMemory, approveFindings, commitAndPush, ensureBatchWorktree, explorationBranch, openFindingIssues, upsertExplorationPr } from './pr.js';
 import { closeExplorationIssue, commentOnExplorationIssue } from './tracker.js';
-import { listDecisions, markApplied } from './decisions.js';
+import { listDecisions, markApplied } from '../knowledge/decisions.js';
 import { approveCommitChange } from './commit-changes.js';
 import { isBot } from './comments.js';
 import { rejectFinding, renderRejectedIssueClose } from './feedback.js';

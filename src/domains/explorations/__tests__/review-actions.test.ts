@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
 const store = vi.hoisted(() => ({ decide: vi.fn(), undecide: vi.fn(), listDecisions: vi.fn(async () => []) }));
-vi.mock('../decisions.js', () => store);
+vi.mock('@domains/knowledge/decisions.js', () => store);
 const createCommand = vi.hoisted(() => vi.fn(async (_db: unknown, given: Record<string, unknown>) => ({ command: { id: '5', ...given }, existing: false })));
 vi.mock('@platform/commands/store.js', () => ({ createCommand }));
 

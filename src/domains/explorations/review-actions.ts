@@ -3,11 +3,12 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
-import type { ExplorationPr, ExplorationReview, FindingCard, FindingDecision } from './types.js';
+import type { ExplorationPr, ExplorationReview, FindingCard } from './types.js';
+import type { FindingDecision } from '@domains/knowledge/types.js';
 import { approvePr, commentOnFile, commentOnIssue, type Posted } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import type { Db } from '@platform/db/db.js';
-import { decide, listDecisions, undecide } from './decisions.js';
+import { decide, listDecisions, undecide } from '../knowledge/decisions.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 
 // Deciding on a finding from the dashboard (#93): a comment on its file in
