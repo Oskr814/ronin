@@ -16,7 +16,7 @@ import {
   type Verdict,
 } from './requests.js';
 import { patchScope } from './team-notes.js';
-import type { RunSummary } from '../runs/data.js';
+import type { RunSummary } from '@platform/agents/runs.js';
 import { expiry } from './expire.js';
 
 // The request portal's requests on the dashboard (#132): every one of the

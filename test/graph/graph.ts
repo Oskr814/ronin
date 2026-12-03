@@ -70,7 +70,6 @@ export const DESTINATION: Record<string, string> = {
   'product-app': 'runtime',
   review: 'review',
   runs: APPS,
-  'runs/data': PLATFORM,
   'runs/evidence': 'runtime',
   settings: 'workspaces',
   'settings/users': 'access',

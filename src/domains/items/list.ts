@@ -2,7 +2,7 @@ import { branchIdOf } from '../model/stack.js';
 import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
-import { itemKey, workRunKey, type RunState, type RunSummary } from '../runs/data.js';
+import { itemKey, workRunKey, type RunState, type RunSummary } from '@platform/agents/runs.js';
 import type { IssueView } from './github.js';
 import type { PreviewView, RepoGithub } from './types.js';
 

@@ -20,7 +20,7 @@ const runs = [
   },
   { account: 'contoso', repo: 'Contoso/contoso', taskType: 'plan', startedAt: '2026-10-19T10:00:00Z', endedAt: '2026-10-19T11:00:00Z', costUsd: 1 },
 ];
-vi.mock('@domains/runs/data.js', () => ({ listRuns: () => runs }));
+vi.mock('@platform/agents/runs.js', () => ({ listRuns: () => runs }));
 const readUsageHistory = vi.fn((_account: string) => []);
 vi.mock('@platform/claude/claude-usage.js', () => ({ usageHistory: async (a: string) => readUsageHistory(a) }));
 const repoDataOf = vi.fn(async (_repos: string[]) => []);

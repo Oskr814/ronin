@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { RunSummary } from '@domains/runs/data.js';
+import type { RunSummary } from '@platform/agents/runs.js';
 import { codeRuns, MAX_TRANSCRIPT, transcriptOf } from '../transcript.js';
 
 const run = (runId: string, taskType: string, ended = true) => ({ runId, taskType, ...(ended ? { endedAt: '2026-10-25T12:00:00Z' } : {}) }) as RunSummary;

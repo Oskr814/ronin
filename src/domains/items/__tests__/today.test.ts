@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { RunSummary } from '@domains/runs/data.js';
+import type { RunSummary } from '@platform/agents/runs.js';
 import { dayTotals, today } from '../today.js';
 
 function run(fields: Partial<RunSummary>): RunSummary {

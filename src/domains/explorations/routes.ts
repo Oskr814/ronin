@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { log } from '@platform/logger.js';
-import { HISTORY_DAYS } from '../runs/data.js';
+import { HISTORY_DAYS } from '@platform/agents/runs.js';
 import { isExplorationPr } from './review.js';
 import { explorationRunsOf, explorationList, explorationRows, exploreNow, inventoryViewOf, liveRuns, parseExploreNow, prsOf } from './board.js';
 import { repoGithub } from '../items/github.js';

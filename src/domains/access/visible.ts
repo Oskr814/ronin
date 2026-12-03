@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { loadRepos } from '@platform/config/repos.js';
 import { sees } from './access.js';
 import type { Access } from './types.js';
-import { listRuns } from '../runs/data.js';
+import { listRuns } from '@platform/agents/runs.js';
 import { can, type Perm } from './team.js';
 
 // What a dashboard session sees (#106): only the repos access/access.ts lets it,

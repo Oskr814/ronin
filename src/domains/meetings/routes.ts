@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { log } from '@platform/logger.js';
 import { sees } from '../access/access.js';
 import type { Access, DashboardEnv } from '@domains/access/types.js';
-import { HISTORY_DAYS } from '../runs/data.js';
+import { HISTORY_DAYS } from '@platform/agents/runs.js';
 import { expireGithub } from '../items/github.js';
 import { MAX_UPLOAD_BODY, meetingDetail, meetingOriginal, meetingRow, parseUpload } from './board.js';
 import { approveMeeting, discardMeeting } from './approve.js';

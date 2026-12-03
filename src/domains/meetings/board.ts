@@ -1,5 +1,5 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { RunSummary } from '../runs/data.js';
+import type { RunSummary } from '@platform/agents/runs.js';
 import { ExtractError, extractFile, extractPasted, MAX_FILE_BYTES } from './extract.js';
 import { ORIGINAL_EXT, readNotes, readOriginal } from './meetings.js';
 import type { Meeting, NewMeeting } from './types.js';

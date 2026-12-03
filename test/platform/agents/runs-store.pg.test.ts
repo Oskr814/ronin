@@ -6,7 +6,7 @@ import { setDb } from '@platform/db/db.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import { RunRecord } from '@platform/agents/run-record.js';
 import { listRunsDb } from '@platform/agents/runs-store.js';
-import { listRuns } from '@domains/runs/data.js';
+import { listRuns } from '@platform/agents/runs.js';
 
 // The index of the runs in Postgres (#235, stage 3.4): what RunRecord
 // writes, and what the dashboard lists from it.

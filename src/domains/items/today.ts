@@ -1,5 +1,5 @@
 import { localDay } from '@platform/agents/run-files.js';
-import { itemKey, type RunState, type RunSummary } from '../runs/data.js';
+import { itemKey, type RunState, type RunSummary } from '@platform/agents/runs.js';
 
 // The dashboard's "Hoy" (#65): every run of the last hours, for the
 // timeline, and the day's totals, with the week's for their trend. From the
