@@ -3,7 +3,7 @@ import type { DiscoveredFunction, Inventory, InventoryFunction, ExploreFocus, Ex
 import { host } from '@platform/host/host.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { isAgentCheckout } from '@domains/product-app/runtime.js';
+import { isAgentCheckout } from '@domains/runtime/app.js';
 
 // What one exploration run tests: at most N functions, each with a charter
 // drawn for it and both viewports — see docs/DESIGN.md §11.4. Pure apart from

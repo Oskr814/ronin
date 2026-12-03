@@ -29,7 +29,7 @@ const cache = new Map<string, string>();
 
 const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
 
-// A screenshot ronin published (evidenceUrl in runs/evidence-store.ts) of
+// A screenshot ronin published (evidenceUrl in runtime/evidence-store.ts) of
 // a repo on the dashboard, as the server serves it from its clone.
 export function evidenceSrc(repos: string[], src: string | null | undefined): string | null {
   const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/blob\/([0-9a-f]{7,40})\/([^?#]+)\?raw=true$/.exec(src ?? '');

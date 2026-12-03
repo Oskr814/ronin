@@ -40,7 +40,7 @@ vi.mock('@platform/github/github.js', () =>
 const approvePr = vi.fn(async (..._args: unknown[]) => ({ id: 1, url: 'u' }));
 vi.mock('@platform/github/github-as-user.js', () => ({ approvePr: (...args: unknown[]) => approvePr(...args) }));
 const publishEvidence = vi.fn(async () => 'abc123');
-vi.mock('@domains/product-app/evidence-store.js', () => ({
+vi.mock('@domains/runtime/evidence-store.js', () => ({
   publishEvidence: (...args: unknown[]) => publishEvidence(...(args as [])),
   evidenceUrl: (sha: string, path: string) => `https://github.com/northwind/shoppingcart/blob/${sha}/${path}?raw=true`,
 }));

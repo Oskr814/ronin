@@ -29,7 +29,7 @@ export type PreviewTask =
       baseUrl: string;
       // "<service>:<container port> → <url on this host>", one per line.
       services: string;
-      // The app's stack, for app.exec (product-app/services.ts's appStack).
+      // The app's stack, for app.exec (runtime/services.ts's appStack).
       app: RunApp;
       users: Array<{ role: string; username: string; password: string }>;
       // What the base seed has, from ronin's catalog of it (seed-catalog.ts).

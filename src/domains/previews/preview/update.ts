@@ -5,9 +5,9 @@ import { fetchPrHead } from '@platform/git/worktree.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { APP_MANIFEST_FILE, parseAppManifest, stepsToRerun } from '@domains/product-app/manifest.js';
-import { appRerun, checkoutAgent, stepLabel } from '@domains/product-app/runtime.js';
-import type { AppDefinition, AppSession, AppStep } from '@domains/product-app/types.js';
+import { APP_MANIFEST_FILE, parseAppManifest, stepsToRerun } from '@domains/runtime/manifest.js';
+import { appRerun, checkoutAgent, stepLabel } from '@domains/runtime/app.js';
+import type { AppDefinition, AppSession, AppStep } from '@domains/runtime/types.js';
 import { resetCheckout } from './checkout.js';
 import { completeData } from './data.js';
 import { previewDirFor } from './dirs.js';
@@ -21,7 +21,7 @@ import type { PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '..
 // manifest the preview would use now isn't the one it came up with (the
 // PR's or its base's, §12), a compose file of the app changed (appUp
 // rendered it once, at boot), or no step of the app declares `rerunOn`
-// (see domains/product-app/manifest.ts's stepsToRerun).
+// (see domains/runtime/manifest.ts's stepsToRerun).
 export async function planInPlaceUpdate(
   prNumber: number,
   state: Pick<PreviewState, 'sha' | 'appName'>,

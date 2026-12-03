@@ -1,5 +1,5 @@
 import { branchIdOf } from '@domains/model/stack.js';
-import { appsTouched } from '@domains/product-app/manifest.js';
+import { appsTouched } from '@domains/runtime/manifest.js';
 import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';

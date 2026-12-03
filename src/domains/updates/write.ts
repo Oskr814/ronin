@@ -9,7 +9,7 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { listRequests } from '../portal/requests.js';
-import { APP_MANIFEST_FILE } from '../product-app/manifest.js';
+import { APP_MANIFEST_FILE } from '../runtime/manifest.js';
 import { recordFoundReleases } from '../deploys/deploy.js';
 import { getDeploy, listDeploys } from '../deploys/store.js';
 import type { DeployRecord } from '@domains/deploys/types.js';

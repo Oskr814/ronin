@@ -9,7 +9,7 @@ import { ActionRefused } from '@platform/actions/catalog.js';
 import type { RunApp, RunServices } from '@platform/actions/executors.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { APP_MANIFEST_FILE } from './manifest.js';
-import { appCompose, appEnv, rewriteComposeConfig } from './runtime.js';
+import { appCompose, appEnv, rewriteComposeConfig } from './app.js';
 
 // The services an agent's tests need, for a run that has no Docker of its
 // own (#257, the services.* actions): ronin runs the repo's compose — the

@@ -15,7 +15,7 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'acme/product', productRepoPath: join(root, 'repo'), worktreeBasePath: join(root, 'wt') }),
 }));
 const appRerun = vi.fn();
-vi.mock('@domains/product-app/runtime.js', async (importOriginal) => ({
+vi.mock('@domains/runtime/app.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   appRerun: (...args: unknown[]) => appRerun(...args),
 }));

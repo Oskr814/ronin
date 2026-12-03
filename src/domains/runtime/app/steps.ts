@@ -4,9 +4,9 @@ import { log } from '@platform/logger.js';
 import { AGENT_ENV_KEYS } from '@platform/integrations/claude/process.js';
 import { host } from '@platform/host/host.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-import { namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose } from '../manifest.js';
-import type { AppStep, TemplateContext, AppState, AppUpOptions } from '../types.js';
-import { stackCommand } from '../confine.js';
+import { namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose } from '@domains/runtime/manifest.js';
+import type { AppStep, TemplateContext, AppState, AppUpOptions } from '@domains/runtime/types.js';
+import { stackCommand } from '@domains/runtime/confine.js';
 import { appEnv } from './env.js';
 import { composeArgs, stateDirOf, writeState } from './state.js';
 

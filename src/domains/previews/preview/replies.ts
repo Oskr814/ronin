@@ -1,5 +1,5 @@
 import { normalize } from 'node:path';
-import { APP_MANIFEST_FILE } from '@domains/product-app/manifest.js';
+import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { personal } from './publish.js';
 import type { PreviewData, PreviewResult, PreviewUpdate } from '../types.js';
 

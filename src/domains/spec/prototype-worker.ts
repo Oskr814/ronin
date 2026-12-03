@@ -11,7 +11,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
-import { evidenceUrl, publishEvidence } from '../product-app/evidence-store.js';
+import { evidenceUrl, publishEvidence } from '../runtime/evidence-store.js';
 import { makePrototype, PrototypeDeclined, releasePrototypeLock, waitForPrototypeLock } from '../portal/app-run.js';
 import type { PrototypeDraft } from '@domains/portal/types.js';
 import { distinctPairs } from '../portal/prototype.js';

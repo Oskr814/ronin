@@ -24,9 +24,9 @@ const app = {
   login: [],
   viewports: { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844, isMobile: true } },
 };
-vi.mock('@domains/product-app/manifest.js', () => ({ loadAppDefinition: async () => app }));
+vi.mock('@domains/runtime/manifest.js', () => ({ loadAppDefinition: async () => app }));
 const appDown = vi.fn();
-vi.mock('@domains/product-app/runtime.js', () => ({
+vi.mock('@domains/runtime/app.js', () => ({
   appUp: async (dir: string) => ({
     appName: 'backoffice',
     app,
@@ -41,7 +41,7 @@ vi.mock('@domains/product-app/runtime.js', () => ({
   isAgentCheckout: async () => false,
 }));
 const renderHtmlToPng = vi.fn();
-vi.mock('@domains/product-app/browser.js', () => ({
+vi.mock('@domains/runtime/browser.js', () => ({
   loginAllUsers: async () => {
     await mkdir(join(base, 'state', 'auth'), { recursive: true });
     await writeFile(join(base, 'state', 'auth', 'Sales.json'), '{}');
@@ -50,8 +50,8 @@ vi.mock('@domains/product-app/browser.js', () => ({
   renderHtmlToPng: (...args: unknown[]) => renderHtmlToPng(...args),
 }));
 const publishEvidence = vi.fn();
-vi.mock('@domains/product-app/evidence-store.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/product-app/evidence-store.js')>()),
+vi.mock('@domains/runtime/evidence-store.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/runtime/evidence-store.js')>()),
   publishEvidence: (...args: unknown[]) => publishEvidence(...args),
 }));
 vi.mock('../plan.js', async (importOriginal) => ({

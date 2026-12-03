@@ -11,23 +11,23 @@ const app = {
   homePath: '/pedidos',
   viewports: { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844, isMobile: true } },
 };
-vi.mock('@domains/product-app/manifest.js', () => ({ loadAppDefinition: async () => app }));
+vi.mock('@domains/runtime/manifest.js', () => ({ loadAppDefinition: async () => app }));
 const appDown = vi.hoisted(() => vi.fn());
-vi.mock('@domains/product-app/runtime.js', () => ({
+vi.mock('@domains/runtime/app.js', () => ({
   appUp: async () => ({ baseUrl: 'http://127.0.0.1:5173', ctx: { ports: {}, port: { web: 5173 } } }),
   appDown: (...a: unknown[]) => appDown(...a),
   checkoutAgent: async () => null,
 }));
-vi.mock('@domains/product-app/browser.js', () => ({ loginAllUsers: async () => ({ Sales: '/s/Sales.json' }), renderHtmlToPng: vi.fn() }));
+vi.mock('@domains/runtime/browser.js', () => ({ loginAllUsers: async () => ({ Sales: '/s/Sales.json' }), renderHtmlToPng: vi.fn() }));
 const runAgentTask = vi.hoisted(() => vi.fn());
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...a: unknown[]) => runAgentTask(...a) }));
 const publishEvidence = vi.hoisted(() => vi.fn());
-vi.mock('@domains/product-app/evidence-store.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/product-app/evidence-store.js')>()),
+vi.mock('@domains/runtime/evidence-store.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/runtime/evidence-store.js')>()),
   publishEvidence: (...a: unknown[]) => publishEvidence(...a),
 }));
 vi.mock('../inventory.js', () => ({ explorationOutDir: () => join(base, 'out') }));
-vi.mock('../run.js', () => ({
+vi.mock('@domains/runtime/run-browser.js', () => ({
   ensureCleanCheckout: async () => {},
   loginIn: async (_dir: string, state: string) => state,
   mcpServer: () => ({ command: 'mcp', args: [] }),

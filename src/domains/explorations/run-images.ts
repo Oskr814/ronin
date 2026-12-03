@@ -2,9 +2,9 @@ import { extname, join } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import { evidenceUrl, publishEvidence } from '@domains/product-app/evidence-store.js';
-import { renderHtmlToPng } from '@domains/product-app/browser.js';
-import type { AppDefinition, EvidenceFile } from '@domains/product-app/types.js';
+import { evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
+import { renderHtmlToPng } from '@domains/runtime/browser.js';
+import type { AppDefinition, EvidenceFile } from '@domains/runtime/types.js';
 import type { Candidate, FindingImage } from './types.js';
 
 // At most this many "before" screenshots per finding reach the team.

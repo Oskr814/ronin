@@ -2,7 +2,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { agentUsersOn, asAgent, checkoutLease, type AgentUser } from '@platform/agents/agent-user.js';
 import { fetchPrHead, leasedCloneAt } from '@platform/git/worktree.js';
 import { host } from '@platform/host/host.js';
-import { isAgentCheckout as isAgentClone, removeAppCheckout } from '@domains/product-app/runtime.js';
+import { isAgentCheckout as isAgentClone, removeAppCheckout } from '@domains/runtime/app.js';
 import { previewDirFor } from './dirs.js';
 
 async function isLiveWorktree(dir: string): Promise<boolean> {

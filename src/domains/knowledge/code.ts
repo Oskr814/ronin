@@ -4,7 +4,7 @@ import type { RunKnowledge } from '@platform/actions/executors.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { host } from '@platform/host/host.js';
-import { APP_MANIFEST_FILE, appsTouched } from '../product-app/manifest.js';
+import { APP_MANIFEST_FILE, appsTouched } from '../runtime/manifest.js';
 import { isEmpty, knowledgeIndex, knowledgeOn, parseLearned, prune, readKnowledge, saveLearned, staleIds } from './knowledge.js';
 
 // The bitácora in the runs that change code (#442): a mention or comments

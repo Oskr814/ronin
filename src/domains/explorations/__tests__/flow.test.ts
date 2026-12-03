@@ -10,7 +10,7 @@ vi.mock('@platform/config/config.js', () => ({
 }));
 vi.mock('@platform/github/github.js', () => ({}));
 vi.mock('@platform/agents/agent-task.js', () => ({}));
-vi.mock('@domains/product-app/runtime.js', () => ({}));
+vi.mock('@domains/runtime/app.js', () => ({}));
 vi.mock('../run.js', () => ({}));
 vi.mock('../inventory.js', () => ({ explorationOutDir: () => base }));
 const conversation = vi.fn();

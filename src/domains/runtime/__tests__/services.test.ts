@@ -15,7 +15,7 @@ vi.mock('@platform/agents/repo-context.js', () => ({
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main' } }));
 vi.mock('@platform/git/worktree.js', () => ({ getFreePort: async () => 41000 }));
 const appCompose = vi.fn();
-vi.mock('../runtime.js', async (importOriginal) => ({ ...(await importOriginal<object>()), appCompose: (...args: unknown[]) => appCompose(...args) }));
+vi.mock('../app.js', async (importOriginal) => ({ ...(await importOriginal<object>()), appCompose: (...args: unknown[]) => appCompose(...args) }));
 
 const { appStack, mountCheckout, runServices } = await import('../services.js');
 const { ActionRefused } = await import('@platform/actions/catalog.js');

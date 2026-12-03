@@ -15,10 +15,10 @@ import type {
   RunSummary,
   FunctionOutcome,
 } from './types.js';
-import { appDown, appUp, checkoutAgent } from '@domains/product-app/runtime.js';
+import { appDown, appUp, checkoutAgent } from '@domains/runtime/app.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
-import { loginAllUsers } from '@domains/product-app/browser.js';
-import { loadAppDefinition } from '@domains/product-app/manifest.js';
+import { loginAllUsers } from '@domains/runtime/browser.js';
+import { loadAppDefinition } from '@domains/runtime/manifest.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { addFunctions, ensureMemoryDir, findDuplicate, loadMemory, nextFindingId, recordCoverage, saveInventory, VIEWPORTS, writeFinding } from './memory.js';
@@ -26,12 +26,11 @@ import { refreshInventory, explorationOutDir } from './inventory.js';
 import { changedFunctions, codeHistory, hasFocus, newSeed, planChosen, planRun, riskByFunction } from './plan.js';
 import { capCandidates, parseFunctionResult, parseVerdicts, renderFindingBody } from './output.js';
 import { host } from '@platform/host/host.js';
-import { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
+import { ensureCleanCheckout, loginIn, mcpServer, originsOf } from '../runtime/run-browser.js';
 import { planFocus } from './run-focus.js';
 import { publishImages } from './run-images.js';
 import { renderRunFile } from './run-file.js';
 
-export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
 export { renderRunFile } from './run-file.js';
 
 // One exploration run end to end — docs/DESIGN.md §11.3–11.6: refresh the

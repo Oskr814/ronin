@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { APP_MANIFEST_FILE } from '../product-app/manifest.js';
+import { APP_MANIFEST_FILE } from '../runtime/manifest.js';
 import { config } from '@platform/config/config.js';
 import { createRelease, listMergedPrs, listReleases, type Release } from '@platform/github/github.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';

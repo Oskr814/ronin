@@ -1,16 +1,16 @@
 import { extname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { explorationTask } from './prompts.js';
-import { appDown, appUp, checkoutAgent } from '@domains/product-app/runtime.js';
+import { appDown, appUp, checkoutAgent } from '@domains/runtime/app.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { loginAllUsers, renderHtmlToPng } from '@domains/product-app/browser.js';
-import { loadAppDefinition } from '@domains/product-app/manifest.js';
+import { loginAllUsers, renderHtmlToPng } from '@domains/runtime/browser.js';
+import { loadAppDefinition } from '@domains/runtime/manifest.js';
 import { log } from '@platform/logger.js';
-import { evidenceUrl, publishEvidence } from '@domains/product-app/evidence-store.js';
+import { evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
 import { findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
 import { explorationOutDir } from './inventory.js';
 import { afterImagePath, parseRedoResult, replaceAfterImage, replaceDraftPatch } from './output.js';
-import { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run.js';
+import { ensureCleanCheckout, loginIn, mcpServer, originsOf } from '@domains/runtime/run-browser.js';
 import { host } from '@platform/host/host.js';
 
 // A reviewer said a finding's "after" image is wrong (domains/explorations/flow.ts's

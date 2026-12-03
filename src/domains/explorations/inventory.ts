@@ -6,7 +6,7 @@ import { log } from '@platform/logger.js';
 import { mergeInventory, saveInventory } from './memory.js';
 import type { ExplorationMemory, Inventory } from './types.js';
 import { codeHistory, lastCommitTouching, parseDiscoveredFunctions } from './plan.js';
-import type { AppDefinition } from '@domains/product-app/types.js';
+import type { AppDefinition } from '@domains/runtime/types.js';
 import { host } from '@platform/host/host.js';
 
 export function explorationOutDir(): string {

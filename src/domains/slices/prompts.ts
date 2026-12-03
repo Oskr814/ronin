@@ -6,7 +6,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
 import { baseBranchFor, planBranch, sliceBranch } from '../model/stack.js';
 import type { TaskIssue } from './types.js';
-import { runServices } from '../product-app/services.js';
+import { runServices } from '../runtime/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';
 import { modelWrites } from '../model/writes.js';
 

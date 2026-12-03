@@ -7,8 +7,8 @@ import { join } from 'node:path';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/product' }) }));
 vi.mock('@platform/locks/locks.js', () => ({ withResourceLock: async (_resource: string, _mode: string, fn: () => Promise<void>) => (await fn(), true) }));
 
-import { publishEvidence } from '@domains/product-app/evidence-store.js';
-import { readEvidence } from '../evidence.js';
+import { publishEvidence } from '@domains/runtime/evidence-store.js';
+import { readEvidence } from '@domains/runtime/evidence.js';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
