@@ -4,8 +4,8 @@ import { getPrFileStatuses, getPullRequestStatus } from '@platform/github/github
 import { log } from '@platform/logger.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { readZones } from '@platform/agents/zones.js';
-import { gateOf } from '../autonomy/gate.js';
-import { autonomyDb, goesAlone, LEVEL_NAME, levelOf, lowerLevel, tacitWindowOf } from '../autonomy/levels.js';
+import { gateOf } from '../develop/autonomy/gate.js';
+import { autonomyDb, goesAlone, LEVEL_NAME, levelOf, lowerLevel, tacitWindowOf } from '../develop/autonomy/levels.js';
 import { devDecide } from './dev-decision.js';
 import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest } from './requests.js';
 
@@ -13,7 +13,7 @@ import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest
 // moment the person approves the proposal. Review: a dev decides, as
 // before. Shadow: as before, noting whether ronin would have let it go.
 // Tacit or free: ronin decides it itself; once its PR is there, the gates
-// on the diff (autonomy/gate.ts) say whether it goes on alone or back to a
+// on the diff (develop/autonomy/gate.ts) say whether it goes on alone or back to a
 // dev's review. Free approves it in ronin when they pass; tacit waits its
 // scope's window first (fixed when it starts), and someone stopping it in
 // that time lowers the level.

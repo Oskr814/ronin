@@ -21,7 +21,7 @@ import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { sliceIndexFromBranch, workBranchOf } from '../model/stack.js';
-import { noteMergedChange } from '../autonomy/outcomes.js';
+import { noteMergedChange } from './autonomy/outcomes.js';
 import type { AutoMergeAction } from './types.js';
 
 // `@ronin-agent /auto-merge` on a PR, ronin's take on GitHub's auto-merge

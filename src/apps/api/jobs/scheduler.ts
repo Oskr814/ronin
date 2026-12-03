@@ -14,7 +14,7 @@ import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
 import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 import { install } from '@platform/config/reach.js';
-import { IMPROVE_EVERY_MS } from '@domains/autonomy/improve.js';
+import { IMPROVE_EVERY_MS } from '@domains/develop/autonomy/improve.js';
 import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
 import { applySettings } from '@platform/config/settings.js';
 import { readFromDb } from '@platform/config/settings-store.js';
@@ -101,7 +101,7 @@ export async function scheduleModelImport(db: Db, now = new Date(), repos: () =>
   return queued;
 }
 
-// The periodic review (#739, domains/autonomy/improve.ts): once a week per
+// The periodic review (#739, domains/develop/autonomy/improve.ts): once a week per
 // repo, on Mondays from 12:00 UTC, out of the way of the night. A repo whose
 // last one is less than a week old waits; one with few cases ends at once.
 export function improveDue(now: Date, last: Date | null): boolean {

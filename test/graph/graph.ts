@@ -37,7 +37,6 @@ export const DELETED = 'deleted';
 // dónde» of the analysis). The longest path that matches wins.
 export const DESTINATION: Record<string, string> = {
   access: 'access',
-  autonomy: 'develop',
   deploys: 'deploys',
   develop: 'develop',
   explorations: 'explorations',
@@ -56,21 +55,15 @@ export const DESTINATION: Record<string, string> = {
   'model/github-read': DELETED,
   'model/recorder': DELETED,
   'model/summary': DELETED,
-  planner: 'develop',
   portal: 'portal',
   'portal/app-run': 'runtime',
   previews: 'previews',
   review: 'review',
   runtime: 'runtime',
   runs: APPS,
-  slices: 'develop',
-  'slices/spec-content': 'spec',
-  'slices/spec-flow': 'spec',
-  'slices/spec-revise': DELETED,
   spec: 'spec',
   updates: 'deploys',
   workspaces: 'workspaces',
-  'workspaces/autonomy': 'develop',
 };
 
 function files(dir: string): string[] {

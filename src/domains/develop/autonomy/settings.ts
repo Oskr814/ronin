@@ -3,11 +3,11 @@ import { loadRepos } from '@platform/config/repos.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 import { listWorkspaces } from '@domains/workspaces/workspaces.js';
-import { CEILING, LEVEL_NAME, LEVELS, LevelError, levelOf, listLevels, setLevel, setTacitHours, TACIT_HOURS } from '../autonomy/levels.js';
-import type { ReviewLevel } from '@domains/autonomy/types.js';
-import { readinessByRepo } from '../autonomy/readiness.js';
+import { CEILING, LEVEL_NAME, LEVELS, LevelError, levelOf, listLevels, setLevel, setTacitHours, TACIT_HOURS } from './levels.js';
+import type { ReviewLevel } from '@domains/develop/autonomy/types.js';
+import { readinessByRepo } from './readiness.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
-import { record, SettingsError } from './settings.js';
+import { recordChange, SettingsError } from '@platform/config/settings-store.js';
 
 // Ajustes → Workspaces → <workspace> → Autonomía (#739): how much review
 // each scope of each app of its repos needs. A person raises a level, never
@@ -86,7 +86,7 @@ export async function setAutonomyLevel(login: string, slug: string, body: Record
     const before = (await listLevels(db, [repo])).find((l) => l.app === app && l.scope === scope)?.tacitHours ?? TACIT_HOURS.default;
     await asSettings(() => setTacitHours(db, at, tacitHours as number));
     if (before !== tacitHours)
-      await record({ login, what: `Autonomía · ${repo} · ${app} · ${scope} · espera`, from: hours(before), to: hours(tacitHours as number) });
+      await recordChange({ login, what: `Autonomía · ${repo} · ${app} · ${scope} · espera`, from: hours(before), to: hours(tacitHours as number) });
 
     return autonomyView(slug);
   }
@@ -95,7 +95,7 @@ export async function setAutonomyLevel(login: string, slug: string, body: Record
   const before = await levelOf(db, at);
   await asSettings(() => setLevel(db, { ...at, level: level as ReviewLevel, by: login }));
   if (before !== level)
-    await record({ login, what: `Autonomía · ${repo} · ${app} · ${scope}`, from: LEVEL_NAME[before], to: LEVEL_NAME[level as ReviewLevel] });
+    await recordChange({ login, what: `Autonomía · ${repo} · ${app} · ${scope}`, from: LEVEL_NAME[before], to: LEVEL_NAME[level as ReviewLevel] });
 
   return autonomyView(slug);
 }

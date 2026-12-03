@@ -33,7 +33,6 @@ import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } fro
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
-import { autonomyView, setAutonomyLevel } from './autonomy.js';
 import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from '../access/workspace-access.js';
 import {
   addUser,
@@ -90,7 +89,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
-//   GET  /workspaces/<slug>/autonomy        how much review each scope of each app of its repos needs (#739); POST { repo, app, scope, level } sets one, { repo, app, scope, tacitHours } its tacit window
+//   GET|POST /workspaces/<slug>/autonomy  its Autonomía (#739): develop/autonomy/routes.ts, mounted next to these
 //   GET  /workspaces/<slug>/access          its Acceso (#713, access/workspace-access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
@@ -195,11 +194,6 @@ export function settingsRoutes() {
       .get('/workspaces/:slug/skills', workspaces, async (c) => c.json(await skillsView(c.req.param('slug') ?? ''), 200))
       .post('/workspaces/:slug/skills', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await saveSkillInstruction(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
-      )
-      // How much review each scope of its apps needs (#739).
-      .get('/workspaces/:slug/autonomy', workspaces, async (c) => c.json(await autonomyView(c.req.param('slug') ?? ''), 200))
-      .post('/workspaces/:slug/autonomy', workspaces, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setAutonomyLevel(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )
       .post('/workspaces/:slug/agent', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await workspaceAgentSettings(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),

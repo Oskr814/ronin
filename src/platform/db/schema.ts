@@ -253,7 +253,7 @@ export interface FindingDecisionsTable {
   applied_at: MaybeStamp;
 }
 
-// What came of each change ronin made, per merged PR (domains/autonomy/outcomes.ts, #739).
+// What came of each change ronin made, per merged PR (domains/develop/autonomy/outcomes.ts, #739).
 export interface WorkOutcomesTable {
   repo: string;
   pr: number;
@@ -270,7 +270,7 @@ export interface WorkOutcomesTable {
   recorded_at: ColumnType<Date, string | undefined, string>;
 }
 
-// How much review each scope of an app needs (domains/autonomy/levels.ts, #739).
+// How much review each scope of an app needs (domains/develop/autonomy/levels.ts, #739).
 export interface AutonomyLevelsTable {
   repo: string;
   app: string;
@@ -292,7 +292,7 @@ export interface SkillInstructionsTable {
   at: ColumnType<Date, string | undefined, string>;
 }
 
-// What the periodic review proposes (domains/autonomy/improve.ts, #739).
+// What the periodic review proposes (domains/develop/autonomy/improve.ts, #739).
 export interface ImprovementProposalsTable {
   id: Generated<string>;
   repo: string;

@@ -6,8 +6,8 @@ import { asIssueCommand, claimTableroMentions, isTableroMention, replyToAsker, s
 import { waitingWorkCommands } from '@platform/commands/store.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import type { SpecCandidate } from '@domains/develop/types.js';
-import { conversationUrl } from '../spec/milestones.js';
+import type { SpecCandidate } from '@platform/commands/candidates.js';
+import { conversationUrl } from './milestones.js';
 
 // A spec isn't written in the background any more (#772): it's a
 // conversation with ronin in the issue's page, asked for from the tablero

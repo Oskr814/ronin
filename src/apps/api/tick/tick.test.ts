@@ -245,7 +245,7 @@ vi.mock('@domains/model/writes.js', () => ({
       },
     ),
 }));
-vi.mock('@domains/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
+vi.mock('@domains/develop/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
 // The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
 const ingest = vi.hoisted(() => ({
   db: null as object | null,

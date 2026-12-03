@@ -116,7 +116,7 @@ export interface BugIssue {
 // above. See docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md
 // (original design, since generalized from bug-only intake to any assigned
 // issue — clarity is now judged per-issue by the agent itself, see
-// domains/slices/prompts.ts's 'fix-issue' prompt).
+// domains/develop/slices/prompts.ts's 'fix-issue' prompt).
 export async function listAssignedIssues(): Promise<BugIssue[]> {
   // A GitHub App can't be assigned: what's handed to it is delegated (#610).
   if (!roninAssignable()) return [];

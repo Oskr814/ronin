@@ -8,8 +8,8 @@ import { quotaWait } from '@platform/quotas/gate.js';
 import { readLocalState } from '@platform/state/local-state.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { waitingCommands } from '@platform/commands/store.js';
-import type { Failure, PlannerDeps } from '@domains/planner/types.js';
-import { failureOf } from '@domains/planner/snapshot.js';
+import type { Failure, PlannerDeps } from '@domains/develop/planner/types.js';
+import { failureOf } from '@domains/develop/planner/snapshot.js';
 
 // What the planner decides with in the active repo (#501): the model, the
 // code integration, the counters, the quota and the limits. The planner is
