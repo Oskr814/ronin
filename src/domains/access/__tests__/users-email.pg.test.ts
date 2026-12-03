@@ -4,7 +4,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { createUser, findUserByLogin } from '@domains/access/accounts.js';
 import { alignWithAccounts } from '@domains/access/dashboard-accounts.js';
 import { readTeam, withTeam } from '@domains/access/team.js';
-import { updateUser } from '../users.js';
+import { updateTeamUser } from '../users.js';
 
 // One email per person (#663): their account's, the one they enter with and
 // get ronin's emails at, changed only by an admin, never their own.
@@ -33,15 +33,15 @@ describe.skipIf(!TEST_DATABASE_URL)('the email of a person of the team', () => {
   });
 
   it("an admin changes someone else's, and with it the one their account enters with", async () => {
-    await updateUser('carla-pm', 'beto-qa', { email: 'Beto.Nuevo@Example.com' }, []);
+    await updateTeamUser('carla-pm', 'beto-qa', { email: 'Beto.Nuevo@Example.com' }, [], []);
 
     expect((await findUserByLogin('beto-qa'))?.email).toBe('beto.nuevo@example.com');
     expect((await readTeam()).people['beto-qa']!.email).toBe('beto.nuevo@example.com');
   });
 
   it('never their own, nor one another account has: and then nothing changes', async () => {
-    const own = updateUser('carla-pm', 'carla-pm', { email: 'otro@example.com' }, []);
-    const taken = updateUser('carla-pm', 'beto-qa', { email: 'dana@example.com' }, []);
+    const own = updateTeamUser('carla-pm', 'carla-pm', { email: 'otro@example.com' }, [], []);
+    const taken = updateTeamUser('carla-pm', 'beto-qa', { email: 'dana@example.com' }, [], []);
 
     await expect(own).rejects.toThrow(/tu propio correo/);
     await expect(taken).rejects.toThrow(/Ya hay una cuenta/);

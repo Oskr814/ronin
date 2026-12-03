@@ -11,7 +11,6 @@ export {
   createUser,
   findUserByEmail,
   getUser,
-  isLogin,
   issueLink,
   listUsers,
   mailPrefs,
@@ -23,55 +22,24 @@ export {
   updateUser,
   userForLink,
 } from './accounts.js';
-export {
-  DashboardAccountError,
-  accountView,
-  accountsByLogin,
-  alignWithAccounts,
-  changeAccountEmail,
-  giveAccount,
-  linkByEmail,
-  renameAccount,
-  resendAccountLink,
-  sendDashboardLink,
-  takeAccount,
-} from './dashboard-accounts.js';
-export { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
+export { accountsByLogin, alignWithAccounts, giveAccount, linkByEmail, renameAccount, resendAccountLink, sendDashboardLink } from './dashboard-accounts.js';
 export { connectGithub, connectedGithubToken, disconnectGithub, myAccounts } from './my-accounts.js';
-export {
-  applyTeam,
-  can,
-  entryModeOf,
-  envAdmins,
-  isAdmin,
-  isRole,
-  isSetName,
-  loadTeam,
-  readTeam,
-  repoRoleOf,
-  roleIn,
-  teamAccess,
-  teamAdmins,
-  touchSeen,
-  withTeam,
-  workspaceDefault,
-} from './team.js';
+export { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
 export { portalCookie, readPortalSession, sealPortalSession } from './session.js';
-export type { Role } from './team.js';
-export type {
-  Access,
-  AccountOf,
-  DashboardEnv,
-  LinkKind,
-  MailTopic,
-  Member,
-  PortalGrant,
-  PortalUser,
-  RepoGrant,
-  Send,
-  Session,
-  TeamFile,
-  UserFields,
-} from './types.js';
+export { applyTeam, can, loadTeam, readTeam, teamAccess, teamAdmins, touchSeen, withTeam } from './team.js';
+export type { Access, DashboardEnv, LinkKind, MailTopic, Member, PortalGrant, PortalUser, Send, Session, UserFields, WorkspaceRef } from './types.js';
+export {
+  addUser,
+  giveUserAccount,
+  notificationsOf,
+  removeUser,
+  sendUserLink,
+  takeUserAccount,
+  updateTeamDefaults,
+  updateTeamUser,
+  userView,
+  usersView,
+} from './users.js';
 export { PERM_REFUSAL, refusal, visibleRepos, visibleRuns } from './visible.js';
+export { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from './workspace-access.js';
 export { NO_SCOPE, forgetWorkspaces, scopeRequest } from './workspace-scope.js';

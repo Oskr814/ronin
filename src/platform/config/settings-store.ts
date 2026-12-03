@@ -2,6 +2,7 @@ import { getDb, type Db } from '../db/db.js';
 import { takeTurn } from '../store/backend.js';
 import { log } from '../logger.js';
 import { timed } from '../timing.js';
+import { DomainError } from '../errors.js';
 import type { SettingsFile, SettingValue } from './settings.js';
 import type { AccountPlanChoice } from '../claude/claude-plans.js';
 
@@ -111,6 +112,14 @@ export function updateSettings<R>(by: string, fn: (file: SettingsFile) => R | Pr
 export async function appendSettingsLog(entry: SettingsLogEntry): Promise<void> {
   await getDb().insertInto('settings_log').values({ at: entry.at, login: entry.login, what: entry.what, from_value: entry.from, to_value: entry.to }).execute();
 }
+
+// A change made in Ajustes, in the Registro, now.
+export async function recordChange(entry: Omit<SettingsLogEntry, 'at'>, now = new Date()): Promise<void> {
+  await appendSettingsLog({ at: now.toISOString(), ...entry });
+}
+
+// What Ajustes can't do: the page shows the message as is (platform/errors.ts).
+export class SettingsError extends DomainError {}
 
 // The last SETTINGS_LOG_MAX, newest first.
 export async function readSettingsLog(limit = SETTINGS_LOG_MAX): Promise<SettingsLogEntry[]> {

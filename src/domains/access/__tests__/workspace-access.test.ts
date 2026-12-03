@@ -13,10 +13,9 @@ vi.mock('@platform/config/config.js', async (importOriginal) => {
 });
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
-const { readSettingsLog } = await import('../settings.js');
+const { readSettingsLog } = await import('@platform/config/settings-store.js');
 const { withTeam } = await import('@domains/access/team.js');
-const { seedWorkspace } = await import('@domains/model/testing.js');
-const { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } = await import('../access.js');
+const { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } = await import('../workspace-access.js');
 
 // One workspace, default, with every repo, which it lists by name.
 const SC = 'northwind/shoppingcart';
@@ -25,6 +24,8 @@ const ENTRIES = [
   { productRepo: SC, productRepoPath: '/sc', deploy: { prerelease: false, selective: false } },
   { productRepo: BM, productRepoPath: '/bm' },
 ];
+// The workspace as Ajustes reads it (settings/workspaces.ts, workspaceRef).
+const W = { slug: 'default', name: 'ronin', repos: [BM, SC] };
 // GitHub: ana can push to shoppingcart only.
 const fetchMock = vi.fn(async (url: string) => {
   const m = /repos\/(.+)\/collaborators\/(.+)\/permission/.exec(String(url));
@@ -47,8 +48,6 @@ interface View {
   }>;
 }
 
-beforeAll(() => seedWorkspace(db(), ENTRIES));
-
 beforeEach(() => {
   process.env.DASHBOARD_ADMINS = 'jefa';
   vi.stubGlobal('fetch', fetchMock);
@@ -58,7 +57,7 @@ describe("a workspace's Acceso (#713)", () => {
   it('lists the admins and the team, each with their role there, the default for who has none, and what GitHub gives in each repo', async () => {
     await write({ porDefecto: 'reuniones', people: { ana: { repos: { [BM]: { hidden: true } } }, luis: { workspaces: { default: { role: 'lectura' } } } } });
 
-    const view = (await workspaceAccessView('default', ENTRIES)) as View;
+    const view = (await workspaceAccessView(W, ENTRIES)) as View;
 
     expect(view).toMatchObject({ workspace: { slug: 'default', name: 'ronin' }, repos: [BM, SC], deploys: true, default: 'reuniones' });
     expect(view.people.map((p) => [p.login, p.admin, p.role])).toEqual([
@@ -75,10 +74,10 @@ describe("a workspace's Acceso (#713)", () => {
   it("sets someone's role and deploy in the workspace, a repo's own over it, and the default, each in the Registro", async () => {
     await write({ people: { ana: { repos: { [BM]: { set: 'lectura', desplegar: true } } } } });
 
-    await setWorkspaceRole('jefa', 'default', { login: 'ana', role: 'reuniones', desplegar: true }, ENTRIES);
-    await setRepoRole('jefa', 'default', { login: 'ana', repo: BM, role: null }, ENTRIES);
-    await setRepoRole('jefa', 'default', { login: 'ana', repo: SC, role: 'ninguno' }, ENTRIES);
-    const view = (await setWorkspaceDefault('jefa', 'default', { role: 'lectura' }, ENTRIES)) as View;
+    await setWorkspaceRole('jefa', W, { login: 'ana', role: 'reuniones', desplegar: true }, ENTRIES);
+    await setRepoRole('jefa', W, { login: 'ana', repo: BM, role: null }, ENTRIES);
+    await setRepoRole('jefa', W, { login: 'ana', repo: SC, role: 'ninguno' }, ENTRIES);
+    const view = (await setWorkspaceDefault('jefa', W, { role: 'lectura' }, ENTRIES)) as View;
 
     const ana = view.people.find((p) => p.login === 'ana')!;
     expect([ana.role, ana.desplegar, view.default]).toEqual(['reuniones', true, 'lectura']);
@@ -94,16 +93,15 @@ describe("a workspace's Acceso (#713)", () => {
     ]);
   });
 
-  it("refuses a role that doesn't exist, an admin, someone not on the list, a repo of another workspace and a workspace that isn't there", async () => {
+  it("refuses a role that doesn't exist, an admin, someone not on the list, and a repo of another workspace", async () => {
     await write({ people: { ana: {} } });
 
     const errors = await Promise.all(
       [
-        setWorkspaceRole('jefa', 'default', { login: 'ana', role: 'jefa' }, ENTRIES),
-        setWorkspaceRole('jefa', 'default', { login: 'jefa', role: 'todo' }, ENTRIES),
-        setWorkspaceRole('jefa', 'default', { login: 'nadie', role: 'todo' }, ENTRIES),
-        setRepoRole('jefa', 'default', { login: 'ana', repo: 'northwind/otro', role: 'todo' }, ENTRIES),
-        workspaceAccessView('contoso', ENTRIES),
+        setWorkspaceRole('jefa', W, { login: 'ana', role: 'jefa' }, ENTRIES),
+        setWorkspaceRole('jefa', W, { login: 'jefa', role: 'todo' }, ENTRIES),
+        setWorkspaceRole('jefa', W, { login: 'nadie', role: 'todo' }, ENTRIES),
+        setRepoRole('jefa', W, { login: 'ana', repo: 'northwind/otro', role: 'todo' }, ENTRIES),
       ].map((p) =>
         p.then(
           () => '',
@@ -117,7 +115,6 @@ describe("a workspace's Acceso (#713)", () => {
       'Es administrador: tiene todo en todos los workspaces.',
       'Esa persona no está en la lista.',
       'northwind/otro no está en ronin.',
-      'No hay un workspace contoso.',
     ]);
   });
 });

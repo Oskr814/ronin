@@ -17,8 +17,9 @@ import {
   type SettingValue,
 } from '@platform/config/settings.js';
 import {
-  appendSettingsLog,
+  recordChange,
   readSettingsLog as readRegistroStore,
+  SettingsError,
   readSettings,
   updateSettings,
   type SettingsLogEntry,
@@ -28,8 +29,8 @@ import { sendMail } from '@platform/notify/notifier.js';
 import { readTeam, withTeam } from '../access/team.js';
 import type { Member } from '@domains/access/types.js';
 import { renameAccount } from '../access/dashboard-accounts.js';
+import { notificationsOf } from '../access/users.js';
 import { EVENTS, eventsOf, isEvent } from '@platform/notify/notifications.js';
-import { DomainError } from '@platform/errors.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
@@ -41,7 +42,7 @@ import { DomainError } from '@platform/errors.js';
 // The values, the task types' choices and the record of changes are kept by
 // platform/config/settings-store.ts, in Postgres. The team too (access/team.ts).
 
-export class SettingsError extends DomainError {}
+export { SettingsError };
 
 // What a person says about themselves (Perfil): part of their entry in the
 // team (access/team.ts).
@@ -60,9 +61,7 @@ const LINEAR_TTL_MS = 10 * 60_000;
 
 const isEmail = (email: string) => email.length <= EMAIL_MAX && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-export async function record(entry: Omit<SettingsLogEntry, 'at'>, now = new Date()): Promise<void> {
-  await appendSettingsLog({ at: now.toISOString(), ...entry });
-}
+export const record = recordChange;
 
 const currentSettings = () => readSettings();
 
@@ -146,17 +145,6 @@ export async function linearTeams(entries: RepoEntry[], now = Date.now()): Promi
       }),
   );
   return [...byWorkspace, ...byRepo].filter((t) => t !== null);
-}
-
-// Each repo the person sees, with the emails they get from it: what they
-// chose, or the defaults (platform/notify/notifications.ts).
-export function notificationsOf(member: Member | undefined, entries: RepoEntry[]) {
-  return entries.map((entry) => ({
-    repo: entry.productRepo,
-    events: eventsOf(member ?? {}, entry.productRepo, entry),
-    chosen: Boolean(member?.notify?.[entry.productRepo]),
-    deploy: Boolean(entry.deploy),
-  }));
 }
 
 export async function settingsPageView(login: string, admin: boolean, entries: RepoEntry[]): Promise<unknown> {

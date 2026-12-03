@@ -26,14 +26,26 @@ import {
   workspaceAgent,
   workspaceAgentSettings,
   workspacesView,
+  workspaceRef,
+  workspaceRefs,
 } from './workspaces.js';
 import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
 import { autonomyView, setAutonomyLevel } from './autonomy.js';
-import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from './access.js';
-import { addUser, giveUserAccount, removeUser, sendUserLink, takeUserAccount, updateTeamDefaults, updateUser, usersView, userView } from './users.js';
+import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from '../access/workspace-access.js';
+import {
+  addUser,
+  giveUserAccount,
+  removeUser,
+  sendUserLink,
+  takeUserAccount,
+  updateTeamDefaults,
+  updateTeamUser,
+  usersView,
+  userView,
+} from '../access/users.js';
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import { connectGithub, disconnectGithub, myAccounts } from '@domains/access/my-accounts.js';
@@ -79,7 +91,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET  /workspaces/<slug>/autonomy        how much review each scope of each app of its repos needs (#739); POST { repo, app, scope, level } sets one, { repo, app, scope, tacitHours } its tacit window
-//   GET  /workspaces/<slug>/access          its Acceso (#713, settings/access.ts); POST it, /repo and /default change it
+//   GET  /workspaces/<slug>/access          its Acceso (#713, access/workspace-access.ts); POST it, /repo and /default change it
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
 //   GET  /repos                   the repos of ronin (settings/repos.ts)
@@ -88,7 +100,7 @@ const inWorkspace = zValidator(
 //   POST /accounts/<account>      sets an account's plan
 //   POST /accounts/<account>/token          sets the token its runs go on
 //   POST /accounts/<account>/token/remove   takes it out
-//   GET  /users[/<login>]         the team: its people, or one of them (settings/users.ts)
+//   GET  /users[/<login>]         the team: its people, or one of them (access/users.ts)
 //   POST /users                   adds someone
 //   POST /users/<login>           changes what they can do
 //   POST /users/<login>/remove    takes them off
@@ -161,15 +173,17 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/repos/remove', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await removeRepoFrom(c.env.session.login, c.req.valid('json')), 200),
       )
-      .get('/workspaces/:slug/access', users, async (c) => c.json(await workspaceAccessView(c.req.param('slug') ?? '', await loadRepos()), 200))
+      .get('/workspaces/:slug/access', users, async (c) =>
+        c.json(await workspaceAccessView(await workspaceRef(c.req.param('slug') ?? ''), await loadRepos()), 200),
+      )
       .post('/workspaces/:slug/access', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setWorkspaceRole(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
+        c.json(await setWorkspaceRole(c.env.session.login, await workspaceRef(c.req.param('slug') ?? ''), c.req.valid('json'), await loadRepos()), 200),
       )
       .post('/workspaces/:slug/access/repo', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setRepoRole(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
+        c.json(await setRepoRole(c.env.session.login, await workspaceRef(c.req.param('slug') ?? ''), c.req.valid('json'), await loadRepos()), 200),
       )
       .post('/workspaces/:slug/access/default', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setWorkspaceDefault(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'), await loadRepos()), 200),
+        c.json(await setWorkspaceDefault(c.env.session.login, await workspaceRef(c.req.param('slug') ?? ''), c.req.valid('json'), await loadRepos()), 200),
       )
       .post('/workspaces/:slug/claude', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await connectWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
@@ -218,9 +232,9 @@ export function settingsRoutes() {
         c.json(await removeAccountToken(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
       )
 
-      .get('/users', users, async (c) => c.json(await usersView(await loadRepos()), 200))
+      .get('/users', users, async (c) => c.json(await usersView(await workspaceRefs()), 200))
       .get('/users/:login', users, async (c) => {
-        const view = await userView(c.req.param('login') ?? '', await loadRepos());
+        const view = await userView(c.req.param('login') ?? '', await loadRepos(), await workspaceRefs());
         return view ? c.json(view, 200) : c.json({ error: 'esa persona no está en la lista' }, 404);
       })
       .post('/users', users, onlyJson, json(), anyObject(), async (c) => c.json(await addUser(c.env.session.login, c.req.valid('json')), 200))
@@ -231,7 +245,7 @@ export function settingsRoutes() {
       .post('/users/:login/account/link', users, onlyJson, async (c) => c.json(await sendUserLink(c.env.session.login, c.req.param('login') ?? ''), 200))
       .post('/users/:login/account/remove', users, onlyJson, async (c) => c.json(await takeUserAccount(c.env.session.login, c.req.param('login') ?? ''), 200))
       .post('/users/:login', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await updateUser(c.env.session.login, c.req.param('login'), c.req.valid('json'), await loadRepos()), 200),
+        c.json(await updateTeamUser(c.env.session.login, c.req.param('login'), c.req.valid('json'), await loadRepos(), await workspaceRefs()), 200),
       )
       .post('/team', users, onlyJson, json(), anyObject(), async (c) => c.json(await updateTeamDefaults(c.env.session.login, c.req.valid('json')), 200))
 
