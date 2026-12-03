@@ -1,4 +1,4 @@
-import type { AppUser } from '@domains/product-app/types.js';
+import type { AppUser } from '@domains/runtime/types.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.

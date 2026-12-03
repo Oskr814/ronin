@@ -9,7 +9,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 // longer attends. The scheduler calls this with its other pruning, every few
 // hours.
 
-// The images of runServices (product-app/services.ts): one project per run,
+// The images of runServices (runtime/services.ts): one project per run,
 // never reused. Their `compose down` takes them away; these are the ones a
 // run that died before it left behind.
 const ONE_OFF_IMAGE = /^ronin-svc-[0-9a-f]+-/;

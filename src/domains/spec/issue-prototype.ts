@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { getItemDiscussions } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
-import { evidenceUrl, publishEvidence } from '../product-app/evidence-store.js';
+import { evidenceUrl, publishEvidence } from '../runtime/evidence-store.js';
 import { makePrototype } from '../portal/app-run.js';
 import type { PrototypeDraft } from '@domains/portal/types.js';
 import { distinctPairs } from '../portal/prototype.js';

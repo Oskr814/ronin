@@ -42,7 +42,6 @@
   "domains/model/testing.ts → domains/model/workspaces.ts",
   "domains/portal/__tests__/prompts.test.ts → domains/review/criteria.ts",
   "domains/portal/app-run.ts → domains/explorations/output.ts",
-  "domains/portal/app-run.ts → domains/explorations/run.ts",
   "domains/portal/app-run.ts → domains/knowledge/knowledge.ts",
   "domains/portal/app-run.ts → domains/knowledge/types.ts",
   "domains/portal/app-run.ts → domains/portal/requests.ts",

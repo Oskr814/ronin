@@ -2,9 +2,9 @@ import { join } from 'node:path';
 import { getFreePort } from '@platform/git/worktree.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import { loadAppDefinition, renderTemplate } from '../manifest.js';
-import type { AppDefinition, AppStep, TemplateContext, AppSession, AppState, AppUpOptions } from '../types.js';
-import { confineCompose } from '../confine.js';
+import { loadAppDefinition, renderTemplate } from '@domains/runtime/manifest.js';
+import type { AppDefinition, AppStep, TemplateContext, AppSession, AppState, AppUpOptions } from '@domains/runtime/types.js';
+import { confineCompose } from '@domains/runtime/confine.js';
 import { appEnv, appProjectName, rewriteComposeConfig } from './env.js';
 import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState } from './state.js';
 import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
@@ -75,7 +75,7 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
 
 // Runs `steps` of `app` again on the app appUp left running in `dir`, after
 // its checkout moved to another commit: same compose stack, same ports, same
-// data (see domains/product-app/manifest.ts's stepsToRerun for which steps). Then waits for
+// data (see domains/runtime/manifest.ts's stepsToRerun for which steps). Then waits for
 // the app to answer again. Unlike appUp, a failure tears nothing down —
 // the caller decides (a preview brings the app up from scratch instead).
 // The log of this run is <stateDir>/rerun.log.

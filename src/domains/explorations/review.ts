@@ -16,7 +16,7 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 // and inventory.yml, knowledge.md and runs/ get in the way.
 //
 // The findings are read from the product repo's own clone, at the PR's
-// branch, as runs/evidence.ts reads the screenshots; the threads come
+// branch, as runtime/evidence.ts reads the screenshots; the threads come
 // from GitHub. Cached like an item's page (items/detail.ts).
 
 export const isExplorationPr = (pr: { headRefName: string }) => pr.headRefName.startsWith(EXPLORATION_BRANCH_PREFIX);

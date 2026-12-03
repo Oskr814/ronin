@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { sees } from '../access/access.js';
 import { readRunLines, runPath, summarizeRun } from '@platform/agents/runs.js';
-import { readEvidence } from './evidence.js';
+import { readEvidence } from '../runtime/evidence.js';
 import { visibleRepos } from '../access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 
@@ -11,7 +11,7 @@ import type { DashboardEnv } from '@domains/access/types.js';
 // apps/api/routes.ts mounts them:
 //   GET /api/runs/<runId>          one run's transcript
 //   GET /api/runs/<runId>/stream   the rest of it as it happens (SSE), from ?from=<line>
-//   GET /api/evidence/<owner>/<repo>/<sha>/<path>  a screenshot a run published (runs/evidence.ts)
+//   GET /api/evidence/<owner>/<repo>/<sha>/<path>  a screenshot a run published (runtime/evidence.ts)
 
 const STREAM_POLL_MS = 1000;
 const STREAM_HEARTBEAT_MS = 15_000;

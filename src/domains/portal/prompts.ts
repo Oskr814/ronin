@@ -7,7 +7,7 @@ import { precedentsLine } from './precedents.js';
 import type { Precedent, RunningApp, PrototypeBrowser } from './types.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { host } from '@platform/host/host.js';
-import { APP_MANIFEST_FILE, parseAppManifest } from '../product-app/manifest.js';
+import { APP_MANIFEST_FILE, parseAppManifest } from '../runtime/manifest.js';
 
 // What the agent is told for each task of a request from the portal (#114);
 // platform/agents/agent-task.ts runs it.

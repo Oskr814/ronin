@@ -21,7 +21,7 @@ import { repoAccount } from '@platform/agents/repo-agent.js';
 import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
-import { checkoutAgent } from '@domains/product-app/runtime.js';
+import { checkoutAgent } from '@domains/runtime/app.js';
 import {
   acquirePreviewLock,
   launchPreviewWorker,

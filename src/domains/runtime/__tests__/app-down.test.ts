@@ -21,7 +21,7 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo', worktreeBasePath: '/wt' }),
 }));
 
-const { appDown } = await import('../runtime.js');
+const { appDown } = await import('../app.js');
 
 const stateOf = (state: object) => {
   files['/c/.ronin-app/state.json'] = JSON.stringify({ appName: 'web', processes: [], composeFile: '/c/compose.yml', ...state });

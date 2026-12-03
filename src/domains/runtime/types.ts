@@ -12,7 +12,7 @@ export interface EvidenceFile {
 
 // One step of bringing an app up, run in order:
 // - compose: start the manifest's compose files, with every published port
-//   remapped to a free one (see domains/product-app/runtime/env.ts's rewriteComposeConfig).
+//   remapped to a free one (see domains/runtime/app/env.ts's rewriteComposeConfig).
 // - run: a command that has to finish (install, seed, migrate).
 // - start: a long-running process (a dev server), stopped by appDown.
 // - wait: poll a URL until it answers, e.g. an API that migrates on startup.
@@ -29,7 +29,7 @@ export type AppStep =
   | { wait: string; name?: string; timeoutSeconds?: number; rerunOn?: string[] };
 
 // A step of the browser login, run with Playwright for each user — see
-// domains/product-app/browser.ts. `{{username}}`/`{{password}}` are filled per user.
+// domains/runtime/browser.ts. `{{username}}`/`{{password}}` are filled per user.
 export type LoginStep = { goto: string } | { click: string } | { fill: string; value: string } | { waitForUrl: string } | { waitFor: string };
 
 export interface AppUser {
@@ -127,7 +127,7 @@ export interface AppUpOptions {
   // Suffix for the compose project, so this instance runs next to the app's
   // default one.
   instance?: string;
-  // Host the `{{public.…}}` templates render with — see domains/product-app/manifest.ts.
+  // Host the `{{public.…}}` templates render with — see domains/runtime/manifest.ts.
   publicHost?: string;
   // And its scheme, https unless said otherwise.
   publicScheme?: 'http' | 'https';

@@ -42,17 +42,17 @@ const appUp = vi.fn();
 const appDown = vi.fn();
 const removeAppCheckout = vi.fn();
 const loginAllUsers = vi.fn();
-vi.mock('@domains/product-app/runtime.js', async (importOriginal) => ({
+vi.mock('@domains/runtime/app.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   appUp: (...args: unknown[]) => appUp(...args),
   appDown: (...args: unknown[]) => appDown(...args),
   removeAppCheckout: (...args: unknown[]) => removeAppCheckout(...args),
 }));
-vi.mock('@domains/product-app/browser.js', async (importOriginal) => ({
+vi.mock('@domains/runtime/browser.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loginAllUsers: (...args: unknown[]) => loginAllUsers(...args),
 }));
-vi.mock('@domains/product-app/manifest.js', async (importOriginal) => ({
+vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loadAppDefinition: async () => ({
     path: 'apps/tienda',
@@ -61,7 +61,7 @@ vi.mock('@domains/product-app/manifest.js', async (importOriginal) => ({
   }),
 }));
 const appStack = vi.fn();
-vi.mock('@domains/product-app/services.js', () => ({ appStack: (...args: unknown[]) => appStack(...args) }));
+vi.mock('@domains/runtime/services.js', () => ({ appStack: (...args: unknown[]) => appStack(...args) }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));
 

@@ -60,7 +60,7 @@ export interface PreparedTask {
   // do — the commit it starts from is the checkout's HEAD, taken once the
   // checkout exists. It reaches the actions with `ronin-act`.
   actions?: Omit<RunScope, 'startSha' | 'push'> & { push?: PushRule };
-  // What the services.* actions run (domains/product-app/services.ts):
+  // What the services.* actions run (domains/runtime/services.ts):
   // made once the checkout exists, closed when the run ends.
   services?: (checkoutDir: string, owner: AgentUser | null) => RunServices;
   // The app the run works on, which the task already brought up: what

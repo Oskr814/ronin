@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { absoluteUrl, authStatePath, contextOptions, fillCredentials } from '../browser.js';
-import type { AppSession } from '../runtime.js';
+import type { AppSession } from '../app.js';
 
 describe('absoluteUrl', () => {
   it('joins a path to the base URL and leaves an absolute URL alone', () => {

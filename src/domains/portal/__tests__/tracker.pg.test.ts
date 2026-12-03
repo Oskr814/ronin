@@ -27,7 +27,7 @@ vi.mock('@platform/github/github.js', () => gh);
 const asUser = { closeIssue: vi.fn(async (..._args: unknown[]) => {}), commentOnIssue: vi.fn(async (..._args: unknown[]) => {}), approvePr: vi.fn() };
 vi.mock('@platform/github/github-as-user.js', () => asUser);
 const publishEvidence = vi.fn(async (..._args: unknown[]) => 'abc123');
-vi.mock('@domains/product-app/evidence-store.js', () => ({ publishEvidence, evidenceUrl: (sha: string, path: string) => `https://github.com/${sha}/${path}` }));
+vi.mock('@domains/runtime/evidence-store.js', () => ({ publishEvidence, evidenceUrl: (sha: string, path: string) => `https://github.com/${sha}/${path}` }));
 
 const REPO = 'northwind/shoppingcart';
 const entry = { productRepo: REPO, productRepoPath: '/repo', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' } } } };

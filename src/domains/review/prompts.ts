@@ -9,7 +9,7 @@ import { loadReviewCriteria } from './criteria.js';
 import type { ReviewCriteria, ReviewFinding } from './types.js';
 import { FINDINGS_JSON_CONTRACT } from './output.js';
 import { renderCombinedAgentPrompt } from './render.js';
-import { runServices } from '../product-app/services.js';
+import { runServices } from '../runtime/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { dirname } from 'node:path';

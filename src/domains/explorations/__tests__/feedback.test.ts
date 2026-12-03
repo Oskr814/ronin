@@ -51,7 +51,7 @@ vi.mock('@platform/agents/agent-task.js', () => ({
     return writeFile(task.outputPath, JSON.stringify({ acciones: actions.value }));
   },
 }));
-vi.mock('@domains/product-app/runtime.js', () => ({ ensureAppWorktree: async () => '/code' }));
+vi.mock('@domains/runtime/app.js', () => ({ ensureAppWorktree: async () => '/code' }));
 vi.mock('../run.js', () => ({}));
 vi.mock('../redo.js', () => ({ redoAfterImages: vi.fn() }));
 vi.mock('../inventory.js', () => ({ explorationOutDir: () => join(base, 'out') }));

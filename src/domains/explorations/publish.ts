@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
 import { getDiscussion } from '@platform/github/github.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { ensureAppWorktree } from '@domains/product-app/runtime.js';
+import { ensureAppWorktree } from '@domains/runtime/app.js';
 import { memoryDirFor } from './memory.js';
 import { runExploration } from './run.js';
 import type { RunSummary, ExploreFocus, ExploreWorkerRequest, PublishedRun } from './types.js';

@@ -129,7 +129,7 @@ export async function reclaimOutput(dir: string): Promise<void> {
 }
 
 // The user a run goes as: a checkout's own when it runs in one that has a
-// user (a preview's, an app's: product-app/runtime.ts), which it shares
+// user (a preview's, an app's: runtime/app.ts), which it shares
 // with whatever else works there; otherwise one leased for the run alone,
 // released when it ends, success or not — its clone, HOME and processes
 // with it.

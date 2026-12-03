@@ -55,7 +55,7 @@ vi.mock('@platform/host/host.js', () => ({
   }),
 }));
 
-const { appDown, appUp, checkoutAgent, ensureAppWorktree, removeAppCheckout, removeAppState } = await import('../runtime.js');
+const { appDown, appUp, checkoutAgent, ensureAppWorktree, removeAppCheckout, removeAppState } = await import('@domains/runtime/app.js');
 
 const manifest = JSON.stringify({
   apps: {

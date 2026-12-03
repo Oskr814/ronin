@@ -28,7 +28,7 @@ import { log } from '../logger.js';
 // its own for as long as the checkout lives (`checkout`), and the runs that
 // work in it go as that user (agent-task.ts): they share the checkout by
 // design. The lease is released when the checkout is torn down
-// (product-app/runtime.ts's removeAppCheckout).
+// (runtime/app.ts's removeAppCheckout).
 //
 // A lease is a file in config.agentLeasesDir, root's, in ronin's data: the
 // API and the runner share it, as they share their processes (compose.yml,
@@ -135,7 +135,9 @@ function readyDirs(): Promise<void> {
       await host().exec('chmod', ['700', dir]);
     }
   })();
-  dirsReady.catch(() => { dirsReady = null; });
+  dirsReady.catch(() => {
+    dirsReady = null;
+  });
   return dirsReady;
 }
 
@@ -225,11 +227,15 @@ async function dropIfStale(slot: number): Promise<boolean> {
 // namespace). pgrep says when none is left.
 async function killAll(uid: number): Promise<void> {
   for (let attempt = 0; attempt < 25; attempt++) {
-    await host().exec('pkill', ['-KILL', '-U', String(uid)]).catch(() => {});
-    const left = await host().exec('pgrep', ['-U', String(uid)]).then(
-      () => true,
-      (error: { code?: number }) => (error.code === 1 ? false : Promise.reject(error)),
-    );
+    await host()
+      .exec('pkill', ['-KILL', '-U', String(uid)])
+      .catch(() => {});
+    const left = await host()
+      .exec('pgrep', ['-U', String(uid)])
+      .then(
+        () => true,
+        (error: { code?: number }) => (error.code === 1 ? false : Promise.reject(error)),
+      );
     if (!left) return;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
@@ -254,9 +260,24 @@ function makeUser(user: AgentUser): Promise<void> {
   let making = made.get(user.uid);
   if (!making) {
     making = (async () => {
-      const existing = (await host().exec('getent', ['passwd', String(user.uid)]).catch(() => ({ stdout: '' }))).stdout.split(':')[0];
+      const existing = (
+        await host()
+          .exec('getent', ['passwd', String(user.uid)])
+          .catch(() => ({ stdout: '' }))
+      ).stdout.split(':')[0];
       if (existing && existing !== user.name) throw new Error(`el uid ${user.uid} de ${user.name} ya es de ${existing}`);
-      if (!existing) await host().exec('useradd', ['--uid', String(user.uid), '--user-group', '--no-create-home', '--home-dir', user.home, '--shell', '/bin/bash', user.name]);
+      if (!existing)
+        await host().exec('useradd', [
+          '--uid',
+          String(user.uid),
+          '--user-group',
+          '--no-create-home',
+          '--home-dir',
+          user.home,
+          '--shell',
+          '/bin/bash',
+          user.name,
+        ]);
     })();
     made.set(user.uid, making);
     making.catch(() => made.delete(user.uid));
@@ -325,7 +346,13 @@ export async function leaseAgentUser(purpose: string, opts: { checkout?: string 
   await readyDirs();
   const gid = repoGroup(activeRepo().productRepo);
   for (let slot = 1; slot <= SLOTS; slot++) {
-    const lease: AgentLease = { ...slotUser(slot, gid), id: randomBytes(8).toString('hex'), slot, purpose, ...(opts.checkout ? { checkout: opts.checkout } : {}) };
+    const lease: AgentLease = {
+      ...slotUser(slot, gid),
+      id: randomBytes(8).toString('hex'),
+      slot,
+      purpose,
+      ...(opts.checkout ? { checkout: opts.checkout } : {}),
+    };
     const record: LeaseRecord = { ...lease, pid: process.pid, start: await startOf(process.pid), at: Date.now() };
     if (!(await claim(record))) continue;
     try {

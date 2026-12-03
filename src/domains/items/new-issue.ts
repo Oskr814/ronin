@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { APP_MANIFEST_FILE, parseAppManifest } from '../product-app/manifest.js';
+import { APP_MANIFEST_FILE, parseAppManifest } from '../runtime/manifest.js';
 import { config } from '@platform/config/config.js';
 import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';

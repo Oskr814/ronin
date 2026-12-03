@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import type { AppDefinition, AppStep } from '@domains/product-app/types.js';
+import type { AppDefinition, AppStep } from '@domains/runtime/types.js';
 import { writeFileAtomic } from '@platform/fs/atomic-json.js';
 import { host } from '@platform/host/host.js';
 

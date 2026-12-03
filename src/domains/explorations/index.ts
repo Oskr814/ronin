@@ -12,6 +12,5 @@ export { LABEL_IDEA, LABEL_PROPOSAL } from './pr.js';
 export { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from './review-actions.js';
 export { expireExploration, explorationReview, isExplorationPr } from './review.js';
 export { explorationRoutes } from './routes.js';
-export { mcpServer, originsOf } from './run.js';
 export { maybeLaunchNightlyExploration } from './schedule.js';
 export type { ExplorationReview, FindingDecision } from './types.js';

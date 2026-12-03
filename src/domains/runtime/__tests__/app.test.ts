@@ -5,7 +5,7 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo', worktreeBasePath: '/wt' }),
 }));
 
-import { appEnv, appProjectName, rewriteComposeConfig } from '../runtime.js';
+import { appEnv, appProjectName, rewriteComposeConfig } from '@domains/runtime/app.js';
 
 const resolved = {
   name: 'app-probe',

@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { appStateDir } from '@domains/product-app/runtime.js';
+import { appStateDir } from '@domains/runtime/app.js';
 import { PreviewReservations } from '../reservations.js';
 import { previewDirFor, previewDirs, previewPrFromDirName, previewWorkerBusy } from './dirs.js';
 import { personal, servePort, unservePort } from './publish.js';

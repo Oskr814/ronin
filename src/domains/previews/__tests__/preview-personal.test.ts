@@ -22,7 +22,7 @@ vi.mock('@platform/github/github.js', () => ({
   commentOnSpecPr: (...args: unknown[]) => commentOnSpecPr(...args),
 }));
 const appDown = vi.fn();
-vi.mock('@domains/product-app/runtime.js', () => ({
+vi.mock('@domains/runtime/app.js', () => ({
   appDown: (...args: unknown[]) => appDown(...args),
   appUp: vi.fn(),
   appStateDir: async (dir: string) => join(dir, '.ronin-app'),

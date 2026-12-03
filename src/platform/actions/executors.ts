@@ -89,7 +89,7 @@ export function pushRefusal(stderr: string): string | null {
 export type ActionResult = Record<string, unknown>;
 
 // The services a run's tests need, from the repo's compose (#257): given by
-// the task (domains/product-app/services.ts), which knows the compose.
+// the task (domains/runtime/services.ts), which knows the compose.
 // Unknown services are refused there, with the ones there are.
 export interface RunServices {
   up(services: string[]): Promise<Record<string, Record<string, number>>>;
@@ -99,7 +99,7 @@ export interface RunServices {
 
 // The app a run works on, already up (#257, app.exec): its compose stack,
 // for a command in one of its services. Given by the task that brought it
-// up (domains/product-app/services.ts's appStack).
+// up (domains/runtime/services.ts's appStack).
 export interface RunApp {
   exec(service: string, command: string, oneOff: boolean): Promise<{ exitCode: number; output: string }>;
 }
