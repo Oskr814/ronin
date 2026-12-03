@@ -7,6 +7,15 @@ import type { WorkTarget } from './types.js';
 
 export const refKey = (repo: string, number: number) => `${repo}#${number}`;
 
+// A GitHub issue's or PR's key (owner/repo#n).
+export const GITHUB_KEY = /^([^/\s#]+\/[^/\s#]+)#(\d+)$/;
+
+// A work's id in the dashboard: its key on GitHub, its workspace's slug
+// before it on another tracker.
+export function workItemId(key: string, workspace: string): string {
+  return GITHUB_KEY.test(key) ? key : `${workspace}/${key}`;
+}
+
 // How external_refs finds it: the connection, when the target says it, and
 // the issue's id there.
 export function refOfTarget(repo: string, target: WorkTarget): { connectionId: string | null; externalId: string } {

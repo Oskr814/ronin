@@ -7,7 +7,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import type { ClosedAs } from '@domains/model/types.js';
 import { refKey } from '@domains/model/keys.js';
 import { requestData } from '@domains/model/bootstrap.js';
-import { workItemId } from '@domains/items/works.js';
+import { workItemId } from '@domains/model/keys.js';
 import type { PortalRequest, RequestWork } from './requests.js';
 
 // A portal request's issue when the repo's issues are in another tracker

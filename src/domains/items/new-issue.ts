@@ -12,7 +12,7 @@ import type { Wake } from './types.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { createCommand } from '@platform/commands/store.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
-import { workItemId } from './works.js';
+import { workItemId } from '@domains/model/keys.js';
 
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
 // whoever is logged in (#93), never through Linear — with the two-way sync

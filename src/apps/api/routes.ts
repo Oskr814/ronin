@@ -6,7 +6,7 @@ import { explorationRoutes } from '@apps/api/explorations.js';
 import { boardRoutes, itemsRoutes } from '@domains/items/routes.js';
 import { meetingsRoutes } from '@domains/meetings/routes.js';
 import { metricsRoutes } from '@domains/metrics/routes.js';
-import { requestsRoutes, portalAdminRoutes } from '@domains/portal/routes-dashboard.js';
+import { requestsRoutes, portalAdminRoutes } from '@apps/api/portal-dashboard.js';
 import { evidenceRoutes, runsRoutes } from '@domains/runs/routes.js';
 import { eventsRoutes } from './events.js';
 import { liveRoutes } from '@apps/api/live-edit.js';
