@@ -3,13 +3,11 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export { explorationRows, liveRuns, prsOf } from './board.js';
+export { explorationList, explorationRows, explorationRunsOf, exploreNow, inventoryViewOf, liveRuns, parseExploreNow, prsOf } from './board.js';
 export type { ExplorationListRow, ExplorationRow } from './board.js';
 export { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from './flow.js';
-export { insideDir } from './output.js';
 export { LABEL_IDEA, LABEL_PROPOSAL } from './pr.js';
 export { runApprove, runFindingCardAction, runFindingDecision, runGeneralComment } from './review-actions.js';
 export { expireExploration, explorationReview, isExplorationPr } from './review.js';
-export { explorationRoutes } from './routes.js';
 export { maybeLaunchNightlyExploration } from './schedule.js';
 export type { ExplorationReview } from './types.js';

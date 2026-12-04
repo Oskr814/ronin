@@ -944,7 +944,7 @@ Lo que sigue esperando: las acciones de una ficha en su diálogo (desarrollar, f
 
 #### 15.9 API
 
-Todo, salvo los webhooks y `/api/auth/*`, pide sesión. Las rutas pasan a Hono de a un grupo (#235, etapa 6): cada grupo vive con su dominio (`domains/portal/routes-dashboard.ts`, `domains/meetings/routes.ts`, `domains/deploys/routes.ts`, `domains/metrics/routes.ts`, `domains/explorations/routes.ts`, `domains/workspaces/routes.ts`, `domains/runs/routes.ts` e `domains/items/routes.ts`, con lo que leen en `domains/items/service.ts`) y `apps/api/routes.ts` los monta; `apps/api/http/dashboard.ts` solo le entrega cada pedido. Las rutas y lo que devuelven no cambian:
+Todo, salvo los webhooks y `/api/auth/*`, pide sesión. Las rutas pasan a Hono de a un grupo (#235, etapa 6): cada grupo vive con su dominio (`domains/portal/routes-dashboard.ts`, `domains/meetings/routes.ts`, `domains/deploys/routes.ts`, `domains/metrics/routes.ts`, `apps/api/explorations.ts`, `domains/workspaces/routes.ts`, `domains/runs/routes.ts` e `domains/items/routes.ts`, con lo que leen en `domains/items/service.ts`) y `apps/api/routes.ts` los monta; `apps/api/http/dashboard.ts` solo le entrega cada pedido. Las rutas y lo que devuelven no cambian:
 
 | Ruta | Qué devuelve |
 |---|---|

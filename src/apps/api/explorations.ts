@@ -1,10 +1,19 @@
 import { Hono } from 'hono';
 import { log } from '@platform/logger.js';
 import { HISTORY_DAYS } from '@platform/agents/runs.js';
-import { isExplorationPr } from './review.js';
-import { explorationRunsOf, explorationList, explorationRows, exploreNow, inventoryViewOf, liveRuns, parseExploreNow, prsOf } from './board.js';
-import { repoGithub } from '../items/github.js';
-import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
+import { isExplorationPr } from '@domains/explorations/review.js';
+import {
+  explorationRunsOf,
+  explorationList,
+  explorationRows,
+  exploreNow,
+  inventoryViewOf,
+  liveRuns,
+  parseExploreNow,
+  prsOf,
+} from '@domains/explorations/board.js';
+import { repoGithub } from '@domains/items/github.js';
+import { refusal, visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import type { Access, DashboardEnv } from '@domains/access/types.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 

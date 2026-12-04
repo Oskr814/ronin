@@ -9,7 +9,7 @@ import { loginAllUsers, renderHtmlToPng } from '@domains/runtime/browser.js';
 import { loadAppDefinition } from '@domains/runtime/manifest.js';
 import type { AppDefinition } from '@domains/runtime/types.js';
 import { config } from '@platform/config/config.js';
-import { insideDir } from '@domains/explorations/output.js';
+import { insideDir } from '@platform/fs/inside-dir.js';
 import { mcpServer, originsOf } from '@domains/runtime/run-browser.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { leasedCloneAt } from '@platform/git/worktree.js';
