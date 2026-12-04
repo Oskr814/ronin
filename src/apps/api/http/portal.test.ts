@@ -12,7 +12,7 @@ import { hc } from 'hono/client';
 import { resetPortalLimits, type PortalApi } from '@domains/portal/routes.js';
 import { createPortalHandler, portalVersion } from './portal.js';
 import { addDeploy } from '@domains/deploys/store.js';
-import { saveUpdate, updateMediaDir } from '@domains/updates/store.js';
+import { saveUpdate, updateMediaDir } from '@domains/deploys/novedades/store.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The portal, the meetings, the deploys and the sessions are in the database (#831).

@@ -91,7 +91,7 @@ export interface PortalUsersTable {
   updated_at: Stamp;
 }
 
-// Novedades (domains/updates/store.ts, #462): each release's entry for the portal, as a document.
+// Novedades (domains/deploys/novedades/store.ts, #462): each release's entry for the portal, as a document.
 export interface PortalUpdatesTable {
   repo: string;
   tag: string;

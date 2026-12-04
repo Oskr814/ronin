@@ -4,8 +4,10 @@
 // test/structure.test.ts fails on an import that this list doesn't have.
 
 export { autoDeploy } from './auto.js';
-export { recordFoundReleases } from './deploy.js';
 export { followDeploys } from './follow.js';
+export { IMAGE_TYPES } from './novedades/media.js';
+export { getUpdate, updateMediaDir } from './novedades/store.js';
+export { canSeeRelease, changesFor, unreadUpdates } from './novedades/view.js';
+export { updatesToWrite, writeUpdate } from './novedades/write.js';
 export { deployRoutes } from './routes.js';
-export { claimNotice, getDeploy, listDeploys } from './store.js';
 export type { DeployRecord } from './types.js';

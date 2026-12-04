@@ -15,13 +15,13 @@ vi.mock('@domains/portal/requests.js', async (importOriginal) => ({
   updateRequest: async (n: number, fn: (r: Record<string, unknown>) => unknown) => fn(requests.get(n)!),
   listRequests: async () => [...requests.values()],
 }));
-// The announcement (updates/announce.ts, #462), with its claim: what's
+// The announcement (deploys/novedades/announce.ts, #462), with its claim: what's
 // checked here is that each deploy is announced once.
 const announced: string[] = [];
 const announceUpdate = vi.fn(async (r: DeployRecord) => {
   if (r.state === 'deployed' && !r.prerelease && (await claimNotice(r))) announced.push(r.tag);
 });
-vi.mock('@domains/updates/announce.js', () => ({ announceUpdate: (r: DeployRecord) => announceUpdate(r) }));
+vi.mock('@domains/deploys/novedades/announce.js', () => ({ announceUpdate: (r: DeployRecord) => announceUpdate(r) }));
 
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import type { WorkflowRun } from '@platform/github/github.js';
