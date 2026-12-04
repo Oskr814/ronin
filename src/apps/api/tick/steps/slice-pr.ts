@@ -72,89 +72,59 @@ export async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<
 }
 
 // What was asked from the tablero on the PR (#446), which the tick answers
-// before deciding anything about it: an adjustment in words goes to
-// review-request, one that asks for the review's comments to fix-comments.
-// Returns the PR as it is after them: a run may have pushed.
+// before deciding anything about it, in one fix-findings run (#836): every
+// request, and with Ajustar the open review threads. Returns the PR as it is
+// after it: the run may have pushed.
 export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<StackedPr> {
   // The read itself is wrapped on purpose: a transient failure must stay
   // local to this flow, never reach tick()'s catch and put the whole issue
   // in `blocked` (which also emails a human). Each one is taken here:
   // another process may have it.
-  let mentions: Comment[] = [];
-  let fixes: Comment[] = [];
+  let asked: Comment[] = [];
   try {
-    const asked = await claimTableroMentions(await tableroMentions(activeRepo().productRepo, pr.number));
-    fixes = asked.filter(isFixCommentsRequest);
-    mentions = asked.filter((m) => !isFixCommentsRequest(m));
+    asked = await claimTableroMentions(await tableroMentions(activeRepo().productRepo, pr.number));
   } catch (error) {
     log.error(`pull request #${pr.number}: no se pudieron leer los pedidos del tablero`, error);
   }
+  if (asked.length === 0) return pr;
 
   // Without quota, the PR's status says until when and the requests wait,
   // back in line (#508).
-  const waiting = mentions.length > 0 || fixes.length > 0 ? await quotaWait() : null;
+  const waiting = await quotaWait();
   if (waiting) {
-    if (mentions.length > 0) await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid });
-    if (fixes.length > 0) await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid, context: 'ronin/fix-comments' });
-    await releaseTableroMentions([...mentions, ...fixes].map((m) => m.id));
-    mentions = [];
-    fixes = [];
-  }
-  try {
-    if (mentions.length > 0) {
-      await setReviewStatus(pr.number, 'pending', 'ronin está revisando el pull request…');
-      await runAgentTask(reviewTask({ type: 'review-request', ...reviewIssueOf(issue), prNumber: pr.number, mentions }));
-      await setReviewStatus(pr.number, 'success', 'Review posteada');
-
-      for (const m of mentions) await settleTableroMention(m);
-      // `pr` was read before a claude -p run that can take up to 30
-      // minutes and may itself push a commit, so its checks/review fields
-      // can be stale now — re-read before the planner decides on it.
-      pr = { ...pr, ...(await getPullRequestStatus(pr.number)) };
-    }
-  } catch (error) {
-    // Local failure, not the issue-wide catch in tick(): a review-request
-    // that doesn't land shouldn't block the slice loop.
-    if (isQuotaWait(error)) {
-      await postQuotaWait(pr.number, error, { sha: pr.headRefOid }).catch((e) =>
-        log.error(`pull request #${pr.number}: no se pudo poner el estado de la cuota`, e),
-      );
-      logQuotaWait(`review-request PR #${pr.number}`, error);
-      await releaseTableroMentions(mentions.map((m) => m.id)).catch(() => {});
-    } else {
-      await setReviewStatus(pr.number, 'error', 'La review falló — ver logs del tick');
-      log.error(`review-request failed for PR #${pr.number}`, error);
-      for (const m of mentions) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
-    }
+    await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid, context: 'ronin/fix-comments' });
+    await releaseTableroMentions(asked.map((m) => m.id));
+    return pr;
   }
 
-  // Own try/catch, separate from review-request above: a failure here must
-  // never block the flow it doesn't depend on, and vice versa.
   try {
-    if (fixes.length > 0) {
-      const openThreads = await listExternalOpenReviewThreads(pr.number, config.githubLogin);
-      await setReviewStatus(pr.number, 'pending', 'ronin está resolviendo comentarios…', { context: 'ronin/fix-comments' });
-      await runAgentTask(reviewTask({ type: 'fix-comments', ...reviewIssueOf(issue), prNumber: pr.number, trigger: fixes, openThreads }));
-      await setReviewStatus(pr.number, 'success', 'Comentarios atendidos', { context: 'ronin/fix-comments' });
-      for (const m of fixes) await settleTableroMention(m);
-      // Same staleness concern as the review-request re-read above.
-      pr = { ...pr, ...(await getPullRequestStatus(pr.number)) };
-    }
+    // Ajustar asks for the review's threads too.
+    const openThreads = asked.some(isFixCommentsRequest) ? await listExternalOpenReviewThreads(pr.number, config.githubLogin) : [];
+    await setReviewStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…', { context: 'ronin/fix-comments' });
+    await runAgentTask(reviewTask({ type: 'fix-findings', from: 'person', pr: 'own', ...reviewIssueOf(issue), prNumber: pr.number, asked, openThreads }));
+    await setReviewStatus(pr.number, 'success', 'Pedidos atendidos', { context: 'ronin/fix-comments' });
+    for (const m of asked) await settleTableroMention(m);
+    // `pr` was read before a claude -p run that can take up to 30 minutes
+    // and may itself push a commit, so its checks/review fields can be stale
+    // now — re-read before the planner decides on it.
+    return { ...pr, ...(await getPullRequestStatus(pr.number)) };
   } catch (error) {
+    // Local failure, not the issue-wide catch in tick(): a request that
+    // doesn't land shouldn't block the slice loop.
     if (isQuotaWait(error)) {
       await postQuotaWait(pr.number, error, { sha: pr.headRefOid, context: 'ronin/fix-comments' }).catch((e) =>
         log.error(`pull request #${pr.number}: no se pudo poner el estado de la cuota`, e),
       );
-      logQuotaWait(`fix-comments PR #${pr.number}`, error);
-      await releaseTableroMentions(fixes.map((m) => m.id)).catch(() => {});
+      logQuotaWait(`fix-findings PR #${pr.number}`, error);
+      await releaseTableroMentions(asked.map((m) => m.id)).catch(() => {});
     } else {
-      await setReviewStatus(pr.number, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
-      log.error(`fix-comments failed for PR #${pr.number}`, error);
-      for (const m of fixes) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
+      await setReviewStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick', { context: 'ronin/fix-comments' });
+      log.error(`fix-findings failed for PR #${pr.number}`, error);
+      for (const m of asked) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     }
-  }
 
-  return pr;
+    return pr;
+  }
 }
 
 // Slice PRs are merged by a human (see planIssue), so ronin finds out

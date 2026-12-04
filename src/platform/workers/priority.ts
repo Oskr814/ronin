@@ -37,7 +37,7 @@ const BY_KIND: Record<string, PriorityLevel> = {
   // agent, or hand it to one (tick.ts's NO_SLOT_KINDS), so they never wait.
   'pr-commands': 'person',
   'idle-commands': 'person',
-  'fix-comments-external': 'person',
+  'fix-findings': 'person',
   'portal-request': 'person',
   'present-pr': 'person',
   'present-answer': 'person',

@@ -82,7 +82,8 @@ export async function runInternalReview(issue: { number: number | null; key: str
     if (toAttend.length > 0) {
       await runAgentTask(
         reviewTask({
-          type: 'fix-internal-review',
+          type: 'fix-findings',
+          from: 'agent',
           issueNumber: issue.number,
           issueKey: issue.key,
           ...(issue.workId ? { workId: issue.workId } : {}),

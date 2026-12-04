@@ -75,10 +75,12 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está resolviendo comentarios…', { context: 'ronin/fix-comments' });
     await runAgentTask(
       reviewTask({
-        type: 'fix-comments-external',
+        type: 'fix-findings',
+        from: 'person',
+        pr: 'other',
         prNumber: candidate.prNumber,
         headRefName: candidate.headRefName,
-        trigger: candidate.trigger,
+        asked: candidate.trigger,
         openThreads: candidate.openThreads,
       }),
     );
@@ -115,7 +117,7 @@ export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
     return [];
   }
   return [
-    ...trustedFixCandidates.map((c) => prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate(c))),
+    ...trustedFixCandidates.map((c) => prJob('fix-findings', c.prNumber, () => processTrustedFixCandidate(c))),
     ...reviewCandidates.map((c) => prJob('external-review', c.prNumber, () => processExternalReviewCandidate(c))),
   ];
 }
@@ -136,7 +138,7 @@ export async function askedExternalJobs(only?: number[]): Promise<TickJob[]> {
     log.info(`tick: no se pudieron leer los pedidos del tablero en los pull requests ${waiting.join(', ')}: ${(error as Error).message}`);
     return [];
   }
-  return trustedFixCandidates.map((c) => prJob('fix-comments-external', c.prNumber, () => processTrustedFixCandidate(c)));
+  return trustedFixCandidates.map((c) => prJob('fix-findings', c.prNumber, () => processTrustedFixCandidate(c)));
 }
 
 export async function runExternalReviews(): Promise<void> {

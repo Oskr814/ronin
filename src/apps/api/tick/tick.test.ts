@@ -719,17 +719,19 @@ describe('processTrustedFixCandidate', () => {
     openThreads: [{ id: 'T5', body: 'BranchId reasignado incondicionalmente' }],
   };
 
-  it('runs the fix-comments-external agent task', async () => {
+  it('runs fix-findings from the person, on their PR', async () => {
     runAgentTask.mockResolvedValue(undefined);
 
     await processTrustedFixCandidate(candidate);
 
     expect(runAgentTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: 'fix-comments-external',
+        type: 'fix-findings',
+        from: 'person',
+        pr: 'other',
         prNumber: 599,
         headRefName: 'feat/cambio-cliente',
-        trigger: candidate.trigger,
+        asked: candidate.trigger,
         openThreads: candidate.openThreads,
       }),
     );
@@ -878,7 +880,7 @@ describe('runExternalReviews', () => {
     expect(setReviewStatus).toHaveBeenCalledWith(305, 'success', expect.any(String), { sha: 'abc123' });
   });
 
-  it('runs one fix-comments-external agent task per trusted-fix candidate', async () => {
+  it('runs one fix-findings task per trusted-fix candidate', async () => {
     findPrsNeedingReview.mockResolvedValue({
       reviewCandidates: [],
       trustedFixCandidates: [
@@ -893,7 +895,9 @@ describe('runExternalReviews', () => {
 
     await runExternalReviews();
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-comments-external', prNumber: 599, headRefName: 'feat/cambio-cliente' }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'fix-findings', pr: 'other', prNumber: 599, headRefName: 'feat/cambio-cliente' }),
+    );
   });
 
   it('runs at most config.externalReviewConcurrency reviews at once, leaving the other slots to other work', async () => {
@@ -931,7 +935,7 @@ describe('runExternalReviews', () => {
 
     expect(runExternalReview).toHaveBeenCalledTimes(2);
     expect(maxReviews).toBe(1);
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-comments-external', prNumber: 599 }));
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-findings', pr: 'other', prNumber: 599 }));
   });
 
   it('does not throw, and runs nothing, when discovery itself fails', async () => {
@@ -1271,22 +1275,28 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
 
     await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request', prNumber: 230, mentions: [asked] }));
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'fix-findings', from: 'person', pr: 'own', prNumber: 230, asked: [asked], openThreads: [] }),
+    );
     expect(planWork).toHaveBeenLastCalledWith({ opts: { requests: false } }, 228);
     expect(planWork).toHaveBeenCalledTimes(2);
     expect(runInternalReview).toHaveBeenCalled();
   });
 
-  it('sends a request for the review comments to fix-comments, with the open threads (#831)', async () => {
+  it('sends Ajustar to fix-findings with the open threads, in the same run as the other requests (#836)', async () => {
     planWork.mockResolvedValueOnce(planned([{ kind: 'answer', change: KEY }])).mockResolvedValueOnce(planned([]));
     const asked = { id: 9, kind: 'command', body: '/fix-comments\n\ny un test', reactionsEyes: 0, authorLogin: 'ana' };
-    tableroMentions.mockResolvedValue([asked]);
+    const question = { id: 10, kind: 'command', body: '¿Por qué redondea así?', reactionsEyes: 0, authorLogin: 'ana' };
+    tableroMentions.mockResolvedValue([asked, question]);
     runAgentTask.mockResolvedValue('Listo');
 
     await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-comments', prNumber: 230, trigger: [asked] }));
-    expect(runAgentTask).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'review-request' }));
+    expect(runAgentTask).toHaveBeenCalledTimes(1);
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'fix-findings', from: 'person', pr: 'own', prNumber: 230, asked: [asked, question] }),
+    );
+    expect(listExternalOpenReviewThreads).toHaveBeenCalledWith(230, expect.anything());
   });
 
   it('sweeps the auto-merge after the internal review, but not in personal mode, where the dev merges (#592)', async () => {

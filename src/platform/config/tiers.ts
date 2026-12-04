@@ -25,7 +25,6 @@ export const TASK_TIER: Record<string, Tier> = {
   'preview-seed-catalog': 'normal',
   'write-update': 'normal',
   'meeting-read': 'normal',
-  'review-request': 'normal',
   'present-pr': 'normal',
 };
 
