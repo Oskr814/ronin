@@ -41,9 +41,12 @@ export type ReviewTask =
     }
   | { type: 'fix-findings'; from: 'person'; pr: 'other'; prNumber: number; headRefName: string; asked: Comment[]; openThreads: ReviewThread[] }
   | {
-      // internal-review: one of ronin's own PRs, before a person sees it
-      // (#194, internal.ts) — nothing is published, ronin fixes what it finds.
-      type: 'external-review' | 'internal-review';
+      // A review of a PR (#836), with the review-pr skill. Who decides what
+      // it found: a person, on someone else's PR (it's published for them);
+      // the agent, on one of ronin's own, before a person sees it (#194,
+      // internal.ts) — nothing is published, ronin fixes what it finds.
+      type: 'review-pr';
+      decide: 'person' | 'agent';
       prNumber: number;
       headRefName: string;
       headSha: string;
@@ -273,9 +276,8 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
       });
     }
 
-    case 'external-review':
-    case 'internal-review': {
-      const own = task.type === 'internal-review';
+    case 'review-pr': {
+      const own = task.decide === 'agent';
       const openThreads = task.threadHistory.filter((t) => !t.isResolved);
       const resolvedThreads = task.threadHistory.filter((t) => t.isResolved);
       const threadList = openThreads.length > 0 ? openThreads.map(describeThread).join('\n') : '(ninguno)';

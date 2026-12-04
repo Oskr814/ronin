@@ -40,7 +40,7 @@ const FOLLOW = new Set([
   // The periodic review (#739) proposes changes to them.
   'improve',
 ]);
-const REVIEW = new Set(['internal-review', 'external-review']);
+const REVIEW = new Set(['review-pr']);
 
 export type GuidelinesUse = 'follow' | 'review';
 

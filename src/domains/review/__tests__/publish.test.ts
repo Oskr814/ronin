@@ -118,7 +118,8 @@ describe('runExternalReview — running the agent', () => {
     expect(rm.mock.invocationCallOrder[0]).toBeLessThan(runAgentTask.mock.invocationCallOrder[0]);
     expect(runAgentTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: 'external-review',
+        type: 'review-pr',
+        decide: 'person',
         prNumber: 305,
         headSha: 'abc123def',
         criteria: expect.objectContaining({ text: '# Criterio' }),

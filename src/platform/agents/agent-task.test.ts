@@ -104,7 +104,7 @@ describe('runAgentTask — guidelines (#739)', () => {
   it('reads them from the base for a PR someone else opened', async () => {
     findGuidelines.mockResolvedValueOnce(['DESIGN.md']);
 
-    await runAgentTask(task({ type: 'internal-review', prNumber: 9 }, { checkout: { kind: 'untrusted-pr-head', prNumber: 9, sha: 'abc' } }));
+    await runAgentTask(task({ type: 'review-pr', prNumber: 9 }, { checkout: { kind: 'untrusted-pr-head', prNumber: 9, sha: 'abc' } }));
 
     expect(findGuidelines).toHaveBeenCalledWith('/tmp/worktree', 'origin/main');
     expect(runAgent.mock.calls[0][0].prompt).toContain('git show origin/main:<ruta>');
