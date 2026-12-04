@@ -3,12 +3,15 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { AttachmentRefused, MAX_BYTES, MAX_FILES, keepAttachments, refusalOf } from './attachments.js';
 export { launchPrototypeWorker } from './issue-prototype.js';
-export { stop, sweepSpecs, wake } from './lifecycle.js';
-export { conversationUrl } from './milestones.js';
-export { specRoutes } from './routes.js';
+export { start, stop, sweepSpecs, wake } from './lifecycle.js';
+export { announce, conversationUrl } from './milestones.js';
+export { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';
 export { answerSpecCandidate, answerWorkSpecs } from './spec-flow.js';
 export { addMessage } from './store-messages.js';
-export { openSessionOf, sessionsWithPr, specViews } from './store.js';
-export type { SpecView } from './types.js';
+export { SpecTaken, createSession, getSession, lastSessionOf, listMessages, openSessionOf, requestPr, sessionsWithPr, specViews } from './store.js';
+export type { SpecMessage, SpecSession } from './store.js';
+export { specDirFor } from './turn.js';
+export type { SpecView, Upload } from './types.js';
