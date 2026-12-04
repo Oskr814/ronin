@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { sees } from '../access/access.js';
+import { sees } from '@domains/access/access.js';
 import { readRunLines, runPath, summarizeRun } from '@platform/agents/runs.js';
-import { readEvidence } from '../runtime/evidence.js';
-import { visibleRepos } from '../access/visible.js';
+import { readEvidence } from '@domains/runtime/evidence.js';
+import { visibleRepos } from '@domains/access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 
 // The runs from the dashboard (#65), in Hono (#235, stage 6) — server/

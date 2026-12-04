@@ -12,7 +12,7 @@ vi.mock('@platform/config/repos.js', () => ({
     { productRepo: 'acme/otra', productRepoPath: '/y', explore: ['web'] },
   ],
 }));
-vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => ({ prs: [] }) }));
+vi.mock('../../../src/apps/api/dashboard/items/github.js', () => ({ repoGithub: async () => ({ prs: [] }) }));
 // A plain function, not vi.fn: its spy left the rejected promise of a
 // failed launch unhandled.
 const explored: unknown[][] = [];

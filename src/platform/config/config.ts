@@ -259,7 +259,7 @@ export const config = {
     // just those repos (domains/access/access.ts).
     allowedUsers: logins(process.env.DASHBOARD_ALLOWED_USERS),
     sessionDays: Number(process.env.DASHBOARD_SESSION_DAYS ?? 7),
-    // How long a repo's GitHub read is reused (domains/items/github.ts).
+    // How long a repo's GitHub read is reused (apps/api/dashboard/items/github.ts).
     githubTtlSeconds: Number(process.env.DASHBOARD_GITHUB_TTL_SECONDS ?? 60),
   },
   // The request portal (#114): people without GitHub ask for small changes,

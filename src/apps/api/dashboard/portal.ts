@@ -6,7 +6,7 @@ import type { DashboardEnv, Access } from '@domains/access/types.js';
 import { sees } from '@domains/access/access.js';
 import { HISTORY_DAYS } from '@platform/agents/runs.js';
 import { decisionScope, requestDetail, requestImage, requestPatch, requestRow, withTeamPr } from '@domains/portal/board.js';
-import { repoGithub } from '@domains/items/github.js';
+import { repoGithub } from '@apps/api/dashboard/items/github.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { createAccount, editAccount, portalAdminView, sendAccountLink } from '@domains/portal/admin.js';
 import type { PortalAdminContext } from '@domains/portal/types.js';

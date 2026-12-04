@@ -40,8 +40,6 @@ export const DESTINATION: Record<string, string> = {
   deploys: 'deploys',
   develop: 'develop',
   explorations: 'explorations',
-  follows: APPS,
-  items: APPS,
   knowledge: 'knowledge',
   meetings: 'meetings',
   metrics: 'metrics',
@@ -58,7 +56,6 @@ export const DESTINATION: Record<string, string> = {
   previews: 'previews',
   review: 'review',
   runtime: 'runtime',
-  runs: APPS,
   spec: 'spec',
   workspaces: 'workspaces',
 };

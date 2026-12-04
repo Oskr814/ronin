@@ -13,7 +13,7 @@ import { enqueueEvent } from '../jobs/store.js';
 import { EventDebouncer } from './debounce.js';
 import { appWebhookSecrets } from '@platform/integrations/registry/identities.js';
 import { verifyAnySignature, scopeForEvent, comesInBursts, type EventPayload } from './events.js';
-import { applyGithubChange, githubChangeOf } from '@domains/items/freshness.js';
+import { applyGithubChange, githubChangeOf } from '@apps/api/dashboard/items/freshness.js';
 import { log } from '@platform/logger.js';
 import type { EventHandlerRequest } from './handler.js';
 

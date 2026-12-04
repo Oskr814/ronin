@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { getDb } from '@platform/db/db.js';
 import { body, onError, onlyJson } from '@platform/http/middleware.js';
-import { sees } from '../access/access.js';
+import { sees } from '@domains/access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { follow, FOLLOW_KINDS, listFollows, unfollow } from './store.js';
 

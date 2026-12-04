@@ -12,7 +12,7 @@ import {
   parseExploreNow,
   prsOf,
 } from '@domains/explorations/board.js';
-import { repoGithub } from '@domains/items/github.js';
+import { repoGithub } from '@apps/api/dashboard/items/github.js';
 import { refusal, visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import type { Access, DashboardEnv } from '@domains/access/types.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
