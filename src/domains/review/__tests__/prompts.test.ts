@@ -553,66 +553,6 @@ describe('runAgentTask — fix-comments', () => {
   });
 });
 
-describe('runAgentTask — thread-reply-external', () => {
-  const mention = {
-    id: 30,
-    kind: 'review' as const,
-    body: '@ronin-agent aplicá esto',
-    reactionsEyes: 0,
-    authorLogin: 'someone',
-    thread: {
-      path: 'src/Orders/OrderService.cs',
-      line: 42,
-      diffHunk: '@@ -40,3 +40,3 @@\n-  old();\n+  order.BranchId = branchId;',
-      comments: [
-        { id: 10, authorLogin: 'copilot', body: 'Esto reasigna BranchId sin validar' },
-        { id: 30, authorLogin: 'someone', body: '@ronin-agent aplicá esto' },
-        { id: 31, authorLogin: 'someone', body: 'comentario posterior' },
-      ],
-    },
-  };
-  const task = { type: 'thread-reply-external' as const, prNumber: 600, headRefName: 'feat/z', mentions: [mention] };
-
-  it('uses the detached trusted-fix worktree and cleans it up after', async () => {
-    await runAgentTask(task);
-
-    expect(ensureTrustedFixWorktree).toHaveBeenCalledWith('feat/z');
-    expect(ensureWorktree).not.toHaveBeenCalled();
-    expect(removeTrustedFixWorktree).toHaveBeenCalledWith('feat/z');
-  });
-
-  it('gives the agent the thread: location, code and the comments before the mention', async () => {
-    await runAgentTask(task);
-
-    const prompt = runAgent.mock.calls[0][0].prompt as string;
-    expect(prompt).toContain('review thread on src/Orders/OrderService.cs:42');
-    expect(prompt).toContain('+  order.BranchId = branchId;');
-    expect(prompt).toContain('Someone else (id 10): <<<REPLY_START>>>Esto reasigna BranchId sin validar<<<REPLY_END>>>');
-    expect(prompt).not.toContain('comentario posterior');
-  });
-
-  it('answers through the skill: replies to each mention, resolves nothing, leaves the description alone', async () => {
-    await runAgentTask(task);
-
-    expect(startActionsServer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scope: expect.objectContaining({
-          prNumber: 600,
-          headRef: 'feat/z',
-          threads: [],
-          triggers: [{ id: 30, kind: 'review' }],
-          newIssues: { max: 3 },
-          allowed: ['pr.reply', 'pr.comment', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
-        }),
-      }),
-    );
-    const prompt = runAgent.mock.calls[0][0].prompt as string;
-    expect(prompt).toContain('ronin:answer-mentions');
-    expect(prompt).toContain('(id 30, kind "review")');
-    expect(prompt).not.toContain('git push');
-  });
-});
-
 describe('runAgentTask — review-request', () => {
   const task = {
     type: 'review-request' as const,
@@ -785,32 +725,6 @@ describe('runAgentTask — fix-comments-external', () => {
   });
 });
 
-describe('runAgentTask — fix-review', () => {
-  const task = { type: 'fix-review' as const, issueNumber: 228, prNumber: 229, openThreads: [{ id: 'PRRT_7', commentId: 77, body: 'Falta validar el monto' }] };
-
-  it('attends the review with the skill, on the PR branch, and sums it up in one comment', async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
-    await runAgentTask(task);
-
-    expect(ensureTrustedFixWorktree).toHaveBeenCalledWith('ronin/228/slice-1');
-    expect(startActionsServer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scope: expect.objectContaining({
-          threads: [{ commentId: 77, threadId: 'PRRT_7' }],
-          triggers: [],
-          allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'pr.update-body', 'git.push', 'services.up', 'services.run', 'result.report'],
-        }),
-      }),
-    );
-    const prompt = runAgent.mock.calls[0][0].prompt as string;
-    expect(prompt).toContain('ronin:address-comments');
-    expect(prompt).toContain('pidió cambios en su review');
-    expect(prompt).toContain('gh pr view 229 --comments');
-    expect(prompt).toContain('deja un solo pr.comment que resuma la tanda');
-    expect(prompt).toContain('primer comentario 77');
-  });
-});
-
 describe('runAgentTask — new issues asked for on a PR (#458)', () => {
   const scopeOf = () => (startActionsServer.mock.calls.at(-1)![0] as { scope: { allowed: string[]; newIssues?: unknown; triggers: unknown[] } }).scope;
   const general = { id: 1, kind: 'issue' as const, body: '@ronin-agent abrí un issue con esto', reactionsEyes: 0, authorLogin: 'someone' };
@@ -827,16 +741,12 @@ describe('runAgentTask — new issues asked for on a PR (#458)', () => {
     }
     await runAgentTask({ type: 'fix-comments', issueNumber: 228, prNumber: 229, trigger: [general], openThreads: [] });
     expect(scopeOf().newIssues).toEqual({ max: 3, fromIssue: 228 });
-    await runAgentTask({ type: 'thread-reply-external', prNumber: 600, headRefName: 'feat/z', mentions: [inline] });
-    expect(scopeOf().newIssues).toEqual({ max: 3 });
     await runAgentTask({ type: 'fix-comments-external', prNumber: 305, headRefName: 'someone-else/x', trigger: [tablero], openThreads: [] });
     expect(scopeOf().newIssues).toEqual({ max: 3 });
   });
 
-  it('never where nobody asked: a review’s changes, the internal review’s fixes', async () => {
+  it('never where nobody asked: the internal review’s fixes', async () => {
     getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'CHANGES_REQUESTED' });
-    await runAgentTask({ type: 'fix-review', issueNumber: 228, prNumber: 229, openThreads: [] });
-    expect(scopeOf().allowed).not.toContain('issue.create');
     await runAgentTask({ type: 'fix-internal-review', issueNumber: 228, prNumber: 229, findings: [] });
     expect(scopeOf().allowed).not.toContain('issue.create');
     expect(scopeOf().newIssues).toBeUndefined();
@@ -871,10 +781,8 @@ describe('runAgentTask — the self-review', () => {
     }
   });
 
-  it('stays where no internal review follows: changes a person asked for, another person’s PR, the internal review’s own fix', async () => {
+  it('stays where no internal review follows: another person’s PR, the internal review’s own fix', async () => {
     getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'REVIEW_REQUIRED' });
-    await runAgentTask({ type: 'fix-review', issueNumber: 228, prNumber: 229, openThreads: [] });
-    expect(prompt()).toContain('Modelo de la autorrevisión');
     await runAgentTask({ type: 'fix-comments-external', prNumber: 305, headRefName: 'someone-else/x', trigger: [mention], openThreads: [] });
     expect(prompt()).toContain('Modelo de la autorrevisión');
     await runAgentTask({ type: 'fix-internal-review', issueNumber: 228, prNumber: 229, findings: [] });

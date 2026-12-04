@@ -133,7 +133,6 @@ function viewOf(
     draft: external.draft,
     checks: checksOf(external, ci),
     reviewDecision: external.reviewDecision,
-    changesOnHead: external.reviews.some((r) => r.state === 'changes_requested' && r.commitSha === external.headSha),
     attempts,
     checksPendingCount: counters.checksPendingCounts[number] ?? 0,
     internalReviewDue: internalReviewDue(counters, number, external.headSha),

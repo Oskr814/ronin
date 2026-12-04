@@ -18,7 +18,6 @@ vi.mock('@platform/config/config.js', () => ({
     e2eRetryLimit: 2,
     e2eAttemptHardLimit: 5,
     checksPendingRetryLimit: 60,
-    sliceAttemptLimit: 3,
     retargetRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
     githubLogin: 'ronin',

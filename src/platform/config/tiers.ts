@@ -26,7 +26,6 @@ export const TASK_TIER: Record<string, Tier> = {
   'write-update': 'normal',
   'meeting-read': 'normal',
   'review-request': 'normal',
-  'thread-reply-external': 'normal',
   'present-pr': 'normal',
 };
 

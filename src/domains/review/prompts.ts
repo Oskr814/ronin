@@ -20,7 +20,6 @@ import { dirname } from 'node:path';
 // platform/agents/agent-task.ts runs it.
 
 export type ReviewTask =
-  | { type: 'fix-review'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; openThreads: ReviewThread[] }
   // What ronin's internal review found on one of its own PRs (#194,
   // internal.ts): fix it before a person reviews the PR, and leave what only
   // a person can decide as questions in the description.
@@ -28,9 +27,6 @@ export type ReviewTask =
   | { type: 'review-request'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; mentions: Comment[] }
   | { type: 'fix-comments'; issueNumber: number | null; issueKey?: string; workId?: string; prNumber: number; trigger: Comment[]; openThreads: ReviewThread[] }
   | { type: 'fix-comments-external'; prNumber: number; headRefName: string; trigger: Comment[]; openThreads: ReviewThread[] }
-  // A mention inside a review thread on a non-fork PR ronin didn't open:
-  // handled in that thread (fix + reply), not with a whole-PR review.
-  | { type: 'thread-reply-external'; prNumber: number; headRefName: string; mentions: Comment[] }
   | {
       // internal-review: one of ronin's own PRs, before a person sees it
       // (#194, internal.ts) — nothing is published, ronin fixes what it finds.
@@ -258,26 +254,6 @@ export function reviewTask(task: ReviewTask): AgentTask & ReviewTask {
 
 async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
   switch (task.type) {
-    case 'fix-review': {
-      const pr = await getPullRequestStatus(task.prNumber);
-      return addressComments({
-        prNumber: task.prNumber,
-        headRefName: pr.headRefName,
-        trigger: [],
-        openThreads: task.openThreads,
-        intro: `Usa la skill ronin:address-comments. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${forIssue(task)}. Una persona pidió cambios en su review: léela entera, con su resumen y sus comentarios (\`gh pr view ${task.prNumber} --comments\` y los hilos de abajo). Este checkout es la cabeza del PR, en detached HEAD; su rama es "${pr.headRefName}".`,
-        threadsTitle: 'Los hilos de review sin resolver del PR que no abriste tú',
-        rules: [
-          'No hay un comentario que haya pedido esto: en lugar del paso 7, deja un solo pr.comment que resuma la tanda (qué cambiaste y qué queda para una persona). Lo que la review pidió solo en su resumen, sin un hilo, también lo atiendes, y lo cuentas ahí.',
-          'El spec del issue es una guía de antes de implementar, no un contrato: si la review da un motivo claro y concreto para apartarse de él (un caso borde que faltaba, un bug o un hueco real), aplícalo.',
-          'La descripción del PR es tuya: si cambiaste código o una respuesta resolvió una de sus «## Preguntas», ponla al día con pr.update-body, como dice la skill. No toques el issue ni las etiquetas: son del supervisor.',
-        ],
-        allowUpdateBody: true,
-        // A person asked for changes: the internal review waits for their approval.
-        selfReview: true,
-      });
-    }
-
     case 'fix-internal-review': {
       const pr = await getPullRequestStatus(task.prNumber);
       const criteria = await loadReviewCriteria();
@@ -347,18 +323,6 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         rules: ['No toques las etiquetas ni la descripción del PR: no es tu papel aquí.'],
         allowUpdateBody: false,
         // Not ronin's PR: no internal review goes over it.
-        selfReview: true,
-        newIssues: {},
-      });
-
-    case 'thread-reply-external':
-      return answerMentions({
-        prNumber: task.prNumber,
-        headRefName: task.headRefName,
-        mentions: task.mentions,
-        intro: `Usa la skill ronin:answer-mentions. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, que abrió una persona con acceso de escritura al repo, no tú. Te mencionaron dentro de hilos de review: cada mención pide algo sobre su hilo, no sobre todo el PR. Este checkout es la cabeza del PR, en detached HEAD; su rama es "${task.headRefName}".`,
-        rules: ['No toques las etiquetas ni la descripción del PR: no es tu papel aquí.'],
-        allowUpdateBody: false,
         selfReview: true,
         newIssues: {},
       });

@@ -72,7 +72,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
       return false;
     },
     quota: async () => true,
-    limits: { slice: 3, e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 },
+    limits: { e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 },
     failure: async (pr) => {
       failures.push(pr);
       return { outOfMinutes: false, signature: 'abc', seen: 0 };
@@ -132,7 +132,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(planned?.actions).toEqual([{ kind: 'internal_review', change: ref.id }]);
   });
 
-  it('sees whether the request for changes is on the head, and runs fix-review only then', async () => {
+  // A review asking for changes goes through Ajustar in the tablero (#836):
+  // the planner doesn't fix it on its own, on the head or after a push.
+  it('waits for Ajustar on a request for changes, before and after a push', async () => {
     const { ref, id } = await addChange(1);
     await addTask(1, 'in_review', id);
     code.world.requireApprovals({ repo: REPO }, 'main', 1);
@@ -142,10 +144,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     code.world.push({ repo: REPO }, 'ronin/12/slice-1');
     code.world.setCheck(ref, 'ci', 'success');
 
-    const answered = await planWork(deps(), 12);
+    const pushed = await planWork(deps(), 12);
 
-    expect(onHead?.actions).toEqual([{ kind: 'fix_review', change: ref.id }]);
-    expect(answered?.actions).toEqual([{ kind: 'wait', reason: 'old_review', change: ref.id }]);
+    expect(onHead?.actions).toEqual([{ kind: 'wait', reason: 'changes_requested', change: ref.id }]);
+    expect(pushed?.actions).toEqual([{ kind: 'wait', reason: 'changes_requested', change: ref.id }]);
   });
 
   it('reads why the checks fail only when deciding needs it, and decides again with it', async () => {
