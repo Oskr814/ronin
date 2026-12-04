@@ -128,7 +128,14 @@ describe('runInternalReview', () => {
 
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
-    expect(runAgentTask).toHaveBeenCalledWith({ type: 'fix-internal-review', issueNumber: 7, issueKey: 'acme/web#7', prNumber: 40, findings: [bug, decision] });
+    expect(runAgentTask).toHaveBeenCalledWith({
+      type: 'fix-findings',
+      from: 'agent',
+      issueNumber: 7,
+      issueKey: 'acme/web#7',
+      prNumber: 40,
+      findings: [bug, decision],
+    });
     expect(pinReviewedSha).toHaveBeenCalledWith(40, 'head2');
     expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head2' });
     expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', '2 hallazgos atendidos', { sha: 'head2', context: 'ronin/review-interna' });

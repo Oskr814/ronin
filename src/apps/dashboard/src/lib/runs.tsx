@@ -49,6 +49,7 @@ const TYPE: Record<string, string> = {
   'external-review': 'Review externa',
   'internal-review': 'Review interna',
   'fix-internal-review': 'Atender review interna',
+  'fix-findings': 'Atender hallazgos',
   spike: 'Spike',
   'write-spec': 'Escribir spec',
   // Before #831: the runs of the history keep their name.

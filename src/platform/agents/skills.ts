@@ -17,10 +17,7 @@ export const TASK_SKILL: Record<string, string> = {
   'fix-issue': 'implement',
   'fix-e2e': 'fix-ci',
   'write-spec': 'write-spec',
-  'fix-comments': 'address-comments',
-  'fix-comments-external': 'address-comments',
-  'fix-internal-review': 'fix-findings',
-  'review-request': 'answer-mentions',
+  'fix-findings': 'fix-findings',
   'external-review': 'review-pr',
   'internal-review': 'review-pr',
   spike: 'spike',
@@ -55,7 +52,7 @@ export const ALL_RUNS = '*';
 export const SKILL_FLOWS: Array<[string, string[]]> = [
   ['Pedidos del portal', ['read-request', 'prototype', 'reproduce-error']],
   ['Issues', ['plan-slices', 'implement', 'write-spec', 'spike', 'fix-ci', 'resolve-conflicts', 'open-issue']],
-  ['Reviews', ['review-pr', 'fix-findings', 'address-comments', 'answer-mentions', 'present-pr']],
+  ['Reviews', ['review-pr', 'fix-findings', 'present-pr']],
   ['Previews y exploración', ['preview-data', 'live-edit', 'explore']],
   ['Lo demás', ['write-update', 'read-meeting', 'code-knowledge', 'improve']],
 ];

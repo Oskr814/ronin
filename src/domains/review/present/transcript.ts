@@ -8,7 +8,7 @@ import { stepText } from '@platform/agents/run-record.js';
 // discarded are the real ones, not a justification made up afterwards.
 
 // The runs that write or change a PR's code.
-const CODE_TASKS = new Set(['implement-slice', 'fix-issue', 'fix-review', 'fix-e2e', 'fix-comments', 'fix-internal-review', 'review-request']);
+const CODE_TASKS = new Set(['implement-slice', 'fix-issue', 'fix-review', 'fix-e2e', 'fix-comments', 'fix-internal-review', 'fix-findings', 'review-request']);
 
 // Enough to tell the story of a big PR, small enough to read in one go.
 export const MAX_TRANSCRIPT = 200_000;
