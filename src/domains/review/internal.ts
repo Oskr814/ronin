@@ -20,7 +20,8 @@ import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js'
 // commit (an answer to a question, a requested change) is reviewed
 // incrementally against it.
 
-const STATUS_CONTEXT = 'ronin/review-interna';
+// The same status as everything else ronin does on a PR (#836): one state per PR.
+const STATUS_CONTEXT = 'ronin/review';
 
 // Whether the PR's head still needs its internal review: not done yet, and
 // not already failed on that same commit. The first time, the PRs already

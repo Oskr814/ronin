@@ -92,7 +92,7 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   // back in line (#508).
   const waiting = await quotaWait();
   if (waiting) {
-    await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid, context: 'ronin/fix-comments' });
+    await postQuotaWait(pr.number, waiting, { sha: pr.headRefOid });
     await releaseTableroMentions(asked.map((m) => m.id));
     return pr;
   }
@@ -100,9 +100,9 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   try {
     // Ajustar asks for the review's threads too.
     const openThreads = asked.some(isFixCommentsRequest) ? await listExternalOpenReviewThreads(pr.number, config.githubLogin) : [];
-    await setReviewStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…', { context: 'ronin/fix-comments' });
+    await setReviewStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…');
     await runAgentTask(reviewTask({ type: 'fix-findings', from: 'person', pr: 'own', ...reviewIssueOf(issue), prNumber: pr.number, asked, openThreads }));
-    await setReviewStatus(pr.number, 'success', 'Pedidos atendidos', { context: 'ronin/fix-comments' });
+    await setReviewStatus(pr.number, 'success', 'Pedidos atendidos');
     for (const m of asked) await settleTableroMention(m);
     // `pr` was read before a claude -p run that can take up to 30 minutes
     // and may itself push a commit, so its checks/review fields can be stale
@@ -112,13 +112,13 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
     // Local failure, not the issue-wide catch in tick(): a request that
     // doesn't land shouldn't block the slice loop.
     if (isQuotaWait(error)) {
-      await postQuotaWait(pr.number, error, { sha: pr.headRefOid, context: 'ronin/fix-comments' }).catch((e) =>
+      await postQuotaWait(pr.number, error, { sha: pr.headRefOid }).catch((e) =>
         log.error(`pull request #${pr.number}: no se pudo poner el estado de la cuota`, e),
       );
       logQuotaWait(`fix-findings PR #${pr.number}`, error);
       await releaseTableroMentions(asked.map((m) => m.id)).catch(() => {});
     } else {
-      await setReviewStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick', { context: 'ronin/fix-comments' });
+      await setReviewStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick');
       log.error(`fix-findings failed for PR #${pr.number}`, error);
       for (const m of asked) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     }

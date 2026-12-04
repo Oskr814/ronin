@@ -61,9 +61,7 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
 export async function processTrustedFixCandidate(candidate: TrustedFixCandidate): Promise<void> {
   const waiting = await quotaWait();
   if (waiting) {
-    await postQuotaWait(candidate.prNumber, waiting, { context: 'ronin/fix-comments' }).catch((e) =>
-      log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
-    );
+    await postQuotaWait(candidate.prNumber, waiting).catch((e) => log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e));
     return;
   }
 
@@ -72,7 +70,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
   if (!trigger.length) return;
   candidate = { ...candidate, trigger };
   try {
-    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está resolviendo comentarios…', { context: 'ronin/fix-comments' });
+    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está resolviendo comentarios…');
     await runAgentTask(
       reviewTask({
         type: 'fix-findings',
@@ -84,19 +82,17 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
         openThreads: candidate.openThreads,
       }),
     );
-    await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos', { context: 'ronin/fix-comments' });
+    await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos');
     // Only after a successful run: one that failed goes back to waiting.
     for (const m of candidate.trigger) await settleTableroMention(m);
   } catch (error) {
     if (isQuotaWait(error)) {
-      await postQuotaWait(candidate.prNumber, error, { context: 'ronin/fix-comments' }).catch((e) =>
-        log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e),
-      );
+      await postQuotaWait(candidate.prNumber, error).catch((e) => log.error(`pull request #${candidate.prNumber}: no se pudo poner el estado de la cuota`, e));
       await releaseTableroMentions(candidate.trigger.map((m) => m.id)).catch(() => {});
       logQuotaWait(`fix-comments-external PR #${candidate.prNumber}`, error);
       return;
     }
-    await setReviewStatus(candidate.prNumber, 'error', 'El fix-comments falló — ver logs del tick', { context: 'ronin/fix-comments' });
+    await setReviewStatus(candidate.prNumber, 'error', 'El fix-comments falló — ver logs del tick');
     for (const m of candidate.trigger) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     log.error(`fix-comments-external failed for PR #${candidate.prNumber}`, error);
   }

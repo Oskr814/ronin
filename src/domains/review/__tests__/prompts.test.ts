@@ -136,7 +136,8 @@ function botThread(overrides: Partial<BotThread> = {}): BotThread {
 
 describe('runAgentTask — external-review', () => {
   const task = {
-    type: 'external-review' as const,
+    type: 'review-pr' as const,
+    decide: 'person' as const,
     prNumber: 305,
     headRefName: 'someone-else/feature-x',
     headSha: 'abc123',
@@ -367,7 +368,8 @@ describe('runAgentTask — external-review', () => {
 // #194: the same review on one of ronin's own PRs, nothing published.
 describe('runAgentTask — internal-review', () => {
   const task = {
-    type: 'internal-review' as const,
+    type: 'review-pr' as const,
+    decide: 'agent' as const,
     prNumber: 40,
     headRefName: 'ronin/7/slice-1',
     headSha: 'head1',
@@ -449,7 +451,8 @@ describe('runAgentTask — fix-internal-review', () => {
 
 describe('runAgentTask — external-review with mentions', () => {
   const task = {
-    type: 'external-review' as const,
+    type: 'review-pr' as const,
+    decide: 'person' as const,
     prNumber: 305,
     headRefName: 'someone-else/feature-x',
     headSha: 'abc123',

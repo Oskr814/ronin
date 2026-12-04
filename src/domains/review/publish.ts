@@ -95,7 +95,8 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
     const agentStart = Date.now();
     await runAgentTask(
       reviewTask({
-        type: candidate.own ? 'internal-review' : 'external-review',
+        type: 'review-pr',
+        decide: candidate.own ? 'agent' : 'person',
         prNumber: candidate.prNumber,
         headRefName: candidate.headRefName,
         headSha: candidate.headSha,

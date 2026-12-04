@@ -87,7 +87,7 @@ export function checkOutcome(c: RollupEntry): CheckOutcome {
 }
 
 // What the PR's CI says about its code. ronin's own statuses (ronin/review,
-// ronin/fix-comments, ronin/thread-reply — tick.ts's setReviewStatus) are
+// one per PR since #836 — setReviewStatus) are
 // left out: they report ronin's work on the PR, not the code. Read as CI, a
 // StatusContext (no `conclusion`) used to keep checksPending true forever
 // once ronin had reviewed a slice PR (Contoso/contoso#401,

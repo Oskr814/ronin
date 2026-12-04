@@ -48,6 +48,7 @@ const TYPE: Record<string, string> = {
   'thread-reply-external': 'Responder hilo',
   'external-review': 'Review externa',
   'internal-review': 'Review interna',
+  'review-pr': 'Review',
   'fix-internal-review': 'Atender review interna',
   'fix-findings': 'Atender hallazgos',
   spike: 'Spike',

@@ -114,7 +114,7 @@ describe('runInternalReview', () => {
     expect(reviewPr.mock.calls[0][0]).not.toHaveProperty('previousSha');
     expect(runAgentTask).not.toHaveBeenCalled();
     expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head1' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', 'Sin hallazgos para atender', { sha: 'head1', context: 'ronin/review-interna' });
+    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', 'Sin hallazgos para atender', { sha: 'head1', context: 'ronin/review' });
   });
 
   it('has ronin attend the critical and important findings and the decisions, not the minor or older ones, and records the head it ends on', async () => {
@@ -138,7 +138,7 @@ describe('runInternalReview', () => {
     });
     expect(pinReviewedSha).toHaveBeenCalledWith(40, 'head2');
     expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head2' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', '2 hallazgos atendidos', { sha: 'head2', context: 'ronin/review-interna' });
+    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', '2 hallazgos atendidos', { sha: 'head2', context: 'ronin/review' });
   });
 
   it('reviews only what changed since the last reviewed commit, when it is still around', async () => {
@@ -165,7 +165,7 @@ describe('runInternalReview', () => {
     await expect(runInternalReview({ number: 7, key: 'acme/web#7' }, pr)).rejects.toThrow('timeout');
 
     expect(setInternalReview).toHaveBeenCalledWith(40, { failed: 'head1' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', expect.stringContaining('no corrió'), { sha: 'head1', context: 'ronin/review-interna' });
+    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', expect.stringContaining('no corrió'), { sha: 'head1', context: 'ronin/review' });
   });
 });
 
@@ -180,7 +180,7 @@ describe('runInternalReview without Claude quota', () => {
     expect(reviewPr).not.toHaveBeenCalled();
     expect(setInternalReview).not.toHaveBeenCalled();
     expect(setReviewStatus).not.toHaveBeenCalled();
-    expect(gate.posted).toEqual([[40, gate.wait, { sha: 'head1', context: 'ronin/review-interna' }]]);
+    expect(gate.posted).toEqual([[40, gate.wait, { sha: 'head1', context: 'ronin/review' }]]);
     expect(await internalReviewDue(pr)).toBe(true);
   });
 

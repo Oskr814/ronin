@@ -35,7 +35,7 @@ describe('guidelines', () => {
   it('is for the runs that propose, change or review code, not for the rest', () => {
     expect(guidelinesUse('portal-request')).toBe('follow');
     expect(guidelinesUse('implement-slice')).toBe('follow');
-    expect(guidelinesUse('internal-review')).toBe('review');
+    expect(guidelinesUse('review-pr')).toBe('review');
     expect(guidelinesUse('write-update')).toBeNull();
     expect(guidelinesUse('portal-interview')).toBeNull();
   });
