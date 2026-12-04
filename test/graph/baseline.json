@@ -31,7 +31,6 @@
   "domains/items/routes/exploration.ts → domains/items/types.ts",
   "domains/items/service/exploration.ts → domains/items/github.ts",
   "domains/items/service/exploration.ts → domains/items/list.ts",
-  "domains/meetings/read.ts → domains/portal/notify.ts",
   "domains/metrics/__tests__/requests.test.ts → domains/portal/requests.ts",
   "domains/metrics/requests.ts → domains/portal/types.ts",
   "domains/metrics/view.ts → domains/portal/requests.ts",

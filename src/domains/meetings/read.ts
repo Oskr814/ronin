@@ -10,7 +10,7 @@ import { log } from '@platform/logger.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { removeWorktreeDir } from '@platform/git/worktree.js';
-import { teamTo } from '../portal/notify.js';
+import { teamTo } from '@platform/notify/notifications.js';
 import { MEETINGS_FROM_NAME, meetingMail } from './mail.js';
 import { addEvent, errorLine, getMeeting, listMeetings, noteEvent, noteLines, readNotes, updateMeeting } from './meetings.js';
 import type { Meeting } from './types.js';

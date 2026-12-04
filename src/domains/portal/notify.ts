@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { log } from '@platform/logger.js';
-import { activeRepo } from '@platform/agents/repo-context.js';
-import { recipientsFor, type NotifyEvent } from '@platform/notify/notifications.js';
+import { recipientsFor, teamTo } from '@platform/notify/notifications.js';
 import { sendMail, type Mail } from '@platform/notify/notifier.js';
 import { getUser, mailPrefs } from '@domains/access/accounts.js';
 import type { PersonMail } from './types.js';
@@ -37,11 +36,6 @@ export async function sendPortalMails(request: PortalRequest, mails: Array<Mail 
     await noteEvent(request.number, { kind: 'mail', to: sent[i].team ? 'team' : 'person', subject: sent[i].subject, ok: result.status === 'fulfilled' });
   }
 }
-
-// Inside withActiveRepo: who of the request's repo's team chose that email in
-// Ajustes → Notificaciones (#174), never another repo's; until they choose,
-// its portal.notifyTo in repos.json; NOTIFY_TO when nobody (platform/notify/notifications.ts).
-export const teamTo = (event: NotifyEvent) => recipientsFor(activeRepo().productRepo, activeRepo(), event);
 
 // To the dev team, with its issue and the last prototype's diff (or a
 // reported error's reproduction's) when there is one.
