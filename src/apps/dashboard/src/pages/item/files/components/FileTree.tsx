@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { FILE_STATUS, type DiffThread, type pendingOf, type PrFile } from '../diff.js';
+import { byFolder } from '../folders.js';
 
 const TALK = (
   <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
@@ -27,13 +28,7 @@ export function FileTree({ files, threads, pending, viewed, shown, filter, setFi
   const open = (path: string) => threads.filter((t) => t.path === path && !t.isResolved).length;
   const pendingIn = (path: string) => pending.filter((x) => x.t.path === path).length;
   const lower = filter.toLowerCase();
-  const byDir = new Map<string, PrFile[]>();
-  for (const f of files.filter((x) => !lower || x.path.toLowerCase().includes(lower))) {
-    const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
-    if (!byDir.has(dir)) byDir.set(dir, []);
-    byDir.get(dir)!.push(f);
-  }
-  const rows = [...byDir].map(([dir, list]) => (
+  const rows = byFolder(files.filter((x) => !lower || x.path.toLowerCase().includes(lower))).map(([dir, list]) => (
     <Fragment key={dir}>
       {dir && (
         <div className="fdir" title={dir}>
