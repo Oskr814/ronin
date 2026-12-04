@@ -31,6 +31,7 @@ import { StopTalk } from './components/StopTalk.js';
 import { Toolbar } from './components/Toolbar.js';
 import { TourBanner } from './components/TourBanner.js';
 import { TourRail } from './components/TourRail.js';
+import { inFolderOrder } from './folders.js';
 
 // A PR's Archivos (#111): the files on the left, their diffs on the right,
 // each review thread under the line it's on. Commenting, replying,
@@ -80,10 +81,10 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       : (fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES));
   const { latest, calls } = useCardCalls();
   const listed = data?.files ?? [];
-  // Presenting, in the walk's order.
+  // Presenting, in the walk's order; otherwise, in the tree's (by folder).
   const files = presenting
     ? [...pres!.files.flatMap((f) => listed.filter((x) => x.path === f.path)), ...listed.filter((x) => !pres!.files.some((f) => f.path === x.path))]
-    : listed;
+    : inFolderOrder(listed);
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;
   const composer = useComposer({ key, decidable: v.decidable, w, read, comp, setComp, api, files });
