@@ -524,6 +524,23 @@ describe('the shell, in React', () => {
     expect([...container.querySelectorAll('.tab .l')].map((t) => t.textContent).at(-1)).toBe('#4');
   });
 
+  it('marks the slice ronin implements as running, and opens its issue', async () => {
+    const slices = [
+      { index: 0, title: 'Columnas', prNumber: 5, status: 'open' },
+      { index: 1, title: 'Endpoint', prNumber: null, status: 'pending' },
+    ];
+    const lastRun = { runId: 'r9', taskType: 'implement-slice', state: 'running', sliceIndex: 1, startedAt: new Date().toISOString() };
+    snap = { ...SNAP, items: ITEMS.map((item) => (item.id === 'acme/web#3' ? { ...item, status: 'running', lastRun, slices } : item)) };
+    const { container } = await open('/acme/web/pull/5');
+    const kid = [...container.querySelectorAll('.kid')].find((k) => k.textContent?.includes('Endpoint'))!;
+
+    fireEvent.click(kid);
+
+    expect(kid.querySelector('.age')?.textContent).toBe('corriendo');
+    expect(kid.querySelector('.dot.pending')).toBeNull();
+    await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/3'));
+  });
+
   it('goes to the next PR that waits on a decision with ]p', async () => {
     await open('/');
     fireEvent.keyDown(document, { key: ']' });

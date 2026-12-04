@@ -7,7 +7,7 @@ import { useWords } from '../hooks.js';
 import { Live } from '../Live.js';
 import { type Item, openSlice, projectColor, S, select } from '../state.js';
 import { itemAge, itemLast, itemSub } from './itemText.js';
-import { type Slice, SliceMark } from './SliceMark.js';
+import { type Slice, SliceMark, workingSlice } from './SliceMark.js';
 
 const EXPLORE_ICON = (
   <svg className="pin-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -70,6 +70,7 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
   const showSlices =
     item.slices?.length &&
     (S.sel === item.id || item.slices.some((slice) => slicePr(slice) === S.sel) || item.status === 'running' || item.status === 'blocked' || hit);
+  const working = workingSlice(item);
   return (
     <>
       <button
@@ -125,14 +126,20 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
               className={`kid ${hit && slice.prNumber === hit ? 'hit' : ''}`}
               data-id={item.id}
               aria-current={slicePr(slice) === S.sel}
-              title={slice.prNumber !== null ? `Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}` : undefined}
+              title={
+                slice.prNumber !== null
+                  ? `Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}`
+                  : slice.index === working
+                    ? `ronin la está implementando: abrir ${w.issue.ref(item.number ?? '')}`
+                    : undefined
+              }
               onClick={() => void openSlice(item, slice.prNumber)}
             >
-              <SliceMark slice={slice} repo={item.repo} />
+              <SliceMark slice={slice} repo={item.repo} working={slice.index === working} />
               <span className="t">
                 {slice.index + 1}. {slice.title}
               </span>
-              <span className="age">{slice.prNumber ? w.change.ref(slice.prNumber) : ''}</span>
+              <span className="age">{slice.prNumber ? w.change.ref(slice.prNumber) : slice.index === working ? 'corriendo' : ''}</span>
             </button>
           ))}
         </div>
