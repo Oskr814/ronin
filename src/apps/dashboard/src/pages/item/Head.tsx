@@ -6,6 +6,7 @@ import { DecideBar, DecidedNote, type Decide } from './Decide.js';
 import { checksChip, Chips, GhPill, itemRef, runNames, type ItemPage } from './model.js';
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
+import { workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding a PR
 // of ronin's, reviewing anyone's, the actions), and where it stands. An
@@ -130,6 +131,9 @@ export function Head({
   // A slice's PR says whose and which one, and goes back to its issue.
   const spec = item.kind === 'pr' ? snap.items.find((i) => i.repo === item.repo && i.slices?.some((s) => s.prNumber === item.number)) : undefined;
   const slice = spec?.slices?.find((s) => s.prNumber === item.number);
+  // Another slice of the same issue going on: its run hangs on the issue.
+  const working = spec ? workingSlice(spec) : null;
+  const other = working !== null && working !== slice?.index ? spec?.slices?.find((s) => s.index === working) : undefined;
   const d = v.detail?.data;
   const general = d?.exploration && (
     <button className="gh hide-m" onClick={() => explore('general')}>
@@ -259,6 +263,11 @@ export function Head({
         {spec && slice && (
           <button className="chip plain goped" title={spec.title} onClick={() => shell.openItem(spec.id)}>
             slice {slice.index + 1} de {spec.slices!.length} de #{spec.number}
+          </button>
+        )}
+        {spec && other && (
+          <button className="chip run goped" title={`${other.title}: abrir ${w.issue.ref(spec.number ?? '')}`} onClick={() => shell.openItem(spec.id)}>
+            ronin implementa la slice {other.index + 1}
           </button>
         )}
         {d?.pedido && (

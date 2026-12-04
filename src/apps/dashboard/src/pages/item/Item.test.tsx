@@ -1018,6 +1018,31 @@ describe('an item’s page', () => {
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
 
+  it("says on a slice's PR that ronin implements the next one, and opens its issue", () => {
+    const shown = itemRead({
+      item: { id: 'acme/tienda#43', number: 43, kind: 'pr', title: 'Columnas', pr: undefined },
+      detail: detail({ ref: { kind: 'pr', number: 43, issue: 41 } as ItemDetail['ref'] }),
+    });
+    const spec = item({
+      status: 'running',
+      lastRun: { runId: 'r1', taskType: 'implement-slice', state: 'running', sliceIndex: 1, startedAt: new Date(NOW).toISOString() },
+      slices: [
+        { index: 0, title: 'Columnas', prNumber: 43, status: 'open' },
+        { index: 1, title: 'Endpoint', prNumber: null, status: 'pending' },
+      ],
+    } as Partial<SnapshotItem>);
+    const snapshot = { ...shown.snap, items: [...shown.snap.items, spec] } as typeof shown.snap;
+    snap = snapshot;
+    const shell = testShell();
+
+    const { container } = showPage(<Item id={shown.id} />, { shell, snap: snapshot, data: shown.data });
+    const chip = container.querySelector('.head .chip.run')!;
+    fireEvent.click(chip);
+
+    expect(chip.textContent).toBe('ronin implementa la slice 2');
+    expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
+  });
+
   // Many runs (#363): the last three on the transcript's row, all of them in
   // the history.
   const many = () => {

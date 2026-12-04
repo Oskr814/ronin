@@ -1,7 +1,7 @@
 import { Dot, duration, money, RunDot, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { short } from '@ui/time.js';
 import { useWords } from '../hooks.js';
-import { SliceMark } from '../sidebar/SliceMark.js';
+import { SliceMark, workingSlice } from '../sidebar/SliceMark.js';
 import { type Item, itemRuns, openSlice, S } from '../state.js';
 import { GithubCtx } from './GithubCtx.js';
 import { LinearCtx } from './LinearCtx.js';
@@ -16,6 +16,7 @@ export function ItemCtx({ item }: { item: Item }) {
   const cost = runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
   const failed = runs.filter((run) => ['error', 'timeout', 'cut'].includes(run.state)).length;
   const merged = item.slices?.filter((s) => s.status === 'merged').length ?? 0;
+  const working = workingSlice(item);
   return (
     <>
       <GithubCtx item={item} />
@@ -51,7 +52,8 @@ export function ItemCtx({ item }: { item: Item }) {
           </div>
           <div className="kidsx">
             {item.slices.map((slice) => {
-              const [, text] = sliceState(w)[slice.status];
+              const now = slice.index === working;
+              const text = now && slice.status === 'pending' ? 'ronin la implementa' : sliceState(w)[slice.status][1];
               const link = slice.prNumber ? prUrl(item.repo, slice.prNumber) : null;
               const detail =
                 slice.status === 'open'
@@ -63,8 +65,8 @@ export function ItemCtx({ item }: { item: Item }) {
                       .join(', ')
                   : '';
               return (
-                <div key={slice.index} className={`sl ${slice.status === 'pending' ? 'pending' : ''}`}>
-                  <SliceMark slice={slice} repo={item.repo} />
+                <div key={slice.index} className={`sl ${slice.status === 'pending' && !now ? 'pending' : ''}`}>
+                  <SliceMark slice={slice} repo={item.repo} working={now} />
                   {slice.prNumber !== null ? (
                     <button
                       className="slt"
