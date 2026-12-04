@@ -70,7 +70,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
   if (!trigger.length) return;
   candidate = { ...candidate, trigger };
   try {
-    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está resolviendo comentarios…');
+    await setReviewStatus(candidate.prNumber, 'pending', 'ronin está atendiendo lo que se pidió…');
     await runAgentTask(
       reviewTask({
         type: 'fix-findings',
@@ -82,7 +82,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
         openThreads: candidate.openThreads,
       }),
     );
-    await setReviewStatus(candidate.prNumber, 'success', 'Comentarios atendidos');
+    await setReviewStatus(candidate.prNumber, 'success', 'Pedidos atendidos');
     // Only after a successful run: one that failed goes back to waiting.
     for (const m of candidate.trigger) await settleTableroMention(m);
   } catch (error) {
@@ -92,7 +92,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
       logQuotaWait(`fix-comments-external PR #${candidate.prNumber}`, error);
       return;
     }
-    await setReviewStatus(candidate.prNumber, 'error', 'El fix-comments falló — ver logs del tick');
+    await setReviewStatus(candidate.prNumber, 'error', 'No se pudo atender lo que se pidió — ver logs del tick');
     for (const m of candidate.trigger) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     log.error(`fix-comments-external failed for PR #${candidate.prNumber}`, error);
   }

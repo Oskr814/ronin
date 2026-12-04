@@ -1,7 +1,7 @@
 import { listAllOpenExternalPrs, listBotReviewThreads, listAllOpenReviewThreads, getLastReviewedShaFromGitHub } from '@platform/github/github.js';
 import { isCommitAvailable, fetchCommit, pruneReviewedPins } from '@platform/git/worktree.js';
 import { getLastReviewedSha, pruneLastReviewedSha } from '@platform/state/local-state.js';
-import { refuseTableroMention, tableroMentions } from '@platform/commands/mentions.js';
+import { isFixCommentsRequest, refuseTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import { config } from '@platform/config/config.js';
@@ -65,12 +65,13 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
         // on a fork's branch it can't, and says so where it was asked.
         if (pr.isCrossRepository) for (const m of asked) await refuseTableroMention(m, 'Este pull request viene de un fork: no puedo subir commits a su rama.');
         else if (asked.length > 0) {
-          // Every open thread, including ones ronin itself opened in an
-          // earlier automatic external-review pass — the person asking gets
-          // to decide the bot's own past findings are fair game too, unlike
-          // the internal fix-comments task (which only ever sees threads it
-          // didn't open itself).
-          const openThreads = await listAllOpenReviewThreads(pr.number);
+          // Only Ajustar goes over the threads (#836), as on ronin's own PR:
+          // a question or a request in words is answered where it was asked.
+          // Then every open thread, including ones ronin itself opened in an
+          // earlier automatic review — the person asking gets to decide the
+          // bot's own past findings are fair game too, unlike on ronin's own
+          // PR (which only ever sees threads it didn't open itself).
+          const openThreads = asked.some(isFixCommentsRequest) ? await listAllOpenReviewThreads(pr.number) : [];
           results[index].fix = { prNumber: pr.number, headRefName: pr.headRefName, trigger: asked, openThreads };
           return;
         }
