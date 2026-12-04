@@ -18,7 +18,7 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 useTestDb(['quotas', 'repo_state', 'portal_users']);
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/product' }] }));
-vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));
+vi.mock('@apps/api/dashboard/items/github.js', () => ({ repoGithub: async () => undefined }));
 // Opening by number asks GitHub what it is: here, nothing.
 vi.mock('@platform/github/github.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/github/github.js')>()),

@@ -133,7 +133,7 @@ export function editAccount(ctx: PortalAdminContext, id: string, body: Record<st
   });
 }
 
-// By the path, as the routes are (apps/api/portal-dashboard.ts).
+// By the path, as the routes are (apps/api/dashboard/portal.ts).
 export async function runPortalAdmin(ctx: PortalAdminContext, path: string, body: Record<string, unknown>) {
   if (path === '/api/portal-admin/users') return createAccount(ctx, body);
   const link = /^\/api\/portal-admin\/users\/([\w-]+)\/link$/.exec(path);

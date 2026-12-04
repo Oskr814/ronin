@@ -18,7 +18,7 @@ vi.mock('@platform/workers/worker-launch.js', () => ({
   },
 }));
 vi.mock('@domains/model/tracker-work.js', () => ({ adoptRepoIssue: async () => false }));
-vi.mock('@domains/items/service.js', () => ({
+vi.mock('@apps/api/dashboard/items/service.js', () => ({
   issueOfItem: async (_access: Access, id: string) => {
     const match = /^northwind\/shoppingcart#(\d+)$/.exec(id);
     if (!match) return null;

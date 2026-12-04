@@ -19,7 +19,7 @@ vi.mock('@platform/config/repos.js', () => ({
     { productRepo: BM, productRepoPath: '/tmp/bm', claudeConfigDir: '/home/x/.claude-contoso' },
   ],
 }));
-vi.mock('@domains/items/github.js', () => ({
+vi.mock('@apps/api/dashboard/items/github.js', () => ({
   repoGithub: async (entry: { productRepo: string }) => ({
     repo: entry.productRepo,
     fetchedAt: '',
@@ -34,14 +34,14 @@ vi.mock('@domains/items/github.js', () => ({
   expireGithub: vi.fn(),
   updateGithub: vi.fn(),
 }));
-vi.mock('@domains/items/linear.js', () => ({ repoLinear: async () => undefined, cycleView: () => null }));
+vi.mock('@apps/api/dashboard/items/linear.js', () => ({ repoLinear: async () => undefined, cycleView: () => null }));
 vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
   repoApps: async () => [],
 }));
 const warmPrFiles = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('@domains/items/files.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/items/files.js')>()),
+vi.mock('@apps/api/dashboard/items/files.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@apps/api/dashboard/items/files.js')>()),
   warmPrFiles: (...args: unknown[]) => warmPrFiles(...args),
   prFiles: async () => ({
     fetchedAt: '',
@@ -54,8 +54,8 @@ vi.mock('@domains/items/files.js', async (importOriginal) => ({
   }),
   fileContent: async () => 'a\n',
 }));
-vi.mock('@domains/items/detail.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/items/detail.js')>()),
+vi.mock('@apps/api/dashboard/items/detail.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@apps/api/dashboard/items/detail.js')>()),
   itemDetail: async () => ({ fetchedAt: '' }),
 }));
 

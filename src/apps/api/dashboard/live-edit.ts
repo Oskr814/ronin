@@ -5,7 +5,7 @@ import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { readPreviewOf } from '@domains/previews/preview.js';
-import { prOfItem } from '@domains/items/service.js';
+import { prOfItem } from '@apps/api/dashboard/items/service.js';
 import { refusal } from '@domains/access/visible.js';
 import { sees } from '@domains/access/access.js';
 import { sameLogin } from '@platform/github/login.js';

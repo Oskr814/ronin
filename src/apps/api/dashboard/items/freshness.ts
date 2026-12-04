@@ -1,4 +1,4 @@
-import { expireExploration } from '../explorations/review.js';
+import { expireExploration } from '@domains/explorations/review.js';
 import { expireDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
 import { expireGithub, forgetGithub } from './github.js';

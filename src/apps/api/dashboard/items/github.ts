@@ -1,4 +1,4 @@
-import { keptOf, openSessions } from '../previews/live-edit/store.js';
+import { keptOf, openSessions } from '@domains/previews/live-edit/store.js';
 import { specViews } from '@domains/spec/store.js';
 import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';

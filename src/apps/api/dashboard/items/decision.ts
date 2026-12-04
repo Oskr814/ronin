@@ -23,7 +23,7 @@ import { createCommand, type Command } from '@platform/commands/store.js';
 import { FIX_COMMENTS } from '@platform/commands/mentions.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { autoMergeDirect } from './actions.js';
-import { sweepOwnApproved } from '../develop/auto-merge.js';
+import { sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { withPending } from './pending.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { openSessionOf } from '@domains/spec/store.js';

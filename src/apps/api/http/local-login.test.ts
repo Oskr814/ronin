@@ -14,7 +14,7 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 useTestDb(['person_accounts', 'identity_accounts', 'users', 'settings']);
 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'contoso/contoso' }] }));
-vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => undefined }));
+vi.mock('@apps/api/dashboard/items/github.js', () => ({ repoGithub: async () => undefined }));
 
 // Entering the dashboard in personal mode (#503): the dev's machine, a link
 // of one use, the dev's own token.

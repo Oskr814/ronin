@@ -22,22 +22,22 @@ vi.mock('@domains/access/visible.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/access/visible.js')>()),
   visibleRuns: async () => [RUN],
 }));
-vi.mock('@domains/items/github.js', () => ({ repoGithub: async () => ({ prs: [], issues: [] }), forgetGithub: () => {} }));
+vi.mock('../../../src/apps/api/dashboard/items/github.js', () => ({ repoGithub: async () => ({ prs: [], issues: [] }), forgetGithub: () => {} }));
 // The item and its PR's files, as GitHub would have them.
 const ref = { kind: 'issue', number: 12 };
-vi.mock('@domains/items/service.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/items/service.js')>()),
+vi.mock('../../../src/apps/api/dashboard/items/service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/apps/api/dashboard/items/service.js')>()),
   itemContext: async () => ({ entry: { productRepo: 'acme/tienda', productRepoPath: '/x' }, ref, gh: null, detail: {} }),
   filesContext: async () => ({ entry: { productRepo: 'acme/tienda', productRepoPath: '/x' }, prNumber: 13, files: { files: [] } }),
 }));
 const dropped = vi.fn(async (_n: number) => {});
 vi.mock('@domains/portal/follow.js', () => ({ noteClosing: async () => 7, dropCloseNote: (n: number) => dropped(n) }));
-vi.mock('@domains/items/new-issue.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/items/new-issue.js')>()),
+vi.mock('../../../src/apps/api/dashboard/items/new-issue.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/apps/api/dashboard/items/new-issue.js')>()),
   repoApps: async () => [],
 }));
-vi.mock('@domains/items/actions.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@domains/items/actions.js')>();
+vi.mock('../../../src/apps/api/dashboard/items/actions.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/apps/api/dashboard/items/actions.js')>();
   return {
     ...original,
     runAction: async () => {
