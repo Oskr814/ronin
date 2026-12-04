@@ -2,7 +2,7 @@
 import { listAssignedIssues, addIssueLabel, type TrackingIssue } from '@platform/github/github.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask } from '@domains/slices/prompts.js';
+import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
 import { LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
@@ -26,7 +26,7 @@ export function agentTaskFor(issue: TrackingIssue, sliceIndex: number, sliceTitl
 }
 
 // Reads the RONIN_STATUS marker a 'fix-issue' run ends its response with
-// (see its prompt in domains/slices/prompts.ts) to tell "abstained, needs a human answer"
+// (see its prompt in domains/develop/slices/prompts.ts) to tell "abstained, needs a human answer"
 // apart from "opened a PR normally" — the only way the supervisor finds out,
 // since runAgentTask's result is otherwise opaque. Exported for direct unit
 // testing.
@@ -42,7 +42,7 @@ export function needsMoreInfo(agentResult: string): boolean {
 // single-slice checklist so the rest of the pipeline (merge gate,
 // fix-review/fix-e2e cycles) treats it exactly like a spec's tracking issue.
 // Whether there's enough context to act on it is judged per-issue by the
-// agent itself (see domains/slices/prompts.ts's 'fix-issue' prompt and its
+// agent itself (see domains/develop/slices/prompts.ts's 'fix-issue' prompt and its
 // RONIN_STATUS marker, read back in tickOneRepo below) rather than gated
 // here by a label. See
 // docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md (original
@@ -110,7 +110,7 @@ async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pic
 
 // Runs the slice's task. fix-issue is the only task type that may
 // legitimately abstain (issue lacks enough context — see its prompt in
-// domains/slices/prompts.ts) and end without opening a PR. Without the block
+// domains/develop/slices/prompts.ts) and end without opening a PR. Without the block
 // below, the issue would stay labeled ronin:in-progress forever and get
 // retried, unattended, every single tick — see the discoverAssignedIssues
 // design note.

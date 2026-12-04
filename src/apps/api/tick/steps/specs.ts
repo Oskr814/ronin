@@ -15,9 +15,9 @@ import {
   markPrReady,
   type TrackingIssue,
 } from '@platform/github/github.js';
-import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/slices/spec-content.js';
-import { githubTaskIssue, sliceTask } from '@domains/slices/prompts.js';
-import type { TaskIssue } from '@domains/slices/types.js';
+import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/spec/spec-content.js';
+import { githubTaskIssue, sliceTask } from '@domains/develop/slices/prompts.js';
+import type { TaskIssue } from '@domains/develop/slices/types.js';
 import { planBranch, issueFromSpecBranch, branchIdOf } from '@domains/model/stack.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';

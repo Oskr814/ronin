@@ -1,9 +1,4 @@
 [
-  "domains/autonomy/__tests__/improve.test.ts → domains/portal/requests.ts",
-  "domains/autonomy/improve.ts → domains/portal/requests.ts",
-  "domains/autonomy/improve.ts → domains/portal/types.ts",
-  "domains/autonomy/readiness.ts → domains/portal/requests.ts",
-  "domains/autonomy/readiness.ts → domains/portal/types.ts",
   "domains/deploys/__tests__/auto.test.ts → domains/portal/requests.ts",
   "domains/deploys/__tests__/deploy.test.ts → domains/portal/requests.ts",
   "domains/deploys/__tests__/follow.test.ts → domains/portal/requests.ts",
@@ -13,6 +8,11 @@
   "domains/deploys/follow.ts → domains/portal/requests.ts",
   "domains/deploys/follow.ts → domains/portal/types.ts",
   "domains/deploys/types.ts → domains/portal/types.ts",
+  "domains/develop/autonomy/__tests__/improve.test.ts → domains/portal/requests.ts",
+  "domains/develop/autonomy/improve.ts → domains/portal/requests.ts",
+  "domains/develop/autonomy/improve.ts → domains/portal/types.ts",
+  "domains/develop/autonomy/readiness.ts → domains/portal/requests.ts",
+  "domains/develop/autonomy/readiness.ts → domains/portal/types.ts",
   "domains/develop/prompts.ts → domains/portal/prompts.ts",
   "domains/develop/prompts.ts → domains/portal/types.ts",
   "domains/explorations/routes.ts → domains/items/github.ts",
@@ -35,11 +35,6 @@
   "domains/portal/reproduce.ts → domains/explorations/output.ts",
   "domains/portal/routes-dashboard.ts → domains/items/github.ts",
   "domains/portal/tracker.ts → domains/items/works.ts",
-  "domains/slices/__tests__/spec-content.test.ts → domains/slices/spec-content.ts",
-  "domains/slices/__tests__/spec-flow.test.ts → domains/slices/spec-flow.ts",
-  "domains/slices/index.ts → domains/slices/spec-content.ts",
-  "domains/slices/index.ts → domains/slices/spec-flow.ts",
-  "domains/slices/spec-flow.ts → domains/develop/types.ts",
   "domains/spec/__tests__/routes.pg.test.ts → domains/items/service.ts",
   "domains/spec/issue-prototype.ts → domains/develop/prompts.ts",
   "domains/spec/issue-prototype.ts → domains/portal/prototype.ts",
@@ -58,6 +53,5 @@
   "domains/updates/announce.ts → domains/portal/types.ts",
   "domains/updates/view.ts → domains/portal/requests.ts",
   "domains/updates/view.ts → domains/portal/types.ts",
-  "domains/updates/write.ts → domains/portal/requests.ts",
-  "domains/workspaces/routes.ts → domains/workspaces/autonomy.ts"
+  "domains/updates/write.ts → domains/portal/requests.ts"
 ]

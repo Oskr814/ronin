@@ -4,11 +4,11 @@ import { getPullRequestStatus } from '@platform/github/github.js';
 import { COMMIT_STYLE_RULE, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
-import { baseBranchFor, planBranch, sliceBranch } from '../model/stack.js';
+import { baseBranchFor, planBranch, sliceBranch } from '@domains/model/stack.js';
 import type { TaskIssue } from './types.js';
-import { runServices } from '../runtime/services.js';
-import { withCodeKnowledge } from '../knowledge/code.js';
-import { modelWrites } from '../model/writes.js';
+import { runServices } from '@domains/runtime/services.js';
+import { withCodeKnowledge } from '@domains/knowledge/code.js';
+import { modelWrites } from '@domains/model/writes.js';
 
 // What the agent is told for each task of an issue's own work — planning,
 // slices, its PRs' CI and its spec; platform/agents/agent-task.ts runs it.

@@ -10,7 +10,7 @@ import {
 } from '@platform/github/github.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask } from '@domains/slices/prompts.js';
+import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
 import type { StackedPr } from '@domains/model/types.js';
 import { reviewTask } from '@domains/review/prompts.js';
@@ -22,10 +22,10 @@ import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { WorkTarget } from '@domains/model/types.js';
 import { plannerDeps } from '../planner-deps.js';
-import { describeAction } from '@domains/planner/decide.js';
-import type { BlockReason, Effects } from '@domains/planner/types.js';
-import { execute } from '@domains/planner/execute.js';
-import { planWork } from '@domains/planner/planner.js';
+import { describeAction } from '@domains/develop/planner/decide.js';
+import type { BlockReason, Effects } from '@domains/develop/planner/types.js';
+import { execute } from '@domains/develop/planner/execute.js';
+import { planWork } from '@domains/develop/planner/planner.js';
 import { log } from '@platform/logger.js';
 import { install } from '@platform/config/reach.js';
 import {
@@ -82,7 +82,7 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
 // The issue's pass with the planner deciding (#501, S3 step 3). First what
 // happened outside: merged slices and the stack's PRs in the checklist and
 // the model. Then the planner reads the model and decides, and
-// domains/planner/execute.ts carries it out: the model is written (B2c),
+// domains/develop/planner/execute.ts carries it out: the model is written (B2c),
 // and the labels go out from it by the outbox.
 //
 // What's asked on a PR comes only from the tablero (#831), and the planner

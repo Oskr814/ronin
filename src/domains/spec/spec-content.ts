@@ -2,7 +2,6 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { host } from '@platform/host/host.js';
 
-
 // A repos.json entry's own worktreeBaseRef wins over the global default —
 // same override pattern as claudeConfigDir (see repo-context.ts). Needed
 // because not every product repo's default/active branch is named "main"

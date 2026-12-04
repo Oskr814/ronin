@@ -8,11 +8,11 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { adminsOnly, anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
 import { metricsView, parsePeriod, requestMetricsView } from './view.js';
 import { getDb } from '@platform/db/db.js';
-import { listOutcomes } from '../autonomy/outcomes.js';
-import { computeAutonomy } from '../autonomy/view.js';
-import { readinessByRepo, titlesOf } from '../autonomy/readiness.js';
+import { listOutcomes } from '../develop/autonomy/outcomes.js';
+import { computeAutonomy } from '../develop/autonomy/view.js';
+import { readinessByRepo, titlesOf } from '../develop/autonomy/readiness.js';
 import { listWorkspaces } from '@domains/workspaces/workspaces.js';
-import { decideProposal, listProposals, ProposalError } from '../autonomy/improve.js';
+import { decideProposal, listProposals, ProposalError } from '../develop/autonomy/improve.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { appendSettingsLog } from '@platform/config/settings-store.js';
 import { config } from '@platform/config/config.js';
@@ -21,7 +21,7 @@ import { config } from '@platform/config/config.js';
 // apps/api/routes.ts mounts them under /api/metrics. Admins only:
 //   GET /?days=7|30|90&repo=<owner>/<repo>   how work moves in the repos: what comes in and out, how long it takes, who carries it
 //   GET /requests?days=7|30|90&repo=<owner>/<repo>  how the portal's requests are attended to (#428, metrics/requests.ts)
-//   GET /autonomy?days=7|30|90&repo=<owner>/<repo>  what came of ronin's merged changes, by app and scope (#739, autonomy/view.ts)
+//   GET /autonomy?days=7|30|90&repo=<owner>/<repo>  what came of ronin's merged changes, by app and scope (#739, develop/autonomy/view.ts)
 //   POST /autonomy/proposals/<id> { action: apply|dismiss }  what the periodic review proposed (#739)
 //   GET /subscription?account=<account>      how much of each Claude account's plan gets used, and ronin's share (metrics/subscription-view.ts)
 

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { settingsRoutes } from '@domains/workspaces/routes.js';
+import { autonomyRoutes } from '@domains/develop/autonomy/routes.js';
 import { deployRoutes } from '@domains/deploys/routes.js';
 import { explorationRoutes } from '@domains/explorations/routes.js';
 import { boardRoutes, itemsRoutes } from '@domains/items/routes.js';
@@ -36,6 +37,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/metrics', metricsRoutes())
   .route('/api/explorations', explorationRoutes())
   .route('/api/settings', settingsRoutes())
+  .route('/api/settings', autonomyRoutes())
   .route('/api/runs', runsRoutes())
   .route('/api/events', eventsRoutes())
   .route('/api/evidence', evidenceRoutes())

@@ -25,8 +25,8 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {}) }));
 const level = { now: 'review' as string, windowMs: 24 * 60 * 60 * 1000 };
 const lowerLevel = vi.fn(async () => 'tacit');
-vi.mock('@domains/autonomy/levels.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/autonomy/levels.js')>()),
+vi.mock('@domains/develop/autonomy/levels.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/develop/autonomy/levels.js')>()),
   autonomyDb: () => ({}),
   levelOf: async () => level.now,
   tacitWindowOf: async () => level.windowMs,

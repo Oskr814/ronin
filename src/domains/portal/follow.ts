@@ -1,4 +1,4 @@
-import { noteMergedChange } from '../autonomy/outcomes.js';
+import { noteMergedChange } from '../develop/autonomy/outcomes.js';
 import { autonomyStep } from './autonomy.js';
 import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
 import { addIssueLabel, getIssueState, getPrFileNames, getPullRequestStatus, listIssuesWithLabel, listPrClosingIssues } from '@platform/github/github.js';

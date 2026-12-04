@@ -1,7 +1,7 @@
 // How the tick names a work and what it writes of it in the model: its
 // target, branch and URLs, its state, attempts and slices.
 import type { TrackingIssue } from '@platform/github/github.js';
-import type { TaskIssue } from '@domains/slices/types.js';
+import type { TaskIssue } from '@domains/develop/slices/types.js';
 import type { BranchId } from '@domains/model/types.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
