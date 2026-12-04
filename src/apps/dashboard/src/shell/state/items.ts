@@ -21,8 +21,33 @@ export function canDo(repo: string, perm: string, snap = S.snap): boolean {
 export const repoColor = (repo: string, repos = S.snap?.repos ?? []) => `var(--repo-${Math.max(0, repos.indexOf(repo)) % 4})`;
 export const repoShort = (repo: string) => repo.split('/')[1] ?? repo;
 // An item of the snapshot's, or one opened by its number (S.extra).
-export const itemOf = (snap: Snapshot | null | undefined, id: string | null): Item | undefined =>
-  id ? (snap?.items.find((item) => item.id === id) ?? S.extra[id]) : undefined;
+export function itemOf(snap: Snapshot | null | undefined, id: string | null): Item | undefined {
+  if (!id) return undefined;
+  const listed = snap?.items.find((item) => item.id === id);
+  if (listed) return listed;
+
+  const extra = S.extra[id];
+  if (!extra || extra.kind !== 'pr') return extra;
+
+  return withPreview(extra, snap);
+}
+
+// A PR opened by its number (a slice's, openSlice) isn't an item of the
+// snapshot's, so it doesn't bring its preview: it takes it from the
+// snapshot's previews, the same one while the snapshot doesn't change.
+const previewed = new WeakMap<object, Item>();
+function withPreview(extra: Item, snap: Snapshot | null | undefined): Item {
+  const preview = snap?.previews.find((p) => p.repo === extra.repo && p.prNumber === extra.number);
+  if (!preview) return extra;
+
+  const known = previewed.get(preview);
+  if (known?.id === extra.id) return known;
+
+  const item = { ...extra, preview } as Item;
+  previewed.set(preview, item);
+
+  return item;
+}
 export const itemById = (id: string | null): Item | undefined => itemOf(S.snap, id);
 // Not in the sidebar (a team issue nobody took, a closed one): known by its number.
 // Another tracker's work the sidebar doesn't have (a done one, opened from
