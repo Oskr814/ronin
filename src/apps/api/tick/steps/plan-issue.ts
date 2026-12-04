@@ -4,7 +4,6 @@ import {
   attemptCountFromLabels,
   isTransientGhError,
   getPullRequestStatus,
-  listExternalOpenReviewThreads,
   type TrackingIssue,
   type PullRequestStatus,
 } from '@platform/github/github.js';
@@ -13,7 +12,6 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
 import type { StackedPr } from '@domains/model/types.js';
-import { reviewTask } from '@domains/review/prompts.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
@@ -34,7 +32,6 @@ import {
   nameOf,
   keyOf,
   taskIssueOf,
-  reviewIssueOf,
   prUrl,
   setState,
   finish,
@@ -166,11 +163,6 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       } else {
         await sweepOwnApproved().catch((error) => log.error(`aprobado en ronin: no se pudo revisar después de la review interna de #${pr.number}`, error));
       }
-    },
-    fixReview: async (change) => {
-      const number = numberOf(change);
-      const openThreads = await listExternalOpenReviewThreads(number, config.githubLogin);
-      await onPr(targetOf(issue), number, () => runAgentTask(reviewTask({ type: 'fix-review', ...reviewIssueOf(issue), prNumber: number, openThreads })));
     },
     fixChecks: async (change) => {
       const number = numberOf(change);

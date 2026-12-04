@@ -9,7 +9,8 @@ import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 // the tick's old issue path, gone since plan B's B2a), case by case, in the same order:
 // - With no change open: start the next task, plan again, block, or finish.
 // - Each open change, from the bottom of the stack up: wait (and why), run
-//   the internal review, fix-review or fix-e2e, or block, which stops there.
+//   the internal review or fix-e2e, or block, which stops there. A review
+//   asking for changes waits for Ajustar (#836).
 // - With stackPrs, also the next task while the stack is open.
 // An agent's run waits instead when the agent has no quota (#508).
 // Before all that, what was asked from the tablero on an open change (an
@@ -81,15 +82,9 @@ function decideChange(work: WorkSnapshot, change: ChangeView, isBottom: boolean,
     if (change.checks === 'passing' && change.reviewDecision === 'approved') return { kind: 'wait', reason: 'approved', change: key };
   }
 
-  if (change.reviewDecision === 'changes_requested') {
-    // Already answered by a push: it waits for the person to look again.
-    if (!change.changesOnHead) return { kind: 'wait', reason: 'old_review', change: key };
-    if (!work.quota) return { kind: 'wait', reason: 'quota', change: key };
-
-    return change.attempts + 1 > limits.slice
-      ? { kind: 'block', reason: 'review_not_converging', change: key, count: 'attempts' }
-      : { kind: 'fix_review', change: key };
-  }
+  // A person asked for changes in a review (#836): they're asked for from the
+  // tablero, with Ajustar, which comes in as a request; until then it waits.
+  if (change.reviewDecision === 'changes_requested') return { kind: 'wait', reason: 'changes_requested', change: key };
 
   // Only the bottom change runs CI against the root branch.
   if (!isBottom) return { kind: 'wait', reason: 'turn', change: key };

@@ -38,7 +38,6 @@ const BY_KIND: Record<string, PriorityLevel> = {
   'pr-commands': 'person',
   'idle-commands': 'person',
   'fix-comments-external': 'person',
-  'thread-reply-external': 'person',
   'portal-request': 'person',
   'present-pr': 'person',
   'present-answer': 'person',

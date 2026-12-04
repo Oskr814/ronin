@@ -38,10 +38,6 @@ export async function execute(work: WorkSnapshot, actions: Action[], effects: Ef
       case 'internal_review':
         await effects.internalReview(action.change);
         break;
-      case 'fix_review':
-        await effects.count(action.change, 'attempts');
-        await counted(effects, action.change, null, () => effects.fixReview(action.change));
-        break;
       case 'fix_checks':
         await effects.count(action.change, 'attempts');
         if (action.signature) await effects.recordFailure(action.change, action.signature);

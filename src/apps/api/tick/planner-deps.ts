@@ -35,7 +35,6 @@ export function plannerDeps(hasSpec: () => Promise<boolean>, opts: { requests?: 
     hasSpec: async () => hasSpec(),
     quota: async () => !(await quotaWait()),
     limits: {
-      slice: config.sliceAttemptLimit,
       e2eRetries: config.e2eRetryLimit,
       e2eHard: config.e2eAttemptHardLimit,
       checksPending: config.checksPendingRetryLimit,

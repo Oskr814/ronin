@@ -138,7 +138,6 @@ export function General({ d }: { d: Page }) {
         {row('retry.e2e')}
         {row('retry.e2eHard')}
         {row('retry.checksPending')}
-        {row('retry.slice')}
         {row('retry.retarget')}
         {row('retry.issueError')}
       </Sec>

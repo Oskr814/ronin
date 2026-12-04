@@ -139,7 +139,6 @@ export const config = {
   // failure-signature.ts) still stop here — see docs/BLOCKING.md.
   e2eAttemptHardLimit: Number(process.env.E2E_ATTEMPT_HARD_LIMIT ?? 5),
   checksPendingRetryLimit: Number(process.env.CHECKS_PENDING_RETRY_LIMIT ?? 60),
-  sliceAttemptLimit: Number(process.env.SLICE_ATTEMPT_LIMIT ?? 3),
   retargetRetryLimit: Number(process.env.RETARGET_RETRY_LIMIT ?? 3),
   issueErrorRetryLimit: Number(process.env.ISSUE_ERROR_RETRY_LIMIT ?? 3),
   // How many jobs tick() runs at once *within one active repo* — see

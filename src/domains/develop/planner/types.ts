@@ -7,8 +7,6 @@ import type { WorkTarget } from '@domains/model/types.js';
 // other domains use (#824). The ones a single file uses stay in it.
 
 export interface Limits {
-  // fix-review attempts on a change.
-  slice: number;
   // The same CI failure coming back, and attempts when the checks can't say why.
   e2eRetries: number;
   // fix-e2e attempts on a change, each failing differently.
@@ -41,8 +39,6 @@ export interface ChangeView {
   draft: boolean;
   checks: ChecksState;
   reviewDecision: ReviewDecision | null;
-  // Somebody's request for changes is on the head commit, not an older one.
-  changesOnHead: boolean;
   attempts: number;
   checksPendingCount: number;
   internalReviewDue: boolean;
@@ -72,7 +68,7 @@ export interface WorkSnapshot {
   quota: boolean;
 }
 
-export type WaitReason = 'draft' | 'base' | 'approved' | 'old_review' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review';
+export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review';
 
 export type BlockReason =
   | 'empty_checklist'
@@ -97,7 +93,6 @@ export type Action =
   | { kind: 'block'; reason: BlockReason; change?: string; count?: Count; signature?: string }
   | { kind: 'wait'; reason: WaitReason; change?: string; count?: Count }
   | { kind: 'internal_review'; change: string }
-  | { kind: 'fix_review'; change: string }
   | { kind: 'fix_checks'; change: string; signature: string | null }
   // Answer what was asked from the tablero on it.
   | { kind: 'answer'; change: string }
@@ -110,7 +105,6 @@ export interface Effects {
   finish(): Promise<void>;
   block(reason: BlockReason, change: string | null): Promise<void>;
   internalReview(change: string): Promise<void>;
-  fixReview(change: string): Promise<void>;
   fixChecks(change: string): Promise<void>;
   // What was asked from the tablero on the change.
   answer(change: string): Promise<void>;

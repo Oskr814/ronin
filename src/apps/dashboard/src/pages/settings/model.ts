@@ -371,7 +371,6 @@ export const settings = (words: Words): Record<string, [string, string, string]>
   'retry.e2e': ['La misma falla de CI', 'Veces que se intenta arreglar una misma falla antes de bloquear.', 'veces'],
   'retry.e2eHard': ['Tope de intentos con CI rojo', 'Aunque cada intento falle distinto.', 'intentos'],
   'retry.checksPending': ['CI sin terminar', 'Ticks que se espera un CI pendiente antes de bloquear (60 ≈ 5 h).', 'ticks'],
-  'retry.slice': ['Una slice', '', 'intentos'],
   'retry.retarget': [`Cambiar la base ${words.change.of}`, '', 'intentos'],
   'retry.issueError': ['Un issue que da error', '', 'intentos'],
   'explore.timezone': ['Zona horaria', `La ventana nocturna, la fecha de cada corrida y la semana de su ${words.change.one}.`, ''],

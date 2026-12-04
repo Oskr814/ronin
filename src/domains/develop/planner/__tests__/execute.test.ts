@@ -22,7 +22,6 @@ function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
     finish: step('finish'),
     block: step('block'),
     internalReview: step('internalReview'),
-    fixReview: step('fixReview'),
     fixChecks: step('fixChecks'),
     answer: step('answer'),
     count: step('count'),
@@ -45,7 +44,6 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
     draft: false,
     checks: 'pending',
     reviewDecision: null,
-    changesOnHead: false,
     attempts: 0,
     checksPendingCount: 0,
     internalReviewDue: false,
@@ -98,13 +96,13 @@ describe('execute', () => {
     expect(calls.slice(-2)).toEqual([`uncount ${KEY}`, `forgetFailure ${KEY} abc`]);
   });
 
-  it('keeps the attempt of a fix-review that failed for another reason', async () => {
-    const { calls, effects } = recorder({ fixReview: new Error('el agente se cayó') });
+  it('keeps the attempt of a fix-e2e that failed for another reason', async () => {
+    const { calls, effects } = recorder({ fixChecks: new Error('el agente se cayó') });
 
-    const run = execute(work([change({ checks: 'passing' })]), [{ kind: 'fix_review', change: KEY }], effects);
+    const run = execute(work([change({ checks: 'failing' })]), [{ kind: 'fix_checks', change: KEY, signature: null }], effects);
 
     await expect(run).rejects.toThrow('el agente se cayó');
-    expect(calls).toEqual([`count ${KEY} attempts`, `fixReview ${KEY}`]);
+    expect(calls).toEqual([`count ${KEY} attempts`, `fixChecks ${KEY}`]);
   });
 
   it('counts what went over the limit, then blocks, and does nothing after', async () => {

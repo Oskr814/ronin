@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decide } from '../decide.js';
 import type { Action, ChangeView, Limits, TaskView, WorkSnapshot } from '../types.js';
 
-const LIMITS: Limits = { slice: 3, e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 };
+const LIMITS: Limits = { e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 };
 const KEY = 'contoso/contoso#40';
 const ABOVE = 'contoso/contoso#41';
 
@@ -18,7 +18,6 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
     draft: false,
     checks: 'passing',
     reviewDecision: 'review_required',
-    changesOnHead: false,
     attempts: 0,
     checksPendingCount: 0,
     internalReviewDue: false,
@@ -62,12 +61,7 @@ describe('decide, with no change open', () => {
 
 describe('decide, on the bottom change', () => {
   it.each<[string, Partial<ChangeView>, Partial<WorkSnapshot>, Action]>([
-    [
-      'waits while it is a draft',
-      { draft: true, reviewDecision: 'changes_requested', changesOnHead: true },
-      {},
-      { kind: 'wait', reason: 'draft', change: KEY },
-    ],
+    ['waits while it is a draft', { draft: true, reviewDecision: 'changes_requested' }, {}, { kind: 'wait', reason: 'draft', change: KEY }],
     ['waits for the retarget, counting an attempt', { base: 'ronin/12/slice-1' }, {}, { kind: 'wait', reason: 'base', change: KEY, count: 'attempts' }],
     [
       'blocks when the retarget never comes',
@@ -83,29 +77,18 @@ describe('decide, on the bottom change', () => {
     ],
     ['waits for the quota to run the internal review', { internalReviewDue: true }, { quota: false }, { kind: 'wait', reason: 'quota', change: KEY }],
     ['waits for a person to merge it, approved and green', { reviewDecision: 'approved' }, {}, { kind: 'wait', reason: 'approved', change: KEY }],
+    // A review asking for changes is answered from the tablero, with Ajustar (#836).
     [
-      'waits for the person to look again at a request for changes on an older commit',
+      'waits for Ajustar when a person asked for changes, without the internal review',
       { reviewDecision: 'changes_requested', internalReviewDue: true },
       {},
-      { kind: 'wait', reason: 'old_review', change: KEY },
+      { kind: 'wait', reason: 'changes_requested', change: KEY },
     ],
     [
-      'runs fix-review for changes requested on the head',
-      { reviewDecision: 'changes_requested', changesOnHead: true },
+      'waits for Ajustar however many attempts it had, and never blocks for it',
+      { reviewDecision: 'changes_requested', attempts: 9 },
       {},
-      { kind: 'fix_review', change: KEY },
-    ],
-    [
-      'waits for the quota before counting a fix-review',
-      { reviewDecision: 'changes_requested', changesOnHead: true, attempts: 3 },
-      { quota: false },
-      { kind: 'wait', reason: 'quota', change: KEY },
-    ],
-    [
-      'blocks when the review feedback does not converge',
-      { reviewDecision: 'changes_requested', changesOnHead: true, attempts: 3 },
-      {},
-      { kind: 'block', reason: 'review_not_converging', change: KEY, count: 'attempts' },
+      { kind: 'wait', reason: 'changes_requested', change: KEY },
     ],
     [
       'waits while the checks run, counting the pass',
@@ -184,14 +167,14 @@ describe('decide, on a stack', () => {
     ]);
   });
 
-  it('answers a request for changes above the bottom too', () => {
-    const above = change({ key: ABOVE, position: 2, base: 'ronin/12/slice-1', reviewDecision: 'changes_requested', changesOnHead: true });
+  it('waits for Ajustar on a request for changes above the bottom too', () => {
+    const above = change({ key: ABOVE, position: 2, base: 'ronin/12/slice-1', reviewDecision: 'changes_requested' });
 
     const actions = decide(work({ tasks, changes: [change(), above] }), LIMITS);
 
     expect(actions).toEqual([
       { kind: 'wait', reason: 'review', change: KEY },
-      { kind: 'fix_review', change: ABOVE },
+      { kind: 'wait', reason: 'changes_requested', change: ABOVE },
     ]);
   });
 
