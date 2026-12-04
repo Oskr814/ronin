@@ -90,6 +90,19 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   useTourLayout(t, redraw);
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
+  // Marked viewed, by its checkbox or with v: the file folds and the next one
+  // not viewed comes up (after it, then from the top), or, with none left, it
+  // stays in view. Folding alone keeps the scroll where it was, and what was
+  // below the file jumps up by all its lines.
+  const markViewed = (path: string, on: boolean) => {
+    void setViewed(path, on);
+    if (!on) return;
+
+    viewed.add(path);
+    const i = files.findIndex((f) => f.path === path);
+    const next = [...files.slice(i + 1), ...files.slice(0, Math.max(0, i))].find((f) => !viewed.has(f.path));
+    go(next?.path ?? path);
+  };
 
   // React sets the tree's mark against what it drew last, not against what
   // scrolling left on the page: after each drawing, the mark where it is now.
@@ -105,11 +118,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     viewed() {
       const at = now();
       if (!files.length || !at) return;
-      const on = !viewed.has(at);
-      void setViewed(at, on);
-      if (on) viewed.add(at);
-      const next = on && files.find((f) => !viewed.has(f.path));
-      if (next) go(next.path);
+      markViewed(at, !viewed.has(at));
     },
     composing: () => Boolean(comp),
     closeComposer() {
@@ -175,7 +184,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   latest.current = {
     ctx: live,
     toggle: (f) => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) })),
-    setViewed: (path, on) => void setViewed(path, on),
+    setViewed: markViewed,
   };
   // Any other PR the person can comment on: what they select gets the same menu (#796).
   const notesOn = !specOpen && Boolean(live.askRonin);
