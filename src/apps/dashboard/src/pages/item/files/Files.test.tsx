@@ -421,6 +421,21 @@ describe('Archivos', () => {
     expect(document.querySelector('.fseen')?.textContent).toBe('1 de 2 vistos');
   });
 
+  // Folding alone kept the scroll where it was: what was below the file
+  // jumped up by all its lines, past the next one.
+  it('marks a file as viewed with its checkbox, and goes on to the next one not viewed', async () => {
+    show(person());
+    await screen.findByText('0 de 2 vistos');
+
+    const [first] = screen.getAllByLabelText('Visto');
+    fireEvent.click(first);
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual([FILES, { action: 'viewed', path: 'web/src/Lista.tsx', viewed: true }]);
+    expect(document.querySelector('.ffile[aria-current="true"] .nm')?.textContent).toBe('orden.ts');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
   it('edits and deletes a pending comment, and sends the review from the toolbar', async () => {
     mine = {
       viewed: [],
