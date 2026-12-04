@@ -35,7 +35,8 @@ vi.mock('@platform/state/local-state.js', () => ({
 
 const tableroMentions = vi.fn();
 const refuseTableroMention = vi.fn();
-vi.mock('@platform/commands/mentions.js', () => ({
+vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
+  isFixCommentsRequest: (await importOriginal<typeof import('@platform/commands/mentions.js')>()).isFixCommentsRequest,
   tableroMentions: (...args: unknown[]) => tableroMentions(...args),
   refuseTableroMention: (...args: unknown[]) => refuseTableroMention(...args),
 }));
@@ -204,6 +205,18 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
 
     expect(trustedFixCandidates[0].openThreads).toEqual([{ id: 'T1', body: 'finding ronin itself posted earlier' }]);
     expect(listAllOpenReviewThreads).toHaveBeenCalledWith(10);
+  });
+
+  // Only Ajustar goes over the threads (#836): a question is answered where it was asked.
+  it('takes a request in words without the threads', async () => {
+    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
+    tableroMentions.mockResolvedValue([{ ...asked, body: '¿Por qué va fuera de /api?' }]);
+    listAllOpenReviewThreads.mockResolvedValue([{ id: 'T1', body: 'Debería ir bajo /api' }]);
+
+    const { trustedFixCandidates } = await findPrsNeedingReview();
+
+    expect(trustedFixCandidates[0].openThreads).toEqual([]);
+    expect(listAllOpenReviewThreads).not.toHaveBeenCalled();
   });
 
   it("reads each PR's requests once, from the tablero of the repo", async () => {
