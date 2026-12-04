@@ -1,17 +1,11 @@
 import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { REFLECTED_BLOCK_REASONS, refKey } from '@domains/model/keys.js';
+import { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, workItemId } from '@domains/model/keys.js';
 import type { IssueView } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
 // model, not from the tracker's labels and checklist. A work's state, its
 // block and its tasks are the model's; the tracker only reflects them.
-
-const GITHUB_KEY = /^([^/\s#]+\/[^/\s#]+)#(\d+)$/;
-
-export function workItemId(key: string, workspace: string): string {
-  return GITHUB_KEY.test(key) ? key : `${workspace}/${key}`;
-}
 
 // The PR number of a change's key, when it's a PR of `repo`.
 function prNumberIn(repo: string, key: string | null): number | null {

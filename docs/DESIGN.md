@@ -944,7 +944,7 @@ Lo que sigue esperando: las acciones de una ficha en su diálogo (desarrollar, f
 
 #### 15.9 API
 
-Todo, salvo los webhooks y `/api/auth/*`, pide sesión. Las rutas pasan a Hono de a un grupo (#235, etapa 6): cada grupo vive con su dominio (`domains/portal/routes-dashboard.ts`, `domains/meetings/routes.ts`, `domains/deploys/routes.ts`, `domains/metrics/routes.ts`, `apps/api/explorations.ts`, `domains/workspaces/routes.ts`, `domains/runs/routes.ts` e `domains/items/routes.ts`, con lo que leen en `domains/items/service.ts`) y `apps/api/routes.ts` los monta; `apps/api/http/dashboard.ts` solo le entrega cada pedido. Las rutas y lo que devuelven no cambian:
+Todo, salvo los webhooks y `/api/auth/*`, pide sesión. Las rutas pasan a Hono de a un grupo (#235, etapa 6): cada grupo vive con su dominio (`apps/api/portal-dashboard.ts`, `domains/meetings/routes.ts`, `domains/deploys/routes.ts`, `domains/metrics/routes.ts`, `apps/api/explorations.ts`, `domains/workspaces/routes.ts`, `domains/runs/routes.ts` e `domains/items/routes.ts`, con lo que leen en `domains/items/service.ts`) y `apps/api/routes.ts` los monta; `apps/api/http/dashboard.ts` solo le entrega cada pedido. Las rutas y lo que devuelven no cambian:
 
 | Ruta | Qué devuelve |
 |---|---|
@@ -1235,10 +1235,10 @@ src/domains/portal/    el dominio: cuentas, pedidos, la conversación, el protot
   routes.ts            la API del portal en Hono: la sesión y la cuenta (/api/portal/*)
   routes-requests.ts   los pedidos de la persona (/api/portal/requests/*)
   http.ts              lo que comparten: la configuración y quién pregunta
-  routes-dashboard.ts  el portal desde el tablero, en Hono: los pedidos (/api/requests/*) y las cuentas (/api/portal-admin/*)
   admin.ts             la administración de las cuentas: crear, reenviar el enlace, editar
   board.ts             los pedidos en el tablero: la lista, la ficha y su actividad
 src/apps/api/http/portal.ts  lo que el listener público atiende del portal, y monta su API
+src/apps/api/portal-dashboard.ts  el portal desde el tablero, en Hono: los pedidos (/api/requests/*) y las cuentas (/api/portal-admin/*)
 src/apps/portal/        la página, en React con Vite (`pnpm build` la arma en dist/public/portal, `pnpm portal:dev` para trabajarla):
   src/api.ts           el cliente de la API, tipado desde domains/portal/routes.ts, y la versión de la página
   src/App.tsx          las rutas (/, /p/<n>, /contrasena) y la sesión

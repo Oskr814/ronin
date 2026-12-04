@@ -15,7 +15,7 @@ export {
   workingWorks,
 } from './ingest.js';
 export { prepareInstallation } from './installation.js';
-export { REFLECTED_BLOCK_REASONS, refKey, refOfTarget } from './keys.js';
+export { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { settleQuotaBlocks } from './quota-blocks.js';
 export { Recorder } from './recorder.js';
