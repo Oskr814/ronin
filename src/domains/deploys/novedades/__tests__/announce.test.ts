@@ -6,18 +6,21 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
+// The requests a release carried, as the model has them (#838).
+const carried: Array<{ number: number; title: string; app: string }> = [];
+vi.mock('@domains/model/releases.js', () => ({ requestsInRelease: async () => carried.map((r) => r.number) }));
+vi.mock('@domains/model/requests/read.js', () => ({ listRequestRecords: async () => carried }));
 
 const { announceUpdate, WAIT_FOR_ENTRY_MS, WAIT_FOR_RETRY_MS } = await import('../announce.js');
 const { saveUpdate } = await import('../store.js');
 const { addDeploy, listDeploys } = await import('@domains/deploys/store.js');
 const { createUser, issueLink, redeemLink, setMailPrefs, updateUser } = await import('@domains/access/accounts.js');
-const { createRequest, getRequest, updateRequest } = await import('@domains/portal/requests.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
 import type { PortalGrant } from '@domains/access/types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
-// The portal, the meetings, the deploys and the sessions are in the database (#831).
-const db = useTestDb(['portal_requests', 'portal_users', 'deploys', 'portal_updates', 'quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
+// The people, the deploys and the updates are in the database (#831).
+const db = useTestDb(['portal_users', 'deploys', 'portal_updates', 'quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
 
 const entry: RepoEntry = {
   productRepo: 'acme/app',
@@ -67,6 +70,7 @@ const ready = (items: Array<{ app: string; pr: number | null }>) =>
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  carried.length = 0;
   await rm(config.portal.dataDir, { recursive: true, force: true });
 });
 
@@ -97,21 +101,20 @@ describe('announcing an update that is live (#462)', () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
   });
 
-  it('waits for its entry a while, then goes with the requests it carried; in each, whether its person got it', async () => {
-    const ana = await person('ana@example.com', [{ repo: 'acme/app', app: 'tienda' }]);
-    const r = await createRequest({ userId: ana.id, repo: 'acme/app', app: 'tienda', text: 'El total más visible', images: [] });
-    await updateRequest(r.number, (x) => {
-      x.deployed = { tag: 'v1.0.1', at: ENDED };
-    });
-    await addDeploy(record());
+  it('waits for its entry a while, then goes with the requests it carried', async () => {
+    await person('ana@example.com', [{ repo: 'acme/app', app: 'tienda' }]);
+    carried.push({ number: 7, title: 'El total más visible', app: 'tienda' });
+    await addDeploy(record({ pedidos: [7] }));
+
     await announce(Date.parse(ENDED) + 60_000);
     expect(sendMail).not.toHaveBeenCalled();
     await announce(LATER);
+
     expect(sentTo()).toEqual(['ana@example.com']);
-    expect(subjectOf('ana@example.com').text).toContain(`Trae: "${r.title}".`);
-    expect((await getRequest(r.number))!.events?.filter((e) => e.kind === 'mail')).toEqual([
-      expect.objectContaining({ to: 'person', subject: 'Nueva actualización de Tienda', ok: true }),
-    ]);
+    expect(subjectOf('ana@example.com')).toMatchObject({
+      subject: 'Nueva actualización de Tienda',
+      text: expect.stringContaining('Trae: "El total más visible".'),
+    });
   });
 
   it('waits for the second try of an entry that failed, then goes without it', async () => {

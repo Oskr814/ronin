@@ -22,6 +22,8 @@ export { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } 
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { settleQuotaBlocks } from './quota-blocks.js';
 export { Recorder } from './recorder.js';
+export { recordRelease, releasesOfPrs, requestsInRelease, settleRelease } from './releases.js';
+export type { PrRelease } from './releases.js';
 export { DEFAULT_DAYS, claudeAccounts, importStatus, runModelImport } from './run.js';
 export {
   baseBranchFor,

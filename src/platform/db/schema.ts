@@ -271,6 +271,17 @@ export interface WorkOutcomesTable {
 }
 
 // The autonomy of each change of a work (domains/develop/autonomy/changes.ts, #839).
+// The releases each PR went out in (#838, migration 0060).
+export interface ChangeReleasesTable {
+  repo: string;
+  pr: number;
+  tag: string;
+  prerelease: boolean;
+  state: 'published' | 'deployed' | 'failed';
+  at: Stamp;
+  ended_at: ColumnType<Date | null, string | null | undefined, string | null>;
+}
+
 export interface ChangeAutonomyTable {
   repo: string;
   pr: number;
@@ -829,6 +840,7 @@ export interface Database {
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;
   change_autonomy: ChangeAutonomyTable;
+  change_releases: ChangeReleasesTable;
   autonomy_levels: AutonomyLevelsTable;
   skill_instructions: SkillInstructionsTable;
   improvement_proposals: ImprovementProposalsTable;

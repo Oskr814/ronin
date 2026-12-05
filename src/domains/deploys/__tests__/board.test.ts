@@ -7,9 +7,7 @@ const followDeploys = vi.fn();
 const listDeploys = vi.fn();
 const planRelease = vi.fn();
 const publishRelease = vi.fn();
-const followSoon = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('../follow.js', () => ({
-  followSoon: (...args: unknown[]) => followSoon(...args),
   followDeploys: (...args: unknown[]) => followDeploys(...args),
 }));
 vi.mock('../deploy.js', async (importOriginal) => ({
@@ -157,8 +155,6 @@ describe('deploysView', () => {
     expect(listReleases).toHaveBeenCalledTimes(1);
     publishRelease.mockResolvedValue({ ...record({ tag: 'v1.0.1' }), url: 'u' });
     await publishBoardRelease(entry, { tag: 'v1.0.1', prs: [3] }, 'persona');
-    // Followed from here until its workflow ends (#462).
-    expect(followSoon).toHaveBeenCalledWith(expect.objectContaining({ tag: 'v1.0.1' }));
     await deploysView([entry]);
     expect(listReleases).toHaveBeenCalledTimes(2);
   });

@@ -1,4 +1,5 @@
 import type { Mail } from '@platform/notify/notifier.js';
+import { esc, PORTAL_FROM_NAME, portalMailHtml } from '@platform/notify/portal-mail.js';
 import type { PortalApp, PersonMail } from './types.js';
 import type { LinkKind, MailTopic, PortalUser } from '@domains/access/types.js';
 import { interviewRecord } from './interview.js';
@@ -8,17 +9,9 @@ import { activePriority, impactLine, type PortalRequest } from './requests.js';
 // styles (what email clients render). They go out from GMAIL_USER, the same
 // account as the blockers, for every repo.
 
-export const PORTAL_FROM_NAME = 'ronin · Pedidos de ajustes';
+export { PORTAL_FROM_NAME };
 
-const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
-function html(paragraphs: string[], button: { label: string; url: string }, portalUrl: string): string {
-  return `<div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:560px;color:#1C2236;font-size:15px;line-height:1.5">
-${paragraphs.map((p) => `<p style="margin:0 0 12px">${p}</p>`).join('\n')}
-<p style="margin:18px 0"><a href="${esc(button.url)}" style="background:#1C2236;color:#ffffff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block">${esc(button.label)}</a></p>
-<p style="margin:18px 0 0;color:#686F82;font-size:12.5px;border-top:1px solid #D9DCE1;padding-top:10px">Pedidos de ajustes · ${esc(portalUrl.replace(/^https?:\/\//, ''))}</p>
-</div>`;
-}
+const html = portalMailHtml;
 
 const appList = (apps: PortalApp[]) => apps.map((a) => `${a.org} · ${a.name}`);
 
@@ -190,37 +183,6 @@ export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: st
     subject: `Listo, sale en la próxima actualización: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
     html: html(lines.map(esc), { label: 'Ver el pedido', url }, portalUrl),
-  };
-}
-
-export const updateUrl = (portalUrl: string, repo: string, tag: string) => `${portalUrl}/novedades/${repo}/${encodeURIComponent(tag)}`;
-
-// An update that's live (#462), to everyone with access to an app it
-// touches: the same email for all, in the old changelog's words — its
-// headline and description, or, while it has none, the requests it carried
-// — and the link to the update in Novedades, which marks what each one
-// asked for.
-export function updateMail(
-  user: PortalUser,
-  update: { apps: string[]; title: string; description?: string; requests?: string[] },
-  url: string,
-  portalUrl: string,
-): PersonMail {
-  const first = user.name.split(/\s+/)[0] || user.name;
-  const intro = [`Hola ${first},`, `Ya está en la aplicación una actualización de ${update.apps.join(', ')}:`];
-  const body = update.description ?? (update.requests?.length ? `Trae: ${update.requests.map((t) => `"${t}"`).join(', ')}.` : '');
-  const outro = 'Si no ves los cambios, recarga la página.';
-  return {
-    topic: 'deployed',
-    to: user.email,
-    // Without the written update its title is only the tag: the apps say more.
-    subject: update.requests ? `Nueva actualización de ${update.apps.join(', ')}` : `Nueva actualización: ${update.title}`,
-    text: `${intro.join('\n\n')}\n\n${update.title}${body ? `\n${body}` : ''}\n\nLo que trae, en Novedades: ${url}\n\n${outro}`,
-    html: html(
-      [...intro.map(esc), `<b style="font-size:16px">${esc(update.title)}</b>${body ? `<br><span style="color:#434A5E">${esc(body)}</span>` : ''}`, esc(outro)],
-      { label: 'Ver la actualización', url },
-      portalUrl,
-    ),
   };
 }
 

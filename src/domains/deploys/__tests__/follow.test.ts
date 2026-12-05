@@ -1,20 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const listTagRuns = vi.fn();
-const getPullRequestStatus = vi.fn(async (..._args: unknown[]) => ({ body: '' }));
-vi.mock('@platform/github/github.js', () => ({
-  listTagRuns: (...args: unknown[]) => listTagRuns(...args),
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-}));
+vi.mock('@platform/github/github.js', () => ({ listTagRuns: (...args: unknown[]) => listTagRuns(...args) }));
 const recordFoundReleases = vi.fn(async (..._args: unknown[]) => 0);
 vi.mock('../deploy.js', () => ({ recordFoundReleases: (...args: unknown[]) => recordFoundReleases(...args) }));
 
-const requests = new Map<number, Record<string, unknown>>();
-vi.mock('@domains/portal/requests.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/portal/requests.js')>()),
-  updateRequest: async (n: number, fn: (r: Record<string, unknown>) => unknown) => fn(requests.get(n)!),
-  listRequests: async () => [...requests.values()],
-}));
 // The announcement (deploys/novedades/announce.ts, #462), with its claim: what's
 // checked here is that each deploy is announced once.
 const announced: string[] = [];
@@ -25,14 +15,16 @@ vi.mock('@domains/deploys/novedades/announce.js', () => ({ announceUpdate: (r: D
 
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import type { WorkflowRun } from '@platform/github/github.js';
-import { checkDeploy, deployState, followDeploys, followSoon, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from '../follow.js';
+import { recordRelease, releasesOfPrs } from '@domains/model/releases.js';
+import { checkDeploy, deployState, followDeploys, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from '../follow.js';
 import { addDeploy, claimNotice, listDeploys } from '../store.js';
 import type { DeployRecord } from '../types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
-// The portal, the meetings, the deploys and the sessions are in the database (#831).
-useTestDb([
-  'portal_requests',
+// The deploys, their releases in the model and the sessions are in the database (#831).
+const db = useTestDb([
+  'change_releases',
+  'events',
   'portal_users',
   'meetings',
   'deploys',
@@ -74,10 +66,12 @@ const record = (over: Partial<DeployRecord> = {}): DeployRecord => ({
 const inRepo = <T>(fn: () => Promise<T>) => withActiveRepo({ productRepo: 'acme/app', productRepoPath: '/nope' }, fn);
 const follow = (now = Date.parse(AT) + 10 * 60_000) => inRepo(() => followDeploys(now));
 
+// How the model has PR #3's releases: the portal's requests read them there (#838).
+const released = async (pr = 3) => (await releasesOfPrs(db(), 'acme/app', [pr])).map((r) => ({ tag: r.tag, state: r.state, ended: r.endedAt !== null }));
+const publish = (tag = 'v1.0.1', prerelease = false) => recordRelease(db(), { repo: 'acme/app', tag, prerelease, prs: [3], at: AT });
+
 beforeEach(async () => {
   vi.clearAllMocks();
-  requests.clear();
-  requests.set(7, { number: 7, userId: 'u1', repo: 'acme/app', status: 'done', title: 'El total más visible', events: [] });
   announced.length = 0;
 });
 
@@ -92,82 +86,88 @@ describe('deployState', () => {
 });
 
 describe('followDeploys', () => {
-  it('tells the requests of a deployed release, and their people', async () => {
+  it('leaves in the model how a deployed release ended, and tells its people', async () => {
     await addDeploy(record());
+    await publish();
     listTagRuns.mockResolvedValue([run('completed', 'success'), run('completed', 'failure', 'otro-sha')]);
+
     await follow();
+
     expect(listTagRuns).toHaveBeenCalledWith('v1.0.1');
     expect((await listDeploys())[0]).toMatchObject({ state: 'deployed', runs: [{ name: 'Deploy', conclusion: 'success' }] });
-    const request = requests.get(7)!;
-    expect(request.events).toEqual([expect.objectContaining({ kind: 'deploy', tag: 'v1.0.1', state: 'deployed', prerelease: false })]);
-    expect(request.deployed).toMatchObject({ tag: 'v1.0.1' });
+    expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'deployed', ended: true }]);
     expect(announced).toEqual(['v1.0.1']);
   });
 
-  it('notes every request it carried, and announces the update once', async () => {
-    requests.set(8, { number: 8, userId: 'u1', title: 'Otro botón', events: [] });
-    requests.set(9, { number: 9, userId: 'u2', title: 'Un reporte nuevo', events: [] });
-    await addDeploy(record({ pedidos: [7, 8, 9] }));
-    listTagRuns.mockResolvedValue([run('completed', 'success')]);
-    await follow();
-    expect(announced).toEqual(['v1.0.1']);
-    for (const n of [7, 8, 9]) expect(requests.get(n)!.events).toEqual([expect.objectContaining({ kind: 'deploy', state: 'deployed' })]);
-  });
-
-  it('notes a pre-release on its requests without mailing anyone', async () => {
+  it('notes a deployed pre-release without mailing anyone', async () => {
     await addDeploy(record({ prerelease: true }));
+    await publish('v1.0.1', true);
     listTagRuns.mockResolvedValue([run('completed', 'success')]);
+
     await follow();
-    expect(requests.get(7)!.events).toEqual([expect.objectContaining({ state: 'deployed', prerelease: true })]);
-    expect(requests.get(7)!.deployed).toBeUndefined();
+
+    expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'deployed', ended: true }]);
     expect(announced).toEqual([]);
   });
 
   it('notes a failed one, and mails nobody', async () => {
     await addDeploy(record());
+    await publish();
     listTagRuns.mockResolvedValue([run('completed', 'failure')]);
+
     await follow();
+
     expect((await listDeploys())[0].state).toBe('failed');
-    expect(requests.get(7)!.events).toEqual([expect.objectContaining({ state: 'failed' })]);
+    expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'failed', ended: true }]);
     expect(announced).toEqual([]);
   });
 
   it('leaves a running one, and drops one no run showed up for', async () => {
     await addDeploy(record());
     await addDeploy(record({ tag: 'v1.0.2', at: '2026-10-18T08:00:00Z' }));
+    await publish();
     listTagRuns.mockImplementation(async (tag: string) => (tag === 'v1.0.1' ? [run('in_progress')] : []));
+
     await follow();
+
     expect(Object.fromEntries((await listDeploys()).map((d) => [d.tag, d.state]))).toEqual({ 'v1.0.1': 'running', 'v1.0.2': 'unknown' });
-    expect(requests.get(7)!.events).toEqual([]);
+    expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'published', ended: false }]);
   });
 
   it('follows a failed one re-run on GitHub: going again, then deployed', async () => {
     await addDeploy(record({ state: 'failed', endedAt: AT, runs: [{ name: 'Deploy', conclusion: 'failure', url: '' }] }));
+    await publish();
     listTagRuns.mockResolvedValue([run('completed', 'failure')]);
     await follow();
     expect((await listDeploys())[0].state).toBe('failed');
-    expect(requests.get(7)!.events).toEqual([]);
+
     listTagRuns.mockResolvedValue([run('in_progress')]);
     await follow();
     const again = (await listDeploys())[0];
     expect(again.state).toBe('running');
     expect(again.endedAt).toBeUndefined();
+    expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'published', ended: false }]);
+
     listTagRuns.mockResolvedValue([run('completed', 'success')]);
     await follow();
     expect((await listDeploys())[0]).toMatchObject({ state: 'deployed', runs: [{ conclusion: 'success' }] });
-    expect(requests.get(7)!.events).toEqual([expect.objectContaining({ state: 'deployed' })]);
+    expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'deployed', ended: true }]);
     expect(announced).toEqual(['v1.0.1']);
   });
 
   it('stops looking at a failed one once GitHub no longer re-runs it', async () => {
     await addDeploy(record({ state: 'failed', endedAt: AT }));
+
     await follow(Date.parse(AT) + RERUN_WINDOW_MS + 1);
+
     expect(listTagRuns).not.toHaveBeenCalled();
   });
 
   it('only follows the active repo', async () => {
     await addDeploy(record({ repo: 'otro/repo' }));
+
     await follow();
+
     expect(listTagRuns).not.toHaveBeenCalled();
   });
 });
@@ -175,89 +175,18 @@ describe('followDeploys', () => {
 describe('following a deploy to the end (#462)', () => {
   it('looks for releases made outside ronin before following', async () => {
     await follow();
+
     expect(recordFoundReleases).toHaveBeenCalled();
   });
 
-  it('tells its people once, even when the follower and the tick see it end at the same time', async () => {
+  it('tells its people once, even when the board and the tick see it end at the same time', async () => {
     await addDeploy(record());
     listTagRuns.mockResolvedValue([run('completed', 'success')]);
     const [first] = await listDeploys();
+
     await inRepo(() => Promise.all([checkDeploy(first), checkDeploy(first), followDeploys(Date.parse(AT) + 10 * 60_000)]));
+
     expect(announced).toEqual(['v1.0.1']);
-    expect(requests.get(7)!.events).toHaveLength(1);
-  });
-
-  it('is followed right away after publishing, until its workflow ends', async () => {
-    await addDeploy(record());
-    listTagRuns
-      .mockResolvedValueOnce([run('in_progress')])
-      .mockResolvedValueOnce([run('in_progress')])
-      .mockResolvedValue([run('completed', 'success')]);
-    const waits: number[] = [];
-    await inRepo(async () =>
-      followSoon((await listDeploys())[0], {
-        everyMs: 5,
-        wait: async (ms) => {
-          waits.push(ms);
-        },
-      }),
-    );
-    expect(listTagRuns).toHaveBeenCalledTimes(3);
-    expect(waits).toEqual([5, 5, 5]);
-    expect((await listDeploys())[0].state).toBe('deployed');
-    expect(announced).toEqual(['v1.0.1']);
-  });
-
-  it('gives up after a while and leaves it to the tick', async () => {
-    await addDeploy(record());
-    listTagRuns.mockResolvedValue([run('in_progress')]);
-    await inRepo(async () => followSoon((await listDeploys())[0], { forMs: 0 }));
-    expect(listTagRuns).not.toHaveBeenCalled();
-    expect((await listDeploys())[0].state).toBe('running');
-  });
-
-  it('tells a big request once the release carries its finished work: a slice of its issue, or the PR that closed it', async () => {
-    requests.set(20, { number: 20, userId: 'u1', repo: 'acme/app', status: 'resolved', issue: { number: 40 }, title: 'Un tablero de ventas', events: [] });
-    requests.set(21, { number: 21, userId: 'u1', repo: 'acme/app', status: 'resolved', issue: { number: 41 }, title: 'Exportar a Excel', events: [] });
-    // Still open, already live, or another repo's: not yet, not again, not here.
-    requests.set(22, { number: 22, userId: 'u1', repo: 'acme/app', status: 'big', issue: { number: 42 }, title: 'Abierto', events: [] });
-    requests.set(23, {
-      number: 23,
-      userId: 'u1',
-      repo: 'acme/app',
-      status: 'resolved',
-      issue: { number: 43 },
-      deployed: { tag: 'v0.9', at: AT },
-      title: 'Ya salió',
-      events: [],
-    });
-    requests.set(24, { number: 24, userId: 'u1', repo: 'otro/repo', status: 'resolved', issue: { number: 40 }, title: 'De otro repo', events: [] });
-    getPullRequestStatus.mockImplementation(async (pr: unknown) => ({
-      body: ({ 4: 'Parte de #40\n\nLa última slice.', 5: 'Closes #41', 6: 'Parte de #42 y Parte de #43' } as Record<string, string>)[String(pr)] ?? '',
-    }));
-    await addDeploy(
-      record({
-        pedidos: [],
-        changes: [
-          { pr: 4, subject: 'a (#4)' },
-          { pr: 5, subject: 'b (#5)' },
-          { pr: 6, subject: 'c (#6)' },
-        ],
-      }),
-    );
-    listTagRuns.mockResolvedValue([run('completed', 'success')]);
-    await follow();
-    for (const n of [20, 21]) expect(requests.get(n)!.deployed, `P-${n}`).toMatchObject({ tag: 'v1.0.1' });
-    for (const n of [22, 24]) expect(requests.get(n)!.events, `P-${n}`).toEqual([]);
-    expect(requests.get(23)!.deployed).toEqual({ tag: 'v0.9', at: AT });
-    expect(announced).toEqual(['v1.0.1']);
-  });
-
-  it('reads no PR when no big request is waiting', async () => {
-    await addDeploy(record());
-    listTagRuns.mockResolvedValue([run('completed', 'success')]);
-    await follow();
-    expect(getPullRequestStatus).not.toHaveBeenCalled();
   });
 });
 

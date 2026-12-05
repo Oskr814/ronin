@@ -14,13 +14,13 @@ vi.mock('@platform/github/github.js', () => ({
   listMergedPrs: (...args: unknown[]) => listMergedPrs(...args),
 }));
 
+// The portal's requests and the releases, as the model keeps them (#838).
 const listRequests = vi.fn();
-const noteEvent = vi.fn();
-vi.mock('@domains/portal/requests.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/portal/requests.js')>()),
-  listRequests: (...args: unknown[]) => listRequests(...args),
-  noteEvent: (...args: unknown[]) => noteEvent(...args),
-}));
+vi.mock('@domains/model/requests/read.js', () => ({ listRequestRecords: (...args: unknown[]) => listRequests(...args) }));
+const recordRelease = vi.fn();
+vi.mock('@domains/model/releases.js', () => ({ recordRelease: (...args: unknown[]) => recordRelease(...args) }));
+const writeSoon = vi.fn();
+vi.mock('../novedades/launch.js', () => ({ writeSoon: (...args: unknown[]) => writeSoon(...args) }));
 
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { appsOf, pendingChanges, planRelease, prOf, publishRelease, recordFoundReleases, validTag } from '../deploy.js';
@@ -83,7 +83,7 @@ beforeEach(async () => {
     { number: 8, repo: 'otro/repo', pr: 3 },
   ]);
   createRelease.mockResolvedValue('https://github.com/acme/app/releases/tag/x');
-  noteEvent.mockResolvedValue(undefined);
+  recordRelease.mockResolvedValue(undefined);
   listMergedPrs.mockResolvedValue([]);
 });
 
@@ -154,13 +154,14 @@ describe('planRelease', () => {
 });
 
 describe('publishRelease', () => {
-  it('pushes the tag, creates the release on it, records it and notes it on its requests', async () => {
+  it('pushes the tag, creates the release on it, records it, notes it in the model and starts its entry in Novedades', async () => {
     const record = await inRepo(() => publishRelease({ tag: 'v1.0.1', prs: [3], by: 'persona' }));
     const tagged = await git(origin, ['rev-parse', 'refs/tags/v1.0.1^{commit}']);
     expect(record).toMatchObject({ repo: 'acme/app', tag: 'v1.0.1', mode: 'pick', base: 'v1.0.0', sha: tagged, pedidos: [7], by: 'persona', state: 'running' });
     expect(createRelease).toHaveBeenCalledWith({ tag: 'v1.0.1', title: 'v1.0.1', notes: expect.stringContaining('(#3)'), prerelease: false });
     expect(await listDeploys('acme/app')).toEqual([record]);
-    expect(noteEvent).toHaveBeenCalledWith(7, { kind: 'deploy', tag: 'v1.0.1', state: 'published', prerelease: false });
+    expect(recordRelease).toHaveBeenCalledWith(expect.anything(), { repo: 'acme/app', tag: 'v1.0.1', prerelease: false, prs: [3], at: record.at });
+    expect(writeSoon).toHaveBeenCalledWith(record);
   });
 
   it('does not list again a PR that went out in a release of picked PRs', async () => {
@@ -282,7 +283,8 @@ describe('releases made outside ronin (#462)', () => {
       at: hoursAgo(1),
     });
     expect(found.changes.map((c) => c.pr)).toEqual([1, 2, 3]);
-    expect(noteEvent).toHaveBeenCalledWith(7, expect.objectContaining({ kind: 'deploy', tag: 'v1.0.1', state: 'published' }));
+    expect(recordRelease).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tag: 'v1.0.1', prs: [1, 2, 3] }));
+    expect(writeSoon).toHaveBeenCalledWith(found);
     expect(await inRepo(() => recordFoundReleases(NOW))).toBe(0);
   });
 

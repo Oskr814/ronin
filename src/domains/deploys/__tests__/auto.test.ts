@@ -14,12 +14,11 @@ vi.mock('@platform/github/github.js', () => ({
   listMergedPrs: (...args: unknown[]) => listMergedPrs(...args),
 }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-const followSoon = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('../follow.js', () => ({ followSoon: (...args: unknown[]) => followSoon(...args) }));
+vi.mock('../novedades/launch.js', () => ({ writeSoon: () => {} }));
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 vi.mock('@platform/notify/notifications.js', () => ({ recipientsFor: async () => 'equipo@example.com' }));
-let autoState: { at: string; problem: string | null; tag?: string } | undefined;
+let autoState: { at: string; problem: string | null; tag?: string; skipped?: string[] } | undefined;
 vi.mock('@platform/state/local-state.js', () => ({
   getAutoDeploy: async () => autoState,
   setAutoDeploy: async (next: typeof autoState) => {
@@ -27,23 +26,20 @@ vi.mock('@platform/state/local-state.js', () => ({
   },
 }));
 
-// Invented requests: P-7 is PR #3 (applies), P-9 is PR #2 (needs #1, not a request's).
+// Invented requests, as the model keeps them (#838): P-7 is PR #3 (applies),
+// P-9 is PR #2 (needs #1, not a request's).
 type Req = { number: number; repo: string; pr: number; status: string; events: Array<Record<string, unknown>>; deployed?: unknown };
 let requests: Req[];
-vi.mock('@domains/portal/requests.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@domains/portal/requests.js')>()),
-  listRequests: async () => requests,
-  noteEvent: async () => {},
-  updateRequest: async (n: number, fn: (r: Req) => void) => fn(requests.find((r) => r.number === n)!),
-}));
+vi.mock('@domains/model/requests/read.js', () => ({ listRequestRecords: async () => requests }));
 
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { autoDeploy } from '../auto.js';
 import { listDeploys } from '../store.js';
+import { recordRelease } from '@domains/model/releases.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
-// The locks and the runs are in the database (#831).
-useTestDb(['locks', 'lock_waits', 'runs', 'deploys']);
+// The locks, the runs and the releases are in the database (#831).
+const db = useTestDb(['locks', 'lock_waits', 'runs', 'deploys', 'change_releases', 'events']);
 
 const execFileAsync = promisify(execFile);
 const git = async (cwd: string, args: string[]) => (await execFileAsync('git', args, { cwd })).stdout.trim();
@@ -104,24 +100,26 @@ const run = () => withActiveRepo(entry, () => autoDeploy(new Date('2026-10-22T15
 describe('the automatic deploy of the requests (#353)', () => {
   it("publishes the requests' PRs that apply, leaves out the one that doesn't (once), and nothing else", async () => {
     await run();
+
     expect(createRelease).toHaveBeenCalledOnce();
-    // Followed right away, so its people hear it is live (#462).
-    expect(followSoon).toHaveBeenCalledOnce();
     expect(createRelease.mock.calls[0][0]).toMatchObject({ tag: 'v1.4.8', prerelease: false });
     expect(await git(origin, ['show', 'v1.4.8:b.txt'])).toBe('b');
     expect(await git(origin, ['show', 'v1.4.8:a.txt'])).toBe('uno');
     const [record] = await listDeploys('acme/app');
     expect(record).toMatchObject({ tag: 'v1.4.8', mode: 'pick', pedidos: [7], prerelease: false });
     expect(autoState).toMatchObject({ problem: null, tag: 'v1.4.8' });
-    // P-9's PR needs #1, which isn't a request's: out, said on it and to the team.
-    expect(requests[1].events).toEqual([expect.objectContaining({ kind: 'deploy-skipped', base: 'v1.4.7', files: ['a.txt'], needs: [1] })]);
+    // P-9's PR needs #1, which isn't a request's: out, and the team hears it once.
+    expect(autoState?.skipped).toEqual(['2@v1.4.7']);
     expect(sendMail).toHaveBeenCalledOnce();
     expect(sendMail.mock.calls[0][0]).toMatchObject({ to: 'equipo@example.com', subject: expect.stringContaining('pull request #2 quedó fuera') });
   });
 
   it("costs nothing when no request's merged PR is waiting", async () => {
-    requests = [{ number: 7, repo: 'acme/app', pr: 3, status: 'done', events: [{ kind: 'deploy', tag: 'v1.4.8', state: 'deployed', prerelease: false }] }];
+    requests = [{ number: 7, repo: 'acme/app', pr: 3, status: 'done', events: [] }];
+    await recordRelease(db(), { repo: 'acme/app', tag: 'v1.4.8', prerelease: false, prs: [3], at: '2026-10-22T14:00:00Z' });
+
     await run();
+
     expect(listReleases).not.toHaveBeenCalled();
     expect(createRelease).not.toHaveBeenCalled();
   });

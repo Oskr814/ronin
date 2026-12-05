@@ -9,7 +9,6 @@ import { followDeploys } from './follow.js';
 import { listDeploys } from './store.js';
 import type { DeployRecord, RepoRead, Pending, PendingChange, Plan, ReleaseRequest } from './types.js';
 import { DomainError } from '@platform/errors.js';
-import { followSoon } from './follow.js';
 
 // The dashboard's deploys (#158): each repo with `deploy` in repos.json,
 // what's merged and not deployed yet, its last releases and how their
@@ -99,7 +98,7 @@ function cachedPending(read: RepoRead, prerelease: boolean): Promise<Pending> {
 
 // A deploy still going is followed from here too, so the page sees it end
 // without waiting for the tick or the webhook. In the background, and at
-// most every FOLLOW_EVERY_MS per repo, as followSoon does (#504): the card
+// most every FOLLOW_EVERY_MS per repo (#504): the card
 // answers with what's recorded, and the page's next ask, 10 to 30 s later,
 // sees what the follow found. It used to wait for it, GitHub's runs of the
 // tag on every ask, up to 30 s.
@@ -216,9 +215,6 @@ export async function publishBoardRelease(entry: RepoEntry, body: ReleaseBody, l
   return withActiveRepo(entry, async () => {
     try {
       const record = await publishRelease({ ...body, by: login }).finally(() => reads.delete(entry.productRepo));
-      // Followed from here until its workflow ends (#462): its people hear
-      // it's live right away. The tick goes on if this process restarts.
-      void followSoon(record);
       return { tag: record.tag, url: record.url, pedidos: record.pedidos };
     } catch (error) {
       if (error instanceof DeployError) throw new DeployBoardError(error.message, { status: 409, details: error.plan ? { plan: planView(error.plan) } : {} });

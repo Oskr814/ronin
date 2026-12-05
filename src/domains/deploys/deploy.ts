@@ -5,7 +5,10 @@ import { createRelease, listMergedPrs, listReleases, type Release } from '@platf
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { errorLine, listRequests, noteEvent } from '../portal/requests.js';
+import { getDb } from '@platform/db/db.js';
+import { listRequestRecords } from '@domains/model/requests/read.js';
+import { recordRelease } from '@domains/model/releases.js';
+import { writeSoon } from './novedades/launch.js';
 import { addDeploy, FOUND_BY, listDeploys } from './store.js';
 import type { DeployRecord, Plan, RepoRead, Pending, PendingChange, Problem, ReleaseRequest, PublishRequest } from './types.js';
 import { host } from '@platform/host/host.js';
@@ -56,7 +59,7 @@ export async function readRepo(): Promise<RepoRead> {
     git(['fetch', '--quiet', '--tags', '--force', 'origin']),
     listReleases(),
     listMergedPrs(deployBranch()),
-    listRequests(),
+    listRequestRecords([activeRepo().productRepo]),
   ]);
   return { releases, merged, requests };
 }
@@ -277,6 +280,17 @@ export async function planRelease(req: ReleaseRequest): Promise<Plan> {
   };
 }
 
+const errorLine = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
+
+// What a release carried, in the model (#838): its requests read it from
+// there. A failure only costs that note.
+async function noteRelease(record: DeployRecord): Promise<void> {
+  const prs = record.changes.flatMap((c) => (c.pr ? [c.pr] : []));
+  await recordRelease(getDb(), { repo: record.repo, tag: record.tag, prerelease: record.prerelease, prs, at: record.at }).catch((error) =>
+    log.error(`deploy: no se pudo anotar ${record.tag} en el modelo`, error),
+  );
+}
+
 // One release at a time per repo: two at once would compare with the same
 // last release.
 const PUBLISH_RESOURCE = 'deploy-publish';
@@ -323,11 +337,8 @@ export async function publishRelease(req: PublishRequest): Promise<DeployRecord>
     log.info(
       `deploy: ${req.by} publicó ${plan.tag} en ${plan.repo} (${plan.mode === 'all' ? 'todo' : 'pull requests elegidos'}, ${plan.changes.length} cambios)`,
     );
-    for (const n of record.pedidos) {
-      await noteEvent(n, { kind: 'deploy', tag: plan.tag, state: 'published', prerelease: plan.prerelease }).catch((error) =>
-        log.error(`deploy: no se pudo anotar ${plan.tag} en el pedido P-${n}`, error),
-      );
-    }
+    await noteRelease(record);
+    writeSoon(record);
     if (record.releaseError) throw new DeployError(`Se subió el tag ${plan.tag}, pero no se pudo crear el release: ${record.releaseError}`, plan);
     return record;
   } finally {
@@ -383,11 +394,8 @@ export async function recordFoundReleases(now = Date.now()): Promise<number> {
       };
       await addDeploy(record);
       log.info(`deploy: ${release.tagName} de ${repo} se publicó fuera de ronin; lo sigo (${changes.length} cambios, ${record.pedidos.length} pedidos)`);
-      for (const n of record.pedidos) {
-        await noteEvent(n, { kind: 'deploy', tag: record.tag, state: 'published', prerelease: record.prerelease }).catch((error) =>
-          log.error(`deploy: no se pudo anotar ${record.tag} en el pedido P-${n}`, error),
-        );
-      }
+      await noteRelease(record);
+      writeSoon(record);
     }
     return found.length;
   } finally {

@@ -5,12 +5,13 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { getAutoDeploy, setAutoDeploy } from '@platform/state/local-state.js';
 import { recipientsFor } from '@platform/notify/notifications.js';
 import { sendMail } from '@platform/notify/notifier.js';
-import { addEvent, listRequests, updateRequest } from '@domains/portal/requests.js';
-import type { PortalRequest } from '@domains/portal/types.js';
+import { getDb } from '@platform/db/db.js';
+import { releasesOfPrs } from '@domains/model/releases.js';
+import { listRequestRecords } from '@domains/model/requests/read.js';
+import type { RequestRecord } from '@domains/model/requests/types.js';
 import { DeployError, lastRelease, pendingChanges, planRelease, problemText, publishRelease, readRepo } from './deploy.js';
 import type { Problem, TagProblem } from './types.js';
 import { nextTag } from '@platform/git/tag-pattern.js';
-import { followSoon } from './follow.js';
 
 // The automatic deploy of the portal's requests (#353), a step of the tick
 // for each repo with deploy.auto in repos.json: the PRs of requests merged
@@ -18,10 +19,11 @@ import { followSoon } from './follow.js';
 // as "Solo lo que elijas" does — cherry-picked onto the last release — on
 // a tag of the repo's pattern (tag-pattern.ts). What isn't a request's
 // stays for the releases published by hand. A PR that doesn't apply is
-// left out of the batch, the rest goes, and its request says why (and the
-// team hears it, once). Always a release, never a pre-release: a dev
-// already approved what goes in. From there it's a deploy like any other:
-// followDeploys follows its workflow and tells the people.
+// left out of the batch, the rest goes, and the team hears why, once per
+// last release. Always a release, never a pre-release: a dev already
+// approved what goes in. From there it's a deploy like any other:
+// followDeploys follows its workflow and tells the people. The requests
+// are read from the model (#838), which keeps them as the portal does.
 
 const TAG_PROBLEM: Record<TagProblem, (pattern: string, last: string | null) => string> = {
   'pattern-invalid': (pattern) => `El patrón del tag (${pattern}) no sirve: revísalo en Ajustes → Repos.`,
@@ -31,36 +33,45 @@ const TAG_PROBLEM: Record<TagProblem, (pattern: string, last: string | null) => 
 };
 
 // The requests whose merged PR may not be out yet: read before anything
-// that costs a fetch or GitHub, so a tick with nothing to deploy costs nothing.
-function waiting(requests: PortalRequest[], repo: string): PortalRequest[] {
-  return requests.filter(
-    (r) =>
-      r.repo === repo &&
-      r.status === 'done' &&
-      r.pr &&
-      !r.deployed &&
-      !(r.events ?? []).some((e) => e.kind === 'deploy' && !e.prerelease && e.state !== 'failed'),
+// that costs a fetch or GitHub, so a tick with nothing to deploy costs
+// nothing. Out is what the model says went in a release that didn't fail
+// (#838), before the request itself hears of it.
+async function waiting(requests: RequestRecord[], repo: string): Promise<RequestRecord[]> {
+  const candidates = requests.filter((r) => r.repo === repo && r.status === 'done' && r.pr && !r.deployed);
+  const out = new Set(
+    (
+      await releasesOfPrs(
+        getDb(),
+        repo,
+        candidates.map((r) => r.pr!),
+      )
+    )
+      .filter((r) => !r.prerelease && r.state !== 'failed')
+      .map((r) => r.pr),
   );
+
+  return candidates.filter((r) => !out.has(r.pr!));
 }
 
 async function note(problem: string | null, tag?: string): Promise<void> {
   const before = await getAutoDeploy();
   if (problem && before?.problem !== problem) log.info(`deploy automático de ${activeRepo().productRepo}: ${problem}`);
   if (before?.problem === problem && !tag) return;
-  await setAutoDeploy({ at: new Date().toISOString(), problem, ...(tag ? { tag } : {}) });
+
+  await setAutoDeploy({ ...before, at: new Date().toISOString(), problem, ...(tag ? { tag } : {}) });
 }
 
-// A PR left out of the batch: on its requests, and to the team, once per base.
-async function leftOut(conflict: Extract<Problem, { kind: 'conflict' }>, base: string, requests: PortalRequest[]): Promise<void> {
+// A PR left out of the batch: to the team, once per last release.
+async function leftOut(conflict: Extract<Problem, { kind: 'conflict' }>, base: string, requests: RequestRecord[]): Promise<void> {
   const of = requests.filter((r) => r.pr === conflict.pr);
-  const fresh = of.filter((r) => !(r.events ?? []).some((e) => e.kind === 'deploy-skipped' && e.base === base));
-  if (!fresh.length) return;
-  for (const r of fresh) {
-    await updateRequest(r.number, (x) => addEvent(x, { kind: 'deploy-skipped', base, files: conflict.files, needs: conflict.needs }));
-  }
+  const key = `${conflict.pr}@${base}`;
+  const before = await getAutoDeploy();
+  if (!of.length || before?.skipped?.includes(key)) return;
+
+  await setAutoDeploy({ ...(before ?? { at: new Date().toISOString(), problem: null }), skipped: [...(before?.skipped ?? []), key].slice(-50) });
   const repo = activeRepo().productRepo;
   const text = [
-    `El despliegue automático de ${repo} dejó fuera el pull request #${conflict.pr} (${fresh.map((r) => `pedido P-${r.number}`).join(', ')}): ${problemText(conflict)}`,
+    `El despliegue automático de ${repo} dejó fuera el pull request #${conflict.pr} (${of.map((r) => `pedido P-${r.number}`).join(', ')}): ${problemText(conflict)}`,
     'El resto de los pedidos sale igual. Este vuelve a intentarse en el próximo lote; si no se aplica solo, se despliega a mano desde Despliegues, con lo que le falta.',
     config.dashboard.url ? `${config.dashboard.url}/despliegues` : null,
   ]
@@ -80,8 +91,8 @@ export async function autoDeploy(now = new Date()): Promise<void> {
   const auto = entry.deploy?.auto;
   if (!auto) return;
   try {
-    const requests = await listRequests();
-    if (!waiting(requests, entry.productRepo).length) {
+    const requests = await listRequestRecords([entry.productRepo]);
+    if (!(await waiting(requests, entry.productRepo)).length) {
       // A problem of a batch that went out by hand meanwhile is over.
       if ((await getAutoDeploy())?.problem) await note(null);
       return;
@@ -109,8 +120,6 @@ export async function autoDeploy(now = new Date()): Promise<void> {
       break;
     }
     const record = await publishRelease({ tag: next.tag, prs, prerelease: false, by: config.githubLogin });
-    // Its people hear it's live as soon as it is (#462), not at a later tick.
-    void followSoon(record);
     log.info(`deploy automático: ${entry.productRepo} publicó ${record.tag} con ${record.pedidos.map((n) => `P-${n}`).join(', ')}`);
     await note(null, record.tag);
   } catch (error) {

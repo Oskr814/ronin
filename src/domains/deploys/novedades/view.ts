@@ -1,7 +1,6 @@
-import type { PortalApp } from '@domains/portal/types.js';
 import type { PortalUser } from '@domains/access/types.js';
-import { listRequests } from '@domains/portal/requests.js';
-import type { PortalRequest } from '@domains/portal/types.js';
+import { listRequestRecords } from '@domains/model/requests/read.js';
+import type { RequestRecord } from '@domains/model/requests/types.js';
 import { listDeploys } from '../store.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
 import { listUpdates, SECTIONS } from './store.js';
@@ -12,9 +11,17 @@ import type { UpdateEntry } from './types.js';
 // change says its app, whether it's a fix, and whether it's theirs, with its
 // screenshots. A release is theirs to see, whole, when it touches one of
 // their apps. Its changes are the entry the write-update run wrote, or,
-// without one (not written yet, or it couldn't be), the requests it carried.
+// without one (not written yet, or it couldn't be), the requests it carried,
+// as the model keeps them (#838).
 // A release from before Novedades has an empty entry (migration 0015) and
 // isn't shown.
+
+// An app of the portal, as the person's grants and the badges name it.
+export interface PortalApp {
+  repo: string;
+  app: string;
+  name: string;
+}
 
 export interface ChangeView {
   // The release it came in: where the email's link takes them.
@@ -45,7 +52,7 @@ export const imageUrl = (repo: string, tag: string, file: string) =>
 const live = (d: DeployRecord) => d.state === 'deployed' && !d.prerelease;
 
 // Theirs: the request of the item's PR, or the big request of an issue it names.
-function isMine(pr: number | null, entry: UpdateEntry, mine: PortalRequest[]): boolean {
+function isMine(pr: number | null, entry: UpdateEntry, mine: RequestRecord[]): boolean {
   if (pr === null) return false;
   const issues = entry.prIssues[pr] ?? [];
   return mine.some((r) => r.pr === pr || (r.issue !== undefined && issues.includes(r.issue.number)));
@@ -56,7 +63,7 @@ function changesOf(
   entry: UpdateEntry | undefined,
   granted: PortalApp[],
   all: PortalApp[],
-  requests: PortalRequest[],
+  requests: RequestRecord[],
   user: PortalUser,
 ): ChangeView[] {
   if (entry?.state === 'ready' && !entry.items.length) return [];
@@ -99,7 +106,7 @@ async function allChanges(user: PortalUser, granted: PortalApp[], all: PortalApp
   const [records, entries, requests] = await Promise.all([
     Promise.all(repos.map((repo) => listDeploys(repo))).then((lists) => lists.flat().filter(live)),
     listUpdates(repos),
-    listRequests(),
+    listRequestRecords(repos),
   ]);
   const entryOf = (d: DeployRecord) => entries.find((e) => e.repo === d.repo && e.tag === d.tag);
   return records.sort((a, b) => (b.endedAt ?? b.at).localeCompare(a.endedAt ?? a.at)).flatMap((d) => changesOf(d, entryOf(d), granted, all, requests, user));

@@ -84,6 +84,9 @@ export interface AutoDeployState {
   problem: string | null;
   // The last batch it published.
   tag?: string;
+  // The PRs it left out, each with the last release it didn't apply on
+  // (`<pr>@<tag>`): the team hears of each once (#838).
+  skipped?: string[];
 }
 
 export interface LinearPending {

@@ -1,5 +1,5 @@
 import type { Release } from '@platform/github/github.js';
-import type { PortalRequest } from '@domains/portal/types.js';
+import type { RequestRecord } from '@domains/model/requests/types.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
@@ -63,12 +63,12 @@ export interface Plan {
 }
 
 // What the pending changes come from: the checkout, fetched, and GitHub's
-// releases and merged PRs, with the portal's requests. Read all at once, and
+// releases and merged PRs, with the portal's requests as the model keeps them. Read all at once, and
 // once for both kinds of release (and the dashboard's card of releases).
 export interface RepoRead {
   releases: Release[];
   merged: Array<{ number: number; title: string; mergeCommit: string }>;
-  requests: PortalRequest[];
+  requests: RequestRecord[];
 }
 
 export interface PublishRequest extends ReleaseRequest {
