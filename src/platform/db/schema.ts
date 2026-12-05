@@ -722,6 +722,9 @@ export interface BlocksTable {
   entity_type: 'work' | 'change';
   entity_id: string;
   reason: string;
+  // Why ronin blocked, of a `labeled` one ronin opened (0057, #839): what
+  // Métricas groups by.
+  cause: ColumnType<string | null, string | null | undefined, string | null>;
   detail: string | null;
   unblock: Json<Record<string, unknown>>;
   created_at: Created;

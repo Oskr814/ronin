@@ -3,7 +3,6 @@ import { config } from '../config/config.js';
 import { log } from '../logger.js';
 import { recipientsFor } from './notifications.js';
 import { recordBlock } from '../state/local-state.js';
-import { recordBlockEvent } from './block-log.js';
 
 const BLOCK_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
@@ -24,10 +23,26 @@ export function blockedItemKey(url: string): string | null {
   return /\/([A-Z][A-Z0-9_]*-\d+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
 }
 
+// Why ronin blocked, for Métricas to group the blocks by (#839): the
+// planner's reasons (develop/planner/types.ts), an issue that needs
+// information, and an exception it couldn't get past.
+export type BlockCause =
+  | 'empty_checklist'
+  | 'orphan_task'
+  | 'base_not_root'
+  | 'review_not_converging'
+  | 'checks_never_reported'
+  | 'checks_failing'
+  | 'same_failure'
+  | 'not_converging'
+  | 'needs_info'
+  | 'exception';
+
 export interface BlockerNotification {
   issueUrl: string;
   prUrl?: string;
   reason: string;
+  cause?: BlockCause;
   excerpt?: string;
 }
 
@@ -92,6 +107,7 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
       itemKey,
       {
         reason: notification.reason,
+        ...(notification.cause ? { cause: notification.cause } : {}),
         url: notification.issueUrl,
         ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
         ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
@@ -99,14 +115,6 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
       },
       BLOCK_MAX_AGE_MS,
     ).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
-    // And in the record Métricas reads (#222), which doesn't forget it.
-    const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(notification.issueUrl)?.[1];
-    const itemNumber = blockedItemNumber(notification.issueUrl);
-    if (repo && itemNumber !== null) {
-      await recordBlockEvent({ repo, item: itemNumber, reason: notification.reason, at: new Date().toISOString() }).catch((error) =>
-        log.error('notifyBlocker: no se pudo guardar el bloqueo para las métricas', error),
-      );
-    }
   }
 
   const lines = [

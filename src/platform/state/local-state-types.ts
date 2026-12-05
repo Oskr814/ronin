@@ -1,3 +1,5 @@
+import type { BlockCause } from '../notify/notifier.js';
+
 // Per-machine cache, never the source of truth for anything GitHub or the
 // model already track, so a missing/corrupt file is always safe to treat as
 // empty. claimedIssues is left from the claim by label, which the model
@@ -99,6 +101,8 @@ export interface LinearPending {
 
 export interface BlockRecord {
   reason: string;
+  // What Métricas groups it by (#839), in the model's block.
+  cause?: BlockCause;
   url: string;
   prUrl?: string;
   excerpt?: string;

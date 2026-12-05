@@ -135,7 +135,7 @@ src/
 **Cómo se llega**, en PRs que solo mueven o solo unifican, nunca las dos cosas:
 1. `apps/`: el servidor, la cola, el tick y las dos apps web. **Hecho.**
 2. `domains/`: lo que estaba en `server/api/` y en las carpetas de dominio, con `access` como dominio propio. **Hecho.**
-3. `platform/`: lo que estaba en `core/` y `db/`, por tema (`config/`, `github/`, `agents/`, `state/`…). **Hecho.** `platform/` ya no importa de ningún dominio: la marca del pie de ayuda de los PRs pasó a `platform/github/pr-body.ts` y el registro de bloqueos, que escribe el notificador, a `platform/notify/block-log.ts`.
+3. `platform/`: lo que estaba en `core/` y `db/`, por tema (`config/`, `github/`, `agents/`, `state/`…). **Hecho.** `platform/` ya no importa de ningún dominio: la marca del pie de ayuda de los PRs pasó a `platform/github/pr-body.ts` y el registro de bloqueos, que escribe el notificador, a `platform/notify/block-log.ts` (que #839 borró: Métricas lee los bloqueos del modelo).
 4. Una pieza común por PR, de la tabla de arriba, reemplazando todas sus copias.
 
 ### Datos: Postgres

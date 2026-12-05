@@ -1,8 +1,9 @@
 import { sameLogin } from '@platform/github/login.js';
 import type { MIssue, MPr, RepoData, Period } from './types.js';
-import { blockCategory, type BlockEvent } from './blocks.js';
+import type { RoninBlock } from './blocked.js';
 
-// Métricas (#222), computed from what collect.ts keeps: pure, so the page's
+// Métricas (#222), computed from what collect.ts keeps and ronin's blocks
+// in the model (blocked.ts): pure, so the page's
 // numbers are tested here and not against GitHub. Every time is in calendar
 // days (a weekend counts), and "resolved" is an issue closed as completed:
 // one closed as not planned is counted apart and never in the times.
@@ -28,7 +29,7 @@ interface Pr extends MPr {
 
 export interface MetricsInput {
   repos: RepoData[];
-  blocks: BlockEvent[];
+  blocks: RoninBlock[];
   // ronin's GitHub account: its row, and the ronin section.
   ronin: string;
   days: Period;
@@ -286,27 +287,22 @@ export function computeMetrics(input: MetricsInput) {
   const roninDone = done.filter((i) => i.assignees.includes(ronin));
   const peopleDone = done.filter((i) => !i.assignees.includes(ronin));
   const roninMerged = mergedNow.filter((p) => sameLogin(p.author, ronin));
-  // The blocks in the period: the record's, plus each ronin:blocked label
-  // the record doesn't have (older than it), without a reason.
+  // The blocks in the period, by their cause; a work finished without
+  // blocking had none ever.
   const recorded = input.blocks.filter((e) => repoNames.has(e.repo) && within(e.at, a, now));
-  const unrecorded = issues.flatMap((i) =>
-    i.blockedAt.filter(
-      (at) => within(at, a, now) && !input.blocks.some((e) => e.repo === i.repo && e.item === i.number && Math.abs(t(e.at) - t(at)) < 10 * 60_000),
-    ),
-  );
+  const everBlocked = new Set(input.blocks.map((e) => e.key));
   const reasons = new Map<string, number>();
-  for (const e of recorded) reasons.set(blockCategory(e.reason), (reasons.get(blockCategory(e.reason)) ?? 0) + 1);
-  if (unrecorded.length) reasons.set('Sin motivo registrado', unrecorded.length);
+  for (const e of recorded) reasons.set(e.cause, (reasons.get(e.cause) ?? 0) + 1);
   const roninSection = {
     share: done.length ? roninDone.length / done.length : null,
     resolved: roninDone.length,
     peopleResolved: peopleDone.length,
     resolutionMedian: median(roninDone.map(resolution)),
     peopleResolutionMedian: median(peopleDone.map(resolution)),
-    unblocked: roninDone.length ? roninDone.filter((i) => !i.blockedAt.length).length / roninDone.length : null,
+    unblocked: roninDone.length ? roninDone.filter((i) => !everBlocked.has(`${i.repo}#${i.number}`)).length / roninDone.length : null,
     firstTry: roninMerged.length ? roninMerged.filter((p) => changesRequested(p) === 0).length / roninMerged.length : null,
     attempts: roninMerged.length ? roninMerged.reduce((s, p) => s + p.attempts, 0) / roninMerged.length : null,
-    blocks: recorded.length + unrecorded.length,
+    blocks: recorded.length,
     blockReasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((x, y) => y.count - x.count),
   };
 

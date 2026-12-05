@@ -1935,17 +1935,17 @@ Una sección del tablero, solo para admins, para entender cómo se mueve el trab
 - **Despliegues:** los releases publicados que no son *prerelease*. Un PR mergeado sale con el primero que viene después de su merge.
 - **ronin:**
   - qué parte de lo resuelto es suyo;
-  - cuánto terminó sin que le pusieran `ronin:blocked`;
+  - cuánto terminó sin un bloqueo en el modelo;
   - sus PRs mergeados sin pedido de cambios;
   - sus intentos de fix: los labels `ronin:attempts-<n>` que recibió o, desde #501 (B2c), los intentos de su cambio en el modelo;
-  - por qué se bloqueó, agrupado como en `docs/BLOCKING.md`.
+  - por qué se bloqueó, agrupado por la causa de cada bloqueo (20.3).
 
-Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se prueban ahí, sin GitHub. Las rutas (`/api/metrics`, `/api/metrics/subscription`, solo administradores) están en `domains/metrics/routes.ts`, en Hono.
+Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se prueban ahí, sin GitHub ni la base. Las rutas (`/api/metrics`, `/api/metrics/subscription`, solo administradores) están en `domains/metrics/routes.ts`, en Hono.
 
 #### 20.2 De dónde salen los datos (`domains/metrics/collect.ts`)
 
 - **De GitHub, por GraphQL:**
-  - de los issues: cuándo se abrieron y cerraron y cómo, a quién están asignados, sus labels, cuándo se reabrieron y cada vez que recibieron `ronin:blocked`;
+  - de los issues: cuándo se abrieron y cerraron y cómo, a quién están asignados, sus labels, y cuándo se reabrieron;
   - de los PRs: los pedidos de review, las reviews enviadas, cuándo salieron de draft, los labels de intentos y los issues que cierran;
   - los releases.
 - **Dónde se guarda:** cada repo en `<METRICS_DATA_DIR>/repos/<owner>__<repo>.json`.
@@ -1953,11 +1953,11 @@ Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se pr
 - **La primera lectura:** trae 180 días, más todo lo abierto aunque sea más viejo. En un repo con cientos de issues y PRs tarda unos 20 s; las siguientes, un par de segundos.
 - **Cada cuánto:** el servidor lee GitHub como mucho cada 10 minutos por repo, lo pida quien lo pida. Mientras lee, sirve la lectura anterior. Si falla, se queda con la anterior y con el error, que la página muestra.
 
-#### 20.3 Los bloqueos (`domains/metrics/blocks.ts`)
+#### 20.3 Los bloqueos (`domains/metrics/blocked.ts`, #839)
 
-El estado local guarda solo el último bloqueo de cada ítem, y solo mientras es reciente, así que con eso no alcanza para saber por qué se bloqueó ronin hace dos meses. Por eso `notifyBlocker` también agrega cada bloqueo a `<METRICS_DATA_DIR>/bloqueos.json`, con su repo, su ítem, su motivo y la hora. Ese archivo no se poda hasta los 5000 bloqueos.
+Salen de los bloqueos del modelo (`blocks`) de los trabajos de los repos que se ven; el de un cambio es de su trabajo. Cuentan los que frenan a ronin y esperan a una persona: los de `ronin:blocked` (`labeled`) y las escrituras al tracker que fallaron (`write_failed`, `write_expired`). No cuentan la cuota, que vuelve sola, un trabajo sin responsable ni un issue cerrado afuera.
 
-Un `ronin:blocked` de GitHub sin su par en el registro, como los de antes de #222, se cuenta igual, como *Sin motivo registrado*.
+Cada bloqueo que abre ronin guarda su causa (`blocks.cause`, migración 0057): la que `notifyBlocker` recibe de quien bloquea (`BlockCause`, en `platform/notify/notifier.ts`), y el bloqueo del modelo la toma del estado local junto con la frase. Las causas son las del planificador (`BlockReason`), `needs_info` y `exception`, y Métricas las agrupa como `docs/BLOCKING.md`. A los bloqueos de antes la migración les pone la causa que dice su frase. Un `ronin:blocked` puesto a mano no tiene causa y se cuenta como *Sin motivo registrado*. Los bloqueos de antes del modelo (el registro `bloqueos.json`, que se dejó de escribir) no se cuentan.
 
 #### 20.4 API
 
@@ -1992,7 +1992,7 @@ Una segunda pestaña, *Suscripción* (`/metricas/suscripcion`), dibuja `GET /api
 
 #### 20.6 Activarlo
 
-Nada: sin `METRICS_DATA_DIR`, usa `metrics-data/` en el checkout del runner (fuera de git). Lo de GitHub se vuelve a traer solo si se pierde; el registro de bloqueos no, así que hay que respaldarlo.
+Nada: sin `METRICS_DATA_DIR`, usa `metrics-data/` en el checkout del runner (fuera de git). Lo de GitHub se vuelve a traer solo si se pierde, y los bloqueos están en la base.
 
 #### 20.6b Pedidos (#428, `domains/metrics/requests.ts`)
 

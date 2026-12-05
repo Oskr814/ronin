@@ -1,3 +1,4 @@
+import type { BlockCause } from '@platform/notify/notifier.js';
 import type { ReviewDecision, CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { TaskState, ChangeState, WorkOrigin } from '@platform/db/schema.js';
 import type { Db } from '@platform/db/db.js';
@@ -70,15 +71,8 @@ export interface WorkSnapshot {
 
 export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review';
 
-export type BlockReason =
-  | 'empty_checklist'
-  | 'orphan_task'
-  | 'base_not_root'
-  | 'review_not_converging'
-  | 'checks_never_reported'
-  | 'checks_failing'
-  | 'same_failure'
-  | 'not_converging';
+// Why it blocks: the causes Métricas groups the blocks by, but the tick's own.
+export type BlockReason = Exclude<BlockCause, 'needs_info' | 'exception'>;
 
 // What a wait or an agent's run counts: an attempt of the change, or one
 // more pass with its checks running.

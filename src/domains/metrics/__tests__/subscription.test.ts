@@ -203,7 +203,6 @@ describe('perResult', () => {
     assignees: [],
     labels: [],
     reopenedAt: [],
-    blockedAt: [],
   });
   const pr = (number: number, mergedAt: number | null, closes: number[]) => ({
     number,

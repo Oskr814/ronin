@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buckets, computeMetrics, issueKind, median, percentile } from '../compute.js';
 import type { MIssue, MPr, RepoData } from '../types.js';
-import type { BlockEvent } from '../blocks.js';
+import type { RoninBlock } from '../blocked.js';
 
 const NOW = Date.parse('2026-10-19T12:00:00Z');
 const DAY = 86_400_000;
@@ -19,7 +19,6 @@ const issue = (number: number, over: Partial<MIssue> = {}): MIssue => ({
   assignees: [],
   labels: [],
   reopenedAt: [],
-  blockedAt: [],
   ...over,
 });
 const done = (number: number, openedDaysAgo: number, closedDaysAgo: number, over: Partial<MIssue> = {}) =>
@@ -47,7 +46,7 @@ const repo = (issues: MIssue[], prs: MPr[] = [], releases: RepoData['releases'] 
   prs: Object.fromEntries(prs.map((p) => [p.number, p])),
   releases,
 });
-const run = (repos: RepoData[], days: 7 | 30 | 90 = 30, blocks: BlockEvent[] = []) => computeMetrics({ repos, blocks, ronin: 'ronin-agent', days, now: NOW });
+const run = (repos: RepoData[], days: 7 | 30 | 90 = 30, blocks: RoninBlock[] = []) => computeMetrics({ repos, blocks, ronin: 'ronin-agent', days, now: NOW });
 
 describe('median and percentile', () => {
   it('take the middle, and the value under which p of them fall', () => {
@@ -231,9 +230,9 @@ describe('ronin', () => {
         repo(
           [
             done(1, 5, 1, { assignees: ['ronin-agent'] }),
-            done(2, 5, 1, { assignees: ['ronin-agent'], blockedAt: [ago(3 * DAY)] }),
+            done(2, 5, 1, { assignees: ['ronin-agent'] }),
             done(3, 9, 1, { assignees: ['ana-dev'] }),
-            issue(4, { assignees: ['ronin-agent'], blockedAt: [ago(2 * DAY)] }),
+            issue(4, { assignees: ['ronin-agent'] }),
           ],
           [
             pr(10, { author: 'ronin-agent', mergedAt: ago(DAY), attempts: 2, reviews: [{ author: 'ana-dev', state: 'CHANGES_REQUESTED', at: ago(2 * DAY) }] }),
@@ -243,9 +242,11 @@ describe('ronin', () => {
       ],
       30,
       [
-        // Recorded: the one on #2 (the label's twin) and one on another repo.
-        { repo: 'acme/tienda', item: 2, reason: 'Feedback de review sin converger tras el límite de intentos', at: ago(3 * DAY - 60_000) },
-        { repo: 'acme/otro', item: 9, reason: 'ronin necesita información para seguir con este issue', at: ago(DAY) },
+        // #2's, one of #4 before the period and one without a cause, and one of a repo not shown.
+        { repo: 'acme/tienda', key: 'acme/tienda#2', cause: 'Review que no converge', at: ago(3 * DAY) },
+        { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Falta información', at: ago(40 * DAY) },
+        { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Sin motivo registrado', at: ago(2 * DAY) },
+        { repo: 'acme/otro', key: 'acme/otro#9', cause: 'Falta información', at: ago(DAY) },
       ],
     );
     expect(m.ronin.share).toBeCloseTo(2 / 3);

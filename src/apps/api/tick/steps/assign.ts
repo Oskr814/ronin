@@ -102,6 +102,7 @@ async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pic
     await notifyBlocker({
       issueUrl: issue.url,
       reason: `Excepción no manejada procesando el issue asignado: ${(error as Error).message}`,
+      cause: 'exception',
     });
     await setState(targetOf(issue), 'blocked').catch(() => {});
     return null;
@@ -126,6 +127,7 @@ export async function startSlice(issue: TrackingIssue, index: number, title: str
   await notifyBlocker({
     issueUrl: issue.url,
     reason: 'ronin necesita información para seguir con este issue',
+    cause: 'needs_info',
     excerpt: 'Lo que falta está en el issue: respóndelo ahí.',
   });
   await setState(targetOf(issue), 'blocked');

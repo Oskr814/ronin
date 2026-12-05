@@ -37,7 +37,7 @@ const rawPr = (number: number, updatedDaysAgo: number): RawPr => ({
 });
 
 describe('toIssue and toPr', () => {
-  it('keep how an issue closed, when it was reopened and when it got ronin:blocked', () => {
+  it('keep how an issue closed and when it was reopened', () => {
     const issue = toIssue(
       rawIssue(1, 1, {
         closedAt: ago(DAY),
@@ -46,13 +46,12 @@ describe('toIssue and toPr', () => {
         timelineItems: {
           nodes: [
             { __typename: 'ReopenedEvent', createdAt: ago(5 * DAY) },
-            { __typename: 'LabeledEvent', createdAt: ago(4 * DAY), label: { name: 'ronin:blocked' } },
             { __typename: 'LabeledEvent', createdAt: ago(4 * DAY), label: { name: 'bug' } },
           ],
         },
       }),
     );
-    expect(issue).toMatchObject({ reason: 'not_planned', assignees: ['ronin-agent'], reopenedAt: [ago(5 * DAY)], blockedAt: [ago(4 * DAY)] });
+    expect(issue).toMatchObject({ reason: 'not_planned', assignees: ['ronin-agent'], reopenedAt: [ago(5 * DAY)] });
     expect(toIssue(rawIssue(2, 1, { closedAt: ago(DAY), stateReason: null })).reason).toBe('completed');
     expect(toIssue(rawIssue(3, 1)).reason).toBeNull();
   });
