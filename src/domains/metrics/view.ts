@@ -1,10 +1,9 @@
-import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { listRoninBlocks } from './blocked.js';
 import type { Period, TeamData } from './types.js';
 import { computeMetrics, PERIODS } from './compute.js';
 import { computeRequestMetrics } from './requests.js';
-import { readTeamData } from './read.js';
+import { readTeamData, roninName } from './read.js';
 import { lastSync, metricsWorkspaces, syncWorkspace, type MetricsWorkspace } from './sync.js';
 import { listUsers } from '@domains/access/accounts.js';
 import { listRequestRecords } from '../model/requests/read.js';
@@ -76,7 +75,7 @@ export async function metricsView(workspaces: MetricsWorkspace[], days: Period, 
     workspaces: workspaces.map((w) => ({ slug: w.slug, name: w.name })),
     workspace: slug,
     sources,
-    ...computeMetrics({ data, blocks, ronin: config.githubLogin, days, now }),
+    ...computeMetrics({ data, blocks, ronin: roninName(), days, now }),
   };
 }
 

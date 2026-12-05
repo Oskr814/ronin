@@ -11,6 +11,14 @@ import type { MetricsWorkspace } from './sync.js';
 // username in ronin when an account of theirs is linked (identity_accounts,
 // or who they are in Linear), so their Linear issues and their pull
 // requests are one row; if not, as the integration names them.
+//
+// What's ronin's comes from the model, not from who the tracker names: a
+// work ronin carried (it took it, or opened a change for it) is ronin's,
+// and so is each change the model has. With Linear, ronin writes with a
+// person's key, and the tracker can't tell the two apart.
+
+// ronin's row: its GitHub account, or its name without one.
+export const roninName = () => config.githubLogin || 'ronin';
 
 // As kept: JSON, its dates in ISO.
 type Stored<T> = T extends Date ? string : T extends Array<infer U> ? Array<Stored<U>> : T extends object ? { [K in keyof T]: Stored<T[K]> } : T;
@@ -36,6 +44,38 @@ async function people(db: Db): Promise<Map<string, string>> {
   return out;
 }
 
+// What ronin carried in these workspaces, by `<workspace id>:<key>`.
+async function roninsOwn(db: Db, workspaceIds: string[]): Promise<{ works: Set<string>; changes: Set<string> }> {
+  const [works, changes] = await Promise.all([
+    db
+      .selectFrom('works')
+      .select(['works.workspace_id', 'works.key'])
+      .where('works.workspace_id', 'in', workspaceIds)
+      .where('works.key', 'is not', null)
+      .where((eb) =>
+        eb.or([
+          eb('works.state', 'in', ['in_progress', 'in_review', 'done']),
+          eb.exists(eb.selectFrom('changes').select('changes.id').whereRef('changes.work_id', '=', 'works.id')),
+        ]),
+      )
+      .execute(),
+    db
+      .selectFrom('changes')
+      .innerJoin('projects', 'projects.id', 'changes.project_id')
+      .innerJoin('external_refs', (join) =>
+        join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
+      )
+      .select(['projects.workspace_id', 'external_refs.external_id'])
+      .where('projects.workspace_id', 'in', workspaceIds)
+      .execute(),
+  ]);
+
+  return {
+    works: new Set(works.map((w) => `${w.workspace_id}:${w.key}`)),
+    changes: new Set(changes.map((c) => `${c.workspace_id}:${c.external_id}`)),
+  };
+}
+
 // The attempts of each change of these repos, by its key, as the model counts them (#501, B2c).
 async function attempts(db: Db, repos: string[]): Promise<Map<string, number>> {
   if (!repos.length) return new Map();
@@ -57,29 +97,24 @@ async function attempts(db: Db, repos: string[]): Promise<Map<string, number>> {
 export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getDb()): Promise<TeamData> {
   if (!workspaces.length) return { issues: [], prs: [], releases: [] };
 
-  const [rows, known, tries, integrations] = await Promise.all([
-    db
-      .selectFrom('metrics_items')
-      .select(['workspace_id', 'kind', 'data', 'connection_id'])
-      .where(
-        'workspace_id',
-        'in',
-        workspaces.map((w) => w.id),
-      )
-      .execute(),
+  const ids = workspaces.map((w) => w.id);
+  const [rows, known, tries, integrations, own] = await Promise.all([
+    db.selectFrom('metrics_items').select(['workspace_id', 'kind', 'data', 'connection_id']).where('workspace_id', 'in', ids).execute(),
     people(db),
     attempts(
       db,
       workspaces.flatMap((w) => w.repos),
     ),
     db.selectFrom('connections').select(['id', 'integration']).execute(),
+    roninsOwn(db, ids),
   ]);
+  const ronin = roninName();
   const integrationOf = new Map(integrations.map((c) => [c.id, c.integration]));
   const slugOf = new Map(workspaces.map((w) => [w.id, w.slug]));
   const person = (connectionId: string) => (who: IdentityRef | null) => {
     if (!who) return '';
     // ronin's own account is ronin's row.
-    if (who.login && sameLogin(who.login, config.githubLogin)) return who.login;
+    if (who.login && config.githubLogin && sameLogin(who.login, config.githubLogin)) return ronin;
 
     return known.get(`${integrationOf.get(connectionId)}:${who.id}`) ?? who.login ?? who.id;
   };
@@ -100,7 +135,8 @@ export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getD
         updatedAt: w.updatedAt,
         closedAt: w.closedAt,
         reason: w.closedReason,
-        assignees: w.assignees.map(who),
+        // A work ronin carried is ronin's, whoever the tracker has it assigned to.
+        assignees: own.works.has(`${r.workspace_id}:${w.key}`) ? [ronin] : w.assignees.map(who),
         labels: w.labels,
         reopenedAt: w.reopenedAt,
       });
@@ -111,7 +147,7 @@ export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getD
         key: c.key,
         repo: c.repo,
         title: c.title,
-        author: who(c.author),
+        author: own.changes.has(`${r.workspace_id}:${c.key}`) ? ronin : who(c.author),
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
         mergedAt: c.mergedAt,
