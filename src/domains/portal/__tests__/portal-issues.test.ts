@@ -44,6 +44,30 @@ vi.mock('@domains/runtime/evidence-store.js', () => ({
   publishEvidence: (...args: unknown[]) => publishEvidence(...(args as [])),
   evidenceUrl: (sha: string, path: string) => `https://github.com/northwind/shoppingcart/blob/${sha}/${path}?raw=true`,
 }));
+// The request's issue is a work of the model (#838), here in GitHub Issues.
+const workOf = (number: number) => ({
+  id: `w${number}`,
+  key: `#${number}`,
+  url: `https://github.com/northwind/shoppingcart/issues/${number}`,
+  ref: { connectionId: 'c1', kind: 'work' as const, id: `northwind/shoppingcart#${number}` },
+});
+const tracker = { existing: undefined as { id: string } | undefined };
+const rows = { select: () => rows, where: () => rows, executeTakeFirst: async () => tracker.existing };
+vi.mock('@domains/model/tracker-work.js', () => ({
+  repoTracker: async () => ({ db: { selectFrom: () => rows }, connectionId: 'c1', integration: 'github', issues: {} }),
+}));
+const createRequestWork = vi.fn(async (..._args: unknown[]) => workOf(901));
+const closeRequestWork = vi.fn(async (..._args: unknown[]) => {});
+const requestWorkChange = vi.fn(async (..._args: unknown[]) => null as number | null);
+const requestWorkIssue = vi.fn(async (..._args: unknown[]) => ({ status: 'open', closedReason: null as string | null }));
+vi.mock('../tracker.js', () => ({
+  createRequestWork: (...args: unknown[]) => createRequestWork(...args),
+  closeRequestWork: (...args: unknown[]) => closeRequestWork(...args),
+  requestWorkChange: (...args: unknown[]) => requestWorkChange(...args),
+  requestWorkIssue: (...args: unknown[]) => requestWorkIssue(...args),
+}));
+// What openPortalIssue handed the model: the request, the body, the labels and whether it's delegated.
+const opened = () => createRequestWork.mock.calls[0] as unknown as [unknown, { number: number; title: string }, string, string[], boolean];
 const team: { notifyTo?: string[] } = {};
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({
@@ -109,6 +133,11 @@ beforeEach(async () => {
   sendMail.mockClear();
   publishEvidence.mockClear();
   for (const fn of Object.values(gh)) fn.mockClear();
+  for (const fn of [createRequestWork, closeRequestWork, requestWorkChange, requestWorkIssue]) fn.mockClear();
+  createRequestWork.mockImplementation(async () => workOf(901));
+  requestWorkChange.mockResolvedValue(null);
+  requestWorkIssue.mockResolvedValue({ status: 'open', closedReason: null });
+  tracker.existing = undefined;
   gh.listIssuesWithLabel.mockResolvedValue([]);
   gh.listPrClosingIssues.mockResolvedValue({});
   gh.getPullRequestStatus.mockResolvedValue({ state: 'OPEN' });
@@ -119,9 +148,9 @@ describe('portal issues', () => {
   it('opens the issue for ronin, with the approved prototype, its diff and the conversation', async () => {
     const n = await approvedRequest();
     await openPortalIssue(n);
-    expect(gh.createIssue).toHaveBeenCalledOnce();
-    const [title, body, labels, assignees] = gh.createIssue.mock.calls[0] as unknown as [string, string, string[], string[]];
-    expect([title, labels, assignees]).toEqual(['Total en negrita en Gestionar pedidos', [LABEL_PORTAL], [config.githubLogin]]);
+    expect(createRequestWork).toHaveBeenCalledOnce();
+    const [, request, body, labels, delegated] = opened();
+    expect([request.title, labels, delegated]).toEqual(['Total en negrita en Gestionar pedidos', [LABEL_PORTAL], true]);
     for (const part of [
       issueMarker(n),
       'de María Fernández, en **Backoffice** (`backoffice` en ronin.app.json)',
@@ -137,27 +166,30 @@ describe('portal issues', () => {
     // Befores (the prototype's and the person's) are named so the PR leaves them out.
     const published = (publishEvidence.mock.calls[0] as unknown as [string, Array<{ path: string }>])[1].map((f) => f.path.split('/').pop());
     expect(published).toEqual(['antes-1.png', 'despues-1.png', 'antes-2.png']);
-    expect((await getRequest(n))?.issue).toEqual({ number: 901, url: 'https://github.com/northwind/shoppingcart/issues/901' });
+    expect(await getRequest(n)).toMatchObject({ issue: { number: 901, url: 'https://github.com/northwind/shoppingcart/issues/901' }, work: workOf(901) });
   });
 
   it('cancelled while its issue was being opened, closes the issue too', async () => {
     const n = await approvedRequest({ status: 'big' });
-    gh.createIssue.mockImplementationOnce(async () => {
+    createRequestWork.mockImplementationOnce(async () => {
       await updateRequest(n, (x) => {
         x.status = 'cancelled';
       });
-      return { number: 905, url: 'u' };
+      return workOf(905);
     });
     await openPortalIssue(n);
-    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(905, `La persona canceló el pedido P-${n} desde el portal de pedidos.`);
+    expect(closeRequestWork).toHaveBeenCalledWith(workOf(905), 'discarded', `La persona canceló el pedido P-${n} desde el portal de pedidos.`, null);
     expect(sendMail).not.toHaveBeenCalled();
   });
 
-  it('finds the issue a worker already opened instead of opening another', async () => {
-    const n = await approvedRequest();
-    gh.listIssuesWithLabel.mockResolvedValue([{ number: 77, body: `${issueMarker(n)}\n…`, state: 'OPEN' }]);
+  it('finds the work a worker already made instead of writing the body again', async () => {
+    const n = await approvedRequest({ status: 'big' });
+    tracker.existing = { id: 'w77' };
+    createRequestWork.mockResolvedValue(workOf(77));
     await openPortalIssue(n);
-    expect(gh.createIssue).not.toHaveBeenCalled();
+    expect(opened()[2]).toBe('');
+    expect(publishEvidence).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
     expect((await getRequest(n))?.issue?.number).toBe(77);
   });
 
@@ -207,8 +239,8 @@ describe('portal issues', () => {
       };
     });
     await openPortalIssue(n);
-    const [, body, , assignees] = gh.createIssue.mock.calls[0] as unknown as [string, string, string[], string[]];
-    expect(assignees).toEqual([]);
+    const [, , body, , delegated] = opened();
+    expect(delegated).toBe(false);
     for (const part of [
       'Es un **reporte de error**, para el equipo de desarrollo',
       '## Lo que reporta',
@@ -259,8 +291,8 @@ describe('portal issues', () => {
       };
     });
     await openPortalIssue(n);
-    const [, body, , assignees] = gh.createIssue.mock.calls[0] as unknown as [string, string, string[], string[]];
-    expect(assignees).toEqual([config.githubLogin]);
+    const [, , body, , delegated] = opened();
+    expect(delegated).toBe(true);
     for (const part of [
       issueMarker(n),
       'Es un **reporte de error**: ronin lo reprodujo con un test que falla y el arreglo es pequeño. Este issue es para hacer ese arreglo.',
@@ -273,7 +305,7 @@ describe('portal issues', () => {
     // ronin's: the team hears once there's a PR to approve.
     expect(sendMail).not.toHaveBeenCalled();
 
-    gh.listPrClosingIssues.mockResolvedValue({ 950: [901] });
+    requestWorkChange.mockResolvedValue(950);
     await followPortalIssues();
     expect(gh.addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
     expect((await getRequest(n))?.messages.at(-1)?.text).toBe(FIX_READY_REPLY);
@@ -540,8 +572,8 @@ describe('portal issues', () => {
       verdict: { kind: 'big', reason: 'La persona no aprobó el prototipo.', proposal: 'El total se ve en negrita.', summary: 'OrdersPage.tsx', at: '' },
     });
     await openPortalIssue(n);
-    const [, body, labels, assignees] = gh.createIssue.mock.calls[0] as unknown as [string, string, string[], string[]];
-    expect([labels, assignees]).toEqual([[LABEL_PORTAL], []]);
+    const [, , body, labels, delegated] = opened();
+    expect([labels, delegated]).toEqual([[LABEL_PORTAL], false]);
     for (const part of [
       'Es para el equipo de desarrollo: La persona vio el prototipo y no lo aprobó',
       'Lo que ronin le propuso: El total se ve en negrita.',

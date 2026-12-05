@@ -18,7 +18,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 
-const { adoptRepoIssue, createTrackerWork, delegateRepoIssue } = await import('../tracker-work.js');
+const { adoptRepoIssue, createTrackerWork, delegateRepoIssue, otherTracker, repoTracker } = await import('../tracker-work.js');
 const { setDb } = await import('@platform/db/db.js');
 
 // A work ronin creates (#501, B7a), against a real Postgres: in the tracker
@@ -142,6 +142,23 @@ describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
     expect([first, again]).toEqual([true, true]);
     const works = await db.selectFrom('works').select(['key', 'title', 'origin', 'state']).execute();
     expect(works).toEqual([{ key: `${REPO}#7`, title: 'El total', origin: 'spec', state: 'new' }]);
+  });
+
+  it("gives the workspace's tracker, whichever it is, and another tracker only when it isn't GitHub's (#838)", async () => {
+    setDb(db);
+
+    const linear = [await repoTracker(REPO), await otherTracker(REPO)];
+    await db.updateTable('connections').set({ integration: 'github' }).execute();
+    tracker.asked.length = 0;
+    const github = [await repoTracker(REPO), await otherTracker(REPO)];
+    const none = await repoTracker('contoso/contoso');
+
+    expect(linear.map((t) => t?.integration)).toEqual(['linear', 'linear']);
+    expect(github.map((t) => t?.integration ?? null)).toEqual(['github', null]);
+    // GitHub's isn't connected only to say it isn't another one.
+    expect(tracker.asked).toEqual([conn]);
+    expect(none).toBeNull();
+    setDb(null);
   });
 
   it("doesn't adopt a GitHub issue when the workspace's issues are another tracker's", async () => {

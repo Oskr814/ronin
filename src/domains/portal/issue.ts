@@ -3,10 +3,7 @@ import { sql } from 'kysely';
 import { extname } from 'node:path';
 import { evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
 import { config, LABEL_PORTAL } from '@platform/config/config.js';
-import { closeIssueNotPlanned, createIssue, listIssuesWithLabel } from '@platform/github/github.js';
-import { roninAssignable, roninAssignees } from '@platform/github/assignable.js';
-import { getDb } from '@platform/db/db.js';
-import { delegateRepoIssue } from '@domains/model/tracker-work.js';
+import { repoTracker, type RepoTracker } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { getUser } from '@domains/access/accounts.js';
@@ -26,15 +23,16 @@ import {
   shownPrototype,
   updateRequest,
   type PortalRequest,
+  type RequestWork,
 } from './requests.js';
-import { closeRequestWork, createRequestWork, modelRequestId, otherTracker } from './tracker.js';
+import { closeRequestWork, createRequestWork } from './tracker.js';
 
 // The issue a portal request (#114) becomes in its product repo, with label
 // ronin:portal: what the person asked, the conversation, the prototype and
 // its diff if there was one.
-//   - Approved, or a reported error's small fix (#137): assigned to ronin,
-//     which takes it like any issue assigned to it (discoverAssignedIssues →
-//     'fix-issue') and opens the PR, starting from the prototype's or the
+//   - Approved, or a reported error's small fix (#137): delegated to ronin
+//     in the model (#838), which takes it like any work handed to it
+//     (discoverDelegatedIssues → 'fix-issue') and opens the PR, starting from the prototype's or the
 //     reproduction's diff; follow.ts takes it from there.
 //   - Too big, its prototype turned down or impossible to make, or a
 //     reported error once ronin tried to reproduce it (#137): for the dev
@@ -373,64 +371,41 @@ export const cancelComment = (n: number) => `La persona canceló el pedido P-${n
 // Whether a request still needs its issue: ronin's, or the team's.
 export const needsIssue = (r: PortalRequest) => (RONINS.includes(r.status) || r.status === 'big') && !hasIssue(r);
 
-// Its body: what the issue says, with the images where the team sees them.
-async function issueBody(request: PortalRequest, tracker?: IssuesIntegration): Promise<string> {
+// Its body: what the issue says, with the images where the team sees them:
+// GitHub's HTML, or plain Markdown for a tracker that doesn't take it.
+async function issueBody(request: PortalRequest, tracker: RepoTracker): Promise<string> {
   const user = await getUser(request.userId);
   const file = patchOf(request);
   const patch = file ? await readFile(prototypePatchPath(request.number, file), 'utf8').catch(() => undefined) : undefined;
+  const github = tracker.integration === 'github';
   return portalIssueBody(
     request,
     user,
-    await publishShots(request, tracker),
+    await publishShots(request, github ? undefined : tracker.issues),
     patch?.trim(),
     file ? prototypePatchPath(request.number, file) : undefined,
     activeRepo().portal?.apps[request.app]?.name,
-    tracker ? MARKDOWN_MARKUP : GITHUB_MARKUP,
+    github ? GITHUB_MARKUP : MARKDOWN_MARKUP,
   );
 }
 
-// Inside withActiveRepo. The team hears about theirs here, with the link;
-// the person already heard when it was handed over.
+// The number of a GitHub issue, from its ref in the model (owner/name#12).
+const githubNumber = (work: RequestWork) => Number(work.ref.id.split('#').pop());
+
+// Inside withActiveRepo. The request's issue is a work of the model (#838),
+// in the tracker of the repo's workspace, whichever it is: created once per
+// request (createTrackerWork's key) and delegated when it's ronin's. The
+// body is written only the first time: a worker that died after creating
+// it finds it by its key, and the images aren't uploaded again. On GitHub
+// the request keeps its issue's number too, which the tablero links. The
+// team hears about theirs here, with the link; the person already heard
+// when it was handed over.
 export async function openPortalIssue(n: number): Promise<void> {
   const request = await getRequest(n);
   if (!request || !needsIssue(request)) return;
-  const tracker = await otherTracker(request.repo);
-  if (tracker) return openPortalWork(request, tracker);
+  const tracker = await repoTracker(request.repo);
+  if (!tracker) throw new Error(`${request.repo} no tiene una integración de issues: se elige en Ajustes → Workspaces`);
 
-  const approved = RONINS.includes(request.status);
-  const existing = (await listIssuesWithLabel(LABEL_PORTAL)).find((i) => i.body.includes(issueMarker(n)));
-  let issue: { number: number; url: string };
-  if (existing) issue = { number: existing.number, url: `https://github.com/${activeRepo().productRepo}/issues/${existing.number}` };
-  else issue = await createIssue(request.title, await issueBody(request), [LABEL_PORTAL], approved ? roninAssignees() : []);
-  // A GitHub App can't be assigned (#610): an approved one is handed to it in the model.
-  if (approved && !roninAssignable()) {
-    const db = getDb();
-    const requestId = await modelRequestId(db, n);
-    await delegateRepoIssue(activeRepo().productRepo, issue.number, { origin: 'request', requestId, options: { portal: n }, by: null });
-  }
-  const updated = await updateRequest(n, (r) => {
-    r.issue = issue;
-    addEvent(r, { kind: 'issue', number: issue.number, team: !approved });
-    delete r.worker;
-    return r;
-  });
-  // Cancelled while the issue was being written: close it too.
-  if (updated.status === 'cancelled') {
-    await closeIssueNotPlanned(issue.number, cancelComment(n));
-    return;
-  }
-  log.info(
-    `portal: el pedido P-${n} ${approved ? (request.status === 'fixing' ? 'con su arreglo' : 'aprobado') : 'para el equipo'} es el issue #${issue.number}`,
-  );
-  if (!approved && !existing) await sendPortalMails(updated, [await teamMail(updated, await getUser(updated.userId))]);
-}
-
-// The same in another tracker (#501, B7d): its work, created once per
-// request (createTrackerWork's key) and delegated when it's ronin's. The
-// body is written only the first time: a worker that died after creating
-// it finds it by its key, and the images aren't uploaded again.
-async function openPortalWork(request: PortalRequest, tracker: NonNullable<Awaited<ReturnType<typeof otherTracker>>>): Promise<void> {
-  const n = request.number;
   const approved = RONINS.includes(request.status);
   const existing = await tracker.db
     .selectFrom('works')
@@ -438,11 +413,13 @@ async function openPortalWork(request: PortalRequest, tracker: NonNullable<Await
     .where('origin', '=', 'request')
     .where(sql<boolean>`options @> ${JSON.stringify({ portal: n })}::jsonb`)
     .executeTakeFirst();
-  const body = existing ? '' : await issueBody(request, tracker.issues);
+  const body = existing ? '' : await issueBody(request, tracker);
   const work = await createRequestWork(tracker, request, body, [LABEL_PORTAL], approved);
+  const github = tracker.integration === 'github';
   const updated = await updateRequest(n, (r) => {
     r.work = work;
-    addEvent(r, { kind: 'work', key: work.key, team: !approved });
+    if (github) r.issue = { number: githubNumber(work), url: work.url };
+    addEvent(r, github ? { kind: 'issue', number: githubNumber(work), team: !approved } : { kind: 'work', key: work.key, team: !approved });
     delete r.worker;
     return r;
   });
