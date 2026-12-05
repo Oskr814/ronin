@@ -496,3 +496,40 @@ describe('pushRefusal', () => {
     expect(pushRefusal('fatal: unable to access: Could not resolve host')).toBeNull();
   });
 });
+
+describe('work.propose (#839)', () => {
+  const scope: RunScope = { threads: [], triggers: [], allowed: ['work.propose'], startSha: 'abc' };
+  const input = {
+    files: ['src/total.ts'],
+    creates: { screen: false, route: false, endpoint: false },
+    schema: false,
+    dependencies: [],
+    integrations: [],
+    approach: 'Sumar el IVA',
+    found: true,
+  };
+  const checkout = (status: string, head = 'abc') => ({ dir: '/tmp', repo: '/tmp', git: async (args: string[]) => (args[0] === 'status' ? status : head) });
+
+  it('leaves the proposal in the work, before the code', async () => {
+    const propose = vi.fn(async () => {});
+
+    expect(await executeAction(scope, checkout(''), { name: 'work.propose', input }, { propose })).toEqual({});
+
+    expect(propose).toHaveBeenCalledWith({ ...input, ruleDefined: true });
+  });
+
+  it.each([
+    ['with changes in the checkout', checkout(' M src/total.ts')],
+    ['after a commit', checkout('', 'def')],
+  ])('refuses it %s: it would only describe the code', async (_, at) => {
+    const propose = vi.fn(async () => {});
+
+    await expect(executeAction(scope, at, { name: 'work.propose', input }, { propose })).rejects.toThrow('antes del código');
+
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("refuses it in a run that doesn't propose", async () => {
+    await expect(executeAction(scope, checkout(''), { name: 'work.propose', input })).rejects.toThrow(ActionRefused);
+  });
+});

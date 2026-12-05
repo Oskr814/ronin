@@ -15,22 +15,33 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 2. **Si te falta información,** y solo si la corrida tiene `issue.comment`: un bug que no puedes reproducir, o un pedido cuyo alcance o enfoque es ambiguo. Comenta en el issue con `issue.comment` lo que encontraste y lo que necesitas saber, esto último en una sección «## Preguntas», con un ítem numerado por pregunta, en español y en palabras simples: la pregunta (sí/no, o cuál opción) y una frase corta de por qué importa, sin rutas, identificadores ni código. Las respuestas sugeridas no van en ese texto: en la línea siguiente, indentada, van como un bloque oculto que el tablero muestra como botones, `<!-- ronin:opciones ["…", "…"] -->`, un arreglo JSON de dos a cuatro respuestas cortas que una persona podría elegir tal cual («Sí, …», «No, …», o cada opción). Toda pregunta lleva su bloque: es lo que le dice al tablero que la hizo ronin. Termina con `result.report` con `status: "needs-info"`, sin tocar código. Si la corrida no tiene `issue.comment`, decide tú lo razonable y anótalo en «## Decisiones propias» del PR.
 
-3. **Implementa** con las convenciones del CLAUDE.md del repo, incluidos sus requisitos de tests. Solo los archivos que hacen falta para esto. No toques el issue: es del supervisor.
+3. **Deja la propuesta técnica,** si la corrida tiene `work.propose`, antes de tocar el código: con código en el checkout se rechaza. Es lo que vas a tocar, y no decides con ella si el cambio es chico o grande: ronin calcula el alcance con reglas sobre estos datos y las zonas del repositorio, y después lo compara con el diff. Por eso va completa y exacta, no optimista:
+
+   ```
+   ronin-act work.propose --json '{"files": ["<cada archivo que cambiarás o crearás, sin los tests: también los tipos, contratos, servicios y clientes de API que el cambio arrastra; rutas reales relativas a la raíz>"],
+     "creates": {"screen": <una pantalla que no existe>, "route": <una ruta nueva>, "endpoint": <un endpoint nuevo; un parámetro más en uno que existe no cuenta>},
+     "schema": <si cambia el esquema de la base>, "dependencies": ["<cada paquete nuevo>"], "integrations": ["<cada sistema externo cuya comunicación cambia>"],
+     "approach": "<en una oración, la solución que elegiste>", "found": <false si no encontraste dónde va el cambio>}'
+   ```
+
+   Si después el código pide algo que la propuesta no nombraba, hazlo igual y dilo en el PR: el diff es lo que cuenta.
+
+4. **Implementa** con las convenciones del CLAUDE.md del repo, incluidos sus requisitos de tests. Solo los archivos que hacen falta para esto. No toques el issue: es del supervisor.
 
    Si la slice termina con requisitos del spec entre paréntesis («(R1, R2)»), léelos en el `spec.md` de la carpeta del spec que enlaza el issue: cada uno se cumple con su criterio de aceptación y tiene una prueba. En la descripción del PR va una línea «Cubre: R1, R2».
 
-4. **Prueba** lo que tocaste con los tests que corresponden. No tienes Docker: los servicios de los tests te los da ronin, con el compose de la rama base.
+5. **Prueba** lo que tocaste con los tests que corresponden. No tienes Docker: los servicios de los tests te los da ronin, con el compose de la rama base.
    - Una base de datos u otro servicio: `ronin-act services.up --json '{"services":["postgres"]}'` devuelve en qué puerto de localhost quedó cada uno; apunta los tests ahí (variables de entorno o el `.env` del checkout, sin commitearlo).
    - Tests que necesitan las herramientas de un contenedor: `ronin-act services.run --service <servicio> --command '<comando>'`, desde Bash con un timeout de 600000 ms: corta a los 9 minutos.
    - Lo que no pudiste correr, dilo en «## Cómo se verificó».
 
-5. **Un solo commit** sobre la base de la rama, con el estilo de commits de la corrida: si hiciste varios mientras trabajabas, júntalos en uno antes de subir.
+6. **Un solo commit** sobre la base de la rama, con el estilo de commits de la corrida: si hiciste varios mientras trabajabas, júntalos en uno antes de subir.
 
-6. **Sube** la rama con `ronin-act git.push`. Rechaza una rama que no salga de su base o que deje cambios sin commitear.
+7. **Sube** la rama con `ronin-act git.push`. Rechaza una rama que no salga de su base o que deje cambios sin commitear.
 
-7. **Abre el PR** con `ronin-act pr.create --title '<título>' --body-file <archivo>`, con la descripción que piden las reglas de la corrida. La base, si es borrador y a quién se asigna los decide ronin.
+8. **Abre el PR** con `ronin-act pr.create --title '<título>' --body-file <archivo>`, con la descripción que piden las reglas de la corrida. La base, si es borrador y a quién se asigna los decide ronin.
 
-8. **Reporta** con `result.report`, al final: un resumen de una línea y, si la corrida pide estado, `status: "done"`.
+9. **Reporta** con `result.report`, al final: un resumen de una línea y, si la corrida pide estado, `status: "done"`.
 
 Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.
 

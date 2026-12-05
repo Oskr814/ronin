@@ -39,7 +39,7 @@ export {
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
 export { formatSummary, matchingLine, summaryLine } from './summary.js';
 export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from './tracker-work.js';
-export type { BranchId, ClosedAs, ModelSlice, StackedPr, StuckWrites, TickWork, WorkTarget, WorkingWork } from './types.js';
+export type { BranchId, ClosedAs, ModelSlice, StackedPr, StuckWrites, TickWork, WorkTarget, WorkTechnical, WorkingWork } from './types.js';
 export { recordEvent } from './work/events.js';
 export { InvalidMoveError } from './work/states.js';
 export type { Querier } from './work/types.js';

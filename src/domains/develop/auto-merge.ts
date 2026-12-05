@@ -20,8 +20,7 @@ import {
 import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { sliceIndexFromBranch, workBranchOf } from '../model/stack.js';
-import { noteMergedChange } from './autonomy/outcomes.js';
+import { workBranchOf } from '../model/stack.js';
 import type { AutoMergeAction } from './types.js';
 
 // `@ronin-agent /auto-merge` on a PR, ronin's take on GitHub's auto-merge
@@ -120,10 +119,7 @@ export async function sweepAutoMerge(): Promise<void> {
       if (own[prNumber]) await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
       else await mergePullRequest(prNumber);
       log.info(`auto-merge pull request #${prNumber}: mergeado`);
-      // What came of a change of ronin's (#739): a portal request's is noted
-      // again, with its technical proposal, when its request sees it merged.
-      const head = candidate.status.headRefName;
-      if (workBranchOf(head) !== null || sliceIndexFromBranch(head) !== null) await noteMergedChange({ pr: prNumber, source: 'issue' });
+      // What came of it (#739) is noted when its work sees it merged (syncMergedSlices).
       if (own[prNumber])
         await forgetOwnApproval(prNumber).catch((error) => log.error(`auto-merge pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
     } catch (error) {

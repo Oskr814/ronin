@@ -179,3 +179,23 @@ describe('describeActions', () => {
     expect(listed[0].inputSchema).toMatchObject({ type: 'object', required: ['commentId', 'body'] });
   });
 });
+
+describe('work.propose (#839)', () => {
+  const run: RunScope = { threads: [], triggers: [], allowed: ['work.propose', 'result.report'] };
+
+  it('takes what the run plans to touch, and what it leaves out counts as no', async () => {
+    expect(await validateAction(run, 'work.propose', { files: [' src/total.ts '], schema: true, approach: 'Sumar el IVA' })).toEqual({
+      name: 'work.propose',
+      input: {
+        files: ['src/total.ts'],
+        creates: { screen: false, route: false, endpoint: false },
+        schema: true,
+        dependencies: [],
+        integrations: [],
+        approach: 'Sumar el IVA',
+        found: true,
+      },
+    });
+    expect(await refusal(validateAction(run, 'work.propose', { files: Array.from({ length: 201 }, (_, i) => `f${i}.ts`) }))).not.toBe('aceptada');
+  });
+});

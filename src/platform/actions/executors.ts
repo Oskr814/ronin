@@ -19,6 +19,7 @@ import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-b
 import { host } from '../host/host.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
+import type { TechnicalProposal } from '../agents/scope.js';
 import { config } from '../config/config.js';
 import { queueLinearAssignment } from '../linear/linear-assign.js';
 import { log } from '../logger.js';
@@ -115,6 +116,10 @@ export interface RunKnowledge {
 // Where a plan's tasks go (tasks.set): the work's, in the model (B3, #501).
 export type RunTasks = (titles: string[]) => Promise<void>;
 
+// Where a work's technical proposal goes (work.propose, #839): the work's,
+// in the model, with the scope it gives.
+export type RunPropose = (proposal: TechnicalProposal) => Promise<void>;
+
 // How the PR of a work's task opens (pr.create, #501 B4): through the code
 // integration, with the line that ties it to the work on top, and written
 // in the model.
@@ -134,6 +139,7 @@ export interface RunTools {
   app?: RunApp;
   knowledge?: RunKnowledge;
   tasks?: RunTasks;
+  propose?: RunPropose;
   openChange?: RunOpenChange;
   comment?: RunComment;
   handOver?: RunHandOver;
@@ -251,7 +257,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks, openChange, comment, handOver }: RunTools = {},
+  { services, app, knowledge, tasks, propose, openChange, comment, handOver }: RunTools = {},
 ): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -369,6 +375,16 @@ export async function executeAction(
       if (!tasks) throw new ActionRefused('esta corrida no planea slices');
       await tasks(action.input.slices);
       return {};
+    case 'work.propose': {
+      if (!propose) throw new ActionRefused('esta corrida no deja una propuesta técnica');
+      // Before the code: a proposal written once the code is there would only describe it.
+      const changed =
+        (await checkout.git(['status', '--porcelain'])) !== '' || (scope.startSha && (await checkout.git(['rev-parse', 'HEAD'])) !== scope.startSha);
+      // tone: keep, an answer to the agent.
+      if (changed) throw new ActionRefused('la propuesta técnica va antes del código, y el checkout ya tiene cambios');
+      await propose({ ...action.input, ruleDefined: true });
+      return {};
+    }
     case 'result.report':
       return {};
   }
