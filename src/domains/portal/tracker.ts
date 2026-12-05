@@ -10,15 +10,14 @@ import { keepPortalRequest } from '@domains/model/requests/keep.js';
 import { workItemId } from '@domains/model/keys.js';
 import type { PortalRequest, RequestWork } from './requests.js';
 
-// A portal request's issue when the repo's issues are in another tracker
-// (Linear; #501, B7d). With GitHub Issues the portal keeps doing it with
-// GitHub (issue.ts, follow.ts): what a person of the team writes goes out
-// with their token. Here it's a work of the model, created in the tracker
-// with origin `request`, and everything goes through the model and the
-// issues contract: delegating it once approved, following it, cancelling
-// it, closing it from the team. What someone of the team asks for goes out
-// as the connection, with a footer saying whose it was: there are no
-// accounts per person until #617.
+// A portal request's issue (#501, B7d; on GitHub too since #838): a work
+// of the model, created in the tracker of the repo's workspace with origin
+// `request`, and everything goes through the model and the issues
+// contract: delegating it once approved, following it, cancelling it,
+// closing it from the team. What someone of the team asks for goes out as
+// the connection, with a footer saying whose it was. A request whose issue
+// was made on GitHub before #838 has only `issue`, and keeps its GitHub
+// path until it ends.
 
 // The model's request of P-n: the portal keeps it on each change
 // (keepPortalRequest, #839), and here it's made if it isn't there yet, so

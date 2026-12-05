@@ -2,7 +2,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  createTrackingIssue,
   listAssignedSpecPrs,
   handMergedSpecPr,
   addIssueLabel,
@@ -29,6 +28,7 @@ import { removeWorktree } from '@platform/git/worktree.js';
 import { sessionsWithPr } from '@domains/spec/store.js';
 import { LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { adoptRepoIssue, repoTracker, createTrackerWork } from '@domains/model/tracker-work.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { prUrl, setState, claim, issueUrl, rootBranchName } from '../work.js';
@@ -74,12 +74,15 @@ export async function adoptSpecOrigin(origin: number, specPaths: string[]): Prom
 // issue it came from: on GitHub, its number is in the branch
 // (ronin/<issue>/spec); on another tracker (ronin/eng-12/spec), its PR is the
 // work's change in the model, and the spec's links go on its issue there.
-// A spec a person wrote gets a new GitHub issue. Exported for direct unit
-// testing.
+// A spec a person wrote gets a new work in the workspace's tracker. Either
+// way the work is in the model from here on (#838): nothing waits for an
+// import to bring it. Exported for direct unit testing.
 export async function trackSpec(pr: { number: number; headRefName: string }, specPaths: string[], title: string): Promise<{ task: TaskIssue; url: string }> {
+  const repo = activeRepo().productRepo;
   const origin = issueFromSpecBranch(pr.headRefName);
   if (origin !== null) {
     const adopted = await adoptSpecOrigin(origin, specPaths);
+    await adoptRepoIssue(getDb(), repo, origin, { origin: 'spec', by: null });
     return { task: githubTaskIssue(adopted.number), url: adopted.url };
   }
 
@@ -89,8 +92,20 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
     return { task: { number: null, target: work.ref, branch: branchIdOf(work.key), key: work.key, workId: work.workId }, url: work.url ?? work.key };
   }
 
-  const created = await createTrackingIssue(`[spec] ${title}`, await renderTrackingIssueBody(specPaths));
-  return { task: githubTaskIssue(created.number), url: created.url };
+  const tracker = await repoTracker(repo);
+  if (!tracker) throw new Error(`${repo} no tiene una integración de issues: se elige en Ajustes → Workspaces`);
+  const github = tracker.integration === 'github';
+  const created = await createTrackerWork(
+    tracker.db,
+    repo,
+    { title: `[spec] ${title}`, body: await renderTrackingIssueBody(specPaths), labels: github ? [LABEL_MANAGED] : [] },
+    `spec:pr-${pr.number}`,
+    { origin: 'spec', by: null },
+  );
+  const url = created.work.url ?? created.work.key;
+  if (github) return { task: githubTaskIssue(Number(created.work.ref.id.split('#').pop())), url };
+
+  return { task: { number: null, target: created.work.ref, branch: branchIdOf(created.work.key), key: created.work.key, workId: created.id }, url };
 }
 
 // Discovery source: a human writes the spec as a PR against the product

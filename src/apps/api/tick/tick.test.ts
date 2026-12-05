@@ -276,6 +276,18 @@ const ingest = vi.hoisted(() => ({
   tracked: [] as string[],
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
+// The spec's work in the model (#838).
+const trackers = vi.hoisted(() => ({
+  adoptRepoIssue: vi.fn(async (..._args: unknown[]) => true),
+  repoTracker: vi.fn(async (..._args: unknown[]) => ({ db: {}, connectionId: 'c1', integration: 'github', issues: {} }) as unknown),
+  createTrackerWork: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
+}));
+vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/model/tracker-work.js')>()),
+  adoptRepoIssue: (...args: unknown[]) => trackers.adoptRepoIssue(...args),
+  repoTracker: (...args: unknown[]) => trackers.repoTracker(...args),
+  createTrackerWork: (...args: unknown[]) => trackers.createTrackerWork(...args),
+}));
 // The workspace's integrations (#501): ready, unless a test says what's missing.
 const integrations = vi.hoisted(() => ({ missing: [] as string[] }));
 vi.mock('@platform/integrations/registry/credentials.js', () => ({
@@ -1162,6 +1174,42 @@ describe('trackSpec', () => {
         /^addSpecLinks \[object Object\] - \[docs\/ronin\/specs\/a\.md\]\(https:\/\/github\.com\/acme\/product\/blob\/main\/docs\/ronin\/specs\/a\.md\)/,
       ),
     ]);
+  });
+
+  it("puts a /spec's GitHub issue in the model as the spec's work (#838)", async () => {
+    trackers.adoptRepoIssue.mockClear();
+
+    const tracked = await trackSpec({ number: 41, headRefName: 'ronin/12/spec' }, ['docs/ronin/specs/a.md'], 'El total');
+
+    expect(tracked.task.number).toBe(12);
+    expect(trackers.adoptRepoIssue).toHaveBeenCalledWith(ingest.db, 'acme/product', 12, { origin: 'spec', by: null });
+  });
+
+  it("makes a spec a person wrote a work of the workspace's tracker, in the model (#838)", async () => {
+    const ref = { connectionId: 'c1', kind: 'work', id: 'acme/product#88' };
+    trackers.createTrackerWork.mockResolvedValueOnce({ id: '9', work: { ref, key: '#88', url: 'https://github.com/acme/product/issues/88' }, created: true });
+
+    const tracked = await trackSpec({ number: 41, headRefName: 'docs/total' }, ['docs/ronin/specs/a.md'], 'El total');
+
+    expect(tracked).toEqual({ task: expect.objectContaining({ number: 88 }), url: 'https://github.com/acme/product/issues/88' });
+    expect(trackers.createTrackerWork).toHaveBeenCalledWith(
+      {},
+      'acme/product',
+      expect.objectContaining({ title: '[spec] El total', labels: ['ronin'] }),
+      'spec:pr-41',
+      { origin: 'spec', by: null },
+    );
+  });
+
+  it('with Linear, the spec a person wrote is a Linear work', async () => {
+    const ref = { connectionId: 'c2', kind: 'work', id: 'uuid-13' };
+    trackers.repoTracker.mockResolvedValueOnce({ db: {}, connectionId: 'c2', integration: 'linear', issues: {} });
+    trackers.createTrackerWork.mockResolvedValueOnce({ id: '10', work: { ref, key: 'ENG-13', url: 'https://linear.app/x/issue/ENG-13' }, created: true });
+
+    const tracked = await trackSpec({ number: 42, headRefName: 'docs/total' }, ['docs/ronin/specs/a.md'], 'El total');
+
+    expect(tracked).toEqual({ task: { number: null, target: ref, branch: 'eng-13', key: 'ENG-13', workId: '10' }, url: 'https://linear.app/x/issue/ENG-13' });
+    expect(trackers.createTrackerWork).toHaveBeenLastCalledWith({}, 'acme/product', expect.objectContaining({ labels: [] }), 'spec:pr-42', expect.anything());
   });
 });
 

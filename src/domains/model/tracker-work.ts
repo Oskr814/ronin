@@ -133,13 +133,17 @@ export async function adoptRepoIssue(db: Db, repo: string, number: number, from:
   return true;
 }
 
-// The tracker of a repo's workspace when it isn't GitHub Issues, or null
-// (GitHub Issues, no workspace): the portal, the explorations
-// and the rest go on with GitHub as before (#501, B7d, B7e).
-export async function otherTracker(repo: string): Promise<{ db: Db; connectionId: string; issues: IssuesIntegration } | null> {
-  const db = getDb();
+// The tracker of a repo's workspace, whichever it is (GitHub Issues,
+// Linear), or null when the repo has no workspace with one.
+export interface RepoTracker {
+  db: Db;
+  connectionId: string;
+  integration: string;
+  issues: IssuesIntegration;
+}
 
-  const row = await db
+async function trackerRow(db: Db, repo: string): Promise<{ id: string; integration: string } | undefined> {
+  return db
     .selectFrom('projects')
     .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
     .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
@@ -147,9 +151,26 @@ export async function otherTracker(repo: string): Promise<{ db: Db; connectionId
     .where('projects.repo', '=', repo)
     .where('connections.disabled_at', 'is', null)
     .executeTakeFirst();
+}
+
+export async function repoTracker(repo: string): Promise<RepoTracker | null> {
+  const db = getDb();
+  const row = await trackerRow(db, repo);
+  if (!row) return null;
+
+  return { db, connectionId: row.id, integration: row.integration, issues: await connectionRegistry().resolve(row.id, 'issues') };
+}
+
+// The tracker of a repo's workspace when it isn't GitHub Issues, or null
+// (GitHub Issues, no workspace): the explorations, the meetings and the
+// rest go on with GitHub as before (#501, B7d, B7e). GitHub's isn't even
+// connected.
+export async function otherTracker(repo: string): Promise<RepoTracker | null> {
+  const db = getDb();
+  const row = await trackerRow(db, repo);
   if (!row || row.integration === 'github') return null;
 
-  return { db, connectionId: row.id, issues: await connectionRegistry().resolve(row.id, 'issues') };
+  return { db, connectionId: row.id, integration: row.integration, issues: await connectionRegistry().resolve(row.id, 'issues') };
 }
 
 // A work of a repo's tracker by the key people call it (ENG-12): its id in
