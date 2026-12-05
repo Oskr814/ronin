@@ -32,7 +32,7 @@ Cuando una etapa de #235 se mergea, lo que cambió se pasa a `DESIGN.md` y la se
 | Reuniones | `MEETINGS_DATA_DIR` | ídem |
 | Despliegues | `DEPLOYS_DATA_DIR` | ídem |
 | Ajustes | `SETTINGS_DATA_DIR` (Postgres con `DATABASE_URL` desde la etapa 2) | ídem |
-| Métricas (caché de GitHub) | `METRICS_DATA_DIR` | ídem |
+| Métricas (lo que cuentan las integraciones, #839) | `metrics_items` en Postgres | la base |
 | Catálogo de seeds | `SEED_CATALOG_DATA_DIR` | ídem |
 | Bitácora de cada app | `KNOWLEDGE_DATA_DIR` (un `bitacora.json` por repo y app) | ídem |
 | Corridas de agentes | `logs/runs/<día>/<corrida>.jsonl` | un archivo por corrida; el tablero los recorre |

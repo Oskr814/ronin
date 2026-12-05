@@ -1,6 +1,6 @@
 import type { UsageMeasurement } from '@platform/claude/claude-usage.js';
 import type { AccountPlan } from '@platform/claude/claude-plans.js';
-import type { RepoData } from './types.js';
+import type { TeamData } from './types.js';
 import { percentile } from './compute.js';
 
 // Métricas → Suscripción (#234): how much of each Claude account's quota
@@ -61,7 +61,7 @@ export interface SubscriptionInput {
   runs: SubRun[];
   // What Métricas read from GitHub for the account's repos, for the cost of
   // each result.
-  repoData: RepoData[];
+  teamData: TeamData;
   now: number;
 }
 
@@ -261,7 +261,7 @@ export function computeSubscription(input: SubscriptionInput) {
     utilization: averaged.length ? { average: round(averaged.reduce((sum, w) => sum + w.close, 0) / averaged.length), weeks: averaged.length } : null,
     value: { days: SPEND_DAYS, equivUsd: round(equivUsd, 2), priceUsd: plan.priceUsd, ratio: plan.priceUsd ? round(equivUsd / plan.priceUsd, 2) : null },
     spend: { days: SPEND_DAYS, byTask: group((r) => r.taskType), byRepo: group((r) => r.repo) },
-    perResult: perResult(input.repoData, runs, since, now),
+    perResult: perResult(input.teamData, runs, since, now),
   };
 }
 
@@ -270,7 +270,15 @@ export function computeSubscription(input: SubscriptionInput) {
 // those of the PRs that close it (with their reviews); a merged PR, its own
 // and those of the issues it closes; a portal request, its own. Failed runs
 // count too: they were spent on it.
-export function perResult(repoData: RepoData[], runs: SubRun[], since: number, now: number) {
+// A GitHub key's repo and number: what a run names. Another tracker's
+// work isn't one of them.
+const parsed = (key: string) => {
+  const m = /^(.+)#(\d+)$/.exec(key);
+
+  return m ? { repo: m[1]!, number: Number(m[2]) } : null;
+};
+
+export function perResult(data: TeamData, runs: SubRun[], since: number, now: number) {
   const priced = runs.filter((r) => typeof r.costUsd === 'number');
   const cost = (repo: string, issues: number[], prs: number[]) =>
     priced
@@ -282,26 +290,28 @@ export function perResult(repoData: RepoData[], runs: SubRun[], since: number, n
     const worked = costs.filter((c) => c > 0);
     return { count: worked.length, avgUsd: worked.length ? round(worked.reduce((a, b) => a + b, 0) / worked.length, 2) : null };
   };
+  const numbers = (keys: string[], repo: string) => keys.flatMap((k) => (parsed(k)?.repo === repo ? [parsed(k)!.number] : []));
   const issueCosts: number[] = [];
   const prCosts: number[] = [];
-  for (const data of repoData) {
-    const prs = Object.values(data.prs);
-    for (const issue of Object.values(data.issues)) {
-      const closed = t(issue.closedAt ?? undefined);
-      if (issue.reason !== 'completed' || !(closed >= since && closed < now)) continue;
-      issueCosts.push(
-        cost(
-          data.repo,
-          [issue.number],
-          prs.filter((p) => p.closes.includes(issue.number)).map((p) => p.number),
+  for (const issue of data.issues) {
+    const at = parsed(issue.key);
+    const closed = t(issue.closedAt ?? undefined);
+    if (!at || issue.reason !== 'completed' || !(closed >= since && closed < now)) continue;
+    issueCosts.push(
+      cost(
+        at.repo,
+        [at.number],
+        numbers(
+          data.prs.filter((p) => p.closes.includes(issue.key)).map((p) => p.key),
+          at.repo,
         ),
-      );
-    }
-    for (const pr of prs) {
-      const merged = t(pr.mergedAt ?? undefined);
-      if (!(merged >= since && merged < now)) continue;
-      prCosts.push(cost(data.repo, pr.closes, [pr.number]));
-    }
+      ),
+    );
+  }
+  for (const pr of data.prs) {
+    const merged = t(pr.mergedAt ?? undefined);
+    if (!(merged >= since && merged < now)) continue;
+    prCosts.push(cost(pr.repo, numbers(pr.closes, pr.repo), numbers([pr.key], pr.repo)));
   }
   const requests = new Map<string, { first: number; usd: number }>();
   for (const r of priced) {

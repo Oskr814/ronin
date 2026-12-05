@@ -1,22 +1,29 @@
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
 
+// A work of the workspace's tracker (#839): a Linear issue, a GitHub one.
 export interface MIssue {
-  number: number;
+  // How the dashboard opens it: owner/repo#12, or <workspace>/ENG-12.
+  id: string;
+  // What people call it: owner/repo#12, ENG-12.
+  key: string;
   title: string;
-  author: string;
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
   // How it closed; null while open. A duplicate counts as not planned.
   reason: 'completed' | 'not_planned' | null;
+  // Who they are in ronin, where it knows them; if not, as the tracker names them.
   assignees: string[];
   labels: string[];
   reopenedAt: string[];
 }
 
+// A change of a repo of the workspace's code host: a pull request.
 export interface MPr {
-  number: number;
+  id: string;
+  key: string;
+  repo: string;
   title: string;
   author: string;
   createdAt: string;
@@ -28,23 +35,23 @@ export interface MPr {
   readyAt: string | null;
   requests: Array<{ reviewer: string; at: string }>;
   reviews: Array<{ author: string; state: string; at: string }>;
-  // Its fix attempts, by review or CI: the ronin:attempts-<n> labels it got
-  // or, since #501's B2c, the attempts of its change in the model.
+  // Its fix attempts, as the model counts them (#501, B2c).
   attempts: number;
-  closes: number[];
+  // The keys of the works it closes.
+  closes: string[];
 }
 
 export interface MRelease {
+  repo: string;
   tag: string;
   publishedAt: string;
   prerelease: boolean;
 }
 
-export interface RepoData {
-  repo: string;
-  syncedAt: string;
-  issues: Record<string, MIssue>;
-  prs: Record<string, MPr>;
+// What Métricas has of the workspaces shown.
+export interface TeamData {
+  issues: MIssue[];
+  prs: MPr[];
   releases: MRelease[];
 }
 

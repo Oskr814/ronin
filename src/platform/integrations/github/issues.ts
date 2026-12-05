@@ -3,6 +3,8 @@ import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ActivityRead, WorkActivity } from '../contract/activity.js';
+import { repoWorkActivity } from './activity.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
 import {
@@ -284,6 +286,15 @@ export class GithubIssues implements IssuesIntegration {
   // repo, as #N; in another, with its key.
   // The project's open issues (every repo of the connection's without
   // one), the last changed first; pull requests left out.
+  // What a repo's issues went through, for Métricas (#839): the issues are
+  // a repo's, so it takes `project`.
+  async activity(cursor: Cursor | null, opts: ActivityRead & { project?: ProjectRef }): Promise<Page<WorkActivity>> {
+    const repo = opts.project && this.repos.find((r) => r.fullName.toLowerCase() === opts.project!.repo.toLowerCase());
+    if (!repo) throw new IntegrationError('invalid', `GitHub: esta conexión no lee los issues de ${opts.project?.repo ?? 'todos sus repositorios a la vez'}`);
+
+    return repoWorkActivity(this.client, repo, cursor, opts);
+  }
+
   async openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
     const first = opts.first ?? 50;
     const repos = opts.project ? this.repos.filter((r) => r.fullName.toLowerCase() === opts.project!.repo.toLowerCase()) : this.repos;

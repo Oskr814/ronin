@@ -4,7 +4,7 @@ import { DAY_MS } from '@apps/dashboard/src/lib/format.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import { ago, useNow } from '@ui/time.js';
-import { duration, num } from '@apps/dashboard/src/pages/metrics/format.js';
+import { duration, keyLabel, num } from '@apps/dashboard/src/pages/metrics/format.js';
 import { MiniBars } from '../MiniBars.js';
 
 type Person = Metrics['people'][number];
@@ -130,15 +130,15 @@ export function People({ m, words }: { m: Metrics; words: Words }) {
                       <ul className="mt-list">
                         {p.openList.length ? (
                           p.openList.map((i) => (
-                            <li key={`${i.repo}#${i.number}`}>
+                            <li key={i.id}>
                               <button
                                 className="link"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  shell.openItem(`${i.repo}#${i.number}`);
+                                  shell.openItem(i.id);
                                 }}
                               >
-                                #{i.number}
+                                {keyLabel(i.key)}
                               </button>
                               <span className="t">{i.title}</span>
                               <span className={`a${now - Date.parse(i.updatedAt) > 14 * DAY_MS ? ' mt-warn' : ''}`}>

@@ -15,8 +15,8 @@ import { Ronin } from './components/Work/Ronin.js';
 import { duration } from './format.js';
 import { Head } from './Head.js';
 
-// Métricas → Trabajo (#222): how work moves in the repos: what comes in and
-// goes out, how long it takes, who carries it and where it gets stuck.
+// Métricas → Trabajo (#222, #839): how work moves in the workspaces: what
+// comes in and goes out, how long it takes, who carries it and where it gets stuck.
 // Admins only. The numbers come computed (domains/metrics/compute.ts); this
 // only draws them. "Resolved" is an issue closed as completed, and times are
 // calendar days.
@@ -29,10 +29,10 @@ export function Work() {
   const session = useSession();
   const now = useNow();
   const [days, setDays] = useViewState<7 | 30 | 90>('mt.days', 30);
-  const [repo, setRepo] = useViewState('mt.repo', '');
+  const [workspace, setWorkspace] = useViewState('mt.workspace', '');
   const query = useQuery({
-    queryKey: ['metrics', days, repo],
-    queryFn: () => ok(client.api.metrics.$get({ query: { days: String(days), ...(repo ? { repo } : {}) } })),
+    queryKey: ['metrics', days, workspace],
+    queryFn: () => ok(client.api.metrics.$get({ query: { days: String(days), ...(workspace ? { workspace } : {}) } })),
     placeholderData: keepPreviousData,
     refetchInterval: EVERY_MS,
   });
@@ -41,9 +41,10 @@ export function Work() {
   }, [query.error, shell]);
 
   const m = query.isPlaceholderData ? undefined : query.data;
-  const repos = query.data?.repos ?? session.repos;
-  const words = useCommonWords(repo ? [repo] : repos);
-  const where = repo ? repo : repos.length === 1 ? repos[0] : `los ${repos.length} repositorios`;
+  const workspaces = query.data?.workspaces ?? [];
+  const words = useCommonWords(session.repos);
+  const named = workspaces.find((w) => w.slug === workspace)?.name;
+  const where = named ?? (workspaces.length === 1 ? workspaces[0]!.name : workspaces.length ? `los ${workspaces.length} workspaces` : 'los workspaces');
   const filters = (
     <div className="mt-filters">
       <div className="mt-seg" role="group" aria-label="Período">
@@ -53,11 +54,11 @@ export function Work() {
           </button>
         ))}
       </div>
-      <select id="mt-repo" aria-label="Repositorio" value={repo} onChange={(e) => setRepo(e.target.value)}>
-        <option value="">Todos los repositorios</option>
-        {repos.map((r) => (
-          <option key={r} value={r}>
-            {r}
+      <select id="mt-workspace" aria-label="Workspace" value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
+        <option value="">Todos los workspaces</option>
+        {workspaces.map((w) => (
+          <option key={w.slug} value={w.slug}>
+            {w.name}
           </option>
         ))}
       </select>
@@ -79,7 +80,7 @@ export function Work() {
           <p className="bad">{error}</p>
         ) : (
           <div className="empty">
-            {query.data ? 'Calculando…' : 'Leyendo GitHub… La primera vez trae 6 meses de historia y puede tardar unos segundos por repositorio.'}
+            {query.data ? 'Calculando…' : 'Leyendo el trabajo de los workspaces… La primera vez trae 6 meses de historia y puede tardar unos segundos.'}
           </div>
         )}
       </div>
@@ -112,12 +113,12 @@ export function Work() {
     <div className="today mt">
       {head}
       <div className="mt-asof">
-        Últimos {m.days} días, comparados con los {m.days} anteriores{oldest ? ` · datos de GitHub de ${ago(oldest, now)}` : ''}
+        Últimos {m.days} días, comparados con los {m.days} anteriores{oldest ? ` · datos de ${ago(oldest, now)}` : ''}
         {query.isFetching ? ' · actualizando…' : ''}
       </div>
       {failed.map((x) => (
-        <p key={x.repo} className="bad">
-          No se pudo leer {x.repo}: {x.error}. Se muestran los datos anteriores.
+        <p key={x.workspace} className="bad">
+          No se pudo leer {workspaces.find((w) => w.slug === x.workspace)?.name ?? x.workspace}: {x.error}. Se muestran los datos anteriores.
         </p>
       ))}
       <div className="tiles mt-tiles">
