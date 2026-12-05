@@ -39,7 +39,9 @@ export interface Deviation {
 export interface Shadowed {
   app: string;
   scope: Scope;
-  request: number;
+  // A portal request's, or the PR of a work's change (#839).
+  request?: number;
+  pr?: number;
   // Undefined while it waits for a dev's decision.
   agreed?: boolean;
 }

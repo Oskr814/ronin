@@ -270,6 +270,24 @@ export interface WorkOutcomesTable {
   recorded_at: ColumnType<Date, string | undefined, string>;
 }
 
+// The autonomy of each change of a work (domains/develop/autonomy/changes.ts, #839).
+export interface ChangeAutonomyTable {
+  repo: string;
+  pr: number;
+  issue_number: number | null;
+  app: string;
+  scope: string;
+  level: string;
+  would_release: boolean | null;
+  agreed: boolean | null;
+  gated_sha: string | null;
+  reasons: ColumnType<unknown, string | undefined, string>;
+  until: ColumnType<Date | null, string | null | undefined, string | null>;
+  approved_sha: string | null;
+  stopped_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  created_at: ColumnType<Date, string | undefined, string>;
+}
+
 // How much review each scope of an app needs (domains/develop/autonomy/levels.ts, #739).
 export interface AutonomyLevelsTable {
   repo: string;
@@ -810,6 +828,7 @@ export interface Database {
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;
+  change_autonomy: ChangeAutonomyTable;
   autonomy_levels: AutonomyLevelsTable;
   skill_instructions: SkillInstructionsTable;
   improvement_proposals: ImprovementProposalsTable;
