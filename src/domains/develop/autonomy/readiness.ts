@@ -5,12 +5,14 @@ import type { RequestRecord } from '@domains/model/requests/types.js';
 import { listLevels } from './levels.js';
 import type { LevelRow, Readiness, Shadowed } from './types.js';
 import { listOutcomes } from './outcomes.js';
+import { changeShadows } from './changes.js';
 import { readinessOf } from './view.js';
 
 // How ready each scope of each app of these repos is to need less review
 // (#739), from all its cases, not only a period's: what Métricas →
 // Autonomía shows and what Ajustes → Workspaces → Autonomía sets the level
-// next to. With the portal's requests as the model keeps them (#839), to name the cases.
+// next to. With the portal's requests as the model keeps them (#839), to name the cases,
+// and the shadow cases of the works' changes.
 
 export function shadowsOf(requests: RequestRecord[], repo: string): Shadowed[] {
   return requests.flatMap((r) =>
@@ -25,17 +27,18 @@ export async function readinessByRepo(
   repos: string[],
   requests?: RequestRecord[],
 ): Promise<{ levels: LevelRow[]; byRepo: Array<{ repo: string; readiness: Readiness[] }>; requests: RequestRecord[] }> {
-  const [all, levels, list] = await Promise.all([
+  const [all, levels, list, changes] = await Promise.all([
     listOutcomes(db, { repos }),
     listLevels(db, repos),
     requests ? Promise.resolve(requests) : listRequestRecords(repos, db),
+    changeShadows(db, repos),
   ]);
   const byRepo = repos.map((repo) => ({
     repo,
     readiness: readinessOf(
       all.filter((o) => o.repo === repo),
       levels.filter((l) => l.repo === repo),
-      shadowsOf(list, repo),
+      [...shadowsOf(list, repo), ...changes.filter((c) => c.repo === repo)],
     ),
   }));
 

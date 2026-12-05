@@ -157,7 +157,13 @@ Cada alcance de cada aplicación tiene su nivel, que se cambia en [Ajustes → W
 - **Bajar lo hace ronin, un paso y enseguida,** cuando alguien pide cambios en un pull request que iba solo.
 - **Para mergear sin un dev,** ronin aprueba el pull request dentro de ronin. Si la protección de la rama pide una aprobación en GitHub, el repositorio tiene que [mergear como administrador](/ronin/referencia/repositorio/); si no, el merge falla y el pull request espera a un dev.
 
-Por ahora los niveles valen para los pedidos menores del portal. Los errores reportados y los issues siguen pasando por un dev.
+Los niveles valen también para los cambios de un trabajo delegado desde el tablero o el tracker, o que viene de un spec, cuando ronin dejó su propuesta técnica antes del código. El alcance y la aplicación salen de esa propuesta, y el nivel se aplica a cada pull request del trabajo:
+
+- **En sombra,** ronin anota en cada head si lo habría dejado seguir. Cuando alguien lo aprueba o pide cambios, o lo mergea sin una review, anota si coincidió. Esos casos cuentan para **Listo para subir** junto a los del portal.
+- **En aprobación tácita o libre,** si el diff pasa los controles, ronin lo aprueba dentro de ronin y el auto-merge del repositorio lo mergea. En tácita, antes comenta en el pull request cuántas horas espera. Si no los pasa, comenta por qué queda para revisión.
+- **Un trabajo sin aplicación** (los archivos de su propuesta no caen en ninguna de `ronin.app.json`) sigue pasando por un dev.
+
+Los errores reportados en el portal siguen pasando por un dev.
 
 ### Propuestas de mejora
 

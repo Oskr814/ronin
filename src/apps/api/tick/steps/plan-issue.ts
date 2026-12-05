@@ -43,7 +43,7 @@ import {
 } from '../work.js';
 import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
-import { recordSlice, answerMentions, syncMergedSlices } from './slice-pr.js';
+import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';
 
 // Whether the issue comes from a spec whose plan can run again: a direct
 // issue has none.
@@ -97,6 +97,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     await recordSlice(issue, stacked);
     prs.set(stacked.number, stacked);
   }
+  await followAutonomy(issue, [...prs.values()]);
 
   let planned = await planWork(plannerDeps(hasSpec(issue), { requests: true }), targetOf(issue));
   if (!planned) {

@@ -105,7 +105,13 @@ export function readinessOf(all: Outcome[], levels: Array<{ app: string; scope: 
       const enough = mine.length >= READY_CASES && clean >= READY_SHARE * mine.length;
       const agreed = decided.filter((s) => s.agreed).length;
       const shadowOk = level !== 'shadow' || (decided.length >= READY_CASES && agreed >= READY_SHARE * decided.length);
-      const disagreed = decided.filter((s) => !s.agreed).map((s) => ({ request: s.request, why: 'el dev decidió distinto de lo que ronin habría hecho' }));
+      const disagreed = decided
+        .filter((s) => !s.agreed)
+        .map((s) => ({
+          ...(s.request ? { request: s.request } : {}),
+          ...(s.pr ? { pr: s.pr } : {}),
+          why: 'el dev decidió distinto de lo que ronin habría hecho',
+        }));
 
       return {
         app,

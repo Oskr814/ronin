@@ -250,6 +250,9 @@ vi.mock('@domains/develop/planner/planner.js', () => ({ planWork: (...args: unkn
 // What came of a merged change, for the autonomy (#739).
 const noteMergedChange = vi.hoisted(() => vi.fn(async () => null));
 vi.mock('@domains/develop/autonomy/outcomes.js', () => ({ noteMergedChange }));
+const changeAutonomyStep = vi.hoisted(() => vi.fn(async () => 'none'));
+const settleShadowOnMerge = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@domains/develop/autonomy/changes.js', () => ({ changeAutonomyStep, settleShadowOnMerge }));
 // The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
 const ingest = vi.hoisted(() => ({
   db: null as object | null,
@@ -500,6 +503,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
       proposal: { technical: proposal, estimated: 'A1' },
       app: 'webapp',
     });
+    expect(settleShadowOnMerge).toHaveBeenCalledWith(229);
   });
 
   it('notes it without an estimate when its work has no proposal', async () => {
@@ -1291,6 +1295,26 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(model.writes[0]).toBe('slicePr 228 0 [object Object]');
     expect(planWork).toHaveBeenCalledWith({ opts: { requests: true } }, 228);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
+  });
+
+  it('follows the autonomy of each open PR of a work with a technical proposal (#839)', async () => {
+    const technical = { proposal: { files: ['src/total.ts'] }, estimate: { scope: 'A1', reasons: [] }, app: 'webapp', at: 'ahora' };
+    Object.assign(model, { technical });
+    planWork.mockResolvedValue(planned([]));
+    changeAutonomyStep.mockClear();
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(changeAutonomyStep).toHaveBeenCalledWith({ technical, issueNumber: 228, pr: expect.objectContaining({ number: 230 }) });
+  });
+
+  it('leaves the autonomy alone when the work has no technical proposal', async () => {
+    planWork.mockResolvedValue(planned([]));
+    changeAutonomyStep.mockClear();
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(changeAutonomyStep).not.toHaveBeenCalled();
   });
 
   it('answers what the planner says, then decides again without the requests and does what it says', async () => {

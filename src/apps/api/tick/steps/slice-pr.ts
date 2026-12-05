@@ -21,6 +21,7 @@ import { config } from '@platform/config/config.js';
 import { withDashboardFooter } from '@platform/github/pr-body.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { noteMergedChange } from '@domains/develop/autonomy/outcomes.js';
+import { changeAutonomyStep, settleShadowOnMerge } from '@domains/develop/autonomy/changes.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { targetOf, nameOf, reviewIssueOf, prUrl, getSlices } from '../work.js';
@@ -146,11 +147,33 @@ export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequest
     if (merged.state !== 'MERGED') continue;
     await modelWrites().sliceMerged(targetOf(issue), slice.index, merged.number);
     await noteOutcome(issue, merged.number);
+    await settleShadowOnMerge(merged.number).catch((error) => log.error(`${nameOf(issue)}: no se pudo anotar la sombra de #${merged.number}`, error));
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
     log.info(`${nameOf(issue)}: slice ${slice.index + 1} mergeada (pull request #${merged.number})`);
   }
   return prs;
+}
+
+// The autonomy of each open PR of the work (#839): with its technical
+// proposal, the level of its app and scope says whether ronin notes what
+// it would have done, or approves it itself once the gates pass. Best
+// effort, each PR on its own: a failure leaves it for a dev, as before.
+export async function followAutonomy(issue: TrackingIssue, prs: StackedPr[]): Promise<void> {
+  if (prs.length === 0) return;
+  const technical = await modelWrites()
+    .technical(targetOf(issue))
+    .catch((error) => void log.error(`${nameOf(issue)}: no se pudo leer su propuesta técnica`, error));
+  if (!technical) return;
+
+  for (const pr of prs) {
+    try {
+      const step = await changeAutonomyStep({ technical, issueNumber: issue.number, pr });
+      if (step !== 'none') log.info(`${nameOf(issue)}: autonomía del pull request #${pr.number}: ${step}`);
+    } catch (error) {
+      log.error(`${nameOf(issue)}: no se pudo seguir la autonomía del pull request #${pr.number}`, error);
+    }
+  }
 }
 
 async function noteOutcome(issue: TrackingIssue, pr: number): Promise<void> {

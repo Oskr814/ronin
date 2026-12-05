@@ -75,8 +75,9 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
   return (
     <>
       <p className="lead">
-        Cuánta revisión necesita cada alcance de cada aplicación para los pedidos menores del portal. Subir un nivel lo decide una persona; ronin lo baja un
-        paso en cuanto alguien pide cambios en un {w.change.one} que iba solo. Si un alcance está listo para subir, y con qué casos, se ve en {metrics}.
+        Cuánta revisión necesita cada alcance de cada aplicación para los pedidos menores del portal y los cambios de los trabajos con propuesta técnica. Subir
+        un nivel lo decide una persona; ronin lo baja un paso en cuanto alguien pide cambios en un {w.change.one} que iba solo. Si un alcance está listo para
+        subir, y con qué casos, se ve en {metrics}.
       </p>
       <Sec title="Los niveles">
         <dl className="aj-levels">
