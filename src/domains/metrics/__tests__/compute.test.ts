@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buckets, computeMetrics, issueKind, median, percentile } from '../compute.js';
-import type { MIssue, MPr, RepoData } from '../types.js';
+import type { MIssue, MPr, MRelease, TeamData } from '../types.js';
 import type { RoninBlock } from '../blocked.js';
 
 const NOW = Date.parse('2026-10-19T12:00:00Z');
@@ -9,9 +9,9 @@ const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
 const issue = (number: number, over: Partial<MIssue> = {}): MIssue => ({
-  number,
+  id: `acme/tienda#${number}`,
+  key: `acme/tienda#${number}`,
   title: `issue ${number}`,
-  author: 'ana-dev',
   createdAt: ago(40 * DAY),
   updatedAt: ago(DAY),
   closedAt: null,
@@ -24,7 +24,9 @@ const issue = (number: number, over: Partial<MIssue> = {}): MIssue => ({
 const done = (number: number, openedDaysAgo: number, closedDaysAgo: number, over: Partial<MIssue> = {}) =>
   issue(number, { createdAt: ago(openedDaysAgo * DAY), closedAt: ago(closedDaysAgo * DAY), updatedAt: ago(closedDaysAgo * DAY), reason: 'completed', ...over });
 const pr = (number: number, over: Partial<MPr> = {}): MPr => ({
-  number,
+  id: `acme/tienda#${number}`,
+  key: `acme/tienda#${number}`,
+  repo: 'acme/tienda',
   title: `PR ${number}`,
   author: 'ana-dev',
   createdAt: ago(5 * DAY),
@@ -39,14 +41,19 @@ const pr = (number: number, over: Partial<MPr> = {}): MPr => ({
   closes: [],
   ...over,
 });
-const repo = (issues: MIssue[], prs: MPr[] = [], releases: RepoData['releases'] = [], name = 'acme/tienda'): RepoData => ({
-  repo: name,
-  syncedAt: ago(0),
-  issues: Object.fromEntries(issues.map((i) => [i.number, i])),
-  prs: Object.fromEntries(prs.map((p) => [p.number, p])),
-  releases,
+const repo = (issues: MIssue[], prs: MPr[] = [], releases: Array<Omit<MRelease, 'repo'>> = []): TeamData => ({
+  issues,
+  prs,
+  releases: releases.map((r) => ({ ...r, repo: 'acme/tienda' })),
 });
-const run = (repos: RepoData[], days: 7 | 30 | 90 = 30, blocks: RoninBlock[] = []) => computeMetrics({ repos, blocks, ronin: 'ronin-agent', days, now: NOW });
+const run = (data: TeamData[], days: 7 | 30 | 90 = 30, blocks: RoninBlock[] = []) =>
+  computeMetrics({
+    data: { issues: data.flatMap((d) => d.issues), prs: data.flatMap((d) => d.prs), releases: data.flatMap((d) => d.releases) },
+    blocks,
+    ronin: 'ronin-agent',
+    days,
+    now: NOW,
+  });
 
 describe('median and percentile', () => {
   it('take the middle, and the value under which p of them fall', () => {
@@ -162,7 +169,7 @@ describe('people', () => {
     const ana = people.find((p) => p.login === 'ana-dev')!;
     expect(ana).toMatchObject({ resolved: 2, open: 1, quiet: 1, merged: 1, reviewRounds: 1, reviews: 1 });
     expect(ana.resolutionMedian).toBe(5 * DAY);
-    expect(ana.openList.map((i) => i.number)).toEqual([3]);
+    expect(ana.openList.map((i) => i.key)).toEqual(['acme/tienda#3']);
   });
 
   it('times how long someone takes to review from when they were asked', () => {
@@ -175,12 +182,12 @@ describe('people', () => {
   it("gives ronin its own row, without the reviewer's columns", () => {
     const ronin = run(data()).people.find((p) => p.login === 'ronin-agent')!;
     expect(ronin).toMatchObject({ agent: true, resolved: 1, open: 1, reviews: null, waitingOnThem: null });
-    expect(ronin.openList[0]).toMatchObject({ number: 4, blocked: true });
+    expect(ronin.openList[0]).toMatchObject({ id: 'acme/tienda#4', blocked: true });
   });
 
   it('lists the PRs waiting for a review longer than 2 days, with who owes it', () => {
     const { health } = run(data());
-    expect(health.waitingReview).toEqual([expect.objectContaining({ number: 22, reviewers: ['caro-dev'] })]);
+    expect(health.waitingReview).toEqual([expect.objectContaining({ key: 'acme/tienda#22', reviewers: ['caro-dev'] })]);
     expect(health.firstTry).toBe(0.5);
   });
 });
@@ -242,11 +249,10 @@ describe('ronin', () => {
       ],
       30,
       [
-        // #2's, one of #4 before the period and one without a cause, and one of a repo not shown.
+        // #2's, and #4's: one before the period and one without a cause.
         { repo: 'acme/tienda', key: 'acme/tienda#2', cause: 'Review que no converge', at: ago(3 * DAY) },
         { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Falta información', at: ago(40 * DAY) },
         { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Sin motivo registrado', at: ago(2 * DAY) },
-        { repo: 'acme/otro', key: 'acme/otro#9', cause: 'Falta información', at: ago(DAY) },
       ],
     );
     expect(m.ronin.share).toBeCloseTo(2 / 3);

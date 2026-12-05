@@ -23,8 +23,8 @@ const runs = [
 vi.mock('@platform/agents/runs.js', () => ({ listRuns: () => runs }));
 const readUsageHistory = vi.fn((_account: string) => []);
 vi.mock('@platform/claude/claude-usage.js', () => ({ usageHistory: async (a: string) => readUsageHistory(a) }));
-const repoDataOf = vi.fn(async (_repos: string[]) => []);
-vi.mock('../view.js', () => ({ repoDataOf: (r: string[]) => repoDataOf(r) }));
+const teamDataOf = vi.fn(async (_repos: string[]) => ({ issues: [], prs: [], releases: [] }));
+vi.mock('../view.js', () => ({ teamDataOf: (r: string[]) => teamDataOf(r) }));
 
 const { subscriptionView } = await import('../subscription-view.js');
 const NOW = Date.parse('2026-10-20T12:00:00Z');
@@ -38,7 +38,7 @@ describe('subscriptionView', () => {
       ['contoso', 1, 0.05],
     ]);
     expect(readUsageHistory.mock.calls.map((c) => c[0])).toEqual(['northwind', 'contoso']);
-    expect(repoDataOf).toHaveBeenCalledWith(['Contoso/contoso']);
+    expect(teamDataOf).toHaveBeenCalledWith(['Contoso/contoso']);
   });
 
   it("computes only the one asked for, and nothing for an account that isn't there", async () => {

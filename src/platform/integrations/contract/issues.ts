@@ -1,5 +1,6 @@
 import type { TaskState, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from './code.js';
+import type { WorkActivityRead } from './activity.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from './common.js';
 
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
@@ -175,4 +176,8 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   planning?(): Promise<Planning>;
   createProject?(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }>;
   setCycle?(ref: ExternalRef, cycleId: string): Promise<void>;
+  // What its works went through, for Métricas (#839, activity.ts): the
+  // scope's (a Linear team's), or `project`'s where the tracker has its
+  // works by project (a GitHub repo's).
+  activity?: WorkActivityRead;
 }

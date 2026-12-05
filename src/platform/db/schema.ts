@@ -770,6 +770,17 @@ export interface OutboxTable {
   entity_id: string | null;
 }
 
+// Métricas (#839, domains/metrics/sync.ts): a work, a change or a release
+// of a workspace, as its integration told it.
+export interface MetricsItemsTable {
+  workspace_id: string;
+  kind: 'work' | 'change' | 'release';
+  key: string;
+  connection_id: string;
+  data: Json<Record<string, unknown>>;
+  updated_at: Stamp;
+}
+
 export interface SyncCursorsTable {
   connection_id: string;
   scope: ColumnType<string, string | undefined, string>;
@@ -836,4 +847,5 @@ export interface Database {
   events: EventsTable;
   outbox: OutboxTable;
   sync_cursors: SyncCursorsTable;
+  metrics_items: MetricsItemsTable;
 }

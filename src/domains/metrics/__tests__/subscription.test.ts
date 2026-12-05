@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { UsageMeasurement } from '@platform/claude/claude-usage.js';
 import type { AccountPlan } from '@platform/claude/claude-plans.js';
-import type { RepoData } from '../types.js';
+import type { TeamData } from '../types.js';
 import { calibrate, computeSubscription, perResult, spentBetween, weeksOf, type SubRun } from '../subscription.js';
 
+const NO_DATA: TeamData = { issues: [], prs: [], releases: [] };
 const H = 3_600_000;
 const D = 24 * H;
 // The week in course resets on Wednesday the 21st; the one before on the 14th.
@@ -89,7 +90,7 @@ describe('computeSubscription', () => {
       repos: ['acme/app'],
       history: history.filter((x) => Date.parse(x.at) <= now),
       runs,
-      repoData: [],
+      teamData: NO_DATA,
       now,
     });
     const week = out.week!;
@@ -113,7 +114,7 @@ describe('computeSubscription', () => {
       repos: [],
       history: [m(START + D, 0.2), m(START + 3 * D, 0.6)],
       runs: [],
-      repoData: [],
+      teamData: NO_DATA,
       now,
     });
     expect(out.week!.projection.exhaustsAt).toBe(iso(START + 5 * D));
@@ -128,7 +129,7 @@ describe('computeSubscription', () => {
       history.push(m(reset - 3 * D, close / 2, { reset }), m(reset - D, close, { reset }));
     });
     history.push({ at: iso(RESET - 7 * D - 2 * H), limitHit: true });
-    const out = computeSubscription({ account: 'acme', plan: MAX5, repos: [], history, runs: [], repoData: [], now: RESET - 2 * D });
+    const out = computeSubscription({ account: 'acme', plan: MAX5, repos: [], history, runs: [], teamData: NO_DATA, now: RESET - 2 * D });
     expect(out.weeks.map((w) => [w.close, w.unused])).toEqual([
       [0.3, 0.7],
       [0.5, 0.5],
@@ -149,7 +150,7 @@ describe('computeSubscription', () => {
       m(w1 - 1000, 0.15, { five: 0.95, fiveReset: w1 + 60_000 }),
       m(w2 - H, 0.2, { five: 0.4, fiveReset: w2 }),
     ];
-    const out = computeSubscription({ account: 'acme', plan: MAX5, repos: [], history, runs: [], repoData: [], now: w2 });
+    const out = computeSubscription({ account: 'acme', plan: MAX5, repos: [], history, runs: [], teamData: NO_DATA, now: w2 });
     expect(out.week!.fiveHour).toEqual({ windows: 2, over90: 1, limitHits: 0 });
   });
 
@@ -162,7 +163,7 @@ describe('computeSubscription', () => {
       repos: [],
       history: [],
       runs,
-      repoData: [],
+      teamData: NO_DATA,
       now,
     });
     expect(out.value).toEqual({ days: 30, equivUsd: 150, priceUsd: 20, ratio: 7.5 });
@@ -182,7 +183,7 @@ describe('computeSubscription', () => {
       repos: [],
       history: [],
       runs: [run(RESET - D, 1, 10)],
-      repoData: [],
+      teamData: NO_DATA,
       now: RESET,
     });
     expect(out.value.ratio).toBeNull();
@@ -193,9 +194,9 @@ describe('perResult', () => {
   const now = RESET;
   const since = now - 30 * D;
   const issue = (number: number, closedAt: number | null, reason: 'completed' | 'not_planned' | null = 'completed') => ({
-    number,
+    id: `acme/app#${number}`,
+    key: `acme/app#${number}`,
     title: '',
-    author: 'x',
     createdAt: iso(since - D),
     updatedAt: iso(now),
     closedAt: closedAt === null ? null : iso(closedAt),
@@ -205,7 +206,9 @@ describe('perResult', () => {
     reopenedAt: [],
   });
   const pr = (number: number, mergedAt: number | null, closes: number[]) => ({
-    number,
+    id: `acme/app#${number}`,
+    key: `acme/app#${number}`,
+    repo: 'acme/app',
     title: '',
     author: 'ronin',
     createdAt: iso(since),
@@ -217,14 +220,12 @@ describe('perResult', () => {
     requests: [],
     reviews: [],
     attempts: 0,
-    closes,
+    closes: closes.map((n) => `acme/app#${n}`),
   });
-  const data: RepoData = {
-    repo: 'acme/app',
-    syncedAt: iso(now),
+  const data: TeamData = {
     releases: [],
-    issues: { 1: issue(1, now - D), 2: issue(2, now - 2 * D), 3: issue(3, now - D, 'not_planned'), 4: issue(4, now - 60 * D), 5: issue(5, now - D) },
-    prs: { 10: pr(10, now - D, [1]), 11: pr(11, now - 2 * D, [2]), 12: pr(12, null, [5]) },
+    issues: [issue(1, now - D), issue(2, now - 2 * D), issue(3, now - D, 'not_planned'), issue(4, now - 60 * D), issue(5, now - D)],
+    prs: [pr(10, now - D, [1]), pr(11, now - 2 * D, [2]), pr(12, null, [5])],
   };
 
   it('adds the runs of an issue, of the PRs that close it and of their reviews, failed ones too', () => {
@@ -236,7 +237,7 @@ describe('perResult', () => {
       run(now - 3 * D, 1, 9, { issueNumber: 3 }),
       run(now - 3 * D, 1, 5, { issueNumber: 1, repo: 'acme/web' }),
     ];
-    const out = perResult([data], runs, since, now);
+    const out = perResult(data, runs, since, now);
     // Issue 1: 4 + 2; issue 2: 1 + 3. The one not planned, the old one and
     // the one nobody at ronin touched (5) don't count.
     expect(out.issue).toEqual({ count: 2, avgUsd: 5 });
@@ -251,6 +252,6 @@ describe('perResult', () => {
       run(now - 40 * D, 1, 4, { portalRequest: 9 }),
       run(now - D, 1, 1, { portalRequest: 9 }),
     ];
-    expect(perResult([], runs, since, now).portal).toEqual({ count: 2, avgUsd: 2 });
+    expect(perResult(NO_DATA, runs, since, now).portal).toEqual({ count: 2, avgUsd: 2 });
   });
 });

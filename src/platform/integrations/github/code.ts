@@ -42,6 +42,8 @@ import {
   type RestComment,
   type RestPull,
 } from './code-nodes.js';
+import type { ActivityRead, ChangeActivity, Release } from '../contract/activity.js';
+import { repoChangeActivity, repoReleases } from './activity.js';
 import { apiQuotaView } from './quota.js';
 import {
   commentOnce,
@@ -338,6 +340,15 @@ export class GithubCode implements CodeIntegration {
   // most every 10 minutes, here and, with `rememberCi`, across processes;
   // unreadable, it does: better to wait for checks than to go on without
   // the CI a repo has.
+  // What its pull requests went through, and its releases, for Métricas (#839).
+  async activity(project: ProjectRef, cursor: Cursor | null, opts: ActivityRead): Promise<Page<ChangeActivity>> {
+    return repoChangeActivity(this.client, repoOf(project.repo), cursor, opts);
+  }
+
+  async releases(project: ProjectRef, since: Date): Promise<Release[]> {
+    return repoReleases(this.client, repoOf(project.repo), since);
+  }
+
   async runsCi(project: ProjectRef): Promise<boolean> {
     const known = this.ci.get(project.repo);
     if (known && this.now().getTime() - known.at < CI_TTL_MS) return known.value;

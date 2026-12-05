@@ -105,10 +105,13 @@ vi.mock('@domains/meetings/launch.js', async (importOriginal) => ({
   launchMeetingWorker: (n: number) => launchMeetingWorker(n),
 }));
 
-const metricsView = vi.fn(async (repos: string[], days: number, repo: string | null) => ({ repos, days, repo }));
+type Ws = { slug: string; repos: string[] };
+const metricsView = vi.fn(async (workspaces: Ws[], days: number, workspace: string | null) => ({ workspaces: workspaces.map((w) => w.slug), days, workspace }));
 vi.mock('@domains/metrics/view.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/metrics/view.js')>()),
-  metricsView: (...args: [string[], number, string | null]) => metricsView(...args),
+  // A workspace per repo, by its name.
+  visibleWorkspaces: async (repos: string[]) => repos.map((r) => ({ slug: r.split('/')[1], repos: [r] })),
+  metricsView: (...args: [Ws[], number, string | null]) => metricsView(...args),
 }));
 
 const launchPortalWorker = vi.fn(async (_n: number) => {});
@@ -423,18 +426,20 @@ describe('an admin (#222)', () => {
     ],
   };
 
-  it('gets the metrics of every repo, or of the one asked', async () => {
-    expect((await call('/api/metrics', 'GET', undefined, ADMIN as never)).body).toEqual({ repos: [SC, BM], days: 30, repo: null });
-    expect((await call(`/api/metrics?days=7&repo=${encodeURIComponent(BM)}`, 'GET', undefined, ADMIN as never)).body).toEqual({
-      repos: [SC, BM],
+  it('gets the metrics of every workspace it sees, or of the one asked (#839)', async () => {
+    const workspaces = [SC, BM].map((r) => r.split('/')[1]);
+
+    expect((await call('/api/metrics', 'GET', undefined, ADMIN as never)).body).toEqual({ workspaces, days: 30, workspace: null });
+    expect((await call(`/api/metrics?days=7&workspace=${workspaces[1]}`, 'GET', undefined, ADMIN as never)).body).toEqual({
+      workspaces,
       days: 7,
-      repo: BM,
+      workspace: workspaces[1],
     });
   });
 
   it('is told what it asked wrong', async () => {
     expect((await call('/api/metrics?days=14', 'GET', undefined, ADMIN as never)).status).toBe(400);
-    expect((await call('/api/metrics?repo=otro%2Frepo', 'GET', undefined, ADMIN as never)).status).toBe(404);
+    expect((await call('/api/metrics?workspace=otro', 'GET', undefined, ADMIN as never)).status).toBe(404);
   });
 });
 

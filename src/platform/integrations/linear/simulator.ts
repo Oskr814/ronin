@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
-import type { LinearStateType } from './issues.js';
+import type { LinearStateType } from './queries.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
 // tests (#501, §10): one organization with its teams, states, labels,
@@ -20,6 +20,7 @@ interface SimIssue {
   labelIds: string[];
   projectId?: string | null;
   cycleId?: string | null;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -133,6 +134,7 @@ export class LinearSimulator {
       stateId: team.states.find((s) => s.type === 'unstarted')!.id,
       assigneeId: null,
       labelIds: [],
+      createdAt: new Date(this.now + 1000).toISOString(),
       updatedAt: this.tick(),
     };
     this.issues.set(issue.id, issue);
@@ -141,6 +143,38 @@ export class LinearSimulator {
 
   editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds' | 'projectId' | 'cycleId'>>) {
     Object.assign(this.issues.get(id)!, patch, { updatedAt: this.tick() });
+  }
+
+  // What Métricas reads of an issue (#839, activity.ts): closed when its
+  // state last moved.
+  private activityNode(i: SimIssue) {
+    const state = this.stateOf(i.id);
+
+    return {
+      identifier: i.identifier,
+      title: i.title,
+      url: `https://linear.app/northwind/issue/${i.identifier}`,
+      createdAt: i.createdAt,
+      updatedAt: i.updatedAt,
+      completedAt: state.type === 'completed' ? i.updatedAt : null,
+      canceledAt: state.type === 'canceled' || state.type === 'duplicate' ? i.updatedAt : null,
+      state: { type: state.type },
+      assignee: i.assigneeId ? this.users.get(i.assigneeId)! : null,
+      labels: { nodes: this.teams.get(i.teamId)!.labels.filter((l) => i.labelIds.includes(l.id)) },
+    };
+  }
+
+  private activityPage(issues: SimIssue[], vars: Record<string, unknown>) {
+    const all = issues.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id));
+    const start = vars.after ? Number(vars.after) : 0;
+    const page = all.slice(start, start + (vars.first as number));
+    const hasNextPage = start + page.length < all.length;
+
+    return {
+      data: {
+        issues: { nodes: page.map((i) => this.activityNode(i)), pageInfo: { hasNextPage, endCursor: hasNextPage ? String(start + page.length) : null } },
+      },
+    };
   }
 
   stateOf(id: string) {
@@ -222,6 +256,22 @@ export class LinearSimulator {
           .slice(0, vars.first as number);
         return reply(200, { data: { issues: { nodes: open.map((i) => this.node(i)) } } });
       }
+      case 'RoninActivity':
+        return reply(
+          200,
+          this.activityPage(
+            [...this.issues.values()].filter((i) => i.teamId === vars.team && i.updatedAt >= (vars.since as string)),
+            vars,
+          ),
+        );
+      case 'RoninActivityOpen':
+        return reply(
+          200,
+          this.activityPage(
+            [...this.issues.values()].filter((i) => i.teamId === vars.team && !['completed', 'canceled', 'duplicate'].includes(this.stateOf(i.id).type)),
+            vars,
+          ),
+        );
       case 'RoninFind': {
         const marker = vars.marker as string;
         const found = [...this.issues.values()].filter((i) => i.teamId === vars.team && (i.description ?? '').includes(marker)).slice(0, 1);

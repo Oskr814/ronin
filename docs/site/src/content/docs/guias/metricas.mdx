@@ -7,19 +7,20 @@ import { Aside } from '@astrojs/starlight/components';
 
 **Métricas**, arriba a la izquierda en el tablero, tiene cuatro pestañas y solo la ven los administradores:
 
-- **Trabajo** (`/metricas`): cómo se mueve el trabajo en los repositorios: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
+- **Trabajo** (`/metricas`): cómo se mueve el trabajo en los workspaces: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
 - **[Pedidos](#pedidos)** (`/metricas/pedidos`): cómo se atienden los pedidos del portal: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan.
 - **[Autonomía](#autonomía)** (`/metricas/autonomia`): si ronin puede trabajar con menos revisión en cada alcance de cada aplicación, con los casos que lo respaldan.
 - **[Suscripción](#suscripción)** (`/metricas/suscripcion`): cuánto se aprovecha cada cuenta de Claude con la que corre ronin.
 
 ![La página Métricas: los seis números del período, el gráfico de issues nuevos y resueltos por semana con la línea del backlog, y cuánto tardan en resolverse](../../../assets/capturas/metricas.png)
 
-Arriba se elige el **período** (7, 30 o 90 días) y el **repositorio**, o todos. Cada número se compara con el período anterior del mismo largo: en verde si mejoró, en rojo si empeoró.
+Arriba se elige el **período** (7, 30 o 90 días) y el **workspace**, o todos. En *Trabajo*, los issues son los del tracker del workspace (Linear o GitHub Issues), y los pull requests y los releases, los de sus repositorios. Cada número se compara con el período anterior del mismo largo: en verde si mejoró, en rojo si empeoró.
 
 <Aside type="note" title="Cómo se cuenta">
-- **Resuelto** es un issue cerrado como completado. Los cerrados como *not planned* o duplicados se cuentan aparte y no entran en ningún tiempo.
+- **Resuelto** es un issue cerrado como completado. Los cerrados como *not planned*, cancelados o duplicados se cuentan aparte y no entran en ningún tiempo.
 - **Los tiempos son en días corridos:** un fin de semana cuenta.
-- Los datos salen de GitHub y se actualizan cada 10 minutos. La página dice de cuándo son.
+- Los datos salen del tracker y del repositorio de cada workspace, y se actualizan cada 10 minutos. La página dice de cuándo son.
+- **Una persona** es una sola fila aunque tenga una cuenta en Linear y otra en GitHub, si las dos están enlazadas a su usuario de ronin (en *Mi perfil*, quién es en Linear).
 </Aside>
 
 ## Resumen y movimiento
@@ -64,7 +65,7 @@ Cada columna se ordena con un clic en su título.
   - los issues abiertos, por cuánto tiempo llevan abiertos;
   - cuántos no tienen a nadie asignado;
   - cuántos están asignados pero llevan 30 días sin moverse;
-  - cuántos de los resueltos se reabrieron, y cuántos se cerraron sin hacer.
+  - cuántos de los resueltos se reabrieron (Linear no lo dice), y cuántos se cerraron sin hacer.
 - **Pull requests esperando review:**
   - los que llevan más de 2 días con una review pedida y sin respuesta, con quién la tiene pendiente;
   - cuánto tarda un pull request de que se abre a que se mergea;
@@ -88,7 +89,7 @@ Cada columna se ordena con un clic en su título.
 
 ![La pestaña Pedidos con datos inventados: los seis números del período, los pedidos nuevos y entregados por semana, y cuánto tarda cada tramo, de color según de quién es la espera](../../../assets/capturas/metricas-pedidos.png)
 
-Usa el mismo período y el mismo repositorio que *Trabajo*. Los datos salen de cada pedido: sus fechas, sus eventos y la decisión del dev. El dueño de un pedido grande sale de GitHub: quien está asignado a su issue.
+Usa el mismo período que *Trabajo*, y se elige el repositorio. Los datos salen de cada pedido: sus fechas, sus eventos y la decisión del dev. El dueño de un pedido grande es quien está asignado a su issue de GitHub.
 
 - **Seis números:**
   - pedidos nuevos;

@@ -12,6 +12,7 @@ const FROM_DETAIL: Array<[string, string]> = [
   ['E2E|falla de CI', 'checks_failing'],
   ['retarget', 'base_not_root'],
   ['checklist de slices|no tiene slices', 'empty_checklist'],
+  // tone: keep, the sentences as they were written.
   ['slices sin (PR|pull request)', 'orphan_task'],
   ['Excepción no manejada', 'exception'],
 ];

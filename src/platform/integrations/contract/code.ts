@@ -1,5 +1,6 @@
 import type { ChangeState } from '@platform/db/schema.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView, WriteAttempt } from './common.js';
+import type { ChangeActivityRead, ReleasesRead } from './activity.js';
 
 // The code role (#501, §4): repos, branches, changes (PRs), checks, reviews
 // and merge. GitHub; later, GitLab.
@@ -126,4 +127,8 @@ export interface CodeIntegration extends Connection<CodeCapabilities> {
   // Whether the project runs CI at all. false: its changes never get
   // checks, and none is passing. Absent, or when it can't tell: true.
   runsCi?(project: ProjectRef): Promise<boolean>;
+  // What its changes went through, and the releases it published, for
+  // Métricas (#839, activity.ts).
+  activity?: ChangeActivityRead;
+  releases?: ReleasesRead;
 }

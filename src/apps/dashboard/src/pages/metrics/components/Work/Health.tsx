@@ -3,7 +3,7 @@ import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { DAY_MS } from '@apps/dashboard/src/lib/format.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import { ago, useNow } from '@ui/time.js';
-import { duration, num, percent } from '@apps/dashboard/src/pages/metrics/format.js';
+import { duration, keyLabel, num, percent } from '@apps/dashboard/src/pages/metrics/format.js';
 import { Delta } from '../Delta.js';
 import { Fact } from '../Fact.js';
 import { MiniBars } from '../MiniBars.js';
@@ -18,15 +18,15 @@ export function Health({ m, words }: { m: Metrics; words: Words }) {
   const h = m.health;
   const ages = h.ages.map((a, i) => ({ ...a, color: AGE_COLOR[i] }));
   const d = m.deploys;
-  const itemButton = (repoName: string, number: number) => (
+  const itemButton = (id: string, key: string) => (
     <button
       className="link"
       onClick={(e) => {
         e.stopPropagation();
-        shell.openItem(`${repoName}#${number}`);
+        shell.openItem(id);
       }}
     >
-      #{number}
+      {keyLabel(key)}
     </button>
   );
 
@@ -65,8 +65,8 @@ export function Health({ m, words }: { m: Metrics; words: Words }) {
         <ul className="mt-list">
           {h.waitingReview.length ? (
             h.waitingReview.map((w) => (
-              <li key={`${w.repo}#${w.number}`}>
-                {itemButton(w.repo, w.number)}
+              <li key={w.id}>
+                {itemButton(w.id, w.key)}
                 <span className="t">{w.title}</span>
                 <span className={`a${now - Date.parse(w.since) > 5 * DAY_MS ? ' mt-warn' : ''}`}>
                   {ago(w.since, now)} · {w.reviewers.map((x) => `@${x}`).join(', ')}

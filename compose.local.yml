@@ -26,7 +26,6 @@ x-ronin-env: &ronin-env
   RONIN_LOGS_DIR: /data/logs
   LOCAL_STATE_PATH: /data/.ronin-state.json
   SETTINGS_DATA_DIR: /data/settings-data
-  METRICS_DATA_DIR: /data/metrics-data
   KNOWLEDGE_DATA_DIR: /data/knowledge
   CLAUDE_CONFIG_DIR: /claude/default
   WORKTREE_BASE_PATH: ""

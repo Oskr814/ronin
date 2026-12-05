@@ -6,7 +6,7 @@ import { subscriptionView } from './subscription-view.js';
 import { visibleRepos } from '../access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { adminsOnly, anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
-import { metricsView, parsePeriod, requestMetricsView } from './view.js';
+import { metricsView, parsePeriod, requestMetricsView, visibleWorkspaces } from './view.js';
 import { getDb } from '@platform/db/db.js';
 import { listOutcomes } from '../develop/autonomy/outcomes.js';
 import { computeAutonomy } from '../develop/autonomy/view.js';
@@ -19,7 +19,7 @@ import { config } from '@platform/config/config.js';
 
 // Métricas (#222, #234) from the dashboard, in Hono (#235, stage 6) —
 // apps/api/routes.ts mounts them under /api/metrics. Admins only:
-//   GET /?days=7|30|90&repo=<owner>/<repo>   how work moves in the repos: what comes in and out, how long it takes, who carries it
+//   GET /?days=7|30|90&workspace=<slug>      how work moves in the workspaces: what comes in and out, how long it takes, who carries it (#839)
 //   GET /requests?days=7|30|90&repo=<owner>/<repo>  how the portal's requests are attended to (#428, metrics/requests.ts)
 //   GET /autonomy?days=7|30|90&repo=<owner>/<repo>  what came of ronin's merged changes, by app and scope (#739, develop/autonomy/view.ts)
 //   POST /autonomy/proposals/<id> { action: apply|dismiss }  what the periodic review proposed (#739)
@@ -45,14 +45,14 @@ export function metricsRoutes() {
               .optional()
               .transform((v) => parsePeriod(v ?? null))
               .refine((days) => days !== null, 'days debe ser 7, 30 o 90'),
-            repo: z.string().optional(),
+            workspace: z.string().optional(),
           }),
         ),
         async (c) => {
-          const { days, repo } = c.req.valid('query');
-          const repos = (await visibleRepos(c.env.access)).map((entry) => entry.productRepo);
-          if (repo && !repos.includes(repo)) return c.json({ error: `no hay un repositorio ${repo}` }, 404);
-          return c.json(await metricsView(repos, days!, repo || null), 200);
+          const { days, workspace } = c.req.valid('query');
+          const workspaces = await visibleWorkspaces((await visibleRepos(c.env.access)).map((entry) => entry.productRepo));
+          if (workspace && !workspaces.some((w) => w.slug === workspace)) return c.json({ error: `no hay un workspace ${workspace}` }, 404);
+          return c.json(await metricsView(workspaces, days!, workspace || null), 200);
         },
       )
       .get(

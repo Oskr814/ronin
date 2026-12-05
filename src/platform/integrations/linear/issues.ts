@@ -14,7 +14,10 @@ import type {
   WorkReflection,
 } from '../contract/issues.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
+import type { ActivityRead, WorkActivity } from '../contract/activity.js';
+import { teamWorkActivity } from './activity.js';
 import type { LinearClient } from './client.js';
+import { Q, type LinearCommentNode, type LinearIssueNode, type LinearPlanningNodes, type LinearState, type LinearStateType } from './queries.js';
 
 // The issues role on Linear (#501, the plan of 16 Nov, PR 2;
 // docs/INTEGRATIONS.md §4, §6). A connection covers the issues of one team
@@ -35,86 +38,9 @@ import type { LinearClient } from './client.js';
 // A block is a label of the team's (ronin:blocked by default), made the
 // first time it's needed; it doesn't move the state.
 
-export type LinearStateType = 'triage' | 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled' | 'duplicate';
-
-interface LinearState {
-  id: string;
-  name: string;
-  type: LinearStateType;
-  position: number;
-}
-
-interface LinearIssueNode {
-  id: string;
-  identifier: string;
-  title: string;
-  description: string | null;
-  url: string;
-  updatedAt: string;
-  state: { id: string; name: string; type: LinearStateType };
-  assignee: { id: string; name: string } | null;
-  labels: { nodes: Array<{ id: string; name: string }> };
-  cycle?: { id: string } | null;
-}
-
-interface LinearCommentNode {
-  id: string;
-  body: string;
-  url: string;
-  createdAt: string;
-  user: { name: string } | null;
-}
-
-const ISSUE_FIELDS = 'id identifier title description url updatedAt state { id name type } assignee { id name } labels { nodes { id name } } cycle { id }';
-
-interface LinearPlanningNodes {
-  projects: {
-    nodes: Array<{
-      id: string;
-      name: string;
-      description: string | null;
-      content: string | null;
-      url: string;
-      status: { name: string; type: string } | null;
-      lead: { name: string } | null;
-    }>;
-  };
-  cycles: { nodes: Array<{ id: string; number: number; name: string | null; startsAt: string; endsAt: string; isActive: boolean }> };
-  members: { nodes: Array<{ id: string; name: string; active: boolean }> };
-}
-
 // A project's summary in the planning a meeting reads, and Linear's limit on it.
 const DESCRIPTION_MAX = 300;
 const PROJECT_SUMMARY_MAX = 255;
-
-const Q = {
-  issue: `query RoninIssue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} } }`,
-  changed: `query RoninChanged($team: ID!, $since: DateTimeOrDuration!, $first: Int!, $after: String) {
-    issues(filter: { team: { id: { eq: $team } }, updatedAt: { gte: $since } }, orderBy: updatedAt, first: $first, after: $after, includeArchived: false) {
-      nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } }`,
-  team: 'query RoninTeam($team: String!) { team(id: $team) { states { nodes { id name type position } } labels { nodes { id name } } } }',
-  update: 'mutation RoninUpdate($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
-  comments: 'query RoninComments($id: String!) { issue(id: $id) { comments(first: 250) { nodes { id body url createdAt user { name } } } } }',
-  comment: 'mutation RoninComment($input: CommentCreateInput!) { commentCreate(input: $input) { comment { id url } } }',
-  label: 'mutation RoninLabel($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { issueLabel { id name } } }',
-  open: `query RoninOpen($team: ID!, $first: Int!) {
-    issues(filter: { team: { id: { eq: $team } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, orderBy: updatedAt, first: $first, includeArchived: false) {
-      nodes { ${ISSUE_FIELDS} } } }`,
-  find: `query RoninFind($team: ID!, $marker: String!) {
-    issues(filter: { team: { id: { eq: $team } }, description: { contains: $marker } }, first: 1, includeArchived: true) { nodes { ${ISSUE_FIELDS} } } }`,
-  create: `mutation RoninCreate($input: IssueCreateInput!) { issueCreate(input: $input) { issue { ${ISSUE_FIELDS} } } }`,
-  upload: `mutation RoninUpload($contentType: String!, $filename: String!, $size: Int!) {
-    fileUpload(contentType: $contentType, filename: $filename, size: $size) { success uploadFile { uploadUrl assetUrl headers { key value } } } }`,
-  planning: `query RoninPlanning($team: String!) { team(id: $team) {
-    projects(first: 150) { nodes { id name description content url status { name type } lead { name } } }
-    cycles(first: 4, filter: { isPast: { eq: false } }, orderBy: createdAt) { nodes { id number name startsAt endsAt isActive } }
-    members(first: 100) { nodes { id name active } } } }`,
-  statuses: 'query RoninProjectStatuses { projectStatuses { nodes { id type position } } }',
-  project: 'mutation RoninProjectCreate($input: ProjectCreateInput!) { projectCreate(input: $input) { success project { id url } } }',
-  attach:
-    'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
-  attachments: 'query RoninAttachments($id: String!) { issue(id: $id) { attachments(first: 100) { nodes { url } } } }',
-};
 
 export interface LinearIssuesOptions {
   connectionId: string;
@@ -237,6 +163,11 @@ export class LinearIssues implements IssuesIntegration {
     const { hasNextPage, endCursor } = data.issues.pageInfo;
     const next: LinearCursor = hasNextPage && endCursor ? { since: c.since, seen: c.seen, after: endCursor, max, maxIds } : { since: max, seen: maxIds };
     return { items: nodes.map((n) => this.toWork(n)), next: encode(next), hasMore: Boolean(hasNextPage && endCursor) };
+  }
+
+  // What the team's issues went through (#839): the team's, whatever the project.
+  activity(cursor: Cursor | null, opts: ActivityRead): Promise<Page<WorkActivity>> {
+    return teamWorkActivity(this.client, this.teamId, cursor, opts);
   }
 
   async reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void> {

@@ -1,9 +1,10 @@
 import { sameLogin } from '@platform/github/login.js';
-import type { MIssue, MPr, RepoData, Period } from './types.js';
+import type { MIssue, MPr, Period, TeamData } from './types.js';
 import type { RoninBlock } from './blocked.js';
 
-// Métricas (#222), computed from what collect.ts keeps and ronin's blocks
-// in the model (blocked.ts): pure, so the page's
+// Métricas (#222), computed from what the contracts told of the
+// workspaces' work (sync.ts, #839) and ronin's blocks in the model
+// (blocked.ts): pure, so the page's
 // numbers are tested here and not against GitHub. Every time is in calendar
 // days (a weekend counts), and "resolved" is an issue closed as completed:
 // one closed as not planned is counted apart and never in the times.
@@ -20,15 +21,11 @@ const REVIEW_WAIT_MS = 2 * DAY;
 const OPEN_LIST = 7;
 const WAITING_LIST = 12;
 
-interface Issue extends MIssue {
-  repo: string;
-}
-interface Pr extends MPr {
-  repo: string;
-}
+type Issue = MIssue;
+type Pr = MPr;
 
 export interface MetricsInput {
-  repos: RepoData[];
+  data: TeamData;
   blocks: RoninBlock[];
   // ronin's GitHub account: its row, and the ronin section.
   ronin: string;
@@ -152,9 +149,7 @@ export function computeMetrics(input: MetricsInput) {
   const { days, now, ronin } = input;
   const a = now - days * DAY,
     pa = a - days * DAY;
-  const issues: Issue[] = input.repos.flatMap((r) => Object.values(r.issues).map((i) => ({ ...i, repo: r.repo })));
-  const prs: Pr[] = input.repos.flatMap((r) => Object.values(r.prs).map((p) => ({ ...p, repo: r.repo })));
-  const repoNames = new Set(input.repos.map((r) => r.repo));
+  const { issues, prs } = input.data;
 
   const current = totals(issues, prs, a, now);
   const previous = totals(issues, prs, pa, a);
@@ -211,8 +206,8 @@ export function computeMetrics(input: MetricsInput) {
           .sort((x, y) => t(x.updatedAt) - t(y.updatedAt))
           .slice(0, OPEN_LIST)
           .map((i) => ({
-            repo: i.repo,
-            number: i.number,
+            id: i.id,
+            key: i.key,
             title: i.title,
             updatedAt: i.updatedAt,
             blocked: i.labels.includes('ronin:blocked'),
@@ -229,8 +224,8 @@ export function computeMetrics(input: MetricsInput) {
       return pending.length
         ? [
             {
-              repo: p.repo,
-              number: p.number,
+              id: p.id,
+              key: p.key,
               title: p.title,
               author: p.author,
               reviewers: pending.map((r) => r.reviewer),
@@ -260,14 +255,14 @@ export function computeMetrics(input: MetricsInput) {
   // --- deploys: published, non-prerelease releases; each merged PR goes out
   // with the first one after its merge.
   const releasesOf = (repo: string) =>
-    (input.repos.find((r) => r.repo === repo)?.releases ?? [])
-      .filter((r) => !r.prerelease)
+    input.data.releases
+      .filter((r) => r.repo === repo && !r.prerelease)
       .map((r) => t(r.publishedAt))
       .sort((x, y) => x - y);
-  const released = input.repos.filter((r) => r.releases.some((x) => !x.prerelease));
-  const releasesIn = (x: number, y: number) => released.reduce((s, r) => s + releasesOf(r.repo).filter((v) => v >= x && v < y).length, 0);
+  const released = [...new Set(input.data.releases.filter((x) => !x.prerelease).map((x) => x.repo))];
+  const releasesIn = (x: number, y: number) => released.reduce((s, repo) => s + releasesOf(repo).filter((v) => v >= x && v < y).length, 0);
   const leads = prs
-    .filter((p) => p.mergedAt && released.some((r) => r.repo === p.repo))
+    .filter((p) => p.mergedAt && released.includes(p.repo))
     .flatMap((p) => {
       const out = releasesOf(p.repo).find((v) => v >= t(p.mergedAt));
       return out !== undefined && out >= a && out < now ? [out - t(p.mergedAt)] : [];
@@ -279,7 +274,7 @@ export function computeMetrics(input: MetricsInput) {
         perWeek: releasesIn(a, now) / (days / 7),
         leadMedian: median(leads),
         perBucket: bks.map((bk) => releasesIn(bk.a, bk.b)),
-        repos: released.map((r) => r.repo),
+        repos: released,
       }
     : null;
 
@@ -289,7 +284,7 @@ export function computeMetrics(input: MetricsInput) {
   const roninMerged = mergedNow.filter((p) => sameLogin(p.author, ronin));
   // The blocks in the period, by their cause; a work finished without
   // blocking had none ever.
-  const recorded = input.blocks.filter((e) => repoNames.has(e.repo) && within(e.at, a, now));
+  const recorded = input.blocks.filter((e) => within(e.at, a, now));
   const everBlocked = new Set(input.blocks.map((e) => e.key));
   const reasons = new Map<string, number>();
   for (const e of recorded) reasons.set(e.cause, (reasons.get(e.cause) ?? 0) + 1);
@@ -299,7 +294,7 @@ export function computeMetrics(input: MetricsInput) {
     peopleResolved: peopleDone.length,
     resolutionMedian: median(roninDone.map(resolution)),
     peopleResolutionMedian: median(peopleDone.map(resolution)),
-    unblocked: roninDone.length ? roninDone.filter((i) => !everBlocked.has(`${i.repo}#${i.number}`)).length / roninDone.length : null,
+    unblocked: roninDone.length ? roninDone.filter((i) => !everBlocked.has(i.key)).length / roninDone.length : null,
     firstTry: roninMerged.length ? roninMerged.filter((p) => changesRequested(p) === 0).length / roninMerged.length : null,
     attempts: roninMerged.length ? roninMerged.reduce((s, p) => s + p.attempts, 0) / roninMerged.length : null,
     blocks: recorded.length,

@@ -1940,18 +1940,17 @@ Una sección del tablero, solo para admins, para entender cómo se mueve el trab
   - sus intentos de fix: los labels `ronin:attempts-<n>` que recibió o, desde #501 (B2c), los intentos de su cambio en el modelo;
   - por qué se bloqueó, agrupado por la causa de cada bloqueo (20.3).
 
-Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se prueban ahí, sin GitHub ni la base. Las rutas (`/api/metrics`, `/api/metrics/subscription`, solo administradores) están en `domains/metrics/routes.ts`, en Hono.
+Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se prueban ahí, sin las integraciones ni la base. Las rutas (`/api/metrics`, `/api/metrics/subscription`, solo administradores) están en `domains/metrics/routes.ts`, en Hono.
 
-#### 20.2 De dónde salen los datos (`domains/metrics/collect.ts`)
+#### 20.2 De dónde salen los datos (`domains/metrics/sync.ts`, #839)
 
-- **De GitHub, por GraphQL:**
-  - de los issues: cuándo se abrieron y cerraron y cómo, a quién están asignados, sus labels, y cuándo se reabrieron;
-  - de los PRs: los pedidos de review, las reviews enviadas, cuándo salieron de draft, los labels de intentos y los issues que cierran;
-  - los releases.
-- **Dónde se guarda:** cada repo en `<METRICS_DATA_DIR>/repos/<owner>__<repo>.json`.
-- **Por incrementos:** cada lectura pide, de la más reciente a la más vieja por `updatedAt`, solo lo que cambió desde la anterior, con 5 minutos de solapamiento.
-- **La primera lectura:** trae 180 días, más todo lo abierto aunque sea más viejo. En un repo con cientos de issues y PRs tarda unos 20 s; las siguientes, un par de segundos.
-- **Cada cuánto:** el servidor lee GitHub como mucho cada 10 minutos por repo, lo pida quien lo pida. Mientras lee, sirve la lectura anterior. Si falla, se queda con la anterior y con el error, que la página muestra.
+Del trabajo de cada workspace, por los contratos de sus integraciones (`platform/integrations/contract/activity.ts`), no de GitHub directo:
+- **Los issues son los del tracker del workspace** (`activity` del contrato de issues, opcional): cuándo se abrieron y cerraron y cómo, a quién están asignados, sus labels y, donde el tracker lo dice, cuándo se reabrieron. GitHub Issues los lee repo por repo, por GraphQL (`github/activity.ts`); Linear, los del equipo (`linear/activity.ts`), sin las reaperturas, que pedirían la historia de cada issue. Un cancelado o duplicado de Linear cuenta como *not planned*.
+- **Los PRs y los releases son los de los repos del workspace** en su conexión de código (`activity` y `releases` del contrato de código, opcionales): los pedidos de review, las reviews enviadas, cuándo salieron de draft y los issues que cierran. Los intentos de un PR son los de su cambio en el modelo.
+- **Dónde se guarda:** una fila por issue, PR o release en `metrics_items` (migración 0058), por workspace; dónde quedó cada lectura, en `sync_cursors` (`metrics:works:<repo>`, `metrics:changes:<repo>`). Un tracker con un alcance propio (un equipo de Linear) ignora el repo y cuenta los mismos issues, que se guardan una vez.
+- **Quién es cada persona:** su usuario de ronin cuando una cuenta suya está enlazada (`identity_accounts`, o quién es en Linear en *Mi perfil*), así sus issues de Linear y sus PRs son una sola fila; si no, como la nombra la integración. La cuenta de GitHub de ronin es su fila.
+- **Por incrementos:** cada lectura pide solo lo que cambió desde la anterior, con 5 minutos de solapamiento. La primera trae 180 días, más todo lo abierto aunque sea más viejo.
+- **Cada cuánto:** como mucho cada 10 minutos por workspace, lo pida quien lo pida. Mientras lee, sirve lo que tiene. Si falla, se queda con eso y con el error, que la página muestra. Los archivos de `METRICS_DATA_DIR` ya no se leen.
 
 #### 20.3 Los bloqueos (`domains/metrics/blocked.ts`, #839)
 
@@ -1963,12 +1962,12 @@ Cada bloqueo que abre ronin guarda su causa (`blocks.cause`, migración 0057): l
 
 | Ruta | Quién | Qué |
 |---|---|---|
-| `GET /api/metrics?days=7\|30\|90&repo=<owner>/<repo>` | admins | el período (30 por defecto) comparado con el anterior, de todos los repos o de uno: los totales, las barras por día o por semana, la distribución de los tiempos, la tabla por persona, la salud del flujo, los despliegues y lo de ronin; en `sources`, de cuándo es la lectura de cada repo y su error |
+| `GET /api/metrics?days=7\|30\|90&workspace=<slug>` | admins | el período (30 por defecto) comparado con el anterior, de todos los workspaces que ve o de uno: los totales, las barras por día o por semana, la distribución de los tiempos, la tabla por persona, la salud del flujo, los despliegues y lo de ronin; en `workspaces`, los que se pueden elegir, y en `sources`, de cuándo es la lectura de cada workspace y su error. Cada issue y PR de las listas trae `id` (cómo lo abre el tablero) y `key` |
 | `GET /api/metrics/subscription?account=<account>` | admins | el aprovechamiento de cada cuenta de Claude, o de una (20.7) |
 
 #### 20.5 La página (`/metricas`)
 
-La entrada *Métricas* de la barra lateral, solo para admins (`access.admin` del snapshot), abre `/metricas`. Lleva el período (7, 30 o 90 días) y el repo. Se vuelve a pedir cada 5 minutos mientras está abierta. Ocupa también la columna del contexto.
+La entrada *Métricas* de la barra lateral, solo para admins (`access.admin` del snapshot), abre `/metricas`. Lleva el período (7, 30 o 90 días) y el workspace. Se vuelve a pedir cada 5 minutos mientras está abierta. Ocupa también la columna del contexto.
 
 Está en cinco bloques:
 - **El resumen:** seis números, cada uno con su variación y su tendencia.
@@ -1992,11 +1991,11 @@ Una segunda pestaña, *Suscripción* (`/metricas/suscripcion`), dibuja `GET /api
 
 #### 20.6 Activarlo
 
-Nada: sin `METRICS_DATA_DIR`, usa `metrics-data/` en el checkout del runner (fuera de git). Lo de GitHub se vuelve a traer solo si se pierde, y los bloqueos están en la base.
+Nada más que la base: lo que se lee de las integraciones está en `metrics_items` y los bloqueos, en el modelo. Un workspace cuya integración no tiene `activity` no suma issues o PRs.
 
 #### 20.6b Pedidos (#428, `domains/metrics/requests.ts`)
 
-La pestaña **Pedidos** (`/metricas/pedidos`, `GET /api/metrics/requests?days=&repo=`, solo admins) calcula, con funciones puras como `compute.ts`, cómo se atienden los pedidos del portal de los repos que se ven. Usa los pedidos (`listRequests`), los nombres de las cuentas (`listUsers`) y, para el dueño de un pedido grande, los asignados de su issue en el caché de GitHub de Métricas (`repoDataOf`). No hay una acción para «tomar» un pedido: el dueño es el asignado, y en un pedido chico, el dev que decidió.
+La pestaña **Pedidos** (`/metricas/pedidos`, `GET /api/metrics/requests?days=&repo=`, solo admins) calcula, con funciones puras como `compute.ts`, cómo se atienden los pedidos del portal de los repos que se ven. Usa los pedidos (`listRequests`), los nombres de las cuentas (`listUsers`) y, para el dueño de un pedido grande, los asignados de su issue en lo que Métricas tiene del trabajo (`teamDataOf`). No hay una acción para «tomar» un pedido: el dueño es el asignado, y en un pedido chico, el dev que decidió.
 
 - **Cómo termina** (`ending`): `closed` con `done` es *entregado* (`resolved` también llega como `closed`), `closed` con `declined` es *declinado*, `expired` es *vencido* o, con `answered`, *respondido por ronin*, y `cancelled` es *cancelado*. Sin ninguno sigue abierto.
 - **Los tramos** (`stretches`), cada uno con de quién es la espera: *leer* (creado → primer `classified`), *prototipo* (`classified` minor → primer prototipo), *reproducir* (`classified` error → primer `reproduced`), *aprobar* (el último mensaje de ronin antes de la decisión → `decision`), *decidir* (la aprobación, o la última reproducción, → `devDecision`), *hacer* (`devDecision` → `closed` done), *grande* (su issue del equipo → `closed`) y *desplegar* (`closed` done → `deployed`). Cada tramo cuenta en el período en que termina.

@@ -142,6 +142,15 @@ describe('Métricas → Trabajo, in React', () => {
     expect(asked).toEqual(['/api/metrics?days=30', '/api/metrics?days=7']);
   });
 
+  it('reads one workspace when one is chosen (#839)', async () => {
+    const { container } = show(<Work />);
+    await waitFor(() => expect(container.querySelector('#mt-workspace option[value="web"]')).not.toBeNull());
+
+    fireEvent.change(container.querySelector('#mt-workspace')!, { target: { value: 'web' } });
+
+    await waitFor(() => expect(asked.at(-1)).toMatch(/^\/api\/metrics\?days=\d+&workspace=web$/));
+  });
+
   it('sorts the people and opens one, whose items open in the dashboard', async () => {
     const { container } = show(<Work />);
     await waitFor(() => expect(container.querySelector('.mt-ppl')).not.toBeNull());
