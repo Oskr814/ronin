@@ -55,6 +55,7 @@ import * as m0053 from './0053_spec_prototypes.js';
 import * as m0054 from './0054_tacit_window.js';
 import * as m0055 from './0055_settings_in_code.js';
 import * as m0056 from './0056_team_roles_only.js';
+import * as m0057 from './0057_block_cause.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -117,4 +118,5 @@ export const migrations: Record<string, Migration> = {
   '0054_tacit_window': m0054,
   '0055_settings_in_code': m0055,
   '0056_team_roles_only': m0056,
+  '0057_block_cause': m0057,
 };

@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { listBlockEvents } from './blocks.js';
+import { listRoninBlocks } from './blocked.js';
 import { readRepoData, syncRepo } from './collect.js';
 import type { RepoData, Period } from './types.js';
 import { computeMetrics, PERIODS } from './compute.js';
@@ -10,7 +10,6 @@ import { listRequests } from '../portal/requests.js';
 
 export { PERIODS } from './compute.js';
 export type { Period } from './types.js';
-export { recordBlockEvent } from './blocks.js';
 
 // The dashboard's Métricas (#222): each repo read from GitHub at most every
 // FRESH_MS, whoever asks; while a read is on its way the previous one is
@@ -56,8 +55,8 @@ export async function metricsView(repos: string[], days: Period, repo: string | 
   const shown = repo ? repos.filter((r) => r === repo) : repos;
   const [read, blocks] = await Promise.all([
     Promise.all(shown.map(async (r) => ({ repo: r, ...(await repoData(r, now)) }))),
-    listBlockEvents().catch((error) => {
-      log.error('métricas: no se pudo leer el registro de bloqueos', error);
+    listRoninBlocks(shown).catch((error) => {
+      log.error('métricas: no se pudieron leer los bloqueos del modelo', error);
       return [];
     }),
   ]);

@@ -13,8 +13,6 @@ export interface MIssue {
   assignees: string[];
   labels: string[];
   reopenedAt: string[];
-  // Each time ronin:blocked was put on it.
-  blockedAt: string[];
 }
 
 export interface MPr {

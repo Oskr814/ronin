@@ -165,6 +165,7 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       await notifyBlocker({
         issueUrl: prUrl(pr.number),
         reason: `Excepción no manejada procesando el pull request del spec: ${(error as Error).message}`,
+        cause: 'exception',
       });
       await setPrState(pr.number, 'blocked').catch(() => {});
     }

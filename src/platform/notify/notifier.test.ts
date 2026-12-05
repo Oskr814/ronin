@@ -15,8 +15,6 @@ vi.mock('nodemailer', () => ({
 
 const recordBlock = vi.fn();
 vi.mock('../state/local-state.js', () => ({ recordBlock: (...args: unknown[]) => recordBlock(...args) }));
-const recordBlockEvent = vi.fn();
-vi.mock('./block-log.js', () => ({ recordBlockEvent: (...args: unknown[]) => recordBlockEvent(...args) }));
 
 const { notifyBlocker, blockedItemNumber, blockedItemKey, sendMail: sendOther } = await import('./notifier.js');
 
@@ -25,7 +23,6 @@ beforeEach(() => {
   config.gmailUser = 'ronin@example.com';
   sendMail.mockResolvedValue(undefined);
   recordBlock.mockResolvedValue(undefined);
-  recordBlockEvent.mockResolvedValue(undefined);
 });
 
 describe('notifyBlocker', () => {
@@ -84,21 +81,15 @@ describe('notifyBlocker — reason kept for the dashboard', () => {
     );
   });
 
-  it('also records it for the metrics, with its repo (#222)', async () => {
-    await notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/401', reason: 'e2e falla 3 veces' });
-    expect(recordBlockEvent).toHaveBeenCalledWith({ repo: 'a/b', item: 401, reason: 'e2e falla 3 veces', at: expect.any(String) });
-  });
+  it('keeps its cause, for the block of the model that Métricas groups by (#839)', async () => {
+    await notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/401', reason: 'e2e falla 3 veces', cause: 'same_failure' });
 
-  it('still sends the email when the metrics record fails', async () => {
-    recordBlockEvent.mockRejectedValueOnce(new Error('disk full'));
-    await expect(notifyBlocker({ issueUrl: 'https://github.com/a/b/issues/1', reason: 'x' })).resolves.toBeUndefined();
-    expect(sendMail).toHaveBeenCalled();
+    expect(recordBlock).toHaveBeenCalledWith('401', expect.objectContaining({ cause: 'same_failure' }), expect.any(Number));
   });
 
   it('keeps nothing for a release, which has no issue or PR', async () => {
     await notifyBlocker({ issueUrl: 'https://github.com/a/b/releases/tag/v1.2.3', reason: 'la novedad falló' });
     expect(recordBlock).not.toHaveBeenCalled();
-    expect(recordBlockEvent).not.toHaveBeenCalled();
     expect(sendMail).toHaveBeenCalled();
   });
 

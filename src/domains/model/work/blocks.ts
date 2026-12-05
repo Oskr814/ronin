@@ -16,6 +16,8 @@ import type { EventContext, Querier, BlockedThing } from './types.js';
 export interface OpenBlock {
   on: BlockedThing;
   reason: string;
+  // Why ronin blocked (#839), for Métricas: the cause notifyBlocker got.
+  cause?: string | null;
   detail: string | null;
   unblock: Record<string, unknown>;
   // A list in `unblock` that a block already open adds to instead of
@@ -34,10 +36,10 @@ export async function openBlock(trx: Querier, ctx: EventContext, block: OpenBloc
     ? sql`excluded.unblock || jsonb_build_object(${block.append}::text, coalesce(blocks.unblock->${block.append}, '[]'::jsonb) || coalesce(excluded.unblock->${block.append}, '[]'::jsonb))`
     : sql`excluded.unblock`;
   const result = await sql<{ id: string; created: boolean }>`
-    insert into blocks (entity_type, entity_id, reason, detail, unblock, created_at)
-    values (${block.on.type}, ${block.on.id}, ${block.reason}, ${block.detail}, ${unblock}::jsonb, ${at})
+    insert into blocks (entity_type, entity_id, reason, cause, detail, unblock, created_at)
+    values (${block.on.type}, ${block.on.id}, ${block.reason}, ${block.cause ?? null}, ${block.detail}, ${unblock}::jsonb, ${at})
     on conflict (entity_type, entity_id, reason) where resolved_at is null
-    do update set detail = excluded.detail, unblock = ${merged}
+    do update set cause = coalesce(excluded.cause, blocks.cause), detail = excluded.detail, unblock = ${merged}
     returning id, (xmax = 0) as created`.execute(trx);
   const { id, created } = result.rows[0]!;
 

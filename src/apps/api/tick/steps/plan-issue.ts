@@ -141,6 +141,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         issueUrl: issue.url,
         ...(pr ? { prUrl: prUrl(pr.number), excerpt: `Pull request #${pr.number}` } : {}),
         reason: blockReason(reason, pr),
+        cause: reason,
       });
       await setState(targetOf(issue), 'blocked');
     },
@@ -257,7 +258,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
         if (attempts <= config.issueErrorRetryLimit) {
           log.info(`${nameOf(issue)}: ${reason} (intento ${attempts}/${config.issueErrorRetryLimit}, reintentando en un tick posterior)`);
         } else {
-          await notifyBlocker({ issueUrl: issue.url, reason });
+          await notifyBlocker({ issueUrl: issue.url, reason, cause: 'exception' });
           await setState(targetOf(issue), 'blocked');
         }
       } catch (escalationError) {

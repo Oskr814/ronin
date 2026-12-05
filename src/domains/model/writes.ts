@@ -254,6 +254,7 @@ export class ModelWrites {
       await openBlock(trx, this.ctx, {
         on: { type: 'work', id: work.id },
         reason: BLOCK_LABELED,
+        cause: record?.cause ?? null,
         detail: record?.reason ?? null,
         unblock: record ? { source: 'repo_state', at: record.at, ...(record.prUrl ? { prUrl: record.prUrl } : {}) } : {},
       });

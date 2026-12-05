@@ -37,8 +37,8 @@ query($owner: String!, $repo: String!, $after: String) {
         author { login }
         assignees(first: 10) { nodes { login } }
         labels(first: 30) { nodes { name } }
-        timelineItems(first: 100, itemTypes: [REOPENED_EVENT, LABELED_EVENT]) {
-          nodes { __typename ... on ReopenedEvent { createdAt } ... on LabeledEvent { createdAt label { name } } }
+        timelineItems(first: 100, itemTypes: [REOPENED_EVENT]) {
+          nodes { __typename ... on ReopenedEvent { createdAt } }
         }
       }
       pageInfo { hasNextPage endCursor }
@@ -111,7 +111,6 @@ export interface RawPr {
   timelineItems: { nodes: RawEvent[] };
 }
 
-const BLOCKED_LABEL = 'ronin:blocked';
 const ATTEMPTS_LABEL = /^ronin:attempts-\d+$/;
 
 export function toIssue(raw: RawIssue): MIssue {
@@ -127,7 +126,6 @@ export function toIssue(raw: RawIssue): MIssue {
     assignees: raw.assignees.nodes.map((a) => a.login),
     labels: raw.labels.nodes.map((l) => l.name),
     reopenedAt: events.filter((e) => e.__typename === 'ReopenedEvent' && e.createdAt).map((e) => e.createdAt!),
-    blockedAt: events.filter((e) => e.__typename === 'LabeledEvent' && e.label?.name === BLOCKED_LABEL && e.createdAt).map((e) => e.createdAt!),
   };
 }
 
