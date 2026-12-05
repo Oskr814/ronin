@@ -23,37 +23,14 @@ useTestDb([
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {}) }));
-const level = { now: 'review' as string, windowMs: 24 * 60 * 60 * 1000 };
-const lowerLevel = vi.fn(async () => 'tacit');
+const level = { now: 'review' as string };
 vi.mock('@domains/develop/autonomy/levels.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/develop/autonomy/levels.js')>()),
   autonomyDb: () => ({}),
   levelOf: async () => level.now,
-  tacitWindowOf: async () => level.windowMs,
-  lowerLevel: (...args: unknown[]) => lowerLevel(...(args as [])),
-}));
-const pr = { state: 'OPEN', reviewDecision: '', headRefOid: 'sha1' };
-const files = { now: [{ path: 'apps/backoffice/src/Orders.tsx', added: false }] };
-vi.mock('@platform/github/github.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/github/github.js')>()),
-  getPullRequestStatus: async () => pr,
-  getPrFileStatuses: async () => files.now,
-}));
-vi.mock('@platform/agents/zones.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/agents/zones.js')>()),
-  readZones: async () => [],
-}));
-const recordOwnApproval = vi.fn(async () => {});
-vi.mock('@platform/state/local-state.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/state/local-state.js')>()),
-  recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...(args as [])),
-}));
-vi.mock('@platform/agents/repo-context.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/agents/repo-context.js')>()),
-  activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/tmp/r', worktreeBasePath: '/tmp/w' }),
 }));
 
-const { autonomyOnApproval, autonomyStep } = await import('../autonomy.js');
+const { autonomyOnApproval } = await import('../autonomy.js');
 
 const technical: NonNullable<PortalRequest['technical']> = {
   proposal: {
@@ -85,10 +62,6 @@ async function approved(over: Partial<PortalRequest> = {}): Promise<number> {
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   level.now = 'review';
-  files.now = [{ path: 'apps/backoffice/src/Orders.tsx', added: false }];
-  Object.assign(pr, { state: 'OPEN', reviewDecision: '', headRefOid: 'sha1' });
-  recordOwnApproval.mockClear();
-  lowerLevel.mockClear();
 });
 
 describe('a portal request by the autonomy of its app and scope (#739)', () => {
@@ -144,7 +117,7 @@ describe('a portal request by the autonomy of its app and scope (#739)', () => {
     });
   });
 
-  it('free: ronin decides it, and approves its PR in ronin when the diff passes the gates', async () => {
+  it('free: ronin decides it, and its work goes on without a dev', async () => {
     level.now = 'free';
     const n = await approved();
     const launch = vi.fn(async () => {});
@@ -153,55 +126,5 @@ describe('a portal request by the autonomy of its app and scope (#739)', () => {
     const decided = (await getRequest(n))!;
     expect(decided).toMatchObject({ status: 'approved', devDecision: { kind: 'review', by: 'ronin', autonomy: 'free' } });
     expect(launch).toHaveBeenCalledWith(n);
-
-    const step = await autonomyStep({ ...decided, pr: 40 });
-    expect(step).toBe('approved');
-    expect(recordOwnApproval).toHaveBeenCalledWith(40, { sha: 'sha1', by: 'ronin', at: expect.any(String) });
-  });
-
-  it('a diff past the proposal goes back to a dev, once per head', async () => {
-    const n = await approved({ status: 'approved', devDecision: { kind: 'review', by: 'ronin', at: '', autonomy: 'free' }, pr: 40 });
-    files.now = [...files.now, { path: 'apps/backoffice/src/Other.tsx', added: false }];
-
-    expect(await autonomyStep((await getRequest(n))!)).toBe('fallback');
-    expect(await autonomyStep((await getRequest(n))!)).toBe('fallback');
-
-    const r = (await getRequest(n))!;
-    expect(r.autonomy?.reasons).toEqual(['tocó lo que la propuesta técnica no nombraba: apps/backoffice/src/Other.tsx']);
-    expect(r.events?.filter((e) => e.kind === 'autonomy' && e.step === 'fallback')).toHaveLength(1);
-    expect(recordOwnApproval).not.toHaveBeenCalled();
-  });
-
-  it('tacit: waits its window, then approves; someone asking for changes stops it and lowers the level', async () => {
-    const n = await approved({ status: 'approved', devDecision: { kind: 'review', by: 'ronin', at: '', autonomy: 'tacit' }, pr: 40 });
-    const t0 = new Date('2026-11-23T10:00:00Z');
-
-    expect(await autonomyStep((await getRequest(n))!, t0)).toBe('window');
-    expect(await autonomyStep((await getRequest(n))!, new Date('2026-11-23T20:00:00Z'))).toBe('window');
-    expect(recordOwnApproval).not.toHaveBeenCalled();
-    expect(await autonomyStep((await getRequest(n))!, new Date('2026-11-24T10:00:01Z'))).toBe('approved');
-
-    const other = await approved({ status: 'approved', devDecision: { kind: 'review', by: 'ronin', at: '', autonomy: 'tacit' }, pr: 41 });
-    pr.reviewDecision = 'CHANGES_REQUESTED';
-    expect(await autonomyStep((await getRequest(other))!, t0)).toBe('stopped');
-    expect(lowerLevel).toHaveBeenCalledOnce();
-    expect(await autonomyStep((await getRequest(other))!, t0)).toBe('none');
-  });
-
-  it('tacit: waits the window of its scope, fixed when it starts', async () => {
-    pr.reviewDecision = '';
-    level.windowMs = 2 * 60 * 60 * 1000;
-    const n = await approved({ status: 'approved', devDecision: { kind: 'review', by: 'ronin', at: '', autonomy: 'tacit' }, pr: 42 });
-    const t0 = new Date('2026-11-23T10:00:00Z');
-
-    expect(await autonomyStep((await getRequest(n))!, t0)).toBe('window');
-    level.windowMs = 48 * 60 * 60 * 1000;
-    const atOneHour = await autonomyStep((await getRequest(n))!, new Date('2026-11-23T11:00:00Z'));
-    const atTwoHours = await autonomyStep((await getRequest(n))!, new Date('2026-11-23T12:00:01Z'));
-
-    expect(atOneHour).toBe('window');
-    expect(atTwoHours).toBe('approved');
-    expect((await getRequest(n))!.autonomy?.until).toBe('2026-11-23T12:00:00.000Z');
-    level.windowMs = 24 * 60 * 60 * 1000;
   });
 });

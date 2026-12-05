@@ -4,6 +4,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { isClosedWork } from '@domains/model/work/states.js';
+import { moveChange } from '@domains/model/work/work.js';
 import { refKey, refOfTarget } from './keys.js';
 import type { WorkTarget, SlicePr, WorkRef } from './types.js';
 
@@ -88,12 +89,22 @@ export async function createChange(trx: Querier, ctx: EventContext, repo: string
 }
 
 export async function refreshChange(trx: Querier, ctx: EventContext, changeId: string, pr: SlicePr): Promise<void> {
-  const row = await trx.selectFrom('changes').select(['draft', 'head_sha']).where('id', '=', changeId).executeTakeFirstOrThrow();
+  const row = await trx.selectFrom('changes').select(['draft', 'head_sha', 'state']).where('id', '=', changeId).executeTakeFirstOrThrow();
+  // Closed without merging and opened again (sliceClosed, #838).
+  if (row.state === 'closed') await moveChange(trx, ctx, changeId, 'open', { payload: { reopened: true } });
+
   const head = pr.headSha ?? row.head_sha;
   if (row.draft === pr.draft && row.head_sha === head) return;
 
   await trx.updateTable('changes').set({ draft: pr.draft, head_sha: head, updated_at: new Date().toISOString() }).where('id', '=', changeId).execute();
   await recordEvent(trx, ctx, { entity: { type: 'change', id: changeId }, kind: 'change.updated', payload: { draft: pr.draft, head } });
+}
+
+// sliceClosed(): a PR closed without merging. One the model doesn't have, or already closed, does nothing.
+export async function closeChange(trx: Querier, ctx: EventContext, repo: string, prNumber: number): Promise<void> {
+  const changeId = await changeIdOf(trx, repo, prNumber);
+  const row = changeId ? await trx.selectFrom('changes').select('state').where('id', '=', changeId).executeTakeFirst() : null;
+  if (changeId && row?.state === 'open') await moveChange(trx, ctx, changeId, 'closed');
 }
 
 export async function createTask(trx: Querier, ctx: EventContext, work: WorkRef, position: number, title: string): Promise<void> {

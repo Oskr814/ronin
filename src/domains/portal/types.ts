@@ -209,10 +209,6 @@ export interface PortalRequest extends RequestRecord {
     // Decided by ronin itself, by the level of its app and scope (#739).
     autonomy?: 'tacit' | 'free';
   };
-  // Going on without a dev (#739): the head the gates last passed or failed
-  // on, why not, until when a tacit one waits for someone to stop it, the
-  // head ronin approved, and whether someone stopped it.
-  autonomy?: { gatedSha?: string; reasons?: string[]; until?: string; approvedSha?: string; stopped?: string };
   // In shadow (#739): whether ronin would have let it go, and, once a dev
   // decided, whether they agreed.
   // `points`: what ronin left for the dev to answer before approving; with

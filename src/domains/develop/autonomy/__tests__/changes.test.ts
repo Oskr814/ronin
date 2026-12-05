@@ -74,6 +74,15 @@ describe('the autonomy of a work change', () => {
     expect(await changeAutonomyOf(db(), REPO, 41)).toBeNull();
   });
 
+  it("goes by the level fixed for the work, over its scope's", async () => {
+    await level('free');
+
+    const decided = await step(open(), new Date(), { ...technical, level: 'review' });
+
+    expect(decided).toBe('none');
+    expect(recordOwnApproval).not.toHaveBeenCalled();
+  });
+
   it('in shadow notes what ronin would have done, and whether the person agreed', async () => {
     await level('shadow');
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
+import { config, LABEL_PORTAL } from '@platform/config/config.js';
 import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest, type PortalRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
@@ -28,17 +28,10 @@ vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) 
 const gh = {
   addIssueLabel: vi.fn(async () => {}),
   closeIssueNotPlanned: vi.fn(async (_n?: unknown, _c?: unknown) => true),
-  createIssue: vi.fn(async () => ({ number: 901, url: 'https://github.com/northwind/shoppingcart/issues/901' })),
-  getIssueState: vi.fn(async (_n?: unknown) => ({ state: 'OPEN', stateReason: '' })),
-  getPullRequestStatus: vi.fn(async () => ({ state: 'OPEN' })),
-  listIssuesWithLabel: vi.fn(async () => [] as Array<{ number: number; body: string; state: string }>),
-  listPrClosingIssues: vi.fn(async () => ({}) as Record<number, number[]>),
 };
 vi.mock('@platform/github/github.js', () =>
   Object.fromEntries(Object.keys(gh).map((k) => [k, (...args: unknown[]) => (gh as Record<string, (...a: unknown[]) => unknown>)[k](...args)])),
 );
-const approvePr = vi.fn(async (..._args: unknown[]) => ({ id: 1, url: 'u' }));
-vi.mock('@platform/github/github-as-user.js', () => ({ approvePr: (...args: unknown[]) => approvePr(...args) }));
 const publishEvidence = vi.fn(async () => 'abc123');
 vi.mock('@domains/runtime/evidence-store.js', () => ({
   publishEvidence: (...args: unknown[]) => publishEvidence(...(args as [])),
@@ -58,13 +51,9 @@ vi.mock('@domains/model/tracker-work.js', () => ({
 }));
 const createRequestWork = vi.fn(async (..._args: unknown[]) => workOf(901));
 const closeRequestWork = vi.fn(async (..._args: unknown[]) => {});
-const requestWorkChange = vi.fn(async (..._args: unknown[]) => null as number | null);
-const requestWorkIssue = vi.fn(async (..._args: unknown[]) => ({ status: 'open', closedReason: null as string | null }));
 vi.mock('../tracker.js', () => ({
   createRequestWork: (...args: unknown[]) => createRequestWork(...args),
   closeRequestWork: (...args: unknown[]) => closeRequestWork(...args),
-  requestWorkChange: (...args: unknown[]) => requestWorkChange(...args),
-  requestWorkIssue: (...args: unknown[]) => requestWorkIssue(...args),
 }));
 // What openPortalIssue handed the model: the request, the body, the labels and whether it's delegated.
 const opened = () => createRequestWork.mock.calls[0] as unknown as [unknown, { number: number; title: string }, string, string[], boolean];
@@ -78,20 +67,6 @@ vi.mock('@platform/agents/repo-context.js', () => ({
 }));
 
 const { portalIssueBody, issueMarker, openPortalIssue } = await import('../issue.js');
-const {
-  closedReply,
-  DECLINED_REPLY,
-  DEPLOY_READY_REPLY,
-  DONE_REPLY,
-  dropCloseNote,
-  FIX_READY_REPLY,
-  FIXED_REPLY,
-  followPortalIssues,
-  noteClosing,
-  PR_READY_REPLY,
-  RESOLVED_REPLY,
-} = await import('../follow.js');
-const { seal } = await import('@platform/crypto/sealed.js');
 
 async function approvedRequest(over: Partial<PortalRequest> = {}): Promise<number> {
   const user = await createUser({ email: `mf${Math.random()}@x.com`, name: 'María Fernández', grants: [], createdBy: 'oskr814' });
@@ -133,15 +108,9 @@ beforeEach(async () => {
   sendMail.mockClear();
   publishEvidence.mockClear();
   for (const fn of Object.values(gh)) fn.mockClear();
-  for (const fn of [createRequestWork, closeRequestWork, requestWorkChange, requestWorkIssue]) fn.mockClear();
+  for (const fn of [createRequestWork, closeRequestWork]) fn.mockClear();
   createRequestWork.mockImplementation(async () => workOf(901));
-  requestWorkChange.mockResolvedValue(null);
-  requestWorkIssue.mockResolvedValue({ status: 'open', closedReason: null });
   tracker.existing = undefined;
-  gh.listIssuesWithLabel.mockResolvedValue([]);
-  gh.listPrClosingIssues.mockResolvedValue({});
-  gh.getPullRequestStatus.mockResolvedValue({ state: 'OPEN' });
-  gh.getIssueState.mockResolvedValue({ state: 'OPEN', stateReason: '' });
 });
 
 describe('portal issues', () => {
@@ -268,7 +237,7 @@ describe('portal issues', () => {
     ]);
   });
 
-  it("a reported error's small fix is ronin's issue, to make from the test and the diff, and is followed like an approved one (#137)", async () => {
+  it("a reported error's small fix is ronin's issue, to make from the test and the diff (#137)", async () => {
     const n = await approvedRequest({ status: 'fixing', prototypes: [] });
     await writeFile(prototypePatchPath(n, 'r1.diff'), 'diff --git a/T.cs b/T.cs\n+[Fact]\n');
     await updateRequest(n, (x) => {
@@ -304,20 +273,6 @@ describe('portal issues', () => {
     expect(body).not.toContain('Cuando se cierre este issue');
     // ronin's: the team hears once there's a PR to approve.
     expect(sendMail).not.toHaveBeenCalled();
-
-    requestWorkChange.mockResolvedValue(950);
-    await followPortalIssues();
-    expect(gh.addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
-    expect((await getRequest(n))?.messages.at(-1)?.text).toBe(FIX_READY_REPLY);
-    expect(sendMail.mock.calls[0]).toMatchObject([
-      { subject: expect.stringContaining('Pull request para aprobar'), text: expect.stringContaining('Es el arreglo de un error que reportó') },
-      expect.any(String),
-    ]);
-    sendMail.mockClear();
-    gh.getPullRequestStatus.mockResolvedValue({ state: 'MERGED' });
-    await followPortalIssues();
-    expect(await getRequest(n)).toMatchObject({ status: 'done', messages: expect.arrayContaining([expect.objectContaining({ text: FIXED_REPLY })]) });
-    expect(sendMail.mock.calls[0]).toMatchObject([{ text: expect.stringContaining('ya está corregido') }, expect.any(String)]);
   });
 
   it('a test that never failed goes as what was tried, not as proof of the error', () => {
@@ -487,84 +442,6 @@ describe('portal issues', () => {
     expect(body).toContain('/data/requests/3/proto/1.diff');
   });
 
-  it('puts ronin:auto-merge on the PR ronin opened, tells the team, and keeps the person posted', async () => {
-    const n = await approvedRequest({ issue: { number: 901, url: 'u' } });
-    gh.listPrClosingIssues.mockResolvedValue({ 950: [901], 951: [12] });
-    await followPortalIssues();
-    expect(gh.addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
-    const r = (await getRequest(n))!;
-    expect(r).toMatchObject({ status: 'approved', pr: 950 });
-    expect(r.messages.at(-1)?.text).toBe(PR_READY_REPLY);
-    expect(sendMail).toHaveBeenCalledOnce();
-    expect(sendMail.mock.calls[0]).toMatchObject([{ to: config.notifyTo, subject: expect.stringContaining('Pull request para aprobar') }, expect.any(String)]);
-    expect(r.events).toEqual([
-      { kind: 'pr', number: 950, at: expect.any(String) },
-      { kind: 'mail', to: 'team', subject: expect.stringContaining('Pull request para aprobar'), ok: true, at: expect.any(String) },
-    ]);
-    // Next tick: nothing new until it merges.
-    sendMail.mockClear();
-    await followPortalIssues();
-    expect(sendMail).not.toHaveBeenCalled();
-    expect((await getRequest(n))?.status).toBe('approved');
-  });
-
-  it('a dev chose to deploy it (#353): its PR is approved as them, once, and their token goes', async () => {
-    (config.dashboard as { sessionSecret: string }).sessionSecret = 's'.repeat(40);
-    const token = seal('gho_inventado', config.dashboard.sessionSecret, 'dev-decision');
-    const n = await approvedRequest({ issue: { number: 901, url: 'u' }, devDecision: { kind: 'deploy', by: 'ana-dev', at: '', token } });
-    gh.listPrClosingIssues.mockResolvedValue({ 950: [901] });
-    await followPortalIssues();
-    expect(gh.addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
-    expect(approvePr).toHaveBeenCalledWith('gho_inventado', 'northwind/shoppingcart', 950, expect.stringContaining(`P-${n}`));
-    const r = (await getRequest(n))!;
-    expect(r.devDecision).toEqual({ kind: 'deploy', by: 'ana-dev', at: '' });
-    expect(r.events?.slice(0, 2)).toEqual([
-      { kind: 'pr', number: 950, at: expect.any(String) },
-      { kind: 'pr-approved', number: 950, by: 'ana-dev', ok: true, at: expect.any(String) },
-    ]);
-    expect(r.messages.at(-1)?.text).toBe(DEPLOY_READY_REPLY);
-    expect((sendMail.mock.calls[0] as unknown as [{ text: string }])[0].text).toContain('ana-dev eligió aprobarlo y desplegarlo');
-  });
-
-  it('deploying it with a token that no longer works, the PR waits for an approval and the request says so', async () => {
-    (config.dashboard as { sessionSecret: string }).sessionSecret = 's'.repeat(40);
-    const token = seal('gho_revocado', config.dashboard.sessionSecret, 'dev-decision');
-    const n = await approvedRequest({ issue: { number: 901, url: 'u' }, devDecision: { kind: 'deploy', by: 'ana-dev', at: '', token } });
-    gh.listPrClosingIssues.mockResolvedValue({ 950: [901] });
-    approvePr.mockRejectedValueOnce(new Error('Bad credentials'));
-    await followPortalIssues();
-    const r = (await getRequest(n))!;
-    expect(r.devDecision?.token).toBeUndefined();
-    expect(r.events?.[1]).toMatchObject({ kind: 'pr-approved', ok: false });
-    expect(r.messages.at(-1)?.text).toBe(PR_READY_REPLY);
-  });
-
-  it('once merged, tells the person it goes out in the next release', async () => {
-    const n = await approvedRequest({ issue: { number: 901, url: 'u' }, pr: 950 });
-    gh.getPullRequestStatus.mockResolvedValue({ state: 'MERGED' });
-    await followPortalIssues();
-    const r = (await getRequest(n))!;
-    expect(r.status).toBe('done');
-    expect(r.messages.at(-1)?.text).toBe(DONE_REPLY);
-    expect(sendMail.mock.calls[0]).toMatchObject([{ subject: expect.stringMatching(/^Listo, sale en la próxima actualización/) }, expect.any(String)]);
-    expect((await getRequest(n))?.events?.map((e) => [e.kind, 'status' in e ? e.status : 'to' in e ? e.to : ''])).toEqual([
-      ['closed', 'done'],
-      ['mail', 'person'],
-    ]);
-  });
-
-  it('a PR closed without merging is forgotten, and an issue closed as done without one finishes it', async () => {
-    const closed = await approvedRequest({ issue: { number: 901, url: 'u' }, pr: 950 });
-    gh.getPullRequestStatus.mockResolvedValue({ state: 'CLOSED' });
-    await followPortalIssues();
-    expect((await getRequest(closed))?.pr).toBeUndefined();
-    expect((await getRequest(closed))?.events).toEqual([{ kind: 'pr-closed', number: 950, at: expect.any(String) }]);
-    gh.listIssuesWithLabel.mockResolvedValue([{ number: 901, body: '', state: 'CLOSED' }]);
-    gh.getIssueState.mockResolvedValue({ state: 'CLOSED', stateReason: 'COMPLETED' });
-    await followPortalIssues();
-    expect((await getRequest(closed))?.status).toBe('done');
-  });
-
   it("opens the team's issue for a big one, assigned to no one, and tells the team with the link", async () => {
     const n = await approvedRequest({
       status: 'big',
@@ -597,115 +474,10 @@ describe('portal issues', () => {
     try {
       const big = await approvedRequest({ status: 'big', verdict: { kind: 'big', reason: 'Toca dos apps.', summary: '', at: '' } });
       await openPortalIssue(big);
-      const approved = await approvedRequest({ issue: { number: 901, url: 'u' } });
-      gh.listPrClosingIssues.mockResolvedValue({ 950: [901] });
-      await followPortalIssues();
-      expect((sendMail.mock.calls as unknown as Array<[{ to: string }]>).map(([mail]) => mail.to)).toEqual(['ana@x.com, luis@x.com', 'ana@x.com, luis@x.com']);
-      expect((await getRequest(approved))?.pr).toBe(950);
+
+      expect((sendMail.mock.calls as unknown as Array<[{ to: string }]>).map(([mail]) => mail.to)).toEqual(['ana@x.com, luis@x.com']);
     } finally {
       delete team.notifyTo;
     }
-  });
-
-  it("when the team's issue closes, tells the person how: solved, or not for now", async () => {
-    const solved = await approvedRequest({ status: 'big', issue: { number: 61, url: 'u' } });
-    const declined = await approvedRequest({ status: 'big', issue: { number: 62, url: 'u' } });
-    const open = await approvedRequest({ status: 'big', issue: { number: 63, url: 'u' } });
-    gh.listIssuesWithLabel.mockResolvedValue([
-      { number: 61, body: '', state: 'CLOSED' },
-      { number: 62, body: '', state: 'CLOSED' },
-      { number: 63, body: '', state: 'OPEN' },
-    ]);
-    gh.getIssueState.mockImplementation(async (n: unknown) => ({ state: 'CLOSED', stateReason: n === 61 ? 'COMPLETED' : 'NOT_PLANNED' }));
-    await followPortalIssues();
-    expect(gh.listIssuesWithLabel).toHaveBeenCalledOnce();
-    expect(await getRequest(solved)).toMatchObject({
-      status: 'resolved',
-      messages: expect.arrayContaining([expect.objectContaining({ text: RESOLVED_REPLY })]),
-    });
-    expect(await getRequest(declined)).toMatchObject({
-      status: 'declined',
-      messages: expect.arrayContaining([expect.objectContaining({ text: DECLINED_REPLY })]),
-    });
-    expect((await getRequest(open))?.status).toBe('big');
-    expect(sendMail.mock.calls.map((c) => (c as unknown as [{ subject: string }])[0].subject).sort()).toEqual([
-      'Resuelto: Total en negrita en Gestionar pedidos',
-      'Revisamos tu pedido: Total en negrita en Gestionar pedidos',
-    ]);
-  });
-
-  it('closed from the tablero with a reason, the person gets those same words, in the portal and by mail', async () => {
-    const n = await approvedRequest({ pr: 950, issue: { number: 901, url: 'u' } });
-    const other = await approvedRequest({ issue: { number: 902, url: 'u' } });
-    expect(
-      await noteClosing('northwind/shoppingcart', { issue: 901, pr: 950 }, 'Ya lo cubre el reporte de ventas.\n\nLo vemos en el próximo ciclo.', 'oskr814'),
-    ).toBe(n);
-    expect(await noteClosing('northwind/shoppingcart', { pr: 999 }, 'x', 'oskr814')).toBeNull();
-    expect(await noteClosing('acme/otro', { issue: 901 }, 'x', 'oskr814')).toBeNull();
-    // Its PR closed, then its issue as not planned.
-    gh.getPullRequestStatus.mockResolvedValue({ state: 'CLOSED' });
-    await followPortalIssues();
-    gh.listIssuesWithLabel.mockResolvedValue([{ number: 901, body: '', state: 'CLOSED' }]);
-    gh.getIssueState.mockResolvedValue({ state: 'CLOSED', stateReason: 'NOT_PLANNED' });
-    await followPortalIssues();
-    const reply = closedReply('declined', 'Ya lo cubre el reporte de ventas.\n\nLo vemos en el próximo ciclo.');
-    expect(await getRequest(n)).toMatchObject({
-      status: 'declined',
-      messages: expect.arrayContaining([expect.objectContaining({ from: 'ronin', text: reply })]),
-    });
-    expect(reply).toContain('decidió no hacerlo por ahora:\n\nYa lo cubre');
-    const [mail] = sendMail.mock.calls.at(-1) as unknown as [{ text: string; html: string }];
-    expect(mail.text).toContain('Ya lo cubre el reporte de ventas.\n\nLo vemos en el próximo ciclo.');
-    expect(mail.html).toContain('Lo vemos en el próximo ciclo.');
-    // Without one, the usual words; a note taken back leaves nothing.
-    await noteClosing('northwind/shoppingcart', { issue: 902 }, 'x', 'oskr814');
-    await dropCloseNote(other);
-    expect((await getRequest(other))?.closeNote).toBeUndefined();
-  });
-
-  it('an approved one the team closed as not planned, without its PR, is declined', async () => {
-    const n = await approvedRequest({ issue: { number: 901, url: 'u' } });
-    gh.listIssuesWithLabel.mockResolvedValue([{ number: 901, body: '', state: 'CLOSED' }]);
-    gh.getIssueState.mockResolvedValue({ state: 'CLOSED', stateReason: 'NOT_PLANNED' });
-    await followPortalIssues();
-    expect((await getRequest(n))?.status).toBe('declined');
-  });
-
-  it('a request that changed while GitHub answered is left alone: no close, no mail (#402)', async () => {
-    const n = await approvedRequest({ status: 'big', issue: { number: 901, url: 'u' } });
-    gh.listIssuesWithLabel.mockResolvedValue([{ number: 901, body: '', state: 'CLOSED' }]);
-    // Handed back to ronin for its prototype, its issue unlinked, while the pass asked how the issue closed.
-    gh.getIssueState.mockImplementation(async () => {
-      await updateRequest(n, (x) => {
-        x.status = 'minor';
-        delete x.issue;
-      });
-      return { state: 'CLOSED', stateReason: 'NOT_PLANNED' };
-    });
-    await followPortalIssues();
-    const r = (await getRequest(n))!;
-    expect(r.status).toBe('minor');
-    expect(r.messages.map((m) => m.text)).not.toContain(DECLINED_REPLY);
-    expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it("a PR found for a request cancelled meanwhile doesn't touch it (#402)", async () => {
-    const n = await approvedRequest({ issue: { number: 901, url: 'u' } });
-    gh.listPrClosingIssues.mockImplementation(async () => {
-      await updateRequest(n, (x) => {
-        x.status = 'cancelled';
-      });
-      return { 950: [901] };
-    });
-    await followPortalIssues();
-    expect((await getRequest(n))?.pr).toBeUndefined();
-    expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it('leaves other repos and requests without an issue alone', async () => {
-    await approvedRequest({ repo: 'Contoso/contoso', issue: { number: 5, url: 'u' } });
-    await approvedRequest();
-    await followPortalIssues();
-    expect(gh.listPrClosingIssues).not.toHaveBeenCalled();
   });
 });

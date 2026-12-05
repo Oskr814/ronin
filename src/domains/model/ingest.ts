@@ -18,6 +18,9 @@ import { reflectWork } from './reflect.js';
 //   which stops the planner. The tick finishes it as it always did, once
 //   no PR of its is open (finishClosedOutside): done, or discarded when it
 //   was closed as not planned. Reopened before that, the block resolves.
+// - A work never delegated (a team's portal request, #838) closed there: it
+//   ends right away, done or discarded as it was closed. Nothing of ronin's
+//   waits on it.
 // What ronin itself wrote comes back too: a change is a person's only when
 // the tracker differs from the last reflection that went out, and none is
 // waiting to go (that one wins: §6).
@@ -266,6 +269,13 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
   // canceled while ronin's first reflection waited was opened again, and the
   // cursor had gone past the cancel).
   const closing = ext.status === 'closed' && OPEN.includes(work.state) && !has(BLOCK_CLOSED_OUTSIDE);
+  if (ext.status === 'closed' && work.state === 'new') {
+    const to: WorkState = ext.closedReason === 'not_planned' ? 'discarded' : 'done';
+    log.info(`modelo: ${ext.ref.id}: se cerró afuera sin que ronin lo tomara; queda ${to === 'done' ? 'hecho' : 'descartado'}`);
+    await moveWork(trx, CTX, work.id, to, { payload: { closedOutside: true } });
+
+    return true;
+  }
   if (!closing && reflections.some((r) => r.state === 'pending' || r.state === 'sending')) return false;
   const sent = (reflections.find((r) => r.state === 'done')?.payload as { reflection?: WorkReflection } | undefined)?.reflection;
   const shown = sent?.blocked ?? has(BLOCK_LABELED);

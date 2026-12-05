@@ -4,6 +4,7 @@ import { resolveBlock } from '@domains/model/work/blocks.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveWork } from '@domains/model/work/work.js';
+import { InvalidMoveError } from '@domains/model/work/states.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
 import { WORKING } from './constants.js';
@@ -31,9 +32,11 @@ export async function setTechnical(trx: Querier, ctx: EventContext, work: WorkRe
 // The work's technical proposal, if a run left one.
 export async function technicalOf(db: Querier, workId: string): Promise<WorkTechnical | null> {
   const row = await db.selectFrom('works').select('options').where('id', '=', workId).executeTakeFirst();
-  const technical = (row?.options as { technical?: WorkTechnical } | undefined)?.technical;
+  const options = row?.options as { technical?: WorkTechnical; autonomy?: WorkTechnical['level'] } | undefined;
+  const technical = options?.technical;
+  if (!technical?.proposal || !technical.estimate) return null;
 
-  return technical?.proposal && technical.estimate ? technical : null;
+  return options?.autonomy ? { ...technical, level: options.autonomy } : technical;
 }
 
 // planTasks(): the work planned, and its tasks as the plan's titles.
@@ -155,6 +158,11 @@ export async function releaseRunner(trx: Querier, ctx: EventContext, work: WorkR
 
 // close(): its blocks resolved, closed as `as`, and its runner let go.
 export async function closeWork(trx: Querier, ctx: EventContext, work: WorkRef, as: ClosedAs, by: string | null, user: string | null): Promise<void> {
+  // The core lets a work never delegated end done, for one the team closed in the tracker (ingest.ts);
+  // from the dashboard, one that didn't start yet can only be discarded.
+  const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
+  if (state === 'new' && as === 'done') throw new InvalidMoveError('work', state, as);
+
   const open = await trx
     .selectFrom('blocks')
     .select('reason')

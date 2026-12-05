@@ -135,6 +135,29 @@ export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean>
   return id !== null;
 }
 
+// The portal's requests by their works (#838, portal/progress.ts): a pass
+// whenever the model moved a work or a change since the last one this
+// process saw, and one when it starts. One queued is enough (dedupe): the
+// pass reads what the model says now, not the events.
+const PROGRESS_KINDS = ['work.state', 'change.created', 'change.state'];
+let progressSeen: string | null = null;
+
+export async function schedulePortalProgress(db: Db): Promise<boolean> {
+  const row = await db
+    .selectFrom('events')
+    .select((eb) => eb.fn.max('id').as('last'))
+    .where('kind', 'in', PROGRESS_KINDS)
+    .executeTakeFirst();
+  const last = row?.last == null ? '' : String(row.last);
+  if (last === progressSeen) return false;
+
+  const id = await enqueue(db, 'portal-progress', { dedupeKey: 'portal-progress' });
+  progressSeen = last;
+  if (id) log.info(`planificador: seguimiento de los pedidos en cola (${id})`);
+
+  return true;
+}
+
 // What tells the planner something changed outside, besides the webhooks: a
 // probe of each repo (platform/integrations/github/probe.ts), every minute
 // while a work of the repo waits for something (in progress or in review in
@@ -268,6 +291,7 @@ export function startScheduler(db: Db): () => void {
       await scheduleTick(db);
       await scheduleModelImport(db).catch((error) => log.error('planificador: no se pudo encolar la importación al modelo', error));
       await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
+      await schedulePortalProgress(db).catch((error) => log.error('planificador: no se pudo encolar el seguimiento de los pedidos', error));
       await scheduleImprove(db).catch((error) => log.error('planificador: no se pudo encolar la revisión periódica', error));
       if (install().probe) await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {

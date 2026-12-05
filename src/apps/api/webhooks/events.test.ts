@@ -77,7 +77,7 @@ describe('scopeForEvent', () => {
 
   it('scopes an event on a PR ronin does not manage to that PR alone', () => {
     expect(scopeForEvent('pull_request', { action: 'opened', pull_request: externalPr, repository }, tracked, 'ronin-agent')?.scope).toEqual({
-      flows: ['issues', 'review', 'exploration', 'portal', 'auto-merge'],
+      flows: ['issues', 'review', 'exploration', 'auto-merge'],
       resources: ['pr-41'],
     });
   });
@@ -92,17 +92,16 @@ describe('scopeForEvent', () => {
     }
   });
 
-  it("follows a portal request's issue when it closes", () => {
-    expect(scopeForEvent('issues', { action: 'closed', issue: { number: 40 }, repository }, tracked, 'ronin-agent')?.scope.flows).toEqual(['portal']);
+  it('reads a closed issue into the model, which tells a portal request', () => {
+    expect(scopeForEvent('issues', { action: 'closed', issue: { number: 40 }, repository }, tracked, 'ronin-agent')?.scope.flows).toEqual(['issues']);
   });
 
-  it('cleans up after a closed or merged PR, starts a spec merged by hand, lets a PR stacked on it auto-merge, and follows a portal request', () => {
+  it('cleans up after a closed or merged PR, starts a spec merged by hand, and lets a PR stacked on it auto-merge', () => {
     expect(scopeForEvent('pull_request', { action: 'closed', pull_request: slicePr, repository }, tracked, 'ronin-agent')?.scope.flows).toEqual([
       'assign',
       'sweeps',
       'issues',
       'auto-merge',
-      'portal',
     ]);
   });
 

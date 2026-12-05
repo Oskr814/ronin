@@ -10,10 +10,6 @@ export type Flow =
   | 'assign'
   | 'sweeps'
   | 'auto-merge'
-  // The request portal's issues (#114): an approved one's PR gets
-  // ronin:auto-merge, its merge tells the person; so does the team's issue
-  // closing.
-  | 'portal'
   // The releases ronin published (#158): their workflow ending tells the
   // portal requests they carried.
   | 'deploys'

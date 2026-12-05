@@ -2,7 +2,7 @@ import { config } from '@platform/config/config.js';
 import type { Access } from '@domains/access/types.js';
 import { getDb } from '@platform/db/db.js';
 import { listRequests } from '@domains/portal/requests.js';
-import { requestBehind } from '@domains/portal/follow.js';
+import { requestBehind } from '@domains/portal/close-note.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
 import { askReasonForRequest, listActions } from '../actions.js';
 import { refIssue } from '../detail.js';

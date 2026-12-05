@@ -8,7 +8,8 @@ export { PrototypeDeclined, makePrototype, releasePrototypeLock, waitForPrototyp
 export { decisionScope, isOpen, requestDetail, requestImage, requestPatch, requestRow, withTeamPr } from './board.js';
 export { devDecide, parseDevDecision } from './dev-decision.js';
 export { expirePortalRequests } from './expire.js';
-export { dropCloseNote, followPortalIssues, noteClosing, requestBehind } from './follow.js';
+export { dropCloseNote, noteClosing, requestBehind } from './close-note.js';
+export { followedRepos, syncRequestProgress } from './progress.js';
 export { clientIp, missingPortalConfig } from './http.js';
 export { MAX_IMAGES, MAX_IMAGE_BYTES, parseImages } from './images.js';
 export { sweepPortalRequests } from './launch.js';

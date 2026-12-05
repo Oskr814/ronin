@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
-import { dropCloseNote, noteClosing } from '@domains/portal/follow.js';
+import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { runDecision } from '../decision.js';

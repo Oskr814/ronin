@@ -498,11 +498,30 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect((await workRow()).state).toBe('done');
   });
 
+  it('a slice PR closed without merging closes its change, and opened again opens it (#838)', async () => {
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.planTasks(12, ['El total con IVA']);
+    await model.slicePr(12, 0, pr(40));
+    const change = async () => (await db.selectFrom('changes').select('state').executeTakeFirstOrThrow()).state;
+
+    await model.sliceClosed(12, 40);
+    await model.sliceClosed(12, 40);
+    const closed = await change();
+    await model.slicePr(12, 0, pr(40));
+
+    expect(closed).toBe('closed');
+    expect(await change()).toBe('open');
+    expect((await kinds()).filter((k) => k.endsWith(':change.state'))).toHaveLength(2);
+  });
+
   it("fails on a move the core wouldn't make, and writes nothing", async () => {
+    await model.state(12, 'ready');
+    const before = await kinds();
+
     await expect(model.state(12, 'done')).rejects.toBeInstanceOf(InvalidMoveError);
 
-    expect((await workRow()).state).toBe('new');
-    expect(await kinds()).toEqual([]);
+    expect((await workRow()).state).toBe('ready');
+    expect(await kinds()).toEqual(before);
   });
 
   it('counts the errors in a row of the work, and starts again from none', async () => {

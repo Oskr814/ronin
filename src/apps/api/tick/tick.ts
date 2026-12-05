@@ -13,7 +13,6 @@ import { sweepOrphanedWorktrees } from '@platform/git/worktree.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/schedule.js';
 import { sweepPreviews } from '@domains/previews/preview.js';
 import { sweepSpecs } from '@domains/spec/lifecycle.js';
-import { followPortalIssues } from '@domains/portal/follow.js';
 import { followDeploys } from '@domains/deploys/follow.js';
 import { autoDeploy } from '@domains/deploys/auto.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
@@ -181,13 +180,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
         : sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con el label', error)),
     steps,
   );
-  if (!personal)
-    await repoStep(
-      scope,
-      'portal',
-      () => followPortalIssues().catch((error) => log.error('portal: no se pudieron seguir los issues de los pedidos', error)),
-      steps,
-    );
   // The releases published from the dashboard (#158): how their workflow ended.
   if (activeRepo().deploy && !personal)
     await repoStep(scope, 'deploys', () => followDeploys().catch((error) => log.error('deploy: no se pudieron seguir los despliegues', error)), steps);

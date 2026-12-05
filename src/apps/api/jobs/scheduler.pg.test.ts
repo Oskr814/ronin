@@ -10,6 +10,7 @@ import {
   resetProbes,
   scheduleModelImport,
   scheduleOutbox,
+  schedulePortalProgress,
   scheduleProbes,
   refreshSettings,
   scheduleTick,
@@ -97,6 +98,32 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleOutbox', () => {
     expect(first).toBe(true);
     expect(again).toBe(false);
     expect(await db.selectFrom('jobs').select('kind').execute()).toEqual([{ kind: 'outbox' }]);
+  });
+});
+
+// The portal's requests by their works (#838): a pass when the model moved one.
+describe.skipIf(!TEST_DATABASE_URL)('schedulePortalProgress', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await testDb()));
+  afterAll(async () => drop());
+
+  const moved = (kind: string) => db.insertInto('events').values({ source: 'tick', kind, payload: '{}' }).execute();
+  const queued = async () => (await db.selectFrom('jobs').select('kind').where('kind', '=', 'portal-progress').execute()).length;
+
+  it('queues a pass when it starts and whenever a work or a change moved, not for other events', async () => {
+    await db.deleteFrom('jobs').execute();
+
+    const first = await schedulePortalProgress(db);
+    const same = await schedulePortalProgress(db);
+    await moved('work.attempts');
+    const other = await schedulePortalProgress(db);
+    await moved('change.state');
+    const changed = await schedulePortalProgress(db);
+
+    expect([first, same, other, changed]).toEqual([true, false, false, true]);
+    // The second joins the one still queued.
+    expect(await queued()).toBe(1);
   });
 });
 

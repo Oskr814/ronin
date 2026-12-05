@@ -1,4 +1,5 @@
 import { getDb, type Db } from '@platform/db/db.js';
+import type { ChangeState, WorkState } from '@platform/db/schema.js';
 import type { ExternalWork } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
@@ -33,10 +34,14 @@ export async function modelRequestId(db: Db, n: number): Promise<string | null> 
 }
 
 // Its work in the tracker and in the model, once per request. Approved, it's
-// delegated: the tick takes it like any work handed to ronin.
+// delegated: the tick takes it like any work handed to ronin, with the level
+// its decision fixed (#838): its autonomy's when ronin decided it, else a
+// dev's review, whatever its scope's level says later. Its technical
+// proposal goes with it, for the autonomy of its PR, until the run that
+// makes it leaves its own.
 export async function createRequestWork(
   tracker: { db: Db },
-  request: Pick<PortalRequest, 'number' | 'repo' | 'title'>,
+  request: Pick<PortalRequest, 'number' | 'repo' | 'title' | 'app' | 'devDecision' | 'technical'>,
   body: string,
   labels: string[],
   delegate: boolean,
@@ -45,7 +50,11 @@ export async function createRequestWork(
   const { id, work } = await createTrackerWork(tracker.db, request.repo, { title: request.title, body, labels }, `portal:P-${request.number}`, {
     origin: 'request',
     requestId,
-    options: { portal: request.number },
+    options: {
+      portal: request.number,
+      ...(delegate ? { autonomy: request.devDecision?.autonomy ?? 'review' } : {}),
+      ...(delegate && request.technical ? { technical: { ...request.technical, app: request.app } } : {}),
+    },
     by: null,
   });
   // Once: a worker that died after delegating it finds it already taken.
@@ -99,24 +108,30 @@ export async function commentOnRequestWork(work: RequestWork, body: string): Pro
   await modelWrites('portal').comment(work.ref, body);
 }
 
-// The pull request ronin opened for it, as the model has it: the work's
-// open or merged change, the first one.
-export async function requestWorkChange(db: Db, work: RequestWork, repo: string): Promise<number | null> {
+// Where its work is in the model (#838): its state and its changes, oldest
+// first, by their number in the repo. Null once the work is gone.
+export interface RequestProgress {
+  state: WorkState;
+  changes: Array<{ pr: number; state: ChangeState }>;
+}
+
+export async function requestWorkProgress(db: Db, work: RequestWork, repo: string): Promise<RequestProgress | null> {
+  const row = await db.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirst();
+  if (!row) return null;
+
   const rows = await db
     .selectFrom('changes')
     .innerJoin('external_refs', (join) =>
       join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
     )
-    .select('external_refs.external_id')
+    .select(['external_refs.external_id', 'changes.state'])
     .where('changes.work_id', '=', work.id)
-    .where('changes.state', 'in', ['open', 'merged'])
     .orderBy('changes.created_at')
     .execute();
   const prefix = refKey(repo, 0).slice(0, -1);
-  for (const { external_id } of rows) {
-    if (external_id.startsWith(prefix)) return Number(external_id.slice(prefix.length));
-  }
-  return null;
+  const changes = rows.flatMap((r) => (r.external_id.startsWith(prefix) ? [{ pr: Number(r.external_id.slice(prefix.length)), state: r.state }] : []));
+
+  return { state: row.state, changes };
 }
 
 // The PR of many requests' works at once (a big one's, which the request
