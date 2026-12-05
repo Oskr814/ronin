@@ -8,7 +8,7 @@ vi.mock('../sync.js', () => ({
   lastSync: (ws: MetricsWorkspace) => lastSync(ws),
   metricsWorkspaces: async () => [],
 }));
-vi.mock('../read.js', () => ({ readTeamData: async () => ({ issues: [], prs: [], releases: [] }) }));
+vi.mock('../read.js', () => ({ readTeamData: async () => ({ issues: [], prs: [], releases: [] }), roninName: () => 'ronin-bot' }));
 vi.mock('../blocked.js', () => ({ listRoninBlocks: async () => [] }));
 
 const { metricsView, parsePeriod, resetMetricsCache } = await import('../view.js');

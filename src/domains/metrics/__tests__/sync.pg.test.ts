@@ -5,7 +5,7 @@ import type { ChangeActivity, WorkActivity } from '@platform/integrations/contra
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { Cursor } from '@platform/integrations/contract/common.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
-import { readTeamData } from '../read.js';
+import { readTeamData, roninName } from '../read.js';
 import { lastSync, metricsWorkspaces, syncWorkspace } from '../sync.js';
 
 // What Métricas knows of a workspace (#839): read from its tracker and its
@@ -49,7 +49,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
     ...over,
   });
 
-  it('keeps what the integrations told, goes on from their cursor, and names each person as ronin knows them', async () => {
+  it('keeps what the integrations told, goes on from their cursor, and names each person as ronin knows them, and ronin by the model', async () => {
     const linear = (
       await db
         .insertInto('connections')
@@ -92,6 +92,12 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
       .values({ entity_type: 'change', entity_id: changeRow, connection_id: github, kind: 'change', external_id: 'northwind/shoppingcart#12' })
       .execute();
 
+    // ronin took ENG-2, though Linear has it assigned to Caro, the person of its key.
+    await db
+      .insertInto('works')
+      .values({ workspace_id: workspace, project_id: project, key: 'ENG-2', title: 'ENG-2', origin: 'assigned', state: 'in_progress', options: '{}' })
+      .execute();
+
     const asked: Array<Cursor | null> = [];
     const issues = {
       activity: async (cursor: Cursor | null) => {
@@ -111,6 +117,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
             mergedAt: at('2026-11-02T00:00:00Z'),
             closes: ['northwind/shoppingcart#3'],
           }),
+          change('northwind/shoppingcart#13', { author: { id: '7', login: 'ana-dev' } }),
         ],
         next: 'p1',
         hasMore: false,
@@ -128,18 +135,22 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
     expect(data.issues.map((i) => [i.id, i.title, i.assignees])).toEqual(
       expect.arrayContaining([
         ['tienda/ENG-1', 'El total, otra vez', ['beto']],
-        ['tienda/ENG-2', 'ENG-2', ['Caro']],
+        ['tienda/ENG-2', 'ENG-2', [roninName()]],
       ]),
     );
-    expect(data.prs).toEqual([
-      expect.objectContaining({
-        id: 'northwind/shoppingcart#12',
-        repo: 'northwind/shoppingcart',
-        author: 'ana',
-        attempts: 2,
-        closes: ['northwind/shoppingcart#3'],
-      }),
-    ]);
+    // #12 is a change of the model, ronin's; #13, Ana's.
+    expect(data.prs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'northwind/shoppingcart#12',
+          repo: 'northwind/shoppingcart',
+          author: roninName(),
+          attempts: 2,
+          closes: ['northwind/shoppingcart#3'],
+        }),
+        expect.objectContaining({ id: 'northwind/shoppingcart#13', author: 'ana', attempts: 0 }),
+      ]),
+    );
     expect(data.releases).toEqual([{ repo: 'northwind/shoppingcart', tag: 'v1', publishedAt: '2026-11-02T00:00:00.000Z', prerelease: false }]);
     expect(await lastSync(ws!, db)).not.toBeNull();
   });
