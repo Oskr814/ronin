@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { readTeam, withTeam } from '@domains/access/team.js';
-import { linearTeams, saveProfile } from '../settings.js';
+import { readTeam } from '@domains/access/team.js';
+import { seedTeam } from '@domains/access/testing.js';
+import { saveProfile } from '@domains/access/profile.js';
+import { linearTeams } from '../settings.js';
 
 // Who someone is in Linear, by workspace (#713): the team the workspace
 // chose, read with its connection's key. Invented people.
@@ -56,9 +58,7 @@ describe.skipIf(!TEST_DATABASE_URL)('who someone is in Linear, by workspace', ()
   });
 
   it("lists the workspace's team, and a choice there replaces the one made repo by repo", async () => {
-    await withTeam((team) => {
-      team.people['ana-dev'] = { linear: { 'contoso/web': { id: 'u1', name: 'Ana' } } };
-    });
+    await seedTeam({ people: { 'ana-dev': { linear: { 'contoso/web': { id: 'u1', name: 'Ana' } } } } });
 
     const teams = await linearTeams(ENTRIES, Date.now() + 1);
     await saveProfile('ana-dev', { linear: { key: 'contoso', id: 'u1' } }, teams);

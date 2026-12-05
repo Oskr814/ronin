@@ -14,7 +14,8 @@ import { parseArgs } from 'node:util';
 import { closeDb } from '@platform/db/db.js';
 import { config } from '@platform/config/config.js';
 import { accountsByLogin, giveAccount, resendAccountLink } from '@domains/access/dashboard-accounts.js';
-import { applyTeam, readTeam, withTeam } from '@domains/access/team.js';
+import { loadTeam, readTeam } from '@domains/access/team.js';
+import { withMember } from '@domains/access/team-store.js';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -51,10 +52,14 @@ try {
     if (!login || !email) throw new Error('uso: pnpm accounts invite <usuario> <correo> [--admin] [--name "…"]');
     const given = await giveAccount(by, login, { email, name: values.name });
     if (values.admin)
-      await withTeam((team) => {
-        team.people[login.toLowerCase()] = { ...team.people[login.toLowerCase()], role: 'admin' };
-      });
-    applyTeam(await readTeam());
+      await withMember(
+        login.toLowerCase(),
+        (member) => {
+          member.role = 'admin';
+        },
+        { create: true },
+      );
+    await loadTeam();
     console.log(`${login.toLowerCase()} entra al tablero con ${given.account.email}${values.admin ? ', como administrador' : ''}. ${said(given)}`);
   } else if (command === 'link') {
     if (!login) throw new Error('uso: pnpm accounts link <usuario>');

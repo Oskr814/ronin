@@ -6,6 +6,7 @@
 export { accountsView } from './claude-accounts.js';
 export { useGithubIssues, useLinearIssues } from './connections.js';
 export { GITHUB_WEB } from './github-app.js';
+export { workspaceRef, workspaceRefs } from './manage.js';
 export { settingsRoutes } from './routes.js';
-export { record } from './settings.js';
+export { linearTeams, record } from './settings.js';
 export { listWorkspaces } from './workspaces.js';

@@ -14,7 +14,7 @@ vi.mock('@platform/config/config.js', async (importOriginal) => {
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { readSettingsLog } = await import('@platform/config/settings-store.js');
-const { withTeam } = await import('@domains/access/team.js');
+const { seedTeam } = await import('@domains/access/testing.js');
 const { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } = await import('../workspace-access.js');
 
 // One workspace, default, with every repo, which it lists by name.
@@ -26,7 +26,7 @@ const ENTRIES = [
 ];
 // The workspace as Ajustes reads it (workspaces/manage.ts, workspaceRef).
 const W = { slug: 'default', name: 'ronin', repos: [BM, SC] };
-const write = (team: object) => withTeam((current) => Object.assign(current, structuredClone(team)));
+const write = seedTeam;
 
 interface View {
   workspace: { slug: string; name: string };
@@ -47,8 +47,11 @@ beforeEach(() => {
 });
 
 describe("a workspace's Acceso (#713)", () => {
-  it('lists the admins and the team, each with their role there, the default for who has none, and what GitHub gives in each repo', async () => {
-    await write({ porDefecto: 'reuniones', people: { ana: { repos: { [BM]: { hidden: true } } }, luis: { workspaces: { default: { role: 'lectura' } } } } });
+  it('lists the admins and the team, each with their role there, the default for who has none, and each repo', async () => {
+    await write({
+      workspaceDefaults: { default: 'reuniones' },
+      people: { ana: { repos: { [BM]: { role: 'ninguno' } } }, luis: { workspaces: { default: { role: 'lectura' } } } },
+    });
 
     const view = (await workspaceAccessView(W, ENTRIES)) as View;
 
@@ -65,7 +68,7 @@ describe("a workspace's Acceso (#713)", () => {
   });
 
   it("sets someone's role and deploy in the workspace, a repo's own over it, and the default, each in the Registro", async () => {
-    await write({ people: { ana: { repos: { [BM]: { set: 'lectura', desplegar: true } } } } });
+    await write({ people: { ana: { repos: { [BM]: { role: 'lectura', desplegar: true } } } } });
 
     await setWorkspaceRole('jefa', W, { login: 'ana', role: 'reuniones', desplegar: true }, ENTRIES);
     await setRepoRole('jefa', W, { login: 'ana', repo: BM, role: null }, ENTRIES);

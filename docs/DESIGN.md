@@ -1772,7 +1772,7 @@ El engranaje junto a *ronin*, arriba de la barra lateral, abre `/ajustes/<secci�
 
 Cada campo se guarda al salir de él. Lo que ronin necesita del servidor (secretos, rutas, puertos, `RUNNER_ID`, `PREVIEW_PORT_RANGE`) solo se ve.
 
-Las rutas (`/api/settings/*`) están en `domains/workspaces/routes.ts`, en Hono: quién puede qué, el JSON y los errores. Lo que valida y guarda cada sección está en la misma carpeta: `settings.ts`, `users.ts`, `repos.ts` y `claude-accounts.ts`.
+Las rutas (`/api/settings/*`) están en Hono, cada grupo con su dominio: quién puede qué, el JSON y los errores. Las de los workspaces, sus integraciones, los repos, las cuentas de Claude y General, en `domains/workspaces/routes.ts`, con `settings.ts`, `repos.ts` y `claude-accounts.ts`. Las de las personas (Usuarios, el *Acceso* de cada workspace, Mi perfil, sus notificaciones y «Mis cuentas»), en `domains/access/routes.ts`, con `users.ts`, `workspace-access.ts`, `profile.ts` y `my-accounts.ts` (#834). La Autonomía, en `domains/develop/autonomy/routes.ts`.
 
 #### 19.2 Valores: el del tablero, después el de por defecto
 
@@ -1792,7 +1792,7 @@ Lo que se cambia lo guarda `platform/config/settings-store.ts`: en Postgres (tab
 
 #### 19.3 Usuarios del equipo y permisos (`domains/access/team.ts`, `domains/access/users.ts`)
 
-El equipo entra con su cuenta de ronin (15.3). Desde #834 solo los roles de ronin dicen qué repos ve cada uno y qué hace en ellos; lo que le da GitHub no cuenta. Con base de datos vive ahí (#663, `domains/access/team-store.ts`): cada persona es un `users` (nombre, correo, Linear), encontrada por su usuario de ronin (`users.login`, el login con el que entra, único y no su login de GitHub, `domains/access/people.ts`); su cuenta de GitHub es la que conecta en «Mis cuentas», y desde ahí lo que el modelo importa de esa cuenta es suyo; y su lugar en el equipo una fila de `team_members` (rol, su rol en cada workspace en `workspaces`, las excepciones por repositorio en `repos`, avisos, quién la agregó, cuándo se la vio); *Por defecto* y el rol por defecto de cada workspace (`workspaceDefaults`) en `team_settings`. Por instalación, como antes. `<SETTINGS_DATA_DIR>/people.json` se importa al arrancar, como antes `repos.json`: la primera vez manda el archivo, que queda como `people.json.importado`; después solo suma personas nuevas, y uno que no suma nada se borra. Sin base, el equipo sigue en ese archivo.
+El equipo entra con su cuenta de ronin (15.3). Desde #834 solo los roles de ronin dicen qué repos ve cada uno y qué hace en ellos; lo que le da GitHub no cuenta. Vive en la base (#663, `domains/access/team-store.ts`): cada persona es un `users` (nombre, correo, Linear), encontrada por su usuario de ronin (`users.login`, el login con el que entra, único y no su login de GitHub, `domains/access/people.ts`); su cuenta de GitHub es la que conecta en «Mis cuentas», y desde ahí lo que el modelo importa de esa cuenta es suyo; y su lugar en el equipo una fila de `team_members` (rol, su rol en cada workspace en `workspaces`, las excepciones por repositorio en `repos`, avisos, quién la agregó, cuándo se la vio); y el rol por defecto de cada workspace (`workspaceDefaults`) en `team_settings`. Se lee entero (`readTeam`, son pocos) y se escribe de a una persona (`withMember`, con su fila bloqueada), sin el objeto con forma de `people.json` de antes (#834). Lo que ese archivo guardaba por repositorio (un conjunto, oculto, *Personalizado*) y *Por defecto* pasaron a roles con la migración `0056_team_roles_only`.
 
 - **Rol:** Administrador o Miembro. Los de `DASHBOARD_ADMINS` son administradores de respaldo: no se les quita el rol desde la página, para que nadie quede afuera por un error. Nadie se quita el rol a sí mismo ni se saca de la lista.
 - **Quién entra:** las personas de *Usuarios* y los admins, nadie más (#834). Antes había una *Entrada* ("quien tenga acceso en GitHub" o "solo la lista") y `DASHBOARD_ALLOWED_USERS`; ya no existen, y una `entrada` guardada en `team_settings` se ignora.
@@ -1846,11 +1846,12 @@ Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la ta
 | Ruta | Quién | Qué |
 |---|---|---|
 | `GET /api/settings` | todos | el perfil, las notificaciones y los equipos de Linear de la persona; a un admin, además los valores y los modelos por tarea |
-| `POST /api/settings/profile` | todos | `{ name?, email?, linear?: { repo, id } }`, el propio |
+| `POST /api/settings/profile` | todos | `{ name?, linear?: { key, id } }`, el propio (`domains/access/profile.ts`) |
 | `POST /api/settings/notifications` | todos | `{ repo, event, on }`, las propias, de un repo que ve |
+| `GET /api/settings/my-accounts`, `POST …/my-accounts/github[/remove]` | todos | «Mis cuentas» |
 | `POST /api/settings/values` | admins | `{ key, value }`; `null` vuelve al de `.env` |
 | `POST /api/settings/tasks` | admins | `{ task, model?, effort? }` |
-| `GET\|POST /api/settings/users[/<login>[/quitar]]`, `POST /api/settings/team` | admins | el equipo (19.3) |
+| `GET\|POST /api/settings/users[/<login>[/remove]]`, `GET\|POST /api/settings/workspaces/<slug>/access` | admins | el equipo y el *Acceso* de cada workspace (19.3) |
 | `GET /api/settings/repos`, `POST /api/settings/repos/<owner>/<repo>` | admins | los repos (19.6) |
 | `GET /api/settings/connections`, `POST /api/settings/connections/mail` | admins | 19.7 |
 | `GET /api/settings/accounts`, `POST /api/settings/accounts/<cuenta>` | admins | `{ plan?, priceUsd? }`; `plan: null` vuelve a Max 5× (19.11) |

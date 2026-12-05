@@ -33,8 +33,9 @@ vi.mock('@platform/linear/linear-api.js', () => ({
   teamPeople: (...a: unknown[]) => teamPeople(...a),
 }));
 
-const { SettingsError, settingsPageView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue } = await import('../settings.js');
-const { withTeam } = await import('@domains/access/team.js');
+const { SettingsError, settingsPageView, linearTeams, readSettingsLog, setTask, setValue } = await import('../settings.js');
+const { saveNotifications, saveProfile } = await import('@domains/access/profile.js');
+const { seedTeam } = await import('@domains/access/testing.js');
 const { readSettings } = await import('@platform/config/settings-store.js');
 
 const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
@@ -124,9 +125,7 @@ describe('settingsPageView', () => {
 describe('saveNotifications', () => {
   it("saves the person's choice in a repo they see, starting from their defaults, and records it", async () => {
     const sc = { ...SC, portal: { name: 'Northwind', apps: {}, notifyTo: ['persona@gmail.com'] } };
-    await withTeam((team) => {
-      team.people['ana-dev'] = { email: 'persona@gmail.com' };
-    });
+    await seedTeam({ people: { 'ana-dev': { email: 'persona@gmail.com' } } });
     let view = (await settingsPageView('ana-dev', false, [sc])) as { notificaciones: Array<{ events: string[]; chosen: boolean }> };
     expect(view.notificaciones[0]).toMatchObject({ events: ['pedido-equipo', 'pedido-revisar', 'pedido-prioritario', 'reunion'], chosen: false });
     const out = (await saveNotifications('ana-dev', { repo: sc.productRepo, event: 'reunion', on: false }, [sc])) as typeof view;

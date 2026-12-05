@@ -19,7 +19,7 @@ import {
 import { reposInDb } from '@platform/config/repos-store.js';
 import { seedWorkspace } from '../testing.js';
 import { setDb } from '@platform/db/db.js';
-import { withTeam } from '@domains/access/team.js';
+import { seedTeam } from '@domains/access/testing.js';
 
 const KEY = 'clave-de-las-conexiones';
 
@@ -311,9 +311,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
 
   it("writes each one's role from the team in the base, also where the team was never loaded, as the runner (#663)", async () => {
     setDb(db);
-    await withTeam((team) => {
-      team.people['dana-ops'] = { role: 'admin' };
-    });
+    await seedTeam({ people: { 'dana-ops': { role: 'admin' } } });
 
     await runModelImport(db, {
       repo: 'northwind/tienda',

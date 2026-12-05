@@ -17,7 +17,8 @@ import {
   updateUser as updateAccount,
 } from './accounts.js';
 import type { LinkKind, PortalUser } from './types.js';
-import { readTeam, withTeam } from './team.js';
+import { readTeam } from './team.js';
+import { readMember, withMember } from './team-store.js';
 import { forgetAccount } from './account-cache.js';
 import type { Send, AccountOf } from './types.js';
 
@@ -119,15 +120,19 @@ export async function giveAccount(
     const mine = await findUserByLogin(who);
     if (mine && mine.email !== email) throw new DashboardAccountError(`${who} ya tiene su cuenta, con ${mine.email}: para cambiarla, quítasela primero.`);
     const found = mine ?? (await findUserByEmail(email));
-    const team = await readTeam();
-    const name = (typeof body.name === 'string' && body.name.trim()) || team.people[who]?.name || who;
+    const name = (typeof body.name === 'string' && body.name.trim()) || (await readMember(who))?.name || who;
     const user = found ? await setLogin(found.id, who) : await createUser({ email, name, grants: [], createdBy: admin, login: who });
     forgetAccount(user.id);
-    await withTeam((t) => {
-      const member = t.people[who] ?? { addedBy: admin, addedAt: new Date().toISOString() };
-      // One email per person (#663): their account's.
-      t.people[who] = { ...member, email: user.email, ...(member.name ? {} : { name }) };
-    });
+    await withMember(
+      who,
+      (member) => {
+        if (!member.addedAt) Object.assign(member, { addedBy: admin, addedAt: new Date().toISOString() });
+        // One email per person (#663): their account's.
+        member.email = user.email;
+        member.name ??= name;
+      },
+      { create: true },
+    );
     log.info(`tablero: ${admin} le dio a ${who} la cuenta de ${user.email}${found ? ' (ya existía)' : ''}`);
     if (user.passwordHash) return { account: accountView(user), sent: false };
     const { sent, url } = await sendDashboardLink(user, 'invite', opts);
@@ -211,17 +216,14 @@ export async function alignWithAccounts(): Promise<string[]> {
   const accounts = (await listUsers()).filter((u) => u.login);
   const aligned: string[] = [];
   const names: Array<[string, string]> = [];
-  await withTeam((team) => {
-    for (const account of accounts) {
-      const member = team.people[account.login!];
-      if (!member) continue;
+  for (const account of accounts)
+    await withMember(account.login!, (member) => {
       const before = JSON.stringify(member);
       if (member.email !== account.email) member.email = account.email;
       if (!member.name && account.name && account.name !== account.login) member.name = account.name;
       else if (member.name && member.name !== account.name) names.push([account.id, member.name]);
       if (JSON.stringify(member) !== before) aligned.push(account.login!);
-    }
-  });
+    });
   for (const [id, name] of names)
     await updateAccount(id, { name }).catch((error) => log.error(`tablero: no se pudo poner el nombre de la cuenta ${id}`, error));
   if (aligned.length) log.info(`equipo: el correo y el nombre de ${aligned.join(', ')}, los de su cuenta`);
