@@ -12,7 +12,7 @@ import { personOfLogin } from './people.js';
 
 type Querier = Kysely<Database>;
 
-const SETTINGS = ['entrada', 'porDefecto', 'workspaceDefaults'] as const;
+const SETTINGS = ['porDefecto', 'workspaceDefaults'] as const;
 
 export async function readTeamDb(db: Querier): Promise<TeamFile> {
   const [rows, settings] = await Promise.all([

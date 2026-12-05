@@ -128,7 +128,7 @@ describe('sessions', () => {
 
     const taken = await account('valeria');
     const { sessions: hers, cookie: herCookie } = await open('valeria', { account: { id: taken.id, version: taken.sessionVersion } });
-    const open2 = { ...CONFIG, allowedUsers: [] };
+    const open2 = { ...CONFIG, allowedUsers: ['valeria'] };
     expect(await readSession(request(herCookie), open2, hers, now)).not.toBeNull();
     await setLogin(taken.id, null);
     forgetAccount();
@@ -191,11 +191,14 @@ describe('sessions', () => {
     expect(await readSession(request(cookie), { ...CONFIG, admins: [], allowedUsers: ['otra'] }, sessions, now)).toBeNull();
   });
 
-  it('lets in an admin whatever the allowlist says, and anyone when it is empty (#106)', async () => {
+  it('lets in an admin whatever the team says, and nobody else outside it, even when it is empty (#834)', async () => {
     const { sessions, cookie } = await open();
 
-    expect((await readSession(request(cookie), { ...CONFIG, allowedUsers: ['otra'] }, sessions, now))?.login).toBe('oskr814');
-    expect((await readSession(request(cookie), { ...CONFIG, admins: ['otra'], allowedUsers: [] }, sessions, now))?.login).toBe('oskr814');
+    const asAdmin = await readSession(request(cookie), { ...CONFIG, allowedUsers: ['otra'] }, sessions, now);
+    const outside = await readSession(request(cookie), { ...CONFIG, admins: ['otra'], allowedUsers: [] }, sessions, now);
+
+    expect(asAdmin?.login).toBe('oskr814');
+    expect(outside).toBeNull();
   });
 
   it('is null without a cookie or with garbage', async () => {

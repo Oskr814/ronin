@@ -17,8 +17,8 @@ description: "Qué revisar cuando algo del runner, el tablero, el portal o los d
 - **Te pide conectar tu cuenta de GitHub al comentar o aprobar:** no la conectaste, o GitHub ya no acepta su token (venció o lo revocaste). Conéctala en *Ajustes → Perfil → Mis cuentas*. Tu sesión del tablero sigue: lo que escribiste no se pierde, mándalo de nuevo después de conectarla.
 - **«GitHub sin responder» en la barra de estado:** el tablero sigue mostrando la última lectura, y el motivo está en el log del servidor.
 - **«tick lento» en la barra de estado:** los últimos ticks sin agentes de un repositorio pasan de 15 s o de 20 llamadas a GitHub, en la mediana. Al pasar el mouse dice cuál y cuánto. `pnpm timings 1` muestra qué paso y qué operación de GitHub se llevan el tiempo. Ver [Cuánto tarda](/ronin/operar/servidor/#cuánto-tarda).
-- **Alguien entra y no ve un repositorio:** en GitHub tiene que poder gestionar issues (*triage* o más) en ese repositorio, no solo leerlo.
-- **«… no tiene acceso a este tablero»:** no eres administrador y GitHub no te da *triage* en ningún repositorio de ronin.
+- **Alguien entra y no ve un repositorio:** su rol en ese workspace, o en ese repositorio, es *Sin acceso*. Un administrador lo cambia en el *Acceso* del workspace.
+- **«Tu cuenta no entra a este tablero»:** la cuenta no está en el equipo. Un administrador la agrega en Ajustes → Usuarios.
 - **«No tienes permiso para …» al pedir algo:** tus permisos en ese repositorio no lo incluyen. Un administrador los cambia en Ajustes → Usuarios.
 - **Un comentario en una línea vuelve con «line must be part of the diff»:** el pull request cambió mientras lo revisabas. Espera a que la página lea el diff nuevo, o recarga, y comenta de nuevo.
 - **No te llegan correos:** revisa que tu Perfil tenga correo y qué elegiste en Notificaciones. *Ajustes → Instalación → Avisos → Mandar prueba* dice si el correo sale.

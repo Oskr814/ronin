@@ -4,14 +4,14 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { Row, Sec, Switch, useChange } from './parts.js';
-import { GITHUB_PERMISSION, githubLets, repoShort, roleName, ROLES, type Access, type AccessPerson, type Role } from './model.js';
+import { repoShort, roleName, ROLES, type Access, type AccessPerson, type Role } from './model.js';
 import type { Data } from './Settings.js';
 
 // A workspace's Acceso (#713): who works in it and what they can do. A role
 // per person holds for all its repos; opening a person, a repo can have its
 // own. Whoever enters without one chosen has the workspace's default, and
-// shows here too. GitHub still caps it: what GitHub doesn't give (triage or
-// more), nobody sees.
+// shows here too. Only these roles say what each one sees (#834): GitHub's
+// permissions no longer count.
 
 export const accessKey = (slug: string) => ['settings', 'access', slug];
 
@@ -44,18 +44,14 @@ function Names({ repos }: { repos: string[] }) {
   );
 }
 
-const sees = (p: AccessPerson) => (p.admin ? p.repos : p.repos.filter((r) => r.role !== 'ninguno' && githubLets(r.github)));
+const sees = (p: AccessPerson) => (p.admin ? p.repos : p.repos.filter((r) => r.role !== 'ninguno'));
 
 function Summary({ p }: { p: AccessPerson }) {
   const exceptions = p.repos.filter((r) => Object.keys(r.own).length).length;
-  const blocked = p.admin ? 0 : p.repos.filter((r) => !githubLets(r.github)).length;
-  const notes = [exceptions ? `${exceptions} ${exceptions === 1 ? 'excepción' : 'excepciones'}` : '', blocked ? `GitHub no le da ${blocked}` : ''].filter(
-    Boolean,
-  );
   return (
     <>
       <Names repos={sees(p).map((r) => r.repo)} />
-      {notes.length ? <small>{notes.join(' · ')}</small> : null}
+      {exceptions ? <small>{`${exceptions} ${exceptions === 1 ? 'excepción' : 'excepciones'}`}</small> : null}
     </>
   );
 }
@@ -92,24 +88,21 @@ export function WorkspaceAccess({ data, slug }: { data: Data; slug: string }) {
   const defaultName = roleName(d.default);
 
   // Under an opened person, a row per repo in the table's own columns: its
-  // name and what GitHub gives (Persona), its role (Rol), its deploy
+  // name (Persona), its role (Rol), its deploy
   // (Desplegar) and whether they see it (Repositorios).
   const repoRows = (p: AccessPerson) =>
     p.repos.map((r) => {
-      const lets = githubLets(r.github);
       const fromWorkspace = p.role ?? d.default;
       return (
         <tr key={`${p.login}:${r.repo}`} className="aj-acc-repo" data-ajaccrepos={`${p.login}|${r.repo}`}>
           <td>
             <span className="aj-name">{repoShort(r.repo)}</span>
-            <small className={lets ? '' : 'warn-t'}>GitHub: {r.github ? (GITHUB_PERMISSION[r.github] ?? r.github) : 'sin acceso'}</small>
           </td>
           <td>
             <select
               className={`aj-in${r.own.role ? ' own' : ''}`}
               aria-label={`Rol de ${p.name || p.login} en ${r.repo}`}
               data-ajaccrepo={`${p.login}|${r.repo}`}
-              disabled={!lets}
               value={r.own.role ?? ''}
               onChange={(event) => void setRepo(p.login, r.repo, { role: (event.target.value || null) as Role | null })}
             >
@@ -127,7 +120,7 @@ export function WorkspaceAccess({ data, slug }: { data: Data; slug: string }) {
                 className={`aj-in${r.own.desplegar === undefined ? '' : ' own'}`}
                 aria-label={`Desplegar ${r.repo}: ${p.name || p.login}`}
                 data-ajaccdeploy={`${p.login}|${r.repo}`}
-                disabled={!lets || r.role === 'ninguno'}
+                disabled={r.role === 'ninguno'}
                 value={r.own.desplegar === undefined ? '' : r.own.desplegar ? 'si' : 'no'}
                 onChange={(event) => void setRepo(p.login, r.repo, { desplegar: event.target.value === '' ? null : event.target.value === 'si' })}
               >
@@ -137,15 +130,7 @@ export function WorkspaceAccess({ data, slug }: { data: Data; slug: string }) {
               </select>
             </td>
           ) : null}
-          <td className="hide-m">
-            {!lets ? (
-              <span className="warn-t">No lo ve: GitHub no se lo da</span>
-            ) : r.role === 'ninguno' ? (
-              <span className="m">No lo ve</span>
-            ) : (
-              <span className="m">Lo ve</span>
-            )}
-          </td>
+          <td className="hide-m">{r.role === 'ninguno' ? <span className="m">No lo ve</span> : <span className="m">Lo ve</span>}</td>
         </tr>
       );
     });
@@ -237,8 +222,8 @@ export function WorkspaceAccess({ data, slug }: { data: Data; slug: string }) {
     <>
       <p className="lead">
         Quién trabaja en {d.workspace.name} y qué puede hacer. El rol vale para {d.repos.length === 1 ? 'su repositorio' : `sus ${d.repos.length} repositorios`}
-        ; abre a una persona para cambiarlo en uno de ellos. Quien GitHub deja entrar y nadie eligió tiene el rol por defecto; para que alguien no entre, elige{' '}
-        <i>Sin acceso</i>. GitHub pone el tope: nadie ve aquí un repositorio que GitHub no le deja al menos <i>triage</i>.
+        ; abre a una persona para cambiarlo en uno de ellos. Quien está en el equipo y no tiene uno elegido tiene el rol por defecto; para que alguien no vea
+        sus repositorios, elige <i>Sin acceso</i>. Solo cuentan estos roles: los permisos de cada persona en GitHub no cambian lo que ve.
       </p>
       <Sec title="Por defecto">
         <Row

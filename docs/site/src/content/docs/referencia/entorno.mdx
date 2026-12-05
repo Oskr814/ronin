@@ -87,7 +87,6 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_URL` | — | Dónde se abre el tablero. En modo personal, `http://ronin.localhost:<SERVER_TAILNET_PORT>`. |
 | `DASHBOARD_LISTEN_HOST` | `127.0.0.1` | Dónde escucha el tablero. En un contenedor cuyo puerto el host publica en su propio `127.0.0.1`, `0.0.0.0`. |
 | `DASHBOARD_ADMINS` | — | Los administradores de respaldo. |
-| `DASHBOARD_ALLOWED_USERS` | — | Si tiene logins, solo ellos entran, hasta que se elija la Entrada en Ajustes. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda: los repositorios, los workspaces, el equipo, Ajustes, Despliegues, Reuniones y el Portal. **Obligatoria:** sin ella, ronin no arranca. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |

@@ -24,8 +24,8 @@ const { DeployBoardError } = await import('@domains/deploys/board.js');
 const DEPLOYER: Access = {
   admin: false,
   repos: [
-    { repo: 'acme/tienda', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } },
-    { repo: 'acme/docs', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } },
+    { repo: 'acme/tienda', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } },
+    { repo: 'acme/docs', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: true } },
   ],
 };
 const call = (path: string, init: RequestInit = {}, access = DEPLOYER) =>

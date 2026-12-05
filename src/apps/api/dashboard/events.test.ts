@@ -12,7 +12,7 @@ function fakeHub() {
     listening: () => listeners.size,
   };
 }
-const env = { session: { login: 'ana-dev', token: 't' }, access: { admin: false, repos: [{ repo: 'acme/web', permission: 'triage' as const }] } };
+const env = { session: { login: 'ana-dev', token: 't' }, access: { admin: false, repos: [{ repo: 'acme/web', role: 'todo' as const }] } };
 
 describe('the tablero’s stream of what changed', () => {
   it('sends what changed in the repos the session sees, and lets go when the page leaves', async () => {

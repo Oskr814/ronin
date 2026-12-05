@@ -34,7 +34,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspace of a request', () => {
     await drop();
   });
 
-  const access: Access = { admin: true, repos: ['acme/tienda', 'northwind/shoppingcart'].map((repo) => ({ repo, permission: 'admin-del-tablero' as const })) };
+  const access: Access = { admin: true, repos: ['acme/tienda', 'northwind/shoppingcart'].map((repo) => ({ repo, role: 'admin' as const })) };
   const asking = (slug: string) => ({ headers: { cookie: `ronin_workspace=${slug}` } });
 
   it("narrows what's read to the workspace of the cookie, but not Ajustes", async () => {

@@ -23,8 +23,8 @@ const { config } = await import('@platform/config/config.js');
 const { dashboardApp } = await import('@apps/api/routes.js');
 const { createRequest } = await import('@domains/portal/requests.js');
 
-const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', permission: 'admin' }] };
-const MEMBER: Access = { admin: false, repos: [{ repo: 'otra/cosa', permission: 'triage' }] };
+const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', role: 'admin' }] };
+const MEMBER: Access = { admin: false, repos: [{ repo: 'otra/cosa', role: 'todo' }] };
 const call = (path: string, init: RequestInit = {}, access = ADMIN) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
 const post = (path: string, body: unknown, access = ADMIN) =>

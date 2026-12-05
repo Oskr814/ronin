@@ -21,8 +21,8 @@ import { newSessionId, sessionStore, type SessionStore } from './sessions.js';
 // longer the way in: what the dashboard does on GitHub as the person goes
 // with the account they connect in «Mis cuentas» (access/my-accounts.ts).
 // Who gets in: an account with a login, enabled, with its password set,
-// and allowed by the lists (DASHBOARD_ADMINS, DASHBOARD_ALLOWED_USERS, the
-// team in Ajustes).
+// of an admin (DASHBOARD_ADMINS and the team's) or of someone of the team in
+// Ajustes → Usuarios (#834).
 //
 // The session is a cookie with the login, the account and the version of
 // its password, a random id and the expiry, encrypted with AES-256-GCM
@@ -129,9 +129,9 @@ export async function readSession(req: IncomingMessage, config: AuthConfig, sess
   return { login, sid, account: { id: uid, version: ver } };
 }
 
-// What the lists say about a login.
+// What the lists say about a login: the admins and the team, nobody else.
 function mayEnter(config: AuthConfig, login: string): boolean {
-  return config.admins.includes(login) || config.allowedUsers.length === 0 || config.allowedUsers.includes(login);
+  return config.admins.includes(login) || config.allowedUsers.includes(login);
 }
 
 export async function sessionLogin(req: IncomingMessage, config: AuthConfig, sessions: SessionStore, now = Date.now()): Promise<string | null> {

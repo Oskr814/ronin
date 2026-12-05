@@ -51,9 +51,10 @@ Arriba, una pestaña por ficha abierta. Lo que se abre (desde la barra lateral, 
 ## Quién ve qué
 
 - **Administradores** ven todos los repositorios, despliegan y manejan [Ajustes](/ronin/operar/ajustes/).
-- **Cualquier otra persona** ve los repositorios de ronin en los que puede gestionar issues (*triage* o más) en GitHub. El tablero lo vuelve a consultar cada 10 minutos: si le dan o le sacan acceso a un repositorio, lo sigue. Solo lectura no alcanza, porque el tablero muestra transcripts, costos y previews.
+- **Cualquier otra persona del equipo** ve los repositorios de cada workspace donde su rol no es *Sin acceso*. El rol lo elige un administrador en el *Acceso* de cada workspace; sin uno elegido, vale el rol por defecto del workspace. Lo que la persona puede hacer en GitHub no cambia lo que ve.
+- **Quien no está en el equipo** no entra, aunque tenga una cuenta del portal.
 - **De un repositorio que no ves**, nada aparece: ni en la lista, ni en *Hoy*, ni en la búsqueda, la cola o el uso de las cuentas. Si se pide por número, responde que no existe.
-- **Qué puede hacer cada uno en cada repositorio** lo dice [Ajustes → Usuarios](/ronin/operar/ajustes/#administración); sin configurar, todo menos desplegar.
+- **Qué puede hacer cada uno en cada repositorio** lo dice su rol, en [el Acceso de cada workspace](/ronin/operar/ajustes/); sin configurar, todo menos desplegar.
 
 <Aside type="note">
 Para instalarlo y dar acceso, ver [Operar → El tablero](/ronin/operar/tablero/).

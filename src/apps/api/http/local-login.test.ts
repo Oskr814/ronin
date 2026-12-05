@@ -26,7 +26,7 @@ describe('the dashboard in personal mode', () => {
   const sessions = memorySessionStore();
   const access = vi.fn(async (_session: { login: string; token: string }) => ({
     admin: true,
-    repos: [{ repo: 'contoso/contoso', permission: 'admin-del-tablero' as const }],
+    repos: [{ repo: 'contoso/contoso', role: 'admin' as const }],
   }));
 
   beforeAll(async () => {

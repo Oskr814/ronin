@@ -51,7 +51,6 @@ const USER = {
   role: 'member',
   envAdmin: false,
   lastSeenAt: '2026-10-20T10:00:00Z',
-  entrada: 'github',
   notificaciones,
   // #713: their role in each workspace.
   workspaces: [
@@ -60,7 +59,7 @@ const USER = {
   ],
 };
 // Contoso's Acceso (#713): an admin, and two members, one with a repo of their own.
-const repoOf = (repo: string, github: string | null, role: string, own = {}) => ({ repo, github, role, desplegar: false, own });
+const repoOf = (repo: string, role: string, own = {}) => ({ repo, role, desplegar: false, own });
 const CONTOSO_REPOS = ['acme/web', 'acme/api', 'acme/docs', 'acme/landing'];
 const ACCESS = {
   workspace: { slug: 'contoso', name: 'Contoso' },
@@ -68,7 +67,7 @@ const ACCESS = {
   deploys: true,
   default: 'lectura',
   people: [
-    { login: 'ana-dev', admin: true, envAdmin: true, role: null, desplegar: true, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'admin', 'todo')) },
+    { login: 'ana-dev', admin: true, envAdmin: true, role: null, desplegar: true, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'todo')) },
     {
       login: 'beto-qa',
       name: 'Beto QA',
@@ -76,14 +75,9 @@ const ACCESS = {
       envAdmin: false,
       role: 'todo',
       desplegar: false,
-      repos: [
-        repoOf('acme/web', 'write', 'todo'),
-        repoOf('acme/api', 'write', 'todo'),
-        repoOf('acme/docs', 'read', 'todo'),
-        repoOf('acme/landing', 'triage', 'ninguno', { role: 'ninguno' }),
-      ],
+      repos: [repoOf('acme/web', 'todo'), repoOf('acme/api', 'todo'), repoOf('acme/docs', 'todo'), repoOf('acme/landing', 'ninguno', { role: 'ninguno' })],
     },
-    { login: 'carla-pm', admin: false, envAdmin: false, role: null, desplegar: false, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'triage', 'lectura')) },
+    { login: 'carla-pm', admin: false, envAdmin: false, role: null, desplegar: false, repos: CONTOSO_REPOS.map((r) => repoOf(r, 'lectura')) },
   ],
 };
 const ACCOUNTS = {
@@ -509,17 +503,18 @@ describe('Ajustes, in React', () => {
       expect(screen.queryByLabelText('Rol de ana-dev')).toBeNull();
       expect((screen.getByLabelText('Rol de carla-pm') as HTMLSelectElement).value).toBe('');
       expect(screen.getAllByRole('option', { name: 'Lectura · por defecto' })).toHaveLength(2);
-      // Beto sees web and api; GitHub gives docs only read, and landing is his to none.
+      // Beto sees web, api and docs (#834: GitHub no longer counts), and landing is his to none.
       const beto = document.querySelector('[data-ajaccess="beto-qa"]')!;
-      expect(beto.querySelector('.aj-names')!.textContent).toBe('webapi');
-      expect(beto.textContent).toContain('1 excepción · GitHub no le da 1');
+      expect(beto.querySelector('.aj-names')!.textContent).toBe('webapi+1docs');
+      expect(beto.textContent).toContain('1 excepción');
+      expect(beto.textContent).not.toContain('GitHub');
       expect(document.querySelector('[data-ajaccess="ana-dev"] .aj-more')!.getAttribute('aria-label')).toBe('2 más: docs, landing');
 
       fireEvent.change(screen.getByLabelText('Rol por defecto'), { target: { value: 'ninguno' } });
       fireEvent.click(screen.getByLabelText('Ver los repositorios de Beto QA'));
       const own = screen.getByLabelText('Rol de Beto QA en acme/landing') as HTMLSelectElement;
       expect(own.value).toBe('ninguno');
-      expect((screen.getByLabelText('Rol de Beto QA en acme/docs') as HTMLSelectElement).disabled).toBe(true);
+      expect((screen.getByLabelText('Rol de Beto QA en acme/docs') as HTMLSelectElement).disabled).toBe(false);
       fireEvent.change(own, { target: { value: '' } });
       fireEvent.click(screen.getByLabelText('Beto QA despliega en Contoso'));
 

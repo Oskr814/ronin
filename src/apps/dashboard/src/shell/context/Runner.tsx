@@ -10,8 +10,8 @@ import { slowTickText } from '../StatusBar.js';
 import { endDay } from './model.js';
 
 // What this session sees and why (#106): everything as an admin, or the
-// repos GitHub says it can at least triage.
-const PERMISSION: Record<string, string> = { triage: 'triage', push: 'escritura', maintain: 'maintain', admin: 'administrador' };
+// repos where its role in ronin isn't none (#834).
+const ROLE: Record<string, string> = { todo: 'Todo', reuniones: 'Reuniones', lectura: 'Lectura' };
 function Access() {
   const access = S.snap!.access;
   if (!access) return null;
@@ -36,13 +36,12 @@ function Access() {
                 {repoShort(r.repo)}
               </span>
             </dt>
-            <dd>{PERMISSION[r.permission] ?? r.permission} en GitHub</dd>
+            <dd>{ROLE[r.role] ?? r.role}</dd>
           </Fragment>
         ))}
       </dl>
       <p className="note">
-        Ves los repositorios en los que puedes gestionar issues (triage o más) en GitHub. Se vuelve a consultar cada 10 minutos: si te dan o te sacan acceso, el
-        tablero lo sigue.
+        Ves los repositorios en los que tienes un rol en ronin. Lo cambia un administrador en el <i>Acceso</i> de cada workspace.
       </p>
     </section>
   );

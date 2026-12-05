@@ -23,8 +23,8 @@ vi.mock('@platform/config/repos.js', async (importOriginal) => ({
 
 const { dashboardApp } = await import('@apps/api/routes.js');
 
-const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', permission: 'admin' }] };
-const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage' }] };
+const ADMIN: Access = { admin: true, repos: [{ repo: 'acme/tienda', role: 'admin' }] };
+const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo' }] };
 const call = (path: string, init: RequestInit = {}, access = ADMIN) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
 const post = (path: string, body: unknown, access = ADMIN) =>

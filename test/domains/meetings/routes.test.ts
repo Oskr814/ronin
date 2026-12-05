@@ -24,9 +24,9 @@ const { dashboardApp } = await import('@apps/api/routes.js');
 const { updateMeeting } = await import('@domains/meetings/meetings.js');
 
 const ALL = { notas: true, aprobar: true, acciones: true, desplegar: false };
-const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage', perms: ALL }] };
-const READER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage', perms: { ...ALL, notas: false, aprobar: false } }] };
-const STRANGER: Access = { admin: false, repos: [{ repo: 'acme/otra', permission: 'triage' }] };
+const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo', perms: ALL }] };
+const READER: Access = { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo', perms: { ...ALL, notas: false, aprobar: false } }] };
+const STRANGER: Access = { admin: false, repos: [{ repo: 'acme/otra', role: 'todo' }] };
 const call = (path: string, init: RequestInit = {}, access = MEMBER) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
 const post = (path: string, body: unknown, access = MEMBER) =>

@@ -12,8 +12,7 @@ El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un liste
 1. **Completa `.env`:**
    - `DASHBOARD_URL`: `https://<host>.<tailnet>.ts.net:8443`, sin barra al final;
    - `DASHBOARD_SESSION_SECRET`: `openssl rand -hex 32`;
-   - `DASHBOARD_ADMINS`: los usuarios que ven todo, separados por coma. Son los administradores de respaldo; los demás se agregan en [Ajustes](/ronin/operar/ajustes/);
-   - `DASHBOARD_ALLOWED_USERS`, opcional: si tiene usuarios, solo ellos y los administradores entran.
+   - `DASHBOARD_ADMINS`: los usuarios que ven todo, separados por coma. Son los administradores de respaldo; los demás se agregan en [Ajustes](/ronin/operar/ajustes/), y solo ellos entran.
 
 2. `pnpm build && pnpm server:setup`.
 

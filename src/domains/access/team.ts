@@ -1,22 +1,17 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { sessionAccess } from './access.js';
 import type { Access, SetPerms, TeamFile, RepoGrant, Perms } from './types.js';
 import { install } from '@platform/config/reach.js';
 import { getDb } from '@platform/db/db.js';
 import { readTeamDb, withTeamDb } from './team-store.js';
 import { repoWorkspaces } from './workspace-scope.js';
 
-// The team that enters the dashboard with GitHub (#174, stage 2): who they
-// are (their profile), their role and what they can do in each repo. In the
-// database (#663, team-store.ts). GitHub still says which repos each one
-// sees (access/access.ts); here an admin can only take some away and limit what
-// they do in them, never give more.
-//
-// Nothing configured, everything works as before: DASHBOARD_ADMINS are the
-// admins, DASHBOARD_ALLOWED_USERS who gets in, and a member does everything
-// but deploy in the repos GitHub gives them.
+// The team of the dashboard (#174, stage 2): who they are (their profile),
+// their role and what they can do in each repo. In the database (#663,
+// team-store.ts). Only these roles say what each one sees and does (#834):
+// who gets in is the team and the admins (DASHBOARD_ADMINS and the team's),
+// and a member sees the repos of each workspace where their role isn't none.
 
 export const PERMS = ['notas', 'aprobar', 'acciones', 'desplegar'] as const;
 export type Perm = (typeof PERMS)[number];
@@ -51,27 +46,20 @@ const envLogins = (value: string | undefined) =>
     .split(',')
     .map((u) => u.trim().toLowerCase())
     .filter(Boolean);
-// Read again from the environment: config.dashboard's lists are rewritten
-// below, so they can't be where the .env values come from. In personal mode
+// Read again from the environment: config.dashboard's admins are rewritten
+// below, so they can't be where the .env value comes from. In personal mode
 // (#503) the dashboard is the dev's own, and the dev is its admin: Cuentas de
 // Claude, where its token goes, is an admin's.
 export const envAdmins = () => [
   ...envLogins(process.env.DASHBOARD_ADMINS),
   ...(install().ownAccount && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
 ];
-const envAllowed = () => envLogins(process.env.DASHBOARD_ALLOWED_USERS);
 
 export const isAdmin = (team: TeamFile, login: string) => envAdmins().includes(login) || team.people[login]?.role === 'admin';
 
-export function entryModeOf(team: TeamFile): 'github' | 'lista' {
-  return team.entrada ?? (envAllowed().length ? 'lista' : 'github');
-}
-
-// The lists apps/api/http/auth.ts reads at login and on every request (config.dashboard,
-// the same object it was given), rewritten from .env and the team. Called
-// when the server starts and after every change to the team. With entrada
-// "lista", DASHBOARD_ALLOWED_USERS stays in: nobody it let in is shut out
-// by switching.
+// The lists apps/api/http/auth.ts reads at login and on every request
+// (config.dashboard, the same object it was given), rewritten from .env and
+// the team. Called when the server starts and after every change to the team.
 // The admins: .env's and the team's.
 export const adminsOf = (team: TeamFile): string[] => [
   ...new Set([
@@ -94,7 +82,8 @@ export function applyTeam(
   target: { admins: string[]; allowedUsers: string[] } = config.dashboard as unknown as { admins: string[]; allowedUsers: string[] },
 ): void {
   const admins = adminsOf(team);
-  const allowed = entryModeOf(team) === 'github' ? [] : [...new Set([...envAllowed(), ...Object.keys(team.people)])];
+  // Who else gets in: the team, and nobody who isn't in it (#834).
+  const allowed = Object.keys(team.people);
   target.admins.splice(0, target.admins.length, ...admins);
   target.allowedUsers.splice(0, target.allowedUsers.length, ...allowed);
 }
@@ -140,35 +129,26 @@ export function permsFor(team: TeamFile, login: string, repo: string, workspace 
   return role === 'ninguno' ? NONE : { ...SETS[role], desplegar };
 }
 
-// Whether an admin gave the member the repo, in its workspace or in the repo
-// itself: what they see without their GitHub account connected (#617).
-function given(team: TeamFile, login: string, repo: string, workspace: string): boolean {
-  const m = team.people[login];
-  const grant = m?.repos?.[repo];
-  const chosen = repoRoleOf(grant) ?? m?.workspaces?.[workspace]?.role;
-  if (chosen) return chosen !== 'ninguno';
-  return grant?.desplegar === true;
-}
-
-// Which repos a session sees and what it can do in each: GitHub's answer
-// with their connected account (access/access.ts), less the ones where
-// their role is none; without one, what an admin gave them. With each
-// repo's permissions, by its workspace (#713).
-export async function teamAccess(session: { login: string; token: string }, entries: RepoEntry[]): Promise<Access> {
+// Which repos a session sees and what it can do in each, by its role in
+// each repo's workspace (#713, #834). An admin, every repo.
+export async function teamAccess(session: { login: string }, entries: RepoEntry[]): Promise<Access> {
   const team = await readTeam().catch((error) => {
     log.error('equipo: no se pudo leer de la base, uso solo lo de .env', error);
     return empty();
   });
-  const base = await sessionAccess(session, entries, adminsOf(team));
   const workspaceOf = await repoWorkspaces();
   // A repo in no workspace has only the installation's default role.
   const ws = (repo: string) => workspaceOf.get(repo) ?? '';
   const login = session.login;
-  if (base.admin) return { admin: true, repos: base.repos.map((r) => ({ ...r, perms: permsFor(team, login, r.repo, ws(r.repo)) })) };
-  const repos: Access['repos'] = base.github
-    ? base.repos.filter((r) => roleIn(team, login, r.repo, ws(r.repo)).role !== 'ninguno')
-    : entries.filter((e) => given(team, login, e.productRepo, ws(e.productRepo))).map((e) => ({ repo: e.productRepo, permission: 'dado-en-ronin' as const }));
-  return { admin: false, repos: repos.map((r) => ({ ...r, perms: permsFor(team, login, r.repo, ws(r.repo)) })) };
+  if (adminsOf(team).includes(login))
+    return { admin: true, repos: entries.map((e) => ({ repo: e.productRepo, role: 'admin', perms: permsFor(team, login, e.productRepo) })) };
+  const repos = entries.flatMap((e) => {
+    const { role } = roleIn(team, login, e.productRepo, ws(e.productRepo));
+
+    return role === 'ninguno' ? [] : [{ repo: e.productRepo, role, perms: permsFor(team, login, e.productRepo, ws(e.productRepo)) }];
+  });
+
+  return { admin: false, repos };
 }
 
 // Whether the session can do that in the repo. Without permissions worked

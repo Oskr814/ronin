@@ -30,13 +30,11 @@ const ENTRIES = [
 ];
 // The workspace as Ajustes reads it (workspaces/manage.ts, workspaceRef).
 const W = { slug: 'default', name: 'ronin', repos: [BM, SC] };
-// GitHub: ana can push to shoppingcart only; ghost doesn't exist.
+// GitHub: ghost doesn't exist.
 const fetchMock = vi.fn(async (url: string) => {
   const u = String(url);
   if (u.endsWith('/users/ghost')) return new Response('', { status: 404 });
   if (u.includes('/users/')) return new Response('{}', { status: 200 });
-  const m = /repos\/(.+)\/collaborators\/(.+)\/permission/.exec(u);
-  if (m && m[1] === SC && m[2] !== 'nadie') return new Response(JSON.stringify({ permission: 'write', role_name: 'write' }), { status: 200 });
   return new Response('', { status: 404 });
 });
 
@@ -44,7 +42,6 @@ const fetchMock = vi.fn(async (url: string) => {
 
 beforeEach(() => {
   process.env.DASHBOARD_ADMINS = 'jefa';
-  delete process.env.DASHBOARD_ALLOWED_USERS;
   config.dashboard.admins.splice(0);
   config.dashboard.allowedUsers.splice(0);
   vi.stubGlobal('fetch', fetchMock);
@@ -148,11 +145,14 @@ describe('removeUser', () => {
 });
 
 describe('updateTeamDefaults', () => {
-  it('closes the door to the list, and sets the default set', async () => {
+  it('sets the default set, and lets in only the team (#834)', async () => {
     await addUser('jefa', { login: 'ana' });
-    expect(await updateTeamDefaults('jefa', { entrada: 'lista', porDefecto: 'lectura' })).toEqual({ entrada: 'lista', porDefecto: 'lectura' });
+
+    const view = await updateTeamDefaults('jefa', { porDefecto: 'lectura' });
+
+    expect(view).toEqual({ porDefecto: 'lectura' });
     expect(config.dashboard.allowedUsers).toEqual(['ana']);
     await expect(updateTeamDefaults('jefa', { porDefecto: 'dios' })).rejects.toThrow(/no existe/);
-    expect((await readSettingsLog()).map((e) => e.what)).toEqual(['Usuarios · Permisos por defecto', 'Usuarios · Entrada', 'Usuarios · @ana']);
+    expect((await readSettingsLog()).map((e) => e.what)).toEqual(['Usuarios · Permisos por defecto', 'Usuarios · @ana']);
   });
 });
