@@ -1,10 +1,9 @@
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { Access, SetPerms, TeamFile, RepoGrant, Perms } from './types.js';
+import type { Access, SetPerms, Team, Perms } from './types.js';
 import { install } from '@platform/config/reach.js';
-import { getDb } from '@platform/db/db.js';
-import { readTeamDb, withTeamDb } from './team-store.js';
+import { readTeam, withMember } from './team-store.js';
 import { repoWorkspaces } from './workspace-scope.js';
 
 // The team of the dashboard (#174, stage 2): who they are (their profile),
@@ -21,8 +20,6 @@ export const SETS = {
   reuniones: { notas: true, aprobar: true, acciones: false },
   lectura: { notas: false, aprobar: false, acciones: false },
 } satisfies Record<string, SetPerms>;
-export type SetName = keyof typeof SETS;
-export const isSetName = (value: unknown): value is SetName => typeof value === 'string' && value in SETS;
 
 // A member's role in a workspace (#713): one of the sets, or none (they
 // don't see its repos). It holds for every repo of the workspace; a repo
@@ -31,15 +28,9 @@ export const ROLES = ['todo', 'reuniones', 'lectura', 'ninguno'] as const;
 export type Role = (typeof ROLES)[number];
 export const isRole = (value: unknown): value is Role => typeof value === 'string' && (ROLES as readonly string[]).includes(value);
 
-const empty = (): TeamFile => ({ people: {} });
+export { readTeam };
 
-export async function readTeam(): Promise<TeamFile> {
-  return readTeamDb(getDb());
-}
-
-export function withTeam<R>(fn: (team: TeamFile) => R | Promise<R>): Promise<R> {
-  return withTeamDb(getDb(), fn);
-}
+const empty = (): Team => ({ people: {}, workspaceDefaults: {} });
 
 const envLogins = (value: string | undefined) =>
   (value ?? '')
@@ -55,13 +46,13 @@ export const envAdmins = () => [
   ...(install().ownAccount && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
 ];
 
-export const isAdmin = (team: TeamFile, login: string) => envAdmins().includes(login) || team.people[login]?.role === 'admin';
+export const isAdmin = (team: Team, login: string) => envAdmins().includes(login) || team.people[login]?.role === 'admin';
 
 // The lists apps/api/http/auth.ts reads at login and on every request
 // (config.dashboard, the same object it was given), rewritten from .env and
 // the team. Called when the server starts and after every change to the team.
 // The admins: .env's and the team's.
-export const adminsOf = (team: TeamFile): string[] => [
+export const adminsOf = (team: Team): string[] => [
   ...new Set([
     ...envAdmins(),
     ...Object.entries(team.people)
@@ -78,7 +69,7 @@ export async function teamAdmins(): Promise<string[]> {
 }
 
 export function applyTeam(
-  team: TeamFile,
+  team: Team,
   target: { admins: string[]; allowedUsers: string[] } = config.dashboard as unknown as { admins: string[]; allowedUsers: string[] },
 ): void {
   const admins = adminsOf(team);
@@ -96,34 +87,22 @@ export async function loadTeam(): Promise<void> {
   }
 }
 
-// Personalizado (#174) is gone: its nearest role.
-function nearest(custom: SetPerms): Role {
-  if (custom.acciones) return 'todo';
-  return custom.notas || custom.aprobar ? 'reuniones' : 'lectura';
-}
-
-// The repo's own role, if it has one.
-export function repoRoleOf(grant: RepoGrant | undefined): Role | undefined {
-  if (!grant) return undefined;
-  if (grant.hidden) return 'ninguno';
-  return grant.role ?? grant.set ?? (grant.custom ? nearest(grant.custom) : undefined);
-}
-
-export const workspaceDefault = (team: TeamFile, workspace: string): Role => team.workspaceDefaults?.[workspace] ?? team.porDefecto ?? 'todo';
+// A workspace's default role; without one chosen, Todo.
+export const workspaceDefault = (team: Team, workspace: string): Role => team.workspaceDefaults[workspace] ?? 'todo';
 
 // A member's role in a repo of `workspace` and whether they deploy it: the
 // repo's own, else the workspace's, else the workspace's default.
-export function roleIn(team: TeamFile, login: string, repo: string, workspace: string): { role: Role; desplegar: boolean } {
+export function roleIn(team: Team, login: string, repo: string, workspace: string): { role: Role; desplegar: boolean } {
   const m = team.people[login];
   const grant = m?.repos?.[repo];
   const ws = m?.workspaces?.[workspace];
-  const role = repoRoleOf(grant) ?? ws?.role ?? workspaceDefault(team, workspace);
+  const role = grant?.role ?? ws?.role ?? workspaceDefault(team, workspace);
   return { role, desplegar: role !== 'ninguno' && (grant?.desplegar ?? ws?.desplegar ?? false) };
 }
 
 const NONE: Perms = { notas: false, aprobar: false, acciones: false, desplegar: false };
 
-export function permsFor(team: TeamFile, login: string, repo: string, workspace = ''): Perms {
+export function permsFor(team: Team, login: string, repo: string, workspace = ''): Perms {
   if (isAdmin(team, login)) return { notas: true, aprobar: true, acciones: true, desplegar: true };
   const { role, desplegar } = roleIn(team, login, repo, workspace);
   return role === 'ninguno' ? NONE : { ...SETS[role], desplegar };
@@ -167,7 +146,11 @@ const seen = new Map<string, number>();
 export async function touchSeen(login: string, now = Date.now()): Promise<void> {
   if (now - (seen.get(login) ?? 0) < SEEN_EVERY_MS) return;
   seen.set(login, now);
-  await withTeam((team) => {
-    team.people[login] = { ...(team.people[login] ?? {}), lastSeenAt: new Date(now).toISOString() };
-  }).catch((error) => log.error(`equipo: no se pudo anotar la entrada de ${login}`, error));
+  await withMember(
+    login,
+    (member) => {
+      member.lastSeenAt = new Date(now).toISOString();
+    },
+    { create: true },
+  ).catch((error) => log.error(`equipo: no se pudo anotar la entrada de ${login}`, error));
 }

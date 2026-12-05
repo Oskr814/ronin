@@ -3,7 +3,8 @@ import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { createUser, findUserByLogin } from '@domains/access/accounts.js';
 import { alignWithAccounts } from '@domains/access/dashboard-accounts.js';
-import { readTeam, withTeam } from '@domains/access/team.js';
+import { readTeam } from '@domains/access/team.js';
+import { seedTeam } from '@domains/access/testing.js';
 import { updateTeamUser } from '../users.js';
 
 // One email per person (#663): their account's, the one they enter with and
@@ -21,10 +22,12 @@ describe.skipIf(!TEST_DATABASE_URL)('the email of a person of the team', () => {
       await db.deleteFrom(table).execute();
     await createUser({ email: 'beto@example.com', name: 'Beto', grants: [], createdBy: 'carla-pm', login: 'beto-qa' });
     await createUser({ email: 'dana@example.com', name: 'Dana', grants: [], createdBy: 'carla-pm', login: 'dana-ops' });
-    await withTeam((team) => {
-      team.people['carla-pm'] = { role: 'admin', email: 'carla@example.com' };
-      team.people['beto-qa'] = { email: 'beto@example.com' };
-      team.people['dana-ops'] = { email: 'viejo@example.com' };
+    await seedTeam({
+      people: {
+        'carla-pm': { role: 'admin', email: 'carla@example.com' },
+        'beto-qa': { email: 'beto@example.com' },
+        'dana-ops': { email: 'viejo@example.com' },
+      },
     });
   });
   afterAll(async () => {

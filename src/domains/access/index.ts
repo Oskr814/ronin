@@ -22,24 +22,15 @@ export {
   updateUser,
   userForLink,
 } from './accounts.js';
-export { accountsByLogin, alignWithAccounts, giveAccount, linkByEmail, renameAccount, resendAccountLink, sendDashboardLink } from './dashboard-accounts.js';
-export { connectGithub, connectedGithubToken, disconnectGithub, myAccounts } from './my-accounts.js';
+export { accountsByLogin, alignWithAccounts, giveAccount, linkByEmail, resendAccountLink, sendDashboardLink } from './dashboard-accounts.js';
+export { connectedGithubToken } from './my-accounts.js';
 export { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
+export { profileOf } from './profile.js';
+export { accessRoutes } from './routes.js';
 export { portalCookie, readPortalSession, sealPortalSession } from './session.js';
-export { applyTeam, can, loadTeam, readTeam, teamAccess, teamAdmins, touchSeen, withTeam } from './team.js';
-export type { Access, DashboardEnv, LinkKind, MailTopic, Member, PortalGrant, PortalUser, Send, Session, UserFields, WorkspaceRef } from './types.js';
-export {
-  addUser,
-  giveUserAccount,
-  notificationsOf,
-  removeUser,
-  sendUserLink,
-  takeUserAccount,
-  updateTeamDefaults,
-  updateTeamUser,
-  userView,
-  usersView,
-} from './users.js';
+export { can, loadTeam, readTeam, teamAccess, teamAdmins, touchSeen } from './team.js';
+export type { Access, DashboardEnv, LinkKind, MailTopic, PortalGrant, PortalUser, Send, Session, UserFields, WorkspaceRef } from './types.js';
+export { readMember, withMember } from './team-store.js';
+export { notificationsOf } from './users.js';
 export { PERM_REFUSAL, refusal, visibleRepos, visibleRuns } from './visible.js';
-export { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from './workspace-access.js';
 export { NO_SCOPE, forgetWorkspaces, scopeRequest } from './workspace-scope.js';

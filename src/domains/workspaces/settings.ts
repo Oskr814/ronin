@@ -26,48 +26,28 @@ import {
 } from '@platform/config/settings-store.js';
 import { taskDefaultEffort, taskDefaultModel } from '@platform/config/config.js';
 import { sendMail } from '@platform/notify/notifier.js';
-import { readTeam, withTeam } from '../access/team.js';
-import type { Member } from '@domains/access/types.js';
-import { renameAccount } from '../access/dashboard-accounts.js';
 import { notificationsOf } from '../access/users.js';
-import { EVENTS, eventsOf, isEvent } from '@platform/notify/notifications.js';
+import { profileOf } from '../access/profile.js';
+import { readMember } from '../access/team-store.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
-//   POST /api/settings/profile    { name?, email?, linear?: { key, id } }: their own profile (in the team, access/team.ts); `key`, a workspace's slug or, where it has no Linear team, a repo
 //   POST /api/settings/values   { key, value }: a setting (admins); value null goes back to the default
 //   GET  /api/settings/log  every change made here, newest first (admins)
-//   POST /api/settings/notifications  { repo, event, on }: one of their own emails (stage 4)
 //
 // The values, the task types' choices and the record of changes are kept by
-// platform/config/settings-store.ts, in Postgres. The team too (access/team.ts).
+// platform/config/settings-store.ts, in Postgres. Mi perfil, the person's
+// emails and «Mis cuentas» are access's (access/profile.ts, access/routes.ts).
 
 export { SettingsError };
 
-// What a person says about themselves (Perfil): part of their entry in the
-// team (access/team.ts).
-export type Profile = Pick<Member, 'name' | 'email' | 'linear'>;
-const profile = (m: Member | undefined): Profile => ({
-  ...(m?.name ? { name: m.name } : {}),
-  ...(m?.email ? { email: m.email } : {}),
-  ...(m?.linear ? { linear: m.linear } : {}),
-});
-
 export type { SettingsLogEntry };
 
-const NAME_MAX = 120;
-const EMAIL_MAX = 254;
 const LINEAR_TTL_MS = 10 * 60_000;
-
-const isEmail = (email: string) => email.length <= EMAIL_MAX && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 export const record = recordChange;
 
 const currentSettings = () => readSettings();
-
-export async function profileOf(login: string): Promise<Profile> {
-  return profile((await readTeam()).people[login]);
-}
 
 // Who someone is in Linear, for Perfil (#713): one per workspace the
 // person sees whose Linear team is chosen, with that team's people; and,
@@ -148,10 +128,10 @@ export async function linearTeams(entries: RepoEntry[], now = Date.now()): Promi
 }
 
 export async function settingsPageView(login: string, admin: boolean, entries: RepoEntry[]): Promise<unknown> {
-  const member = (await readTeam()).people[login];
+  const member = await readMember(login);
   return {
     me: { login, admin },
-    perfil: profile(member),
+    perfil: await profileOf(login),
     notificaciones: notificationsOf(member, entries),
     // The address itself, only to an admin.
     ...(admin ? { notifyTo: config.notifyTo } : {}),
@@ -225,84 +205,9 @@ export async function setValue(login: string, body: Record<string, unknown>): Pr
   return { setting: after };
 }
 
-// POST /api/settings/profile: only the person's own. An empty string clears a field.
-export async function saveProfile(
-  login: string,
-  body: Record<string, unknown>,
-  teams: Array<Pick<LinearTeam, 'key' | 'name' | 'repos' | 'people'>>,
-): Promise<unknown> {
-  const changes: Array<Omit<SettingsLogEntry, 'at' | 'login'>> = [];
-  const saved = await withTeam((file) => {
-    const p: Member = { ...(file.people[login] ?? {}) };
-    if (body.name !== undefined) {
-      if (typeof body.name !== 'string' || body.name.trim().length > NAME_MAX) throw new SettingsError(`El nombre puede tener hasta ${NAME_MAX} caracteres.`);
-      const name = body.name.trim();
-      if ((p.name ?? '') !== name) changes.push({ what: 'Perfil · nombre', from: p.name ?? '—', to: name || '—' });
-      if (name) p.name = name;
-      else delete p.name;
-    }
-    // One email per person (#663): the one they enter with, which only an
-    // admin changes, in Usuarios.
-    if (body.email !== undefined) throw new SettingsError('Tu correo lo cambia un administrador, en Ajustes → Usuarios.', { status: 403 });
-    if (body.linear !== undefined) {
-      // `repo` is what the page sent before #713.
-      const { key, repo, id } = (body.linear ?? {}) as { key?: unknown; repo?: unknown; id?: unknown };
-      const team = teams.find((t) => t.key === (key ?? repo));
-      if (!team) throw new SettingsError('Ese workspace no tiene Linear, o no lo ves.');
-      const person = id === null || id === '' ? null : team.people.find((x) => x.id === id);
-      if (person === undefined) throw new SettingsError('Esa persona no está en el equipo de Linear.');
-      const linear = { ...(p.linear ?? {}) };
-      const was = (linear[team.key] ?? team.repos.map((r) => linear[r]).find(Boolean))?.name ?? '—';
-      // A workspace's replaces what was chosen repo by repo in it.
-      for (const r of team.repos) if (r !== team.key) delete linear[r];
-      if (person) linear[team.key] = { id: person.id, name: person.name };
-      else delete linear[team.key];
-      if (was !== (person?.name ?? '—')) changes.push({ what: `Perfil · Linear de ${team.name}`, from: was, to: person?.name ?? '—' });
-      if (Object.keys(linear).length) p.linear = linear;
-      else delete p.linear;
-    }
-    file.people[login] = p;
-    return profile(p);
-  });
-  // One name per person (#663): their account's too.
-  if (typeof body.name === 'string' && body.name.trim())
-    await renameAccount(login, body.name).catch((error) => log.error(`equipo: no se pudo poner el nombre de la cuenta de ${login}`, error));
-  for (const change of changes) await record({ login, ...change });
-  return { perfil: saved };
-}
-
 // GET /api/settings/log: the last ones, newest first.
 export function readSettingsLog(): Promise<SettingsLogEntry[]> {
   return readRegistroStore();
-}
-
-const EVENT_NAME: Record<string, string> = {
-  'pedido-equipo': 'pedido para el equipo',
-  'pedido-revisar': 'pedido para revisar',
-  'pedido-prioritario': 'pedido prioritario',
-  reunion: 'propuestas de una reunión',
-  bloqueo: 'bloqueos',
-};
-
-// POST /api/settings/notifications: only the person's own, only a repo they
-// see. The first change in a repo saves their defaults with it.
-export async function saveNotifications(login: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
-  const entry = entries.find((e) => e.productRepo === body.repo);
-  if (!entry) throw new SettingsError('Ese repositorio no está entre los que ves.');
-  if (!isEvent(body.event)) throw new SettingsError('Ese aviso no existe.');
-  if (typeof body.on !== 'boolean') throw new SettingsError('Falta si lo quieres o no.');
-  const event = body.event;
-  const on = body.on;
-  const changed = await withTeam((team) => {
-    const m: Member = { ...(team.people[login] ?? {}) };
-    const before = eventsOf(m, entry.productRepo, entry);
-    const after = EVENTS.filter((e) => (e === event ? on : before.includes(e)));
-    m.notify = { ...(m.notify ?? {}), [entry.productRepo]: after };
-    team.people[login] = m;
-    return before.includes(event) !== on;
-  });
-  if (changed) await record({ login, what: `Notificaciones · ${entry.productRepo} · ${EVENT_NAME[event]}`, from: on ? 'no' : 'sí', to: on ? 'sí' : 'no' });
-  return { notificaciones: notificationsOf((await readTeam()).people[login], entries) };
 }
 
 // POST /api/settings/tasks { task, model?, effort? }: a task type's own model

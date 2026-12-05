@@ -2,8 +2,9 @@ import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { recordChange, SettingsError } from '@platform/config/settings-store.js';
 import { eventsOf } from '@platform/notify/notifications.js';
-import { applyTeam, envAdmins, isAdmin, isSetName, readTeam, withTeam } from './team.js';
-import type { Member, TeamFile, AccountOf } from '@domains/access/types.js';
+import { envAdmins, isAdmin, loadTeam, readTeam } from './team.js';
+import { readMember, removeMember, withMember } from './team-store.js';
+import type { Member, Team, AccountOf } from '@domains/access/types.js';
 import {
   accountsByLogin,
   accountView,
@@ -28,14 +29,11 @@ import type { WorkspaceRef } from '@domains/access/types.js';
 //   POST /api/settings/users/<login>/account { email }: their account of ronin (#617), and the link to set its password
 //   POST /api/settings/users/<login>/account/link    a new link
 //   POST /api/settings/users/<login>/account/remove  the account no longer enters as them
-//   POST /api/settings/team                   { porDefecto? }
 //
 // Every change goes to the Registro and is applied to who gets in right away
-// (applyTeam).
+// (loadTeam).
 
-const SET_NAME = { todo: 'Todo', reuniones: 'Reuniones y pedidos', lectura: 'Solo lectura' };
-
-function row(team: TeamFile, login: string, account?: AccountOf) {
+function row(team: Team, login: string, account?: AccountOf) {
   const m = team.people[login] ?? {};
   return {
     login,
@@ -57,7 +55,7 @@ export async function usersView(workspaces: WorkspaceRef[]): Promise<unknown> {
     const account = accounts.get(login);
     return { ...row(team, login, account && accountView(account)), workspaces: rolesByWorkspace(team, login, workspaces) };
   });
-  return { porDefecto: team.porDefecto ?? 'todo', people };
+  return { people };
 }
 
 export async function userView(login: string, entries: RepoEntry[], workspaces: WorkspaceRef[]): Promise<unknown | null> {
@@ -92,13 +90,17 @@ export async function addUser(admin: string, body: Record<string, unknown>): Pro
   const login = normalized(body.login);
   if (!isLogin(login)) throw new SettingsError('El usuario solo puede tener letras, números, puntos, guiones y guiones bajos.');
   const role = body.role === 'admin' ? 'admin' : 'member';
-  const added = await withTeam((team) => {
-    if (team.people[login] || envAdmins().includes(login)) return false;
-    team.people[login] = { role, addedBy: admin, addedAt: new Date().toISOString() };
-    applyTeam(team);
-    return true;
-  });
-  if (!added) throw new SettingsError(`@${login} ya está en la lista.`, { status: 409 });
+  const taken = envAdmins().includes(login) || (await readMember(login)) !== undefined;
+  if (!taken)
+    await withMember(
+      login,
+      (m) => {
+        Object.assign(m, { role, addedBy: admin, addedAt: new Date().toISOString() });
+      },
+      { create: true },
+    );
+  await loadTeam();
+  if (taken) throw new SettingsError(`@${login} ya está en la lista.`, { status: 409 });
   await recordChange({ login: admin, what: `Usuarios · @${login}`, from: '—', to: role === 'admin' ? 'agregado como administrador' : 'agregado como miembro' });
   log.info(`usuarios: ${admin} agregó a ${login} (${role})`);
   if (typeof body.email !== 'string' || !body.email.trim()) return { login };
@@ -112,10 +114,9 @@ const linkFor = ({ sent, url }: { sent: boolean; url?: string }) => ({ sent, ...
 // The one with that email when there's one (a portal account: from now on
 // they're the same), or a new one, and the link to set its password.
 export async function giveUserAccount(admin: string, login: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const team = await readTeam();
-  if (!team.people[login] && !envAdmins().includes(login)) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
+  if (!(await readMember(login)) && !envAdmins().includes(login)) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
   const given = await giveAccount(admin, login, { email: body.email, name: body.name });
-  applyTeam(await readTeam());
+  await loadTeam();
   await recordChange({ login: admin, what: `Usuarios · @${login} · cuenta`, from: '—', to: given.account.email });
   return { account: given.account, ...linkFor(given) };
 }
@@ -160,33 +161,41 @@ export async function updateTeamUser(
       throw error;
     }
   }
-  await withTeam((team) => {
-    if (!team.people[login] && !envAdmins().includes(login)) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
-    const m: Member = { ...(team.people[login] ?? {}) };
-    const who = `@${login}`;
-    if (body.role !== undefined) {
-      if (body.role !== 'admin' && body.role !== 'member') throw new SettingsError('El rol es administrador o miembro.');
-      if (envAdmins().includes(login)) throw new SettingsError('Es administrador por DASHBOARD_ADMINS: eso se cambia en .env, no aquí.', { status: 409 });
-      if (login === admin && body.role === 'member')
-        throw new SettingsError('No puedes quitarte el rol de administrador a ti mismo: pídeselo a otro administrador.', { status: 409 });
-      if ((m.role ?? 'member') !== body.role)
-        changes.push({ what: `${who} · rol`, from: m.role === 'admin' ? 'Administrador' : 'Miembro', to: body.role === 'admin' ? 'Administrador' : 'Miembro' });
-      m.role = body.role;
-    }
-    for (const field of ['name', 'email'] as const) {
-      if (body[field] === undefined) continue;
-      const value = typeof body[field] === 'string' ? (body[field] as string).trim() : null;
-      if (value === null || value.length > (field === 'name' ? 120 : 254))
-        throw new SettingsError(field === 'name' ? 'El nombre no es válido.' : 'El correo no es válido.');
-      const clean = field === 'email' ? value.toLowerCase() : value;
-      if (field === 'email' && clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new SettingsError('Ese correo no es válido.');
-      if ((m[field] ?? '') !== clean) changes.push({ what: `${who} · ${field === 'name' ? 'nombre' : 'correo'}`, from: m[field] ?? '—', to: clean || '—' });
-      if (clean) m[field] = clean;
-      else delete m[field];
-    }
-    team.people[login] = m;
-    applyTeam(team);
-  });
+  const known = envAdmins().includes(login) || (await readMember(login)) !== undefined;
+  if (!known) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
+
+  await withMember(
+    login,
+    (m: Member) => {
+      const who = `@${login}`;
+      if (body.role !== undefined) {
+        if (body.role !== 'admin' && body.role !== 'member') throw new SettingsError('El rol es administrador o miembro.');
+        if (envAdmins().includes(login)) throw new SettingsError('Es administrador por DASHBOARD_ADMINS: eso se cambia en .env, no aquí.', { status: 409 });
+        if (login === admin && body.role === 'member')
+          throw new SettingsError('No puedes quitarte el rol de administrador a ti mismo: pídeselo a otro administrador.', { status: 409 });
+        if ((m.role ?? 'member') !== body.role)
+          changes.push({
+            what: `${who} · rol`,
+            from: m.role === 'admin' ? 'Administrador' : 'Miembro',
+            to: body.role === 'admin' ? 'Administrador' : 'Miembro',
+          });
+        m.role = body.role;
+      }
+      for (const field of ['name', 'email'] as const) {
+        if (body[field] === undefined) continue;
+        const value = typeof body[field] === 'string' ? (body[field] as string).trim() : null;
+        if (value === null || value.length > (field === 'name' ? 120 : 254))
+          throw new SettingsError(field === 'name' ? 'El nombre no es válido.' : 'El correo no es válido.');
+        const clean = field === 'email' ? value.toLowerCase() : value;
+        if (field === 'email' && clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new SettingsError('Ese correo no es válido.');
+        if ((m[field] ?? '') !== clean) changes.push({ what: `${who} · ${field === 'name' ? 'nombre' : 'correo'}`, from: m[field] ?? '—', to: clean || '—' });
+        if (clean) m[field] = clean;
+        else delete m[field];
+      }
+    },
+    { create: true },
+  );
+  await loadTeam();
   // One name per person (#663): their account's too.
   if (typeof body.name === 'string' && body.name.trim())
     await renameAccount(login, body.name).catch((error) => log.error(`equipo: no se pudo poner el nombre de la cuenta de ${login}`, error));
@@ -194,37 +203,15 @@ export async function updateTeamUser(
   return userView(login, entries, workspaces);
 }
 
-// POST /api/settings/users/<login>/remove. With entrada "lista", they're
-// out; with "github", they come back with GitHub's repos and the default set.
+// POST /api/settings/users/<login>/remove: they no longer get in.
 export async function removeUser(admin: string, login: string): Promise<unknown> {
   if (envAdmins().includes(login)) throw new SettingsError('Es administrador por DASHBOARD_ADMINS: se quita en .env.', { status: 409 });
   if (login === admin) throw new SettingsError('No puedes quitarte a ti mismo de la lista.', { status: 409 });
-  const removed = await withTeam((team) => {
-    if (!team.people[login]) return false;
-    delete team.people[login];
-    applyTeam(team);
-    return true;
-  });
+  const removed = await removeMember(login);
+  await loadTeam();
   if (!removed) throw new SettingsError('Esa persona no está en la lista.', { status: 404 });
   // Their account stays, for the portal; it no longer enters the dashboard.
   await takeAccount(login);
   await recordChange({ login: admin, what: `Usuarios · @${login}`, from: 'en la lista', to: 'quitado' });
   return { ok: true };
-}
-
-// POST /api/settings/team: the default set.
-export async function updateTeamDefaults(admin: string, body: Record<string, unknown>): Promise<unknown> {
-  const changes: Array<{ what: string; from: string; to: string }> = [];
-  const view = await withTeam((team) => {
-    if (body.porDefecto !== undefined) {
-      if (!isSetName(body.porDefecto)) throw new SettingsError('Ese conjunto de permisos no existe.');
-      const before = team.porDefecto ?? 'todo';
-      if (before !== body.porDefecto) changes.push({ what: 'Usuarios · Permisos por defecto', from: SET_NAME[before], to: SET_NAME[body.porDefecto] });
-      team.porDefecto = body.porDefecto;
-    }
-    applyTeam(team);
-    return { porDefecto: team.porDefecto ?? 'todo' };
-  });
-  for (const change of changes) await recordChange({ login: admin, ...change });
-  return view;
 }

@@ -20,13 +20,14 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const inWorkspace = new Map<string, string>();
 vi.mock('../workspace-scope.js', () => ({ repoWorkspaces: async () => inWorkspace }));
 
-const { applyTeam, can, permsFor, teamAccess, withTeam } = await import('../team.js');
+const { applyTeam, can, permsFor, teamAccess } = await import('../team.js');
+const { seedTeam } = await import('../testing.js');
 const { config } = await import('@platform/config/config.js');
 const mutable = config as unknown as { mode: string; githubLogin: string };
 
 const SC = 'northwind/shoppingcart';
 const BM = 'Contoso/contoso';
-const write = (team: object) => withTeam((current) => Object.assign(current, structuredClone(team)));
+const write = seedTeam;
 
 beforeEach(() => {
   process.env.DASHBOARD_ADMINS = 'jefa';
@@ -37,23 +38,27 @@ beforeEach(() => {
 
 describe('permsFor', () => {
   it('gives a member without a choice everything but deploying, as before', () => {
-    expect(permsFor({ people: {} }, 'ana', SC)).toEqual({ notas: true, aprobar: true, acciones: true, desplegar: false });
+    expect(permsFor({ people: {}, workspaceDefaults: {} }, 'ana', SC)).toEqual({ notas: true, aprobar: true, acciones: true, desplegar: false });
   });
 
-  it("follows the repo's set, the default set, Personalizado as its nearest role (#713) and the deploy grant", () => {
+  it("follows the repo's role, the workspace's default and the deploy grant", () => {
     const team = {
-      porDefecto: 'lectura' as const,
-      people: { ana: { repos: { [SC]: { set: 'reuniones' as const, desplegar: true }, [BM]: { custom: { notas: false, aprobar: true, acciones: true } } } } },
+      workspaceDefaults: { '': 'lectura' as const },
+      people: { ana: { repos: { [SC]: { role: 'reuniones' as const, desplegar: true }, [BM]: { role: 'todo' as const } } } },
     };
-    expect(permsFor(team, 'ana', SC)).toEqual({ notas: true, aprobar: true, acciones: false, desplegar: true });
-    expect(permsFor(team, 'ana', BM)).toEqual({ notas: true, aprobar: true, acciones: true, desplegar: false });
-    expect(permsFor(team, 'luis', SC)).toEqual({ notas: false, aprobar: false, acciones: false, desplegar: false });
+
+    const perms = [permsFor(team, 'ana', SC), permsFor(team, 'ana', BM), permsFor(team, 'luis', SC)];
+
+    expect(perms).toEqual([
+      { notas: true, aprobar: true, acciones: false, desplegar: true },
+      { notas: true, aprobar: true, acciones: true, desplegar: false },
+      { notas: false, aprobar: false, acciones: false, desplegar: false },
+    ]);
   });
 
   // #713: a role per workspace, a repo's own over it, and the workspace's default without one.
   it("takes the workspace's role for each of its repos, a repo's own over it, and the workspace's default without one", () => {
     const team = {
-      porDefecto: 'todo' as const,
       workspaceDefaults: { contoso: 'lectura' as const },
       people: {
         ana: { workspaces: { contoso: { role: 'reuniones' as const, desplegar: true } }, repos: { [BM]: { role: 'todo' as const, desplegar: false } } },
@@ -77,7 +82,7 @@ describe('permsFor', () => {
   });
 
   it('lets an admin do everything, from .env or from the team', () => {
-    const team = { porDefecto: 'lectura' as const, people: { luis: { role: 'admin' as const } } };
+    const team = { workspaceDefaults: { '': 'lectura' as const }, people: { luis: { role: 'admin' as const } } };
     expect(permsFor(team, 'jefa', SC).desplegar).toBe(true);
     expect(permsFor(team, 'luis', SC)).toEqual({ notas: true, aprobar: true, acciones: true, desplegar: true });
   });
@@ -87,7 +92,7 @@ describe('applyTeam', () => {
   it("makes admins of .env's and the team's, and lets in the team and nobody else (#834)", () => {
     const target = { admins: [] as string[], allowedUsers: [] as string[] };
     process.env.DASHBOARD_ALLOWED_USERS = 'ana';
-    const team = { people: { luis: { role: 'admin' as const }, marta: {} } };
+    const team = { people: { luis: { role: 'admin' as const }, marta: {} }, workspaceDefaults: {} };
 
     applyTeam(team, target);
     delete process.env.DASHBOARD_ALLOWED_USERS;
@@ -101,7 +106,7 @@ describe('teamAccess', () => {
   const entries = (...repos: string[]) => repos.map((productRepo) => ({ productRepo, productRepoPath: '/x' }));
 
   it("takes out the repos an admin hid and works out the rest's permissions", async () => {
-    await write({ people: { ana: { repos: { [BM]: { hidden: true }, [SC]: { set: 'lectura' } } } } });
+    await write({ people: { ana: { repos: { [BM]: { role: 'ninguno' }, [SC]: { role: 'lectura' } } } } });
 
     const access = await teamAccess({ login: 'ana' }, entries(SC, BM));
 

@@ -1,6 +1,6 @@
 import type { Mail } from '@platform/notify/notifier.js';
 import type { HttpBindings } from '@hono/node-server';
-import type { Perm, Role, SetName } from './team.js';
+import type { Perm, Role } from './team.js';
 import type { NotifyEvent } from '@platform/notify/notifications.js';
 
 // The types of the domain that more than one of its files uses, or that
@@ -46,16 +46,10 @@ export interface WorkspaceGrant {
   desplegar?: boolean;
 }
 
-// A repo's exception to the workspace's role (#713): `role` and `desplegar`.
-// What was saved repo by repo before (#174) still reads as one: `set` is
-// its role, `hidden` is none, and `custom` (Personalizado, gone) the
-// nearest role.
+// A repo's exception to the workspace's role (#713).
 export interface RepoGrant {
   role?: Role;
   desplegar?: boolean;
-  set?: SetName;
-  custom?: SetPerms;
-  hidden?: boolean;
 }
 
 export interface Member {
@@ -74,14 +68,12 @@ export interface Member {
   notify?: Record<string, NotifyEvent[]>;
 }
 
-export interface TeamFile {
+// The team as it's read (access/team-store.ts): each person by their login,
+// and each workspace's default role by its slug (#713): the one of whoever
+// enters it without one chosen.
+export interface Team {
   people: Record<string, Member>;
-  // The set of a member in a repo they have none chosen for. Unset: todo.
-  // Since #713, what a workspace without its own default takes.
-  porDefecto?: SetName;
-  // Each workspace's default role, by slug (#713): the one of whoever
-  // enters it without one chosen.
-  workspaceDefaults?: Record<string, Role>;
+  workspaceDefaults: Record<string, Role>;
 }
 
 export interface WorkspaceOption {

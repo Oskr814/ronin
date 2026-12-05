@@ -2,7 +2,7 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
-import { settingsPageView, connectionsView, linearTeams, readSettingsLog, saveNotifications, saveProfile, setTask, setValue, testMail } from './settings.js';
+import { settingsPageView, connectionsView, readSettingsLog, setTask, setValue, testMail } from './settings.js';
 import {
   chooseGithubIssues,
   chooseLinearIssues,
@@ -33,21 +33,8 @@ import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } fro
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
-import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from '../access/workspace-access.js';
-import {
-  addUser,
-  giveUserAccount,
-  removeUser,
-  sendUserLink,
-  takeUserAccount,
-  updateTeamDefaults,
-  updateTeamUser,
-  usersView,
-  userView,
-} from '../access/users.js';
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
-import { connectGithub, disconnectGithub, myAccounts } from '@domains/access/my-accounts.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 
 // Integraciones of a workspace (#501, workspaces): `?workspace=<slug>`, the default without it.
@@ -65,8 +52,8 @@ const inWorkspace = zValidator(
 );
 
 // Ajustes (#174) from the dashboard, in Hono (#235, stage 6) — server/
-// apps/api/routes.ts mounts them under /api/settings. The profile and the
-// notifications are everyone's own; the rest, admins only:
+// apps/api/routes.ts mounts them under /api/settings. The page itself is
+// everyone's; the rest, admins only:
 //   GET  /                        the person's profile, and for admins the settings (workspaces/settings.ts)
 //   GET  /log                     every change made in Ajustes
 //   GET  /integrations            issues, code, agents and notices, and what's missing (#501, workspaces/integrations.ts)
@@ -90,7 +77,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET|POST /workspaces/<slug>/autonomy  its Autonomía (#739): develop/autonomy/routes.ts, mounted next to these
-//   GET  /workspaces/<slug>/access          its Acceso (#713, access/workspace-access.ts); POST it, /repo and /default change it
+//   GET  /workspaces/<slug>/access          its Acceso: access/routes.ts, mounted next to these
 //   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
 //   POST /connections/mail        a test mail to whoever asks
 //   GET  /repos                   the repos of ronin (workspaces/repos.ts)
@@ -99,15 +86,7 @@ const inWorkspace = zValidator(
 //   POST /accounts/<account>      sets an account's plan
 //   POST /accounts/<account>/token          sets the token its runs go on
 //   POST /accounts/<account>/token/remove   takes it out
-//   GET  /users[/<login>]         the team: its people, or one of them (access/users.ts)
-//   POST /users                   adds someone
-//   POST /users/<login>           changes what they can do
-//   POST /users/<login>/remove    takes them off
-//   POST /users/<login>/account[/link|/remove]  their account of ronin (#617)
-//   POST /team                    the team's defaults
-//   POST /profile                 the person's own profile
-//   GET  /my-accounts, POST /my-accounts/github, POST …/github/remove: «Mis cuentas» (#617)
-//   POST /notifications           which mails the person gets
+//   Usuarios, Mi perfil, the person's emails and «Mis cuentas»: access/routes.ts, mounted next to these
 //   POST /tasks                   a task type's model and effort
 //   POST /values                  one setting's value
 // Each body is checked by its service, which says what's wrong in words.
@@ -118,7 +97,6 @@ export function settingsRoutes() {
   const json = () => jsonBody(256 * 1024, 'el pedido no llegó bien');
   const repos = adminsOnly('solo los administradores cambian los repositorios');
   const accounts = adminsOnly('solo los administradores ven las cuentas de Claude');
-  const users = adminsOnly('solo los administradores manejan los usuarios');
   const settings = adminsOnly('solo los administradores cambian los ajustes');
   const integrations = adminsOnly('solo los administradores ven las integraciones');
   const workspaces = adminsOnly('solo los administradores manejan los workspaces');
@@ -172,18 +150,6 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/repos/remove', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await removeRepoFrom(c.env.session.login, c.req.valid('json')), 200),
       )
-      .get('/workspaces/:slug/access', users, async (c) =>
-        c.json(await workspaceAccessView(await workspaceRef(c.req.param('slug') ?? ''), await loadRepos()), 200),
-      )
-      .post('/workspaces/:slug/access', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setWorkspaceRole(c.env.session.login, await workspaceRef(c.req.param('slug') ?? ''), c.req.valid('json'), await loadRepos()), 200),
-      )
-      .post('/workspaces/:slug/access/repo', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setRepoRole(c.env.session.login, await workspaceRef(c.req.param('slug') ?? ''), c.req.valid('json'), await loadRepos()), 200),
-      )
-      .post('/workspaces/:slug/access/default', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setWorkspaceDefault(c.env.session.login, await workspaceRef(c.req.param('slug') ?? ''), c.req.valid('json'), await loadRepos()), 200),
-      )
       .post('/workspaces/:slug/claude', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await connectWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )
@@ -226,35 +192,6 @@ export function settingsRoutes() {
         c.json(await removeAccountToken(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
       )
 
-      .get('/users', users, async (c) => c.json(await usersView(await workspaceRefs()), 200))
-      .get('/users/:login', users, async (c) => {
-        const view = await userView(c.req.param('login') ?? '', await loadRepos(), await workspaceRefs());
-        return view ? c.json(view, 200) : c.json({ error: 'esa persona no está en la lista' }, 404);
-      })
-      .post('/users', users, onlyJson, json(), anyObject(), async (c) => c.json(await addUser(c.env.session.login, c.req.valid('json')), 200))
-      .post('/users/:login/remove', users, onlyJson, async (c) => c.json(await removeUser(c.env.session.login, c.req.param('login') ?? ''), 200))
-      .post('/users/:login/account', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await giveUserAccount(c.env.session.login, c.req.param('login') ?? '', c.req.valid('json')), 200),
-      )
-      .post('/users/:login/account/link', users, onlyJson, async (c) => c.json(await sendUserLink(c.env.session.login, c.req.param('login') ?? ''), 200))
-      .post('/users/:login/account/remove', users, onlyJson, async (c) => c.json(await takeUserAccount(c.env.session.login, c.req.param('login') ?? ''), 200))
-      .post('/users/:login', users, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await updateTeamUser(c.env.session.login, c.req.param('login'), c.req.valid('json'), await loadRepos(), await workspaceRefs()), 200),
-      )
-      .post('/team', users, onlyJson, json(), anyObject(), async (c) => c.json(await updateTeamDefaults(c.env.session.login, c.req.valid('json')), 200))
-
-      // «Mis cuentas» (#617): the person's own accounts, to act as them.
-      .get('/my-accounts', async (c) => c.json({ cuentas: await myAccounts(c.env.session.login) }, 200))
-      .post('/my-accounts/github', onlyJson, json(), anyObject(), async (c) =>
-        c.json({ cuentas: await connectGithub(c.env.session.login, c.req.valid('json')) }, 200),
-      )
-      .post('/my-accounts/github/remove', onlyJson, async (c) => c.json({ cuentas: await disconnectGithub(c.env.session.login) }, 200))
-      .post('/profile', onlyJson, json(), anyObject(), async (c) =>
-        c.json(await saveProfile(c.env.session.login, c.req.valid('json'), await linearTeams(await visibleRepos(c.env.access))), 200),
-      )
-      .post('/notifications', onlyJson, json(), anyObject(), async (c) =>
-        c.json(await saveNotifications(c.env.session.login, c.req.valid('json'), await visibleRepos(c.env.access)), 200),
-      )
       .post('/tasks', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setTask(c.env.session.login, c.req.valid('json')), 200))
       .post('/values', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setValue(c.env.session.login, c.req.valid('json')), 200))
   );

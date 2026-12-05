@@ -20,7 +20,7 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 
 const { config } = await import('@platform/config/config.js');
 const { readSettingsLog } = await import('@platform/config/settings-store.js');
-const { addUser, giveUserAccount, removeUser, updateTeamDefaults, updateTeamUser, userView, usersView } = await import('../users.js');
+const { addUser, giveUserAccount, removeUser, updateTeamUser, userView, usersView } = await import('../users.js');
 
 const SC = 'northwind/shoppingcart';
 const BM = 'Contoso/contoso';
@@ -144,15 +144,13 @@ describe('removeUser', () => {
   });
 });
 
-describe('updateTeamDefaults', () => {
-  it('sets the default set, and lets in only the team (#834)', async () => {
+describe('who gets in', () => {
+  it('lets in the team and nobody else, right after a change (#834)', async () => {
     await addUser('jefa', { login: 'ana' });
+    await addUser('jefa', { login: 'luis' });
 
-    const view = await updateTeamDefaults('jefa', { porDefecto: 'lectura' });
+    await removeUser('jefa', 'luis');
 
-    expect(view).toEqual({ porDefecto: 'lectura' });
     expect(config.dashboard.allowedUsers).toEqual(['ana']);
-    await expect(updateTeamDefaults('jefa', { porDefecto: 'dios' })).rejects.toThrow(/no existe/);
-    expect((await readSettingsLog()).map((e) => e.what)).toEqual(['Usuarios · Permisos por defecto', 'Usuarios · @ana']);
   });
 });
