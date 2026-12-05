@@ -231,6 +231,8 @@ vi.mock('@domains/model/writes.js', () => ({
                 if (name === 'workOfChange') return (model as { workOfChange?: unknown }).workOfChange ?? null;
                 // An open block that stops the planner (B6d), when a test says.
                 if (name === 'stopped') return (model as { stopped?: string }).stopped ?? null;
+                // The work's technical proposal (#839), when a test says.
+                if (name === 'technical') return (model as { technical?: unknown }).technical ?? null;
                 if (model.fail) throw model.fail;
                 if (name === 'quotaWait') quotaWaits.push(args);
                 model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
@@ -245,6 +247,9 @@ vi.mock('@domains/model/writes.js', () => ({
     ),
 }));
 vi.mock('@domains/develop/planner/planner.js', () => ({ planWork: (...args: unknown[]) => planWork(...args) }));
+// What came of a merged change, for the autonomy (#739).
+const noteMergedChange = vi.hoisted(() => vi.fn(async () => null));
+vi.mock('@domains/develop/autonomy/outcomes.js', () => ({ noteMergedChange }));
 // The model's side of the ingest (#501, §8 step 3); the database is there only when a test says.
 const ingest = vi.hoisted(() => ({
   db: null as object | null,
@@ -389,7 +394,7 @@ beforeEach(() => {
   gate.posted = [];
   quotaWaits.length = 0;
   Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
-  Object.assign(model, { reflect: false, written: true, writes: [] });
+  Object.assign(model, { reflect: false, written: true, writes: [], technical: null });
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
   tableroMentions.mockResolvedValue([]);
@@ -480,6 +485,27 @@ describe('finishMergedWorks — the works a merge just finished', () => {
 
     expect(model.writes).toEqual(['sliceMerged 228 0 229', 'finishMerged 228']);
     expect(outbox.dispatched).toEqual(['w228']);
+  });
+
+  it('notes what came of the merged slice against the technical proposal of its work (#839)', async () => {
+    const proposal = { files: ['src/total.ts'] };
+    Object.assign(model, { technical: { proposal, estimate: { scope: 'A1', reasons: [] }, app: 'webapp', at: 'ahora' } });
+
+    await finishMergedWorks([229], []);
+
+    expect(noteMergedChange).toHaveBeenCalledWith({
+      pr: 229,
+      source: 'issue',
+      issueNumber: 228,
+      proposal: { technical: proposal, estimated: 'A1' },
+      app: 'webapp',
+    });
+  });
+
+  it('notes it without an estimate when its work has no proposal', async () => {
+    await finishMergedWorks([229], []);
+
+    expect(noteMergedChange).toHaveBeenCalledWith({ pr: 229, source: 'issue', issueNumber: 228 });
   });
 
   it('finishes one with a block, as one closed outside by that merge (a Linear issue its integration closed)', async () => {

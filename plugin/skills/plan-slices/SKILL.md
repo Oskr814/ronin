@@ -19,9 +19,11 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 3. **Deja las slices** con `ronin-act tasks.set --json '{"slices":["<título de la 1>","<título de la 2>"]}'`, en el orden en que se implementan. ronin las guarda y las muestra en el issue: no edites la descripción del issue. Si la acción se rechaza, corrige lo que dice el mensaje y vuelve a llamarla; llamarla otra vez reemplaza las slices.
 
-4. **No implementes nada:** esta corrida solo planea. No hagas commits ni toques el código.
+4. **Deja la propuesta técnica** del trabajo entero, de todas las slices juntas, con `ronin-act work.propose`. Es lo que se va a tocar, y no decides con ella si el trabajo es chico o grande: ronin calcula el alcance con reglas sobre estos datos y las zonas del repositorio, y después compara con ella el diff de cada slice. Por eso va completa y exacta, no optimista: cada archivo que se cambiará o creará, sin los tests (también los tipos, contratos, servicios y clientes de API que el cambio arrastra), si crea una pantalla, una ruta o un endpoint, si cambia el esquema, los paquetes nuevos, los sistemas externos cuya comunicación cambia, la solución en una oración, y `"found": false` si no encontraste dónde va. `ronin-act work.propose --help` dice la forma.
 
-5. **Reporta** con `result.report`: cuántas slices y una línea sobre el orden.
+5. **No implementes nada:** esta corrida solo planea. No hagas commits ni toques el código.
+
+6. **Reporta** con `result.report`: cuántas slices y una línea sobre el orden.
 
 Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.
 

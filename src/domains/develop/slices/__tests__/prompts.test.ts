@@ -22,9 +22,14 @@ const conversation = vi.fn(async () => ({
   work: { key: 'ENG-12', url: 'https://linear.app/x/ENG-12', title: 'El total', body: 'Que sume el IVA' },
   comments: [{ author: 'Ana', body: 'También en el recibo', createdAt: new Date('2026-11-17T10:00:00Z') }],
 }));
+// A work's technical proposal (#839), with the estimate its rules give.
+const propose = vi.fn(async () => {});
+const estimateWork = vi.fn(async (proposal: unknown) => ({ proposal, estimate: { scope: 'A1', reasons: [] }, app: 'webapp', at: 'ahora' }));
+vi.mock('@domains/develop/autonomy/propose.js', () => ({ estimateWork: (proposal: unknown) => estimateWork(proposal) }));
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
     planTasks: (...args: unknown[]) => planTasks(...args),
+    propose: (...args: unknown[]) => propose(...(args as [])),
     openChange: (...args: unknown[]) => openChange(...args),
     openWorkChange: (...args: unknown[]) => openWorkChange(...(args as [])),
     comment: (...args: unknown[]) => comment(...(args as [])),
@@ -179,7 +184,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.actions).toMatchObject({
       issue: { number: 228 },
       pr: { base: 'develop', draft: false },
-      allowed: ['issue.comment', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
+      allowed: ['issue.comment', 'work.propose', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
     });
     expect(task.prompt).toContain('gh issue view 228 --comments');
     expect(task.prompt).toContain('la referencia que cierra el issue');
@@ -244,10 +249,42 @@ describe('sliceTask — plan (#257)', () => {
 
     await tasks!(['La tabla', 'La pantalla']);
 
-    expect(actions).toEqual({ threads: [], triggers: [], allowed: ['tasks.set', 'result.report'] });
+    expect(actions).toEqual({ threads: [], triggers: [], allowed: ['work.propose', 'tasks.set', 'result.report'] });
     expect(planTasks).toHaveBeenCalledWith(228, ['La tabla', 'La pantalla']);
     expect(prompt).toContain('ronin:plan-slices');
     expect(prompt).toContain('- docs/ronin/specs/a.md\n- docs/ronin/specs/b.md');
     expect(prompt).not.toContain('## Slices');
+  });
+});
+
+describe('sliceTask — the technical proposal (#839)', () => {
+  const proposal = {
+    files: ['src/total.ts'],
+    creates: { screen: false, route: false, endpoint: false },
+    schema: false,
+    dependencies: [],
+    integrations: [],
+    approach: 'Sumar el IVA en el total',
+    ruleDefined: true,
+    found: true,
+  };
+
+  it.each<[string, () => Parameters<typeof sliceTask>[0]]>([
+    ['plan', () => ({ type: 'plan', issue: githubTaskIssue(228), specPaths: ['docs/ronin/specs/a.md'] })],
+    ['fix-issue', () => ({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' })],
+  ])('%s leaves it in its work, with its estimate', async (_, input) => {
+    const task = await buildTask(input());
+
+    await task.propose!(proposal);
+
+    expect(task.actions?.allowed).toContain('work.propose');
+    expect(propose).toHaveBeenCalledWith(228, expect.objectContaining({ proposal, estimate: { scope: 'A1', reasons: [] }, app: 'webapp' }));
+  });
+
+  it("a later slice doesn't: its work has the plan's", async () => {
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 1, sliceTitle: 'Add bar' });
+
+    expect(task.actions?.allowed).not.toContain('work.propose');
+    expect(task.propose).toBeUndefined();
   });
 });

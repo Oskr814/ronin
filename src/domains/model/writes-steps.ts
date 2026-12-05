@@ -7,10 +7,34 @@ import { moveWork } from '@domains/model/work/work.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
 import { WORKING } from './constants.js';
-import type { ClosedAs, ModelSlice, WorkRef } from './types.js';
+import type { ClosedAs, ModelSlice, WorkRef, WorkTechnical } from './types.js';
 
 // The steps of the model's writes that are more than a line (writes.ts):
 // each runs inside the write's transaction, on the work it found.
+
+// propose(): the work's technical proposal, in its options, replacing the
+// one before.
+export async function setTechnical(trx: Querier, ctx: EventContext, work: WorkRef, technical: WorkTechnical): Promise<void> {
+  await trx
+    .updateTable('works')
+    .set({ options: sql`options || ${JSON.stringify({ technical })}::jsonb` })
+    .where('id', '=', work.id)
+    .execute();
+
+  await recordEvent(trx, ctx, {
+    entity: { type: 'work', id: work.id },
+    kind: 'work.proposed',
+    payload: { scope: technical.estimate.scope, app: technical.app, files: technical.proposal.files.length },
+  });
+}
+
+// The work's technical proposal, if a run left one.
+export async function technicalOf(db: Querier, workId: string): Promise<WorkTechnical | null> {
+  const row = await db.selectFrom('works').select('options').where('id', '=', workId).executeTakeFirst();
+  const technical = (row?.options as { technical?: WorkTechnical } | undefined)?.technical;
+
+  return technical?.proposal && technical.estimate ? technical : null;
+}
 
 // planTasks(): the work planned, and its tasks as the plan's titles.
 export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, titles: string[]): Promise<void> {

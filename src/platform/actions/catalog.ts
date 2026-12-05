@@ -246,6 +246,31 @@ export const ACTIONS = {
         .describe('El título de cada slice, corto y concreto, en orden'),
     }),
   },
+  'work.propose': {
+    summary:
+      'Deja la propuesta técnica del trabajo antes de escribir código: lo que vas a tocar. ronin calcula con ella el alcance y después la compara con el diff. Llamarla otra vez la reemplaza; con cambios en el checkout se rechaza.',
+    input: z.object({
+      files: z
+        .array(z.string().trim().min(1).max(300))
+        .max(200)
+        .default([])
+        .describe(
+          'Cada archivo que vas a cambiar o crear, sin los tests: también los tipos, contratos, servicios y clientes que el cambio arrastra; rutas relativas a la raíz',
+        ),
+      creates: z
+        .object({
+          screen: z.boolean().default(false).describe('Una pantalla que no existe'),
+          route: z.boolean().default(false).describe('Una ruta nueva'),
+          endpoint: z.boolean().default(false).describe('Un endpoint nuevo; agregar un parámetro a uno que existe no cuenta'),
+        })
+        .default({ screen: false, route: false, endpoint: false }),
+      schema: z.boolean().default(false).describe('Si cambia el esquema de la base: una tabla, una columna, una migración'),
+      dependencies: z.array(z.string().trim().min(1).max(200)).max(50).default([]).describe('Cada paquete nuevo'),
+      integrations: z.array(z.string().trim().min(1).max(200)).max(20).default([]).describe('Cada sistema externo cuya comunicación cambia'),
+      approach: z.string().trim().max(1_000).default('').describe('En una oración, la solución que elegiste'),
+      found: z.boolean().default(true).describe('false si no encontraste dónde va el cambio'),
+    }),
+  },
   'result.report': {
     summary: 'Reporta el resultado de la corrida. Es lo último que haces.',
     input: z.object({

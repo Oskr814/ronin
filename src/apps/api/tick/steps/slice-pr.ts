@@ -20,6 +20,7 @@ import type { StackedPr } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
 import { withDashboardFooter } from '@platform/github/pr-body.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { noteMergedChange } from '@domains/develop/autonomy/outcomes.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { targetOf, nameOf, reviewIssueOf, prUrl, getSlices } from '../work.js';
@@ -133,7 +134,9 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
 // bottomBaseIsRoot looks at it. Returns allPrs with those new bases. The
 // merged branch's worktree goes with the next sweepOrphanedWorktrees. A PR
 // closed without merging is left alone, so the empty-stack check below still
-// escalates it.
+// escalates it. What came of each one is noted for the autonomy (#739),
+// against the work's technical proposal when a run left one (#839),
+// whoever merged it.
 export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[]): Promise<PullRequestStatus[]> {
   const open = new Set(allPrs.map((p) => p.number));
   let prs = allPrs;
@@ -142,9 +145,25 @@ export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequest
     const merged = await getPullRequestStatus(slice.prNumber);
     if (merged.state !== 'MERGED') continue;
     await modelWrites().sliceMerged(targetOf(issue), slice.index, merged.number);
+    await noteOutcome(issue, merged.number);
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
     log.info(`${nameOf(issue)}: slice ${slice.index + 1} mergeada (pull request #${merged.number})`);
   }
   return prs;
+}
+
+async function noteOutcome(issue: TrackingIssue, pr: number): Promise<void> {
+  const technical = await modelWrites()
+    .technical(targetOf(issue))
+    .catch((error) => void log.error(`${nameOf(issue)}: no se pudo leer su propuesta técnica`, error));
+
+  await noteMergedChange({
+    pr,
+    source: 'issue',
+    ...(issue.number !== null ? { issueNumber: issue.number } : {}),
+    ...(technical
+      ? { proposal: { technical: technical.proposal, estimated: technical.estimate.scope }, ...(technical.app ? { app: technical.app } : {}) }
+      : {}),
+  });
 }

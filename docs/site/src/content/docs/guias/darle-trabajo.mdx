@@ -13,7 +13,8 @@ ronin lo lee entero, con sus comentarios, y:
 
 - si es un bug, busca la causa raíz antes de tocar código;
 - si le falta información, comenta en el issue pidiendo exactamente lo que necesita y espera (ver [Cuándo se bloquea](/ronin/referencia/bloqueos/));
-- si está claro, abre un pull request con `Closes #<n>`.
+- si está claro, deja antes de tocar el código su propuesta técnica: los archivos que va a cambiar y si crea una pantalla, toca el esquema o agrega una dependencia. Con ella ronin estima el [alcance](/ronin/guias/metricas/#autonomía) del cambio, y al mergearse lo compara con el diff;
+- abre un pull request con `Closes #<n>`.
 
 <Tabs syncKey="donde">
   <TabItem label="Desde el tablero" icon="laptop">
@@ -110,6 +111,8 @@ Desde la conversación del spec, ronin abre el pull request por ti, asignado a s
 Cuando esté listo, **apruébalo**: **Aprobar** (`A`) en la ficha del issue o del pull request, o *Approve* en GitHub. Es la señal de arranque, y ningún comentario la reemplaza. Si lo mergeas tú, sin aprobarlo, el trabajo arranca igual. ronin mergea el spec y sigue en **el mismo issue**: agrega al final de la descripción los enlaces al spec y el checklist de slices, sin tocar lo que escribió la persona, y abre un pull request por slice. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto.
 
 Si lo cierras con **Cerrar** (`X`), el issue sigue abierto como estaba (*Cerrar también el issue* viene desmarcada), su conversación termina y se puede volver a pedir el spec. Un spec viejo que todavía esté en draft también se aprueba así: ronin lo saca de draft antes de mergearlo.
+
+Al planear las slices, ronin deja también la propuesta técnica del trabajo entero, y el diff de cada slice se compara con ella al mergearse.
 
 Con un spec en carpeta, las slices son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
 

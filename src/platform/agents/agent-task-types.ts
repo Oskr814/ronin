@@ -1,5 +1,5 @@
 import type { RunScope } from '../actions/catalog.js';
-import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunTasks } from '../actions/executors.js';
+import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
 import type { AgentUser } from './agent-user.js';
 
 // What a feature hands agent-task.ts to run: where it runs, its prompt and
@@ -73,6 +73,8 @@ export interface PreparedTask {
   knowledge?: RunKnowledge;
   // Where the plan's slices go (tasks.set).
   tasks?: RunTasks;
+  // Where the work's technical proposal goes (work.propose, #839).
+  propose?: RunPropose;
   // How the PR of a work's task opens (pr.create).
   openChange?: RunOpenChange;
   // How a comment on the work's issue goes out, when it isn't one of the

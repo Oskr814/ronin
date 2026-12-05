@@ -5,6 +5,7 @@ import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { LinearRef } from '@platform/linear/linear.js';
+import type { ScopeReading, TechnicalProposal } from '@platform/agents/scope.js';
 
 // What the model's writes take and give (writes.ts).
 
@@ -283,4 +284,15 @@ export type BranchId = number | string;
 
 export interface StackedPr extends PullRequestStatus {
   sliceIndex: number;
+}
+
+// The technical proposal a run of the work left before the code (#839):
+// what it planned to touch, the scope the rules give it and the app most
+// of its files fall in. What the autonomy of any work reads, as a portal
+// request's.
+export interface WorkTechnical {
+  proposal: TechnicalProposal;
+  estimate: ScopeReading;
+  app: string | null;
+  at: string;
 }

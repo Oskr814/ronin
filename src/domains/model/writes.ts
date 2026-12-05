@@ -15,7 +15,7 @@ import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
-import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkRef } from './types.js';
+import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkRef, WorkTechnical } from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 import {
@@ -27,8 +27,10 @@ import {
   readSlices,
   releaseRunner,
   resetWorkAttempts,
+  setTechnical,
   stoppingBlock,
   syncPlanTasks,
+  technicalOf,
 } from './writes-steps.js';
 import { changeIdOf, closedBy, createChange, createTask, lookupWork, refreshChange, taskAt, userOf, workOfChange } from './writes-rows.js';
 import {
@@ -108,6 +110,17 @@ export class ModelWrites {
   // closes it all. The work keeps it in its options (`planned`).
   async planTasks(target: WorkTarget, titles: string[]): Promise<void> {
     await this.on(target, 'tareas', (trx, work) => syncPlanTasks(trx, this.ctx, work, titles));
+  }
+
+  // The technical proposal a run left before the code (#839).
+  async propose(target: WorkTarget, technical: WorkTechnical): Promise<void> {
+    await this.on(target, 'la propuesta técnica', (trx, work) => setTechnical(trx, this.ctx, work, technical));
+  }
+
+  async technical(target: WorkTarget): Promise<WorkTechnical | null> {
+    const work = await this.work(target);
+
+    return work ? technicalOf(this.deps.db, work.id) : null;
   }
 
   // The one task of a direct issue (its fix), unless it has tasks already.

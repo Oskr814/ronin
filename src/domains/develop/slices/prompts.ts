@@ -9,6 +9,8 @@ import type { TaskIssue } from './types.js';
 import { runServices } from '@domains/runtime/services.js';
 import { withCodeKnowledge } from '@domains/knowledge/code.js';
 import { modelWrites } from '@domains/model/writes.js';
+import type { TechnicalProposal } from '@platform/agents/scope.js';
+import { estimateWork } from '../autonomy/propose.js';
 
 // What the agent is told for each task of an issue's own work — planning,
 // slices, its PRs' CI and its spec; platform/agents/agent-task.ts runs it.
@@ -41,6 +43,10 @@ async function conversationOf(issue: TaskIssue): Promise<string> {
   ].join('\n\n');
 }
 
+// Where a run leaves its work's technical proposal (work.propose, #839):
+// in the work, with its estimate, for the autonomy to read.
+const proposeFor = (issue: TaskIssue) => async (proposal: TechnicalProposal) => modelWrites().propose(issue.target, await estimateWork(proposal));
+
 // An issue's work implemented in its own branch, through the implement
 // skill and ronin's actions (#257): the agent pushes the branch it built on
 // its base and opens its PR, whose base and draft state ronin decides. The
@@ -55,6 +61,9 @@ function implementTask(task: {
   sliceIndex: number;
   allowComment: boolean;
   closes: boolean;
+  // Whether the run leaves the work's technical proposal first: a direct
+  // issue's, which has no plan to leave it.
+  propose: boolean;
   prompt: string[];
 }): PreparedTask {
   return withCodeKnowledge({
@@ -67,8 +76,17 @@ function implementTask(task: {
       ...(task.allowComment ? { issue: { number: task.issue.number } } : {}),
       threads: [],
       triggers: [],
-      allowed: [...(task.allowComment ? ['issue.comment' as const] : []), 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
+      allowed: [
+        ...(task.allowComment ? ['issue.comment' as const] : []),
+        ...(task.propose ? ['work.propose' as const] : []),
+        'git.push',
+        'pr.create',
+        'services.up',
+        'services.run',
+        'result.report',
+      ],
     },
+    ...(task.propose ? { propose: proposeFor(task.issue) } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
     ...(task.allowComment && task.issue.number === null ? { comment: (body: string) => modelWrites().comment(task.issue.target, body) } : {}),
     openChange: ({ title, body }) =>
@@ -105,9 +123,10 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         actions: {
           threads: [],
           triggers: [],
-          allowed: ['tasks.set', 'result.report'],
+          allowed: ['work.propose', 'tasks.set', 'result.report'],
         },
         tasks: (titles) => modelWrites().planTasks(task.issue.target, titles),
+        propose: proposeFor(task.issue),
         prompt: [
           `Usa la skill ronin:plan-slices. Eres ronin, en ${inIssue(task.issue)}: el issue de seguimiento del spec.`,
           `Los archivos del spec, dentro de este checkout:\n${task.specPaths.map((p) => `- ${p}`).join('\n')}`,
@@ -135,6 +154,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         issue: task.issue,
         sliceIndex: task.sliceIndex,
         allowComment: false,
+        propose: false,
         closes: false,
         prompt: [
           `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, cuyo plan está partido en slices. Implementa esta slice, y solo esta: ${fence('SLICE', task.sliceTitle)}`,
@@ -160,6 +180,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         issue: task.issue,
         sliceIndex: task.sliceIndex,
         allowComment: true,
+        propose: true,
         closes: true,
         prompt: [
           task.issue.number !== null

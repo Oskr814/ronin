@@ -136,6 +136,34 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect(options).toMatchObject({ planned: true });
   });
 
+  it('keeps the technical proposal a run left, the last one, and reads it back (#839)', async () => {
+    const technical = (scope: 'A1' | 'A2') => ({
+      proposal: {
+        files: ['src/total.ts'],
+        creates: { screen: false, route: false, endpoint: false },
+        schema: false,
+        dependencies: [],
+        integrations: [],
+        approach: 'Sumar el IVA',
+        ruleDefined: true,
+        found: true,
+      },
+      estimate: { scope, reasons: [] },
+      app: 'webapp',
+      at: '2026-12-05T10:00:00.000Z',
+    });
+
+    await model.propose(12, technical('A2'));
+    await model.propose(12, technical('A1'));
+
+    expect(await model.technical(12)).toEqual(technical('A1'));
+    expect((await kinds()).filter((k) => k === 'tick:work.proposed')).toHaveLength(2);
+  });
+
+  it('reads no proposal from a work that has none', async () => {
+    expect(await model.technical(12)).toBeNull();
+  });
+
   it("seeds a direct issue's one task, only when it has none", async () => {
     await model.seedTask(12, 'Fix — El total');
     await model.seedTask(12, 'Fix — Otro título');
