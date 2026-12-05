@@ -3,7 +3,10 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export { installationConnections, requestData } from './bootstrap.js';
+export { installationConnections } from './bootstrap.js';
+export { keepPortalRequest } from './requests/keep.js';
+export { listRequestRecords } from './requests/read.js';
+export type { DevAnswer, DevDecisionKind, Priority, PriorityImpact, RequestEvent, RequestRecord, RequestStatus, RequestWork } from './requests/types.js';
 export {
   applyTracked,
   closedOutsideIssues,

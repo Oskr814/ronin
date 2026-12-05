@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { casesIn, evidenceOf, parseProposals } from '../improve.js';
-import type { PortalRequest } from '@domains/portal/requests.js';
+import type { RequestRecord } from '@domains/model/requests/types.js';
 import type { Outcome } from '../types.js';
 
 const since = new Date('2026-11-16T00:00:00Z');
-const request = (n: number, over: Partial<PortalRequest>): PortalRequest =>
+const request = (n: number, over: Partial<RequestRecord>): RequestRecord =>
   ({
     number: n,
     repo: 'northwind/shoppingcart',
@@ -13,7 +13,7 @@ const request = (n: number, over: Partial<PortalRequest>): PortalRequest =>
     title: `Pedido ${n}`,
     updatedAt: '2026-11-20T00:00:00Z',
     ...over,
-  }) as PortalRequest;
+  }) as RequestRecord;
 
 describe('the week’s evidence (#739)', () => {
   it('keeps the team’s decisions and the changes that came out worse than planned, of the repo and the week', () => {

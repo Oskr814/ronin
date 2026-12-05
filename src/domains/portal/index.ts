@@ -23,14 +23,4 @@ export type { PortalApi } from './routes.js';
 export { parseCloseReason, teamClose } from './team-close.js';
 export { seenByTeam, writeToPerson } from './team-conversation.js';
 export { requestWorkChanges, requestWorkItem } from './tracker.js';
-export type {
-  PortalAdminContext,
-  PortalApp,
-  PortalConfig,
-  PortalDeps,
-  PortalRequest,
-  PrototypeDraft,
-  PrototypeTaskBase,
-  RequestEvent,
-  RunningApp,
-} from './types.js';
+export type { PortalAdminContext, PortalApp, PortalConfig, PortalDeps, PortalRequest, PrototypeDraft, PrototypeTaskBase, RunningApp } from './types.js';

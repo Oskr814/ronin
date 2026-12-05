@@ -5,6 +5,8 @@ import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
 import type { ImageUpload, PortalRequest, RequestEvent } from './types.js';
 import { documentStore } from '@platform/store/document-store.js';
+import { getDb } from '@platform/db/db.js';
+import { keepPortalRequest } from '@domains/model/requests/keep.js';
 import { DomainError } from '@platform/errors.js';
 import { MAX_EVENTS, MAX_PROTOTYPES, OPEN_FOR_PERSON, roundsSinceRedirect } from './requests-rules.js';
 
@@ -34,8 +36,24 @@ const store = documentStore<PortalRequest>({
   },
 });
 
+// What the model keeps of it (#839), once the change is saved: what
+// Métricas and the autonomy read. A failure doesn't undo the change: the
+// hourly import brings it.
+async function keepInModel(n: number): Promise<void> {
+  try {
+    await keepPortalRequest(getDb(), n);
+  } catch (error) {
+    log.error(`portal: no se pudo copiar P-${n} al modelo`, error);
+  }
+}
+
 export const getRequest = store.get;
-export const updateRequest = store.update;
+export async function updateRequest<R>(n: number, fn: (request: PortalRequest) => R | Promise<R>): Promise<R> {
+  const result = await store.update(n, fn);
+  await keepInModel(n);
+
+  return result;
+}
 
 // What a worker writes when it finishes, unless the request closed
 // meanwhile — the person cancelled it, it expired, or the team closed it
@@ -99,11 +117,14 @@ const firstLine = (text: string) => {
 
 // The images are written before the request is saved: none is left
 // without them.
-export function createRequest(
+export async function createRequest(
   input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] },
   now = new Date(),
 ): Promise<PortalRequest> {
-  return store.create((number) => newRequest(number, input, now));
+  const request = await store.create((number) => newRequest(number, input, now));
+  await keepInModel(request.number);
+
+  return request;
 }
 
 async function newRequest(

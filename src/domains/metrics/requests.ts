@@ -1,4 +1,4 @@
-import type { PortalRequest, RequestEvent } from '@domains/portal/types.js';
+import type { RequestEvent, RequestRecord } from '@domains/model/requests/types.js';
 import { buckets, median, percentile } from './compute.js';
 import type { Period } from './types.js';
 
@@ -16,7 +16,7 @@ const DEV_WAIT_MS = DAY;
 const LIST = 10;
 
 export interface RequestMetricsInput {
-  requests: PortalRequest[];
+  requests: RequestRecord[];
   // The portal's accounts, by id: their names.
   people: Map<string, string>;
   // The assignees of an issue of the product repo (Métricas' GitHub cache).
@@ -29,14 +29,14 @@ const t = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 const within = (v: number, a: number, b: number) => v >= a && v < b;
 
 type Kind<K extends RequestEvent['kind']> = Extract<RequestEvent, { kind: K }>;
-const eventsOf = <K extends RequestEvent['kind']>(r: PortalRequest, kind: K) => (r.events ?? []).filter((e): e is Kind<K> => e.kind === kind);
-const firstAt = (r: PortalRequest, kind: RequestEvent['kind']) => t(eventsOf(r, kind)[0]?.at);
+const eventsOf = <K extends RequestEvent['kind']>(r: RequestRecord, kind: K) => (r.events ?? []).filter((e): e is Kind<K> => e.kind === kind);
+const firstAt = (r: RequestRecord, kind: RequestEvent['kind']) => t(eventsOf(r, kind)[0]?.at);
 
 // When it ended, and how: its PR merged or the team resolved it
 // (delivered), the team declined it, the person cancelled it, or it expired
 // (unanswered, or answered by ronin with nothing left to do).
 type Ending = 'delivered' | 'declined' | 'cancelled' | 'expired' | 'answered';
-function ending(r: PortalRequest): { how: Ending; at: number } | null {
+function ending(r: RequestRecord): { how: Ending; at: number } | null {
   const closed = eventsOf(r, 'closed').at(-1);
   if (closed) return { how: closed.status === 'declined' ? 'declined' : 'delivered', at: t(closed.at) };
   const expired = eventsOf(r, 'expired').at(-1);
@@ -48,21 +48,21 @@ function ending(r: PortalRequest): { how: Ending; at: number } | null {
 
 // When it started waiting for a dev's decision: the person's approval, or a
 // reported error's last reproduction.
-function awaitingDevAt(r: PortalRequest): number {
+function awaitingDevAt(r: RequestRecord): number {
   if (r.decision?.kind === 'approved') return t(r.decision.at);
   return t(eventsOf(r, 'reproduced').at(-1)?.at);
 }
 
 // When it became the team's (a big one): its team issue, or else when
 // ronin or the person sent it there.
-function teamAt(r: PortalRequest): number {
+function teamAt(r: RequestRecord): number {
   const issue = eventsOf(r, 'issue').find((e) => e.team);
   if (issue) return t(issue.at);
   const big = eventsOf(r, 'classified').find((e) => e.verdict === 'big');
   if (big) return t(big.at);
   return r.decision?.kind === 'rejected' ? t(r.decision.at) : NaN;
 }
-const isBig = (r: PortalRequest) => r.status === 'big' || (Boolean(r.issue) && !r.devDecision && !Number.isNaN(teamAt(r)));
+const isBig = (r: RequestRecord) => r.status === 'big' || (Boolean(r.issue) && !r.devDecision && !Number.isNaN(teamAt(r)));
 
 // A stretch of a request's way: whose wait it is, from when to when.
 type Whose = 'ronin' | 'persona' | 'equipo' | 'entrega';
@@ -74,7 +74,7 @@ interface Stretch {
   to: number;
 }
 
-function stretches(r: PortalRequest): Stretch[] {
+function stretches(r: RequestRecord): Stretch[] {
   const out: Stretch[] = [];
   const add = (key: string, whose: Whose, label: string, from: number, to: number) => {
     if (Number.isFinite(from) && Number.isFinite(to) && to >= from) out.push({ key, whose, label, from, to });
@@ -108,7 +108,7 @@ const STRETCHES: Array<[string, Whose, string]> = [
 ];
 
 const share = (n: number, of: number) => (of ? n / of : null);
-const open = (r: PortalRequest) => !ending(r);
+const open = (r: RequestRecord) => !ending(r);
 
 interface Totals {
   opened: number;
@@ -123,7 +123,7 @@ interface Totals {
   decideMedian: number | null;
 }
 
-function totals(requests: PortalRequest[], a: number, b: number): Totals {
+function totals(requests: RequestRecord[], a: number, b: number): Totals {
   const ends = requests.map((r) => ({ r, end: ending(r) })).filter((x) => x.end && within(x.end.at, a, b));
   const delivered = ends.filter((x) => x.end!.how === 'delivered');
   const times = delivered.map((x) => x.end!.at - t(x.r.createdAt));
@@ -148,7 +148,7 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
     b = now,
     pa = a - days * DAY;
   const all = requests.map((r) => ({ r, s: stretches(r) }));
-  const ownersOf = (r: PortalRequest) => (r.issue ? assignees(r.repo, r.issue.number) : []);
+  const ownersOf = (r: RequestRecord) => (r.issue ? assignees(r.repo, r.issue.number) : []);
 
   // The team waits on these now: a dev's decision, or a big one open.
   const waitingDev = requests.filter((r) => r.status === 'awaiting-dev');
@@ -266,7 +266,7 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
   // Prioritarios (#430): how many, how many taken away, and whether a dev
   // decides them sooner.
   const marked = requests.filter((r) => r.priority && within(t(r.priority.at), a, b));
-  const decideOf = (pick: (r: PortalRequest) => boolean) =>
+  const decideOf = (pick: (r: RequestRecord) => boolean) =>
     median(
       requests
         .filter((r) => r.devDecision && within(t(r.devDecision.at), a, b) && pick(r))
@@ -294,7 +294,7 @@ export function computeRequestMetrics({ requests, people, assignees, days, now }
     if (x.opened || x.delivered) apps.set(key, x);
   }
 
-  const item = (r: PortalRequest, since: number) => ({
+  const item = (r: RequestRecord, since: number) => ({
     number: r.number,
     repo: r.repo,
     title: r.title,

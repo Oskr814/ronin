@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import { changedFields, type Recorder } from './recorder.js';
+import { keepRequest, portalRows } from './requests/keep.js';
 import type { ClaudeAccount } from './types.js';
 
 // What the model needs before any work (#501, §3–§5), from what the
@@ -299,97 +300,12 @@ export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<B
   return { workspaceId, githubId, linearByEnv, agentByAccount, projectByRepo, workspaceByRepo, userByLogin };
 }
 
-// What of a portal request's document goes to the model: everything but a
-// dev's sealed token (devDecision.token, portal/dev-decision.ts).
-export function requestData(data: Record<string, unknown>): Record<string, unknown> {
-  const { devDecision, ...rest } = data;
-  if (!devDecision || typeof devDecision !== 'object') return rest;
-
-  const { token: _token, ...decision } = devDecision as Record<string, unknown>;
-
-  return { ...rest, devDecision: decision };
-}
-
 // The portal's requests of a repo, as the model's (legacy_portal_number).
 // Returns request number → its id.
 export async function importRequests(rec: Recorder, workspaceId: string, projectId: string, repo: string): Promise<Map<number, string>> {
-  const rows = await rec.trx
-    .selectFrom('portal_requests')
-    .leftJoin('portal_users', 'portal_users.id', 'portal_requests.user_id')
-    .select([
-      'portal_requests.number',
-      'portal_requests.user_id',
-      'portal_requests.status',
-      'portal_requests.data',
-      'portal_requests.created_at',
-      'portal_requests.updated_at',
-      'portal_users.data as user_data',
-    ])
-    .where('portal_requests.repo', '=', repo)
-    .orderBy('portal_requests.number')
-    .execute();
-
+  const rows = await portalRows(rec.trx).where('portal_requests.repo', '=', repo).orderBy('portal_requests.number').execute();
   const ids = new Map<number, string>();
-  for (const r of rows) {
-    const data = requestData((r.data ?? {}) as Record<string, unknown>);
-    const userName = (r.user_data as { name?: unknown } | null)?.name;
-    const want = {
-      project_id: projectId,
-      requester_id: r.user_id,
-      requester_name: typeof userName === 'string' && userName ? userName : null,
-      title: typeof data.title === 'string' && data.title ? data.title : `P-${r.number}`,
-      state: r.status,
-      data,
-    };
-
-    const have = await rec.trx
-      .selectFrom('requests')
-      .select(['id', 'project_id', 'requester_id', 'requester_name', 'title', 'state', 'data'])
-      .where('legacy_portal_number', '=', r.number)
-      .executeTakeFirst();
-
-    if (!have) {
-      const { id } = await rec.trx
-        .insertInto('requests')
-        .values({
-          workspace_id: workspaceId,
-          channel: 'portal',
-          legacy_portal_number: r.number,
-          ...want,
-          data: JSON.stringify(data),
-          created_at: r.created_at.toISOString(),
-          updated_at: r.updated_at.toISOString(),
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-
-      rec.count('requests', 'created');
-      await rec.event('request', id, 'request.imported', { portal: r.number, state: r.status });
-      ids.set(r.number, id);
-      continue;
-    }
-
-    ids.set(r.number, have.id);
-    const diff = changedFields(want, have);
-    if (!diff) {
-      rec.count('requests', 'unchanged');
-      continue;
-    }
-
-    await rec.trx
-      .updateTable('requests')
-      .set({ ...want, data: JSON.stringify(data), updated_at: r.updated_at.toISOString() })
-      .where('id', '=', have.id)
-      .execute();
-
-    rec.count('requests', 'updated');
-
-    await rec.event('request', have.id, diff.expected.state !== undefined ? 'request.state_changed' : 'request.updated', {
-      portal: r.number,
-      fields: Object.keys(diff.expected),
-      ...(diff.expected.state !== undefined ? { from: diff.found.state, to: want.state } : {}),
-    });
-  }
+  for (const r of rows) ids.set(r.number, await keepRequest(rec, workspaceId, projectId, r));
 
   return ids;
 }
