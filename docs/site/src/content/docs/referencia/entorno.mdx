@@ -7,8 +7,8 @@ import { Aside } from '@astrojs/starlight/components';
 
 Van en `.env`, en la raíz de ronin. [`.env.example`](https://github.com/Oskr814/ronin/blob/main/.env.example) las trae todas comentadas.
 
-<Aside type="tip" title="Muchas se cambian desde el tablero">
-En [Ajustes](/ronin/operar/ajustes/), el valor del tablero gana sobre el de `.env`, vale al momento y *Volver al de .env* lo deshace. Los secretos, rutas y puertos solo se cambian aquí.
+<Aside type="tip" title="Lo demás se cambia en el tablero">
+Los ajustes que antes eran variables (la sesión, el portal, el tick, la exploración de noche, las previews) se cambian en [Ajustes](/ronin/operar/ajustes/) → General, Exploración y Previews, y el resto quedó fijo en el código. `.env` ya no los cambia. Los secretos, rutas y puertos solo se cambian aquí.
 </Aside>
 
 ## Lo básico
@@ -50,10 +50,10 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 
 - **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y tú eres el responsable de cada trabajo.
 - **Sin** reviews de pull requests de otros, specs, exploraciones, portal, despliegues ni Linear.
-- **Las previews, en `127.0.0.1`:** ronin publica cada una con un proxy propio en vez de `tailscale serve`, en `http://preview.localhost:<puerto>`. `compose.local.yml` fija `PREVIEW_PORT_RANGE` en el rango que publica (`RONIN_PREVIEW_PORTS`, `20000-20009`) y `PREVIEW_MAX_PER_REPO` en `1`. `TAILSCALE_PREVIEWS_SOCKET` no se usa ([Previews en modo personal](/ronin/operar/modo-personal/#previews)).
+- **Las previews, en `127.0.0.1`:** ronin publica cada una con un proxy propio en vez de `tailscale serve`, en `http://preview.localhost:<puerto>`. `compose.local.yml` fija `PREVIEW_PORT_RANGE` en el rango que publica (`RONIN_PREVIEW_PORTS`, `20000-20009`). Cuántas a la vez por repositorio lo dice el ajuste de [Ajustes → Previews](/ronin/operar/ajustes/#administración) (2 si no se cambia). `TAILSCALE_PREVIEWS_SOCKET` no se usa ([Previews en modo personal](/ronin/operar/modo-personal/#previews)).
 - **Lo que escribe ronin lleva su firma**, porque sale de tu cuenta: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Lo que tú escribes desde el tablero no la lleva.
 
-- **Sin webhooks, una sonda:** ronin pregunta a GitHub si algo cambió en cada repositorio, cada minuto mientras un trabajo de ese repositorio está en curso o en revisión y cada 10 si no. Cuando algo cambió, hace una pasada de ese repositorio, y el tablero vuelve a leer lo que tienes abierto de ese repositorio, sin recargar la página. La pasada completa de todos sigue cada `TICK_INTERVAL_MINUTES`. Lo que delegas lo toma en el momento.
+- **Sin webhooks, una sonda:** ronin pregunta a GitHub si algo cambió en cada repositorio, cada minuto mientras un trabajo de ese repositorio está en curso o en revisión y cada 10 si no. Cuando algo cambió, hace una pasada de ese repositorio, y el tablero vuelve a leer lo que tienes abierto de ese repositorio, sin recargar la página. La pasada completa de todos sigue con el intervalo del tick (30 minutos, en Ajustes → General). Lo que delegas lo toma en el momento.
 
   La sonda es barata: la primera página de issues de cada repositorio con su `ETag`, que si nada cambió GitHub responde con un 304 que no cuenta en tu límite de la API. Solo cuando un trabajo espera algo, suma una consulta GraphQL con los checks, las reviews y los conflictos de los pull requests abiertos de ronin, que no cambian la fecha del pull request.
 
@@ -63,13 +63,6 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 |---|---|---|
 | `CLAUDE_COMMAND` | `claude` | El binario de Claude Code. |
 | `CLAUDE_CONFIG_DIR` | — | La cuenta de Claude por defecto. Un repositorio puede tener la suya. |
-| `AGENT_MODEL`, `AGENT_EFFORT` | `opus`, `high` | Modelo y esfuerzo de todas las corridas. |
-| `AGENT_MODEL_<TIPO>`, `AGENT_EFFORT_<TIPO>` | — | Por tipo de tarea, en mayúsculas: `AGENT_MODEL_FIX_REVIEW=sonnet`. |
-| `AGENT_TASK_TIMEOUT_MINUTES` | `30` | Cuánto puede tardar una corrida antes de darla por colgada. |
-| `TICK_INTERVAL_MINUTES` | `30` | Cada cuánto el servidor pone en cola un tick, desde la hora en punto. |
-| `TICK_CONCURRENCY` | `3` | Tareas a la vez por repositorio, de todos los flujos. |
-| `EXTERNAL_REVIEW_CONCURRENCY` | `2` | Cuántas de esas pueden ser reviews de pull requests de personas. |
-| `EXTERNAL_REVIEW_WORKER_MODEL` | `sonnet` | El modelo de los agentes que revisan cada dimensión de esas reviews. |
 
 ## Bloqueos y correos
 
@@ -77,11 +70,6 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 |---|---|---|
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una contraseña de aplicación. Opcionales en modo personal. |
 | `NOTIFY_TO` | — | Respaldo: a quién va lo que nadie eligió recibir en Ajustes. |
-| `E2E_RETRY_LIMIT` | `2` | Veces que se repite una misma falla de CI antes de bloquear. |
-| `E2E_ATTEMPT_HARD_LIMIT` | `5` | Tope de intentos aunque cada falla sea distinta. |
-| `RETARGET_RETRY_LIMIT` | `3` | Intentos de apuntar el fondo de un stack a la raíz. |
-| `ISSUE_ERROR_RETRY_LIMIT` | `3` | Errores inesperados seguidos en un issue. |
-| `CHECKS_PENDING_RETRY_LIMIT` | `60` | Ticks con checks pendientes antes de bloquear (unas 5 horas). |
 
 Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 
@@ -93,7 +81,6 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `SERVER_PORT` | `3939` | El listener público, el de los webhooks y el portal. |
 | `WEBHOOK_DEBOUNCE_MS` | `1000` | Cuánto esperar para juntar una ráfaga de eventos sobre el mismo issue o pull request: un comentario, un comando, una aprobación. |
 | `WEBHOOK_BURST_DEBOUNCE_MS` | `15000` | Lo mismo para los eventos que llegan en ráfaga (`check_suite`, `workflow_run`). Si llega un comentario sobre el mismo pull request, se lanza con la espera corta. |
-| `EVENT_HANDLER_TIMEOUT_MINUTES` | `120` | Tope de un handler de webhook entero. |
 | `SLOW_REQUEST_MS` | `500` | Desde cuántos ms un request de la API queda en el log como lento. |
 | `DASHBOARD_SESSION_SECRET` | — | Firma las sesiones. Cambiarlo las cierra todas. |
 | `RONIN_CONNECTIONS_KEY` | — | Abre las credenciales de las integraciones, guardadas cifradas en la base. La generan `init` y `local.sh`. Sin ella, ronin no toma trabajo; si se pierde, hay que volver a conectar GitHub y Claude. |
@@ -101,7 +88,6 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_LISTEN_HOST` | `127.0.0.1` | Dónde escucha el tablero. En un contenedor cuyo puerto el host publica en su propio `127.0.0.1`, `0.0.0.0`. |
 | `DASHBOARD_ADMINS` | — | Los administradores de respaldo. |
 | `DASHBOARD_ALLOWED_USERS` | — | Si tiene logins, solo ellos entran, hasta que se elija la Entrada en Ajustes. |
-| `DASHBOARD_SESSION_DAYS` | `7` | Cuánto dura una sesión. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda: los repositorios, los workspaces, el equipo, Ajustes, Despliegues, Reuniones y el Portal. **Obligatoria:** sin ella, ronin no arranca. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |
@@ -115,30 +101,16 @@ Ver [El servidor y los webhooks](/ronin/operar/servidor/) y [El tablero](/ronin/
 |---|---|---|
 | `PORTAL_URL` | — | Dónde se abre el portal. |
 | `PORTAL_SESSION_SECRET` | — | Firma las sesiones del portal, distinto del del tablero. |
-| `PORTAL_SESSION_DAYS` | `30` | Cuánto dura una sesión del portal. |
-| `PORTAL_DAILY_LIMIT` | `5` | Pedidos por día por persona. |
-| `PORTAL_PRIORITY_DAILY_LIMIT` | `1` | Pedidos que cada persona puede marcar como prioritarios por día, al aprobarlos. `0` apaga la opción. |
-| `PORTAL_REMIND_HOURS` | `12` | Horas sin respuesta de la persona hasta el correo de recordatorio. |
-| `PORTAL_EXPIRE_HOURS` | `24` | Horas sin respuesta de la persona hasta que el pedido se cancela solo. |
 | `PORTAL_DATA_DIR` | `portal-data` | Las imágenes de los pedidos y los diffs de sus prototipos. Única copia: respáldalo. |
 | `MEETINGS_DATA_DIR` | `meetings-data` | Las notas de las reuniones. Única copia: respáldalo. |
 | `METRICS_DATA_DIR` | `metrics-data` | Lo que Métricas lee de GitHub y el registro de los bloqueos. Lo de GitHub se vuelve a traer solo; los motivos de los bloqueos no: respáldalo. |
 
-## Exploración y previews
+## Previews
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `EXPLORE_FUNCTIONS_PER_RUN` | `3` | Funciones por corrida de *Explorar* en un issue. |
-| `EXPLORE_FINDINGS_PER_RUN`, `EXPLORE_IDEAS_PER_RUN` | `8`, `2` | Cuántos hallazgos e ideas se publican por corrida. |
-| `EXPLORE_PUBLISH_EVIDENCE` | `true` | Subir las capturas a la rama `ronin/evidence` del repositorio. |
-| `EXPLORE_TIMEZONE` | `America/Tegucigalpa` | La zona horaria de la ventana nocturna. |
-| `EXPLORE_NIGHT_WINDOW` | `01:00-06:00` | Cuándo se explora de noche. |
-| `EXPLORE_FUNCTIONS_PER_NIGHT` | `3` | El presupuesto de funciones por noche. |
-| `PREVIEW_PREPARE_DATA` | `true` | Preparar los datos de prueba del pull request. En `false`, solo los seeds. |
 | `PREVIEW_PORT_RANGE` | `20000-20999` | Los puertos públicos de las previews en la tailnet. En modo personal, en el `127.0.0.1` de la máquina. |
 | `TAILSCALE_PREVIEWS_SOCKET` | — | El socket del nodo de Tailscale de las previews, aparte del del tablero. En Docker lo fija `compose.yml`. Vacío, las previews van en el nodo de la máquina, el del tablero: funciona, pero es menos seguro. Ver [El nodo de las previews](/ronin/operar/docker/#el-nodo-de-las-previews). |
-| `PREVIEW_MAX_PER_REPO` | `2` | Previews a la vez por repositorio. |
-| `PREVIEW_TTL_MINUTES` | `60` | Cuánto vive una preview. En `0`, no vence. |
 | `PREVIEW_RESERVATIONS_DIR` | `.preview-reservations` | Dónde se reservan puertos y cupos. |
 | `DOCKER_BUILD_CACHE_GB` | `5` | Cuánta caché de builds guarda el Docker de ronin para que la próxima preview de una aplicación se construya rápido. Lo que pasa de ahí se borra cada 6 horas. Ver [El espacio en disco](/ronin/operar/docker/#el-espacio-en-disco). |
 | `SEED_CATALOG_DATA_DIR` | `seed-catalog-data` | El catálogo de seeds. Se regenera solo. |

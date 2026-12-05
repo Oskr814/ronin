@@ -35,10 +35,10 @@ x-ronin-env: &ronin-env
   DASHBOARD_LISTEN_HOST: 0.0.0.0
   SERVER_TAILNET_PORT: "3940"
   DASHBOARD_URL: http://ronin.localhost:${RONIN_PORT:-3940}
-  # Previews (#596): one per repo, on the ports net publishes. ronin
-  # forwards each to its app (domains/previews/local-publisher.ts).
+  # Previews (#596), on the ports net publishes. ronin forwards each to its
+  # app (domains/previews/local-publisher.ts). How many at once, in Ajustes →
+  # Previews.
   PREVIEW_PORT_RANGE: ${RONIN_PREVIEW_PORTS:-20000-20009}
-  PREVIEW_MAX_PER_REPO: "1"
   DOCKER_HOST: tcp://localhost:2376
   DOCKER_TLS_VERIFY: "1"
   DOCKER_CERT_PATH: /certs/client

@@ -44,7 +44,7 @@ async function withSliceIssues(scope: Scope): Promise<Scope> {
   return { ...scope, resources };
 }
 
-// The cap on the whole event (EVENT_HANDLER_TIMEOUT_MINUTES). The handler is
+// The cap on the whole event (eventHandlerTimeoutMs). The handler is
 // launched detached, so it leads its own process group: the signal goes to
 // the group, which takes the `claude -p` it's running too. The workers it
 // launched lead groups of their own and keep going. Its locks and run
@@ -52,7 +52,7 @@ async function withSliceIssues(scope: Scope): Promise<Scope> {
 // dashboard shows the run as cut.
 function capRun(timeoutMs: number): void {
   setTimeout(() => {
-    log.error(`handler de evento: pasaron ${Math.round(timeoutMs / 60_000)} min (EVENT_HANDLER_TIMEOUT_MINUTES), lo corto con lo que esté corriendo`);
+    log.error(`handler de evento: pasaron ${Math.round(timeoutMs / 60_000)} min, lo corto con lo que esté corriendo`);
     try {
       process.kill(-process.pid, 'SIGTERM');
     } catch {

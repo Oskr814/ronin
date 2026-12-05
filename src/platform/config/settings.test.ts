@@ -2,76 +2,91 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
-const { applySettings, envValue, invalidValue, settingDef, settingsView } = await import('./settings.js');
+const { applySettings, invalidValue, settingDef, settingsView, SETTINGS } = await import('./settings.js');
 
-const target = () => ({ dashboard: { sessionDays: 0, githubTtlSeconds: 0 }, portal: { dailyLimit: 0, sessionDays: 0 } });
+const target = () => ({ dashboard: { sessionDays: 0 }, portal: { dailyLimit: 0, sessionDays: 0 } });
 
 describe('applySettings', () => {
-  it("puts the dashboard's value over .env, and .env over the default", () => {
+  it("puts the dashboard's value over the default, and .env doesn't count (#840)", () => {
     const config = target();
-    applySettings(config, { values: { 'portal.dailyLimit': 8 } }, { PORTAL_DAILY_LIMIT: '5', DASHBOARD_SESSION_DAYS: '14' });
+    process.env.DASHBOARD_SESSION_DAYS = '14';
+
+    applySettings(config, { values: { 'portal.dailyLimit': 8 } });
+    delete process.env.DASHBOARD_SESSION_DAYS;
+
     expect(config.portal.dailyLimit).toBe(8);
-    expect(config.dashboard.sessionDays).toBe(14);
+    expect(config.dashboard.sessionDays).toBe(7);
     expect(config.portal.sessionDays).toBe(30);
   });
 
-  it("goes back to .env's once the dashboard's value is gone", () => {
+  it("goes back to the default once the dashboard's value is gone", () => {
     const config = target();
-    applySettings(config, { values: { 'portal.dailyLimit': 8 } }, { PORTAL_DAILY_LIMIT: '5' });
-    applySettings(config, { values: {} }, { PORTAL_DAILY_LIMIT: '5' });
+    applySettings(config, { values: { 'portal.dailyLimit': 8 } });
+
+    applySettings(config, { values: {} });
+
     expect(config.portal.dailyLimit).toBe(5);
   });
 
-  it("ignores a saved value out of range (the file edited by hand) and uses .env's", () => {
+  it('ignores a saved value out of range and uses the default', () => {
     const config = target();
-    applySettings(config, { values: { 'portal.dailyLimit': 1000 } }, { PORTAL_DAILY_LIMIT: '5' });
+
+    applySettings(config, { values: { 'portal.dailyLimit': 1000 } });
+
     expect(config.portal.dailyLimit).toBe(5);
+  });
+
+  it('ignores a key that is no longer a setting, and keeps only valid task choices', () => {
+    const config: Record<string, unknown> = { dashboard: {}, portal: {} };
+
+    applySettings(config, {
+      values: { 'agent.model': 'haiku', 'retry.e2e': 9 },
+      tasks: { plan: { model: 'sonnet', effort: 'nope' }, inventada: { model: 'opus' } },
+    });
+
+    expect(config).not.toHaveProperty('agentModel');
+    expect(config).not.toHaveProperty('e2eRetryLimit');
+    expect(config.taskOverrides).toEqual({ plan: { model: 'sonnet' } });
   });
 });
 
 describe('settingsView', () => {
   it('says where each value comes from, and what it would be without the dashboard', () => {
-    const view = settingsView({ values: { 'portal.dailyLimit': 8 } }, { PORTAL_DAILY_LIMIT: '5' });
-    expect(view.find((s) => s.key === 'portal.dailyLimit')).toMatchObject({
-      value: 8,
-      source: 'tablero',
-      base: 5,
-      baseSource: 'env',
-      env: 'PORTAL_DAILY_LIMIT',
-    });
-    expect(view.find((s) => s.key === 'portal.sessionDays')).toMatchObject({ value: 30, source: 'defecto', base: 30, baseSource: 'defecto' });
+    const view = settingsView({ values: { 'portal.dailyLimit': 8 } });
+
+    expect(view.find((s) => s.key === 'portal.dailyLimit')).toMatchObject({ value: 8, source: 'tablero', base: 5 });
+    expect(view.find((s) => s.key === 'portal.sessionDays')).toMatchObject({ value: 30, source: 'defecto', base: 30 });
   });
 });
 
 describe('values', () => {
-  it('takes only whole numbers in range, and reads .env as a number', () => {
+  it('takes only whole numbers in range', () => {
     const def = settingDef('portal.dailyLimit')!;
+
     expect(invalidValue(def, 3)).toBeNull();
     expect(invalidValue(def, 2.5)).toMatch(/entero/);
     expect(invalidValue(def, '3')).toMatch(/entero/);
     expect(invalidValue(def, 101)).toMatch(/entre 0 y 100/);
-    expect(envValue(def, { PORTAL_DAILY_LIMIT: ' ' })).toBeUndefined();
-    expect(envValue(def, { PORTAL_DAILY_LIMIT: 'x' })).toBeUndefined();
-    expect(envValue(def, { PORTAL_DAILY_LIMIT: '7' })).toBe(7);
   });
-});
 
-describe('other kinds', () => {
-  it('reads .env as each kind does, scales minutes and keeps only valid task choices', () => {
-    const config: Record<string, unknown> = { dashboard: {}, portal: {} };
-    applySettings(
-      config,
-      { values: { 'agent.handlerTimeoutMinutes': 60 }, tasks: { plan: { model: 'sonnet', effort: 'nope' }, inventada: { model: 'opus' } } },
-      { AGENT_MODEL: '', EXPLORE_PUBLISH_EVIDENCE: 'false', PREVIEW_PREPARE_DATA: 'quizás', AGENT_TASK_TIMEOUT_MINUTES: '45' },
-    );
-    expect(config).toMatchObject({
-      agentModel: '',
-      explorePublishEvidence: false,
-      previewPrepareData: true,
-      agentTaskTimeoutMs: 45 * 60_000,
-      eventHandlerTimeoutMs: 60 * 60_000,
-      taskOverrides: { plan: { model: 'sonnet' } },
-    });
-    expect(config.taskOverrides).not.toHaveProperty('inventada');
+  it("are General's twelve, and the two of previews that go with #835", () => {
+    const keys = SETTINGS.map((s) => s.key);
+
+    expect(keys).toEqual([
+      'dashboard.sessionDays',
+      'portal.dailyLimit',
+      'portal.priorityDailyLimit',
+      'portal.sessionDays',
+      'portal.remindHours',
+      'portal.expireHours',
+      'tick.intervalMinutes',
+      'tick.concurrency',
+      'explore.timezone',
+      'explore.nightWindow',
+      'explore.functionsPerNight',
+      'preview.prepareData',
+      'preview.ttlMinutes',
+      'preview.maxPerRepo',
+    ]);
   });
 });

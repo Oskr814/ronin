@@ -26,7 +26,7 @@ export interface PreviewState {
   published?: Array<{ public: number; local: number }>;
   // Before the preview range: published on the local port itself.
   ports?: number[];
-  // When it came up (ISO), what PREVIEW_TTL_MINUTES counts from. A state
+  // When it came up (ISO), what previewTtlMinutes counts from. A state
   // from before the TTL has none: the sweep stamps it on first sight.
   startedAt?: string;
   // Up, but prepare-preview-data is still making the data the PR's test

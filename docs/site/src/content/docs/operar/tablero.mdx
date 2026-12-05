@@ -36,7 +36,7 @@ Abre `DASHBOARD_URL` desde un equipo con Tailscale y entra con tu correo y tu co
 - **No hay registro:** un administrador te da la cuenta y te llega un enlace para crear la contraseña. Si la olvidas, *¿Olvidaste tu contraseña?* te manda otro enlace. Ambos vencen en 24 horas.
 - **Tu usuario:** si entrabas con GitHub, tu usuario de ronin es tu usuario de GitHub, así que tu rol, tus permisos y lo que hiciste siguen igual.
 - **Para actuar en GitHub a tu nombre** (aprobar, mergear, comentar, revisar), conecta tu cuenta de GitHub en [Ajustes → Perfil → Mis cuentas](/ronin/operar/ajustes/#tu-cuenta). Sin conectarla, el tablero te lo pide cuando lo intentas, y ves solo los repositorios que te dio un administrador.
-- **La sesión** dura `DASHBOARD_SESSION_DAYS` (7 días). Vive también en el servidor: **Cerrar sesión**, en el menú de arriba a la izquierda, la cierra en el momento, y la cookie ya no sirve aunque alguien la tenga. Puedes tener sesiones abiertas en varios navegadores.
+- **La sesión** dura 7 días, o lo que diga Ajustes → General. Vive también en el servidor: **Cerrar sesión**, en el menú de arriba a la izquierda, la cierra en el momento, y la cookie ya no sirve aunque alguien la tenga. Puedes tener sesiones abiertas en varios navegadores.
 - **Cambiar la contraseña,** o que un administrador te quite la cuenta o la desactive, cierra todas tus sesiones.
 - **Con esta versión,** todos vuelven a entrar una vez, ahora con correo y contraseña. Las cuentas de quienes ya entraban se unen solas con la cuenta del portal del mismo correo. Las demás las da un administrador a mano.
 - **Demasiados intentos fallidos,** con un correo o desde una misma dirección, frenan los siguientes unos minutos.
@@ -50,7 +50,7 @@ Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-perso
 - Se abre en `http://ronin.localhost:3940`. Los navegadores mandan `ronin.localhost` a tu máquina y le guardan las cookies aparte de las de `localhost`, donde corren tus otros servidores. Si tu navegador no lo abre, cambia `ronin.localhost` por `localhost` en el enlace.
 - **Para entrar**, abre el enlace que ronin imprime al arrancar, o pide uno nuevo con `scripts/local.sh open` (sin Docker, `pnpm ronin:open`; en la imagen, `node dist/apps/cli/open.js`). Vale 10 minutos y una sola vez, y pedir otro anula el anterior. Sin sesión, el tablero dice cómo pedirlo, sin correo ni contraseña.
 - Entrar con un enlace cierra la sesión que tenías abierta, también la de otro navegador.
-- La sesión dura `DASHBOARD_SESSION_DAYS`, como con servidor, y eres administrador.
+- La sesión dura lo que diga Ajustes → General (7 días), como con servidor, y eres administrador.
 - **Cerrar sesión** cierra la sesión y nada más: el token es el de tu `gh`, y ronin no lo revoca.
 - El tablero solo atiende pedidos hechos a su propio nombre y puerto, y no acepta cambios que vengan de otra página.
 

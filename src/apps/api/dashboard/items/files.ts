@@ -8,7 +8,7 @@ import type { PrFiles } from './types.js';
 // A PR's "Files changed" on the dashboard (#111): its files with their
 // patches, and its review threads where the diff puts them. Read with
 // ronin's token when the Archivos tab is opened, never for the sidebar, and
-// cached like an item's page (items/detail.ts): DASHBOARD_GITHUB_TTL_SECONDS,
+// cached like an item's page (items/detail.ts): config.dashboard.githubTtlSeconds,
 // or sooner when one of the item's runs started or ended since, or a write or
 // a webhook changed it (expireFiles).
 

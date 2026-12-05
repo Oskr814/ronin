@@ -53,7 +53,7 @@ find "\$LOG_DIR" -name 'tick-*.log' -mtime +$RETENTION_DAYS -delete
 find "\$LOG_DIR/runs" -mindepth 1 -maxdepth 1 -type d -mtime +$RETENTION_DAYS -exec rm -rf {} + 2>/dev/null || true
 
 # Single-flight: a tick can run for a while (a claude -p invocation can take
-# up to AGENT_TASK_TIMEOUT_MINUTES). If a previous run is still going, don't
+# up to agentTaskTimeoutMs). If a previous run is still going, don't
 # run a second tick concurrently against the same local state
 # (.ronin-state.json) — see docs/DESIGN.md §9. The trigger is not dropped
 # either: it leaves a pending mark that the running tick picks up when it

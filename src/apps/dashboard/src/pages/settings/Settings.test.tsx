@@ -9,12 +9,10 @@ import { Settings } from './Settings.js';
 // Invented data: a team at "acme" with two repos.
 const setting = (key: string, value: number, extra = {}) => ({
   key,
-  env: key.toUpperCase().replace('.', '_'),
   type: 'int',
   value,
   source: 'defecto',
   base: value,
-  baseSource: 'defecto',
   min: 0,
   max: 100,
   ...extra,
@@ -32,16 +30,15 @@ const PAGE = {
     linear: [],
     valores: [
       setting('dashboard.sessionDays', 7),
-      setting('dashboard.githubTtlSeconds', 60),
       setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }),
       setting('portal.priorityDailyLimit', 1),
       setting('portal.sessionDays', 30),
       setting('portal.remindHours', 12),
       setting('portal.expireHours', 24),
-      { ...setting('agent.model', 0), type: 'enum', value: 'opus', base: 'opus', options: ['opus', 'sonnet', 'haiku'] },
     ],
     tareas: [],
     fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' },
+    agente: { models: ['opus', 'sonnet', 'haiku'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], model: 'opus', effort: 'high' },
     portal: { url: 'https://portal.example.com' },
     dashboard: { url: '' },
   },
@@ -196,7 +193,7 @@ beforeEach(() => {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/settings') return json(PAGE[who]);
       if (path === '/api/settings/profile') return json({ perfil: {} });
-      if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores[2], value: body.value } });
+      if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores.find((s) => s.key === 'portal.dailyLimit'), value: body.value } });
       if (path === '/api/settings/users/beto-qa') return json(USER);
       if (path === '/api/settings/accounts') return json(ACCOUNTS);
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
@@ -428,13 +425,13 @@ describe('Ajustes, in React', () => {
     });
 
     // #713: the workspace's agent runs its repos' tasks, with its model.
-    it("sets the model of a workspace's runs on its Claude page, over the general one", async () => {
+    it("sets the model of a workspace's runs on its Claude page, over the default one", async () => {
       who = 'admin';
       show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
 
       const model = (await screen.findByLabelText('Modelo del nivel profundo en Northwind')) as HTMLSelectElement;
       expect(model.value).toBe('');
-      expect(screen.getByRole('option', { name: 'El general (opus)' })).toBeTruthy();
+      expect(screen.getByRole('option', { name: 'Por defecto (opus)' })).toBeTruthy();
       expect(screen.getByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
       fireEvent.change(model, { target: { value: 'sonnet' } });
 

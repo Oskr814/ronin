@@ -53,7 +53,7 @@ export function planView(plan: Plan) {
 }
 
 // What readRepo read of each repo (a fetch and two GitHub calls, 1 to 3 s),
-// kept for DASHBOARD_GITHUB_TTL_SECONDS: the page asks again every 10 to 30 s
+// kept for config.dashboard.githubTtlSeconds: the page asks again every 10 to 30 s
 // while open. Older than that, the previous read is served while the next one
 // is on its way, as the dashboard's GitHub cache does. A publish forgets it,
 // so the new release shows on the next read. The plan and the publish always

@@ -10,15 +10,12 @@ export type Value = string | number | boolean;
 
 export interface Setting {
   key: string;
-  env: string;
-  type: 'int' | 'bool' | 'enum' | 'text';
+  type: 'int' | 'bool' | 'text';
   value: Value;
-  source: 'tablero' | 'env' | 'defecto';
+  source: 'tablero' | 'defecto';
   base: Value;
-  baseSource: 'env' | 'defecto';
   min?: number;
   max?: number;
-  options?: string[];
 }
 
 export interface Task {
@@ -27,8 +24,6 @@ export interface Task {
   tier: Tier;
   model: string;
   effort: string;
-  envModel: string | null;
-  envEffort: string | null;
   defaultModel: string | null;
   defaultEffort: string | null;
 }
@@ -50,6 +45,9 @@ export interface Page {
   valores: Setting[];
   tareas: Task[];
   fixed: { previewPortRange: string; runnerId: string; githubLogin: string };
+  // The models and efforts a run can take, and the ones a workspace that
+  // doesn't choose runs its deep level with (#840: in the code).
+  agente: { models: string[]; efforts: string[]; model: string; effort: string };
   portal: { url: string };
   dashboard: { url: string };
 }
@@ -326,7 +324,6 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'Cuánto dura una sesión del tablero antes de volver a entrar. Las que ya están abiertas no cambian.',
     'días',
   ],
-  'dashboard.githubTtlSeconds': ['Datos de GitHub', 'Cuánto se reusa lo que el tablero leyó de GitHub antes de volver a pedirlo.', 's'],
   'portal.dailyLimit': ['Pedidos por día', 'Los que puede empezar cada persona del portal por día, salvo que su cuenta tenga otro tope.', 'pedidos'],
   'portal.priorityDailyLimit': [
     'Prioritarios por día',
@@ -340,19 +337,6 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'horas',
   ],
   'portal.expireHours': ['Vencimiento de un pedido en espera', 'Sin respuesta, el pedido se cancela solo a estas horas del último mensaje de ronin.', 'horas'],
-  'agent.model': [
-    'Modelo',
-    'El de todas las corridas, salvo las que tienen el suyo abajo o en su repositorio. "(lo que diga Claude)": el de la configuración de la cuenta.',
-    '',
-  ],
-  'agent.effort': ['Esfuerzo', '', ''],
-  'agent.reviewWorkerModel': [
-    'Modelo de los revisores',
-    `Los agentes que juntan candidatos en la review de ${words.change.many} externos; el orquestador usa el modelo de arriba.`,
-    '',
-  ],
-  'agent.taskTimeoutMinutes': ['Tope de una corrida', 'Pasado este tiempo, una corrida de claude -p se considera colgada y se corta.', 'min'],
-  'agent.handlerTimeoutMinutes': ['Tope de un webhook', 'Todo lo que hace un evento de GitHub: esperar su turno, un lugar y cada agente que lance.', 'min'],
   'tick.intervalMinutes': [
     'Cada cuánto corre el tick',
     'La conciliación de todos los repositorios, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.',
@@ -363,30 +347,12 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'Las que corren juntas en cada repositorio, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repositorio tiene su propia cola, y puede tener su número en Repositorios.',
     'a la vez',
   ],
-  'tick.externalReviewConcurrency': [
-    'De ellas, reviews externas',
-    'Cada review es un orquestador con sus revisores: tres juntas agotaron el límite de la cuenta.',
-    'a la vez',
-  ],
-  'retry.e2e': ['La misma falla de CI', 'Veces que se intenta arreglar una misma falla antes de bloquear.', 'veces'],
-  'retry.e2eHard': ['Tope de intentos con CI rojo', 'Aunque cada intento falle distinto.', 'intentos'],
-  'retry.checksPending': ['CI sin terminar', 'Ticks que se espera un CI pendiente antes de bloquear (60 ≈ 5 h).', 'ticks'],
-  'retry.retarget': [`Cambiar la base ${words.change.of}`, '', 'intentos'],
-  'retry.issueError': ['Un issue que da error', '', 'intentos'],
   'explore.timezone': ['Zona horaria', `La ventana nocturna, la fecha de cada corrida y la semana de su ${words.change.one}.`, ''],
   'explore.nightWindow': ['Ventana nocturna', 'HH:MM-HH:MM; puede cruzar la medianoche. Pasado el fin no empieza ninguna función nueva.', ''],
   'explore.functionsPerNight': [
     'Funciones por noche',
     'El presupuesto: usa el límite semanal de Claude de la cuenta, el mismo del trabajo de día.',
     'funciones',
-  ],
-  'explore.functionsPerRun': ['Funciones por corrida de /explore', '', 'funciones'],
-  'explore.findingsPerRun': ['Hallazgos que se publican', 'Los más graves primero.', 'fichas'],
-  'explore.ideasPerRun': ['Ideas que se publican', 'Nunca en el lugar de un hallazgo.', 'fichas'],
-  'explore.publishEvidence': [
-    'Subir las capturas',
-    `A la rama ronin/evidence del repositorio del producto, para verlas en las fichas y ${words.change.the}.`,
-    '',
   ],
   'preview.prepareData': ['Preparar datos para probar', `Un agente lee ${words.change.the} y deja los datos para probarlo, además de los seeds.`, ''],
   'preview.ttlMinutes': ['Cuánto vive una preview', `Desde que se levanta. 0: hasta /preview stop o que se cierre ${words.change.the}.`, 'min'],

@@ -99,14 +99,14 @@ Si algo quedó raro, **Actualizar la preview** en el tablero la levanta de cero.
 
 ## Cuánto dura
 
-- **Se baja sola** a la hora de levantarse (`PREVIEW_TTL_MINUTES`), o al mergear o cerrar el pull request. Las actualizaciones no reinician la hora.
+- **Se baja sola** a la hora de levantarse (cuánto vive una preview: 60 minutos por defecto, en Ajustes → Previews), o al mergear o cerrar el pull request. Las actualizaciones no reinician la hora.
 - **Bajar la preview** en el tablero la baja antes. Si hay una sesión en vivo abierta, primero la cierra y guarda lo pendiente en una rama aparte.
 - **Un despliegue del runner de ronin también la baja.** Después, se vuelve a pedir desde el tablero.
-- **Hay un tope** de previews activas a la vez por repositorio (`PREVIEW_MAX_PER_REPO`, 2 por defecto). Si no queda lugar, ronin te dice qué pull requests las tienen.
+- **Hay un tope** de previews activas a la vez por repositorio (2 por defecto, en Ajustes → Previews). Si no queda lugar, ronin te dice qué pull requests las tienen.
 
 ## En modo personal
 
-En [modo personal](/ronin/operar/modo-personal/#previews) la preview se pide desde el tablero y se abre en tu máquina, en `http://preview.localhost:<puerto>`, sin la tailnet: una por repositorio, y se baja si ronin se reinicia.
+En [modo personal](/ronin/operar/modo-personal/#previews) la preview se pide desde el tablero y se abre en tu máquina, en `http://preview.localhost:<puerto>`, sin la tailnet, y se baja si ronin se reinicia.
 
 ## Para alguien de afuera
 

@@ -128,7 +128,7 @@ describe('sweepPreviews', () => {
     expect(JSON.parse(await readFile(statePath, 'utf8')).startedAt).toBe('2026-10-14T10:00:00.000Z');
   });
 
-  it('never expires with PREVIEW_TTL_MINUTES=0', async () => {
+  it('never expires with a TTL of 0', async () => {
     config.previewTtlMinutes = 0;
     await writePreview(818, { sha: 'aaaaaaa1111', startedAt: '2020-01-01T00:00:00.000Z' });
     listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);

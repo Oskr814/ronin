@@ -19,7 +19,7 @@ import type { IssueView, RepoGithub, PreviewView } from './types.js';
 //
 // Cached (platform/cache/read-cache.ts): several open tabs, each polling,
 // never multiply GitHub's calls. A repo is read again after
-// DASHBOARD_GITHUB_TTL_SECONDS, or sooner when one of its runs started or
+// config.dashboard.githubTtlSeconds, or sooner when one of its runs started or
 // ended since the last read, or when a write from the dashboard or a webhook
 // changed it (expireGithub). While a read is on its way, the previous one is
 // served — the sidebar never waits for a whole read of the repo, only its

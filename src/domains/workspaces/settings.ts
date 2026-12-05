@@ -24,7 +24,7 @@ import {
   updateSettings,
   type SettingsLogEntry,
 } from '@platform/config/settings-store.js';
-import { taskDefaultEffort, taskDefaultModel, taskEnvEffort, taskEnvModel } from '@platform/config/config.js';
+import { taskDefaultEffort, taskDefaultModel } from '@platform/config/config.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { readTeam, withTeam } from '../access/team.js';
 import type { Member } from '@domains/access/types.js';
@@ -35,7 +35,7 @@ import { EVENTS, eventsOf, isEvent } from '@platform/notify/notifications.js';
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
 //   POST /api/settings/profile    { name?, email?, linear?: { key, id } }: their own profile (in the team, access/team.ts); `key`, a workspace's slug or, where it has no Linear team, a repo
-//   POST /api/settings/values   { key, value }: a setting (admins); value null goes back to .env's
+//   POST /api/settings/values   { key, value }: a setting (admins); value null goes back to the default
 //   GET  /api/settings/log  every change made here, newest first (admins)
 //   POST /api/settings/notifications  { repo, event, on }: one of their own emails (stage 4)
 //
@@ -161,6 +161,7 @@ export async function settingsPageView(login: string, admin: boolean, entries: R
           valores: settingsView(await currentSettings()),
           tareas: tasksView(await currentSettings()),
           fixed: { previewPortRange: config.previewPortRange, runnerId: config.runnerId, githubLogin: config.githubLogin },
+          agente: { models: MODELS, efforts: EFFORTS, model: config.agentModel, effort: config.agentEffort },
           portal: { url: config.portal.url },
           dashboard: { url: config.dashboard.url },
         }
@@ -168,15 +169,13 @@ export async function settingsPageView(login: string, admin: boolean, entries: R
   };
 }
 
-const word = (value: SettingValue) => (value === true ? 'sí' : value === false ? 'no' : value === '' ? '(el de Claude)' : String(value));
+const word = (value: SettingValue) => (value === true ? 'sí' : value === false ? 'no' : String(value));
 const shown = (value: SettingValue, source: string) => `${word(value)}${source ? ` (${source})` : ''}`;
 // The page of Ajustes a setting is on, for the Registro.
 const SECTION: Record<string, string> = {
   dashboard: 'General',
   portal: 'General',
-  agent: 'Agentes',
-  tick: 'Agentes',
-  retry: 'Agentes',
+  tick: 'General',
   explore: 'Exploración',
   preview: 'Previews',
 };
@@ -190,8 +189,6 @@ function tasksView(file: SettingsFile) {
     tier: tierOf(task),
     model: file.tasks?.[task]?.model ?? '',
     effort: file.tasks?.[task]?.effort ?? '',
-    envModel: taskEnvModel(task) ?? null,
-    envEffort: taskEnvEffort(task) ?? null,
     defaultModel: taskDefaultModel(task) ?? null,
     defaultEffort: taskDefaultEffort(task) ?? null,
   }));
@@ -220,8 +217,8 @@ export async function setValue(login: string, body: Record<string, unknown>): Pr
     await record({
       login,
       what: `${sectionOf(def.key)} · ${def.key}`,
-      from: shown(before.value, before.source === 'tablero' ? '' : before.source === 'env' ? '.env' : 'por defecto'),
-      to: shown(after.value, after.source === 'tablero' ? '' : after.source === 'env' ? '.env' : 'por defecto'),
+      from: shown(before.value, before.source === 'tablero' ? '' : 'por defecto'),
+      to: shown(after.value, after.source === 'tablero' ? '' : 'por defecto'),
     });
     log.info(`ajustes: ${login} cambió ${def.key} a ${after.value} (${after.source})`);
   }
@@ -309,7 +306,7 @@ export async function saveNotifications(login: string, body: Record<string, unkn
 }
 
 // POST /api/settings/tasks { task, model?, effort? }: a task type's own model
-// or effort; null goes back to .env's (AGENT_MODEL_<TIPO>) or the general one.
+// or effort; null goes back to its level's (Ajustes → Workspaces) or its default.
 export async function setTask(login: string, body: Record<string, unknown>): Promise<unknown> {
   const task = typeof body.task === 'string' ? body.task : '';
   if (!TASK_TYPES.includes(task)) throw new SettingsError('Ese tipo de tarea no existe.');

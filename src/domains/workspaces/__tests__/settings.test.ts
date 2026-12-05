@@ -42,7 +42,6 @@ const BM = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/bm' };
 
 beforeEach(() => {
   config.portal.dailyLimit = 5;
-  delete process.env.PORTAL_DAILY_LIMIT;
   teamPeople.mockResolvedValue({
     team: 'ENG',
     workspace: 'northwind',
@@ -55,21 +54,21 @@ beforeEach(() => {
 
 describe('setValue', () => {
   it('saves a value, applies it to config right away and records it', async () => {
-    process.env.PORTAL_DAILY_LIMIT = '5';
     const out = (await setValue('admin1', { key: 'portal.dailyLimit', value: 8 })) as { setting: { value: number; source: string } };
     expect(out.setting).toMatchObject({ value: 8, source: 'tablero' });
     expect(config.portal.dailyLimit).toBe(8);
     expect(await readSettings()).toEqual({ values: { 'portal.dailyLimit': 8 } });
-    expect(await readSettingsLog()).toEqual([expect.objectContaining({ login: 'admin1', what: 'General · portal.dailyLimit', from: '5 (.env)', to: '8' })]);
+    expect(await readSettingsLog()).toEqual([
+      expect.objectContaining({ login: 'admin1', what: 'General · portal.dailyLimit', from: '5 (por defecto)', to: '8' }),
+    ]);
   });
 
-  it("goes back to .env's with null, and records that too", async () => {
-    process.env.PORTAL_DAILY_LIMIT = '5';
+  it('goes back to the default with null, and records that too', async () => {
     await setValue('admin1', { key: 'portal.dailyLimit', value: 8 });
     await setValue('admin1', { key: 'portal.dailyLimit', value: null });
     expect(config.portal.dailyLimit).toBe(5);
     const [last] = await readSettingsLog();
-    expect(last).toMatchObject({ from: '8', to: '5 (.env)' });
+    expect(last).toMatchObject({ from: '8', to: '5 (por defecto)' });
   });
 
   it('refuses an unknown setting or a value out of range, and saves nothing', async () => {
@@ -157,16 +156,18 @@ describe('setTask', () => {
 });
 
 describe('setValue of other kinds', () => {
-  it('takes a switch, a list and a text, and checks each', async () => {
-    await setValue('admin1', { key: 'explore.publishEvidence', value: false });
-    await setValue('admin1', { key: 'agent.model', value: 'sonnet' });
+  it('takes a switch and a text, and checks each', async () => {
+    await setValue('admin1', { key: 'preview.prepareData', value: false });
     await setValue('admin1', { key: 'explore.nightWindow', value: ' 02:00-05:00 ' });
-    expect(config).toMatchObject({ explorePublishEvidence: false, agentModel: 'sonnet', exploreNightWindow: '02:00-05:00' });
+
+    expect(config).toMatchObject({ previewPrepareData: false, exploreNightWindow: '02:00-05:00' });
     await expect(setValue('admin1', { key: 'explore.nightWindow', value: 'de noche' })).rejects.toThrow(/HH:MM/);
     await expect(setValue('admin1', { key: 'explore.timezone', value: 'Marte/Olympus' })).rejects.toThrow(/zona horaria/);
-    await expect(setValue('admin1', { key: 'agent.model', value: 'gpt' })).rejects.toThrow(/uno de/);
-    await setValue('admin1', { key: 'agent.taskTimeoutMinutes', value: 45 });
-    expect((config as unknown as { agentTaskTimeoutMs: number }).agentTaskTimeoutMs).toBe(45 * 60_000);
-    expect((await readSettingsLog())[0]).toMatchObject({ what: 'Agentes · agent.taskTimeoutMinutes', to: '45' });
+    expect((await readSettingsLog())[0]).toMatchObject({ what: 'Exploración · explore.nightWindow', to: '02:00-05:00' });
+  });
+
+  it('refuses what went back to the code (#840)', async () => {
+    await expect(setValue('admin1', { key: 'agent.model', value: 'sonnet' })).rejects.toThrow(/no existe/);
+    await expect(setValue('admin1', { key: 'retry.e2e', value: 3 })).rejects.toThrow(/no existe/);
   });
 });

@@ -1,6 +1,5 @@
 import { TIER_DEFAULTS, tierOf } from './tiers.js';
 import { join, resolve } from 'node:path';
-import { assertTimezone } from './timezone.js';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
 import { readSettings } from './settings-store.js';
@@ -99,14 +98,14 @@ export const config = {
   // bypassPermissions was chosen deliberately over a curated allowlist —
   // see docs/DESIGN.md §7.1. Containment relies on every task running
   // inside its own disposable git worktree, never the main checkout.
-  agentTaskTimeoutMs: Number(process.env.AGENT_TASK_TIMEOUT_MINUTES ?? 30) * 60_000,
+  agentTaskTimeoutMs: 30 * 60_000,
   // The whole run of one webhook event's handler (apps/api/webhooks/
   // handler.ts): waiting for its turn and a slot, and every agent its flows
   // start. Past it, the handler ends itself and the agent it's running.
   // Restarting the server no longer stops handlers (KillMode=process), so
   // this is what keeps one stuck on something other than an agent (a `gh`
   // that never answers) from staying forever.
-  eventHandlerTimeoutMs: Number(process.env.EVENT_HANDLER_TIMEOUT_MINUTES ?? 120) * 60_000,
+  eventHandlerTimeoutMs: 120 * 60_000,
   // Binario invocado para las corridas headless. Defaults to plain `claude`;
   // only change this if a genuinely different binary/wrapper script is used.
   claudeCommand: process.env.CLAUDE_COMMAND ?? 'claude',
@@ -115,9 +114,9 @@ export const config = {
   // with interactive sessions, and a /model there saves itself as the
   // default — one did on 2026-10-11 and silently moved every agent to Sonnet
   // with medium effort, which made the review orchestrator skip its workers.
-  // Empty means "whatever the Claude config says".
-  agentModel: process.env.AGENT_MODEL ?? 'opus',
-  agentEffort: process.env.AGENT_EFFORT ?? 'high',
+  // A workspace chooses its own (Ajustes → Workspaces); this is the default.
+  agentModel: 'opus' as string,
+  agentEffort: 'high' as string,
   // Default global de CLAUDE_CONFIG_DIR — una entrada de repos.json puede
   // pisarlo por repo con su propio claudeConfigDir (ver repo-context.ts);
   // esto es lo que se usa cuando esa entrada no trae el suyo. Empty means
@@ -134,13 +133,13 @@ export const config = {
   gmailUser: serverEnv('GMAIL_USER'),
   gmailAppPassword: serverEnv('GMAIL_APP_PASSWORD'),
   notifyTo: serverEnv('NOTIFY_TO'),
-  e2eRetryLimit: Number(process.env.E2E_RETRY_LIMIT ?? 2),
+  e2eRetryLimit: 2,
   // fix-e2e runs on failures that keep changing (progress, per
   // failure-signature.ts) still stop here — see docs/BLOCKING.md.
-  e2eAttemptHardLimit: Number(process.env.E2E_ATTEMPT_HARD_LIMIT ?? 5),
-  checksPendingRetryLimit: Number(process.env.CHECKS_PENDING_RETRY_LIMIT ?? 60),
-  retargetRetryLimit: Number(process.env.RETARGET_RETRY_LIMIT ?? 3),
-  issueErrorRetryLimit: Number(process.env.ISSUE_ERROR_RETRY_LIMIT ?? 3),
+  e2eAttemptHardLimit: 5,
+  checksPendingRetryLimit: 60,
+  retargetRetryLimit: 3,
+  issueErrorRetryLimit: 3,
   // How many jobs tick() runs at once *within one active repo* — see
   // repo-context.ts and tick.ts's outer loop for why this stays per-repo, not
   // global-across-repos. Every flow shares one job pool (tick.ts's runJobs),
@@ -148,8 +147,8 @@ export const config = {
   // together.
   // How often the scheduler queues the tick (apps/api/jobs/scheduler.ts), counted
   // from the hour.
-  tickIntervalMinutes: Number(process.env.TICK_INTERVAL_MINUTES ?? 30),
-  tickConcurrency: Number(process.env.TICK_CONCURRENCY ?? 3),
+  tickIntervalMinutes: 30 as number,
+  tickConcurrency: 3 as number,
   // How much of Docker's build cache the scheduler keeps on ronin's own
   // Docker (apps/api/jobs/disk.ts, #730): enough for an app's next preview to
   // build from cache, without letting it grow unbounded.
@@ -157,27 +156,27 @@ export const config = {
   // Of those, how many external reviews at once: each one is an orchestrator
   // plus its workers, and three at once exhausted the account's session
   // limit (docs/DESIGN.md §4.1).
-  externalReviewConcurrency: Number(process.env.EXTERNAL_REVIEW_CONCURRENCY ?? 2),
+  externalReviewConcurrency: 2,
   // Exploration (docs/DESIGN.md §11): how many functions one run tests, and
   // how much of what it finds gets published — findings most severe first,
   // ideas never in a finding's place. Their screenshots go to the product
-  // repo's evidence branch unless EXPLORE_PUBLISH_EVIDENCE=false.
-  exploreFunctionsPerRun: Number(process.env.EXPLORE_FUNCTIONS_PER_RUN ?? 3),
-  exploreFindingsPerRun: Number(process.env.EXPLORE_FINDINGS_PER_RUN ?? 8),
-  exploreIdeasPerRun: Number(process.env.EXPLORE_IDEAS_PER_RUN ?? 2),
-  explorePublishEvidence: process.env.EXPLORE_PUBLISH_EVIDENCE !== 'false',
+  // repo's evidence branch.
+  exploreFunctionsPerRun: 3,
+  exploreFindingsPerRun: 8,
+  exploreIdeasPerRun: 2,
+  explorePublishEvidence: true,
   // Exploration's clock (timezone.ts): the night window, a run's date and
   // its week. Logs and the rest of ronin keep the server's time.
-  exploreTimezone: assertTimezone(process.env.EXPLORE_TIMEZONE || 'America/Tegucigalpa'),
-  // When nightly exploration runs, in EXPLORE_TIMEZONE ("HH:MM-HH:MM",
+  exploreTimezone: 'America/Tegucigalpa' as string,
+  // When nightly exploration runs, in exploreTimezone ("HH:MM-HH:MM",
   // may cross midnight). No new function starts after its end; one already
   // running finishes. The quota it uses is the account's weekly limit too,
-  // so it's capped by EXPLORE_FUNCTIONS_PER_NIGHT, not "use everything".
-  exploreNightWindow: process.env.EXPLORE_NIGHT_WINDOW ?? '01:00-06:00',
-  exploreFunctionsPerNight: Number(process.env.EXPLORE_FUNCTIONS_PER_NIGHT ?? 3),
+  // so it's capped by exploreFunctionsPerNight, not "use everything".
+  exploreNightWindow: '01:00-06:00' as string,
+  exploreFunctionsPerNight: 3 as number,
   // /preview: after the base seeds, an agent prepares the data the PR needs
   // to be tried out (preview.ts). Off = just the app with its seeds.
-  previewPrepareData: process.env.PREVIEW_PREPARE_DATA !== 'false',
+  previewPrepareData: true as boolean,
   // Tailnet ports previews are published on — what a tailnet policy can open
   // to someone outside without opening anything else. Outside the kernel's
   // ephemeral range (32768-60999 on Linux), where Docker and the slices'
@@ -189,10 +188,10 @@ export const config = {
   // browser's cookies for it. Empty, the machine's own node, the dashboard's
   // (a runner installed by hand): it works, but it's the less safe setup.
   previewsTailscaleSocket: process.env.TAILSCALE_PREVIEWS_SOCKET ?? '',
-  previewMaxPerRepo: Number(process.env.PREVIEW_MAX_PER_REPO || 2),
+  previewMaxPerRepo: 2 as number,
   // A preview nobody took down goes on its own this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
-  previewTtlMinutes: Number(process.env.PREVIEW_TTL_MINUTES ?? 60),
+  previewTtlMinutes: 60 as number,
   // Shared by every repo and worker on this runner: the reservations of
   // public ports and per-app slots (domains/previews/reservations.ts).
   previewReservationsDir: process.env.PREVIEW_RESERVATIONS_DIR || '.preview-reservations',
@@ -201,7 +200,7 @@ export const config = {
   // whatever model the run's Claude config uses — verifies and decides what
   // gets published, so a cheaper model here costs recall at most, not
   // precision. See docs/DESIGN.md §4.1.
-  externalReviewWorkerModel: process.env.EXTERNAL_REVIEW_WORKER_MODEL ?? 'sonnet',
+  externalReviewWorkerModel: 'sonnet' as string,
   // A person's GitHub username, e.g. "oskr814" — not a machine hostname.
   // Same RUNNER_ID across every repo in repos.json (confirmed requirement:
   // one operator, not one runner per repo) — see docs/DESIGN.md §1 and §9.
@@ -257,9 +256,9 @@ export const config = {
     // anyone who can triage a repo of repos.json on GitHub gets in, and sees
     // just those repos (domains/access/access.ts).
     allowedUsers: logins(process.env.DASHBOARD_ALLOWED_USERS),
-    sessionDays: Number(process.env.DASHBOARD_SESSION_DAYS ?? 7),
+    sessionDays: 7 as number,
     // How long a repo's GitHub read is reused (apps/api/dashboard/items/github.ts).
-    githubTtlSeconds: Number(process.env.DASHBOARD_GITHUB_TTL_SECONDS ?? 60),
+    githubTtlSeconds: 60,
   },
   // The request portal (#114): people without GitHub ask for small changes,
   // with their email and a password, on the public listener. Off unless its
@@ -271,22 +270,22 @@ export const config = {
     // origin is refused.
     url: (process.env.PORTAL_URL ?? '').replace(/\/+$/, ''),
     sessionSecret: process.env.PORTAL_SESSION_SECRET ?? '',
-    sessionDays: Number(process.env.PORTAL_SESSION_DAYS ?? 30),
+    sessionDays: 30 as number,
     // Its accounts and its requests: the source of truth for them, unlike
     // the local state, so it lives apart and is never pruned. Absolute, from
     // where ronin runs: its paths go to agents and to git commands that run
     // in the product repo's checkout.
     dataDir: resolve(process.env.PORTAL_DATA_DIR || 'portal-data'),
     // Requests a person can start per day unless the admin set theirs.
-    dailyLimit: Number(process.env.PORTAL_DAILY_LIMIT ?? 5),
+    dailyLimit: 5 as number,
     // Of the requests a person approves in a day, how many may go as
     // prioritario: first in the tablero, with its own email. 0: none.
-    priorityDailyLimit: Number(process.env.PORTAL_PRIORITY_DAILY_LIMIT ?? 1),
+    priorityDailyLimit: 1 as number,
     // A request waiting on the person (#404, domains/portal/expire.ts): a
     // reminder this many hours after ronin's last message, and cancelled
     // after these many.
-    remindHours: Number(process.env.PORTAL_REMIND_HOURS ?? 12),
-    expireHours: Number(process.env.PORTAL_EXPIRE_HOURS ?? 24),
+    remindHours: 12 as number,
+    expireHours: 24 as number,
   },
   // The meetings whose notes the team uploads to the dashboard (#62): the
   // original file, its text and what ronin proposes from it. The only copy,
@@ -390,19 +389,14 @@ const TASK_EFFORT_DEFAULTS: Record<string, string> = {
   'prepare-preview-data': 'medium',
 };
 
-function taskEnv(prefix: string, taskType: string): string | undefined {
-  return process.env[`${prefix}_${taskType.toUpperCase().replace(/-/g, '_')}`];
-}
-
 // Most specific first: the active repo's own per-task value (its `agent`
 // block in repos.json, for an account with tighter limits), then the one
-// chosen in Ajustes → Workspaces (#174), then AGENT_MODEL_<TASK_TYPE> /
-// AGENT_EFFORT_<TASK_TYPE> (e.g. AGENT_MODEL_WRITE_UPDATE=haiku), then the
+// chosen in Ajustes (#174), then the
 // workspace's choice for the task's level (#739), then TASK_MODEL_DEFAULTS
 // and the level's default, then the repo's default, then the global one. Empty
 // means "whatever the Claude config says" at every level.
 // How many agent tasks run at once in the active repo: its own
-// `concurrency` in repos.json, or TICK_CONCURRENCY.
+// `concurrency` in repos.json, or General's.
 export function concurrencyFor(): number {
   return currentRepo()?.concurrency ?? config.tickConcurrency;
 }
@@ -419,7 +413,6 @@ export function agentModelFor(taskType: string): string {
   return (
     currentRepo()?.agent?.models?.[taskType] ??
     config.taskOverrides[taskType]?.model ??
-    taskEnv('AGENT_MODEL', taskType) ??
     tierChoice(taskType)?.model ??
     TASK_MODEL_DEFAULTS[taskType] ??
     TIER_DEFAULTS[tierOf(taskType)].model ??
@@ -431,7 +424,6 @@ export function agentEffortFor(taskType: string): string {
   return (
     currentRepo()?.agent?.efforts?.[taskType] ??
     config.taskOverrides[taskType]?.effort ??
-    taskEnv('AGENT_EFFORT', taskType) ??
     tierChoice(taskType)?.effort ??
     TASK_EFFORT_DEFAULTS[taskType] ??
     TIER_DEFAULTS[tierOf(taskType)].effort ??
@@ -440,9 +432,7 @@ export function agentEffortFor(taskType: string): string {
 }
 
 // What a task type runs with when nothing more specific says, for Ajustes:
-// .env's per-task value, or its own default.
-export const taskEnvModel = (taskType: string) => taskEnv('AGENT_MODEL', taskType);
-export const taskEnvEffort = (taskType: string) => taskEnv('AGENT_EFFORT', taskType);
+// its own default.
 export const taskDefaultModel = (taskType: string) => TASK_MODEL_DEFAULTS[taskType];
 export const taskDefaultEffort = (taskType: string) => TASK_EFFORT_DEFAULTS[taskType];
 

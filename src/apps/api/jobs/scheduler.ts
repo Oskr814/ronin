@@ -21,7 +21,7 @@ import { readFromDb } from '@platform/config/settings-store.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
 // — the reconciliation pass over every repo — is queued at the same times
-// (every TICK_INTERVAL_MINUTES from the hour: :00 and :30 by default); one
+// (every tickIntervalMinutes from the hour: :00 and :30 by default); one
 // already queued isn't queued again, so a tick still running when the next
 // time comes is followed by exactly one more, as .tick.pending did. And
 // once in a while, what the cron wrapper pruned: logs and run records older
@@ -141,7 +141,7 @@ export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean>
 // the model), every 10 when none does. When it changed, a tick of that repo
 // only, and an event (`github`, with what changed) for the dashboard, which
 // reads it again as after a webhook (#641). The tick every
-// TICK_INTERVAL_MINUTES stays, over every repo: it's the reconciliation.
+// tickIntervalMinutes stays, over every repo: it's the reconciliation.
 //
 // Without webhooks (personal, #503) it's the only way; with them (#617) a
 // safety net: a delivery GitHub lost waits 10 minutes at most, not until the
