@@ -5,9 +5,8 @@
 
 export { setAutoMerge, sweepAutoMerge, sweepOwnApproved } from './auto-merge.js';
 export { changeAutonomyStep, settleShadowOnMerge } from './autonomy/changes.js';
-export { gateOf } from './autonomy/gate.js';
 export { IMPROVE_EVERY_MS, ProposalError, decideProposal, listProposals, runImprove } from './autonomy/improve.js';
-export { LEVEL_NAME, autonomyDb, goesAlone, levelOf, lowerLevel, tacitWindowOf } from './autonomy/levels.js';
+export { LEVEL_NAME, autonomyDb, goesAlone, levelOf } from './autonomy/levels.js';
 export { listOutcomes, noteMergedChange } from './autonomy/outcomes.js';
 export { readinessByRepo, titlesOf } from './autonomy/readiness.js';
 export { autonomyRoutes } from './autonomy/routes.js';

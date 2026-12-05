@@ -7,10 +7,12 @@ import type { ChangeState, TaskState, WorkState } from '@platform/db/schema.js';
 //
 //   new ──► ready ──► in_progress ──► in_review ──► done
 //             (from any but the last two) ──► discarded
+//   new ──► done: the team did it without ronin, and closed it in the
+//                 tracker (a portal request of theirs, #838).
 
 const WORK_MOVES: Record<WorkState, readonly WorkState[]> = {
   // Straight to in_progress: a fix that needs no plan (one slice).
-  new: ['ready', 'in_progress', 'discarded'],
+  new: ['ready', 'in_progress', 'done', 'discarded'],
   ready: ['in_progress', 'discarded'],
   // Straight to done: the last task merged while another was still being worked.
   in_progress: ['in_review', 'done', 'discarded'],

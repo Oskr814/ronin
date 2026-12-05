@@ -295,4 +295,8 @@ export interface WorkTechnical {
   estimate: ScopeReading;
   app: string | null;
   at: string;
+  // The level whoever decided the work fixed for it, over its scope's: a
+  // portal request's, decided by a dev (review) or by its autonomy (#838).
+  // Kept in the work's options (`autonomy`), apart from the proposal.
+  level?: 'review' | 'shadow' | 'tacit' | 'free';
 }

@@ -31,7 +31,7 @@ vi.mock('../../../src/apps/api/dashboard/items/service.js', async (importOrigina
   filesContext: async () => ({ entry: { productRepo: 'acme/tienda', productRepoPath: '/x' }, prNumber: 13, files: { files: [] } }),
 }));
 const dropped = vi.fn(async (_n: number) => {});
-vi.mock('@domains/portal/follow.js', () => ({ noteClosing: async () => 7, dropCloseNote: (n: number) => dropped(n) }));
+vi.mock('@domains/portal/close-note.js', () => ({ noteClosing: async () => 7, dropCloseNote: (n: number) => dropped(n) }));
 vi.mock('../../../src/apps/api/dashboard/items/new-issue.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/apps/api/dashboard/items/new-issue.js')>()),
   repoApps: async () => [],

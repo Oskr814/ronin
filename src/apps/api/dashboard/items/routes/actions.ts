@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { DomainError } from '@platform/errors.js';
 import { body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
-import { dropCloseNote, noteClosing, requestBehind } from '@domains/portal/follow.js';
+import { dropCloseNote, noteClosing, requestBehind } from '@domains/portal/close-note.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { PERM_REFUSAL, refusal, visibleRepos } from '@domains/access/visible.js';
 import { can } from '@domains/access/team.js';

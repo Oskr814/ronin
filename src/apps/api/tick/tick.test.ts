@@ -468,7 +468,7 @@ describe('finishClosedIssues — the works whose issue was closed outside', () =
     expect(model.writes).toEqual([]);
   });
 
-  it('finishes one closed by hand with a slice never merged and no PR open', async () => {
+  it('finishes one closed by hand with a slice never merged and no PR open, its PR noted closed in the model (#838)', async () => {
     ingest.closedOutside = [228];
     getSlices.mockResolvedValue([slice(0, true, 229), slice(1, false, 230), slice(2, false, null)]);
     getPullRequestStatus.mockResolvedValue(pr({ number: 230, state: 'CLOSED' }));
@@ -476,6 +476,7 @@ describe('finishClosedIssues — the works whose issue was closed outside', () =
     await finishClosedIssues([]);
 
     expect(ingest.finished).toEqual([228]);
+    expect(model.writes).toContain('sliceClosed 228 230');
   });
 });
 

@@ -135,7 +135,8 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
 // bottomBaseIsRoot looks at it. Returns allPrs with those new bases. The
 // merged branch's worktree goes with the next sweepOrphanedWorktrees. A PR
 // closed without merging is left alone, so the empty-stack check below still
-// escalates it. What came of each one is noted for the autonomy (#739),
+// escalates it; the model notes its change closed, for whoever follows the
+// work (a portal request, #838). What came of each one is noted for the autonomy (#739),
 // against the work's technical proposal when a run left one (#839),
 // whoever merged it.
 export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequestStatus[]): Promise<PullRequestStatus[]> {
@@ -144,7 +145,9 @@ export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequest
   for (const slice of await getSlices(targetOf(issue))) {
     if (slice.checked || slice.prNumber === null || open.has(slice.prNumber)) continue;
     const merged = await getPullRequestStatus(slice.prNumber);
+    if (merged.state === 'CLOSED') await modelWrites().sliceClosed(targetOf(issue), merged.number);
     if (merged.state !== 'MERGED') continue;
+
     await modelWrites().sliceMerged(targetOf(issue), slice.index, merged.number);
     await noteOutcome(issue, merged.number);
     await settleShadowOnMerge(merged.number).catch((error) => log.error(`${nameOf(issue)}: no se pudo anotar la sombra de #${merged.number}`, error));

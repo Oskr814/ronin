@@ -32,7 +32,7 @@ import {
   syncPlanTasks,
   technicalOf,
 } from './writes-steps.js';
-import { changeIdOf, closedBy, createChange, createTask, lookupWork, refreshChange, taskAt, userOf, workOfChange } from './writes-rows.js';
+import { changeIdOf, closeChange, closedBy, createChange, createTask, lookupWork, refreshChange, taskAt, userOf, workOfChange } from './writes-rows.js';
 import {
   appendSpecLinks,
   enqueueDelegatedAssign,
@@ -221,6 +221,11 @@ export class ModelWrites {
     });
   }
 
+  // A slice's PR closed without merging: its change, for whoever follows the work (a portal request, #838).
+  async sliceClosed(target: WorkTarget, prNumber: number): Promise<void> {
+    await this.on(target, `pull request #${prNumber} cerrado`, (trx) => closeChange(trx, this.ctx, this.deps.repo, prNumber));
+  }
+
   // One more error in a row on the work (or none: reset); returns how many.
   async countAttempt(target: WorkTarget): Promise<number> {
     return this.on(target, 'intentos', (trx, work) => incrementWorkAttempts(trx, this.ctx, work));
@@ -382,9 +387,8 @@ export class ModelWrites {
     return stoppingBlock(this.deps.db, work.id);
   }
 
-  // A comment of ronin's on the work's issue, through its issues
-  // integration (#501, B6a): what an agent says on a work of any tracker.
-  // The same text on the same work is written once.
+  // A comment of ronin's on the work's issue, through its issues integration (#501, B6a):
+  // what an agent says on a work of any tracker. The same text on the same work is written once.
   async comment(target: WorkTarget, body: string): Promise<{ url?: string }> {
     const { work, issues } = await this.issuesOf(target, 'comentar');
     const key = `comment:${work.id}:${createHash('sha256').update(body).digest('hex').slice(0, 16)}`;
@@ -393,9 +397,8 @@ export class ModelWrites {
     return ref.url ? { url: ref.url } : {};
   }
 
-  // What an agent reads of a work of another tracker before working on it
-  // (#501, B6a): its issue there and the last comments. On GitHub Issues it
-  // reads them itself, with gh.
+  // What an agent reads of a work of another tracker before working on it (#501, B6a): its
+  // issue there and the last comments. On GitHub Issues it reads them itself, with gh.
   async conversation(target: WorkTarget, last = 30): Promise<{ work: ExternalWork; comments: WorkComment[] }> {
     const { work, issues } = await this.issuesOf(target, 'leer');
     const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
@@ -403,15 +406,13 @@ export class ModelWrites {
     return { work: await issues.get(ref), comments: await issues.comments(ref, { last }) };
   }
 
-  // The work whose change a PR of the repo is (#501, B7c): a spec's, on any
-  // tracker. null when the model has no such change, or it's no work's.
+  // The work whose change a PR of the repo is (#501, B7c): a spec's, on any tracker; or null.
   workOfChange(prNumber: number): Promise<{ workId: string; ref: ExternalRef; key: string; url: string | null } | null> {
     return workOfChange(this.deps.db, this.deps.repo, prNumber);
   }
 
-  // A merged spec's links at the end of its work's issue (#501, B7c), on
-  // any tracker: under "## Spec", once. Returns the issue's description as
-  // it stays, which is where a later plan reads the spec's files from.
+  // A merged spec's links at the end of its work's issue (#501, B7c), on any tracker: under "## Spec",
+  // once. Returns the issue's description as it stays, where a later plan reads the spec's files from.
   async addSpecLinks(target: WorkTarget, links: string): Promise<string> {
     const { work, issues } = await this.issuesOf(target, 'escribir en');
     const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };

@@ -21,6 +21,11 @@ describe('work states', () => {
     expect(discardable).toEqual(['new', 'ready', 'in_progress', 'in_review']);
   });
 
+  it('goes from new straight to done when the team did it without ronin', () => {
+    expect(canMoveWork('new', 'done')).toBe(true);
+    expect(canMoveWork('ready', 'done')).toBe(false);
+  });
+
   it('goes back from in_review to in_progress, but never back to new or ready', () => {
     expect(canMoveWork('in_review', 'in_progress')).toBe(true);
     expect(canMoveWork('in_progress', 'ready')).toBe(false);

@@ -50,7 +50,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the job queue', () => {
 
     // Once it's running, a new one for that PR is queued apart.
     while (await claimNext(db, 'event', 5, 'r'));
-    expect((await enqueueEvent(db, event(['portal']))).joined).toBe(false);
+    expect((await enqueueEvent(db, event(['issues']))).joined).toBe(false);
     expect(await listJobs(db)).toHaveLength(4);
   });
 

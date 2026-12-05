@@ -47,7 +47,8 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 const { createUser } = await import('@domains/access/accounts.js');
 const { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest } = await import('../requests.js');
 const { cancelComment, issueMarker, openPortalIssue } = await import('../issue.js');
-const { followPortalIssues } = await import('../follow.js');
+const { syncRequestProgress } = await import('../progress.js');
+const { ingestTracker } = await import('@domains/model/ingest.js');
 const { cancelRequest, TAKEN } = await import('../cancel.js');
 const { teamClose } = await import('../team-close.js');
 const { writeToPerson } = await import('../team-conversation.js');
@@ -175,7 +176,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect(fake.world.created(r.work!.ref).labels).toEqual([LABEL_PORTAL]);
     const modelRequest = await db.selectFrom('requests').select(['id', 'legacy_portal_number']).executeTakeFirstOrThrow();
     const work = await db.selectFrom('works').select(['id', 'origin', 'state', 'request_id', 'options']).executeTakeFirstOrThrow();
-    expect(work).toEqual({ id: r.work!.id, origin: 'request', state: 'ready', request_id: modelRequest.id, options: { portal: n } });
+    expect(work).toEqual({ id: r.work!.id, origin: 'request', state: 'ready', request_id: modelRequest.id, options: { portal: n, autonomy: 'review' } });
     expect(modelRequest.legacy_portal_number).toBe(n);
     expect(gh.createIssue).not.toHaveBeenCalled();
     expect(publishEvidence).not.toHaveBeenCalled();
@@ -214,11 +215,39 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
       .values({ entity_type: 'change', entity_id: change, connection_id: code, kind: 'change', external_id: `${REPO}#77` })
       .execute();
 
-    await followPortalIssues();
+    await syncRequestProgress();
 
     expect((await getRequest(n))!.pr).toBe(77);
     expect(gh.addIssueLabel).toHaveBeenCalledWith(77, LABEL_AUTO_MERGE);
     expect(gh.listPrClosingIssues).not.toHaveBeenCalled();
+  });
+
+  it('decided by its autonomy, its work keeps that level and its technical proposal, for its PR to go alone (#838)', async () => {
+    const n = await request('approved');
+    const technical = {
+      proposal: {
+        files: ['apps/backoffice/src/Orders.tsx'],
+        creates: { screen: false, route: false, endpoint: false },
+        schema: false,
+        dependencies: [],
+        integrations: [],
+        approach: '',
+        ruleDefined: true,
+        found: true,
+      },
+      estimate: { scope: 'A1' as const, reasons: [] },
+      at: '',
+    };
+    await updateRequest(n, (x) => {
+      x.devDecision = { kind: 'review', by: 'ronin', at: '', autonomy: 'tacit' };
+      x.technical = technical;
+    });
+
+    await openPortalIssue(n);
+
+    const work = await workOf(n);
+    const { options } = await db.selectFrom('works').select('options').where('id', '=', work.id).executeTakeFirstOrThrow();
+    expect(options).toEqual({ portal: n, autonomy: 'tacit', technical: { ...technical, app: 'backoffice' } });
   });
 
   it("a big one's PR is its work's open slice, else its last merged one", async () => {
@@ -249,16 +278,18 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect(open.get(work.id)).toBe(82);
   });
 
-  it("the team's isn't delegated; closed in Linear as not planned, the request is declined", async () => {
+  it("the team's isn't delegated; closed in Linear as not planned, its work ends and the request is declined", async () => {
     const n = await request('big');
     await openPortalIssue(n);
     const work = await workOf(n);
     expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('new');
-    await followPortalIssues();
+    await syncRequestProgress();
     expect((await getRequest(n))!.status).toBe('big');
 
+    // The model reads the close from Linear (ingest.ts), and the request follows its work.
     fake.world.close(work.ref, 'not_planned');
-    await followPortalIssues();
+    await ingestTracker({ db, repo: REPO, issues: fake });
+    await syncRequestProgress();
 
     expect((await getRequest(n))!.status).toBe('declined');
   });

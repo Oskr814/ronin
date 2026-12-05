@@ -26,7 +26,8 @@ import type { ReviewLevel, Shadowed } from './types.js';
 // The approval is the one the auto-merge counts, on that head: a new push
 // gates again. Someone asking for changes on a tacit or free one stops it
 // and lowers the level one step. The level a change starts with stays its
-// own, even if the scope's changes later.
+// own, even if the scope's changes later. A work whose level someone fixed
+// (a portal request a dev decided, #838) goes by that one.
 
 export interface ChangeAutonomy {
   repo: string;
@@ -131,7 +132,7 @@ export async function changeAutonomyStep(input: { technical: WorkTechnical; issu
   const known = await changeAutonomyOf(db, repo, pr.number);
   if (known?.stoppedAt) return 'none';
 
-  const level = known?.level ?? (await levelOf(db, at));
+  const level = known?.level ?? technical.level ?? (await levelOf(db, at));
   if (level === 'review') return 'none';
 
   const change: ChangeAutonomy = known ?? {

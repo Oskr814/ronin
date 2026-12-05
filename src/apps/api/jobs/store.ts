@@ -12,7 +12,8 @@ import type { Db } from '@platform/db/db.js';
 
 // model-import: a pass of the import to ronin's own model (#501, scheduler.ts).
 // outbox: a pass of the outbox's dispatcher, when a write is due (#501, §7).
-export type JobKind = 'tick' | 'event' | 'worker' | 'model-import' | 'outbox' | 'improve';
+// portal-progress: the portal's requests by their works, when the model moved one (#838).
+export type JobKind = 'tick' | 'event' | 'worker' | 'model-import' | 'outbox' | 'improve' | 'portal-progress';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'lost';
 
 export interface Job {

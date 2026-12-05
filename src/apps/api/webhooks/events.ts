@@ -33,25 +33,26 @@ const LABEL_IN_PROGRESS = 'ronin:in-progress';
 // etc.) is noise nothing reacts to.
 const PR_ACTIVITY: Flow[] = ['issues', 'review', 'exploration'];
 const FLOWS: Record<string, Record<string, Flow[]>> = {
-  // A portal request's issue closing tells the person (#114).
+  // An issue closing ends its work in the model, which tells a portal
+  // request's person (#838, portal/progress.ts).
   // ronin:in-progress put back by hand: the issue is taken up again right then.
-  issues: { assigned: ['assign', 'issues'], closed: ['portal'], labeled: ['issues'] },
+  issues: { assigned: ['assign', 'issues'], closed: ['issues'], labeled: ['issues'] },
   pull_request: {
     // A spec PR handed to ronin, a slice PR out of draft, an external PR
     // ready for review.
     assigned: ['assign', 'issues', 'review'],
     ready_for_review: ['assign', 'issues', 'review'],
-    // An approved portal request's PR gets ronin:auto-merge right away, and
-    // so does ronin's own slice PR (auto-merge.ts's labelNewSlicePrs).
-    opened: ['issues', 'review', 'exploration', 'portal', 'auto-merge'],
+    // Ronin's own slice PR gets ronin:auto-merge right away
+    // (auto-merge.ts's labelNewSlicePrs).
+    opened: ['issues', 'review', 'exploration', 'auto-merge'],
     // A new commit also moves the PR's /preview to it.
     synchronize: ['previews', 'issues', 'review', 'exploration'],
     reopened: ['issues', 'review', 'exploration'],
     // A merge too: the merged slice is checked off, its stack retargeted,
     // its worktree and /preview taken down, and a PR stacked on it can
-    // auto-merge now. A portal request's merge tells the person. A spec ronin
-    // wrote, merged by hand, starts its work (#772).
-    closed: ['assign', 'sweeps', 'issues', 'auto-merge', 'portal'],
+    // auto-merge now. A spec ronin wrote, merged by hand, starts its work
+    // (#772).
+    closed: ['assign', 'sweeps', 'issues', 'auto-merge'],
     labeled: ['auto-merge'],
   },
   issue_comment: { created: PR_ACTIVITY },

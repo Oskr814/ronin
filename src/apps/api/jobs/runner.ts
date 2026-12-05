@@ -14,8 +14,9 @@ import { claimNext, finish, reapExpired, type Job, type JobKind } from './store.
 // .tick.pending made it), and the events' handlers, which mostly wait on
 // their issue's lock. A worker the API asked for (#325) is only handed over:
 // its job ends as soon as it starts.
-// And one pass of the model's import at a time (#501), and one of the outbox.
-export const CAPS: Record<JobKind, number> = { tick: 1, event: 20, worker: 20, 'model-import': 1, outbox: 1, improve: 1 };
+// And one pass of the model's import at a time (#501), one of the outbox,
+// and one of the portal's requests (#838).
+export const CAPS: Record<JobKind, number> = { tick: 1, event: 20, worker: 20, 'model-import': 1, outbox: 1, improve: 1, 'portal-progress': 1 };
 
 export interface WorkerJob {
   name: string;
@@ -31,6 +32,7 @@ const SCRIPTS: Record<JobKind, (job: Job) => [string, string[]]> = {
   outbox: () => ['apps/api/jobs/outbox', ['{}']],
   // The periodic review of a repo (#739).
   improve: (job) => ['apps/api/jobs/improve', [JSON.stringify({ repo: job.repo })]],
+  'portal-progress': () => ['apps/api/jobs/portal-progress', ['{}']],
 };
 
 const POLL_MS = 2000;

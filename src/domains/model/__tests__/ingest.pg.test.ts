@@ -215,6 +215,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
   });
 
+  it("a work never delegated (a team's request) closed outside ends right away, as it was closed (#838)", async () => {
+    const done = await addWork('new', null);
+    const declined = await addWork('new', null);
+    tracker.world.close(done.ref, 'completed');
+    tracker.world.close(declined.ref, 'not_planned');
+
+    await ingest();
+
+    const state = async (id: string) => (await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state;
+    expect([await state(done.id), await state(declined.id)]).toEqual(['done', 'discarded']);
+    expect(await openBlocks(done.id)).toEqual([]);
+  });
+
   it('reopened before it ended, the work goes on', async () => {
     const { id, ref } = await addWork('in_progress');
     tracker.world.close(ref);
