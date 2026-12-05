@@ -1,21 +1,20 @@
-// Exploration's clock (EXPLORE_TIMEZONE): the nightly window, the date of a
+// Exploration's clock (exploreTimezone): the nightly window, the date of a
 // run, the week of its PR follow the team's time, not the server's (often
 // UTC). Only exploration uses it — everything else, logs included, keeps the
 // server's time.
 
-export function assertTimezone(timezone: string): string {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
-  } catch {
-    throw new Error(`EXPLORE_TIMEZONE inválida: "${timezone}" (usar un nombre IANA, ej. America/Tegucigalpa)`);
-  }
-  return timezone;
-}
-
 // The wall clock in `timezone` at `date`: its calendar day and minutes past midnight.
 export function wallClock(date: Date, timezone: string): { day: string; minutes: number } {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
       .formatToParts(date)
       .map((p) => [p.type, p.value]),
   );

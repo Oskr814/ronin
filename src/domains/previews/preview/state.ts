@@ -12,7 +12,7 @@ import type { PreviewState, PreviewData, PreviewPublication } from '../types.js'
 export const reservations = (): PreviewReservations => new PreviewReservations(config.previewReservationsDir);
 
 // Per repo, not per app: a repo with several apps still runs at most
-// PREVIEW_MAX_PER_REPO previews, whichever apps they are.
+// previewMaxPerRepo previews, whichever apps they are.
 export function slotKey(): string {
   return activeRepo()
     .productRepo.toLowerCase()

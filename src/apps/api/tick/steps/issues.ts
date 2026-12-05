@@ -149,7 +149,7 @@ export async function finishMergedWorks(prNumbers: number[], openPrs: PullReques
 
 // The issues of the repo's current Linear cycle first (#101), each group in
 // its usual order: when there are more issues than slots
-// (TICK_CONCURRENCY), the cycle's get them first. Only on the cron pass — an
+// (tickConcurrency), the cycle's get them first. Only on the cron pass — an
 // event's run is about one issue anyway. Without a Linear key, or if Linear
 // fails, the order stays as it was.
 export async function cycleFirst(issues: TrackingIssue[]): Promise<TrackingIssue[]> {

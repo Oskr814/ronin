@@ -10,9 +10,9 @@ import { addEvent, addRoninMessage, EXPIRING, listRequests, updateRequest, type 
 // the interview's form, its summary, the prototype. The person writing,
 // approving it or asking for an adjustment takes it out of the wait; ronin
 // asking again starts a new one.
-//   - PORTAL_REMIND_HOURS (12) without an answer: a reminder by mail, one per
+//   - portal.remindHours (12) without an answer: a reminder by mail, one per
 //     wait, saying when it's cancelled.
-//   - PORTAL_EXPIRE_HOURS (24): cancelled, with an 'expired' event, and a
+//   - portal.expireHours (24): cancelled, with an 'expired' event, and a
 //     message and a mail that say why.
 // 'answered' (ronin answered and nothing is pending) closes at the same
 // hours, with no reminder: nobody waits for anything. The tick checks it

@@ -3,7 +3,7 @@ import { log } from '../logger.js';
 import { getDb } from '../db/db.js';
 import { reposInDb } from './repos-store.js';
 
-// The same top as TICK_CONCURRENCY's in Ajustes (platform/config/settings.ts).
+// The same top as tick.concurrency's in Ajustes (platform/config/settings.ts).
 export const MAX_REPO_CONCURRENCY = 10;
 
 // The own model's flags of a repo (#501, §8). `import`, `write`, `decide`

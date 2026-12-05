@@ -29,7 +29,7 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
    Saca tu usuario y tu token de `gh`, arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
 
-2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (`DASHBOARD_SESSION_DAYS`). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
+2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
 3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*) y suma ahí tus repositorios (`owner/nombre`): ronin los clona al sumarlos. El primer workspace usa tu token de `gh` para el código.
 
@@ -110,10 +110,10 @@ El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`):
 Una preview es la aplicación de un pull request levantada para probarla ([Probar con preview](/ronin/guias/probar-con-preview/)). En modo personal se pide desde el tablero, en las **Acciones** del pull request, y se abre en `http://preview.localhost:<puerto>`, en tu máquina.
 
 - **Dónde corre:** la aplicación, sus servidores de desarrollo y sus servicios corren adentro del contenedor de ronin y de su Docker. ronin publica cada puerto de la aplicación en uno del rango `RONIN_PREVIEW_PORTS` (`20000-20009`), solo en el `127.0.0.1` de tu máquina. Si ya usas esos puertos, cámbialo (ver arriba).
-- **Una por repositorio:** la máquina es la tuya, y no se midió cuánto pesa una aplicación con su base. Para levantar otra, baja la que está arriba.
-- **Sigue al pull request:** con cada commit nuevo se actualiza sola, cuando ronin ve el cambio (de 1 a 10 minutos, ver *Sin webhooks*). Se baja sola cuando el pull request se mergea o se cierra, una hora después de levantarse (`PREVIEW_TTL_MINUTES`), o con **Bajar la preview**. Al vencer no comenta en el pull request: deja de aparecer en el tablero.
+- **Cuántas a la vez:** 2 por repositorio, como con servidor; se cambia en Ajustes → Previews. La máquina es la tuya: si una aplicación con su base pesa mucho, se puede bajar a 1.
+- **Sigue al pull request:** con cada commit nuevo se actualiza sola, cuando ronin ve el cambio (de 1 a 10 minutos, ver *Sin webhooks*). Se baja sola cuando el pull request se mergea o se cierra, una hora después de levantarse (cuánto vive una preview, en Ajustes → Previews), o con **Bajar la preview**. Al vencer no comenta en el pull request: deja de aparecer en el tablero.
 - **Al reiniciar ronin** (`scripts/local.sh` sobre uno que corre, o `stop`), las previews que estaban arriba se bajan: su aplicación corría en el contenedor que se detuvo. Se vuelven a pedir desde el tablero.
-- **Cuánto cuesta:** preparar los datos que pide el pull request son unos US$0,35 y uno o dos minutos de agente por preview, de tu cuenta de Claude. Con `PREVIEW_PREPARE_DATA=false` en `.env.personal`, la preview es solo la aplicación con sus seeds, sin agente.
+- **Cuánto cuesta:** preparar los datos que pide el pull request son unos US$0,35 y uno o dos minutos de agente por preview, de tu cuenta de Claude. Con *Preparar los datos* apagado en Ajustes → Previews, la preview es solo la aplicación con sus seeds, sin agente.
 - **En `preview.localhost`, no en `localhost`:** Chrome y Firefox llevan cualquier `*.localhost` a tu máquina, también por el túnel SSH. Es otro host que el del tablero, así que la aplicación del pull request no recibe tu sesión del tablero: las cookies no distinguen puertos. Si un servidor de desarrollo revisa el host de cada pedido, el manifiesto puede pasarle `{{publicHost}}` ([`ronin.app.json`](/ronin/referencia/app-json/)).
 - **http, no https:** el navegador trata `*.localhost` como un contexto seguro, así que la mayoría de las aplicaciones en desarrollo funcionan igual. Puede fallar una aplicación que exige cookies `Secure` fuera de `localhost`, o un login con OAuth cuyo callback está registrado con otro host.
 

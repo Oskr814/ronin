@@ -256,7 +256,7 @@ export function closedMail(request: PortalRequest, user: PortalUser, portalUrl: 
   };
 }
 
-// To the person, when a request still waits on them past PORTAL_REMIND_HOURS
+// To the person, when a request still waits on them past portal.remindHours
 // (#404, expire.ts): once per wait, with when it's cancelled. `timezone`:
 // the team's clock, the one the person reads.
 export function reminderMail(request: PortalRequest, user: PortalUser, portalUrl: string, expiresAt: Date, timezone: string): PersonMail {

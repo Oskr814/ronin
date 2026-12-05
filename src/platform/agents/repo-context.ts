@@ -51,7 +51,7 @@ export interface RepoEntry {
   mergeAsAdmin?: boolean;
   // How many agent tasks of this repo run at once (platform/locks/locks.ts's slots):
   // each repo has its own queue, so one with a lot assigned never holds
-  // another back. Absent: TICK_CONCURRENCY (Ajustes → General).
+  // another back. Absent: General's (Ajustes → General).
   concurrency?: number;
   // ronin's own model (#501, docs/INTEGRATIONS.md §8). With a database the
   // import, the model written as ronin goes and the planner are always on
@@ -84,17 +84,17 @@ export interface PortalRepoConfig {
 }
 
 export interface AgentDefaults {
-  // Replace AGENT_MODEL / AGENT_EFFORT for this repo.
+  // Replace the default model and effort for this repo.
   model?: string;
   effort?: string;
   // Its workspace's choice for the fast and normal levels (#739); the deep
   // one is model/effort above.
   tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>>;
   // Per task type ("external-review", "fix-review", …): win over everything,
-  // AGENT_MODEL_<TASK_TYPE> included.
+  // the one chosen in Ajustes included.
   models?: Record<string, string>;
   efforts?: Record<string, string>;
-  // Replaces EXTERNAL_REVIEW_WORKER_MODEL (also the self-review subagent).
+  // Replaces the reviewers' default model (also the self-review subagent).
   reviewWorkerModel?: string;
 }
 

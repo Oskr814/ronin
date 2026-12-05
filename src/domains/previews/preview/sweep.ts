@@ -33,7 +33,7 @@ export async function stopLeftoverPreviews(): Promise<void> {
 // pull_request.synchronize event does it right away
 // (launchPreviewUpdates); the sweep catches whatever that missed.
 //
-// Nor does it hold a stack forever on an open PR: PREVIEW_TTL_MINUTES after
+// Nor does it hold a stack forever on an open PR: previewTtlMinutes after
 // it came up it goes, and the PR is told `/preview` brings it back.
 export async function sweepPreviews(now: Date = new Date()): Promise<void> {
   let entries: string[];

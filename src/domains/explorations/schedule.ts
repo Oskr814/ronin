@@ -15,9 +15,9 @@ import type { NightWindow } from './types.js';
 
 export function parseNightWindow(value: string): NightWindow {
   const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
-  if (!match) throw new Error(`EXPLORE_NIGHT_WINDOW inválida: "${value}" (formato HH:MM-HH:MM)`);
+  if (!match) throw new Error(`La ventana nocturna no es válida: "${value}" (formato HH:MM-HH:MM)`);
   const [h1, m1, h2, m2] = match.slice(1).map(Number);
-  if (h1 > 23 || h2 > 24 || m1 > 59 || m2 > 59) throw new Error(`EXPLORE_NIGHT_WINDOW inválida: "${value}"`);
+  if (h1 > 23 || h2 > 24 || m1 > 59 || m2 > 59) throw new Error(`La ventana nocturna no es válida: "${value}"`);
   return { startMinutes: h1 * 60 + m1, endMinutes: h2 * 60 + m2 };
 }
 

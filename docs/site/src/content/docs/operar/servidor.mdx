@@ -9,7 +9,7 @@ Por defecto, ronin descubre todo por polling, con el cron. Con el **servidor de 
 
 El servidor (servicio `ronin-server`) recibe los webhooks de GitHub. Por cada evento lanza un handler, un proceso aparte que corre solo lo que ese evento puede mover y solo sobre ese issue o pull request. Los eventos que llegan juntos sobre lo mismo se agrupan durante `WEBHOOK_DEBOUNCE_MS`. **El tick sigue corriendo** como conciliación: levanta lo que un webhook perdido no hizo.
 
-**Con [la base de datos](/ronin/operar/base-de-datos/)**, el servidor también pone en cola el tick a sus horas (cada `TICK_INTERVAL_MINUTES`, 30 por defecto y editable en Ajustes, desde la hora en punto) y arranca él mismo cada tick y cada handler como un trabajo de la cola. El cron ya no hace falta: `pnpm cron:remove`. Si el servidor no está corriendo, no hay ticks.
+**Con [la base de datos](/ronin/operar/base-de-datos/)**, el servidor también pone en cola el tick a sus horas (cada 30 minutos por defecto, editable en Ajustes → General, desde la hora en punto) y arranca él mismo cada tick y cada handler como un trabajo de la cola. El cron ya no hace falta: `pnpm cron:remove`. Si el servidor no está corriendo, no hay ticks.
 
 El mismo servidor sirve el [tablero](/ronin/operar/tablero/), en un listener aparte que solo ve la tailnet, y el [portal](/ronin/operar/portal/).
 

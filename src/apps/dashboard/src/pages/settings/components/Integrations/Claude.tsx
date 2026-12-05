@@ -57,9 +57,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
     change(async () => {
       queryClient.setQueryData(['settings', 'workspaces'], await ok(client.api.settings.workspaces[':slug'].agent.$post({ param: { slug }, json })));
     });
-  const general = (key: string) => d.valores.find((v) => v.key === key);
-  const model = general('agent.model');
-  const effort = general('agent.effort');
+  const { models, efforts, model, effort } = d.agente;
   const tokenInput = (
     <input
       className="aj-in mono"
@@ -114,7 +112,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
       {w ? (
         <Sec
           title={`Modelo en ${w.name}`}
-          lead="Cada tarea corre con el de su nivel. Vacío: el general, de abajo, para el profundo; para los otros, el que ronin trae para cada tarea."
+          lead="Cada tarea corre con el de su nivel. Vacío: el que ronin trae, para el profundo y para cada tarea de los otros."
         >
           {(['deep', 'normal', 'fast'] as const).map((tier) => {
             const now = tier === 'deep' ? w.agent : w.agent?.tiers?.[tier];
@@ -127,10 +125,10 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
                   <span className="aj-ctl-row">
                     {(
                       [
-                        ['model', 'Modelo', model],
-                        ['effort', 'Esfuerzo', effort],
+                        ['model', 'Modelo', model, models],
+                        ['effort', 'Esfuerzo', effort, efforts],
                       ] as const
-                    ).map(([key, label, setting]) => (
+                    ).map(([key, label, fallback, options]) => (
                       <select
                         key={key}
                         className="aj-in"
@@ -142,8 +140,8 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
                           void setAgent(tier === 'deep' ? { [key]: value } : { tiers: { [tier]: { [key]: value } } });
                         }}
                       >
-                        <option value="">{tier === 'deep' ? `El general (${String(setting?.value ?? '—')})` : 'El de cada tarea'}</option>
-                        {(setting?.options ?? []).map((o) => (
+                        <option value="">{tier === 'deep' ? `Por defecto (${fallback})` : 'El de cada tarea'}</option>
+                        {options.map((o) => (
                           <option key={o} value={o}>
                             {o}
                           </option>

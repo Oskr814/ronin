@@ -3,10 +3,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 for (const name of ['RONIN_GITHUB_TOKEN', 'RONIN_GITHUB_LOGIN', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'NOTIFY_TO', 'RUNNER_ID']) {
   process.env[name] ??= 'x';
 }
-delete process.env.AGENT_MODEL;
-delete process.env.AGENT_EFFORT;
+// .env doesn't choose models (#840): one there changes nothing.
+process.env.AGENT_MODEL = 'haiku';
+process.env.AGENT_EFFORT = 'low';
 
-const { agentModelFor, agentEffortFor, defaultAgentModel, reviewWorkerModel } = await import('./config.js');
+const { agentModelFor, agentEffortFor, defaultAgentModel, reviewWorkerModel, config } = await import('./config.js');
 const { withActiveRepo } = await import('../agents/repo-context.js');
 
 const limitedAccount = {
@@ -17,8 +18,7 @@ const limitedAccount = {
 
 afterEach(() => {
   delete process.env.AGENT_MODEL_FIX_REVIEW;
-  delete process.env.AGENT_MODEL_PREVIEW_DATA_DELTA;
-  delete process.env.AGENT_EFFORT_PREVIEW_DATA_DELTA;
+  (config as unknown as { taskOverrides: unknown }).taskOverrides = {};
 });
 
 describe('agentModelFor / agentEffortFor', () => {
@@ -47,19 +47,13 @@ describe('agentModelFor / agentEffortFor', () => {
     });
   });
 
-  it('lets AGENT_MODEL_<TASK_TYPE> / AGENT_EFFORT_<TASK_TYPE> override one task type', () => {
-    process.env.AGENT_MODEL_FIX_REVIEW = 'sonnet';
-    process.env.AGENT_MODEL_PREVIEW_DATA_DELTA = 'sonnet';
-    process.env.AGENT_EFFORT_PREVIEW_DATA_DELTA = 'low';
-    expect(agentModelFor('fix-review')).toBe('sonnet');
-    expect(agentModelFor('preview-data-delta')).toBe('sonnet');
-    expect(agentEffortFor('preview-data-delta')).toBe('low');
-    expect(agentModelFor('fix-e2e')).toBe('opus');
-  });
+  it("lets a task type's own choice in Ajustes override it, and not AGENT_MODEL_<TASK_TYPE> (#840)", () => {
+    process.env.AGENT_MODEL_FIX_REVIEW = 'haiku';
+    (config as unknown as { taskOverrides: unknown }).taskOverrides = { 'preview-data-delta': { model: 'sonnet', effort: 'medium' } };
 
-  it('treats an empty override as "use the Claude config", like the global ones', () => {
-    process.env.AGENT_MODEL_PREVIEW_DATA_DELTA = '';
-    expect(agentModelFor('preview-data-delta')).toBe('');
+    expect(agentModelFor('fix-review')).toBe('opus');
+    expect(agentModelFor('preview-data-delta')).toBe('sonnet');
+    expect(agentEffortFor('preview-data-delta')).toBe('medium');
   });
 });
 
@@ -74,12 +68,10 @@ describe('per-account defaults (repos.json agent block)', () => {
     });
   });
 
-  it("lets the repo's per-task value win over everything, AGENT_MODEL_<TASK_TYPE> included", async () => {
-    process.env.AGENT_MODEL_FIX_REVIEW = 'opus';
+  it("lets the repo's per-task value win over everything", async () => {
     await withActiveRepo(limitedAccount, async () => {
       expect(agentModelFor('external-review')).toBe('opus');
       expect(agentEffortFor('fix-review')).toBe('high');
-      expect(agentModelFor('fix-review')).toBe('opus');
     });
   });
 

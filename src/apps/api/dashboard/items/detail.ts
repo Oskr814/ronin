@@ -15,7 +15,7 @@ import type { RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail } from
 // slice PR, its tracking issue.
 //
 // Read only when an item is opened, never for the sidebar, and cached like
-// the repo reads (items/github.ts): DASHBOARD_GITHUB_TTL_SECONDS, or
+// the repo reads (items/github.ts): config.dashboard.githubTtlSeconds, or
 // sooner when one of the item's runs started or ended since, or a write or a
 // webhook changed it (expireDetails).
 

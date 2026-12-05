@@ -56,7 +56,7 @@ export async function listRequestsOf(userId: string): Promise<PortalRequest[]> {
 }
 
 // Requests the person started today, by the team's clock (the same as
-// exploration's, EXPLORE_TIMEZONE).
+// exploration's, exploreTimezone).
 export async function startedToday(userId: string, now = new Date()): Promise<number> {
   const today = dayIn(now, config.exploreTimezone);
   return (await listRequestsOf(userId)).filter((r) => dayIn(new Date(r.createdAt), config.exploreTimezone) === today).length;

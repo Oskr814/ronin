@@ -122,7 +122,7 @@ export interface PortalUser {
   // Absent until the person sets it from their invitation.
   passwordHash?: string;
   grants: PortalGrant[];
-  // Requests per day; absent, PORTAL_DAILY_LIMIT.
+  // Requests per day; absent, portal.dailyLimit.
   dailyLimit?: number;
   disabled: boolean;
   // Every session cookie carries it; changing the password or disabling the

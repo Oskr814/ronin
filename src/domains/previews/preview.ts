@@ -4,7 +4,7 @@
 // personal mode (#596), on the dev's own 127.0.0.1 instead, through
 // local-publisher.ts. It
 // lives until the PR merges or closes (sweepPreviews, on the tick that
-// event wakes up), until `/preview stop`, or until PREVIEW_TTL_MINUTES after
+// event wakes up), until `/preview stop`, or until previewTtlMinutes after
 // it came up. See docs/DESIGN.md §12.
 //
 // The parts live in preview/: dirs.ts (its directory, its worker and its

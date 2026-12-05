@@ -16,7 +16,7 @@ import { runCommitChange } from './commit-changes.js';
 // branch (or a new one), with that PR opened or refreshed. And the focus of
 // an /explore, read from its issue.
 
-// Today in the exploration's zone (EXPLORE_TIMEZONE): the date of a run, and
+// Today in the exploration's zone (exploreTimezone): the date of a run, and
 // the name of the batch a new PR starts.
 export function explorationDay(now: Date): string {
   return dayIn(now, config.exploreTimezone);
