@@ -6,7 +6,7 @@ export { otherTracker } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { ClosedAs } from '@domains/model/types.js';
 import { refKey } from '@domains/model/keys.js';
-import { requestData } from '@domains/model/bootstrap.js';
+import { keepPortalRequest } from '@domains/model/requests/keep.js';
 import { workItemId } from '@domains/model/keys.js';
 import type { PortalRequest, RequestWork } from './requests.js';
 
@@ -20,51 +20,17 @@ import type { PortalRequest, RequestWork } from './requests.js';
 // as the connection, with a footer saying whose it was: there are no
 // accounts per person until #617.
 
-// The model's request of P-n: imported with the repo's issues
-// (bootstrap.ts), or made here from the portal's document when the import
-// hasn't brought it yet, so its work is tied to it from the start.
+// The model's request of P-n: the portal keeps it on each change
+// (keepPortalRequest, #839), and here it's made if it isn't there yet, so
+// its work is tied to it from the start.
 export async function modelRequestId(db: Db, n: number): Promise<string | null> {
-  const have = await db.selectFrom('requests').select('id').where('legacy_portal_number', '=', n).executeTakeFirst();
-  if (have) return have.id;
+  const id = async () => (await db.selectFrom('requests').select('id').where('legacy_portal_number', '=', n).executeTakeFirst())?.id ?? null;
+  const have = await id();
+  if (have) return have;
 
-  const portal = await db
-    .selectFrom('portal_requests')
-    .leftJoin('portal_users', 'portal_users.id', 'portal_requests.user_id')
-    .innerJoin('projects', 'projects.repo', 'portal_requests.repo')
-    .select([
-      'portal_requests.user_id',
-      'portal_requests.status',
-      'portal_requests.data',
-      'portal_users.data as user_data',
-      'projects.id as project_id',
-      'projects.workspace_id',
-    ])
-    .where('portal_requests.number', '=', n)
-    .executeTakeFirst();
-  if (!portal) return null;
+  await keepPortalRequest(db, n);
 
-  const data = requestData((portal.data ?? {}) as Record<string, unknown>);
-  const name = (portal.user_data as { name?: unknown } | null)?.name;
-  const made = await db
-    .insertInto('requests')
-    .values({
-      workspace_id: portal.workspace_id,
-      project_id: portal.project_id,
-      channel: 'portal',
-      legacy_portal_number: n,
-      requester_id: portal.user_id,
-      requester_name: typeof name === 'string' && name ? name : null,
-      title: typeof data.title === 'string' && data.title ? data.title : `P-${n}`,
-      state: portal.status,
-      data: JSON.stringify(data),
-    })
-    .onConflict((oc) => oc.doNothing())
-    .returning('id')
-    .executeTakeFirst();
-  if (made) return made.id;
-
-  // Another process made it meanwhile.
-  return (await db.selectFrom('requests').select('id').where('legacy_portal_number', '=', n).executeTakeFirst())?.id ?? null;
+  return id();
 }
 
 // Its work in the tracker and in the model, once per request. Approved, it's

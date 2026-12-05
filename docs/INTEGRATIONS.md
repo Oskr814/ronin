@@ -263,7 +263,7 @@ Por proyecto, con una marca en su configuración. Cada paso se puede apagar y vo
 | Cada cuenta de Claude (`claudeConfigDir` de cada repo) | Una conexión de agente y un agente del workspace; `default`, si está, es el agente por defecto. Un trabajo nuevo empieza con el de su proyecto |
 | Cada entrada de `repos.json` | Un proyecto, con la entrada en `config` (nombra variables, nunca sus valores) |
 | Un login de GitHub visto (asignados, `commands.requested_by`, `DASHBOARD_ADMINS`), salvo el de ronin | Un usuario con su cuenta de GitHub (`external_id` = el login) y miembro del workspace |
-| Cada fila de `portal_requests` | Un pedido (`channel` `portal`, `legacy_portal_number`, el estado del portal como texto), sin el token sellado del dev |
+| Cada fila de `portal_requests` | Un pedido (`channel` `portal`, `legacy_portal_number`, el estado del portal como texto), sin el token sellado del dev. Desde #839 el portal también lo copia en cada cambio (`keepPortalRequest`, en `domains/model/requests/keep.ts`, con eventos de `source` `portal`), y Métricas y la autonomía lo leen de ahí (`listRequestRecords`). Los tipos del pedido que comparten (`RequestRecord`, `RequestEvent`) están en `domains/model/requests/types.ts`; el de la página es `PortalRequest`, que lo extiende |
 | Issue con `ronin` | Trabajo, con su issue en `external_refs` (`kind` `work`, `owner/repo#N`) |
 | `ronin:portal` / `ronin:propuesta` / `ronin:issue-fix` / ninguno | Origen `request` (con su pedido, por el issue que guarda el pedido o el marcador `<!-- ronin:portal P-N -->`) / `exploration` / `assigned` / `spec`, en ese orden |
 | `ronin:idea`, `ronin:stack-prs` | `options`: `{ "exploration": "finding" \| "idea" }`, `{ "stackPrs": true }` |

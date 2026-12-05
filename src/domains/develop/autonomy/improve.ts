@@ -10,8 +10,8 @@ import { removeWorktreeDir } from '@platform/git/worktree.js';
 import { host } from '@platform/host/host.js';
 import { workspaceOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
-import { listRequests } from '@domains/portal/requests.js';
-import type { PortalRequest } from '@domains/portal/types.js';
+import { listRequestRecords } from '@domains/model/requests/read.js';
+import type { RequestRecord } from '@domains/model/requests/types.js';
 import { listOutcomes } from './outcomes.js';
 import type { Outcome } from './types.js';
 
@@ -59,7 +59,7 @@ export interface Evidence {
 
 const within = (at: string | undefined, since: Date) => !!at && new Date(at) >= since;
 
-export function evidenceOf(repo: string, requests: PortalRequest[], outcomes: Outcome[], since: Date): Evidence {
+export function evidenceOf(repo: string, requests: RequestRecord[], outcomes: Outcome[], since: Date): Evidence {
   const decisions: Evidence['decisions'] = [];
   for (const r of requests.filter((x) => x.repo === repo)) {
     const ref = `P-${r.number}`;
@@ -230,7 +230,12 @@ export async function decideProposal(
 export async function runImprove(db: Db, now = new Date()): Promise<number> {
   const entry = activeRepo();
   const since = new Date(now.getTime() - IMPROVE_EVERY_MS);
-  const evidence = evidenceOf(entry.productRepo, await listRequests(), await listOutcomes(db, { repos: [entry.productRepo], since }), since);
+  const evidence = evidenceOf(
+    entry.productRepo,
+    await listRequestRecords([entry.productRepo], db),
+    await listOutcomes(db, { repos: [entry.productRepo], since }),
+    since,
+  );
   if (casesIn(evidence) < MIN_CASES) {
     log.info(`mejoras: ${entry.productRepo} tiene ${casesIn(evidence)} casos esta semana; no hay de qué aprender`);
     return 0;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { PortalRequest, RequestEvent } from '@domains/portal/requests.js';
+import type { RequestRecord, RequestEvent } from '@domains/model/requests/types.js';
 import { computeRequestMetrics } from '../requests.js';
 
 // Invented requests of an invented repo, around a fixed now.
@@ -9,7 +9,7 @@ const H = 3_600_000,
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 const ev = (msAgo: number, e: Record<string, unknown>) => ({ ...e, at: at(msAgo) }) as RequestEvent;
 
-function request(n: number, over: Partial<PortalRequest> = {}): PortalRequest {
+function request(n: number, over: Partial<RequestRecord> = {}): RequestRecord {
   return {
     number: n,
     userId: 'u1',
@@ -18,7 +18,6 @@ function request(n: number, over: Partial<PortalRequest> = {}): PortalRequest {
     title: `Pedido ${n}`,
     status: 'thinking',
     messages: [],
-    questions: 0,
     createdAt: at(10 * D),
     updatedAt: at(D),
     ...over,
@@ -30,10 +29,10 @@ function request(n: number, over: Partial<PortalRequest> = {}): PortalRequest {
 const delivered = request(1, {
   status: 'done',
   messages: [
-    { id: 1, from: 'person', text: 'x', images: [], at: at(10 * D) },
-    { id: 2, from: 'ronin', text: 'prototipo', images: [], at: at(10 * D - 3 * H) },
+    { from: 'person', at: at(10 * D) },
+    { from: 'ronin', at: at(10 * D - 3 * H) },
   ],
-  prototypes: [{ round: 1, summary: '', messageId: 2, at: at(10 * D - 3 * H) }],
+  prototypes: [{ at: at(10 * D - 3 * H) }],
   decision: { kind: 'approved', at: at(10 * D - 4 * H) },
   devDecision: { kind: 'review', by: 'ana-dev', at: at(10 * D - 9 * H) },
   deployed: { tag: 'v1', at: at(9 * D - 9 * H - 3 * H) },

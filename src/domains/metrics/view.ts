@@ -7,7 +7,7 @@ import { computeRequestMetrics } from './requests.js';
 import { readTeamData } from './read.js';
 import { lastSync, metricsWorkspaces, syncWorkspace, type MetricsWorkspace } from './sync.js';
 import { listUsers } from '@domains/access/accounts.js';
-import { listRequests } from '../portal/requests.js';
+import { listRequestRecords } from '../model/requests/read.js';
 
 export { PERIODS } from './compute.js';
 export type { Period } from './types.js';
@@ -84,13 +84,13 @@ export async function metricsView(workspaces: MetricsWorkspace[], days: Period, 
 // a big one's owner from the assignees of its issue.
 export async function requestMetricsView(repos: string[], days: Period, repo: string | null, now = Date.now()) {
   const shown = repo ? repos.filter((r) => r === repo) : repos;
-  const [requests, users, data] = await Promise.all([listRequests(), listUsers(), teamDataOf(shown, now)]);
+  const [requests, users, data] = await Promise.all([listRequestRecords(shown), listUsers(), teamDataOf(shown, now)]);
   const issues = new Map(data.issues.map((i) => [i.key, i.assignees] as const));
   return {
     repos,
     repo,
     ...computeRequestMetrics({
-      requests: requests.filter((r) => shown.includes(r.repo)),
+      requests,
       people: new Map(users.map((u) => [u.id, u.name])),
       assignees: (r, n) => issues.get(`${r}#${n}`) ?? [],
       days,

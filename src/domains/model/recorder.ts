@@ -4,15 +4,19 @@ import type { Counts } from './types.js';
 
 // What every write of the import shares: the transaction, how many rows of
 // each table it created, changed or left as they were, and the event each
-// row it creates or changes writes (§7: source 'import'). A pass with
-// nothing new writes nothing, events included.
+// row it creates or changes writes (§7: source 'import', or 'portal' for
+// the portal keeping its request, #839). A pass with nothing new writes
+// nothing, events included.
 
 export type Trx = Transaction<Database>;
 
 export class Recorder {
   readonly counts: Record<string, Counts> = {};
 
-  constructor(readonly trx: Trx) {}
+  constructor(
+    readonly trx: Trx,
+    readonly source: 'import' | 'portal' = 'import',
+  ) {}
 
   count(table: string, outcome: keyof Counts, n = 1): void {
     const c = (this.counts[table] ??= { created: 0, updated: 0, unchanged: 0, removed: 0 });
@@ -29,7 +33,7 @@ export class Recorder {
     await this.trx
       .insertInto('events')
       .values({
-        source: 'import',
+        source: this.source,
         connection_id: connectionId,
         entity_type: entityType,
         entity_id: entityId,
