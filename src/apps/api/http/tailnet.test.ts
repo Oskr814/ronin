@@ -29,16 +29,17 @@ const AUTH: AuthConfig = {
   url: 'https://media.example.ts.net:8443',
   sessionSecret: 's'.repeat(40),
   admins: ['oskr814'],
-  allowedUsers: [],
+  // The team (#834): only who is in it gets in.
+  allowedUsers: ['valeria', 'nuevo', 'ana'],
   sessionDays: 7,
 };
 const PASSWORD = 'una-contraseña-larga';
 // What access/team.ts would say: oskr814 is an admin, valeria can triage acme/product, nobody else sees anything.
 const access = vi.fn(async (s: { login: string; token: string }) =>
   s.login === 'oskr814'
-    ? { admin: true, repos: [{ repo: 'acme/product', permission: 'admin-del-tablero' as const }] }
+    ? { admin: true, repos: [{ repo: 'acme/product', role: 'admin' as const }] }
     : s.login === 'valeria'
-      ? { admin: false, repos: [{ repo: 'acme/product', permission: 'triage' as const }] }
+      ? { admin: false, repos: [{ repo: 'acme/product', role: 'todo' as const }] }
       : { admin: false, repos: [] },
 );
 // «Mis cuentas»: only oskr814 connected their GitHub account.

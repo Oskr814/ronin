@@ -204,13 +204,9 @@ export interface WorkspaceRole {
   exceptions: number;
 }
 export interface Team {
-  entrada: 'github' | 'lista';
-  entradaSet: boolean;
-  envAllowed: string[];
   people: Array<Person & { workspaces: WorkspaceRole[] }>;
 }
 export interface User extends Person {
-  entrada: 'github' | 'lista';
   notificaciones: Notifications[];
   workspaces: WorkspaceRole[];
 }
@@ -218,8 +214,6 @@ export interface User extends Person {
 // A workspace's Acceso (#713): each person's role there and in each repo.
 export interface AccessRepo {
   repo: string;
-  // What GitHub gives them there (read, triage, write, maintain, admin), or null.
-  github: string | null;
   role: Role;
   desplegar: boolean;
   own: { role?: Role; desplegar?: boolean };
@@ -380,15 +374,6 @@ export const ROLES = {
 } as const;
 export type Role = keyof typeof ROLES;
 export const roleName = (role: Role) => ROLES[role][0];
-// GitHub's permission, in words; triage or more is enough.
-export const GITHUB_PERMISSION: Record<string, string> = {
-  admin: 'administración',
-  maintain: 'mantenimiento',
-  write: 'escritura',
-  triage: 'triage',
-  read: 'solo lectura',
-};
-export const githubLets = (permission: string | null) => permission !== null && ['triage', 'write', 'maintain', 'admin'].includes(permission);
 
 export const word = (value: Value | null | undefined) =>
   value === true ? 'sí' : value === false ? 'no' : value === '' ? '(lo que diga Claude)' : String(value);

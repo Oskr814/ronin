@@ -210,7 +210,7 @@ describe('the shell, in React', () => {
   });
 
   it('keeps an admin page for admins', async () => {
-    snap = { ...SNAP, access: { admin: false, repos: [{ repo: 'acme/tienda', permission: 'push' }] }, despliegues: false };
+    snap = { ...SNAP, access: { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo' }] }, despliegues: false };
     await open('/metricas');
     expect(page()).toBe('today');
   });

@@ -1,7 +1,5 @@
-import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { recordChange, SettingsError } from '@platform/config/settings-store.js';
-import { githubRole } from './users.js';
 import { applyTeam, envAdmins, isAdmin, isRole, readTeam, repoRoleOf, roleIn, withTeam, workspaceDefault, type Role } from './team.js';
 import type { Member, RepoGrant, TeamFile, WorkspaceRef } from '@domains/access/types.js';
 
@@ -49,24 +47,17 @@ export async function workspaceAccessView(w: WorkspaceRef, entries: RepoEntry[])
       const m: Member = team.people[login] ?? {};
       const admin = isAdmin(team, login);
       const own = m.workspaces?.[slug];
-      const repos = await Promise.all(
-        w.repos.map(async (repo) => {
-          const github = await githubRole(repo, login).catch((error) => {
-            log.error(`acceso: no se pudo leer el permiso de ${login} en ${repo}`, error);
-            return undefined;
-          });
-          const grant = m.repos?.[repo];
-          const { role, desplegar } = admin ? { role: 'todo' as const, desplegar: true } : roleIn(team, login, repo, slug);
-          return {
-            repo,
-            github: github ?? null,
-            role,
-            desplegar,
-            // The repo's own, if it has one (also what was saved repo by repo before #713).
-            own: admin ? {} : ownOf(grant),
-          };
-        }),
-      );
+      const repos = w.repos.map((repo) => {
+        const grant = m.repos?.[repo];
+        const { role, desplegar } = admin ? { role: 'todo' as const, desplegar: true } : roleIn(team, login, repo, slug);
+        return {
+          repo,
+          role,
+          desplegar,
+          // The repo's own, if it has one (also what was saved repo by repo before #713).
+          own: admin ? {} : ownOf(grant),
+        };
+      });
       return {
         login,
         ...(m.name ? { name: m.name } : {}),

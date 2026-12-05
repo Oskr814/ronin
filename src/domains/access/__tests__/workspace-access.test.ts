@@ -26,12 +26,6 @@ const ENTRIES = [
 ];
 // The workspace as Ajustes reads it (workspaces/manage.ts, workspaceRef).
 const W = { slug: 'default', name: 'ronin', repos: [BM, SC] };
-// GitHub: ana can push to shoppingcart only.
-const fetchMock = vi.fn(async (url: string) => {
-  const m = /repos\/(.+)\/collaborators\/(.+)\/permission/.exec(String(url));
-  if (m && m[1] === SC && m[2] === 'ana') return new Response(JSON.stringify({ permission: 'write', role_name: 'write' }), { status: 200 });
-  return new Response('', { status: 404 });
-});
 const write = (team: object) => withTeam((current) => Object.assign(current, structuredClone(team)));
 
 interface View {
@@ -44,13 +38,12 @@ interface View {
     admin: boolean;
     role: string | null;
     desplegar: boolean;
-    repos: Array<{ repo: string; github: string | null; role: string; desplegar: boolean; own: Record<string, unknown> }>;
+    repos: Array<{ repo: string; role: string; desplegar: boolean; own: Record<string, unknown> }>;
   }>;
 }
 
 beforeEach(() => {
   process.env.DASHBOARD_ADMINS = 'jefa';
-  vi.stubGlobal('fetch', fetchMock);
 });
 
 describe("a workspace's Acceso (#713)", () => {
@@ -66,8 +59,8 @@ describe("a workspace's Acceso (#713)", () => {
       ['luis', false, 'lectura'],
     ]);
     expect(view.people[0].repos).toEqual([
-      { repo: BM, github: null, role: 'ninguno', desplegar: false, own: { role: 'ninguno' } },
-      { repo: SC, github: 'write', role: 'reuniones', desplegar: false, own: {} },
+      { repo: BM, role: 'ninguno', desplegar: false, own: { role: 'ninguno' } },
+      { repo: SC, role: 'reuniones', desplegar: false, own: {} },
     ]);
   });
 

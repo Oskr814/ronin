@@ -1,11 +1,9 @@
-import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { recordChange, SettingsError } from '@platform/config/settings-store.js';
 import { eventsOf } from '@platform/notify/notifications.js';
-import { applyTeam, entryModeOf, envAdmins, isAdmin, isSetName, readTeam, withTeam } from './team.js';
+import { applyTeam, envAdmins, isAdmin, isSetName, readTeam, withTeam } from './team.js';
 import type { Member, TeamFile, AccountOf } from '@domains/access/types.js';
-import { githubFetch } from '@platform/github/rest.js';
 import {
   accountsByLogin,
   accountView,
@@ -30,34 +28,12 @@ import type { WorkspaceRef } from '@domains/access/types.js';
 //   POST /api/settings/users/<login>/account { email }: their account of ronin (#617), and the link to set its password
 //   POST /api/settings/users/<login>/account/link    a new link
 //   POST /api/settings/users/<login>/account/remove  the account no longer enters as them
-//   POST /api/settings/team                   { entrada?, porDefecto? }
+//   POST /api/settings/team                   { porDefecto? }
 //
 // Every change goes to the Registro and is applied to who gets in right away
 // (applyTeam).
 
-const GITHUB_TTL_MS = 10 * 60_000;
 const SET_NAME = { todo: 'Todo', reuniones: 'Reuniones y pedidos', lectura: 'Solo lectura' };
-
-const githubGet = (path: string) => githubFetch(`/${path}`, { token: config.githubToken });
-
-// What GitHub gives the login on the repo (admin, maintain, write, triage,
-// read), asked with ronin's token; null without access. Cached a few
-// minutes: the page lists everyone.
-const roles = new Map<string, { at: number; role: string | null }>();
-export async function githubRole(repo: string, login: string, now = Date.now()): Promise<string | null> {
-  const key = `${repo}:${login}`;
-  const cached = roles.get(key);
-  if (cached && now - cached.at < GITHUB_TTL_MS) return cached.role;
-  const response = await githubGet(`repos/${repo}/collaborators/${login}/permission`);
-  let role: string | null = null;
-  if (response.ok) {
-    const body = (await response.json()) as { permission?: string; role_name?: string };
-    role = body.role_name ?? body.permission ?? null;
-    if (role === 'none') role = null;
-  } else if (response.status !== 404) throw new Error(`GitHub respondió ${response.status} al leer el permiso de ${login} en ${repo}`);
-  roles.set(key, { at: now, role });
-  return role;
-}
 
 function row(team: TeamFile, login: string, account?: AccountOf) {
   const m = team.people[login] ?? {};
@@ -81,16 +57,7 @@ export async function usersView(workspaces: WorkspaceRef[]): Promise<unknown> {
     const account = accounts.get(login);
     return { ...row(team, login, account && accountView(account)), workspaces: rolesByWorkspace(team, login, workspaces) };
   });
-  return {
-    entrada: entryModeOf(team),
-    entradaSet: team.entrada !== undefined,
-    porDefecto: team.porDefecto ?? 'todo',
-    envAllowed: (process.env.DASHBOARD_ALLOWED_USERS ?? '')
-      .split(',')
-      .map((u) => u.trim().toLowerCase())
-      .filter(Boolean),
-    people,
-  };
+  return { porDefecto: team.porDefecto ?? 'todo', people };
 }
 
 export async function userView(login: string, entries: RepoEntry[], workspaces: WorkspaceRef[]): Promise<unknown | null> {
@@ -100,7 +67,6 @@ export async function userView(login: string, entries: RepoEntry[], workspaces: 
   return {
     ...row(team, login, account && accountView(account)),
     ...(team.people[login]?.linear ? { linear: team.people[login].linear } : {}),
-    entrada: entryModeOf(team),
     // Theirs to choose; an admin only sees them.
     notificaciones: notificationsOf(team.people[login], entries),
     workspaces: rolesByWorkspace(team, login, workspaces),
@@ -246,21 +212,10 @@ export async function removeUser(admin: string, login: string): Promise<unknown>
   return { ok: true };
 }
 
-// POST /api/settings/team: who gets in, and the default set.
+// POST /api/settings/team: the default set.
 export async function updateTeamDefaults(admin: string, body: Record<string, unknown>): Promise<unknown> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
   const view = await withTeam((team) => {
-    if (body.entrada !== undefined) {
-      if (body.entrada !== 'github' && body.entrada !== 'lista') throw new SettingsError('La entrada es "github" o "lista".');
-      const before = entryModeOf(team);
-      if (before !== body.entrada)
-        changes.push({
-          what: 'Usuarios · Entrada',
-          from: before === 'github' ? 'quien tenga acceso en GitHub' : 'solo la lista',
-          to: body.entrada === 'github' ? 'quien tenga acceso en GitHub' : 'solo la lista',
-        });
-      team.entrada = body.entrada;
-    }
     if (body.porDefecto !== undefined) {
       if (!isSetName(body.porDefecto)) throw new SettingsError('Ese conjunto de permisos no existe.');
       const before = team.porDefecto ?? 'todo';
@@ -268,7 +223,7 @@ export async function updateTeamDefaults(admin: string, body: Record<string, unk
       team.porDefecto = body.porDefecto;
     }
     applyTeam(team);
-    return { entrada: entryModeOf(team), porDefecto: team.porDefecto ?? 'todo' };
+    return { porDefecto: team.porDefecto ?? 'todo' };
   });
   for (const change of changes) await recordChange({ login: admin, ...change });
   return view;

@@ -60,7 +60,7 @@ const { dashboardApp } = await import('@apps/api/routes.js');
 
 const ACCESS: Access = {
   admin: false,
-  repos: [{ repo: 'acme/tienda', permission: 'push', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } }],
+  repos: [{ repo: 'acme/tienda', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } }],
 };
 const call = (path: string, init: RequestInit = {}) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access: ACCESS, incoming: {} as never, outgoing: {} as never });

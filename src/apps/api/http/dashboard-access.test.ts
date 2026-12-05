@@ -117,7 +117,7 @@ vi.mock('@domains/portal/launch.js', async (importOriginal) => ({
   launchPortalWorker: (n: number) => launchPortalWorker(n),
 }));
 const { handleDashboard } = await import('./dashboard.js');
-const ACCESS = { admin: false, repos: [{ repo: SC, permission: 'triage' as const }] };
+const ACCESS = { admin: false, repos: [{ repo: SC, role: 'todo' as const }] };
 const SESSION = { login: 'valeria', token: 'gho_v' };
 
 async function call(path: string, method = 'GET', body?: unknown, access: typeof ACCESS = ACCESS): Promise<{ status: number; body: any }> {
@@ -331,7 +331,7 @@ describe('a session that sees only some repos', () => {
     });
     const actionsOnly = {
       admin: false,
-      repos: [{ repo: SC, permission: 'triage' as const, perms: { notas: false, aprobar: false, acciones: true, desplegar: false } }],
+      repos: [{ repo: SC, role: 'todo' as const, perms: { notas: false, aprobar: false, acciones: true, desplegar: false } }],
     };
     const deploy = await call(`/api/requests/${sc}/decision`, 'POST', { decision: 'deploy' }, actionsOnly);
     expect([deploy.status, deploy.body.error]).toEqual([403, expect.stringMatching(/desplegar/)]);
@@ -344,7 +344,7 @@ describe('a session that sees only some repos', () => {
     const other = await waiting(SC);
     const deployer = {
       admin: false,
-      repos: [{ repo: SC, permission: 'triage' as const, perms: { notas: false, aprobar: false, acciones: true, desplegar: true } }],
+      repos: [{ repo: SC, role: 'todo' as const, perms: { notas: false, aprobar: false, acciones: true, desplegar: true } }],
     };
     const deployed = await call(`/api/requests/${other}/decision`, 'POST', { decision: 'deploy' }, deployer);
     expect(deployed.body.devDecision).toEqual({ kind: 'deploy', by: 'valeria', at: expect.any(String) });
@@ -376,7 +376,7 @@ describe('a session that sees only some repos', () => {
   it('refuses what a read-only member asks, whatever the page shows (#174)', async () => {
     const readOnly = {
       admin: false,
-      repos: [{ repo: SC, permission: 'triage' as const, perms: { notas: false, aprobar: false, acciones: false, desplegar: false } }],
+      repos: [{ repo: SC, role: 'todo' as const, perms: { notas: false, aprobar: false, acciones: false, desplegar: false } }],
     };
     const refused = async (path: string, body: unknown) => {
       const out = await call(path, 'POST', body, readOnly);
@@ -418,8 +418,8 @@ describe('an admin (#222)', () => {
   const ADMIN = {
     admin: true,
     repos: [
-      { repo: SC, permission: 'admin-del-tablero' as const },
-      { repo: BM, permission: 'admin-del-tablero' as const },
+      { repo: SC, role: 'admin' as const },
+      { repo: BM, role: 'admin' as const },
     ],
   };
 

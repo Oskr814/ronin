@@ -68,7 +68,7 @@ export function Users({ data }: { data: Data }) {
       <h1>Usuarios</h1>
       <p className="lead">
         Todos los que usan ronin, cada uno con su cuenta: correo y contraseña. <b>Administradores</b> y <b>miembros</b> son el equipo y entran al tablero. Lo
-        que cada miembro ve y hace se da en el <i>Acceso</i> de cada workspace, nunca más de lo que le da GitHub.
+        que cada miembro ve y hace se da en el <i>Acceso</i> de cada workspace.
         {portalAdmin ? (
           <>
             {' '}
@@ -154,11 +154,7 @@ export function User({ data, login }: { data: Data; login: string }) {
     });
   const role = (r: 'admin' | 'member') => {
     if (u.role === r) return;
-    if (
-      r === 'admin' &&
-      !confirm(`¿Hacer administrador a ${u.name || login}? Va a ver todos los repositorios, aunque GitHub no se los dé, y a poder cambiar todos los ajustes.`)
-    )
-      return;
+    if (r === 'admin' && !confirm(`¿Hacer administrador a ${u.name || login}? Va a ver todos los repositorios y a poder cambiar todos los ajustes.`)) return;
     save({ role: r });
   };
   const remove = async () => {

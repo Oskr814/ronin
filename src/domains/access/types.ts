@@ -6,14 +6,11 @@ import type { NotifyEvent } from '@platform/notify/notifications.js';
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
 
-export type Permission = 'admin' | 'maintain' | 'push' | 'triage' | 'pull';
-
 export interface Access {
   admin: boolean;
-  // The productRepo of each repo the session sees, and the permission that lets it.
-  // `perms`: what it can do there (#174, access/team.ts), once worked out.
-  // 'dado-en-ronin': given in Ajustes → Usuarios, to someone without their GitHub account connected.
-  repos: Array<{ repo: string; permission: Permission | 'admin-del-tablero' | 'dado-en-ronin'; perms?: Perms }>;
+  // The productRepo of each repo the session sees, and the role that lets it
+  // (#834: only ronin's). `perms`: what it can do there (#174, access/team.ts).
+  repos: Array<{ repo: string; role: Role | 'admin'; perms?: Perms }>;
 }
 
 export type Send = (mail: Mail, fromName: string) => Promise<void>;
@@ -79,9 +76,6 @@ export interface Member {
 
 export interface TeamFile {
   people: Record<string, Member>;
-  // Who gets in: anyone GitHub lets triage a repo, or only the people listed
-  // here (and the admins). Unset, DASHBOARD_ALLOWED_USERS decides, as before.
-  entrada?: 'github' | 'lista';
   // The set of a member in a repo they have none chosen for. Unset: todo.
   // Since #713, what a workspace without its own default takes.
   porDefecto?: SetName;

@@ -8,7 +8,7 @@ const ALL: WorkspaceOption[] = [
   { slug: 'empty', name: 'Vacío', repos: [], aliases: [] },
 ];
 
-const access = (...repos: string[]): Access => ({ admin: false, repos: repos.map((repo) => ({ repo, permission: 'push' as const })) });
+const access = (...repos: string[]): Access => ({ admin: false, repos: repos.map((repo) => ({ repo, role: 'todo' as const })) });
 
 describe('the workspace the dashboard is in', () => {
   it('narrows the repos to the one asked for, and lists only the workspaces where the person sees something', () => {

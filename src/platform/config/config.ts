@@ -248,14 +248,13 @@ export const config = {
     // Also seals the Claude tokens and the person tokens. In personal mode,
     // the one made once in the data directory unless set.
     sessionSecret: process.env.DASHBOARD_SESSION_SECRET || personal?.sessionSecret || '',
-    // Who sees every repo (#106), comma-separated GitHub logins. Unset, no
-    // one: being let in (DASHBOARD_ALLOWED_USERS) never makes an admin.
+    // Who sees every repo (#106), comma-separated logins. Unset, no one.
     // In personal mode, the dev is.
     admins: [...new Set([...logins(process.env.DASHBOARD_ADMINS), ...(personal ? [personal.login.toLowerCase()] : [])])] as string[],
-    // Optional: only these logins get in at all (admins always do). Empty,
-    // anyone who can triage a repo of repos.json on GitHub gets in, and sees
-    // just those repos (domains/access/access.ts).
-    allowedUsers: logins(process.env.DASHBOARD_ALLOWED_USERS),
+    // Who else gets in: the team, filled in from the database when the
+    // server starts and after every change to it (domains/access/team.ts).
+    // Only the admins until then (#834).
+    allowedUsers: [] as string[],
     sessionDays: 7 as number,
     // How long a repo's GitHub read is reused (apps/api/dashboard/items/github.ts).
     githubTtlSeconds: 60,

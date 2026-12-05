@@ -27,7 +27,6 @@ describe('the team in the database', () => {
         linear: { 'acme/tienda': { id: 'u1', name: 'Beto' } },
       },
     },
-    entrada: 'lista',
     porDefecto: 'lectura',
   };
 

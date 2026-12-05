@@ -33,8 +33,8 @@ const { dashboardApp } = await import('@apps/api/routes.js');
 const { ExploreNowError } = await import('@domains/explorations/board.js');
 
 const PERMS = { notas: true, aprobar: true, acciones: true, desplegar: false };
-const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'push', perms: PERMS }] };
-const READER: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage', perms: { ...PERMS, acciones: false } }] };
+const MEMBER: Access = { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo', perms: PERMS }] };
+const READER: Access = { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo', perms: { ...PERMS, acciones: false } }] };
 const call = (path: string, init: RequestInit = {}, access = MEMBER) =>
   dashboardApp.request(path, init, { session: { login: 'oskr814', token: 't' }, access, incoming: {} as never, outgoing: {} as never });
 const run = (path: string, body: unknown, access = MEMBER) =>

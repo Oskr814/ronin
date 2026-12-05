@@ -11,7 +11,7 @@ const { logsDir } = await import('@platform/agents/run-files.js');
 const { dashboardApp } = await import('@apps/api/routes.js');
 const { answer } = await import('@apps/api/http/hono.js');
 
-const ACCESS: Access = { admin: false, repos: [{ repo: 'acme/tienda', permission: 'triage' }] };
+const ACCESS: Access = { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo' }] };
 const RUN = '20261021T030000-fix-issue-12-abcd';
 const OTHER = '20261021T030100-fix-issue-13-dcba';
 const file = (id: string) => join(logsDir(), 'runs', '2026-10-21', `${id}.jsonl`);

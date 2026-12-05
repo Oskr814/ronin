@@ -11,7 +11,7 @@ vi.mock('@platform/db/db.js', async (importOriginal) => ({
 
 const { followsRoutes } = await import('../routes.js');
 
-const SEES: Access = { admin: false, repos: [{ repo: 'contoso/contoso', permission: 'push' }] };
+const SEES: Access = { admin: false, repos: [{ repo: 'contoso/contoso', role: 'todo' }] };
 const call = (path: string, init?: RequestInit, login = 'ana') =>
   followsRoutes().request(path, init, { session: { login, token: 't' }, access: SEES } as never);
 const put = (entry: Record<string, unknown>) => call('/', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });

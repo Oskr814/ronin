@@ -30,7 +30,7 @@ const { specRoutes } = await import('./spec.js');
 
 const member = (acciones: boolean): Access => ({
   admin: false,
-  repos: [{ repo: REPO, permission: 'push', perms: { notas: true, aprobar: true, acciones, desplegar: false } }],
+  repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: true, acciones, desplegar: false } }],
 });
 const env = (login: string, access: Access) => ({ session: { login, token: 't' }, access });
 
