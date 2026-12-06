@@ -2,7 +2,7 @@ import type { SpecAttachment, SpecMessage } from './store.js';
 import type { SpecPrototype, ReadAnswer, IssueText } from './types.js';
 
 // What a turn of a spec's conversation (#772) is made of, and what ronin
-// reads of its answer: the pure part, apart from the process (daemon.ts).
+// reads of its answer: the pure part, apart from the process (worker.ts).
 
 // Each answer ends with this block (the write-spec skill says how): the
 // answers it suggests, the recommended one marked, and the sections of the

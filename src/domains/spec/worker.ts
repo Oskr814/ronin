@@ -1,29 +1,147 @@
-// Starts a spec's conversation's process (daemon.ts), as the runner's job
-// for it (#772), and ends: the conversation's process is an app's process
-// (APP_PROCESS_ENV), which the runner's drain doesn't wait for. For a
-// session already closed with no process left, it takes its things down
-// instead. Nothing imports this file: it runs as soon as it loads
-// (lifecycle.ts names it by SPEC_WORKER, in store.ts).
-import { getDb } from '@platform/db/db.js';
+// A spec's conversation's turns (#772, #841), as the runner's job: one
+// after another while the team's messages are queued, each one a process
+// of the agent that resumes its session (platform/agents/conversation/).
+// The agent works in a checkout of the spec's branch, of a user of its own,
+// that lives as long as the session. When nothing is left, the job ends
+// and the session is idle: the next message starts another job. Stopping
+// the spec closes it, and the job (or one started for it) takes its things
+// down. Nothing imports this file: it runs as soon as it loads
+// (lifecycle.ts names it by SPEC_WORKER, in constants.ts).
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { config, agentEffortFor, agentModelFor } from '@platform/config/config.js';
+import { getDb, type Db } from '@platform/db/db.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { repoAccount } from '@platform/agents/repo-agent.js';
+import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
+import { TurnAgent } from '@platform/agents/conversation/agent.js';
+import { serveTurns } from '@platform/agents/conversation/serve.js';
+import type { LiveCheckout } from '@platform/git/live-checkout.js';
 import { log } from '@platform/logger.js';
-import { launchScript } from '@platform/workers/worker-launch.js';
-import { APP_PROCESS_ENV } from '@platform/workers/process.js';
+import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
+import { SpecConversation } from './conversation.js';
 import type { SpecDaemonRequest } from './types.js';
-import { getSession } from './store.js';
+import { issueTextOf } from './issue.js';
+import { claimStart, getSession, hasQueued, SPEC_EVENT, updateSession, type SpecSession } from './store.js';
+import { introOf, readerPrompt } from './turn.js';
+import { homeDirFor, SPEC_TOOLS } from './paths.js';
+import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
+import { readyCheckout } from './checkout.js';
+import { opsOf } from './ops.js';
 
 const request = workerRequest<SpecDaemonRequest>();
 
 runWorker(`spec ${request.session}`, async () => {
   const db = getDb();
-  const session = await getSession(db, request.session);
-  if (!session || session.status === 'closed') {
+  const row = await getSession(db, request.session);
+  if (!row || row.status === 'closed') {
     await withProductRepo(request.repo, () => cleanUp(request.session));
     return;
   }
+  if (row.status !== 'starting') throw new Error(`el spec ${request.session} no está por arrancar`);
 
-  const pid = launchScript('domains/spec/daemon', [JSON.stringify(request)], { [APP_PROCESS_ENV]: '1' });
-  if (!pid) throw new Error('el proceso del spec no arrancó');
-  log.info(`spec ${session.issueKey}: su proceso arrancó, pid ${pid}`);
+  await withProductRepo(request.repo, () => serve(db, row));
 });
+
+async function serve(db: Db, row: SpecSession): Promise<void> {
+  let checkout: LiveCheckout;
+  let base: string;
+  try {
+    ({ checkout, base } = await readyCheckout(db, row));
+  } catch (error) {
+    const why = `no se pudo preparar el checkout: ${(error as Error).message.split('\n')[0]}`;
+    log.error(`spec ${row.issueKey}: ${why}`);
+    await updateSession(db, row.id, { status: 'closed', outcome: 'failed', error: why, pid: null });
+    return;
+  }
+
+  const home = homeDirFor(row.id);
+  // Root's, and only crossed by the rest (711): its user reaches its own directories in it.
+  await mkdir(home, { recursive: true, mode: 0o711 });
+  const { account, claudeConfigDir } = repoAccount();
+  const agent = new TurnAgent(
+    {
+      command: config.claudeCommand,
+      cwd: checkout.dir,
+      user: checkout.user,
+      account,
+      claudeConfigDir,
+      model: agentModelFor('write-spec') || undefined,
+      effort: agentEffortFor('write-spec') || undefined,
+      pluginDir: PLUGIN_DIR,
+      label: `spec ${row.issueKey}`,
+      tools: SPEC_TOOLS,
+      textSteps: true,
+      configDir: join(home, 'claude'),
+    },
+    row.agentSession,
+  );
+  const reader = (prompt: string) =>
+    readOnce(
+      { command: config.claudeCommand, cwd: checkout.dir, user: checkout.user, account, claudeConfigDir, label: `spec ${row.issueKey} (lectura)` },
+      prompt,
+    );
+  const conversation = new SpecConversation({
+    db,
+    session: row,
+    agent,
+    change: await changeWord(db, request.repo),
+    ops: opsOf(db, checkout, base, row, home, reader),
+    intro: () => introFor(db, row),
+    quotaWait: async () => {
+      const waiting = await quotaWait();
+      return waiting ? resumeText(waiting.resetAt) : null;
+    },
+  });
+  await conversation.recover();
+  log.info(`spec ${row.issueKey}: responde${row.agentSession ? ', retoma la conversación' : ''}`);
+
+  for (;;) {
+    await updateSession(db, row.id, { status: 'open', pid: process.pid, error: null });
+    const outcome = await serveTurns({
+      turn: () => conversation.turn(),
+      closed: async () => {
+        const now = await getSession(db, row.id);
+        return !now || now.status === 'closed';
+      },
+      busy: () => agent.busy,
+      cut: async (why) => {
+        conversation.abandon(why === 'stopped' ? 'stopped' : 'cut');
+        await agent.stop();
+      },
+      hears: (event) => event.type === SPEC_EVENT && event.session === row.id,
+    });
+
+    // Closed (stopped, merged): its checkout and the rest go.
+    const now = await getSession(db, row.id);
+    if (!now || now.status === 'closed') {
+      await cleanUp(row.id);
+      log.info(`spec ${row.issueKey}: terminó`);
+      return;
+    }
+
+    await updateSession(db, row.id, { status: 'idle', pid: null });
+    // A message that came while it was ending goes on here, unless another job took it.
+    if (outcome === 'done' && (await hasQueued(db, row.id)) && (await claimStart(db, row.id, { status: 'idle' }))) continue;
+
+    log.info(`spec ${row.issueKey}: espera el próximo mensaje (${outcome})`);
+    return;
+  }
+}
+
+async function introFor(db: Db, row: SpecSession): Promise<string> {
+  const [issue, instructions] = await Promise.all([issueTextOf(db, row), workspaceInstructions('write-spec')]);
+  const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
+
+  return introOf({ repo: request.repo, issue, appName: row.appName, specDir: row.specDir, branch: row.branch, base, instructions: instructions.line });
+}
+
+// What the repo's code integration calls a change, for the conversation (#611).
+async function changeWord(db: Db, repo: string): Promise<{ one: string }> {
+  const words = await repoVocabularies(db, [repo]).catch(() => null);
+
+  return { one: words?.[repo]?.change?.one ?? 'pull request' };
+}

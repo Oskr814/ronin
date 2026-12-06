@@ -274,7 +274,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     });
     const now = (await getSession(db, session.id))!;
     expect(now.files).toEqual([expect.objectContaining({ path: `${DIR}/spec.md`, changedIn: 3 })]);
-    expect(now).toMatchObject({ agentSession: 'agent-session-1', costUsd: 0.25, agentMs: 2000 });
+    // Each answer is a process of its own (#841): the session's cost is the sum of theirs.
+    expect(now).toMatchObject({ agentSession: 'agent-session-1', costUsd: 0.5, agentMs: 2000 });
   });
 
   it('throws away what the agent writes outside the spec folder, and tells it with the next turn', async () => {

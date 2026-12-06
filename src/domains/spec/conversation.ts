@@ -28,9 +28,9 @@ import { PR_NOTE } from './pr.js';
 // questions; the
 // same check runs as soon as the agent says nothing is left, so «ready»
 // comes after it, and a request with the spec unchanged opens at once; from
-// then on each answer that changes the spec is a commit on it. daemon.ts
-// wires it to the agent, the checkout and the bus; this is the part a test
-// drives.
+// then on each answer that changes the spec is a commit on it. worker.ts
+// wires it to the agent (a process for each turn, #841), the checkout and
+// the bus; this is the part a test drives.
 
 export interface SpecAgent {
   readonly busy: boolean;
@@ -63,7 +63,6 @@ export class SpecConversation {
   private costBase: number;
   private agentMs: number;
   private readonly changedIn = new Map<string, number>();
-  private lastActive = Date.now();
   // The process is going (stopped, or the runner): the turn under way isn't an answer.
   private abandoned: 'stopped' | 'cut' | null = null;
   // The last turn's agent said nothing is left to decide.
@@ -77,11 +76,6 @@ export class SpecConversation {
     this.costBase = init.session.costUsd;
     this.agentMs = init.session.agentMs;
     for (const f of init.session.files) if (f.changedIn !== null) this.changedIn.set(f.path, f.changedIn);
-  }
-
-  // The last message, either side's, for the idle close.
-  get activeAt(): number {
-    return this.lastActive;
   }
 
   private get change(): string {
@@ -127,7 +121,6 @@ export class SpecConversation {
     }
     this.reviewDue = false;
 
-    this.lastActive = Date.now();
     const waiting = await this.init.quotaWait();
     if (waiting) {
       await this.waitForQuota(taken, waiting);
@@ -375,21 +368,16 @@ export class SpecConversation {
     });
     await this.settle(taken);
     this.agentMs += result.durationMs;
-    this.lastActive = Date.now();
     await updateSession(db, session.id, {
       files,
-      ...(result.costUsd !== null ? { costUsd: this.costBase + result.costUsd } : {}),
+      // Each turn's process says what it cost: the session's is their sum.
+      ...(result.costUsd !== null ? { costUsd: (this.costBase += result.costUsd) } : {}),
       agentMs: this.agentMs,
       ...(agent.sessionId ? { agentSession: agent.sessionId } : {}),
       active: true,
     });
 
     return { outcome: 'answered', answer, wrote: inside.length > 0 };
-  }
-
-  // The process starts again with a new agent: its cost starts at zero.
-  rebase(costUsd: number): void {
-    this.costBase = costUsd;
   }
 
   private async notice(text: string): Promise<void> {
