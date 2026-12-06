@@ -8,7 +8,10 @@ import type { Db } from '@platform/db/db.js';
 import { numberedDiff } from './diff.js';
 import { answerTask } from './prompts.js';
 import { finishQuestion, getQuestion, noteQuestionRun } from './questions.js';
-import { getPresentation } from './store.js';
+import { getPresentation, presentationSession } from './store.js';
+import { resumable } from '@platform/agents/conversation/session.js';
+import { withResourceLock } from '@platform/locks/locks.js';
+import { SESSION_KIND } from './sessions.js';
 import { transcriptOf } from './transcript.js';
 import type { AnswerRequest } from './types.js';
 
@@ -50,24 +53,34 @@ export async function answerQuestion(db: Db, req: AnswerRequest): Promise<void> 
     const transcriptPath = join(outDir, 'transcript.txt');
     if (transcript) await host().fs.writeFile(transcriptPath, transcript, { mode: 0o600 });
     const outputPath = join(outDir, 'answer.json');
-    await runAgentTask(
-      answerTask({
-        type: 'present-answer',
-        prNumber: q.pr,
-        headSha: q.headSha,
-        questionId: q.id,
-        source: transcript ? 'run' : 'reading',
-        ...(req.issueNumber !== undefined ? { issueNumber: req.issueNumber } : {}),
-        path: q.path,
-        part,
-        question: q.question,
-        checkoutDir: join(activeRepo().worktreeBasePath, `present-answer-${q.id}`),
-        ...(file ? { diffPath } : {}),
-        ...(transcript ? { transcriptPath } : {}),
-        outputPath,
-        onRun: (runId) => noteQuestionRun(db, q.id, runId),
-      }),
-    );
+    // On a copy of the session that made the presentation (#841), in its
+    // checkout: one question at a time per PR, and never while it's being
+    // presented again. Without that session, a run of its own.
+    const made = await presentationSession(db, q);
+    const { kept, dir: sessionDir } = made ? await resumable(SESSION_KIND, q.pr, { session: made }) : { kept: null, dir: '' };
+    const ask = async () => {
+      await runAgentTask(
+        answerTask({
+          type: 'present-answer',
+          prNumber: q.pr,
+          headSha: q.headSha,
+          questionId: q.id,
+          source: transcript ? 'run' : 'reading',
+          ...(req.issueNumber !== undefined ? { issueNumber: req.issueNumber } : {}),
+          path: q.path,
+          part,
+          question: q.question,
+          checkoutDir: join(activeRepo().worktreeBasePath, kept ? `${SESSION_KIND}-${q.pr}` : `present-answer-${q.id}`),
+          ...(file ? { diffPath } : {}),
+          ...(transcript ? { transcriptPath } : {}),
+          outputPath,
+          ...(kept ? { conversation: { resume: kept.session, fork: true, dir: sessionDir, onSession: async () => {} } } : {}),
+          onRun: (runId) => noteQuestionRun(db, q.id, runId),
+        }),
+      );
+    };
+    if (kept) await withResourceLock(`${SESSION_KIND}-${q.pr}`, 'wait', ask);
+    else await ask();
     const answer = parseAnswer(
       await host()
         .fs.readFile(outputPath, 'utf8')

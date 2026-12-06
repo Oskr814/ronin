@@ -51,8 +51,9 @@ export interface AgentTask {
   label?: string;
   // A conversation's run (#841): the agent's session to go on with, if any,
   // and the directory that keeps it from one run to the next. The session
-  // the run ends with comes back in the totals (sessionId).
-  session?: { resume?: string; dir: string };
+  // the run ends with comes back in the totals (sessionId). `fork`: it goes
+  // on from a copy, and the session resumed stays as it was.
+  session?: { resume?: string; fork?: boolean; dir: string };
   // Every step and the totals, as they stream.
   onStep?: (step: AgentStep) => void;
   onStats?: (stats: AgentStats) => void;

@@ -24,6 +24,8 @@ export interface PresentTask {
   outputPath: string;
   // A second pass: what the first one wrote, and the lines it left unexplained.
   previous?: { path: string; missing: string };
+  // The agent's session, kept for the questions (#841).
+  conversation?: NonNullable<PreparedTask['conversation']>;
   onRun?(runId: string): Promise<void>;
 }
 
@@ -41,6 +43,7 @@ export function buildPresentTask(task: PresentTask): PreparedTask {
     // It only reads the code, its diff and the transcript, and writes the
     // presentation: sealed, as the agent's user.
     sealed: { outputDir: dirname(task.outputPath) },
+    ...(task.conversation ? { conversation: task.conversation } : {}),
     label: `presentación PR #${n}`,
     prompt: [
       `Usa la skill ronin:present-pr. Eres ronin, en el PR #${n} de ${repoUrl()}: ${fence('TITLE', task.title)}.`,
@@ -77,6 +80,9 @@ export interface AnswerTask {
   diffPath?: string;
   transcriptPath?: string;
   outputPath: string;
+  // On a copy of the agent's session that made the presentation (#841): it
+  // already read the diff, the code and the transcript.
+  conversation?: NonNullable<PreparedTask['conversation']>;
   onRun?(runId: string): Promise<void>;
 }
 
@@ -91,12 +97,15 @@ export function buildAnswerTask(task: AnswerTask): PreparedTask {
     branch: `detached@${task.headSha.slice(0, 7)}`,
     checkout: { kind: 'untrusted-pr-head', prNumber: n, sha: task.headSha, dir: task.checkoutDir },
     sealed: { outputDir: dirname(task.outputPath) },
+    ...(task.conversation ? { conversation: task.conversation } : {}),
     label: `pregunta de la presentación PR #${n}`,
     prompt: [
       `Usa la skill ronin:present-pr, la sección «Responder una pregunta». Eres ronin, en el PR #${n} de ${repoUrl()}, en el commit ${task.headSha}.`,
-      task.source === 'run'
-        ? `Este PR lo escribiste tú. Lo que dijiste e hiciste en las corridas que escribieron su código está en ${task.transcriptPath}.`
-        : 'Este PR lo escribió otra persona: respondes con tu lectura del cambio, sin afirmar intenciones del autor que el código, el issue o la descripción no digan.',
+      task.conversation?.resume
+        ? 'Sigues en la sesión en que presentaste este PR: ya leíste su diff, su código y, si lo escribiste tú, sus corridas. Vuelve a leer solo lo que la pregunta necesite.'
+        : task.source === 'run'
+          ? `Este PR lo escribiste tú. Lo que dijiste e hiciste en las corridas que escribieron su código está en ${task.transcriptPath}.`
+          : 'Este PR lo escribió otra persona: respondes con tu lectura del cambio, sin afirmar intenciones del autor que el código, el issue o la descripción no digan.',
       ...(task.issueNumber !== undefined ? [`Resuelve el issue #${task.issueNumber}.`] : []),
       `La pregunta es sobre la parte «${task.part.name}» de ${task.path}, ${lines}. Lo que dijiste de ella en la presentación:\n${fenceBlock('PART', task.part.text)}`,
       ...(task.diffPath ? [`El diff de ese archivo, con el número de cada línea antes y después: ${task.diffPath}.`] : []),

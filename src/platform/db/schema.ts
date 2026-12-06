@@ -476,6 +476,8 @@ export interface PrPresentationsTable {
   requested_by: string;
   requested_at: Stamp;
   finished_at: MaybeStamp;
+  // The agent's session that made it (#841), for its questions to go on from.
+  agent_session: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 // What's asked about a part of a presentation, and ronin's answer (domains/review/present/questions.ts, #479).

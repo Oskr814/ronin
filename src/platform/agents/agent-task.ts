@@ -333,7 +333,11 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
           if (stats.sessionId) sessionId = stats.sessionId;
           record.result(stats);
         },
-        ...(conversation ? { session: { dir: conversation.dir, ...(conversation.resume ? { resume: conversation.resume } : {}) } } : {}),
+        ...(conversation
+          ? {
+              session: { dir: conversation.dir, ...(conversation.resume ? { resume: conversation.resume, ...(conversation.fork ? { fork: true } : {}) } : {}) },
+            }
+          : {}),
       },
       workspace,
     );

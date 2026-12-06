@@ -71,6 +71,7 @@ export async function requestPresentation(db: Db, k: Key & { by: string; again?:
         requested_by: k.by,
         requested_at: sql<string>`now()`,
         finished_at: null,
+        agent_session: null,
       }),
     )
     .returning(COLUMNS)
@@ -116,15 +117,37 @@ export async function addPresentationRun(db: Db, k: Key, runId: string): Promise
     .execute();
 }
 
-export async function finishPresentation(db: Db, k: Key, outcome: { data: Presentation } | { error: string }): Promise<void> {
+// `session`: the agent's that made it (#841), for its questions to go on from.
+export async function finishPresentation(db: Db, k: Key, outcome: { data: Presentation; session?: string } | { error: string }): Promise<void> {
   const row = await at(db, k)
     .set({
       status: 'data' in outcome ? 'ready' : 'failed',
       data: 'data' in outcome ? JSON.stringify(outcome.data) : null,
       error: 'error' in outcome ? outcome.error : null,
+      agent_session: 'data' in outcome ? (outcome.session ?? null) : null,
       finished_at: sql<string>`now()`,
     })
     .returning(COLUMNS)
     .executeTakeFirst();
   if (row) told(db, toPresentation(row));
+}
+
+// The agent's session that made this head's (#841), while it's ready.
+export async function presentationSession(db: Db, k: Key): Promise<string | null> {
+  const row = await db
+    .selectFrom('pr_presentations')
+    .select(['agent_session', 'status'])
+    .where('repo', '=', k.repo)
+    .where('pr', '=', k.pr)
+    .where('head_sha', '=', k.headSha)
+    .executeTakeFirst();
+
+  return row?.status === 'ready' ? row.agent_session : null;
+}
+
+// The PRs of a repo with a presentation asked for since `since`: their sessions stay (sessions.ts).
+export async function presentedSince(db: Db, repo: string, since: Date): Promise<Set<number>> {
+  const rows = await db.selectFrom('pr_presentations').select('pr').distinct().where('repo', '=', repo).where('requested_at', '>=', since).execute();
+
+  return new Set(rows.map((r) => r.pr));
 }

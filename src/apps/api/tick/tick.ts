@@ -20,6 +20,7 @@ import { sweepPortalSessions } from '@domains/portal/sessions.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepMeetingSessions } from '@domains/meetings/sessions.js';
+import { sweepPresentationSessions } from '@domains/review/present/sessions.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { concurrencyFor, config } from '@platform/config/config.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
@@ -305,6 +306,7 @@ export async function tick(opts: { repo?: string } = {}): Promise<void> {
   // Meetings (#62) still to read whose worker died, likewise.
   await sweepMeetings().catch((error) => log.error('reuniones: no se pudieron revisar las reuniones por leer', error));
   await sweepMeetingSessions().catch((error) => log.error('reuniones: no se pudieron borrar las sesiones de las reuniones terminadas', error));
+  await sweepPresentationSessions().catch((error) => log.error('presentación: no se pudieron borrar las sesiones viejas', error));
   const repos = (await loadRepos()).filter((r) => !opts.repo || r.productRepo === opts.repo);
   await Promise.all(
     repos.map(async (repo) => {

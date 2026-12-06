@@ -13,3 +13,4 @@ export type { AskedQuestion, Part, Presentation, PresentationRow, PresentedFile 
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';
 export type { ReviewCandidate, TrustedFixCandidate } from './types.js';
+export { sweepPresentationSessions } from './present/sessions.js';
