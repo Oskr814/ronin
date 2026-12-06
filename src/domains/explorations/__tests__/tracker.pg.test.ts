@@ -106,7 +106,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await expect(closeExplorationIssue('ENG-9', 'no')).rejects.toThrow('ENG-9 no está en el modelo');
   });
 
-  it("with GitHub Issues, it's a GitHub issue assigned to ronin, as before", async () => {
+  it("with GitHub Issues, it's a GitHub issue, delegated in the model when the workspace has its issues (#838)", async () => {
     await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
 
     const opened = await openExplorationIssue(issue);
@@ -114,7 +114,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await commentOnExplorationIssue(41, 'Aprobado.');
 
     expect(opened).toEqual({ id: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' });
-    expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body, issue.labels, [expect.any(String)]);
+    expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body, issue.labels);
     expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(41, 'Cierro este issue.');
     expect(gh.commentOnIssue).toHaveBeenCalledWith(41, 'Aprobado.');
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);

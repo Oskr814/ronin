@@ -16,7 +16,7 @@ import { claimNext, finish, reapExpired, type Job, type JobKind } from './store.
 // its job ends as soon as it starts.
 // And one pass of the model's import at a time (#501), one of the outbox,
 // and one of the portal's requests (#838).
-export const CAPS: Record<JobKind, number> = { tick: 1, event: 20, worker: 20, 'model-import': 1, outbox: 1, improve: 1, 'portal-progress': 1 };
+export const CAPS: Record<JobKind, number> = { tick: 1, event: 20, worker: 20, outbox: 1, improve: 1, 'portal-progress': 1 };
 
 export interface WorkerJob {
   name: string;
@@ -28,7 +28,6 @@ const SCRIPTS: Record<JobKind, (job: Job) => [string, string[]]> = {
   tick: (job) => ['apps/api/tick/main', job.repo ? [JSON.stringify({ repo: job.repo })] : []],
   event: (job) => ['apps/api/webhooks/handler', [JSON.stringify(job.payload)]],
   worker: (job) => [(job.payload as WorkerJob).name, [JSON.stringify((job.payload as WorkerJob).request)]],
-  'model-import': (job) => ['apps/api/jobs/model-import', [JSON.stringify({ repo: job.repo })]],
   outbox: () => ['apps/api/jobs/outbox', ['{}']],
   // The periodic review of a repo (#739).
   improve: (job) => ['apps/api/jobs/improve', [JSON.stringify({ repo: job.repo })]],

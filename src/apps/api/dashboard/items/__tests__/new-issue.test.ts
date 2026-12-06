@@ -83,20 +83,15 @@ describe('parseNewIssue with the issues in another tracker', () => {
 });
 
 describe('createFromDashboard', () => {
-  it('creates it as the person, assigned to ronin when asked', async () => {
-    const done = await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'assign' }, 'ronin-agent');
-    expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: 'b', assignees: ['ronin-agent'] });
-    expect(commentOnIssue).not.toHaveBeenCalled();
-    expect(done).toEqual({ id: 'acme/product#950', number: 950, url: 'https://github.com/acme/product/issues/950' });
-  });
-
-  it('delegates it instead of assigning it, when given how (personal mode, #503)', async () => {
+  it('creates it as the person, and delegates it to ronin when asked (#838)', async () => {
     const delegate = vi.fn(async () => {});
 
-    await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'assign' }, 'Oskr814', delegate);
+    const done = await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'assign' }, delegate);
 
     expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: 'b' });
     expect(delegate).toHaveBeenCalledWith(950);
+    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(done).toEqual({ id: 'acme/product#950', number: 950, url: 'https://github.com/acme/product/issues/950' });
   });
 
   it('asks ronin for a spike, and leaves a spec to the dashboard (#772)', async () => {
@@ -106,8 +101,8 @@ describe('createFromDashboard', () => {
 
     // Act
     const wake = vi.fn(async () => {});
-    await createFromDashboard(ENTRY, SESSION, spike, 'ronin-agent', undefined, wake);
-    await createFromDashboard(ENTRY, SESSION, spec, 'ronin-agent', undefined, wake);
+    await createFromDashboard(ENTRY, SESSION, spike, async () => {}, wake);
+    await createFromDashboard(ENTRY, SESSION, spec, async () => {}, wake);
 
     // Assert
     expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: '' });

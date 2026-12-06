@@ -3,11 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@platform/github/github.js', () => ({
   addIssueLabels: async (issue: number, labels: string[]) => model.writes.push(`labels ${issue} ${labels.join(' ')}`),
 }));
-vi.mock('@domains/model/run.js', () => ({
-  runModelImport: async (_db: unknown, opts: { adopt?: number[] }) => model.writes.push(`import ${opts.adopt?.join(',')}`),
-}));
 // With a database only to delegate: without one, what goes straight to ronin is a comment.
 const db = vi.hoisted(() => ({ on: false }));
+vi.mock('@domains/model/tracker-work.js', () => ({
+  adoptRepoIssue: async (_db: unknown, _repo: string, issue: number) => model.writes.push(`adopt ${issue}`),
+}));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => (db.on ? {} : null) }));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent' },
@@ -394,7 +394,7 @@ describe('runAction', () => {
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', ' el caso es un cliente sin pedidos ', post, APPS);
 
     expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 901, 'el caso es un cliente sin pedidos');
-    expect(model.writes).toEqual(['comment', 'labels 901 ronin ronin:issue-fix', 'delegate 901 oskr814']);
+    expect(model.writes).toEqual(['comment', 'labels 901 ronin ronin:issue-fix', 'adopt 901', 'delegate 901 oskr814']);
   });
 
   it('delegates without commenting when there is no context', async () => {

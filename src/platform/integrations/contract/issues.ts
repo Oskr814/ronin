@@ -59,6 +59,10 @@ export interface ExternalWork {
   // Whether it shows as blocked: what ronin reflected, or what a person put
   // or took off by hand.
   blocked: boolean;
+  // Whether a person asked for its slices stacked, one PR on another
+  // without waiting for the merge (GitHub: the ronin:stack-prs label).
+  // Undefined where the tracker has no such mark.
+  stacked?: boolean;
   url: string;
   updatedAt: Date;
 }

@@ -6,9 +6,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import {
   PROBE_IDLE_MS,
   PROBE_WAITING_MS,
-  resetModelImportCheck,
   resetProbes,
-  scheduleModelImport,
   scheduleOutbox,
   schedulePortalProgress,
   scheduleProbes,
@@ -20,39 +18,6 @@ import {
 import { NO_PROBE } from '@platform/integrations/github/probe.js';
 import type { LiveEvent } from '@platform/events/bus.js';
 import { config } from '@platform/config/config.js';
-
-// The model import's job (#501): queued once an hour, for every repo (plan B, B2a: the planner decides from the model).
-describe.skipIf(!TEST_DATABASE_URL)('scheduleModelImport', () => {
-  let db: Db;
-  let drop: () => Promise<void>;
-  beforeAll(async () => ({ db, drop } = await testDb()));
-
-  beforeEach(async () => {
-    await db.deleteFrom('jobs').execute();
-    resetModelImportCheck();
-  });
-
-  afterAll(async () => drop());
-
-  const repos = async (): Promise<RepoEntry[]> => [
-    { productRepo: 'acme/tienda', productRepoPath: '/r/tienda', model: { import: true } },
-    { productRepo: 'acme/web', productRepoPath: '/r/web' },
-  ];
-
-  it('queues a pass for each repo, flag or not, once per hour', async () => {
-    const first = await scheduleModelImport(db, new Date('2026-10-20T10:16:00'), repos);
-    resetModelImportCheck();
-    const again = await scheduleModelImport(db, new Date('2026-10-20T10:40:00'), repos);
-
-    const jobs = await db.selectFrom('jobs').select(['kind', 'repo']).orderBy('repo').execute();
-    expect(first).toEqual(['acme/tienda', 'acme/web']);
-    expect(again).toEqual([]);
-    expect(jobs).toEqual([
-      { kind: 'model-import', repo: 'acme/tienda' },
-      { kind: 'model-import', repo: 'acme/web' },
-    ]);
-  });
-});
 
 // The outbox's dispatch (#501, §7): queued when a write is due, once.
 describe.skipIf(!TEST_DATABASE_URL)('scheduleOutbox', () => {

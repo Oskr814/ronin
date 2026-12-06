@@ -11,7 +11,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 
 | Acción | En GitHub | Cuándo aparece |
 |---|---|---|
-| **Delegar a ronin** | Asignar el issue a `ronin-agent` | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
+| **Delegar a ronin** | No hay | Un issue abierto que ronin no gestiona. Destacada. Lleva un contexto opcional. |
 | **Investigar (spike)** | No hay | Igual que *Delegar*, en un repositorio con `ronin.app.json`. Se elige la aplicación. |
 | **Pedir un spec** | No hay | Igual que *Investigar*. Abre una conversación con ronin en la pestaña Issue, mientras escribe el spec. Se elige la aplicación y, si quieres, por dónde empezar. Ver [La conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec). |
 | **Detener el spec** | No hay | Un issue con un spec en curso, en lugar de *Pedir un spec* y *Delegar a ronin*. Borra el borrador; la conversación queda en el issue. |
@@ -35,7 +35,7 @@ En un issue, las acciones de pull request van al pull request de su slice que av
 
 Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el diálogo se cierra y el pedido aparece a la derecha de las pestañas, *en cola*, sin esperar a nadie. Lo que ronin responde queda en el historial del ítem. Si mientras tanto la acción dejó de aplicar (el pull request se cerró), el diálogo vuelve con tu texto y te dice por qué. En **Delegar**, **Marcar como hecho**, **Descartar** y **Cerrar el issue**, el diálogo muestra el comentario que va a quedar en GitHub a tu nombre.
 
-- **Delegar a ronin** deja tu contexto, si escribiste uno, como un comentario común en el issue, sin mencionar a ronin (una mención se leería como un pedido aparte). Después anota el trabajo en ronin como listo, y el issue recibe `ronin` y `ronin:ready`. ronin lo toma enseguida. Si a ronin no le queda claro qué hacer, pregunta en el issue antes de tocar código. Si ronin actúa en GitHub con una cuenta de servicio, el issue también queda asignado a esa cuenta. Con una GitHub App, o en modo personal, solo cambian los labels. Asignar el issue a `ronin-agent` directamente en GitHub sigue funcionando.
+- **Delegar a ronin** deja tu contexto, si escribiste uno, como un comentario común en el issue, sin mencionar a ronin (una mención se leería como un pedido aparte). Después anota el trabajo en ronin como listo, y el issue recibe `ronin` y `ronin:ready`. ronin lo toma enseguida. Si a ronin no le queda claro qué hacer, pregunta en el issue antes de tocar código. Si ronin actúa en GitHub con una cuenta de servicio, el issue también queda asignado a esa cuenta. Con una GitHub App, o en modo personal, solo cambian los labels. Asignar el issue a `ronin-agent` directamente en GitHub no se lo pasa.
 - **Destrabar** guarda tu respuesta en ronin, si escribiste una, y le vuelve a poner `ronin:in-progress` al issue, que retoma en ese momento. El agente que lo retoma recibe tu respuesta junto con lo demás que se le pidió desde el tablero.
 - **Reintentar** vuelve a mandar ya lo que no salió, y después lo que esperaba detrás: mientras una escritura sobre un issue no sale, las que vienen después sobre el mismo issue esperan, y ronin no lo atiende. Sirve cuando lo que falló ya se arregló (un permiso, un token). **Descartar** no la manda: GitHub (o el tracker) queda como está y sale lo que esperaba. Las dos quedan en el historial del ítem a tu nombre. Una escritura que no salió en un día también aparece aquí.
 - **Marcar como hecho** y **Descartar** dejan el motivo, si escribiste uno, como un comentario común. Después ronin deja de trabajarlo en ese momento, y el issue se cierra con la cuenta de ronin, como completado o como no planeado. Sus pull requests abiertos quedan abiertos. Si una corrida estaba en curso, termina, pero no vuelve a abrir el trabajo. Un issue que todavía no empezó solo se puede descartar.
@@ -58,7 +58,7 @@ Un trabajo de ronin que vive en otro tracker (por ejemplo, `ENG-12` en Linear) o
 
 Al pie de la conversación de las pestañas **Issue** y **Pull request** hay un cuadro para comentar, como el de GitHub, sin diálogo: escribes, `Ctrl ↵` (o **Comentar**) y el comentario aparece en la conversación al instante, con *enviando…* hasta que GitHub lo publica a tu nombre. El cuadro queda libre para el siguiente. Si GitHub no lo toma, sale de la conversación y tu texto vuelve al cuadro. `c` lleva el foco al cuadro y `Esc` lo saca. Lo que estabas escribiendo queda en el cuadro si te vas a otra ficha y vuelves.
 
-Es un comentario común: ronin lo lee con el resto de la conversación cuando trabaja el issue o el pull request, así que sirve para ir dejándole contexto antes de asignarlo. No es un pedido, aunque menciones a `@ronin-agent`: eso se pide con **Acciones**. Aparece para quien tiene el permiso de acciones en el repositorio.
+Es un comentario común: ronin lo lee con el resto de la conversación cuando trabaja el issue o el pull request, así que sirve para ir dejándole contexto antes de delegarlo. No es un pedido, aunque menciones a `@ronin-agent`: eso se pide con **Acciones**. Aparece para quien tiene el permiso de acciones en el repositorio.
 
 ## Nuevo issue
 
@@ -105,7 +105,7 @@ Si en un ajuste le pides abrir un issue, ronin lo abre y responde con el enlace.
 - **Qué escribe:** el contexto, el problema con enlaces al código y el alcance. Al final, ronin agrega de qué pull request salió.
 - **Antes busca:** si ya hay un issue abierto sobre lo mismo, responde con ese en lugar de abrir otro.
 - **Como mucho tres por pedido.** Lo que pase de eso lo deja redactado en la respuesta.
-- **Sin asignar:** queda para que el equipo lo decida. Si escribes «y asígnaselo a ronin», sale asignado y ronin empieza a trabajarlo.
+- **Sin asignar:** queda para que el equipo lo decida. Si escribes «y asígnaselo a ronin», queda delegado y ronin empieza a trabajarlo.
 - **Linear:** si el pull request es de un issue con proyecto, el nuevo entra al mismo proyecto.
 
 ### Auto-merge

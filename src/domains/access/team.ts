@@ -61,13 +61,6 @@ export const adminsOf = (team: Team): string[] => [
   ]),
 ];
 
-// The same, read now (#663): for a process that never loaded the team into
-// config.dashboard, as the runner, whose model import writes each person's
-// role in the workspace.
-export async function teamAdmins(): Promise<string[]> {
-  return adminsOf(await readTeam());
-}
-
 export function applyTeam(
   team: Team,
   target: { admins: string[]; allowedUsers: string[] } = config.dashboard as unknown as { admins: string[]; allowedUsers: string[] },

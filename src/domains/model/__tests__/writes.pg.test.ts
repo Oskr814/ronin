@@ -6,7 +6,7 @@ import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { InvalidMoveError } from '@domains/model/work/states.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
-import { ModelWrites, forgetImports } from '../writes.js';
+import { ModelWrites } from '../writes.js';
 import { settleQuotaBlocks } from '../quota-blocks.js';
 
 const blocks = vi.hoisted(() => ({ value: {} as Record<string, { reason: string; url: string; at: string; prUrl?: string }> }));
@@ -21,7 +21,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
   let conn: string;
   let project: string;
   let work: string;
-  let imports: string[];
   let model: ModelWrites;
   const REPO = 'contoso/contoso';
 
@@ -46,7 +45,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       await db.deleteFrom(table).execute();
     }
 
-    forgetImports();
     blocks.value = {};
     conn = (
       await db
@@ -60,8 +58,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ).id;
     project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
     work = await addWork(12, 'new');
-    imports = [];
-    model = new ModelWrites({ db, repo: REPO, source: 'tick', importRepo: async (repo: string) => void imports.push(repo) });
+    model = new ModelWrites({ db, repo: REPO, source: 'tick' });
   });
 
   async function addWork(issue: number, state: 'new' | 'ready' | 'in_progress'): Promise<string> {
@@ -351,7 +348,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
         db,
         repo: REPO,
         source: 'tick',
-        importRepo: async (repo: string) => void imports.push(repo),
         integrations: {
           issues: async () => tracker() as never,
           code: async (id) =>
@@ -391,7 +387,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       expect(said).toEqual([[code, 'Fixes ENG-12 <!-- ronin:work -->\n\n## Qué cambió']]);
       expect(await other.slices(ref())).toEqual([{ index: 0, title: 'Fix — El total', checked: false, prNumber: 40 }]);
       expect((await workRow()).state).toBe('in_review');
-      expect(imports).toEqual([]);
       // Linear doesn't see the change on its own: its link goes out (B6d).
       const link = await db.selectFrom('outbox').select(['operation', 'payload']).where('operation', '=', 'issues.linkChange').executeTakeFirstOrThrow();
       expect(link.payload).toEqual({ ref: ref(), url: `https://github.com/${REPO}/pull/40`, title: 'El total' });
@@ -424,7 +419,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       await other.comment(476, 'Una pregunta');
 
       expect((said[0] as unknown[])[0]).toEqual(ref());
-      expect(imports).toEqual([]);
     });
 
     it('comments on its issue there once per text, and reads the issue and its last comments', async () => {
@@ -682,7 +676,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       await db.updateTable('external_refs').set({ connection_id: linear, external_id: 'ENG-12' }).where('entity_id', '=', work).execute();
       await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
       await db.insertInto('blocks').values({ entity_type: 'work', entity_id: work, reason: 'labeled', unblock: '{}' }).execute();
-      const dashboard = new ModelWrites({ db, repo: REPO, source: 'dashboard', importRepo: async (repo: string) => void imports.push(repo) });
+      const dashboard = new ModelWrites({ db, repo: REPO, source: 'dashboard' });
       const ref = { connectionId: linear, kind: 'work' as const, id: 'ENG-12' };
 
       await dashboard.unblock(ref, 'ana');
@@ -692,7 +686,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       expect(unblocked.resolved_by_user_id).toBe(ana);
       expect((await workRow()).state).toBe('done');
       expect((await outbox()).at(-1)).toMatchObject({ payload: { ref, reflection: { state: 'done', blocked: false } } });
-      expect(imports).toEqual([]);
     });
   });
 
@@ -882,20 +875,9 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     });
   });
 
-  it('imports the repo once per work when the model does not have it yet, and fails without it', async () => {
+  it('refuses a work the model does not have', async () => {
     await expect(model.state(99, 'in-progress')).rejects.toThrow('no está en el modelo');
-    await expect(model.state(99, 'in-progress')).rejects.toThrow('no está en el modelo');
-    await expect(model.state(98, 'in-progress')).rejects.toThrow('no está en el modelo');
 
-    expect(imports).toEqual([REPO, REPO]);
     expect(await kinds()).toEqual([]);
-  });
-
-  it('writes the work the import just brought', async () => {
-    const late = new ModelWrites({ db, repo: REPO, source: 'tick', importRepo: async () => void (await addWork(99, 'ready')) });
-
-    await late.state(99, 'in-progress');
-
-    expect(await kinds()).toEqual(['tick:work.state']);
   });
 });

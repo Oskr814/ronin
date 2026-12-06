@@ -11,6 +11,12 @@ vi.mock('@platform/github/github.js', () => ({
   createIssue: (...a: unknown[]) => createIssue(...a),
 }));
 vi.mock('@platform/linear/linear-assign.js', () => ({ queueExplorationProject: vi.fn() }));
+const delegateRepoIssue = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => true));
+vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  otherTracker: async () => null,
+  delegateRepoIssue: (...args: unknown[]) => delegateRepoIssue(...args),
+}));
 
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -111,7 +117,8 @@ describe('openFindingIssues', () => {
     const [title, , labels, assignees] = createIssue.mock.calls[0];
     expect(title).toBe('Doble toque duplica el pedido');
     expect(labels).toEqual([LABEL_PROPOSAL]);
-    expect(assignees).toEqual(['ronin-agent']);
+    expect(assignees).toBeUndefined();
+    expect(delegateRepoIssue).toHaveBeenCalledWith('northwind/shoppingcart', 950, expect.objectContaining({ origin: 'exploration' }));
     expect(parseFinding(await readFile(path, 'utf8')).issue).toBe(950);
   });
 });

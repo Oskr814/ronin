@@ -3,9 +3,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { readiness, setConnectionCredential, workspaceBySlug, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
-import type { GithubIssue, Snapshot } from '@domains/model/types.js';
 import { useGithubIssues, useLinearIssues } from '../connections.js';
-import { runModelImport } from '@domains/model/run.js';
 import {
   addRepo,
   changeWorkspaceSlug,
@@ -18,13 +16,11 @@ import {
 } from '../workspaces.js';
 import { reposInDb } from '@platform/config/repos-store.js';
 import { seedWorkspace } from '../testing.js';
-import { setDb } from '@platform/db/db.js';
-import { seedTeam } from '@domains/access/testing.js';
 
 const KEY = 'clave-de-las-conexiones';
 
 // The workspaces of an installation (#501, the plan of 15 Nov), against a
-// real Postgres: the import makes the default one, and from there they're
+// real Postgres: someone makes the first one, and from there they're
 // created, repos move between them, and each takes work on its own.
 describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
   let db: Db;
@@ -37,29 +33,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     { productRepo: 'contoso/contoso', productRepoPath: '/repos/contoso', claudeConfigDir: '/claude/.claude-contoso' },
   ];
 
-  const issue = (repo: string, number: number): GithubIssue => ({
-    number,
-    title: `Issue ${number}`,
-    url: `https://github.com/${repo}/issues/${number}`,
-    body: '',
-    state: 'OPEN',
-    createdAt: '2026-11-10T10:00:00Z',
-    updatedAt: '2026-11-10T10:00:00Z',
-    closedAt: null,
-    labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'],
-    assignees: ['ana'],
-    comments: [],
-  });
-
-  const importRepo = (repo: string, at = '2026-11-15T10:00:00Z') =>
-    runModelImport(db, {
-      repo,
-      repos,
-      admins: ['carla'],
-      roninLogin: 'ronin-bot',
-      now: () => new Date(at),
-      read: async () => ({ snapshot: { repo, issues: [issue(repo, 7)], prs: [] } satisfies Snapshot, calls: 1 }),
-    });
+  // A work of the repo, in its project's workspace, as ronin leaves it.
+  const addWork = async (repo: string) => {
+    const project = await db.selectFrom('projects').select(['id', 'workspace_id']).where('repo', '=', repo).executeTakeFirstOrThrow();
+    await db
+      .insertInto('works')
+      .values({ workspace_id: project.workspace_id, project_id: project.id, title: 'Issue 7', origin: 'assigned', state: 'in_progress', options: '{}' })
+      .execute();
+  };
 
   // A repo into another workspace (#713): taken out of its own, added there.
   const moveTo = async (repo: string, slug: string) => {
@@ -105,8 +86,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
 
     // The first workspace, made by hand (#662), with both repos.
     await seedWorkspace(db, repos, { name: 'Acme' });
-    await importRepo('northwind/tienda');
-    await importRepo('contoso/contoso');
+    await addWork('northwind/tienda');
+    await addWork('contoso/contoso');
   });
 
   // #688: each workspace configures its own GitHub.
@@ -167,23 +148,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
       { repo: 'northwind/tienda', slug: 'default' },
     ]);
     expect(restored.payload).toEqual({ by: 'carla', repo: 'contoso/contoso', from: 'default', to: 'contoso' });
-  });
-
-  it('keeps a moved repo, and an agent taken out, where they are on the next import', async () => {
-    await createWorkspace(db, { name: 'Contoso', slug: 'contoso' }, 'carla');
-    await moveTo('contoso/contoso', 'contoso');
-    const contosoAgent = (await db.selectFrom('connections').select('id').where('name', '=', 'Claude · contoso').executeTakeFirstOrThrow()).id;
-    await setWorkspaceAgent(db, 'contoso', contosoAgent, true, 'carla');
-    await setWorkspaceAgent(db, 'default', contosoAgent, false, 'carla');
-
-    await importRepo('contoso/contoso', '2026-11-15T11:00:00Z');
-    await importRepo('northwind/tienda', '2026-11-15T11:00:00Z');
-
-    const [base] = await listWorkspaces(db);
-    const works = await db.selectFrom('works').innerJoin('workspaces', 'workspaces.id', 'works.workspace_id').select('workspaces.slug').execute();
-    expect(await workspaceOfRepo('contoso/contoso')).toBe('contoso');
-    expect(base.agents.map((a) => a.name)).toEqual(['Claude · northwind']);
-    expect(works.map((w) => w.slug).sort()).toEqual(['contoso', 'default']);
   });
 
   it('takes work in each workspace on its own: the issues are chosen per workspace', async () => {
@@ -307,27 +271,5 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const refused = await removeRepo(db, 'northwind/tienda', 'carla').catch((error: Error) => error.message);
 
     expect(refused).toContain('único repositorio');
-  });
-
-  it("writes each one's role from the team in the base, also where the team was never loaded, as the runner (#663)", async () => {
-    setDb(db);
-    await seedTeam({ people: { 'dana-ops': { role: 'admin' } } });
-
-    await runModelImport(db, {
-      repo: 'northwind/tienda',
-      repos,
-      roninLogin: 'ronin-bot',
-      now: () => new Date('2026-11-19T10:00:00Z'),
-      read: async () => ({ snapshot: { repo: 'northwind/tienda', issues: [], prs: [] } satisfies Snapshot, calls: 1 }),
-    });
-    const role = await db
-      .selectFrom('workspace_members')
-      .innerJoin('identity_accounts', 'identity_accounts.user_id', 'workspace_members.user_id')
-      .select('workspace_members.role')
-      .where('identity_accounts.login', '=', 'dana-ops')
-      .executeTakeFirst();
-    setDb(null);
-
-    expect(role?.role).toBe('admin');
   });
 });

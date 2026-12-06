@@ -36,7 +36,9 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
   // An issue closing ends its work in the model, which tells a portal
   // request's person (#838, portal/progress.ts).
   // ronin:in-progress put back by hand: the issue is taken up again right then.
-  issues: { assigned: ['assign', 'issues'], closed: ['issues'], labeled: ['issues'] },
+  // Assigning one to ronin's account starts nothing (#838): it's delegated
+  // from the dashboard, in the model.
+  issues: { closed: ['issues'], labeled: ['issues'] },
   pull_request: {
     // A spec PR handed to ronin, a slice PR out of draft, an external PR
     // ready for review.

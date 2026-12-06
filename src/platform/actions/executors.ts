@@ -14,7 +14,6 @@ import {
   setPullRequestBody,
   type CommentKind,
 } from '../github/github.js';
-import { roninAssignable, roninAssignees } from '../github/assignable.js';
 import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
@@ -329,10 +328,10 @@ export async function executeAction(
       const url = asked ? commentUrl(pr, asked) : null;
       // Where it came from, written by ronin: the agent can't leave it out.
       const footer = `---\nSurgió en #${pr}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
-      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, [], action.input.assignRonin ? roninAssignees() : []);
+      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, []);
       opened.set(scope, count + 1);
-      // A GitHub App can't be assigned (#610): handed to it in the model.
-      if (action.input.assignRonin && !roninAssignable() && handOver) await handOver(issue.number);
+      // Handed to ronin in the model (#838), which assigns it where it can.
+      if (action.input.assignRonin && handOver) await handOver(issue.number);
       if (limit.fromIssue !== undefined) {
         await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue }).catch((error) =>
           log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error),

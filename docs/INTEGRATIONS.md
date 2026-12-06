@@ -55,14 +55,14 @@ Las entidades, en términos de ronin y no de ninguna integración. Las tablas nu
 
 **Las tablas ya existen** (migración `0022_own_model`, S2), con sus restricciones: los estados de cada entidad, una referencia externa por conexión, un bloqueo abierto por motivo, el origen de un trabajo (`assigned`, `spec`, `request` o `exploration`, que hoy son labels; uno que nació de un pedido apunta a él, en `requests`; si un issue de la exploración fue un hallazgo o una idea va en las opciones del trabajo) y las claves de idempotencia de `events` y `outbox`. Las conexiones son de la instalación, así que dos workspaces pueden compartir una; un agente personal es una conexión con dueño y sin credencial en el servidor. Las llena la importación (§8, paso 1, ya hecha); el núcleo todavía no las lee.
 
-Lo que la base no impide y cuida el núcleo (y verifica la importación al comparar):
+Lo que la base no impide y cuida el núcleo:
 
 - que una tarea, su cambio y el trabajo de ese cambio coincidan: el PR de un spec no tiene tarea, por eso el cambio apunta a su trabajo directo;
-- que todo trabajo tenga responsable: en la base es opcional porque la importación puede no encontrarlo (un issue asignado solo a la cuenta de ronin), y ese trabajo queda bloqueado por ese motivo; el núcleo lo exige al delegar;
+- que todo trabajo tenga responsable: en la base es opcional porque un trabajo que ronin crea para sí todavía no lo tiene; el núcleo lo exige al delegar;
 - que un agente personal no sea un agente del workspace;
 - `updated_at`, que pone quien escribe.
 
-`works.attempts` y `works.runner_id` son del modelo desde B2c (§8): ronin ya no pone `ronin:attempts-N` ni `ronin:runner-<id>`, y la importación solo los copia de un issue que el modelo todavía no tiene. Los admins de la instalación siguen en `DASHBOARD_ADMINS` hasta que se diseñen con #500 y #503; el modelo tiene los de cada workspace.
+`works.attempts` y `works.runner_id` son del modelo desde B2c (§8): ronin ya no pone `ronin:attempts-N` ni `ronin:runner-<id>`. Los admins de la instalación siguen en `DASHBOARD_ADMINS` hasta que se diseñen con #500 y #503; el modelo tiene los de cada workspace.
 
 Una referencia externa es siempre `integración:id` y vive en `external_refs` (entidad, conexión, id externo, URL). Lleva la conexión y no solo la integración porque dos sitios de JIRA pueden tener los dos un `APP-482`. Así un trabajo puede tener a la vez su issue de Linear y su issue de GitHub mientras dura la migración.
 
@@ -245,9 +245,11 @@ Hoy la cuenta `ronin-agent` junta tres cosas, y ronin se reconoce a sí mismo po
 
 Por proyecto, con una marca en su configuración. Cada paso se puede apagar y volver al anterior:
 
-1. **Importar:** un script idempotente lee los labels, los checklists, `repo_state` y `commands`, y arma el modelo. Se compara contra GitHub en cada tick, y las diferencias se anotan, hasta que coinciden una semana seguida. **Hecho** (`domains/model/`); ver abajo.
+1. **Importar:** un script idempotente lee los labels, los checklists, `repo_state` y `commands`, y arma el modelo. Se compara contra GitHub en cada tick, y las diferencias se anotan, hasta que coinciden una semana seguida. **Hecho, y borrado en #838** cuando todo lo que trabaja ronin pasó a entrar al modelo al crearse; ver abajo.
 
 ### Paso 1: la importación
+
+> **Ya no existe** ([#838](https://github.com/Oskr814/ronin/issues/838)): se borraron la pasada por hora, el trabajo `model-import`, `pnpm model:import`, `discoverAssignedIssues` y el respaldo de `ModelWrites` que importaba un issue que el modelo no tenía. Un trabajo entra al modelo al crearse: el issue de un pedido del portal o de un spec, el hallazgo de una exploración, y el issue que alguien delega desde el tablero (`adoptRepoIssue`). Lo que una persona cambia en el tracker (el bloqueo, el cierre, el título, `ronin:stack-prs`) lo lee la ingesta de cada tick (`domains/model/ingest.ts`). La migración 0061 borra sus trabajos y sus cursores. Lo que sigue cuenta cómo era.
 
 **Cómo se prende.** Por proyecto, con `"model": { "import": true }` en su entrada de `repos.json`. Con la marca, el planificador encola una pasada por hora (a y cuarto, lejos del tick) como un trabajo `model-import` propio, de a uno. A mano, con o sin la marca: `pnpm model:import --repo owner/name [--dry-run] [--days N] [--status]` (en la imagen, `node dist/apps/cli/model-import.js …`). `--dry-run` hace todo en una transacción y la deshace.
 

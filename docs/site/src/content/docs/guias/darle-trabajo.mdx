@@ -1,9 +1,9 @@
 ---
 title: "Darle trabajo"
-description: "Delegarle a ronin un issue o un spec, desde el tablero o desde GitHub, y darle forma antes si hace falta."
+description: "Delegarle a ronin un issue desde el tablero, o un spec, y darle forma antes si hace falta."
 ---
 
-import { Aside, Steps, Tabs, TabItem, Badge } from '@astrojs/starlight/components';
+import { Aside, Steps, Badge } from '@astrojs/starlight/components';
 
 Hay dos formas de darle trabajo: **un issue**, para un cambio acotado, o **un spec**, para algo grande que conviene trocear en varios pull requests.
 
@@ -16,30 +16,25 @@ ronin lo lee entero, con sus comentarios, y:
 - si está claro, deja antes de tocar el código su propuesta técnica: los archivos que va a cambiar y si crea una pantalla, toca el esquema o agrega una dependencia. Con ella ronin estima el [alcance](/ronin/guias/metricas/#autonomía) del cambio, y al mergearse lo compara con el diff;
 - abre un pull request con `Closes #<n>`.
 
-<Tabs syncKey="donde">
-  <TabItem label="Desde el tablero" icon="laptop">
-    <Steps>
+<Steps>
 
-    1. Abre la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar a ronin**, destacada.
+1. Abre la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar a ronin**, destacada.
 
-    2. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
+2. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
 
-    3. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
+3. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
 
-    </Steps>
+</Steps>
 
-    ![El diálogo Delegar a ronin, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
-  </TabItem>
-  <TabItem label="Desde GitHub" icon="github">
-    Asigna el issue a `ronin-agent` con el picker de **Assignees**. Si quieres dejarle contexto, coméntalo en el issue antes.
-  </TabItem>
-</Tabs>
+![El diálogo Delegar a ronin, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
+
+Asignar el issue a `ronin-agent` en GitHub no se lo pasa: se delega desde el tablero. Si quieres dejarle contexto desde GitHub, coméntalo en el issue antes de delegarlo.
 
 <Aside type="note">
 Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de cada repositorio, en la barra lateral del tablero, lo crea a tu nombre y, si lo eliges, se lo delega a ronin.
 </Aside>
 
-### Darle forma antes de asignarlo
+### Darle forma antes de delegarlo
 
 En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te muestre el cambio en capturas o que escriba un spec, sin que lo implemente:
 

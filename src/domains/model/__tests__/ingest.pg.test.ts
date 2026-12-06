@@ -157,6 +157,25 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect(await openBlocks(id)).toEqual(['labeled']);
   });
 
+  it('takes the title a person gave it and whether they want its slices stacked, also while a reflection waits (#838)', async () => {
+    const { id, ref } = await addWork('in_progress');
+    await queueReflection(id, ref, { state: 'in_progress', blocked: false }, 'pending');
+    tracker.world.edit(ref, { title: 'El total, en negrita' });
+    tracker.world.setStacked(ref, true);
+
+    const first = await ingest();
+    const stacked = await db.selectFrom('works').select(['title', 'options']).where('id', '=', id).executeTakeFirstOrThrow();
+    tracker.world.setStacked(ref, false);
+    await ingest();
+    const again = await ingest();
+    const unstacked = await db.selectFrom('works').select('options').where('id', '=', id).executeTakeFirstOrThrow();
+
+    expect(first.applied).toBe(1);
+    expect(stacked).toEqual({ title: 'El total, en negrita', options: { stackPrs: true } });
+    expect(unstacked.options).toEqual({});
+    expect(again.applied).toBe(0);
+  });
+
   it('closed outside, the work stops waiting for its PR and then ends as it was closed', async () => {
     const { id, ref } = await addWork('in_review');
     tracker.world.close(ref, 'not_planned');

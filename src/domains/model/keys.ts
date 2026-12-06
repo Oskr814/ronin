@@ -24,9 +24,8 @@ export function refOfTarget(repo: string, target: WorkTarget): { connectionId: s
 
 export const BLOCK_LABELED = 'labeled';
 export const BLOCK_MISSING_RESPONSIBLE = 'missing_responsible';
-export const IMPORT_BLOCK_REASONS = [BLOCK_LABELED, BLOCK_MISSING_RESPONSIBLE];
 
-// The core's, which the import leaves alone: GitHub never shows it.
+// The core's: GitHub never shows it.
 export const BLOCK_QUOTA = 'quota_exhausted';
 
 // The blocks the tracker shows (§8 step 3, reflect.ts): today, the one of

@@ -13,9 +13,6 @@ vi.mock('@platform/config/config.js', () => ({
 vi.mock('@platform/github/github.js', () => ({
   addIssueLabels: async (issue: number, labels: string[]) => calls.push(`labels #${issue} ${labels.join(' ')}`),
 }));
-vi.mock('@domains/model/run.js', () => ({
-  runModelImport: async (_db: unknown, opts: { repo: string; adopt?: number[] }) => calls.push(`import ${opts.repo} ${opts.adopt?.join(',') ?? 'todo'}`),
-}));
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
     delegate: async (issue: number, by: string) => {
@@ -24,6 +21,7 @@ vi.mock('@domains/model/writes.js', () => ({
     },
   }),
 }));
+vi.mock('@domains/model/tracker-work.js', () => ({ adoptRepoIssue: async (_db: unknown, _repo: string, issue: number) => calls.push(`adopt #${issue}`) }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
@@ -109,7 +107,7 @@ describe('the actions in personal mode', () => {
     );
 
     expect(post).toHaveBeenCalledWith('gho_del_dev', 'contoso/contoso', 901, 'Falla sin pedidos');
-    expect(calls).toEqual(['labels #901 ronin ronin:issue-fix', 'delegate #901 ana']);
+    expect(calls).toEqual(['labels #901 ronin ronin:issue-fix', 'adopt #901', 'delegate #901 ana']);
     expect(wake).toHaveBeenCalledWith('contoso/contoso', ['issue-901'], ['assign', 'issues']);
   });
 

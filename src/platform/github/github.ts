@@ -1,5 +1,5 @@
 // The GitHub calls, by topic (#798): every caller imports them from here.
-export { roninAssignable, roninAssignees } from './assignable.js';
+export { roninAssignable } from './assignable.js';
 export { signed, ghGraphql, isTransientGhError } from './gh-call.js';
 export { getIssueLabels, addIssueLabel, addIssueLabels, removeIssueLabel, attemptCountFromLabels } from './labels.js';
 export {
@@ -11,7 +11,6 @@ export {
   listTrackingIssues,
   listManagedIssues,
   createTrackingIssue,
-  listAssignedIssues,
   listOpenUnmanagedIssues,
   addIssueAssignees,
   closeIssueNotPlanned,

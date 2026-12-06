@@ -113,11 +113,11 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
 // field) once it's ready to hand off — marking it ready for review (not
 // draft) is the "go" signal. See docs/DESIGN.md §1.
 // Returns the tracking issues successfully planned this call — same reason
-// as discoverAssignedIssues's own return value: the plan task already ran
+// as discoverDelegatedIssues's own return value: the plan task already ran
 // and seeded the slice checklist by the time this returns, but this same
 // tick's listTrackingIssues('in-progress') read can still miss the
 // just-created issue, delaying its first slice start by a whole tick for no
-// reason. See discoverAssignedIssues's doc comment.
+// reason. See discoverDelegatedIssues's doc comment.
 // A spec ronin wrote and a person merged by hand, without approving it
 // first (#772), starts the same way, already merged: `handMerged` are the
 // pull requests of the open spec conversations, to look at.
