@@ -15,6 +15,9 @@ vi.mock('@platform/claude/run-config.js', async () => {
   const os = await import('node:os');
   const path = await import('node:path');
   return {
+    keptConfigDir: async (dir: string) => {
+      fs.mkdirSync(dir, { recursive: true });
+    },
     makeRunConfigDir: async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ronin-run-config-'));
       runDirs.made.push(dir);
@@ -181,6 +184,21 @@ describe('the environment of a run', () => {
     expect(call.uid).toBe(me.uid);
     expect(runDirs.removed).toEqual(runDirs.made);
     expect(existsSync(runDirs.made[0])).toBe(false);
+  });
+
+  it("a conversation's run resumes the agent's session in the config it keeps for the next (#841)", async () => {
+    tokens.byAccount.northwind = 'sk-ant-oat-test';
+    scriptRun(worktree, { stdout: succeeding() });
+    const me = { name: 'agent-1', uid: process.getuid!(), gid: process.getgid!(), home: worktree };
+    const kept = join(worktree, 'P-3.agent', 'claude');
+
+    await agentFor().run({ runId: 'run-1', prompt: 'lo nuevo', session: { resume: 's-1', dir: kept } }, { path: worktree, runAs: me });
+
+    const [call] = callsIn(worktree);
+    expect(call.argv.join(' ')).toContain('--resume s-1');
+    expect(call.env).toMatchObject({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test', CLAUDE_CONFIG_DIR: kept });
+    expect(runDirs.made).toEqual([]);
+    expect(existsSync(kept)).toBe(true);
   });
 
   it("doesn't run as an agent's user without the account's token: unauthorized", async () => {

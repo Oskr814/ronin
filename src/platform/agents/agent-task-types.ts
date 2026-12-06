@@ -88,6 +88,11 @@ export interface PreparedTask {
   // which it gets for the run, with whatever ronin put there for it to
   // read, and which ronin takes back before the task reads it (reclaimOutput).
   sealed?: { outputDir: string };
+  // A conversation's run (#841): it resumes the agent's session `resume`
+  // (null: a new one), kept in `dir`, and `onSession` is told the session it
+  // ends with, for the next run to resume. Its checkout has to be the same
+  // path every time: the agent keeps its sessions by the folder it ran in.
+  conversation?: { resume: string | null; dir: string; onSession: (id: string) => Promise<void> };
 }
 
 export interface AgentTask {

@@ -89,6 +89,36 @@ beforeEach(() => {
   writeFile.mockResolvedValue(undefined);
 });
 
+describe("runAgentTask — a conversation's run (#841)", () => {
+  it('resumes the session it is given, in the directory that keeps it, and tells the one it ends with', async () => {
+    const onSession = vi.fn(async () => {});
+    runAgent.mockImplementationOnce(async (t: { onStats?: (s: { sessionId: string }) => void }) => {
+      t.onStats?.({ sessionId: 's-2' });
+      return 'ok';
+    });
+
+    await runAgentTask(
+      task({ type: 'portal-request' }, { checkout: { kind: 'dir', dir: '/tmp/p' }, conversation: { resume: 's-1', dir: '/tmp/p.agent/claude', onSession } }),
+    );
+
+    expect(runAgent.mock.calls[0][0].session).toEqual({ resume: 's-1', dir: '/tmp/p.agent/claude' });
+    expect(onSession).toHaveBeenCalledWith('s-2');
+  });
+
+  it('starts a new session when there is none to resume, and a run without a conversation keeps none', async () => {
+    await runAgentTask(
+      task(
+        { type: 'portal-request' },
+        { checkout: { kind: 'dir', dir: '/tmp/p' }, conversation: { resume: null, dir: '/tmp/p.agent/claude', onSession: async () => {} } },
+      ),
+    );
+    await runAgentTask(task({ type: 'portal-request' }, { checkout: { kind: 'dir', dir: '/tmp/p' } }));
+
+    expect(runAgent.mock.calls[0][0].session).toEqual({ dir: '/tmp/p.agent/claude' });
+    expect(runAgent.mock.calls[1][0].session).toBeUndefined();
+  });
+});
+
 describe('runAgentTask — guidelines (#739)', () => {
   it('names the product’s guidelines to a run that changes code, the app’s first', async () => {
     findGuidelines.mockResolvedValueOnce(['AGENTS.md', 'apps/api/AGENTS.md', 'apps/web/DESIGN.md']);
