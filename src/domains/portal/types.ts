@@ -233,6 +233,9 @@ export interface PortalRequest extends RequestRecord {
   // 'minor', reproducing it while 'reproducing', or opening its issue once 'approved' or 'big', so the tick can
   // tell one that died (and start another).
   worker?: { pid: number; since: string };
+  // The agent's session that reads it (#841): the next read resumes it,
+  // told only what came after the first `seen` messages.
+  agent?: { session: string; seen: number };
   events?: RequestEvent[];
   // The release its change went out in, once its workflow deployed it (#158).
   deployed?: { tag: string; at: string };

@@ -192,6 +192,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     handOver,
     sealed,
     appPath,
+    conversation,
     ...prepared
   } = preparedTask;
   // What was asked of ronin on this issue or PR from the tablero, and what
@@ -269,6 +270,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const trailer = install().ownAccount ? `Ronin-Run: ${record.runId}` : undefined;
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
+  let sessionId: string | undefined;
   try {
     // Read-only and for this repo, when ronin has its App (read-token.ts);
     // without it the agent reads with the write token, as before.
@@ -327,10 +329,16 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         // (#257), with actions or without.
         pluginDir: PLUGIN_DIR,
         onStep: (step) => record.step(step),
-        onStats: (stats) => record.result(stats),
+        onStats: (stats) => {
+          if (stats.sessionId) sessionId = stats.sessionId;
+          record.result(stats);
+        },
+        ...(conversation ? { session: { dir: conversation.dir, ...(conversation.resume ? { resume: conversation.resume } : {}) } } : {}),
       },
       workspace,
     );
+    if (conversation && sessionId)
+      await conversation.onSession(sessionId).catch((error) => log.error(`${task.type} for ${label}: no se pudo guardar la sesión del agente`, error));
     if (sealed && as) await reclaimOutput(sealed.outputDir);
     // The status a run reports with result.report goes where the tasks that
     // ask for one already read it: the run's last line (RONIN_STATUS).

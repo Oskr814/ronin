@@ -16,6 +16,7 @@ import { sweepSpecs } from '@domains/spec/lifecycle.js';
 import { followDeploys } from '@domains/deploys/follow.js';
 import { autoDeploy } from '@domains/deploys/auto.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
+import { sweepPortalSessions } from '@domains/portal/sessions.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
@@ -298,6 +299,8 @@ export async function tick(opts: { repo?: string } = {}): Promise<void> {
   await sweepPortalRequests().catch((error) => log.error('portal: no se pudieron revisar los pedidos en curso', error));
   // Those waiting on the person (#404): a reminder, or cancelled.
   await expirePortalRequests().catch((error) => log.error('portal: no se pudieron revisar los pedidos en espera', error));
+  // The agent's sessions of the ended ones (#841).
+  await sweepPortalSessions().catch((error) => log.error('portal: no se pudieron borrar las sesiones de los pedidos terminados', error));
   // Meetings (#62) still to read whose worker died, likewise.
   await sweepMeetings().catch((error) => log.error('reuniones: no se pudieron revisar las reuniones por leer', error));
   const repos = (await loadRepos()).filter((r) => !opts.repo || r.productRepo === opts.repo);

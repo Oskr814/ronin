@@ -77,6 +77,7 @@ export class ClaudeAgent implements AgentIntegration {
       ...(task.mcpConfigFile ? { mcpConfigFile: task.mcpConfigFile } : {}),
       ...(task.pluginDir ? { pluginDir: task.pluginDir } : {}),
       noTools: task.tools === 'none',
+      ...(task.session?.resume ? { resume: task.session.resume } : {}),
     });
     const started = this.now().getTime();
 
@@ -137,19 +138,28 @@ export class ClaudeAgent implements AgentIntegration {
     };
 
     try {
-      return await withClaudeConfig(this.account, this.claudeConfigDir || undefined, workspace.runAs, env, label, (runEnv) =>
-        spawnClaude({
-          command: this.command,
-          cwd: workspace.path,
-          args,
-          env: runEnv,
-          claudeConfigDir: this.claudeConfigDir,
-          label,
-          timeoutMs: task.maxDurationMs ?? this.timeoutMs,
-          ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
-          ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
-          sink,
-        }),
+      // A conversation's run keeps its config, where the agent's session lives, for the next.
+      const keep = task.session ? { dir: task.session.dir } : {};
+      return await withClaudeConfig(
+        this.account,
+        this.claudeConfigDir || undefined,
+        workspace.runAs,
+        env,
+        label,
+        (runEnv) =>
+          spawnClaude({
+            command: this.command,
+            cwd: workspace.path,
+            args,
+            env: runEnv,
+            claudeConfigDir: this.claudeConfigDir,
+            label,
+            timeoutMs: task.maxDurationMs ?? this.timeoutMs,
+            ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
+            ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
+            sink,
+          }),
+        keep,
       );
     } catch (error) {
       if (error instanceof ClaudeTokenMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });

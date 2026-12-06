@@ -49,6 +49,10 @@ export interface AgentTask {
   pluginDir?: string;
   // How the logs name the run.
   label?: string;
+  // A conversation's run (#841): the agent's session to go on with, if any,
+  // and the directory that keeps it from one run to the next. The session
+  // the run ends with comes back in the totals (sessionId).
+  session?: { resume?: string; dir: string };
   // Every step and the totals, as they stream.
   onStep?: (step: AgentStep) => void;
   onStats?: (stats: AgentStats) => void;

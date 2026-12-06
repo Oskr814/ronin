@@ -14,6 +14,7 @@ export { releaseRepos, syncRequestReleases } from './releases.js';
 export { clientIp, missingPortalConfig } from './http.js';
 export { MAX_IMAGES, MAX_IMAGE_BYTES, parseImages } from './images.js';
 export { sweepPortalRequests } from './launch.js';
+export { sweepPortalSessions } from './sessions.js';
 export { removePriority } from './priority.js';
 export { knowledgeLine, runningApp } from './prompts.js';
 export { distinctPairs } from './prototype.js';

@@ -204,6 +204,8 @@ export interface ClaudeArgsOptions {
   mcpConfigFile?: string;
   noTools?: boolean;
   pluginDir?: string;
+  // The agent's session to go on with (#841).
+  resume?: string;
 }
 
 // bypassPermissions is an explicit, deliberate choice (docs/DESIGN.md §7.1),
@@ -228,6 +230,7 @@ export function claudeArgs(prompt: string, opts: ClaudeArgsOptions = {}): string
     ...(opts.noTools ? ['--tools', ''] : ['--disallowedTools', ...HEADLESS_DISALLOWED_TOOLS]),
     ...(opts.pluginDir ? ['--plugin-dir', opts.pluginDir] : []),
     ...(opts.pluginDir ? ['--setting-sources', 'user'] : []),
+    ...(opts.resume ? ['--resume', opts.resume] : []),
   ];
 }
 

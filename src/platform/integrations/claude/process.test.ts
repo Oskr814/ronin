@@ -133,6 +133,13 @@ describe('claudeArgs', () => {
     expect(left).not.toContain('--effort');
   });
 
+  it("goes on with the agent's session it is given (#841)", () => {
+    const args = claudeArgs('lo nuevo', { resume: 's-1' });
+
+    expect(args.slice(-2)).toEqual(['--resume', 's-1']);
+    expect(claudeArgs('do it')).not.toContain('--resume');
+  });
+
   it('leaves a plain call without any tool or MCP server', () => {
     const args = claudeArgs('do it', { noTools: true });
     expect(args).toContain('--strict-mcp-config');
