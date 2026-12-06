@@ -28,6 +28,9 @@ export interface Message {
   author: string;
   // ronin's, on the left; a person's on the right.
   fromAgent: boolean;
+  // Someone of the team writing to the person who asked (the portal, #353):
+  // neither ronin's nor the reader's own, drawn apart.
+  team?: boolean;
   at: string;
   text: string;
   status: MessageStatus;

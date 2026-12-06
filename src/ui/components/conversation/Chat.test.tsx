@@ -15,7 +15,7 @@ const parts: ThreadParts = {
   when: () => 'hace 2 min',
   text: (m) => <p>{m.text}</p>,
   working: (m) => <p>{(m.steps ?? []).at(-1)}</p>,
-  pending: (m) => (m.status === 'queued' ? 'en cola' : null),
+  note: (m) => (m.status === 'queued' ? 'en cola' : null),
 };
 const message = (over: Partial<Message>): Message => ({ id: '1', author: 'ana-dev', fromAgent: false, at: '', text: 'Hola', status: 'done', ...over });
 

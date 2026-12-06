@@ -489,7 +489,8 @@ describe('Pedidos, in React', () => {
     fireEvent.change(screen.getByPlaceholderText(/firmado «Equipo de desarrollo»/), { target: { value: '¿Por sucursal o en total?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar a Ana' }));
     await waitFor(() => expect(decided).toEqual([{ text: '¿Por sucursal o en total?', images: [] }]));
-    expect(await screen.findByText('ana-dev, del equipo', { exact: false })).toBeTruthy();
+    const sent = (await screen.findAllByText('ana-dev')).find((el) => el.closest('.chat .msg.team'));
+    expect(sent?.closest('.who')?.textContent).toContain('· del equipo');
   });
 
   it('searches by number, title, person, issue or PR, every word, and says when nothing matches', async () => {
