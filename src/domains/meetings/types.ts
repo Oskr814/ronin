@@ -94,7 +94,20 @@ export type MeetingEvent = { at: string } & (
   // What someone approved: how much was created and how much failed.
   | { kind: 'approved'; by: string; created: number; failed: number }
   | { kind: 'discarded'; by: string }
+  // Someone asked ronin to adjust what it proposed (#841).
+  | { kind: 'adjust'; by: string }
 );
+
+// The conversation over what ronin proposed (#841): the team asks for an
+// adjustment, and ronin answers with what it changed.
+export interface MeetingMessage {
+  id: number;
+  from: 'person' | 'ronin';
+  // The GitHub login of who wrote it, a person's.
+  by?: string;
+  text: string;
+  at: string;
+}
 
 // What became of a proposal someone approved (meetings/approve.ts),
 // by its id: what was created, or why it couldn't be. One created is never
@@ -133,6 +146,10 @@ export interface Meeting {
   worker?: { pid: number; since: string };
   proposals?: Proposals;
   results?: Record<string, ProposalResult>;
+  messages?: MeetingMessage[];
+  // The agent's session that read it (#841), for the next reading to resume,
+  // and how many of the messages it already had.
+  agent?: { session: string; seen: number };
   events: MeetingEvent[];
   createdAt: string;
   updatedAt: string;

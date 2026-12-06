@@ -11,8 +11,19 @@ import { Meetings } from './Meetings.js';
 const at = '2026-10-15T12:00:00Z';
 const issue = (id: string, title: string, extra = {}) => ({ id, title, body: `Cuerpo de ${id}`, why: '', cites: [1], ...extra });
 const MEETING = {
-  number: 2, repo: 'acme/tienda', title: 'Revisión semanal', at: null, by: 'ana-dev', status: 'review',
-  source: { kind: 'pasted', name: null, pages: null }, chars: 40, counts: null, createdAt: at, link: null, bytes: null, original: false,
+  number: 2,
+  repo: 'acme/tienda',
+  title: 'Revisión semanal',
+  at: null,
+  by: 'ana-dev',
+  status: 'review',
+  source: { kind: 'pasted', name: null, pages: null },
+  chars: 40,
+  counts: null,
+  createdAt: at,
+  link: null,
+  bytes: null,
+  original: false,
   text: 'El checkout tarda.\nHay que pagar con transferencia.',
   proposals: {
     summary: 'Se habló del checkout.',
@@ -22,7 +33,14 @@ const MEETING = {
     discarded: [{ topic: 'Logo', why: 'Lo ve diseño.', cites: [] }],
     at,
   },
-  results: {}, events: [{ kind: 'uploaded', by: 'ana-dev', at }], runs: [],
+  results: {},
+  events: [{ kind: 'uploaded', by: 'ana-dev', at }],
+  runs: [],
+  messages: [
+    { id: 1, from: 'person', by: 'ana-dev', text: 'Junta los dos issues', at },
+    { id: 2, from: 'ronin', text: 'Los junté en uno.', at },
+  ],
+  adjustable: true,
 };
 const ROWS = [
   { ...MEETING, counts: { projects: 1, issues: 2, comments: 1, discarded: 1 } },
@@ -33,18 +51,22 @@ const calls: Array<{ method: string; path: string; body: unknown }> = [];
 beforeEach(() => {
   calls.length = 0;
   vi.stubGlobal('confirm', () => true);
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'http://x').pathname;
-    const method = init?.method ?? 'GET';
-    calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (path === '/api/meetings') return json({ meetings: ROWS });
-    if (path === '/api/meetings/2') return json(MEETING);
-    if (path.endsWith('/approve')) return json({ created: 3, failed: 0, status: 'done' });
-    if (path.endsWith('/discard')) return json({ status: 'discarded' });
-    if (path === '/api/snapshot') return json(testSnapshot());
-    return json({});
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const method = init?.method ?? 'GET';
+      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/meetings') return json({ meetings: ROWS });
+      if (path === '/api/meetings/2') return json(MEETING);
+      if (path.endsWith('/approve')) return json({ created: 3, failed: 0, status: 'done' });
+      if (path.endsWith('/discard')) return json({ status: 'discarded' });
+      if (path.endsWith('/messages')) return json({ ok: true });
+      if (path === '/api/snapshot') return json(testSnapshot());
+      return json({});
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -99,5 +121,17 @@ describe('Reuniones, in React', () => {
     fireEvent.click(screen.getByText('Descartar todo'));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: la reunión quedó descartada.'));
     expect(calls.find((c) => c.path === '/api/meetings/2/discard')).toMatchObject({ method: 'POST', body: {} });
+  });
+
+  it('asks ronin to adjust what it proposed, under what was said (#841)', async () => {
+    show(<Meeting n={2} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Propuestas/ }));
+    expect(screen.getByText('Los junté en uno.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Pedir un ajuste a ronin'), { target: { value: 'Quita el comentario' } });
+    fireEvent.keyDown(screen.getByLabelText('Pedir un ajuste a ronin'), { key: 'Enter', ctrlKey: true });
+
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: ronin ajusta lo propuesto de R-2.'));
+    expect(calls.find((c) => c.path === '/api/meetings/2/messages')).toMatchObject({ method: 'POST', body: { text: 'Quita el comentario' } });
   });
 });

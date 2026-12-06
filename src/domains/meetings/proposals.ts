@@ -19,7 +19,7 @@ export interface ProposalContext {
   linear: { projects: string[]; people: string[] } | null;
 }
 
-export type Parsed = Omit<Proposals, 'at'> & { dropped: string[] };
+export type Parsed = Omit<Proposals, 'at'> & { dropped: string[]; reply: string };
 
 const text = (value: unknown, max: number): string => {
   if (typeof value !== 'string') return '';
@@ -127,6 +127,8 @@ export function parseProposals(raw: string, ctx: ProposalContext): Parsed {
 
   return {
     summary: text(r.resumen, MAX.summary),
+    // To an adjustment the team asked for (#841): what changed.
+    reply: text(r.respuesta, MAX.summary),
     projects: projects.slice(0, LIMITS.projects),
     issues,
     comments: comments.slice(0, LIMITS.comments),

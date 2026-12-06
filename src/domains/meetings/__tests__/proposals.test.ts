@@ -39,6 +39,7 @@ describe('parseProposals', () => {
     });
     expect(out).toEqual({
       summary: 'Se habló de devoluciones y de un reporte para bodega.',
+      reply: '',
       projects: [
         {
           id: 'p1',

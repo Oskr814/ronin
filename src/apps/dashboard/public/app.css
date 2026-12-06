@@ -7717,6 +7717,17 @@ button.chip.goped:hover {
 }
 
 /* meetings (#62) */
+/* The conversation over what ronin proposed (#841). */
+.reu-conv {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 760px;
+  margin-top: var(--s-6);
+}
+.reu-conv h3 {
+  margin: 0;
+  font-size: 14px;
+}
 .reu-top {
   display: flex;
   gap: var(--s-4);

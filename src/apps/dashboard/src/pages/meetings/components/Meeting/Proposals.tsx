@@ -28,7 +28,7 @@ export type { Cites };
 export function Proposals({ d, cites, onDone }: { d: Detail; cites: Cites; onDone: () => Promise<unknown> }) {
   const shell = useShell();
   const session = useSession();
-  const [form, setForm] = useViewState<Form | null>(`meeting-form:${d.number}`, null);
+  const [form, setForm] = useViewState<Form | null>(`meeting-form:${d.number}:${d.proposals?.at ?? ''}`, null);
   const [approving, setApproving] = useState(false);
   const p = d.proposals;
   if (!p) return <p className="note">Todavía no hay propuestas: ronin no terminó de leer las notas.</p>;

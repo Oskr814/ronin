@@ -52,3 +52,11 @@ Y el objeto entero:
 
 - **`"ciclo"`,** solo con Linear: en un issue, solo cuando las notas dicen cuándo; en un comentario, solo cuando la reunión decidió moverlo.
 - **Sin Linear:** `"proyectos"` va vacío, y no van `"ciclo"`, `"proyecto"` ni `"lider"`.
+
+## Un ajuste
+
+Después de leer las notas, alguien del equipo puede pedirte que ajustes lo que propusiste («junta estos dos issues», «eso ya lo cubre ENG-12», «el reporte va en el próximo ciclo»). La corrida te pasa lo que pidió. Si sigues en la sesión que leyó las notas, ya conoces lo que propusiste; si no, la corrida te dice dónde está.
+
+- Lo que pide el equipo manda sobre lo que propusiste, pero no sobre las notas: no propongas trabajo que las notas no mencionan, y cada elemento sigue con sus citas. Si lo que piden no se puede, por ejemplo algo que las notas no dicen, déjalo como estaba y dilo.
+- Escribe de nuevo la salida completa en el archivo que dice la corrida, con el mismo formato: lo que no cambia va otra vez, tal como estaba.
+- Agrega `"respuesta"`: en una o dos oraciones, qué cambiaste y, si algo no se pudo, por qué. Le habla a quien lo pidió, de «tú».

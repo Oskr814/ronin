@@ -88,4 +88,26 @@ describe('Reuniones from the dashboard, in Hono', () => {
     });
     expect(await (await post(`/api/meetings/${number}/discard`, {})).json()).toEqual({ status: 'discarded' });
   });
+
+  it('asks ronin to adjust what it proposed while nothing of it was created (#841)', async () => {
+    const { number } = (await (await post('/api/meetings', NOTES)).json()) as { number: number };
+    await updateMeeting(number, (m) => {
+      m.status = 'review';
+    });
+    launched.mockClear();
+
+    const reader = await post(`/api/meetings/${number}/messages`, { text: 'Junta los dos issues' }, READER);
+    const empty = await post(`/api/meetings/${number}/messages`, { text: '  ' });
+    const asked = await post(`/api/meetings/${number}/messages`, { text: 'Junta los dos issues' });
+    const detail = (await (await call(`/api/meetings/${number}`)).json()) as {
+      status: string;
+      adjustable: boolean;
+      messages: Array<{ from: string; by: string; text: string }>;
+    };
+    const again = await post(`/api/meetings/${number}/messages`, { text: 'Otro ajuste' });
+
+    expect([reader.status, empty.status, asked.status, again.status]).toEqual([403, 400, 200, 409]);
+    expect(launched).toHaveBeenCalledWith(number);
+    expect(detail).toMatchObject({ status: 'pending', adjustable: false, messages: [{ from: 'person', by: 'oskr814', text: 'Junta los dos issues' }] });
+  });
 });

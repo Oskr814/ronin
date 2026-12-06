@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { documentStore } from '@platform/store/document-store.js';
 import { notesHash } from './extract.js';
-import type { Extracted, Meeting, MeetingEvent, NewMeeting } from './types.js';
+import type { Extracted, Meeting, MeetingEvent, MeetingMessage, NewMeeting } from './types.js';
 import { DomainError } from '@platform/errors.js';
 
 // The meetings whose notes the team uploads to the dashboard (#62). One
@@ -60,6 +60,36 @@ export function addEvent(meeting: Meeting, event: NewEvent, now = new Date()): v
 }
 
 export const noteEvent = (n: number, event: NewEvent) => updateMeeting(n, (m) => addEvent(m, event));
+
+export const MESSAGE_MAX = 4000;
+
+// A message added to the meeting's conversation (#841).
+export function addMessage(meeting: Meeting, message: Omit<MeetingMessage, 'id' | 'at'>, now = new Date()): void {
+  const messages = (meeting.messages ??= []);
+  messages.push({ ...message, id: (messages.at(-1)?.id ?? 0) + 1, at: now.toISOString() });
+}
+
+// What ronin proposed can be adjusted while it waits for review, before
+// anything of it was created: an adjustment proposes it all again.
+export const adjustable = (m: Meeting) => (m.status === 'review' || m.status === 'empty') && !Object.values(m.results ?? {}).some((r) => r.ok);
+
+// Someone asks ronin to adjust what it proposed (#841): it reads the meeting
+// again, resuming its session, with the message. False when it can't be adjusted.
+export async function askAdjustment(n: number, by: string, text: string): Promise<boolean> {
+  let asked = false;
+  await updateMeeting(n, (m) => {
+    if (!adjustable(m)) return m;
+
+    addMessage(m, { from: 'person', by, text });
+    m.status = 'pending';
+    addEvent(m, { kind: 'adjust', by });
+    asked = true;
+
+    return m;
+  });
+
+  return asked;
+}
 
 // An error's first line, short enough for the activity.
 export const errorLine = (error: unknown) =>
