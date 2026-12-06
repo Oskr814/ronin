@@ -33,7 +33,7 @@ Cada repositorio con `deploy` en su [configuración del repositorio](/ronin/refe
 
 **ronin sigue el workflow** apenas publica el release, desde el tablero o en el despliegue automático, hasta que termina.
 
-**Cuando termina bien,** cada pedido del portal que entró en el release lo anota en su actividad. También los pedidos grandes, los que tomó el equipo: cuentan en el release que lleva el último de sus pull requests, una vez cerrado su issue. La actualización aparece en [Novedades](/ronin/guias/pedidos-del-portal/#novedades) del portal, y les llega un correo, una sola vez, a todas las personas con acceso a una aplicación que toca. Un pre-release solo se anota, sin correo.
+**Cada pedido del portal que entró en el release** anota en su actividad cuándo se publicó y cómo terminó. Cuando termina bien, el pedido ya está en la aplicación. Un pedido grande, de los que tomó el equipo, cuenta cuando todos sus pull requests mergeados salieron: en el release que lleva el último. La actualización aparece en [Novedades](/ronin/guias/pedidos-del-portal/#novedades) del portal, y les llega un correo, una sola vez, a todas las personas con acceso a una aplicación que toca. Un pre-release solo se anota, sin correo.
 
 **Un release hecho directo en GitHub** también cuenta. En cada tick, ronin busca los releases de las últimas 24 horas que no publicó él, arma lo que trae cada uno desde el release anterior y lo sigue igual. En la lista figura como publicado por *GitHub*.
 
@@ -45,7 +45,7 @@ Donde se prende, los pull requests de [pedidos del portal](/ronin/guias/pedidos-
 
 - **Lo que no es de un pedido no entra:** sigue saliendo en los releases que publiques a mano.
 - **Es un release, no un pre-release,** aunque el repositorio use pre-releases: un dev ya aprobó cada pedido.
-- **Si un pull request choca** al aplicarlo sobre el último release, queda fuera del lote y el resto sale. El pedido dice por qué en su actividad, y al equipo le llega un correo, una sola vez por release base. En el próximo lote se intenta de nuevo; si sigue chocando, se despliega a mano con lo que le falta.
+- **Si un pull request choca** al aplicarlo sobre el último release, queda fuera del lote y el resto sale. Al equipo le llega un correo que dice por qué, una sola vez por pull request y release base. En el próximo lote se intenta de nuevo; si sigue chocando, se despliega a mano con lo que le falta.
 - **Uno a la vez por repositorio,** con el mismo lock que un despliegue del tablero. Lo publica ronin, y sigue igual que los demás: su workflow, el registro en el pedido y el correo «Ya está en la aplicación».
 
 **El tag** sale de un patrón con marcadores:

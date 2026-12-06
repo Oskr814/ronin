@@ -58,6 +58,7 @@ import * as m0056 from './0056_team_roles_only.js';
 import * as m0057 from './0057_block_cause.js';
 import * as m0058 from './0058_metrics_items.js';
 import * as m0059 from './0059_change_autonomy.js';
+import * as m0060 from './0060_change_releases.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -123,4 +124,5 @@ export const migrations: Record<string, Migration> = {
   '0057_block_cause': m0057,
   '0058_metrics_items': m0058,
   '0059_change_autonomy': m0059,
+  '0060_change_releases': m0060,
 };

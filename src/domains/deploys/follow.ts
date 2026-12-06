@@ -1,24 +1,22 @@
-import { getPullRequestStatus, listTagRuns, type WorkflowRun } from '@platform/github/github.js';
-import { closingRefs } from '@platform/github/pr-body.js';
+import { getDb } from '@platform/db/db.js';
+import { listTagRuns, type WorkflowRun } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
-import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
-import { addEvent, listRequests, updateRequest } from '@domains/portal/requests.js';
-import type { PortalRequest } from '@domains/portal/types.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { settleRelease } from '@domains/model/releases.js';
 import { recordFoundReleases } from './deploy.js';
 import { announceUpdate } from './novedades/announce.js';
 import { listDeploys, updateDeploy } from './store.js';
 import type { DeployRecord } from './types.js';
 
-// The tick and the workflow_run webhook (#158), inside withActiveRepo:
-// follows the workflow runs of each release until they end — the ones
-// ronin published and, since #462, the ones someone made on GitHub, which
-// the tick finds. A deploy ronin publishes is also followed right away, in
-// the process that published it (followSoon), so its people hear it's live
-// within a minute, not at the next tick. Deployed, the portal requests it
-// carried get it in their activity, and their people hear their change is
-// in the app — not for a pre-release, which goes somewhere else (QA). A
-// failed one is still looked at while GitHub lets its runs be re-run: a
-// re-run that goes, or ends well, changes its state as any run would.
+// The tick, the workflow_run webhook and Despliegues while it's open (#158),
+// inside withActiveRepo: follow the workflow runs of each release until
+// they end — the ones ronin published and, since #462, the ones someone
+// made on GitHub, which the tick finds. How it ended goes to the model
+// (#838, change_releases), where the portal's requests read it; deployed,
+// the people of its apps hear it's live — not for a pre-release, which
+// goes somewhere else (QA). A failed one is still looked at while GitHub
+// lets its runs be re-run: a re-run that goes, or ends well, changes its
+// state as any run would.
 
 // No run of the tag by then: the repo's workflow doesn't run on it.
 export const NO_RUNS_AFTER_MS = 2 * 60 * 60_000;
@@ -34,48 +32,14 @@ export function deployState(runs: WorkflowRun[], ageMs: number): DeployRecord['s
   return runs.every((run) => OK.includes(run.conclusion)) ? 'deployed' : 'failed';
 }
 
-// The big requests (#462) a deployed release finished: closed as done, not
-// deployed yet, and implemented by one of its PRs — a slice ("Parte de #N")
-// or the one that closed their issue. Matched now, not when the release was
-// planned: their issue closes a moment after its last PR merges.
-async function finishedBigRequests(record: DeployRecord): Promise<PortalRequest[]> {
-  const repo = activeRepo().productRepo;
-  const waiting = (await listRequests()).filter(
-    (r) => r.repo === repo && r.issue && (r.status === 'resolved' || r.status === 'done') && !r.deployed && !record.pedidos.includes(r.number),
+// How it ended, in the model; and, live, its people hear it.
+async function tell(record: DeployRecord): Promise<void> {
+  const state = record.state === 'running' ? 'published' : record.state === 'deployed' ? 'deployed' : 'failed';
+  await settleRelease(getDb(), { repo: record.repo, tag: record.tag, state, endedAt: record.endedAt ?? null }).catch((error) =>
+    log.error(`deploy: no se pudo anotar en el modelo cómo terminó ${record.tag}`, error),
   );
-  if (!waiting.length) return [];
-  const issues = new Set<number>();
-  for (const pr of record.changes.flatMap((c) => (c.pr ? [c.pr] : []))) {
-    const body = await getPullRequestStatus(pr).then(
-      (p) => p.body ?? '',
-      () => '',
-    );
-    for (const ref of closingRefs(body)) if (/^#\d+$/.test(ref)) issues.add(Number(ref.slice(1)));
-    for (const m of body.matchAll(/\bParte de #(\d+)\b/gi)) issues.add(Number(m[1]));
-  }
-  return waiting.filter((r) => issues.has(r.issue!.number));
-}
+  if (record.state !== 'deployed' || record.prerelease) return;
 
-async function tellRequests(record: DeployRecord, state: 'deployed' | 'failed'): Promise<void> {
-  const big =
-    state === 'deployed' && !record.prerelease
-      ? await finishedBigRequests(record).catch((error) => (log.error(`deploy: no se pudieron buscar los pedidos grandes de ${record.tag}`, error), []))
-      : [];
-  const told: PortalRequest[] = [];
-  for (const n of [...record.pedidos, ...big.map((r) => r.number)]) {
-    try {
-      told.push(
-        await updateRequest(n, (r) => {
-          addEvent(r, { kind: 'deploy', tag: record.tag, state, prerelease: record.prerelease });
-          if (state === 'deployed' && !record.prerelease) r.deployed = { tag: record.tag, at: record.endedAt ?? new Date().toISOString() };
-          return r;
-        }),
-      );
-    } catch (error) {
-      log.error(`deploy: no se pudo anotar ${record.tag} en el pedido P-${n}`, error);
-    }
-  }
-  if (state !== 'deployed' || record.prerelease) return;
   // The people of its apps hear it's live (#462), now or once its entry in
   // Novedades is written.
   await announceUpdate(record).catch((error) => log.error(`deploy: no se pudo anunciar ${record.tag}`, error));
@@ -100,7 +64,7 @@ export async function checkDeploy(record: DeployRecord, now = Date.now()): Promi
   // A failed one's runs re-run: going again.
   if (state === 'running') log.info(`deploy: ${record.tag} de ${record.repo} se volvió a correr`);
   else log.info(`deploy: ${record.tag} de ${record.repo} terminó: ${state}`);
-  if (state === 'deployed' || state === 'failed') await tellRequests(after, state);
+  if (state !== 'unknown') await tell(after);
   return state;
 }
 
@@ -128,29 +92,3 @@ export async function followDeploys(now = Date.now()): Promise<void> {
 // How long after its deploy an update is still announced: one that waited
 // longer (ronin was down) isn't news anymore.
 export const ANNOUNCE_WITHIN_MS = 24 * 60 * 60_000;
-
-// How often and for how long a deploy just published is looked at, in the
-// process that published it. Past that, or if the process restarts, the
-// tick goes on with it.
-export const SOON = { everyMs: 20_000, forMs: 60 * 60_000 };
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Follows a deploy ronin just published until its workflow ends, and tells
-// its people as soon as it's live (#462). Never awaited by who publishes:
-// it goes on its own, and only logs what fails.
-export function followSoon(record: DeployRecord, opts: { everyMs?: number; forMs?: number; wait?: (ms: number) => Promise<unknown> } = {}): Promise<void> {
-  const { everyMs = SOON.everyMs, forMs = SOON.forMs, wait = sleep } = opts;
-  const repo = activeRepo();
-  return withActiveRepo(repo, async () => {
-    const until = Date.now() + forMs;
-    while (Date.now() < until) {
-      await wait(everyMs);
-      try {
-        if ((await checkDeploy(record)) !== 'running') return;
-      } catch (error) {
-        log.error(`deploy: no se pudo seguir ${record.tag} de ${record.repo}`, error);
-      }
-    }
-  });
-}

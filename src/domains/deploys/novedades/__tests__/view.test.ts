@@ -3,19 +3,26 @@ import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+// The portal's requests, as the model keeps them (#838).
+let requests: Array<Record<string, unknown>> = [];
+vi.mock('@domains/model/requests/read.js', () => ({ listRequestRecords: async () => requests }));
+const request = (over: Record<string, unknown> & { title: string }) => {
+  const r = { number: requests.length + 1, repo: 'acme/app', app: 'backoffice', status: 'done', events: [], ...over };
+  requests.push(r);
+
+  return r as { number: number; title: string };
+};
 
 const { canSeeRelease, changesFor, unreadUpdates } = await import('../view.js');
 const { saveUpdate } = await import('../store.js');
 const { addDeploy } = await import('@domains/deploys/store.js');
-const { createRequest, updateRequest } = await import('@domains/portal/requests.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
-import type { PortalApp } from '@domains/portal/types.js';
+import type { PortalApp } from '../view.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
-// The portal, the meetings, the deploys and the sessions are in the database (#831).
+// The deploys and the updates are in the database (#831).
 useTestDb([
-  'portal_requests',
   'portal_users',
   'meetings',
   'deploys',
@@ -30,7 +37,7 @@ useTestDb([
 ]);
 
 const ana = { id: 'ana', name: 'Ana', email: 'ana@example.com', grants: [], disabled: false, sessionVersion: 1, createdAt: '', createdBy: 'x' } as PortalUser;
-const app = (a: string, name: string): PortalApp => ({ repo: 'acme/app', org: 'Acme', app: a, name });
+const app = (a: string, name: string): PortalApp => ({ repo: 'acme/app', app: a, name });
 const backoffice = app('backoffice', 'Backoffice');
 const tienda = app('tienda', 'Shopping Cart');
 const record = (tag: string, over: Partial<DeployRecord> = {}): DeployRecord => ({
@@ -51,19 +58,14 @@ const record = (tag: string, over: Partial<DeployRecord> = {}): DeployRecord => 
 });
 
 beforeEach(async () => {
+  requests = [];
   await rm(config.portal.dataDir, { recursive: true, force: true });
 });
 
 describe('what a person sees in Novedades (#462)', () => {
   it('one list of the changes that went live, newest first: app, fix or not, screenshots, and what they asked for marked', async () => {
-    const small = await createRequest({ userId: 'ana', repo: 'acme/app', app: 'backoffice', text: 'Filtrar por cliente', images: [] });
-    await updateRequest(small.number, (r) => {
-      r.pr = 3;
-    });
-    const big = await createRequest({ userId: 'ana', repo: 'acme/app', app: 'backoffice', text: 'Un tablero de ventas', images: [] });
-    await updateRequest(big.number, (r) => {
-      r.issue = { number: 40, url: '' } as never;
-    });
+    request({ userId: 'ana', title: 'Filtrar por cliente', pr: 3 });
+    request({ userId: 'ana', title: 'Un tablero de ventas', status: 'big', issue: { number: 40, url: '' } });
     await addDeploy(record('v1.0.2', { endedAt: '2026-10-22T10:00:00.000Z' }));
     await addDeploy(record('v1.0.1'));
     await addDeploy(record('v1.0.3', { state: 'running' }));
@@ -199,10 +201,7 @@ describe('what a person sees in Novedades (#462)', () => {
   });
 
   it('without its entry, the requests it carried; and nothing when it carried none of their apps', async () => {
-    const r = await createRequest({ userId: 'otra', repo: 'acme/app', app: 'backoffice', text: 'El total visible', images: [] });
-    await updateRequest(r.number, (x) => {
-      x.deployed = { tag: 'v1.0.1', at: '' };
-    });
+    const r = request({ userId: 'otra', title: 'El total visible', deployed: { tag: 'v1.0.1', at: '' } });
     await addDeploy(record('v1.0.1'));
     await addDeploy(record('v1.0.2'));
     expect(await changesFor(ana, [backoffice])).toMatchObject([{ tag: 'v1.0.1', title: r.title, fix: false, mine: false }]);
@@ -210,10 +209,7 @@ describe('what a person sees in Novedades (#462)', () => {
 
   // Migration 0015 left an empty entry for each release from before Novedades.
   it('not the releases from before Novedades, even with requests they carried', async () => {
-    const r = await createRequest({ userId: 'ana', repo: 'acme/app', app: 'backoffice', text: 'El total visible', images: [] });
-    await updateRequest(r.number, (x) => {
-      x.deployed = { tag: 'v1.0.0', at: '' };
-    });
+    request({ userId: 'ana', title: 'El total visible', deployed: { tag: 'v1.0.0', at: '' } });
     await addDeploy(record('v1.0.0'));
     await saveUpdate({ repo: 'acme/app', tag: 'v1.0.0', state: 'ready', attempts: 1, summaries: {}, items: [], prIssues: {}, createdAt: '' });
     expect(await changesFor(ana, [backoffice])).toEqual([]);

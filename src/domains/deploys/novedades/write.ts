@@ -8,7 +8,7 @@ import { closingRefs } from '@platform/github/pr-body.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
-import { listRequests } from '@domains/portal/requests.js';
+import { listRequestRecords } from '@domains/model/requests/read.js';
 import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { recordFoundReleases } from '../deploy.js';
 import { getDeploy, listDeploys } from '../store.js';
@@ -127,7 +127,9 @@ export async function writeUpdate(record: DeployRecord): Promise<void> {
     await host().fs.mkdir(dir, { recursive: true });
     await host().fs.rm(outputPath, { force: true });
     const apps = await portalApps(record.sha);
-    const requests = (await listRequests()).filter((r) => record.pedidos.includes(r.number)).map((r) => ({ number: r.number, title: r.title }));
+    const requests = (await listRequestRecords([record.repo]))
+      .filter((r) => record.pedidos.includes(r.number))
+      .map((r) => ({ number: r.number, title: r.title }));
     await runAgentTask(updateTask({ type: 'write-update', tag: record.tag, changes: record.changes, apps, requests, dir, outputPath }));
     const written = parseUpdate(
       await readFile(outputPath, 'utf8'),

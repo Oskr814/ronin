@@ -136,10 +136,10 @@ export async function scheduleOutbox(db: Db, now = new Date()): Promise<boolean>
 }
 
 // The portal's requests by their works (#838, portal/progress.ts): a pass
-// whenever the model moved a work or a change since the last one this
+// whenever the model moved a work, a change or a release since the last one this
 // process saw, and one when it starts. One queued is enough (dedupe): the
 // pass reads what the model says now, not the events.
-const PROGRESS_KINDS = ['work.state', 'change.created', 'change.state'];
+const PROGRESS_KINDS = ['work.state', 'change.created', 'change.state', 'release.state'];
 let progressSeen: string | null = null;
 
 export async function schedulePortalProgress(db: Db): Promise<boolean> {
