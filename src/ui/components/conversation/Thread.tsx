@@ -9,12 +9,15 @@ import { fileSize, type Message } from './types.js';
 export interface ThreadParts {
   avatar: (m: Message) => ReactNode;
   when: (at: string) => string;
-  // The text, as the page renders Markdown.
-  text: (m: Message) => ReactNode;
+  // What the bubble says: the text, as the page renders it, or what the
+  // conversation puts there instead (the interview's answers). Null: the
+  // chat says it has no text.
+  text: (m: Message) => ReactNode | null;
   // ronin answering: its steps.
   working: (m: Message) => ReactNode;
-  // A person's message not answered yet, in words: «en cola».
-  pending?: (m: Message) => string | null;
+  // After when, in words: a person's message not answered yet («en cola»),
+  // or who it went to («al equipo»).
+  note?: (m: Message) => string | null;
   // Under the message: what it changed, the suggested answers.
   below?: (m: Message) => ReactNode;
 }
@@ -30,27 +33,20 @@ export function Thread({ label, children, ref }: { label: string; children: Reac
 
 export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
   if (m.status === 'notice') return <div className="chat-mark note">{m.text}</div>;
-  const mine = !m.fromAgent;
-  const pending = mine ? (parts.pending?.(m) ?? null) : null;
+  const mine = !m.fromAgent && !m.team;
+  const note = parts.note?.(m) ?? null;
+  const said = m.status === 'working' ? parts.working(m) : parts.text(m);
 
+  // The spaces between who, when and the note are the portal's; the tablero lays them out apart.
   return (
-    <div className={`msg${mine ? ' mine' : ''}${m.status === 'failed' ? ' failed' : ''}`} data-n={m.id}>
+    <div className={`msg${mine ? ' mine' : ''}${m.team ? ' team' : ''}${m.status === 'failed' ? ' failed' : ''}`} data-n={m.id}>
       {parts.avatar(m)}
       <div className="body">
         <div className="who">
-          <b>{m.author}</b>
-          <span>{parts.when(m.at)}</span>
-          {pending && <span>· {pending}</span>}
+          <b>{m.author}</b> <span>{parts.when(m.at)}</span>
+          {note && <span> · {note}</span>}
         </div>
-        <div className="bubble">
-          {m.status === 'working' ? (
-            parts.working(m)
-          ) : m.text ? (
-            parts.text(m)
-          ) : (
-            <span className="m">{mine ? '(sin texto)' : 'La respuesta se cortó antes de terminar.'}</span>
-          )}
-        </div>
+        <div className="bubble">{said ?? <span className="m">{m.fromAgent ? 'La respuesta se cortó antes de terminar.' : '(sin texto)'}</span>}</div>
         {m.files && m.files.length > 0 && (
           <div className="att in">
             {m.files.map((f, i) =>

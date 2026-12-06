@@ -7105,28 +7105,20 @@ button.brow:hover {
   margin-top: 2px;
 }
 
-.pd-chat {
+.chat .msg > .av.person {
   display: grid;
-  gap: var(--s-3);
-  max-width: 760px;
-}
-.pd-chat .msg {
-  border-radius: 10px;
-  padding: var(--s-2) var(--s-3);
-  max-width: 86%;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.pd-chat .msg.person {
+  place-items: center;
   background: var(--raise);
-  justify-self: end;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
 }
-.pd-chat .msg.ronin {
-  background: var(--panel);
-  border: 1px solid var(--rule);
-}
-.pd-chat .msg.team {
+.chat .msg.team .bubble {
   background: var(--run-bg);
+  border-color: transparent;
+}
+.chat .bubble .pre {
+  white-space: pre-wrap;
 }
 .pd-ev.team .ic {
   color: var(--run);

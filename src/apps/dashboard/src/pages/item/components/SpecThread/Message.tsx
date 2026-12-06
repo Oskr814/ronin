@@ -20,9 +20,9 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
   const parts: ThreadParts = {
     avatar: (c) => (c.fromAgent ? <span className="av ronin">浪</span> : <Avatar login={c.author} />),
     when,
-    text: (c) => <Md text={c.text} repo={item.repo} />,
+    text: (c) => (c.text ? <Md text={c.text} repo={item.repo} /> : null),
     working: (c) => <SpecWorking steps={c.steps ?? []} since={c.at} />,
-    pending: (c) => (c.status === 'queued' ? 'en cola' : c.status === 'taken' ? 'ronin lo está leyendo' : null),
+    note: (c) => (c.status === 'queued' ? 'en cola' : c.status === 'taken' ? 'ronin lo está leyendo' : null),
     below: () => (
       <>
         {m.changed.length > 0 && (
