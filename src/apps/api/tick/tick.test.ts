@@ -78,7 +78,6 @@ const getIssueBody = vi.fn(async (..._args: unknown[]) => '');
 const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
 const getPullRequestStatus = vi.fn();
 const addIssueLabel = vi.fn();
-const listAssignedIssues = vi.fn();
 const listExternalOpenReviewThreads = vi.fn();
 const setReviewStatus = vi.fn();
 const setPullRequestBody = vi.fn();
@@ -109,7 +108,6 @@ vi.mock('@platform/github/github.js', () => ({
   setIssueBody: (...args: unknown[]) => setIssueBody(...args),
   getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
   addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
-  listAssignedIssues: (...args: unknown[]) => listAssignedIssues(...args),
   listExternalOpenReviewThreads: (...args: unknown[]) => listExternalOpenReviewThreads(...args),
   setReviewStatus: (...args: unknown[]) => setReviewStatus(...args),
   setPullRequestBody: (...args: unknown[]) => setPullRequestBody(...args),
@@ -274,6 +272,8 @@ const ingest = vi.hoisted(() => ({
   }>,
   closedInTracker: [] as number[],
   tracked: [] as string[],
+  // The works delegated to ronin, waiting to start (#838).
+  delegated: [] as Array<{ number: number; title: string }>,
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
 // The spec's work in the model (#838).
@@ -310,6 +310,7 @@ vi.mock('@domains/model/ingest.js', () => ({
   issuesConnectionsOf: async () => [],
   workingIssues: async () => new Set(ingest.working.map((w) => w.number)),
   workingWorks: async () => ingest.working,
+  delegatedIssues: async () => ingest.delegated,
 }));
 // The outbox's writes sent right then (finishMergedWorks): the works they were about.
 const outbox = vi.hoisted(() => ({ dispatched: [] as string[] }));
@@ -349,7 +350,7 @@ const {
   primarySpecPath,
   agentTaskFor,
   needsMoreInfo,
-  discoverAssignedIssues,
+  discoverDelegatedIssues,
   processExternalReviewCandidate,
   processTrustedFixCandidate,
   askedExternalJobs,
@@ -420,7 +421,7 @@ beforeEach(() => {
   changesRequestedOnHead.mockResolvedValue(true);
   existsSync.mockReturnValue(true);
   getSlices.mockResolvedValue([]);
-  listAssignedIssues.mockResolvedValue([]);
+  ingest.delegated = [];
   setLastReviewedSha.mockResolvedValue(undefined);
   removeWorktree.mockResolvedValue(undefined);
   activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
@@ -592,11 +593,11 @@ describe('needsMoreInfo', () => {
   });
 });
 
-describe('discoverAssignedIssues', () => {
-  it('labels, seeds, and starts an assigned issue not yet ronin-managed', async () => {
-    listAssignedIssues.mockResolvedValue([{ number: 500, title: 'Login redirects to 404' }]);
+describe('discoverDelegatedIssues', () => {
+  it('labels, seeds, and starts an issue delegated to ronin', async () => {
+    ingest.delegated = [{ number: 500, title: 'Login redirects to 404' }];
 
-    const started = await discoverAssignedIssues();
+    const started = await discoverDelegatedIssues();
 
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin');
     expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin:issue-fix');
@@ -609,11 +610,10 @@ describe('discoverAssignedIssues', () => {
     ]);
   });
 
-  it('does nothing when there are no newly-assigned issues', async () => {
-    listAssignedIssues.mockResolvedValue([]);
+  it('does nothing when nothing was delegated', async () => {
+    const started = await discoverDelegatedIssues();
 
-    await discoverAssignedIssues();
-
+    expect(started).toEqual([]);
     expect(addIssueLabel).not.toHaveBeenCalled();
     expect(model.writes).toEqual([]);
   });
@@ -621,11 +621,11 @@ describe('discoverAssignedIssues', () => {
   // Regression: this function runs directly in tick(), outside runIssueStep's
   // safety net, so a failure processing one issue must not escape and
   // abort the whole tick — it must escalate that one issue and move on.
-  it('escalates instead of throwing when processing an assigned issue fails', async () => {
-    listAssignedIssues.mockResolvedValue([{ number: 501, title: 'Crashes on load' }]);
+  it('escalates instead of throwing when starting a delegated issue fails', async () => {
+    ingest.delegated = [{ number: 501, title: 'Crashes on load' }];
     addIssueLabel.mockRejectedValueOnce(new Error('gh: HTTP 500'));
 
-    await expect(discoverAssignedIssues()).resolves.toEqual([]);
+    await expect(discoverDelegatedIssues()).resolves.toEqual([]);
 
     expect(notifyBlocker).toHaveBeenCalled();
     expect(model.writes).toEqual(['state 501 blocked']);

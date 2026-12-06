@@ -8,11 +8,10 @@ export const LABEL_STATES = {
   done: 'ronin:done',
 } as const;
 
-// Applied by discoverAssignedIssues (tick.ts) to every issue picked up via
-// direct assignment (as opposed to a spec PR's mirror tracking issue) — lets
-// agentTaskFor tell the two apart without depending on a label a human may or
-// may not have set. See docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md
-// (original design, since generalized from bug-only intake to any assigned issue).
+// Applied to every issue delegated to ronin (discoverDelegatedIssues in
+// tick.ts, and the dashboard's Delegar a ronin), as opposed to a spec PR's
+// mirror tracking issue — lets agentTaskFor tell the two apart without
+// depending on a label a human may or may not have set.
 export const LABEL_DIRECT_ISSUE = 'ronin:issue-fix';
 
 // Opt-in: without it, the planner only starts a slice's PR once the issue

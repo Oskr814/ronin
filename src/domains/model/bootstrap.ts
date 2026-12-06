@@ -1,17 +1,13 @@
 import { sql } from 'kysely';
-import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import { changedFields, type Recorder } from './recorder.js';
-import { keepRequest, portalRows } from './requests/keep.js';
 import type { ClaudeAccount } from './types.js';
 
-// What the model needs before any work (#501, §3–§5), from what the
-// installation has: its connections — GitHub for code (and, once chosen,
-// issues), one per Linear key its repos name, one per Claude account — the
-// configuration of each repo's project, the people (users with their GitHub
-// account) and the portal's requests. The workspaces and their projects
-// are made by hand (#662): nothing here creates one.
-// Idempotent: each thing is found by what it is, and only what changed is
+// The installation's own connections in the model (#501, §3–§5): GitHub for
+// code (and, once chosen, issues) and one per Claude account, made when the
+// API starts (installation.ts). The workspaces, their projects and the
+// rest of their connections are made by hand (#662), in Ajustes.
+// Idempotent: each one is found by its key, and only what changed is
 // written.
 //
 // No credential is copied here: `config` says where the credential lived
@@ -19,32 +15,13 @@ import type { ClaudeAccount } from './types.js';
 // (platform/integrations/registry/credentials.ts) seals it into the
 // connection once.
 
-export interface BootstrapInput {
-  repos: RepoEntry[];
-  // The repo being imported: its workspace gets the people (#662).
-  repo?: string;
+export interface InstallationInput {
   roninLogin: string;
-  // The installation's admins (DASHBOARD_ADMINS): the workspace's too.
-  admins: string[];
-  // Every other person seen: assignees, who gave an order (commands).
-  people: string[];
   accounts: ClaudeAccount[];
   // Whether ronin's GitHub App is set (only for the agents' read token).
   githubApp: boolean;
   // Personal mode (#503): the token is the dev's, not ronin's own account.
   personal?: boolean;
-}
-
-export interface Bootstrapped {
-  // The workspace of the repo being imported; null when it isn't in one.
-  workspaceId: string | null;
-  githubId: string;
-  linearByEnv: Map<string, string>;
-  agentByAccount: Map<string, string>;
-  projectByRepo: Map<string, string>;
-  // The workspace each repo's project is in (#501, workspaces).
-  workspaceByRepo: Map<string, string>;
-  userByLogin: Map<string, string>;
 }
 
 interface ConnectionSpec {
@@ -55,24 +32,14 @@ interface ConnectionSpec {
   actor_profile: ActorProfile | null;
   credential_kind: string | null;
   config: Record<string, unknown>;
-  // The credential is set from Ajustes, not by the import (#610): once the
-  // connection exists, the import only keeps its name, its roles and its
-  // key; its kind (a token or a GitHub App), its actor and its config stay.
+  // The credential is set from Ajustes (#610): once the connection exists,
+  // only its name, its roles and its key are kept here; its kind (a token
+  // or a GitHub App), its actor and its config stay.
   credentialFromAjustes?: boolean;
 }
 
-// The Linear connection whose key is `env` because Ajustes made it
-// (LINEAR_API_KEY_CONNECTION_<id>, platform/linear/key-env.ts), if it's there.
-async function ajustesLinear(rec: Recorder, env: string): Promise<string | null> {
-  const id = /^LINEAR_API_KEY_CONNECTION_(\d+)$/.exec(env)?.[1];
-  if (!id) return null;
-
-  const row = await rec.trx.selectFrom('connections').select('id').where('id', '=', id).where('integration', '=', 'linear').executeTakeFirst();
-  return row?.id ?? null;
-}
-
-// Found by the key the import gives it (config.importKey): a connection has
-// no natural key of its own.
+// Found by the key it was made with (config.importKey, as the import named
+// it): a connection has no natural key of its own.
 async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<string> {
   const config = { importKey: spec.key, ...spec.config };
   const want = { name: spec.name, roles: spec.roles, actor_profile: spec.actor_profile, credential_kind: spec.credential_kind, config };
@@ -104,7 +71,7 @@ async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<st
     want.config = {
       ...kept,
       importKey: spec.key,
-      // What the import still says, where Ajustes said nothing.
+      // What this still says, where Ajustes said nothing.
       ...Object.fromEntries(
         Object.entries(spec.config).filter(([k]) => k === 'readTokenApp' || (k === 'login' && row.credential_kind !== 'app' && !kept.login)),
       ),
@@ -128,55 +95,11 @@ async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<st
   return row.id;
 }
 
-// A connection for the Linear linkbacks of a repo without a Linear key in
-// its configuration: Linear's bot comments on GitHub all the same (platform/linear/linear.ts).
-export async function linkbackConnection(rec: Recorder): Promise<string> {
-  return upsertConnection(rec, {
-    key: 'linear:linkback',
-    integration: 'linear',
-    name: 'Linear · solo enlaces',
-    roles: ['issues'],
-    actor_profile: null,
-    credential_kind: null,
-    config: {},
-  });
-}
-
-async function upsertUser(rec: Recorder, login: string): Promise<string> {
-  const found = await rec.trx
-    .selectFrom('identity_accounts')
-    .select('user_id')
-    .where('integration', '=', 'github')
-    .where('site', '=', '')
-    .where('external_id', '=', login)
-    .executeTakeFirst();
-
-  if (found) {
-    rec.count('users', 'unchanged');
-    return found.user_id;
-  }
-
-  const { id } = await rec.trx.insertInto('users').values({ name: login }).returning('id').executeTakeFirstOrThrow();
-
-  // The login is the account's id here: commands and DASHBOARD_ADMINS only
-  // have logins. A renamed account would be a new person until the GitHub
-  // login links accounts by their numeric id (§5).
-  await rec.trx.insertInto('identity_accounts').values({ user_id: id, integration: 'github', site: '', external_id: login, login }).execute();
-  rec.count('users', 'created');
-  rec.count('identity_accounts', 'created');
-  await rec.event('user', id, 'user.imported', { integration: 'github', login });
-
-  return id;
-}
-
 // The installation's own connections, before any repo or workspace: its
 // GitHub (ronin's account, or the dev's token in personal mode) and one per
 // Claude account. The API makes them when it starts (installation.ts), so
 // the first workspace, created by hand, has them to use.
-export async function installationConnections(
-  rec: Recorder,
-  input: Pick<BootstrapInput, 'roninLogin' | 'accounts' | 'githubApp' | 'personal'>,
-): Promise<{ githubId: string; agentByAccount: Map<string, string> }> {
+export async function installationConnections(rec: Recorder, input: InstallationInput): Promise<{ githubId: string; agentByAccount: Map<string, string> }> {
   const githubId = await upsertConnection(rec, {
     key: 'github',
     integration: 'github',
@@ -208,104 +131,4 @@ export async function installationConnections(
   }
 
   return { githubId, agentByAccount };
-}
-
-export async function bootstrap(rec: Recorder, input: BootstrapInput): Promise<Bootstrapped> {
-  const { githubId, agentByAccount } = await installationConnections(rec, input);
-
-  const linearByEnv = new Map<string, string>();
-  for (const env of [...new Set(input.repos.flatMap((r) => (r.linear ? [r.linear.apiKeyEnv] : [])))].sort()) {
-    // The key of a connection made in Ajustes, that a workspace's repos read
-    // (linearKeyEnv): that connection, not a new one named after it.
-    const own = await ajustesLinear(rec, env);
-    if (own) {
-      linearByEnv.set(env, own);
-      continue;
-    }
-
-    linearByEnv.set(
-      env,
-      await upsertConnection(rec, {
-        key: `linear:${env}`,
-        integration: 'linear',
-        name: `Linear · ${env}`,
-        roles: ['issues'],
-        actor_profile: 'personal',
-        credential_kind: 'api_key',
-        config: { apiKeyEnv: env },
-      }),
-    );
-  }
-
-  // The workspaces are made by hand (#662), never here: each repo's project
-  // is already in one (Ajustes → Workspaces, workspaces/workspaces.ts's addRepo),
-  // with its agents and its integrations, which only someone changes. A repo
-  // without a project isn't in ronin, and is left out.
-  const projectByRepo = new Map<string, string>();
-  const workspaceByRepo = new Map<string, string>();
-  for (const entry of input.repos) {
-    // The entry as it is: it names env vars, never their values.
-    const config = entry as unknown as Record<string, unknown>;
-
-    const row = await rec.trx.selectFrom('projects').select(['id', 'config', 'workspace_id']).where('repo', '=', entry.productRepo).executeTakeFirst();
-    if (!row) continue;
-    workspaceByRepo.set(entry.productRepo, row.workspace_id);
-    projectByRepo.set(entry.productRepo, row.id);
-
-    if (changedFields({ config }, row)) {
-      await rec.trx
-        .updateTable('projects')
-        .set({ config: JSON.stringify(config) })
-        .where('id', '=', row.id)
-        .execute();
-
-      rec.count('projects', 'updated');
-      await rec.event('project', row.id, 'project.updated', { repo: entry.productRepo });
-    } else rec.count('projects', 'unchanged');
-  }
-
-  // The people go to the workspace of the repo being imported: the ones
-  // seen there, and the admins.
-  const workspaceId = (input.repo ? workspaceByRepo.get(input.repo) : workspaceByRepo.values().next().value) ?? null;
-
-  // In personal mode the account is the dev's, a person like any other.
-  const ronin = input.personal ? '' : input.roninLogin.toLowerCase();
-  const admins = new Set(input.admins.map((a) => a.toLowerCase()).filter((a) => a !== ronin));
-  const logins = [...new Set([...admins, ...input.people.map((p) => p.toLowerCase())])].filter((l) => l && l !== ronin).sort();
-  const userByLogin = new Map<string, string>();
-  for (const login of logins) {
-    const userId = await upsertUser(rec, login);
-    userByLogin.set(login, userId);
-    if (!workspaceId) continue;
-
-    const role = admins.has(login) ? ('admin' as const) : ('member' as const);
-    const member = await rec.trx
-      .selectFrom('workspace_members')
-      .select('role')
-      .where('workspace_id', '=', workspaceId)
-      .where('user_id', '=', userId)
-      .executeTakeFirst();
-
-    if (!member) {
-      await rec.trx.insertInto('workspace_members').values({ workspace_id: workspaceId, user_id: userId, role }).execute();
-      rec.count('workspace_members', 'created');
-      await rec.event('user', userId, 'member.added', { workspaceId, role });
-    } else if (member.role !== role) {
-      await rec.trx.updateTable('workspace_members').set({ role }).where('workspace_id', '=', workspaceId).where('user_id', '=', userId).execute();
-      rec.count('workspace_members', 'updated');
-      await rec.event('user', userId, 'member.role_changed', { workspaceId, from: member.role, to: role });
-    } else rec.count('workspace_members', 'unchanged');
-  }
-
-  return { workspaceId, githubId, linearByEnv, agentByAccount, projectByRepo, workspaceByRepo, userByLogin };
-}
-
-// The portal's requests of a repo, as the model's (legacy_portal_number).
-// Returns request number → its id.
-export async function importRequests(rec: Recorder, workspaceId: string, projectId: string, repo: string): Promise<Map<number, string>> {
-  const rows = await portalRows(rec.trx).where('portal_requests.repo', '=', repo).orderBy('portal_requests.number').execute();
-  const ids = new Map<number, string>();
-  for (const r of rows) ids.set(r.number, await keepRequest(rec, workspaceId, projectId, r));
-
-  return ids;
 }

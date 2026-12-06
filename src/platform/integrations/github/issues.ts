@@ -71,6 +71,9 @@ export const DEFAULT_STATE_MAPPING: GithubStateMapping = {
 // closed work shows its state's: a block doesn't reopen it.
 export const DEFAULT_BLOCKED_LABELS = ['ronin', 'ronin:blocked'];
 
+// What a person puts on an issue to stack its slices (config's LABEL_STACK_PRS).
+const STACK_LABEL = 'ronin:stack-prs';
+
 export interface GithubIssuesOptions {
   connectionId: string;
   // The connection's own credential: an installation token, the bot's or the dev's.
@@ -363,6 +366,7 @@ export class GithubIssues implements IssuesIntegration {
       closedReason: issue.state === 'closed' ? reasonOf(issue) : null,
       assignee: first ? { id: String(first.id), login: first.login } : null,
       blocked: this.blockedLabels.every((l) => labelsOf(issue).includes(l)),
+      stacked: labelsOf(issue).includes(STACK_LABEL),
       url: issue.html_url,
       updatedAt: new Date(issue.updated_at),
     };

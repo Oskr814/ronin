@@ -70,13 +70,10 @@ import { WORKING } from './constants.js';
 //
 // A write that fails, fails its caller: the model is what decides, so the
 // step is retried rather than left half written. A move the state machine
-// doesn't allow throws InvalidMoveError. A work the model doesn't have yet
-// (the issue of a spec the tick just made) brings an import of its repo
-// first, once per work and process.
+// doesn't allow throws InvalidMoveError. A work the model doesn't have
+// isn't written: it never entered it (#838).
 
 export type { ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkTarget } from './types.js';
-
-const imported = new Set<string>();
 
 export class ModelWrites {
   constructor(private readonly deps: ModelWritesDeps) {}
@@ -455,21 +452,11 @@ export class ModelWrites {
     return typeof target === 'number' ? refKey(this.deps.repo, target) : target.id;
   }
 
-  // A work of another tracker comes by its issue there, which the import
-  // never brings: it's in the model or it isn't.
+  // A work is in the model or it isn't (#838): the request's and the
+  // spec's issues enter it when they're made, and an issue someone hands
+  // to ronin when they delegate it (tracker-work.ts). Nothing brings it later.
   private async work(target: WorkTarget): Promise<WorkRef | null> {
-    if (typeof target !== 'number') return lookupWork(this.deps.db, this.deps.repo, target);
-
-    const issue = target;
-    const found = await lookupWork(this.deps.db, this.deps.repo, issue);
-    const key = refKey(this.deps.repo, issue);
-    if (found || !this.deps.importRepo || imported.has(key)) return found;
-
-    imported.add(key);
-    log.info(`modelo: ${key} todavía no está en el modelo; importo ${this.deps.repo}`);
-    await this.deps.importRepo(this.deps.repo, issue);
-
-    return lookupWork(this.deps.db, this.deps.repo, issue);
+    return lookupWork(this.deps.db, this.deps.repo, target);
   }
 }
 
@@ -481,20 +468,10 @@ export function modelWrites(source = 'tick'): ModelWrites {
     db,
     repo: activeRepo().productRepo,
     source,
-    // Loaded only then: the import reads GitHub and the whole configuration.
-    importRepo: async (repo, issue) => {
-      const { runModelImport } = await import('./run.js');
-      await runModelImport(db, { repo, adopt: [issue] });
-    },
     showsTasks,
     integrations: {
       issues: (id) => registry().then((r) => r.resolve(id, 'issues')),
       code: (id) => registry().then((r) => r.resolve(id, 'code')),
     },
   });
-}
-
-// For tests: as if no work had been imported by this process.
-export function forgetImports(): void {
-  imported.clear();
 }

@@ -5,7 +5,7 @@ description: "El servidor de ronin: reaccionar a GitHub al instante en vez de es
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Por defecto, ronin descubre todo por polling, con el cron. Con el **servidor de ronin** reacciona casi al instante: a una asignación, a un pull request nuevo, actualizado o cerrado, a una review, a un comentario o comando, al label `ronin:auto-merge` o a un CI que termina.
+Por defecto, ronin descubre todo por polling, con el cron. Con el **servidor de ronin** reacciona casi al instante: a la asignación de un spec, a un pull request nuevo, actualizado o cerrado, a una review, a un comentario o comando, al label `ronin:auto-merge` o a un CI que termina.
 
 El servidor (servicio `ronin-server`) recibe los webhooks de GitHub. Por cada evento lanza un handler, un proceso aparte que corre solo lo que ese evento puede mover y solo sobre ese issue o pull request. Los eventos que llegan juntos sobre lo mismo se agrupan durante `WEBHOOK_DEBOUNCE_MS`. **El tick sigue corriendo** como conciliación: levanta lo que un webhook perdido no hizo.
 

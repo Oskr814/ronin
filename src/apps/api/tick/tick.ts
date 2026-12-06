@@ -30,7 +30,7 @@ import { host } from '@platform/host/host.js';
 import { install } from '@platform/config/reach.js';
 import { branchOf } from './work.js';
 import { discoverAssignedSpecs, specPrNumbers } from './steps/specs.js';
-import { discoverAssignedIssues, discoverDelegatedIssues } from './steps/assign.js';
+import { discoverDelegatedIssues } from './steps/assign.js';
 import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
 import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands.js';
 import { JOB_CAPS, guarded } from './jobs.js';
@@ -41,7 +41,7 @@ import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
 export { type Flow, type Scope } from './scope.js';
 export { type TickJob } from './jobs.js';
 export { adoptSpecOrigin, discoverAssignedSpecs, primarySpecPath, renderTrackingIssueBody, specPathsOf, trackSpec } from './steps/specs.js';
-export { agentTaskFor, discoverAssignedIssues, discoverDelegatedIssues, needsMoreInfo } from './steps/assign.js';
+export { agentTaskFor, discoverDelegatedIssues, needsMoreInfo } from './steps/assign.js';
 export { askedExternalJobs, externalReviewJobs, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews } from './steps/review.js';
 export { branchOf, nameOf, targetOf, trackingIssueOf } from './work.js';
 export { cycleFirst, finishClosedIssues, finishMergedWorks } from './steps/issues.js';
@@ -127,10 +127,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     scope,
     'assign',
     async () => {
-      justStarted = [
-        ...(personal ? [] : [...(await discoverAssignedSpecs(await specPrNumbers())), ...(await discoverAssignedIssues())]),
-        ...(await discoverDelegatedIssues()),
-      ];
+      justStarted = [...(personal ? [] : await discoverAssignedSpecs(await specPrNumbers())), ...(await discoverDelegatedIssues())];
     },
     steps,
   );
@@ -202,7 +199,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       inProgress = await inProgressIssues();
       // Merge in whatever this same run just moved to in-progress — GitHub's
       // issue-list-by-label query can lag a few seconds behind a label applied
-      // moments earlier by discoverAssignedSpecs/discoverAssignedIssues above,
+      // moments earlier by discoverAssignedSpecs/discoverDelegatedIssues above,
       // so a freshly-assigned issue could otherwise sit unstarted until the
       // *next* tick noticed it. See both functions' own doc comments.
       // By its branch: a work of another tracker (Linear, its issue synced

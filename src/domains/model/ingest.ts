@@ -4,6 +4,7 @@ import type { ExternalWork, IssuesIntegration, WorkReflection } from '@platform/
 import { log } from '@platform/logger.js';
 import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
+import { recordEvent } from '@domains/model/work/events.js';
 import { moveWork } from '@domains/model/work/work.js';
 import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refOfTarget } from './keys.js';
 import type { WorkTarget, TickWork, WorkingWork } from './types.js';
@@ -21,6 +22,9 @@ import { reflectWork } from './reflect.js';
 // - A work never delegated (a team's portal request, #838) closed there: it
 //   ends right away, done or discarded as it was closed. Nothing of ronin's
 //   waits on it.
+// - A person renamed it, or put or took off ronin:stack-prs: its title and
+//   its stackPrs option follow (what the hourly import brought, #838).
+//   ronin never writes either, so nothing of its own comes back here.
 // What ronin itself wrote comes back too: a change is a person's only when
 // the tracker differs from the last reflection that went out, and none is
 // waiting to go (that one wins: §6).
@@ -242,11 +246,13 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
   // By its id, or by its key: the import keeps a Linear issue by the key
   // people call it by (DEV-229), and Linear answers with its own id.
   const work = await workRefs(trx, repo)
-    .select('works.state')
+    .select(['works.state', 'works.title', 'works.options'])
     .where('external_refs.connection_id', '=', connectionId)
     .where('external_refs.external_id', 'in', [...new Set([ext.ref.id, ext.key])])
     .executeTakeFirst();
   if (!work) return false;
+
+  const kept = await keepPersonFields(trx, work, ext);
 
   const reflections = await trx
     .selectFrom('outbox')
@@ -276,7 +282,7 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
 
     return true;
   }
-  if (!closing && reflections.some((r) => r.state === 'pending' || r.state === 'sending')) return false;
+  if (!closing && reflections.some((r) => r.state === 'pending' || r.state === 'sending')) return kept;
   const sent = (reflections.find((r) => r.state === 'done')?.payload as { reflection?: WorkReflection } | undefined)?.reflection;
   const shown = sent?.blocked ?? has(BLOCK_LABELED);
   const on = { type: 'work' as const, id: work.id };
@@ -321,7 +327,36 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
 
   if (changed) await reflectWork(trx, { id: work.id, connectionId, externalId: ext.ref.id });
 
-  return changed;
+  return changed || kept;
+}
+
+// What only a person changes in the tracker: the title, and whether its
+// slices go stacked. Returns whether it changed.
+async function keepPersonFields(trx: Querier, work: { id: string; title: string; options: unknown }, ext: ExternalWork): Promise<boolean> {
+  const options = (work.options ?? {}) as Record<string, unknown>;
+  const stacked = ext.stacked === undefined || ext.stacked === (options.stackPrs === true) ? null : ext.stacked;
+  const title = ext.title && ext.title !== work.title ? ext.title : null;
+  if (stacked === null && title === null) return false;
+
+  const { stackPrs: _, ...rest } = options;
+  await trx
+    .updateTable('works')
+    .set({
+      ...(title !== null ? { title } : {}),
+      ...(stacked !== null ? { options: JSON.stringify(stacked ? { ...rest, stackPrs: true } : rest) } : {}),
+    })
+    .where('id', '=', work.id)
+    .execute();
+  await recordEvent(trx, CTX, {
+    entity: { type: 'work', id: work.id },
+    kind: 'work.updated',
+    payload: { ...(title !== null ? { title } : {}), ...(stacked !== null ? { stackPrs: stacked } : {}) },
+  });
+  log.info(
+    `modelo: ${ext.ref.id}: una persona ${title !== null ? 'le cambió el título' : ''}${title !== null && stacked !== null ? ' y ' : ''}${stacked !== null ? (stacked ? 'pidió las slices apiladas' : 'quitó las slices apiladas') : ''}`,
+  );
+
+  return true;
 }
 
 function workRefs(db: Querier, repo: string) {

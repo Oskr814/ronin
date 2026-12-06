@@ -436,34 +436,27 @@ describe('issue.create (#458)', () => {
       'Backoffice: roles',
       'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
       [],
-      [],
     );
     expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 77, fromIssue: 40 });
   });
 
-  it('assigns it to ronin only when asked; one asked for from the tablero has no comment on GitHub', async () => {
-    await run(scope({ triggers: [{ id: 5, kind: 'command' }], newIssues: { max: 2 } }), { assignRonin: true });
-    expect(createIssue).toHaveBeenLastCalledWith(
-      'Backoffice: roles',
-      'Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.',
-      [],
-      [config.githubLogin],
-    );
-  });
-
-  it('as a GitHub App, which can’t be assigned, hands it to ronin in the model instead (#610)', async () => {
+  it('hands it to ronin in the model only when asked, never by assigning it (#838); one asked for from the tablero has no comment on GitHub', async () => {
     const handOver = vi.fn(async () => {});
-    const app = config.githubApp as { login: string };
-    app.login = 'ronin-tienda[bot]';
-    try {
-      await withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
-        executeAction(scope(), checkout, { name: 'issue.create', input: { ...input, assignRonin: true } }, { handOver }),
+    const ask = (assignRonin: boolean) =>
+      withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
+        executeAction(
+          scope({ triggers: [{ id: 5, kind: 'command' }], newIssues: { max: 2 } }),
+          checkout,
+          { name: 'issue.create', input: { ...input, assignRonin } },
+          { handOver },
+        ),
       );
-    } finally {
-      app.login = '';
-    }
 
-    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', expect.any(String), [], []);
+    await ask(false);
+    await ask(true);
+
+    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.', []);
+    expect(handOver).toHaveBeenCalledTimes(1);
     expect(handOver).toHaveBeenCalledWith(77);
   });
 

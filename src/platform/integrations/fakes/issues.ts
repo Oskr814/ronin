@@ -60,6 +60,8 @@ interface StoredWork {
   planned: { projectId?: string; cycleId?: string };
   stateName: string;
   blocked: boolean;
+  // A person asked for its slices stacked (GitHub's ronin:stack-prs); undefined: never said.
+  stacked?: boolean;
   assignee: IdentityRef | null;
   comments: StoredComment[];
   // The tasks as the tracker shows them.
@@ -363,6 +365,7 @@ export class FakeIssues implements IssuesIntegration {
       closedReason,
       assignee: work.assignee,
       blocked: work.blocked,
+      ...(work.stacked !== undefined ? { stacked: work.stacked } : {}),
       url: this.urlOf(work),
       updatedAt: work.updatedAt,
     };
@@ -408,6 +411,12 @@ export class FakeIssuesWorld {
   setBlocked(ref: ExternalRef, blocked: boolean): void {
     const work = this.fake.find(ref);
     this.fake.touch(work, () => (work.blocked = blocked));
+  }
+
+  // Someone asks for its slices stacked, or stops asking, by hand.
+  setStacked(ref: ExternalRef, stacked: boolean): void {
+    const work = this.fake.find(ref);
+    this.fake.touch(work, () => (work.stacked = stacked));
   }
 
   comment(ref: ExternalRef, body: string, author: IdentityRef): ExternalRef {

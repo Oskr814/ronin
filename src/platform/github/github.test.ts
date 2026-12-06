@@ -46,8 +46,6 @@ const {
   handMergedToStart,
   listIssuesWithLabel,
   listAssignedSpecPrs,
-  listAssignedIssues,
-  roninAssignees,
   discussionOf,
 } = await import('./github.js');
 const { GithubApiError } = await import('./gh-api.js');
@@ -416,14 +414,11 @@ describe('as a GitHub App', () => {
 
     const found = await listAssignedSpecPrs();
     const args = await readFile(join(dir, 'args'), 'utf8');
-    const issues = await listAssignedIssues();
     await rm(dir, { recursive: true, force: true });
 
     expect(found).toEqual([{ number: 5, headRefName: 'ronin/9/spec', isDraft: false }]);
     expect(args).toContain('--author app/ronin-tienda');
     expect(args).not.toContain('--assignee');
-    expect(issues).toEqual([]);
-    expect(roninAssignees()).toEqual([]);
   });
 });
 

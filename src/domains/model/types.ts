@@ -14,9 +14,6 @@ export interface ModelWritesDeps {
   repo: string;
   // What writes it: the tick, the dashboard.
   source: string;
-  // Runs the import of the repo, for a work the model doesn't have yet:
-  // that issue's, which in personal mode is the only one it brings (#592).
-  importRepo?: (repo: string, issue: number) => Promise<void>;
   // Whether the tracker of a connection shows a work's tasks (its
   // capabilities.tasks); without it, none does.
   showsTasks?: (connectionId: string) => Promise<boolean>;
@@ -67,23 +64,6 @@ export interface WorkRef {
 // How a person closes a work from the dashboard (B5c).
 export type ClosedAs = 'done' | 'discarded';
 
-// `drift`: GitHub moved since the last pass (the model catches up, as
-// expected while only the import writes it). `mismatch`: GitHub didn't move
-// and the model says otherwise, or the model can't say what GitHub does
-// (an unknown label, a slice's PR that doesn't exist).
-export type DiffClass = 'drift' | 'mismatch';
-
-export interface Diff {
-  what: string;
-  ref: string;
-  class: DiffClass;
-  expected?: unknown;
-  found?: unknown;
-  detail?: string;
-  entityType?: 'work' | 'change';
-  entityId?: string;
-}
-
 export interface ClaudeAccount {
   name: string;
   claudeConfigDir: string;
@@ -121,143 +101,11 @@ export interface WorkingWork extends TickWork {
 // active repo's issues on GitHub, or its issue in any tracker.
 export type WorkTarget = number | ExternalRef;
 
-export interface GithubComment {
-  author: string;
-  body: string;
-}
-
-export interface GithubIssue {
-  number: number;
-  title: string;
-  url: string;
-  body: string;
-  state: 'OPEN' | 'CLOSED';
-  createdAt: string;
-  updatedAt: string;
-  closedAt: string | null;
-  labels: string[];
-  assignees: string[];
-  // The first ones: Linear's bot leaves its linkback right after the issue opens.
-  comments: GithubComment[];
-}
-
-export interface GithubPr {
-  number: number;
-  title: string;
-  url: string;
-  body: string;
-  state: 'OPEN' | 'CLOSED' | 'MERGED';
-  isDraft: boolean;
-  headRefName: string;
-  headRefOid: string | null;
-  createdAt: string;
-  updatedAt: string;
-  labels: string[];
-  // The last ones: where a spec PR says which issue its work went to.
-  comments: GithubComment[];
-}
-
-export interface Snapshot {
-  repo: string;
-  issues: GithubIssue[];
-  prs: GithubPr[];
-}
-
-export interface MappedTask {
-  position: number;
-  title: string;
-  state: TaskState;
-  prNumber: number | null;
-}
-
-export interface MappedBlock {
-  reason: string;
-  detail: string | null;
-  unblock: Record<string, unknown>;
-}
-
-export interface MappedWork {
-  number: number;
-  key: string;
-  url: string;
-  title: string;
-  // The issue's description, as it is (#501, B1).
-  body: string;
-  origin: WorkOrigin;
-  // The portal request's number (legacy_portal_number) of a work that came from one.
-  requestNumber: number | null;
-  state: WorkState;
-  responsible: string | null;
-  options: Record<string, unknown>;
-  attempts: number;
-  runnerId: string | null;
-  createdAt: string;
-  closedAt: string | null;
-  tasks: MappedTask[];
-  blocks: MappedBlock[];
-  linear: LinearRef | null;
-  // The latest update on GitHub of the issue or any of its PRs: whether a
-  // difference is GitHub having moved since the last pass.
-  touchedAt: string;
-}
-
-export interface MappedChange {
-  number: number;
-  key: string;
-  url: string;
-  branch: string;
-  state: ChangeState;
-  headSha: string | null;
-  autoMerge: boolean;
-  draft: boolean;
-  attempts: number;
-  workNumber: number | null;
-  blocks: MappedBlock[];
-  createdAt: string;
-  touchedAt: string;
-}
-
-// Something of today's state the model can't say as it is: noted as a
-// difference on every pass until someone fixes it on GitHub.
-export interface Anomaly {
-  what: string;
-  number: number;
-  detail: string;
-  touchedAt: string;
-}
-
-export interface MappedRepo {
-  works: MappedWork[];
-  changes: MappedChange[];
-  anomalies: Anomaly[];
-  // Logins of the people seen as assignees (never ronin's).
-  people: string[];
-}
-
 export interface Counts {
   created: number;
   updated: number;
   unchanged: number;
   removed: number;
-}
-
-export interface ImportCursor {
-  lastPassAt: string;
-  // The first pass of the current run of passes without a mismatch; null
-  // while the last one had any (or there was only the first pass).
-  matchingSince: string | null;
-  lastMismatchAt: string | null;
-  lastDiffAt: string | null;
-}
-
-export interface ImportResult {
-  repo: string;
-  dryRun: boolean;
-  firstPass: boolean;
-  calls: number;
-  counts: Record<string, Counts>;
-  diffs: Diff[];
-  cursor: ImportCursor;
 }
 
 export interface StuckWrite {

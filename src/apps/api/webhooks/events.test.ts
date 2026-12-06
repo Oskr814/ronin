@@ -52,11 +52,8 @@ describe('scopeForEvent', () => {
   const slicePr = { number: 40, head: { ref: 'ronin/12/slice-2' } };
   const externalPr = { number: 41, head: { ref: 'feature/x' } };
 
-  it('starts an assigned issue, scoped to that issue', () => {
-    expect(scopeForEvent('issues', { action: 'assigned', issue: { number: 7 }, repository }, tracked, 'ronin-agent')).toEqual({
-      repo: 'acme/product',
-      scope: { flows: ['assign', 'issues'], resources: ['issue-7'] },
-    });
+  it('starts nothing for an issue assigned on GitHub: it is delegated from the dashboard (#838)', () => {
+    expect(scopeForEvent('issues', { action: 'assigned', issue: { number: 7 }, repository }, tracked, 'ronin-agent')).toBeNull();
   });
 
   it("moves a new commit's PR preview along with the PR's other flows", () => {
@@ -195,9 +192,9 @@ describe('scopeForEvent', () => {
 
   it('ignores a repo not in repos.json, a payload with no repository, the ping event and irrelevant events', () => {
     expect(
-      scopeForEvent('issues', { action: 'assigned', issue: { number: 7 }, repository: { full_name: 'someone-else/other' } }, tracked, 'ronin-agent'),
+      scopeForEvent('issues', { action: 'closed', issue: { number: 7 }, repository: { full_name: 'someone-else/other' } }, tracked, 'ronin-agent'),
     ).toBeNull();
-    expect(scopeForEvent('issues', { action: 'assigned', issue: { number: 7 } }, tracked, 'ronin-agent')).toBeNull();
+    expect(scopeForEvent('issues', { action: 'closed', issue: { number: 7 } }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('ping', { repository }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('push', { repository }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('issues', { action: 'labeled', issue: { number: 7 }, repository }, tracked, 'ronin-agent')).toBeNull();

@@ -97,22 +97,16 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
   return { title, body, after, app, ...(instruction ? { instruction } : {}) };
 }
 
-// `delegate`: what hands the new issue to ronin. Without it (no database),
-// it's assigned to ronin's account on GitHub, as before B5c.
+// `delegate`: what hands the new issue to ronin, in the model (B5c, #838).
 export async function createFromDashboard(
   entry: RepoEntry,
   session: Session,
   issue: NewIssue,
-  roninLogin: string,
-  delegate?: (number: number) => Promise<void>,
+  delegate: (number: number) => Promise<void>,
   wake: Wake = async () => {},
 ): Promise<{ id: string; number: number; url: string }> {
-  const created = await createIssue(session.token, entry.productRepo, {
-    title: issue.title,
-    body: issue.body,
-    ...(issue.after === 'assign' && !delegate ? { assignees: [roninLogin] } : {}),
-  });
-  if (issue.after === 'assign' && delegate) await delegate(created.number);
+  const created = await createIssue(session.token, entry.productRepo, { title: issue.title, body: issue.body });
+  if (issue.after === 'assign') await delegate(created.number);
   // A spec (#772) is asked for by the dashboard right after, as from the
   // issue's Acciones; a spike, here, the same way (items/actions/ask.ts).
   if (issue.after === 'spike') {
