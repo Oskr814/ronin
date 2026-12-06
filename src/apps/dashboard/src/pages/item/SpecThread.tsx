@@ -7,6 +7,7 @@ import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
 import { ago, useNow } from '@ui/time.js';
 import type { Pair } from '@ui/components/Compare.js';
 import { Pairs } from '@apps/dashboard/src/pages/requests/components/Pairs.js';
+import { Thread } from '@ui/components/conversation/Thread.js';
 import { Composer } from './components/SpecThread/Composer.js';
 import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
@@ -54,8 +55,8 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
       <h3>
         Spec con ronin <span className="c">{status(session, messages, w.change.ref)}</span>
       </h3>
-      <div className="spec-thread" ref={thread}>
-        <div className="spec-mark">
+      <Thread label="Mensajes del spec" ref={thread}>
+        <div className="chat-mark">
           <span>
             <b>{session.requestedBy}</b> pidió un spec{session.appName ? ` · aplicación ${session.appName}` : ''} · {when(session.startedAt)}
           </span>
@@ -82,7 +83,7 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
           ))}
         <End session={session} />
         <Composer item={item} session={session} busy={answering(messages) || session.prState === 'requested' || session.prState === 'opening'} />
-      </div>
+      </Thread>
     </section>
   );
 }

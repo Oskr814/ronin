@@ -137,9 +137,9 @@ describe("a spec's conversation in the Issue tab", () => {
     const { container } = show();
 
     // Assert
-    const msgs = [...container.querySelectorAll('.spec-thread .msg')];
+    const msgs = [...container.querySelectorAll('.chat .msg')];
     expect(msgs.map((m) => m.classList.contains('mine'))).toEqual([true, false]);
-    expect(container.querySelector('.spec-mark')?.textContent).toContain('ana-dev pidió un spec · aplicación tienda');
+    expect(container.querySelector('.chat-mark')?.textContent).toContain('ana-dev pidió un spec · aplicación tienda');
     expect(container.querySelector('.att-f')?.getAttribute('href')).toBe('/api/spec/sp1/attachments/1/0');
     expect(container.querySelector('.changed')?.textContent).toBe('Cambió en el spec: spec.md · R1');
     expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin borrador');
@@ -164,7 +164,7 @@ describe("a spec's conversation in the Issue tab", () => {
     const file = new File(['png'], 'lista.png', { type: 'image/png' });
 
     // Act
-    fireEvent.change(document.querySelector('.spec-composer input[type=file]')!, { target: { files: [file] } });
+    fireEvent.change(document.querySelector('.chat-composer input[type=file]')!, { target: { files: [file] } });
     fireEvent.change(box, { target: { value: 'Y en la lista también' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
 
@@ -180,11 +180,11 @@ describe("a spec's conversation in the Issue tab", () => {
     show();
 
     // Act
-    fireEvent.change(document.querySelector('.spec-composer input[type=file]')!, { target: { files: [new File(['x'], 'app.exe')] } });
+    fireEvent.change(document.querySelector('.chat-composer input[type=file]')!, { target: { files: [new File(['x'], 'app.exe')] } });
 
     // Assert
     expect(document.querySelector('.att-bad')?.textContent).toContain('«app.exe» no se puede adjuntar');
-    expect(document.querySelector('.spec-composer .att')).toBeNull();
+    expect(document.querySelector('.chat-composer .att')).toBeNull();
   });
 
   it('shows one indicator while ronin answers, with its last step, and holds the box', () => {
@@ -233,7 +233,7 @@ describe("a spec's conversation in the Issue tab", () => {
     const { container } = show(later, {}, 'issue', [prototype({}), prototype({ n: 2, fromN: 1, status: 'running', createdAt: iso(0) })]);
 
     // Assert
-    const order = [...container.querySelectorAll('.spec-thread .msg, .spec-thread .spec-proto')].map(
+    const order = [...container.querySelectorAll('.chat .msg, .chat .spec-proto')].map(
       (e) => e.getAttribute('data-n') ?? `p${e.getAttribute('data-prototype')}`,
     );
     expect(order).toEqual(['1', '2', 'p1', '3', 'p2']);
@@ -284,7 +284,7 @@ describe("a spec's draft and its pull request", () => {
 
     // Assert
     expect(screen.queryByRole('button', { name: 'Abrir el pull request' })).toBeNull();
-    expect(container.querySelector('.spec-composer .r > .m')?.textContent).toBe('Lo que cambie va al pull request #212 en un commit nuevo');
+    expect(container.querySelector('.chat-composer .r > .m')?.textContent).toBe('Lo que cambie va al pull request #212 en un commit nuevo');
   });
 });
 
@@ -360,6 +360,6 @@ describe("comments on a spec's draft (#772)", () => {
     const { container } = show(empty);
 
     // Assert
-    expect([...container.querySelectorAll('.spec-thread .msg')].map((m) => m.classList.contains('mine'))).toEqual([false]);
+    expect([...container.querySelectorAll('.chat .msg')].map((m) => m.classList.contains('mine'))).toEqual([false]);
   });
 });
