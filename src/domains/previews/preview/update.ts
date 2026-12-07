@@ -12,7 +12,7 @@ import { completeData } from './data.js';
 import { changedFiles, previewManifest } from './manifest.js';
 import { servePort } from './publish.js';
 import { makeRoom } from './room.js';
-import { startPreview } from './start.js';
+import { pausePreview, startPreview } from './start.js';
 import { patchPreview, previewManifestPath, readPreviewOf } from './state.js';
 import type { PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
 
@@ -150,8 +150,15 @@ export async function resumePreview(prNumber: number, pr: PrHead): Promise<Previ
     log.error(`preview pull request #${prNumber}: no se pudo reanudar`, error);
     return rebuild(firstLine(error));
   }
-  for (const p of state.published ?? []) await servePort(p.public, p.local);
+  // Up before publishing: in personal mode the publisher opens the ports of
+  // the previews up. If they can't be, it's paused again.
   await patchPreview(prNumber, { status: 'up', sha: plan.sha, startedAt: new Date().toISOString() }, ['pausedAt', 'pausedBy']);
+  try {
+    for (const p of state.published ?? []) await servePort(p.public, p.local);
+  } catch (error) {
+    await pausePreview(prNumber, state.pausedBy ?? 'ttl');
+    throw error;
+  }
   log.info(`preview pull request #${prNumber}: reanudada en ${plan.sha.slice(0, 7)}`);
 
   const result: PreviewResult = { appName: state.appName, sha: plan.sha, url: state.url, users: state.users ?? [] };
