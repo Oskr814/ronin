@@ -31,8 +31,6 @@ const ensureExternalReviewWorktree = vi.fn();
 const removeExternalReviewWorktree = vi.fn();
 const ensureTrustedFixWorktree = vi.fn();
 const removeTrustedFixWorktree = vi.fn();
-const ensureAgentClone = vi.fn();
-const removeAgentClone = vi.fn();
 vi.mock('@platform/git/worktree.js', () => ({
   ensureWorktree: (...args: unknown[]) => ensureWorktree(...args),
   remoteBranchExists: (...args: unknown[]) => remoteBranchExists(...args),
@@ -40,8 +38,6 @@ vi.mock('@platform/git/worktree.js', () => ({
   removeExternalReviewWorktree: (...args: unknown[]) => removeExternalReviewWorktree(...args),
   ensureTrustedFixWorktree: (...args: unknown[]) => ensureTrustedFixWorktree(...args),
   removeTrustedFixWorktree: (...args: unknown[]) => removeTrustedFixWorktree(...args),
-  ensureAgentClone: (...args: unknown[]) => ensureAgentClone(...args),
-  removeAgentClone: (...args: unknown[]) => removeAgentClone(...args),
 }));
 
 const runAgent = vi.fn();
@@ -81,10 +77,21 @@ vi.mock('@platform/agents/agent-user.js', () => ({
   leaseAgentUser: (...args: unknown[]) => leaseAgentUser(...args),
   releaseAgentUser: (...args: unknown[]) => releaseAgentUser(...args),
   checkoutLease: async () => null,
+  agentUsersOn: () => agentUser() !== null,
   asAgent: (_user: unknown, opts: object) => opts,
 }));
 
 const mintReadToken = vi.fn();
+// The workshop of a PR's branch (#898), with its clone and its session.
+const onSession = vi.fn(async (_id: string) => {});
+const inWorkshop = vi.fn(async (_branch: string, _checkout: unknown, _purpose: string, fn: (w: unknown) => Promise<unknown>) =>
+  fn({ dir: '/tmp/workshop', user: agentUser(), conversation: { resume: 'sesion-1', dir: '/tmp/workshop.agent/claude', onSession } }),
+);
+vi.mock('@platform/agents/workshop.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/agents/workshop.js')>()),
+  inWorkshop: (...args: Parameters<typeof inWorkshop>) => inWorkshop(...args),
+}));
+
 vi.mock('@platform/github/read-token.js', () => ({ mintReadToken: (...args: unknown[]) => mintReadToken(...args) }));
 
 const loadReviewCriteria = vi.fn();
@@ -106,8 +113,6 @@ beforeEach(() => {
   removeExternalReviewWorktree.mockResolvedValue(undefined);
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
-  ensureAgentClone.mockResolvedValue('/tmp/agent-clone');
-  removeAgentClone.mockResolvedValue(undefined);
   runAgent.mockResolvedValue(undefined);
   getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
@@ -667,23 +672,23 @@ describe('runAgentTask — fix-comments-external', () => {
     expect(runAgent).not.toHaveBeenCalled();
   });
 
-  it("runs as the agent's user, in a clone of its own, when the image has that user", async () => {
+  it("runs as the agent's user in its branch's workshop, resuming the session there, when the image has that user", async () => {
     const user = { name: 'agent-7', uid: 6507, gid: 11500, home: '/home/agent-7', id: 'l7', slot: 7, purpose: 'fix-review' };
     agentUser.mockReturnValue(user);
+
     await runAgentTask(task);
 
-    expect(leaseAgentUser).toHaveBeenCalledTimes(1);
-    expect(ensureAgentClone).toHaveBeenCalledWith('feat/cambio-cliente-pedido-creado', user);
+    expect(inWorkshop).toHaveBeenCalledWith('feat/cambio-cliente-pedido-creado', { kind: 'pr-branch' }, expect.any(String), expect.any(Function));
     expect(ensureTrustedFixWorktree).not.toHaveBeenCalled();
-    expect(runAgent.mock.calls[0][1].path).toBe('/tmp/agent-clone');
-    const workspace = runAgent.mock.calls[0][1];
+    const [run, workspace] = runAgent.mock.calls[0];
+    expect(workspace.path).toBe('/tmp/workshop');
     expect(workspace.runAs).toEqual(user);
     expect(workspace.env.HOME).toBe('/home/agent-7');
-    expect(removeAgentClone).toHaveBeenCalledWith('feat/cambio-cliente-pedido-creado');
+    expect(run.session).toEqual({ dir: '/tmp/workshop.agent/claude', resume: 'sesion-1' });
+    // The workshop and its user stay for the next run.
     expect(removeTrustedFixWorktree).not.toHaveBeenCalled();
-    // Its user goes once the clone is gone.
-    expect(releaseAgentUser).toHaveBeenCalledWith(user);
-    expect(releaseAgentUser.mock.invocationCallOrder[0]).toBeGreaterThan(removeAgentClone.mock.invocationCallOrder[0]);
+    expect(leaseAgentUser).not.toHaveBeenCalled();
+    expect(releaseAgentUser).not.toHaveBeenCalled();
   });
 
   it('passes on the status a run reports, where its caller reads it', async () => {

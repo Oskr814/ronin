@@ -16,6 +16,7 @@ import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
 import { install } from '@platform/config/reach.js';
 import { IMPROVE_EVERY_MS } from '@domains/develop/autonomy/improve.js';
 import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
+import { pruneWorkshops } from '@platform/agents/workshop.js';
 import { applySettings } from '@platform/config/settings.js';
 import { readFromDb } from '@platform/config/settings-store.js';
 
@@ -227,8 +228,9 @@ export async function pruneLogs(dir = logsDir(), now = Date.now()): Promise<numb
   return removed;
 }
 
-// What ronin leaves on disk (#730): Docker's images and cache, and the
-// worktrees of repos no longer in repos.json. A failure is logged and waits
+// What ronin leaves on disk (#730): Docker's images and cache, the
+// worktrees of repos no longer in repos.json, and the PRs' workshops past
+// their limit (#898). A failure is logged and waits
 // for the next time.
 async function pruneDisk(): Promise<void> {
   const docker = await pruneDocker().catch((error) => {
@@ -241,7 +243,13 @@ async function pruneDisk(): Promise<void> {
       log.error('planificador: no se pudo limpiar los worktrees de repositorios que ya no están', error);
       return [];
     });
+  const workshops = await pruneWorkshops().catch((error) => {
+    log.error('planificador: no se pudo acotar el disco de los talleres', error);
+    return [];
+  });
   if (docker.length) log.info(`planificador: limpieza de Docker, ${docker.join(', ')}`);
+  if (workshops.length)
+    log.info(`planificador: ${workshops.length} taller(es) sin usar hace más tiempo, borrados por el límite de disco (sus sesiones quedan)`);
   if (orphans.length) log.info(`planificador: worktrees borrados de ${orphans.join(', ')}, que ya no están en los repositorios`);
 }
 

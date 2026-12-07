@@ -153,6 +153,9 @@ export const config = {
   // Docker (apps/api/jobs/disk.ts, #730): enough for an app's next preview to
   // build from cache, without letting it grow unbounded.
   dockerBuildCacheGb: Number(process.env.DOCKER_BUILD_CACHE_GB ?? 5),
+  // How much disk the PRs' workshops may take, all repos together
+  // (platform/agents/workshop.ts, #898): past it, the clones least used go.
+  workshopDiskGb: Number(process.env.WORKSHOP_DISK_GB ?? 30),
   // Of those, how many external reviews at once: each one is an orchestrator
   // plus its workers, and three at once exhausted the account's session
   // limit (docs/DESIGN.md §4.1).

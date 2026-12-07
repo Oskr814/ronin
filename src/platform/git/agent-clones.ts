@@ -4,42 +4,15 @@ import { activeRepo } from '../agents/repo-context.js';
 import { host } from '../host/host.js';
 import { asAgent, leaseAgentUser, releaseAgentUser, type AgentLease, type AgentUser } from '../agents/agent-user.js';
 import { fetchPrHead } from './product-git.js';
-import { worktreeDirFor } from './worktree-dirs.js';
 
-// A run as the agent's user (#257, agent-user.ts) on a PR's branch: a
-// clone of its own instead of a worktree of the shared repo, owned by that
-// user. A worktree would write its commits into the shared repo's .git,
-// whose config and hooks root then runs with; the clone shares the repo's
-// objects read-only (--shared) and keeps its own. From here on ronin never
-// runs git as root inside it: the agent controls its config. Its origin is
-// GitHub, fetched with the agent's read token.
-export function agentCloneDirFor(branch: string): string {
-  return join(activeRepo().worktreeBasePath, `agent-${basename(worktreeDirFor(branch))}`);
-}
-
-export async function ensureAgentClone(branch: string, user: AgentUser): Promise<string> {
-  await host().exec('git', ['fetch', 'origin'], { cwd: activeRepo().productRepoPath });
-  return agentCloneAt(agentCloneDirFor(branch), `origin/${branch}`, user);
-}
-
-// A branch of ronin's own work (a slice, a spec), as ensureWorktree makes
-// it but in a clone of the agent's user: the branch as origin has it when it
-// exists there — never a new one of the same name, which a later push would
-// put over it — and otherwise new, from baseRef.
-export async function ensureAgentBranchClone(branch: string, baseRef: string, user: AgentUser): Promise<string> {
-  const repo = activeRepo().productRepoPath;
-  await host().exec('git', ['fetch', 'origin'], { cwd: repo });
-  const onOrigin = await host()
-    .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: repo })
-    .then(
-      () => true,
-      () => false,
-    );
-  const base = baseRef.startsWith('origin/') ? baseRef : `origin/${baseRef}`;
-  const dir = await agentCloneAt(agentCloneDirFor(branch), onOrigin ? `origin/${branch}` : base, user);
-  await host().exec('git', ['checkout', '--quiet', '-B', branch], asAgent(user, { cwd: dir }));
-  return dir;
-}
+// A run as the agent's user (#257, agent-user.ts) gets a clone of its own
+// instead of a worktree of the shared repo, owned by that user. A worktree
+// would write its commits into the shared repo's .git, whose config and
+// hooks root then runs with; the clone shares the repo's objects read-only
+// (--shared) and keeps its own. From here on ronin never runs git as root
+// inside it: the agent controls its config. Its origin is GitHub, fetched
+// with the agent's read token. A PR's branch has its workshop
+// (agents/workshop.ts), which keeps its clone between runs.
 
 // The head of someone else's PR, by SHA (see ensureExternalReviewWorktree),
 // in a clone of the agent's user: a review that runs the PR's code runs it
@@ -106,10 +79,6 @@ export async function leasedCloneAt(dir: string, ref: string, purpose: string): 
     await releaseAgentUser(lease).catch(() => {});
     throw error;
   }
-}
-
-export async function removeAgentClone(branch: string): Promise<void> {
-  await host().fs.rm(agentCloneDirFor(branch), { recursive: true, force: true });
 }
 
 export async function removeAgentPrClone(prNumber: number, dir = agentPrCloneDirFor(prNumber)): Promise<void> {
