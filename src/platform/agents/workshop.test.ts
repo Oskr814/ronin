@@ -48,7 +48,7 @@ vi.mock('@platform/git/agent-clones.js', () => ({
   },
 }));
 
-const { inWorkshop, pruneWorkshops, sweepWorkshops, workshopDirFor } = await import('./workshop.js');
+const { inWorkshop, keepReading, openWorkshop, pruneWorkshops, sweepWorkshops, workshopDirFor } = await import('./workshop.js');
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
 const origin = join(root, 'origin');
@@ -167,5 +167,45 @@ describe("a branch's workshop", () => {
     expect(none).toEqual([]);
     expect(existsSync(dir)).toBe(false);
     expect(existsSync(`${dir}.agent/workshop.json`)).toBe(true);
+  });
+
+  it('opens for reading on a copy of the branch session, and keeps that copy for the next one', async () => {
+    await run();
+    commitOnOrigin(BRANCH, 'a.txt', 'subido');
+
+    const first = await openWorkshop(BRANCH, 'companion');
+    mkdirSync(join(first.claude, 'projects', 'w'), { recursive: true });
+    writeFileSync(join(first.claude, 'projects', 'w', 'copia-1.jsonl'), '{}');
+    await keepReading(first, 'copia-1');
+    const second = await openWorkshop(BRANCH, 'companion');
+
+    expect(first).toMatchObject({ dir: workshopDirFor(BRANCH), user: { name: 'agent-1' }, resume: 'sesion-1', fork: true, from: 'sesion-1' });
+    expect(second).toMatchObject({ resume: 'copia-1', fork: false, from: 'sesion-1' });
+  });
+
+  it('forks again once a run leaves a new session on the branch', async () => {
+    await run();
+    commitOnOrigin(BRANCH, 'a.txt', 'subido');
+    const first = await openWorkshop(BRANCH, 'companion');
+    mkdirSync(join(first.claude, 'projects', 'w'), { recursive: true });
+    writeFileSync(join(first.claude, 'projects', 'w', 'copia-1.jsonl'), '{}');
+    await keepReading(first, 'copia-1');
+    await run(undefined, 'sesion-2');
+
+    const next = await openWorkshop(BRANCH, 'companion');
+
+    expect(next).toMatchObject({ resume: 'sesion-2', fork: true, from: 'sesion-2' });
+  });
+
+  it("on a PR without a session, reads from scratch, in a clone of the branch, and that becomes the branch's session", async () => {
+    commitOnOrigin('feat/persona', 'a.txt', 'de la persona');
+    execFileSync('git', ['fetch', '--quiet', 'origin'], { cwd: entry.productRepoPath });
+
+    const reading = await openWorkshop('feat/persona', 'companion');
+    await keepReading(reading, 'lectura-1');
+
+    expect(reading).toMatchObject({ resume: null, fork: false, from: null });
+    expect(readFileSync(join(reading.dir, 'a.txt'), 'utf8')).toBe('de la persona');
+    expect(JSON.parse(readFileSync(`${reading.dir}.agent/workshop.json`, 'utf8'))).toMatchObject({ branch: 'feat/persona', session: 'lectura-1' });
   });
 });

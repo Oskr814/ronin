@@ -191,6 +191,10 @@ function listenLive() {
   stream.addEventListener('presentation', () => {
     void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });
   });
+  // A question to a PR's companion asked, being answered or answered (#898): Archivos reads them again.
+  stream.addEventListener('pr-questions', () => {
+    void queryClient.invalidateQueries({ queryKey: ['pr-questions'] });
+  });
   stream.addEventListener('reconnected', again);
   stream.addEventListener('ready', () => {
     if (lost) again();

@@ -46,11 +46,19 @@ Todo queda en GitHub a tu nombre, igual que en *Files changed*:
 
 ### Comentar lo que seleccionas
 
-En un pull request que no es draft, **selecciona un texto**, en *Código* o en la vista formateada de un Markdown, y elige en el menú **Comentar**, **Pedir un cambio** o **Preguntar** (o *Copiar*). Cada comentario queda pendiente donde lo hiciste, con su tipo, y se edita o se borra. La barra de abajo los envía juntos (**Enviar**, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>):
+En un pull request que no es draft, **selecciona un texto**, en *Código* o en la vista formateada de un Markdown, y elige en el menú **Comentar**, **Pedir un cambio** o **Pregunta** (o *Copiar*). Una pregunta va a ronin en el momento ([Preguntar sobre unas líneas](#preguntar-sobre-unas-líneas)). Los comentarios y los pedidos de cambio quedan pendientes donde los hiciste, con su tipo, y se editan o se borran. La barra de abajo los envía juntos (**Enviar**, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>):
 
 - **Todos quedan en GitHub como tu review,** en la línea que seleccionaste. Si el texto de un Markdown no está en una línea que muestra el diff, el comentario va al archivo, con lo que seleccionaste citado.
-- **Las preguntas y los pedidos de cambio también van a ronin,** juntos en un solo pedido. ronin responde cada uno en su hilo: una pregunta, con la respuesta; un cambio, lo hace y dice qué cambió.
+- **Los pedidos de cambio también van a ronin,** juntos en un solo pedido. ronin hace cada uno y dice qué cambió en su hilo.
 - **Si tienes una revisión empezada,** primero la mandas o la descartas: estos comentarios van en una review aparte.
+
+### Preguntar sobre unas líneas
+
+Selecciona las líneas en *Código*, elige **Pregunta**, escribe y presiona **Preguntar**. La pregunta queda bajo esas líneas, con *ronin está respondiendo…*, y la respuesta llega ahí mismo. Las ve todo el equipo que abre el pull request. Preguntar necesita el permiso de *acciones*.
+
+Responde el compañero del pull request: el agente de su taller, el clon donde ronin trabaja el pull request hasta que se mergea o se cierra. En un pull request de ronin, es el agente que escribió el código, y responde desde una copia de su conversación: lo que le preguntas no la cambia. En el de una persona, la primera pregunta lee antes el cambio, y tarda más. El compañero solo lee: no cambia archivos.
+
+Mientras alguien tiene *Archivos* abierto, el compañero sigue listo, y la pregunta siguiente se responde antes. Se va unos minutos después de que nadie lo mira, o tras media hora sin preguntas, y la próxima pregunta lo vuelve a abrir. Si el pull request recibió commits después de la pregunta, la respuesta dice sobre qué commit es.
 
 Un comentario que mandas ya, una respuesta, resolver o reabrir una conversación y borrar un comentario de tu revisión se ven en el momento, sin esperar a GitHub: lo que se está mandando dice *enviando…*. Si GitHub no lo toma, vuelve como estaba y el editor se abre con tu texto.
 

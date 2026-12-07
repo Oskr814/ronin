@@ -8,6 +8,7 @@ import type { CardCalls, CardTour, Composing, FilesCtx } from '../types.js';
 import { estimatedHeight, HEADER_PX, sized, useNear } from '../useNear.js';
 import { Composer } from './Composer.js';
 import { FileThread } from './FileThread.js';
+import { AskedThread } from './AskedThread.js';
 
 // `eager`: its diff is drawn now, without waiting to be near the view: the
 // file gone to (j/k, the tree, a comment), the stop of the walk, the one
@@ -49,6 +50,7 @@ export const FileCard = memo(FileCardView, (prev, next) => {
     Boolean(p.askRonin) === Boolean(n.askRonin) &&
     p.specSession === n.specSession &&
     p.notesOn === n.notesOn &&
+    p.asked === n.asked &&
     p.exp[path] === n.exp[path] &&
     [...p.busy].join() === [...n.busy].join() &&
     sameComposer(p.comp, n.comp, path)
@@ -93,24 +95,41 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
       .map((k) => Number(k.slice(1)));
     if (!lines.length) return;
     const line = Math.max(...lines);
+    const from = Math.min(...lines);
     if (!diffLines(file.patch).has(line)) return;
     const rect = sel.getRangeAt(0).getBoundingClientRect();
     setMenu({
       x: rect.left + rect.width / 2 - card.left,
       y: rect.top - card.top - 8,
       quote: quote.slice(0, 300),
-      start: (kind) => startComment(ctx.item.id, { file: file.path, at: { mode: 'code', line }, where: `línea ${line}`, quote: quote.slice(0, 300), kind }),
+      start: (kind) =>
+        startComment(ctx.item.id, {
+          file: file.path,
+          at: { mode: 'code', line, ...(from < line ? { from } : {}) },
+          where: from < line ? `líneas ${from}–${line}` : `línea ${line}`,
+          quote: quote.slice(0, kind === 'ask' ? 2000 : 300),
+          kind,
+        }),
     });
   };
-  const cctx: FilesCtx = ctx.notesOn
-    ? {
-        ...ctx,
-        notes: (path, line) => {
-          const here = notes.filter((n) => n.file === path && n.at.mode === 'code' && n.at.line === line);
-          return here.length ? here.map((n) => <CommentCard key={n.id} item={ctx.item.id} c={n} />) : null;
-        },
-      }
-    : ctx;
+  // What was asked of the companion (#898): under its last line while the
+  // diff shows it, else on top of the file.
+  const asked = (ctx.asked ?? []).filter((q) => q.path === file.path);
+  const shownLines = markdown && mode === 'view' ? new Set<number>() : diffLines(file.patch);
+  const askedAt = (line: number) => asked.filter((q) => q.to === line && shownLines.has(line));
+  const askedTop = asked.filter((q) => q.to === null || !shownLines.has(q.to));
+  const thread = (q: (typeof asked)[number]) => <AskedThread key={`q${q.id}`} q={q} repo={ctx.item.repo} headSha={ctx.data.headSha} />;
+  const cctx: FilesCtx =
+    ctx.notesOn || asked.length
+      ? {
+          ...ctx,
+          notes: (path, line) => {
+            const here = notes.filter((n) => n.file === path && n.at.mode === 'code' && n.at.line === line);
+            const cards = [...here.map((n) => <CommentCard key={n.id} item={ctx.item.id} c={n} />), ...askedAt(line).map(thread)];
+            return cards.length ? cards : null;
+          },
+        }
+      : ctx;
   const header = (
     <header>
       <button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}>
@@ -170,7 +189,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
   const body = file.patch ? diffRows(cctx, file, own) : null;
   // On top: what's about the whole file, and what's on lines no longer in the diff.
   const top = own.filter((t) => !body?.placed.has(t));
-  const above = top.length > 0 || comp;
+  const above = top.length > 0 || comp || askedTop.length > 0;
   return (
     <section
       className={`fcard${tour && !tour.here ? ' off' : ''}`}
@@ -185,6 +204,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
           {top.map((t) => (
             <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />
           ))}
+          {askedTop.map(thread)}
           {comp}
         </div>
       )}

@@ -509,6 +509,37 @@ export interface PresentationReviewedTable {
   at: Stamp;
 }
 
+// What's asked about lines selected in a PR's Archivos (#898), answered by
+// its companion (domains/review/companion).
+export interface PrQuestionsTable {
+  id: Generated<string>;
+  repo: string;
+  pr: number;
+  head_sha: string;
+  path: string;
+  line_from: number | null;
+  line_to: number | null;
+  quote: string;
+  question: string;
+  answer: string | null;
+  status: string;
+  error: string | null;
+  cost_usd: number | null;
+  asked_by: string;
+  asked_at: Stamp;
+  answered_at: MaybeStamp;
+}
+
+// A PR's companion (#898): when someone last had it open, and when its
+// process was launched and last said it's up.
+export interface PrCompanionsTable {
+  repo: string;
+  pr: number;
+  watched_at: MaybeStamp;
+  launched_at: MaybeStamp;
+  beat_at: MaybeStamp;
+}
+
 // The GitHub tokens the dashboard handed out, sealed (apps/api/http/tokens.ts).
 export interface DashboardTokensTable {
   token_hash: string;
@@ -856,6 +887,8 @@ export interface Database {
   pr_presentations: PrPresentationsTable;
   presentation_questions: PresentationQuestionsTable;
   presentation_reviewed: PresentationReviewedTable;
+  pr_questions: PrQuestionsTable;
+  pr_companions: PrCompanionsTable;
   dashboard_tokens: DashboardTokensTable;
   dashboard_sessions: DashboardSessionsTable;
   person_accounts: PersonAccountsTable;

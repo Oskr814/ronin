@@ -16,9 +16,10 @@ export const KIND_HINT: Record<CommentKind, string> = {
 };
 
 // Where it is: a block of the rendered file (Vista), or a line (Código).
-// On a PR, `line`: the line of the diff its comment goes on, when it's one
+// On a PR, `line`: the line of the diff its comment goes on (`from`, the
+// first of the lines selected, when they're several), when it's one
 // (a block found in the file, a line picked in Código); without it, the whole file.
-export type CommentAt = { mode: 'view'; block: number; line?: number } | { mode: 'code'; line: number };
+export type CommentAt = { mode: 'view'; block: number; line?: number } | { mode: 'code'; line: number; from?: number };
 
 export interface DraftComment {
   id: number;

@@ -68,6 +68,14 @@ beforeEach(() => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       const url = String(input);
       if (url.endsWith('/files/mine')) return json(mine);
+      // The PR's companion (#898): Archivos says it's open, and what was asked of it.
+      if (url.endsWith('/files/watch')) return json({ ok: true });
+      if (url.endsWith('/files/questions') && (!init?.method || init.method === 'GET')) return json({ questions: [] });
+      if (url.endsWith('/files/questions')) {
+        const q = JSON.parse(String(init?.body ?? 'null')) as Record<string, unknown>;
+        posted.push([url, q]);
+        return json({ question: { id: '7', ...q, answer: null, status: 'pending', error: null, askedBy: 'carla-dev', askedAt: at } });
+      }
       // The whole file at the head, for "show more lines".
       if (url.includes('/files/content')) return json({ sha: 'def5678', text: WHOLE[new URL(url, 'http://x').searchParams.get('path') ?? ''] ?? '' });
       if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET'))
@@ -254,35 +262,36 @@ describe('Archivos', () => {
     expect(shell.toast).toHaveBeenCalled();
   });
 
-  it("asks ronin about what is selected in Código, and sends it with the rest as the person's review (#796)", async () => {
+  it('asks ronin about the lines selected in Código, right away, and shows the question there waiting for its answer (#898)', async () => {
     // Arrange
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
     await screen.findByText('0 de 2 vistos');
-    const code = document.querySelector('.fcard tr[data-k="n3"] td.c')!;
+    const from = document.querySelector('.fcard tr[data-k="n2"] td.c')!;
+    const to = document.querySelector('.fcard tr[data-k="n3"] td.c')!;
     const range = document.createRange();
-    range.selectNodeContents(code);
+    range.setStart(from.firstChild ?? from, 0);
+    range.setEnd(to, to.childNodes.length);
     // jsdom doesn't measure: where the menu goes doesn't matter here.
     range.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
 
     // Act
-    fireEvent.mouseUp(code);
+    fireEvent.mouseUp(to);
     fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Por qué 4?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar comentario' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
 
     // Assert
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
-      '/api/items/acme%2Ftienda%2350/decision',
-      {
-        decision: 'notes',
-        notes: [{ kind: 'ask', path: 'web/src/Lista.tsx', quote: expect.stringContaining('const c = 4;'), text: '¿Por qué 4?', line: 3, side: 'RIGHT' }],
-      },
+      '/api/items/acme%2Ftienda%2350/files/questions',
+      { headSha: 'def5678', path: 'web/src/Lista.tsx', from: 2, to: 3, quote: expect.stringContaining('const c = 4;'), question: '¿Por qué 4?' },
     ]);
+    expect(await screen.findByText('ronin está respondiendo…')).toBeTruthy();
+    expect(screen.getByText('líneas 2–3')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
   });
 
   it('starts a review on the whole file with Ctrl+Enter', async () => {

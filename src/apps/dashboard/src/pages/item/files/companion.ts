@@ -1,0 +1,77 @@
+import { createContext, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { client, ok } from '@apps/dashboard/src/api.js';
+import type { PrQuestion } from '@domains/review/companion/types.js';
+import { itemParam } from '../model.js';
+
+// A PR's companion (#898): what's asked about the lines selected in
+// Archivos, answered by the agent of the PR's workshop, and Archivos saying
+// it's open, which keeps that agent up while someone looks.
+
+export type { PrQuestion };
+
+export const prQuestionsKey = (key: string) => ['pr-questions', key];
+
+// While one waits, read again every so often: the live stream says when
+// it's answered, this is for a dashboard without it.
+const WAITING_MS = 4_000;
+// The companion goes after 3 minutes without hearing from an open Archivos.
+const WATCH_MS = 60_000;
+
+export const waiting = (q: PrQuestion) => q.status === 'pending' || q.status === 'answering';
+
+export function usePrQuestions(key: string, shown: boolean) {
+  return useQuery({
+    queryKey: prQuestionsKey(key),
+    queryFn: async () => ((await ok(client.api.items[':id'].files.questions.$get({ param: itemParam(key) }))) as { questions?: PrQuestion[] }).questions ?? [],
+    enabled: shown,
+    staleTime: 30_000,
+    refetchInterval: (q) => (q.state.data?.some(waiting) ? WAITING_MS : false),
+  });
+}
+
+// Says Archivos is open while the page is visible.
+export function useWatch(key: string, on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    const say = () => {
+      if (document.visibilityState === 'visible') void client.api.items[':id'].files.watch.$post({ param: itemParam(key) }).catch(() => {});
+    };
+    say();
+    const timer = window.setInterval(say, WATCH_MS);
+    document.addEventListener('visibilitychange', say);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', say);
+    };
+  }, [key, on]);
+}
+
+export interface AskAt {
+  headSha: string;
+  path: string;
+  from: number | null;
+  to: number | null;
+  quote: string;
+}
+
+// Asks, and shows the question at once, waiting for its answer.
+export function useAskPr(key: string) {
+  const qc = useQueryClient();
+
+  return async (at: AskAt, question: string): Promise<void> => {
+    const { question: asked } = (await ok(client.api.items[':id'].files.questions.$post({ param: itemParam(key), json: { ...at, question } }))) as {
+      question: PrQuestion;
+    };
+    qc.setQueryData<PrQuestion[]>(prQuestionsKey(key), (old) => [...(old ?? []).filter((q) => q.id !== asked.id), asked]);
+  };
+}
+
+// What a draft «Pregunta» does on a PR: it goes right away, to the
+// companion, instead of waiting for the review (#898). Null elsewhere.
+export interface Asking {
+  ask: (at: Omit<AskAt, 'headSha'>, question: string) => Promise<boolean>;
+}
+
+export const AskContext = createContext<Asking | null>(null);
