@@ -1,9 +1,9 @@
 // size: keep — declarativo: solo los tipos que comparte el portal (#824).
 import type { ScopeReading, TechnicalProposal } from '@platform/agents/scope.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import type { Learned } from '@domains/knowledge/types.js';
 import type { Mail } from '@platform/notify/notifier.js';
 import type { MailTopic } from '@domains/access/types.js';
+import type { TeamNotes } from '@domains/runtime/types.js';
 
 export type {
   DevAnswer,
@@ -259,61 +259,6 @@ export interface PortalAdminContext {
   send?: Send;
 }
 
-// A shot ready to deliver: always an image file (an HTML after is rendered),
-// still inside the run's output dir.
-export interface PrototypeShot {
-  path: string;
-  nota?: string;
-  viewport: 'desktop' | 'mobile';
-}
-
-export interface PrototypeDraft {
-  appName: string;
-  resumen: string;
-  // The same for the dev who decides, in parts (#406).
-  team?: TeamNotes;
-  // What the agent wrote for whoever asked, when the task asks for it (the
-  // request portal).
-  mensaje?: string;
-  antes: PrototypeShot[];
-  despues: PrototypeShot[];
-  patch: string;
-  // The script its captures came from (#411), when it wrote one.
-  script?: string;
-  // What it learned about the app, for its bitácora (#412).
-  learned?: Learned;
-}
-
-// What every task run on the app gets, from runOnApp.
-export interface PrototypeTaskBase extends RunningApp {
-  checkoutDir: string;
-  // With a diff to start from: whether it applied (false: the base moved
-  // and it no longer does, so the run starts from the base).
-  startedFrom?: { applied: boolean };
-  outputPath: string;
-  mcpConfigPath: string;
-  // The captures from a script (#411): the command that runs one, to which
-  // the agent adds its script and the phase, and where it writes it.
-  shots: { command: string; scriptPath: string };
-}
-
-// What a run on the app left, for whoever reads its result: while it lasts,
-// its output dir and checkout still exist.
-export interface AppRun {
-  appName: string;
-  dir: string;
-  outDir: string;
-  outputPath: string;
-  // What the app's own startup changed, left out of the diff.
-  generated: string[];
-  // The draft the agent left in the checkout, as a diff (draftDiff).
-  diff: () => Promise<string>;
-  // A screenshot or an HTML file the agent named, as an image file.
-  shot: (path: string, name: string) => Promise<{ path: string; viewport: 'desktop' | 'mobile' }>;
-  // The script of captures the agent left (#411), if any.
-  script: () => Promise<string | undefined>;
-}
-
 export interface PortalApp {
   repo: string;
   // The repo's owner as the portal shows it ("Northwind").
@@ -357,32 +302,7 @@ export interface Precedent {
   at: string;
 }
 
-export interface PrototypeBrowser {
-  // The MCP server's name, e.g. "admin-desktop".
-  server: string;
-  role: string;
-  viewport: 'desktop' | 'mobile';
-  notes?: string;
-}
-
-// The app a task runs on (app-run.ts's runOnApp).
-export interface RunningApp {
-  appName: string;
-  appPath: string;
-  outDir: string;
-  baseUrl: string;
-  homePath: string;
-  browsers: PrototypeBrowser[];
-}
-
 export type Send = (mail: Mail, fromName: string) => Promise<void>;
-
-export interface TeamNotes {
-  changes: string[];
-  tests: Array<{ ok: boolean; text: string }>;
-  decide: string[];
-  risks: string[];
-}
 
 // A diff's files and their lines added and removed, and the areas they
 // touch: a monorepo's apps or packages by name ("api", "backoffice"),

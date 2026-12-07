@@ -4,17 +4,16 @@ import { getItemDiscussions } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { evidenceUrl, publishEvidence } from '../runtime/evidence-store.js';
-import { makePrototype } from '../portal/app-run.js';
-import type { PrototypeDraft } from '@domains/portal/types.js';
-import { distinctPairs } from '../portal/prototype.js';
-import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
-import { commandTask } from '../develop/prompts.js';
+import { distinctPairs, makePrototype } from '@domains/runtime/prototype.js';
+import type { PrototypeDraft } from '@domains/runtime/types.js';
+import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
+import { issuePrototypeTask } from './prototype-task.js';
 import type { PrototypeWorkerRequest } from './types.js';
 
 // A prototype of what an issue asks (/prototype <app> [qué], or Prototipar
 // in the tablero): the app brought up from the base branch, the before, a
 // draft change and the after, answered on the issue with the images and the
-// diff. No branch nor PR is left. The engine is the portal's (app-run.ts);
+// diff. No branch nor PR is left. The engine is runtime's (domains/runtime/prototype.ts);
 // only the delivery is the issue's. See docs/DESIGN.md §11.11.
 
 export function launchPrototypeWorker(request: PrototypeWorkerRequest): void {
@@ -115,18 +114,16 @@ export async function runIssuePrototype(request: Pick<PrototypeWorkerRequest, 'i
       key: `issue-${issueNumber}`,
       appName,
       task: async (base) =>
-        commandTask({
-          type: 'issue-prototype',
+        issuePrototypeTask(base, {
           issueNumber,
           title: issue?.title ?? '',
           body: issue?.body ?? '',
           ...(request.instruction ? { instruction: request.instruction } : {}),
-          ...base,
           knowledge: await knowledgeForRun(appName, base.outDir),
         }),
     },
     async (draft) => {
-      await saveLearned(appName, draft.learned, draft.script ? { script: draft.script } : {}).catch((error) =>
+      await saveLearned(appName, parseLearned(draft.learned), draft.script ? { script: draft.script } : {}).catch((error) =>
         log.error(`prototipo issue #${issueNumber}: no se pudo guardar la bitácora`, error),
       );
       return {

@@ -1,7 +1,7 @@
 // A spec's prototype (#801) in its own process, launched by the spec's
 // conversation when the agent asks for one: the app brought up from the
 // base branch (with the earlier prototype's diff, for an adjustment), the
-// before, the draft and the after, with the portal's engine (app-run.ts).
+// before, the draft and the after, with runtime's engine (domains/runtime/prototype.ts).
 // The images and the diff go to the evidence branch, and the conversation
 // shows them; the spec's agent hears of it in its next turn.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -12,10 +12,10 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { evidenceUrl, publishEvidence } from '../runtime/evidence-store.js';
-import { makePrototype, PrototypeDeclined, releasePrototypeLock, waitForPrototypeLock } from '../portal/app-run.js';
-import type { PrototypeDraft } from '@domains/portal/types.js';
-import { distinctPairs } from '../portal/prototype.js';
-import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
+import { releasePrototypeLock, waitForPrototypeLock } from '@domains/runtime/app-run.js';
+import { distinctPairs, makePrototype, PrototypeDeclined } from '@domains/runtime/prototype.js';
+import type { PrototypeDraft } from '@domains/runtime/types.js';
+import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
 import { branchIdOf } from '../model/stack.js';
 import { getPrototype, updatePrototype } from './prototypes.js';
 import type { PrototypeShot, SpecPrototype, SpecPrototypeRequest } from './types.js';
@@ -83,7 +83,7 @@ async function make(db: Db, session: SpecSession, prototype: SpecPrototype): Pro
         }),
     },
     async (draft) => {
-      await saveLearned(appName, draft.learned, draft.script ? { script: draft.script } : {}).catch((error) =>
+      await saveLearned(appName, parseLearned(draft.learned), draft.script ? { script: draft.script } : {}).catch((error) =>
         log.error(`spec ${session.issueKey}: no se pudo guardar la bitácora del prototipo`, error),
       );
       const published = await publish(session, prototype.n, draft);

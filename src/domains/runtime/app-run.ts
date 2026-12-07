@@ -1,29 +1,23 @@
 import { basename, join, resolve } from 'node:path';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
-import type { PrototypeBrowser, RunningApp, TeamNotes, PrototypeTaskBase, AppRun, PrototypeDraft, PrototypeShot } from './types.js';
-import { appDown, appUp, removeAppCheckout } from '@domains/runtime/app.js';
-import { appStack } from '../runtime/services.js';
+import type { AppDefinition, AppRun, PrototypeBrowser, PrototypeTaskBase, RunningApp } from './types.js';
+import { appDown, appUp, removeAppCheckout } from './app.js';
+import { appStack } from './services.js';
 import type { RunApp } from '@platform/actions/executors.js';
 import { agentUsersOn, asAgent, type AgentUser } from '@platform/agents/agent-user.js';
-import { loginAllUsers, renderHtmlToPng } from '@domains/runtime/browser.js';
-import { loadAppDefinition } from '@domains/runtime/manifest.js';
-import type { AppDefinition } from '@domains/runtime/types.js';
+import { loginAllUsers, renderHtmlToPng } from './browser.js';
+import { loadAppDefinition } from './manifest.js';
 import { config } from '@platform/config/config.js';
-import { insideDir } from '@platform/fs/inside-dir.js';
-import { mcpServer, originsOf } from '@domains/runtime/run-browser.js';
+import { mcpServer, originsOf } from './run-browser.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { leasedCloneAt } from '@platform/git/worktree.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
-import { requestImagePath, type PortalRequest } from './requests.js';
-import { parseTeamNotes } from './team-notes.js';
-import { parseLearned } from '../knowledge/knowledge.js';
-import type { Learned } from '@domains/knowledge/types.js';
 
 // A run of an agent on the app, brought up from the base branch in a
 // checkout of its own with one logged-in browser per role and viewport: a
-// portal request's prototype (prototype.ts) or its reproduction
-// (reproduce.ts). Nothing is pushed: the checkout is thrown away once the
+// prototype (prototype.ts: a portal request's, a spec's, an issue's) or a
+// portal request's reproduction (domains/portal/reproduce.ts). Nothing is pushed: the checkout is thrown away once the
 // caller has what the agent left. See docs/DESIGN.md §11.11.
 //
 // In the image (#257), the checkout is a clone of the agent's user: the app
@@ -84,54 +78,14 @@ export function prototypeBrowsers(app: Pick<AppDefinition, 'users'>): PrototypeB
   return browsers;
 }
 
-export interface PrototypeImage {
-  // Absolute, inside the run's output dir.
-  imagen: string;
-  nota?: string;
+// The running app and its browsers, for a prototype or a reproduction
+// (skills prototype and reproduce-error).
+export function runningApp(task: RunningApp): string {
+  const browsers = task.browsers.map((b) => `- "${b.server}": rol "${b.role}", ${b.viewport}${b.notes ? ` — sobre este rol: ${b.notes}` : ''}`).join('\n');
+
+  // tone: keep — a prompt for the agent.
+  return `La app "${task.appName}" corre desde este checkout (su código en ${task.appPath}) en ${task.baseUrl}. Sus navegadores, cada uno ya con su usuario, empiezan en ${task.baseUrl}${task.homePath}:\n${browsers}`;
 }
-
-export type PrototypeOutput =
-  { resumen: string; mensaje?: string; equipo?: TeamNotes; bitacora?: Learned; antes: PrototypeImage[]; despues: PrototypeImage[] } | { error: string };
-
-const MAX_IMAGES = 3;
-
-function images(value: unknown, outDir: string): PrototypeImage[] {
-  if (!Array.isArray(value)) return [];
-  const result: PrototypeImage[] = [];
-  for (const item of value) {
-    if (typeof item !== 'object' || item === null) continue;
-    const { imagen, nota } = item as { imagen?: unknown; nota?: unknown };
-    const path = insideDir(imagen, outDir);
-    if (!path || !/\.(png|jpe?g|html?)$/i.test(path)) continue;
-    result.push({ imagen: path, ...(typeof nota === 'string' && nota.trim() ? { nota: nota.trim().slice(0, 200) } : {}) });
-  }
-  return result.slice(0, MAX_IMAGES);
-}
-
-export function parsePrototypeResult(raw: string, outDir: string): PrototypeOutput {
-  const parsed: unknown = JSON.parse(raw);
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('el resultado no es un objeto JSON');
-  const obj = parsed as Record<string, unknown>;
-  if (typeof obj.error === 'string' && obj.error.trim()) return { error: obj.error.trim().slice(0, 1_000) };
-  const after = images(obj.despues, outDir);
-  if (after.length === 0) throw new Error('el resultado no trae ninguna imagen del después');
-  const summary = typeof obj.resumen === 'string' && obj.resumen.trim() ? obj.resumen.trim().slice(0, 2_000) : 'Prototipo del cambio pedido.';
-  const mensaje = typeof obj.mensaje === 'string' && obj.mensaje.trim() ? obj.mensaje.trim().slice(0, 2_000) : undefined;
-  const equipo = parseTeamNotes(obj.equipo);
-  const bitacora = parseLearned(obj.bitacora);
-  return {
-    resumen: summary,
-    ...(mensaje ? { mensaje } : {}),
-    ...(equipo ? { equipo } : {}),
-    ...(bitacora ? { bitacora } : {}),
-    antes: images(obj.antes, outDir),
-    despues: after,
-  };
-}
-
-// The agent said no meaningful prototype could be made (its "error"), as
-// opposed to the run failing: trying again won't change its mind.
-export class PrototypeDeclined extends Error {}
 
 // bin/ronin-shots.mjs, next to ronin's own code: in the image, /app/bin. It
 // imports ronin's Playwright from there.
@@ -151,18 +105,6 @@ export interface PrototypeTarget {
   // the app comes up, and part of the draft's diff, which then is the whole
   // change from the base, not only what this run added.
   startFrom?: string;
-}
-
-// The request's conversation for the agent, each image staged where it
-// can read it (runOnApp's `stage`): the request's own are in ronin's data.
-export async function stagedConversation(request: Pick<PortalRequest, 'number' | 'messages'>, stage: (path: string) => Promise<string>) {
-  const conversation = [];
-  for (const m of request.messages) {
-    const images = [];
-    for (const file of m.images) images.push(await stage(requestImagePath(request.number, file)));
-    conversation.push({ from: m.from, text: m.text, images });
-  }
-  return conversation;
 }
 
 // Detached at the base branch, fresh every time: a prototype starts from
@@ -347,30 +289,4 @@ export async function runOnApp<T>(target: PrototypeTarget, collect: (run: AppRun
       .fs.rm(outDir, { recursive: true, force: true })
       .catch(() => {});
   }
-}
-
-// A prototype: the agent takes the before, makes the draft and takes the
-// after, and `deliver` gets them while the images still exist.
-export function makePrototype<T>(target: PrototypeTarget, deliver: (draft: PrototypeDraft) => Promise<T>): Promise<T> {
-  return runOnApp(target, async (run) => {
-    const output = parsePrototypeResult(await host().fs.readFile(run.outputPath, 'utf8'), run.outDir);
-    if ('error' in output) throw new PrototypeDeclined(output.error);
-    const shots = { antes: [] as PrototypeShot[], despues: [] as PrototypeShot[] };
-    const script = await run.script();
-    for (const kind of ['antes', 'despues'] as const) {
-      for (const [i, image] of output[kind].entries()) {
-        shots[kind].push({ ...(await run.shot(image.imagen, `${kind}-${i + 1}`)), ...(image.nota ? { nota: image.nota } : {}) });
-      }
-    }
-    return deliver({
-      appName: run.appName,
-      resumen: output.resumen,
-      ...(output.equipo ? { team: output.equipo } : {}),
-      ...(output.mensaje ? { mensaje: output.mensaje } : {}),
-      ...shots,
-      patch: await run.diff(),
-      ...(script ? { script } : {}),
-      ...(output.bitacora ? { learned: output.bitacora } : {}),
-    });
-  });
 }

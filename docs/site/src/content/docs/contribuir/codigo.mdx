@@ -62,7 +62,7 @@ pages/requests/
 
   Para usar algo de otro dominio que no está en la lista, se suma a su `index.ts` en el mismo cambio. `test/structure.test.ts` falla si falta, si se importa el índice o si la lista tiene algo que nadie usa.
 
-- Los dominios van camino a un mapa de 14 (#825). `test/graph/graph.ts` dice a dónde va cada archivo de `src/domains/` y qué dominios puede importar cada uno. Un import nuevo fuera de ese mapa hace fallar `test/graph/graph.test.ts`; los que ya estaban fuera se listan en `test/graph/baseline.json`, y quien deja de necesitar uno lo saca de la lista en el mismo cambio.
+- Los dominios siguen un mapa de 14 (#825). `test/graph/graph.ts` dice a dónde va cada archivo de `src/domains/` y qué dominios puede importar cada uno. Un import fuera de ese mapa hace fallar `test/graph/graph.test.ts`. Si un dominio necesita algo de otro que no puede importar, eso va a un dominio que los dos sí pueden importar (como `runtime` o `knowledge`).
 - Un dominio no limpia la caché de otro. Dice qué cambió con `notifyChange` (`platform/events/changes.ts`), y el dominio que tiene la caché lo escucha con `onChange` y limpia la suya.
 
 - Los tests de un dominio van en una carpeta `__tests__/` dentro de la carpeta del código que prueban, con el mismo nombre que su archivo:

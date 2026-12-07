@@ -5,5 +5,5 @@
 
 export { withCodeKnowledge } from './code.js';
 export { decide, listDecisions, markApplied, undecide } from './decisions.js';
-export { knowledgeForRun, parseLearned, saveLearned, saveResolved } from './knowledge.js';
+export { knowledgeForRun, knowledgeLine, parseLearned, saveLearned, saveResolved } from './knowledge.js';
 export type { FindingDecision, KnowledgeForRun, Learned } from './types.js';

@@ -4,8 +4,8 @@ import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
-import type { PrototypeTarget } from '../app-run.js';
-import type { AppRun } from '../types.js';
+import type { PrototypeTarget } from '@domains/runtime/app-run.js';
+import type { AppRun } from '@domains/runtime/types.js';
 import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, MAX_REPRODUCTIONS, prototypePatchPath, requestImagePath, updateRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
@@ -18,8 +18,8 @@ const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
 const runOnApp = vi.fn();
 const draftDiff = vi.fn(async () => 'diff --git a/T.cs b/T.cs\n+[Fact]');
-vi.mock('../app-run.js', async (original) => ({
-  ...(await original<typeof import('../app-run.js')>()),
+vi.mock('@domains/runtime/app-run.js', async (original) => ({
+  ...(await original<typeof import('@domains/runtime/app-run.js')>()),
   runOnApp: (...args: unknown[]) => runOnApp(...args),
   draftDiff: () => draftDiff(),
 }));

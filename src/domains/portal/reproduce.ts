@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { isQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { waitForQuota } from './quota.js';
 import { dirname, extname } from 'node:path';
-import { runOnApp, stagedConversation } from './app-run.js';
-import type { AppRun, TeamNotes } from './types.js';
+import { runOnApp } from '@domains/runtime/app-run.js';
+import type { AppRun, TeamNotes } from '@domains/runtime/types.js';
+import { stagedConversation } from './requests.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { portalTask } from './prompts.js';
@@ -28,7 +29,7 @@ import {
 } from './requests.js';
 import { host } from '@platform/host/host.js';
 import { knowledgeForRun } from '../knowledge/knowledge.js';
-import { parseTeamNotes } from './team-notes.js';
+import { parseTeamNotes } from '@domains/runtime/team-notes.js';
 
 // A reported error from the portal (#137): on the same app and browsers as
 // a prototype (runOnApp), ronin follows the person's steps, writes a test
