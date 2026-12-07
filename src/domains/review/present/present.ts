@@ -11,6 +11,8 @@ import type { Presentation, PresentationSource, PresentRequest } from './types.j
 import { presentTask } from './prompts.js';
 import { addPresentationRun, finishPresentation, startPresentation } from './store.js';
 import { transcriptOf } from './transcript.js';
+import { resumable } from '@platform/agents/conversation/session.js';
+import { SESSION_KIND } from './sessions.js';
 
 // One PR presented (#479), inside its worker (worker.ts): the diff GitHub
 // shows at the asked head, numbered for the agent; the transcript of the
@@ -65,10 +67,22 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
       outputPath,
       onRun: (runId: string) => addPresentationRun(db, key, runId),
     };
+    // Each run keeps the agent's session (#841): the questions about the
+    // presentation go on from a copy of the one that made it.
+    const { dir: sessionDir } = await resumable(SESSION_KIND, req.pr, undefined);
+    const sessions = new Map<Presentation, string>();
     const run = async (previous?: { path: string; missing: string }) => {
       await host().fs.rm(outputPath, { force: true });
-      await runAgentTask(presentTask({ ...task, ...(previous ? { previous } : {}) }));
-      return parsePresentation(
+      let session: string | undefined;
+      const conversation = {
+        resume: null,
+        dir: sessionDir,
+        onSession: async (id: string) => {
+          session = id;
+        },
+      };
+      await runAgentTask(presentTask({ ...task, conversation, ...(previous ? { previous } : {}) }));
+      const made = parsePresentation(
         await host()
           .fs.readFile(outputPath, 'utf8')
           .catch(() => {
@@ -76,6 +90,9 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
           }),
         files.files,
       );
+      if (session) sessions.set(made, session);
+
+      return made;
     };
     let presentation = await run();
     if (presentation.dropped.length) log.info(`presentación pull request #${req.pr}: quedaron fuera ${presentation.dropped.join('; ')}`);
@@ -87,7 +104,8 @@ export async function presentPr(db: Db, req: PresentRequest): Promise<void> {
       );
       presentation = better(presentation, second);
     }
-    await finishPresentation(db, key, { data: presentation });
+    const session = sessions.get(presentation);
+    await finishPresentation(db, key, { data: presentation, ...(session ? { session } : {}) });
     log.info(`presentación pull request #${req.pr}: ${presentation.covered} de ${presentation.lines} líneas explicadas`);
   } catch (error) {
     log.error(`presentación pull request #${req.pr}: no se pudo armar`, error);

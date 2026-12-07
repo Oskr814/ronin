@@ -40,8 +40,16 @@ let outDirs: string[] = [];
 const answer = (...bodies: unknown[]) => {
   for (const body of bodies) {
     runAgentTask.mockImplementationOnce(
-      async (task: { outputPath: string; diffPath: string; transcriptPath?: string; source: string; onRun(id: string): Promise<void> }) => {
+      async (task: {
+        outputPath: string;
+        diffPath: string;
+        transcriptPath?: string;
+        source: string;
+        onRun(id: string): Promise<void>;
+        conversation?: { onSession(id: string): Promise<void> };
+      }) => {
         await task.onRun(`run-${runAgentTask.mock.calls.length}`);
+        await task.conversation?.onSession(`s-${runAgentTask.mock.calls.length}`);
         outDirs.push(dirname(dirname(task.outputPath)));
         given.push(`${task.source}|${await readFile(task.diffPath, 'utf8')}|${task.transcriptPath ? await readFile(task.transcriptPath, 'utf8') : ''}`);
         if (body !== null) writeFileSync(task.outputPath, JSON.stringify(body));
@@ -70,7 +78,10 @@ describe('presenting a PR', () => {
     expect(transcriptOf).toHaveBeenCalledWith(['r1']);
     expect(store.startPresentation).toHaveBeenCalledWith(DB, KEY, 'run');
     expect(runAgentTask).toHaveBeenCalledTimes(1);
-    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { data: expect.objectContaining({ summary: ['Dos constantes.'], lines: 2, covered: 2 }) });
+    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, {
+      data: expect.objectContaining({ summary: ['Dos constantes.'], lines: 2, covered: 2 }),
+      session: 's-1',
+    });
     expect(store.addPresentationRun).toHaveBeenCalledWith(DB, KEY, 'run-1');
     expect(given[0]).toContain('run|### src/a.ts — added, +2 −0');
     // Its own folder right under the worktrees: no parent of root's only for the agent to get through.
@@ -90,7 +101,7 @@ describe('presenting a PR', () => {
     expect(store.startPresentation).toHaveBeenCalledWith(DB, KEY, 'reading');
     expect(transcriptOf).not.toHaveBeenCalled();
     expect(second.previous.missing).toBe('src/a.ts: 2');
-    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { data: expect.objectContaining({ summary: ['Segunda.'], covered: 2 }) });
+    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { data: expect.objectContaining({ summary: ['Segunda.'], covered: 2 }), session: 's-2' });
   });
 
   it('keeps the first when the second pass leaves nothing', async () => {
@@ -98,7 +109,10 @@ describe('presenting a PR', () => {
 
     await present();
 
-    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, { data: expect.objectContaining({ summary: ['Primera.'], covered: 1, lines: 2 }) });
+    expect(store.finishPresentation).toHaveBeenCalledWith(DB, KEY, {
+      data: expect.objectContaining({ summary: ['Primera.'], covered: 1, lines: 2 }),
+      session: 's-1',
+    });
   });
 
   it('fails, without running the agent, when the head moved', async () => {

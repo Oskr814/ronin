@@ -92,7 +92,8 @@ export interface PreparedTask {
   // (null: a new one), kept in `dir`, and `onSession` is told the session it
   // ends with, for the next run to resume. Its checkout has to be the same
   // path every time: the agent keeps its sessions by the folder it ran in.
-  conversation?: { resume: string | null; dir: string; onSession: (id: string) => Promise<void> };
+  // `fork`: it goes on from a copy of the session, which stays as it was.
+  conversation?: { resume: string | null; fork?: boolean; dir: string; onSession: (id: string) => Promise<void> };
 }
 
 export interface AgentTask {

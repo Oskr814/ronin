@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +19,20 @@ vi.mock('../questions.js', () => ({
   finishQuestion: (...a: unknown[]) => questions.finishQuestion(...a),
 }));
 const getPresentation = vi.fn();
-vi.mock('../store.js', () => ({ getPresentation: (...a: unknown[]) => getPresentation(...a) }));
+const presentationSession = vi.fn();
+vi.mock('../store.js', () => ({
+  getPresentation: (...a: unknown[]) => getPresentation(...a),
+  presentationSession: (...a: unknown[]) => presentationSession(...a),
+}));
+const locked: string[] = [];
+vi.mock('@platform/locks/locks.js', () => ({
+  withResourceLock: async (resource: string, _mode: string, fn: () => Promise<void>) => {
+    locked.push(resource);
+    await fn();
+    return true;
+  },
+}));
+vi.mock('@platform/agents/repo-agent.js', () => ({ repoAccount: () => ({ account: 'web', claudeConfigDir: '/nonexistent' }) }));
 vi.mock('../transcript.js', () => ({ transcriptOf: () => '=== implement-slice\nPuse 40 por el pedido de bodega.' }));
 
 const { answerQuestion, parseAnswer } = await import('../answer.js');
@@ -43,6 +56,8 @@ beforeEach(() => {
   questions.getQuestion.mockResolvedValue(QUESTION);
   getPresentation.mockResolvedValue({ source: 'run', data: { files: [{ path: 'src/a.ts', parts: [PART] }] } });
   getPrFiles.mockResolvedValue({ headSha: 'h1', files: [FILE] });
+  presentationSession.mockResolvedValue(null);
+  locked.length = 0;
 });
 
 describe('answering a question about a part', () => {
@@ -91,6 +106,41 @@ describe('answering a question about a part', () => {
     await ask();
 
     expect(questions.finishQuestion).toHaveBeenCalledWith(DB, '7', { error: 'el agente no dejó su respuesta' });
+  });
+});
+
+describe('a question on the session that made the presentation (#841)', () => {
+  // The agent kept the presentation's session where the PR's config is.
+  const keep = (id: string) => {
+    const dir = join(process.env.WORKTREE_BASE_PATH!, 'present-pr-12.agent', 'claude', 'projects', '-present-pr-12');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${id}.jsonl`), '{}');
+  };
+
+  it('goes on from a copy of it, in the presentation’s checkout, one question at a time', async () => {
+    presentationSession.mockResolvedValue('s-1');
+    keep('s-1');
+    answer({ answer: 'Lo pidió bodega.' });
+
+    await ask(['r1']);
+
+    const task = runAgentTask.mock.calls[0][0] as { checkoutDir: string; conversation: Record<string, unknown> };
+    expect(task.conversation).toMatchObject({ resume: 's-1', fork: true, dir: join(process.env.WORKTREE_BASE_PATH!, 'present-pr-12.agent', 'claude') });
+    expect(task.checkoutDir).toBe(join(process.env.WORKTREE_BASE_PATH!, 'present-pr-12'));
+    expect(locked).toEqual(['present-pr-12']);
+    expect(questions.finishQuestion).toHaveBeenCalledWith(DB, '7', { answer: 'Lo pidió bodega.' });
+  });
+
+  it('runs on its own when that session is no longer kept', async () => {
+    presentationSession.mockResolvedValue('s-1');
+    answer({ answer: 'Es el tope.' });
+
+    await ask();
+
+    const task = runAgentTask.mock.calls[0][0] as Record<string, unknown>;
+    expect(task).not.toHaveProperty('conversation');
+    expect(task.checkoutDir).toBe(join(process.env.WORKTREE_BASE_PATH!, 'present-answer-7'));
+    expect(locked).toEqual([]);
   });
 });
 

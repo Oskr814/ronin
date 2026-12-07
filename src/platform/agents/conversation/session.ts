@@ -39,7 +39,7 @@ export async function resumable<T extends { session: string }>(kind: string, n: 
 
 // The tick's: the session of a conversation that ended goes, in every repo.
 // Returns the numbers it swept.
-export async function sweepSessions(kind: string, ended: (n: number) => Promise<boolean>): Promise<number[]> {
+export async function sweepSessions(kind: string, ended: (n: number, repo: string) => Promise<boolean>): Promise<number[]> {
   const home = new RegExp(`^${kind}-(\\d+)\\.agent$`);
   const swept: number[] = [];
   for (const entry of await loadRepos()) {
@@ -47,7 +47,7 @@ export async function sweepSessions(kind: string, ended: (n: number) => Promise<
     const names = await readdir(base).catch(() => [] as string[]);
     for (const name of names) {
       const n = Number(home.exec(name)?.[1] ?? NaN);
-      if (!Number.isInteger(n) || !(await ended(n))) continue;
+      if (!Number.isInteger(n) || !(await ended(n, entry.productRepo))) continue;
 
       await host().fs.rm(join(base, name), { recursive: true, force: true });
       swept.push(n);

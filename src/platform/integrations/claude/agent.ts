@@ -77,7 +77,7 @@ export class ClaudeAgent implements AgentIntegration {
       ...(task.mcpConfigFile ? { mcpConfigFile: task.mcpConfigFile } : {}),
       ...(task.pluginDir ? { pluginDir: task.pluginDir } : {}),
       noTools: task.tools === 'none',
-      ...(task.session?.resume ? { resume: task.session.resume } : {}),
+      ...(task.session?.resume ? { resume: task.session.resume, ...(task.session.fork ? { fork: true } : {}) } : {}),
     });
     const started = this.now().getTime();
 

@@ -206,6 +206,8 @@ export interface ClaudeArgsOptions {
   pluginDir?: string;
   // The agent's session to go on with (#841).
   resume?: string;
+  // On a copy of it, with a new id: the session resumed stays as it was.
+  fork?: boolean;
 }
 
 // bypassPermissions is an explicit, deliberate choice (docs/DESIGN.md §7.1),
@@ -231,6 +233,7 @@ export function claudeArgs(prompt: string, opts: ClaudeArgsOptions = {}): string
     ...(opts.pluginDir ? ['--plugin-dir', opts.pluginDir] : []),
     ...(opts.pluginDir ? ['--setting-sources', 'user'] : []),
     ...(opts.resume ? ['--resume', opts.resume] : []),
+    ...(opts.resume && opts.fork ? ['--fork-session'] : []),
   ];
 }
 
