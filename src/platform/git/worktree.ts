@@ -13,17 +13,7 @@ import { branchFromWorktreeDirName, externalReviewWorktreeDirFor, worktreeDirFor
 // agent-clones.ts.
 export { branchFromWorktreeDirName, externalReviewWorktreeDirFor, worktreeDirFor } from './worktree-dirs.js';
 export { fetchCommit, fetchPrHead, isCommitAvailable, pinReviewedSha, pruneReviewedPins } from './product-git.js';
-export {
-  agentCloneAt,
-  agentCloneDirFor,
-  agentPrCloneDirFor,
-  ensureAgentBranchClone,
-  ensureAgentClone,
-  ensureAgentPrClone,
-  leasedCloneAt,
-  removeAgentClone,
-  removeAgentPrClone,
-} from './agent-clones.js';
+export { agentCloneAt, agentPrCloneDirFor, ensureAgentPrClone, leasedCloneAt, removeAgentPrClone } from './agent-clones.js';
 
 // Asks the OS for a free ephemeral port (bind to 0, read back what it
 // assigned, release it) instead of guessing one — same trick most dev

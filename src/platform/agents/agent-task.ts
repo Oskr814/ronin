@@ -8,11 +8,8 @@ import {
   removeExternalReviewWorktree,
   ensureTrustedFixWorktree,
   removeTrustedFixWorktree,
-  ensureAgentClone,
-  removeAgentClone,
   ensureAgentPrClone,
   removeAgentPrClone,
-  ensureAgentBranchClone,
 } from '../git/worktree.js';
 import { requireClaudeQuota } from '../quotas/gate.js';
 import { AgentTimeoutError, AgentQuotaError } from './errors.js';
@@ -28,7 +25,7 @@ import { currentRunGroup } from './run-group.js';
 import { host } from '../host/host.js';
 import type { RunScope } from '../actions/catalog.js';
 import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunCheckout, type RunServices, type RunTools } from '../actions/executors.js';
-import { asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUser } from './agent-user.js';
+import { agentUsersOn, asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUser } from './agent-user.js';
 import { startActionsServer, type ActionCall, type ActionsServer } from '../actions/server.js';
 import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
@@ -38,6 +35,7 @@ import { currentInstructions, instructionsFor } from './skills.js';
 import { getDb } from '../db/db.js';
 import { workspaceOf } from '../integrations/registry/credentials.js';
 import type { AgentTask, PreparedTask, TaskCheckout } from './agent-task-types.js';
+import { inWorkshop, isWorkshopCheckout } from './workshop.js';
 
 // ronin's skills (`claude --plugin-dir`) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -73,18 +71,17 @@ function runOutcome(error: unknown): RunOutcome {
 }
 
 // `as`: the run goes as its agent's user (agent-user.ts), which on a PR's
-// branch or head gets a clone of its own (worktree.ts's ensureAgentClone).
-// A `dir` checkout is resolved before (runAgentTask).
+// head gets a clone of its own (worktree.ts's ensureAgentPrClone). A `dir`
+// checkout is resolved before, and a branch with agent users goes to its
+// workshop (runAgentTask).
 async function checkoutDir(checkout: Exclude<TaskCheckout, { kind: 'dir' }>, branch: string, as: AgentUser | null): Promise<string> {
   switch (checkout.kind) {
     case 'branch':
-      return as
-        ? ensureAgentBranchClone(branch, checkout.baseBranch ?? activeRepo().worktreeBaseRef ?? config.worktreeBaseRef, as)
-        : ensureWorktree(branch, checkout.baseBranch);
+      return ensureWorktree(branch, checkout.baseBranch);
     case 'untrusted-pr-head':
       return as ? ensureAgentPrClone(checkout.prNumber, checkout.sha, as, checkout.dir) : ensureExternalReviewWorktree(checkout.prNumber, checkout.sha);
     case 'pr-branch':
-      return as ? ensureAgentClone(branch, as) : ensureTrustedFixWorktree(branch);
+      return ensureTrustedFixWorktree(branch);
   }
 }
 
@@ -143,6 +140,18 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
   const { checkout } = prepared;
   const dir = checkout.kind === 'dir' ? (typeof checkout.dir === 'string' ? checkout.dir : await checkout.dir()) : null;
   const agent = runsAsAgent(prepared);
+  // On a PR's branch, its workshop (#898): the clone and the session of the
+  // runs before, with the user that owns them.
+  if (agent && isWorkshopCheckout(checkout) && agentUsersOn())
+    return inWorkshop(prepared.branch, checkout, `${task.type} ${prepared.branch}`, (workshop) =>
+      runPrepared(
+        task,
+        { ...prepared, checkout: { kind: 'dir', dir: workshop.dir }, conversation: prepared.conversation ?? workshop.conversation },
+        workshop.user,
+        workshop.dir,
+      ),
+    );
+
   const held = agent && dir ? await checkoutLease(dir) : null;
   const own = agent && !held ? await leaseAgentUser(`${task.type} #${prepared.tag ?? task.issueNumber ?? task.prNumber ?? ''}`) : null;
   try {
@@ -389,16 +398,10 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // against this checkout (the next tick re-fetches the branch's current
     // head from scratch), and — unlike ensureWorktree's own ronin/<issue>/…
     // branches — sweepOrphanedWorktrees never recognizes a human branch name
-    // as its own, so a leftover here would never get swept.
-    // The agent's clone of its own branch goes too: what it built is on
-    // origin, and the next run clones it from there.
-    if (checkout.kind === 'branch' && as) {
-      await removeAgentClone(branch).catch((cleanupError) => log.error(`${task.type} cleanup falló para ${label}`, cleanupError));
-    }
+    // as its own, so a leftover here would never get swept. With agent users
+    // the branch has its workshop instead, which stays.
     if (checkout.kind === 'pr-branch') {
-      await (as ? removeAgentClone(branch) : removeTrustedFixWorktree(branch)).catch((cleanupError) =>
-        log.error(`${task.type} cleanup falló para el pull request #${prNumber}`, cleanupError),
-      );
+      await removeTrustedFixWorktree(branch).catch((cleanupError) => log.error(`${task.type} cleanup falló para el pull request #${prNumber}`, cleanupError));
     }
   }
 }

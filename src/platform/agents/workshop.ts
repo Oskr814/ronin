@@ -1,0 +1,239 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { config } from '../config/config.js';
+import { loadRepos } from '../config/repos.js';
+import { agentCloneAt } from '../git/agent-clones.js';
+import type { PullRequestStatus } from '../github/github.js';
+import { host } from '../host/host.js';
+import { withResourceLock } from '../locks/locks.js';
+import { log } from '../logger.js';
+import { asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, releaseCheckout, type AgentLease } from './agent-user.js';
+import type { PreparedTask, TaskCheckout } from './agent-task-types.js';
+import { sessionKept } from './conversation/session.js';
+import { activeRepo, withActiveRepo } from './repo-context.js';
+import { repoAccount } from './repo-agent.js';
+
+// The workshop of a branch (#898): the clone where ronin works on a PR, and
+// the agent's session, kept from one run to the next until the PR is merged
+// or closed. Each run on the branch starts in the same clone (its
+// dependencies already installed) and resumes the session of the one before
+// (`--resume`, the engine of #841): the agent that fixes a review is the one
+// that wrote the code. The clone belongs to a user of its own while it lives
+// (agent-user.ts's `checkout`), and one run works in it at a time.
+//
+// A run starts from the branch as origin has it, as a fresh clone did: what
+// a run left without pushing is thrown away, but not what git ignores (its
+// node_modules, its builds).
+//
+// What it keeps, next to the clone, in `<clone>.agent/`: the agent's config
+// (`claude/`, where its sessions are) and `workshop.json`, with the branch,
+// its last session and when it was last used. The tick takes the workshop of
+// a branch without an open PR (sweepWorkshops); past the disk limit
+// (WORKSHOP_DISK_GB), the clones least used go, and their sessions stay
+// (pruneWorkshops).
+
+const PREFIX = 'workshop-';
+
+// A branch without a PR yet is one that is being worked on: its workshop
+// waits this long after its last use before the tick takes it.
+const GRACE_MS = 60 * 60 * 1000;
+
+interface WorkshopState {
+  branch: string;
+  session?: string;
+  at: string;
+}
+
+export type WorkshopCheckout = Extract<TaskCheckout, { kind: 'branch' } | { kind: 'pr-branch' }>;
+
+export const isWorkshopCheckout = (checkout: TaskCheckout): checkout is WorkshopCheckout => checkout.kind === 'branch' || checkout.kind === 'pr-branch';
+
+export const workshopDirFor = (branch: string) => join(activeRepo().worktreeBasePath, `${PREFIX}${branch.replaceAll('/', '-')}`);
+
+const homeOf = (dir: string) => `${dir}.agent`;
+const stateFile = (dir: string) => join(homeOf(dir), 'workshop.json');
+const lockOf = (dir: string) => `workshop:${activeRepo().productRepo}:${dir.slice(dir.lastIndexOf('/') + 1)}`;
+
+async function readState(dir: string): Promise<WorkshopState | null> {
+  try {
+    const state = JSON.parse(await readFile(stateFile(dir), 'utf8')) as Partial<WorkshopState>;
+
+    return typeof state.branch === 'string' && typeof state.at === 'string' ? (state as WorkshopState) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeState(dir: string, state: WorkshopState): Promise<void> {
+  await host().fs.mkdir(homeOf(dir), { recursive: true, mode: 0o711 });
+  await writeFile(stateFile(dir), JSON.stringify(state), { mode: 0o600 });
+}
+
+// Where the run starts: the branch on origin, or, for ronin's own branch
+// that origin doesn't have yet, its base.
+async function startRef(branch: string, checkout: WorkshopCheckout): Promise<string> {
+  if (checkout.kind === 'pr-branch') return `origin/${branch}`;
+
+  const onOrigin = await host()
+    .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: activeRepo().productRepoPath })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (onOrigin) return `origin/${branch}`;
+
+  const base = checkout.baseBranch ?? activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
+
+  return base.startsWith('origin/') ? base : `origin/${base}`;
+}
+
+// The clone, up to date with origin and on the run's starting point: the
+// one it already has, or a new one with a user of its own.
+async function ready(dir: string, branch: string, checkout: WorkshopCheckout, purpose: string): Promise<AgentLease> {
+  const repo = activeRepo().productRepoPath;
+  await host().exec('git', ['fetch', 'origin'], { cwd: repo });
+  const ref = await startRef(branch, checkout);
+  const held = (await host().fs.exists(join(dir, '.git'))) ? await checkoutLease(dir) : null;
+  if (held) {
+    const git = (args: string[]) => host().exec('git', args, asAgent(held, { cwd: dir }));
+    await git(['fetch', '--quiet', '--no-tags', repo, '+refs/remotes/origin/*:refs/remotes/origin/*']);
+    await git(['reset', '--quiet', '--hard']);
+    await git(['clean', '--quiet', '-fd']);
+    await git(checkout.kind === 'branch' ? ['checkout', '--quiet', '--force', '-B', branch, ref] : ['checkout', '--quiet', '--force', '--detach', ref]);
+
+    return held;
+  }
+
+  // A clone without its user (one cut halfway, or from before) isn't trusted: it goes.
+  await releaseCheckout(dir);
+  await host().fs.rm(dir, { recursive: true, force: true });
+  const lease = (await leaseAgentUser(purpose, { checkout: dir }))!;
+  try {
+    await agentCloneAt(dir, ref, lease);
+    if (checkout.kind === 'branch') await host().exec('git', ['checkout', '--quiet', '-B', branch], asAgent(lease, { cwd: dir }));
+
+    return lease;
+  } catch (error) {
+    await host()
+      .fs.rm(dir, { recursive: true, force: true })
+      .catch(() => {});
+    await releaseAgentUser(lease).catch(() => {});
+    throw error;
+  }
+}
+
+export interface Workshop {
+  dir: string;
+  user: AgentLease;
+  // The run's conversation: the session of the run before, while it's kept.
+  conversation: NonNullable<PreparedTask['conversation']>;
+}
+
+// Runs `fn` in the branch's workshop, one run at a time: the next one waits.
+export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, purpose: string, fn: (workshop: Workshop) => Promise<T>): Promise<T> {
+  const dir = workshopDirFor(branch);
+  let result: T | undefined;
+  await withResourceLock(lockOf(dir), 'wait', async () => {
+    const user = await ready(dir, branch, checkout, purpose);
+    const state = (await readState(dir)) ?? { branch, at: new Date().toISOString() };
+    const claude = join(homeOf(dir), 'claude');
+    await host().fs.mkdir(homeOf(dir), { recursive: true, mode: 0o711 });
+    await host().fs.mkdir(claude, { recursive: true });
+    const kept = state.session && (await sessionKept(state.session, { kept: claude, account: repoAccount().claudeConfigDir })) ? state.session : null;
+    await writeState(dir, { ...state, branch, at: new Date().toISOString() });
+
+    result = await fn({
+      dir,
+      user,
+      conversation: {
+        resume: kept,
+        dir: claude,
+        onSession: async (session) => writeState(dir, { branch, session, at: new Date().toISOString() }),
+      },
+    });
+  });
+
+  return result as T;
+}
+
+async function workshopDirs(base: string): Promise<string[]> {
+  const names = await readdir(base).catch(() => [] as string[]);
+
+  return names.filter((name) => name.startsWith(PREFIX) && !name.endsWith('.agent')).map((name) => join(base, name));
+}
+
+// The whole workshop, its session too, when nobody is working in it.
+async function removeWorkshop(dir: string, keepSession = false): Promise<boolean> {
+  return withResourceLock(lockOf(dir), 'skip', async () => {
+    await releaseCheckout(dir);
+    await host().fs.rm(dir, { recursive: true, force: true });
+    if (!keepSession) await host().fs.rm(homeOf(dir), { recursive: true, force: true });
+  });
+}
+
+// The tick's, in the active repo: the workshops of branches without an open
+// PR go, once nobody has used them for a while. Returns their branches.
+export async function sweepWorkshops(open: Pick<PullRequestStatus, 'headRefName'>[], now = Date.now()): Promise<string[]> {
+  const branches = new Set(open.map((pr) => pr.headRefName));
+  const swept: string[] = [];
+  for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
+    const state = await readState(dir);
+    const idle = !state || now - Date.parse(state.at) > GRACE_MS;
+    if ((state && branches.has(state.branch)) || !idle) continue;
+
+    if (await removeWorkshop(dir)) swept.push(state?.branch ?? dir);
+  }
+
+  // A session whose clone already went, and whose branch has no PR either.
+  const names = await readdir(activeRepo().worktreeBasePath).catch(() => [] as string[]);
+  for (const name of names.filter((n) => n.startsWith(PREFIX) && n.endsWith('.agent'))) {
+    const dir = join(activeRepo().worktreeBasePath, name.slice(0, -'.agent'.length));
+    if (await host().fs.exists(dir)) continue;
+
+    const state = await readState(dir);
+    if (state && (branches.has(state.branch) || now - Date.parse(state.at) <= GRACE_MS)) continue;
+
+    await host().fs.rm(homeOf(dir), { recursive: true, force: true });
+  }
+
+  return swept;
+}
+
+async function sizeKb(dir: string): Promise<number> {
+  const { stdout } = await host().exec('du', ['-sk', dir]);
+
+  return Number(stdout.split(/\s/)[0]) || 0;
+}
+
+// The scheduler's, over every repo: past `limitGb`, the clones used least
+// recently go until the rest fit. Their sessions stay, for the next run on
+// the branch to resume in a new clone. Returns the clones it took.
+export async function pruneWorkshops(limitGb = config.workshopDiskGb): Promise<string[]> {
+  const all: Array<{ dir: string; kb: number; at: number; repo: Awaited<ReturnType<typeof loadRepos>>[number] }> = [];
+  for (const entry of await loadRepos()) {
+    await withActiveRepo(entry, async () => {
+      for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
+        const state = await readState(dir);
+        all.push({ dir, kb: await sizeKb(dir).catch(() => 0), at: state ? Date.parse(state.at) : 0, repo: entry });
+      }
+    });
+  }
+
+  let total = all.reduce((sum, w) => sum + w.kb, 0);
+  const limitKb = limitGb * 1024 * 1024;
+  const pruned: string[] = [];
+  for (const w of all.sort((a, b) => a.at - b.at)) {
+    if (total <= limitKb) break;
+
+    const gone = await withActiveRepo(w.repo, () => removeWorkshop(w.dir, true)).catch((error) => {
+      log.error(`taller: no se pudo borrar ${w.dir}`, error);
+      return false;
+    });
+    if (!gone) continue;
+
+    total -= w.kb;
+    pruned.push(w.dir);
+  }
+
+  return pruned;
+}

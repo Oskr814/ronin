@@ -10,6 +10,7 @@ import { readiness, type Missing } from '@platform/integrations/registry/credent
 import { canLaunch, githubWait } from '@platform/quotas/gate.js';
 import { pruneFailureSignatures, pruneInternalReviewedSha } from '@platform/state/local-state.js';
 import { sweepOrphanedWorktrees } from '@platform/git/worktree.js';
+import { sweepWorkshops } from '@platform/agents/workshop.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/schedule.js';
 import { sweepPreviews } from '@domains/previews/preview.js';
 import { sweepSpecs } from '@domains/spec/lifecycle.js';
@@ -160,6 +161,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       try {
         if (!open) return;
         await sweepOrphanedWorktrees(open);
+        const workshops = await sweepWorkshops(open);
+        if (workshops.length) log.info(`taller: borrados los de ${workshops.join(', ')}, sin pull request abierto`);
         await pruneFailureSignatures(open.map((pr) => pr.number));
         await pruneInternalReviewedSha(open.map((pr) => pr.number));
       } catch (error) {

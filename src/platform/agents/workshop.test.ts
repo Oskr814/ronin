@@ -1,0 +1,171 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTestDb } from '@platform/db/use-test-db.js';
+
+// The locks are in the database (#831).
+useTestDb(['locks', 'lock_waits']);
+
+vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+
+const root = mkdtempSync(join(tmpdir(), 'ronin-workshop-'));
+const entry = {
+  productRepo: 'northwind/shoppingcart',
+  productRepoPath: join(root, 'repo'),
+  worktreeBasePath: join(root, 'worktrees'),
+  worktreeBaseRef: 'origin/main',
+};
+vi.mock('@platform/agents/repo-context.js', () => ({
+  activeRepo: () => entry,
+  withActiveRepo: (_entry: unknown, fn: () => unknown) => fn(),
+}));
+vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [entry] }));
+vi.mock('@platform/agents/repo-agent.js', () => ({ repoAccount: () => ({ claudeConfigDir: join(root, 'account') }) }));
+
+// A user per clone, as agent-user.ts leases them, without real uids.
+const leases = new Map<string, { name: string }>();
+const leaseAgentUser = vi.fn(async (_purpose: string, opts: { checkout?: string } = {}) => {
+  const lease = { name: `agent-${leases.size + 1}`, uid: 0, gid: 0, home: root, id: String(leases.size + 1), slot: leases.size + 1, purpose: '' };
+  if (opts.checkout) leases.set(opts.checkout, lease);
+  return lease;
+});
+vi.mock('@platform/agents/agent-user.js', () => ({
+  leaseAgentUser: (purpose: string, opts?: { checkout?: string }) => leaseAgentUser(purpose, opts),
+  releaseAgentUser: async () => {},
+  checkoutLease: async (dir: string) => leases.get(dir) ?? null,
+  releaseCheckout: async (dir: string) => void leases.delete(dir),
+  asAgent: (_user: unknown, opts: object) => opts,
+}));
+vi.mock('@platform/git/agent-clones.js', () => ({
+  agentCloneAt: async (dir: string, ref: string) => {
+    mkdirSync(dir, { recursive: true });
+    git(dir, 'clone', '--quiet', '--shared', '--no-checkout', entry.productRepoPath, '.');
+    git(dir, 'fetch', '--quiet', '--no-tags', entry.productRepoPath, '+refs/remotes/origin/*:refs/remotes/origin/*');
+    git(dir, 'checkout', '--quiet', '--detach', ref);
+    return dir;
+  },
+}));
+
+const { inWorkshop, pruneWorkshops, sweepWorkshops, workshopDirFor } = await import('./workshop.js');
+
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
+const origin = join(root, 'origin');
+const BRANCH = 'ronin/12/slice-1';
+const HOUR = 60 * 60 * 1000;
+
+function commitOnOrigin(branch: string, file: string, text: string) {
+  git(origin, 'checkout', '--quiet', '-B', branch);
+  writeFileSync(join(origin, file), text);
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '--quiet', '-m', file);
+  git(origin, 'checkout', '--quiet', 'main');
+}
+
+// What a run sees and leaves: the workshop's dir, its file, its session.
+const run = (leave?: (dir: string) => void, session = 'sesion-1') =>
+  inWorkshop(BRANCH, { kind: 'branch' }, 'implement-slice', async (w) => {
+    const seen = { dir: w.dir, user: w.user.name, file: readFileSync(join(w.dir, 'a.txt'), 'utf8'), resume: w.conversation.resume };
+    leave?.(w.dir);
+    // The agent keeps its session under projects/<folder>/ in its config.
+    mkdirSync(join(w.conversation.dir, 'projects', 'w'), { recursive: true });
+    writeFileSync(join(w.conversation.dir, 'projects', 'w', `${session}.jsonl`), '{}');
+    await w.conversation.onSession(session);
+    return seen;
+  });
+
+beforeEach(() => {
+  execFileSync('rm', ['-rf', origin, entry.productRepoPath, entry.worktreeBasePath]);
+  leases.clear();
+  leaseAgentUser.mockClear();
+  mkdirSync(origin);
+  git(origin, 'init', '--quiet', '-b', 'main');
+  writeFileSync(join(origin, '.gitignore'), 'node_modules/\n');
+  writeFileSync(join(origin, 'a.txt'), 'base');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '--quiet', '-m', 'base');
+  execFileSync('git', ['clone', '--quiet', origin, entry.productRepoPath]);
+});
+
+describe("a branch's workshop", () => {
+  it('starts a new branch from the base, with a user of its own, and no session to resume', async () => {
+    const seen = await run();
+
+    expect(seen).toEqual({ dir: workshopDirFor(BRANCH), user: 'agent-1', file: 'base', resume: null });
+    expect(git(seen.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(BRANCH);
+  });
+
+  it('keeps the clone and its user for the next run, which resumes the session and starts from origin, keeping what git ignores', async () => {
+    await run((dir) => {
+      mkdirSync(join(dir, 'node_modules'));
+      writeFileSync(join(dir, 'node_modules', 'dep.js'), 'x');
+      writeFileSync(join(dir, 'a.txt'), 'sin subir');
+    });
+    commitOnOrigin(BRANCH, 'a.txt', 'subido');
+
+    const seen = await run(undefined, 'sesion-2');
+
+    expect(seen).toMatchObject({ user: 'agent-1', file: 'subido', resume: 'sesion-1' });
+    expect(existsSync(join(seen.dir, 'node_modules', 'dep.js'))).toBe(true);
+    expect(leaseAgentUser).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(readFileSync(`${seen.dir}.agent/workshop.json`, 'utf8'))).toMatchObject({ branch: BRANCH, session: 'sesion-2' });
+  });
+
+  it('starts a new session when the one before is gone', async () => {
+    const { dir } = await run();
+    execFileSync('rm', ['-rf', join(`${dir}.agent`, 'claude', 'projects')]);
+
+    const seen = await run();
+
+    expect(seen.resume).toBeNull();
+  });
+
+  it('runs one at a time: the second waits for the first', async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const first = inWorkshop(BRANCH, { kind: 'branch' }, 'a', async () => {
+      order.push('first');
+      await new Promise<void>((resolve) => (release = resolve));
+      order.push('first done');
+    });
+    await vi.waitFor(() => expect(order).toEqual(['first']));
+    const second = inWorkshop(BRANCH, { kind: 'branch' }, 'b', async () => void order.push('second'));
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([first, second]);
+
+    expect(order).toEqual(['first', 'first done', 'second']);
+  });
+
+  it('is swept once its branch has no open PR and nobody used it for a while, with its session', async () => {
+    const { dir } = await run();
+
+    const open = await sweepWorkshops([{ headRefName: BRANCH }], Date.now() + 2 * HOUR);
+    const recent = await sweepWorkshops([], Date.now());
+    const closed = await sweepWorkshops([], Date.now() + 2 * HOUR);
+
+    expect([open, recent, closed]).toEqual([[], [], [BRANCH]]);
+    expect(existsSync(dir)).toBe(false);
+    expect(existsSync(`${dir}.agent`)).toBe(false);
+    expect(leases.has(dir)).toBe(false);
+  });
+
+  it('past the disk limit, loses the clones least used, and keeps their sessions', async () => {
+    const { dir } = await run();
+    const other = 'feat/otro';
+    commitOnOrigin(other, 'b.txt', 'otro');
+    await inWorkshop(other, { kind: 'pr-branch' }, 'fix-comments', async () => {});
+    const old = new Date(Date.now() - HOUR);
+    writeFileSync(`${dir}.agent/workshop.json`, JSON.stringify({ branch: BRANCH, session: 'sesion-1', at: old.toISOString() }));
+
+    const pruned = await pruneWorkshops(0.0000001);
+    const none = await pruneWorkshops(100);
+
+    expect(pruned[0]).toBe(dir);
+    expect(none).toEqual([]);
+    expect(existsSync(dir)).toBe(false);
+    expect(existsSync(`${dir}.agent/workshop.json`)).toBe(true);
+  });
+});
