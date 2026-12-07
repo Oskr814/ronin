@@ -12,8 +12,7 @@
 export const PRIORITY = {
   // A person is waiting on ronin's answer: a review on its PR to attend,
   // comments or a mention, the internal review a PR needs before a person
-  // decides on it, the conversation of a spec, a portal request, a
-  // presentation being read.
+  // decides on it, the conversation of a spec, a portal request.
   person: 40,
   // Someone else's PR waiting for its review. A person waits on it too, so
   // it goes ahead of ronin's own new work: otherwise a burst of slices could
@@ -39,8 +38,6 @@ const BY_KIND: Record<string, PriorityLevel> = {
   'idle-commands': 'person',
   'fix-findings': 'person',
   'portal-request': 'person',
-  'present-pr': 'person',
-  'present-answer': 'person',
   'external-review': 'review',
   issue: 'work',
   spike: 'work',

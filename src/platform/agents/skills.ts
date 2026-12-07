@@ -38,8 +38,6 @@ export const TASK_SKILL: Record<string, string> = {
   'portal-reproduce': 'reproduce-error',
   'write-update': 'write-update',
   'meeting-read': 'read-meeting',
-  'present-pr': 'present-pr',
-  'present-answer': 'present-pr',
   'pr-question': 'present-pr',
   improve: 'improve',
   'live-edit': 'live-edit',

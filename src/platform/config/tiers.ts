@@ -15,7 +15,6 @@ export const TIER_NAME: Record<Tier, string> = { fast: 'Rápido', normal: 'Norma
 export const TASK_TIER: Record<string, Tier> = {
   'preview-data-delta': 'fast',
   'portal-interview': 'fast',
-  'present-answer': 'fast',
   // A question on lines selected in Archivos (#898): someone waits on the page.
   'pr-question': 'fast',
   'explore-feedback': 'fast',
@@ -27,7 +26,6 @@ export const TASK_TIER: Record<string, Tier> = {
   'preview-seed-catalog': 'normal',
   'write-update': 'normal',
   'meeting-read': 'normal',
-  'present-pr': 'normal',
 };
 
 export const tierOf = (taskType: string): Tier => TASK_TIER[taskType] ?? 'deep';

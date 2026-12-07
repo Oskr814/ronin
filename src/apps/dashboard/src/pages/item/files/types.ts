@@ -72,13 +72,6 @@ export interface FilesCtx {
 
 export type ComposerT = ComponentType<{ ctx: FilesCtx; file: PrFile | null }>;
 
-// Presenting (#479): whether it's the file of the stop, its lines lit, and what no part explains.
-export interface CardTour {
-  here: boolean;
-  lit: Set<string> | null;
-  uncovered: Set<string>;
-}
-
 // What a card calls: the tab's, plus its own fold and "viewed".
 export type CardCalls = Pick<FilesCtx, 'setComp' | 'openComposer' | 'focus' | 'send' | 'resolve' | 'deletePending' | 'showMore' | 'suggest'> & {
   askRonin: () => Promise<void>;

@@ -4,14 +4,14 @@ import { publishQuietly } from '@platform/events/bus.js';
 import type { Presentation, PresentationRow, PresentationStatus, PresentationSource } from './types.js';
 
 // A PR's presentation (#479), one per head it was made at: asked from
-// Archivos, made by its worker (worker.ts), read by every screen on the PR.
-// A new head doesn't touch the one before: the tablero shows it as of an
-// earlier version until someone presents again.
+// Archivos, made by the PR's companion (#898, part 3), read by every screen
+// on the PR. A new head doesn't touch the one before: the tablero shows it
+// as of an earlier version until someone presents again.
 
-// Longer than any run takes: one still pending or running after this, its worker died.
-export const STALE_MS = 2 * 60 * 60 * 1000;
+// Longer than the companion takes: one still pending or running after this, it went.
+export const STALE_MS = 20 * 60 * 1000;
 
-const COLUMNS = ['repo', 'pr', 'head_sha', 'status', 'source', 'data', 'error', 'run_ids', 'requested_by', 'requested_at', 'finished_at'] as const;
+const COLUMNS = ['repo', 'pr', 'head_sha', 'status', 'source', 'data', 'error', 'requested_by', 'requested_at', 'finished_at'] as const;
 type Row = {
   repo: string;
   pr: number;
@@ -20,7 +20,6 @@ type Row = {
   source: string | null;
   data: unknown;
   error: string | null;
-  run_ids: unknown;
   requested_by: string;
   requested_at: Date;
   finished_at: Date | null;
@@ -37,7 +36,6 @@ function toPresentation(row: Row, now = Date.now()): PresentationRow {
     source: row.source as PresentationSource | null,
     data: (row.data ?? null) as Presentation | null,
     error: died ? 'la corrida se cortó sin terminar' : row.error,
-    runIds: (row.run_ids ?? []) as string[],
     requestedBy: row.requested_by,
     requestedAt: row.requested_at.toISOString(),
     finishedAt: row.finished_at?.toISOString() ?? null,
@@ -53,25 +51,28 @@ type Key = { repo: string; pr: number; headSha: string };
 const at = (db: Db, k: Key) => db.updateTable('pr_presentations').where('repo', '=', k.repo).where('pr', '=', k.pr).where('head_sha', '=', k.headSha);
 
 // Asks for this head's. One being made is the one asked for (`existing`),
-// unless its worker died; a finished one is made again only with `again`.
-export async function requestPresentation(db: Db, k: Key & { by: string; again?: boolean }): Promise<{ row: PresentationRow; existing: boolean }> {
+// unless its companion went; a finished one is made again only with `again`.
+// `source`: 'run' on ronin's PR, which the workshop's session wrote; the
+// companion says 'reading' if it has no such session.
+export async function requestPresentation(
+  db: Db,
+  k: Key & { by: string; source: PresentationSource; again?: boolean },
+): Promise<{ row: PresentationRow; existing: boolean }> {
   const current = await getPresentation(db, k);
   const busy = current && (current.status === 'pending' || current.status === 'running');
   if (current && (busy || (current.status === 'ready' && !k.again))) return { row: current, existing: true };
   const row = await db
     .insertInto('pr_presentations')
-    .values({ repo: k.repo, pr: k.pr, head_sha: k.headSha, status: 'pending', requested_by: k.by })
+    .values({ repo: k.repo, pr: k.pr, head_sha: k.headSha, status: 'pending', source: k.source, requested_by: k.by })
     .onConflict((oc) =>
       oc.columns(['repo', 'pr', 'head_sha']).doUpdateSet({
         status: 'pending',
-        source: null,
+        source: k.source,
         data: null,
         error: null,
-        run_ids: '[]',
         requested_by: k.by,
         requested_at: sql<string>`now()`,
         finished_at: null,
-        agent_session: null,
       }),
     )
     .returning(COLUMNS)
@@ -105,49 +106,59 @@ export async function latestPresentation(db: Db, repo: string, pr: number, headS
   return row ? toPresentation(row) : null;
 }
 
-// Its worker took it: whose words it is, from the start.
-export async function startPresentation(db: Db, k: Key, source: PresentationSource): Promise<void> {
-  const row = await at(db, k).set({ status: 'running', source }).returning(COLUMNS).executeTakeFirst();
-  if (row) told(db, toPresentation(row));
+// The companion takes the PR's newest one asked for, if it waits, now being made.
+export async function claimPresentation(db: Db, repo: string, pr: number): Promise<PresentationRow | null> {
+  const row = await db
+    .updateTable('pr_presentations')
+    .set({ status: 'running' })
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('status', '=', 'pending')
+    .where('requested_at', '>', sql<Date>`now() - ${`${STALE_MS / 1000} seconds`}::interval`)
+    .where(
+      'head_sha',
+      '=',
+      db
+        .selectFrom('pr_presentations')
+        .select('head_sha')
+        .where('repo', '=', repo)
+        .where('pr', '=', pr)
+        .where('status', '=', 'pending')
+        .orderBy('requested_at', 'desc')
+        .limit(1)
+        .forUpdate()
+        .skipLocked(),
+    )
+    .returning(COLUMNS)
+    .executeTakeFirst();
+
+  return row ? told(db, toPresentation(row)) : null;
 }
 
-export async function addPresentationRun(db: Db, k: Key, runId: string): Promise<void> {
-  await at(db, k)
-    .set({ run_ids: sql<string>`run_ids || ${JSON.stringify([runId])}::jsonb` })
+// What's still waiting when the companion can't go on: each fails, with why.
+export async function failPresentations(db: Db, repo: string, pr: number, error: string): Promise<void> {
+  const rows = await db
+    .updateTable('pr_presentations')
+    .set({ status: 'failed', error: error.slice(0, 300), finished_at: sql<string>`now()` })
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('status', 'in', ['pending', 'running'])
+    .returning(COLUMNS)
     .execute();
+  for (const row of rows) told(db, toPresentation(row));
 }
 
-// `session`: the agent's that made it (#841), for its questions to go on from.
-export async function finishPresentation(db: Db, k: Key, outcome: { data: Presentation; session?: string } | { error: string }): Promise<void> {
+// `source`: whose words it ended up being.
+export async function finishPresentation(db: Db, k: Key, outcome: { data: Presentation; source: PresentationSource } | { error: string }): Promise<void> {
   const row = await at(db, k)
     .set({
+      ...('source' in outcome ? { source: outcome.source } : {}),
       status: 'data' in outcome ? 'ready' : 'failed',
       data: 'data' in outcome ? JSON.stringify(outcome.data) : null,
       error: 'error' in outcome ? outcome.error : null,
-      agent_session: 'data' in outcome ? (outcome.session ?? null) : null,
       finished_at: sql<string>`now()`,
     })
     .returning(COLUMNS)
     .executeTakeFirst();
   if (row) told(db, toPresentation(row));
-}
-
-// The agent's session that made this head's (#841), while it's ready.
-export async function presentationSession(db: Db, k: Key): Promise<string | null> {
-  const row = await db
-    .selectFrom('pr_presentations')
-    .select(['agent_session', 'status'])
-    .where('repo', '=', k.repo)
-    .where('pr', '=', k.pr)
-    .where('head_sha', '=', k.headSha)
-    .executeTakeFirst();
-
-  return row?.status === 'ready' ? row.agent_session : null;
-}
-
-// The PRs of a repo with a presentation asked for since `since`: their sessions stay (sessions.ts).
-export async function presentedSince(db: Db, repo: string, since: Date): Promise<Set<number>> {
-  const rows = await db.selectFrom('pr_presentations').select('pr').distinct().where('repo', '=', repo).where('requested_at', '>=', since).execute();
-
-  return new Set(rows.map((r) => r.pr));
 }

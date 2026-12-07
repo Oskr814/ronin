@@ -62,6 +62,7 @@ import * as m0060 from './0060_change_releases.js';
 import * as m0061 from './0061_drop_model_import.js';
 import * as m0062 from './0062_presentation_session.js';
 import * as m0063 from './0063_pr_companion.js';
+import * as m0064 from './0064_light_presentation.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -131,4 +132,5 @@ export const migrations: Record<string, Migration> = {
   '0061_drop_model_import': m0061,
   '0062_presentation_session': m0062,
   '0063_pr_companion': m0063,
+  '0064_light_presentation': m0064,
 };

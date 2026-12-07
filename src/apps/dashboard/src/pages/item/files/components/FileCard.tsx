@@ -4,22 +4,20 @@ import { diffLines, startComment, useDraftComments } from '@apps/dashboard/src/l
 import { BIG_DIFF_LINES, fileAnchor, threadsSeen, type PrFile } from '../diff.js';
 import { isMarkdown, MdToggle, PrMdView, useMdMode } from '../MdView.js';
 import { diffRows, DiffTable } from '../Diff.js';
-import type { CardCalls, CardTour, Composing, FilesCtx } from '../types.js';
+import type { CardCalls, Composing, FilesCtx } from '../types.js';
 import { estimatedHeight, HEADER_PX, sized, useNear } from '../useNear.js';
 import { Composer } from './Composer.js';
 import { FileThread } from './FileThread.js';
 import { AskedThread } from './AskedThread.js';
 
 // `eager`: its diff is drawn now, without waiting to be near the view: the
-// file gone to (j/k, the tree, a comment), the stop of the walk, the one
-// being commented.
+// file gone to (j/k, the tree, a comment), the one being commented.
 interface CardProps {
   ctx: FilesCtx;
   file: PrFile;
   folded: boolean;
   seen: boolean;
   explicit: boolean;
-  tour?: CardTour;
   eager: boolean;
   // What was read of the whole file, for "show more lines": the map is the tab's, and changes in place.
   content: string;
@@ -28,9 +26,8 @@ interface CardProps {
 
 // A card is drawn again only when something of its own changed (#504): with
 // hundreds of files, every "viewed", comment or reading of the PR drew all
-// of them. Presenting, every one is, as the walk lights and dims them.
+// of them.
 export const FileCard = memo(FileCardView, (prev, next) => {
-  if (prev.tour || next.tour) return false;
   const p = prev.ctx;
   const n = next.ctx;
   const path = next.file.path;
@@ -65,7 +62,7 @@ function sameComposer(a: Composing | null, b: Composing | null, path: string): b
   return !here(a) && !here(b);
 }
 
-function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }: CardProps) {
+function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardProps) {
   const toggle = () => calls.toggle(file);
   const setViewed = (on: boolean) => calls.setViewed(file.path, on);
   const [card, near] = useNear(eager || folded);
@@ -140,11 +137,6 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
         <span>{parts.length ? `${parts.join('/')}/` : ''}</span>
         <b>{name}</b>
       </span>
-      {tour && tour.uncovered.size > 0 && (
-        <span className="tour-miss" title="Líneas de código cambiadas que ninguna parte explica">
-          {tour.uncovered.size} sin explicar
-        </span>
-      )}
       {markdown && !folded && <MdToggle mode={mode} set={setMode} />}
       <span className="addel">
         <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
@@ -161,7 +153,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
   if (folded) {
     const big = !seen && file.additions + file.deletions > BIG_DIFF_LINES && !explicit;
     return (
-      <section className={`fcard folded${tour && !tour.here ? ' off' : ''}`} id={fileAnchor(file.path)} data-file={file.path} style={sized(HEADER_PX)}>
+      <section className="fcard folded" id={fileAnchor(file.path)} data-file={file.path} style={sized(HEADER_PX)}>
         {header}
         {comp && <div className="ftop-threads">{comp}</div>}
         {big && (
@@ -175,13 +167,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
   // Far from the view: as tall as its lines, without them (#504).
   if (!near)
     return (
-      <section
-        className={`fcard${tour && !tour.here ? ' off' : ''}`}
-        id={fileAnchor(file.path)}
-        data-file={file.path}
-        ref={card}
-        style={sized(HEADER_PX + estimatedHeight(file))}
-      >
+      <section className="fcard" id={fileAnchor(file.path)} data-file={file.path} ref={card} style={sized(HEADER_PX + estimatedHeight(file))}>
         {header}
         <div className="fpend" style={{ height: estimatedHeight(file) }} aria-hidden="true" />
       </section>
@@ -191,13 +177,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
   const top = own.filter((t) => !body?.placed.has(t));
   const above = top.length > 0 || comp || askedTop.length > 0;
   return (
-    <section
-      className={`fcard${tour && !tour.here ? ' off' : ''}`}
-      id={fileAnchor(file.path)}
-      data-file={file.path}
-      ref={card}
-      style={sized(HEADER_PX + estimatedHeight(file))}
-    >
+    <section className="fcard" id={fileAnchor(file.path)} data-file={file.path} ref={card} style={sized(HEADER_PX + estimatedHeight(file))}>
       {header}
       {above && (
         <div className="ftop-threads">
@@ -217,7 +197,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, tour, eager, calls }:
         />
       ) : body ? (
         <div onMouseUp={onCode}>
-          <DiffTable ctx={cctx} file={file} rows={body.rows} Composer={Composer} tour={tour} />
+          <DiffTable ctx={cctx} file={file} rows={body.rows} Composer={Composer} />
         </div>
       ) : (
         <p className="nodiff">

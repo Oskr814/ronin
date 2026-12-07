@@ -463,7 +463,7 @@ export interface LiveTokensTable {
   used_at: MaybeStamp;
 }
 
-// A PR presented by ronin, per head (domains/review/present/store.ts, #479).
+// A PR presented by ronin, per head (domains/review/present/store.ts, #479), made by its companion (#898).
 export interface PrPresentationsTable {
   repo: string;
   pr: number;
@@ -472,41 +472,9 @@ export interface PrPresentationsTable {
   source: string | null;
   data: ColumnType<unknown, string | null | undefined, string | null>;
   error: string | null;
-  run_ids: ColumnType<unknown, string | undefined, string>;
   requested_by: string;
   requested_at: Stamp;
   finished_at: MaybeStamp;
-  // The agent's session that made it (#841), for its questions to go on from.
-  agent_session: ColumnType<string | null, string | null | undefined, string | null>;
-}
-
-// What's asked about a part of a presentation, and ronin's answer (domains/review/present/questions.ts, #479).
-export interface PresentationQuestionsTable {
-  id: Generated<string>;
-  repo: string;
-  pr: number;
-  head_sha: string;
-  path: string;
-  part: number;
-  question: string;
-  answer: string | null;
-  status: string;
-  error: string | null;
-  run_id: string | null;
-  asked_by: string;
-  asked_at: Stamp;
-  answered_at: MaybeStamp;
-}
-
-// A part someone marked as convincing (#479): only theirs.
-export interface PresentationReviewedTable {
-  repo: string;
-  pr: number;
-  head_sha: string;
-  path: string;
-  part: number;
-  login: string;
-  at: Stamp;
 }
 
 // What's asked about lines selected in a PR's Archivos (#898), answered by
@@ -885,8 +853,6 @@ export interface Database {
   spec_messages: SpecMessagesTable;
   spec_prototypes: SpecPrototypesTable;
   pr_presentations: PrPresentationsTable;
-  presentation_questions: PresentationQuestionsTable;
-  presentation_reviewed: PresentationReviewedTable;
   pr_questions: PrQuestionsTable;
   pr_companions: PrCompanionsTable;
   dashboard_tokens: DashboardTokensTable;

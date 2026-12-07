@@ -1,7 +1,7 @@
 import { Fragment, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { highlightLines } from './syntax.js';
 import { hunksOf, MORE_LINES, type Line, type PrFile, type SeenThread, type Side } from './diff.js';
-import type { CardTour, ComposerT, FilesCtx } from './types.js';
+import type { ComposerT, FilesCtx } from './types.js';
 import { FileThread } from './components/FileThread.js';
 
 export type { Composing, FilesCtx } from './types.js';
@@ -97,7 +97,7 @@ export function diffRows(ctx: FilesCtx, file: PrFile, threads: SeenThread[]): { 
 
 const MARK = { add: '+', del: '−', eq: ' ' };
 
-export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; file: PrFile; rows: Row[]; Composer: ComposerT; tour?: CardTour }) {
+export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: PrFile; rows: Row[]; Composer: ComposerT }) {
   const cols = ctx.split ? 4 : 3;
   const c = ctx.comp;
   // Its code in colors (#657), when its language is one of syntax.ts's.
@@ -201,13 +201,11 @@ export function DiffTable({ ctx, file, rows, Composer, tour }: { ctx: FilesCtx; 
         );
       case 'line': {
         const side = r.l.t === 'del' ? 'LEFT' : 'RIGHT';
-        // Presenting (#479): named by its side and number, for the balloon to point at.
+        // Named by its side and number.
         const k = r.l.t === 'del' ? `o${r.l.o}` : `n${r.l.n}`;
-        const lit = tour?.lit ? (tour.lit.has(k) || (r.l.t === 'eq' && tour.lit.has(`o${r.l.o}`)) ? ' lit' : ' dimln') : '';
-        const uncov = tour?.uncovered.has(k) ? ' uncov' : '';
         return (
           <Fragment key={i}>
-            <tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : ''}${lit}${uncov}`}>
+            <tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : ''}`}>
               {num('', 'LEFT', r.l.o, r.hunk)}
               {num('', 'RIGHT', r.l.n, r.hunk, r.l.text)}
               <td className="c">

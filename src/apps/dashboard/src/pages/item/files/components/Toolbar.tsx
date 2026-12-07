@@ -4,7 +4,7 @@ import { SourceSwitch } from '../LiveFiles.js';
 import type { PrFile } from '../diff.js';
 import type { PrFiles } from '../model.js';
 import { prefs, saveDiffMode } from '../prefs.js';
-import type { Tour } from '../useTour.js';
+import type { Present } from '../usePresent.js';
 import { PresentButton } from './PresentButton.js';
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
   files: PrFile[];
   tree: boolean;
   setTree(on: boolean): void;
-  t: Tour;
+  present: Present;
   canAsk: boolean;
   // What the person's review carries, or how to start one.
   review: ReactNode;
@@ -22,7 +22,7 @@ interface Props {
 
 // Above the diffs: the tree's button on a phone, where the files come from,
 // unified or side by side, the presentation, the count, and the review.
-export function Toolbar({ item, data, files, tree, setTree, t, canAsk, review, redraw }: Props) {
+export function Toolbar({ item, data, files, tree, setTree, present, canAsk, review, redraw }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? `https://github.com/${item.repo}/pull/${data.pr}` : null;
@@ -46,15 +46,12 @@ export function Toolbar({ item, data, files, tree, setTree, t, canAsk, review, r
         </button>
       </span>
       <PresentButton
-        repo={item.repo}
-        row={t.prow}
-        stale={t.stale}
-        presenting={t.presenting}
+        row={present.row}
+        open={present.shown}
         canAsk={canAsk}
-        asking={t.asking}
-        start={t.startTour}
-        ask={() => void t.ask(t.prow?.status === 'ready')}
-        stop={t.stopTour}
+        asking={present.asking}
+        ask={() => void present.ask()}
+        toggle={() => present.setOpen(!present.shown)}
       />
       <span>
         {files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
