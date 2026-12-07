@@ -4,13 +4,14 @@ import { isQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { waitForQuota } from './quota.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
-import { makePrototype, PrototypeDeclined, stagedConversation } from './app-run.js';
-import type { PrototypeDraft } from './types.js';
+import { distinctPairs, makePrototype, PrototypeDeclined } from '@domains/runtime/prototype.js';
+import type { PrototypeDraft } from '@domains/runtime/types.js';
+import { stagedConversation } from './requests.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { portalTask } from './prompts.js';
-import { knowledgeForRun, saveLearned } from '../knowledge/knowledge.js';
+import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
 import { getUser } from '@domains/access/accounts.js';
 import { prototypeMail } from './mail.js';
 import { launchPortalWorker } from './launch.js';
@@ -35,7 +36,7 @@ import {
 } from './requests.js';
 
 // The prototype of a small change asked in the portal (#114), made on the
-// running app (app-run.ts's makePrototype). The images stay with the
+// running app (domains/runtime/prototype.ts's makePrototype). The images stay with the
 // request, behind the person's login, and the diff stays on the runner for
 // the team. Then the person approves it, asks for an adjustment
 // (a new message, read again by classify.ts) or turns it down.
@@ -57,31 +58,6 @@ export const APPROVED_PRIORITY_REPLY =
 export const REJECTED_REPLY = 'Entendido. Se lo paso al equipo de desarrollo con tu pedido y lo que conversamos. Te aviso por correo cuando esté resuelto.';
 export const FAILED_PROTOTYPE_REPLY =
   'No pude armar el prototipo de este cambio, así que se lo paso al equipo de desarrollo con tu pedido y lo que conversamos. Te aviso por correo cuando esté resuelto.';
-
-// The pairs worth showing (#409), by their index: not one whose before and
-// after are the same image (nothing changes there), nor the same pair
-// again. Never none: when all are alike, the first stays.
-export async function distinctPairs(draft: PrototypeDraft): Promise<number[]> {
-  const digest = (shot: PrototypeDraft['antes'][number] | undefined) =>
-    shot
-      ? host()
-          .fs.readFile(shot.path)
-          .then(
-            (data) => createHash('sha256').update(data).digest('hex'),
-            () => shot.path,
-          )
-      : Promise.resolve('');
-  const seen = new Set<string>();
-  const keep: number[] = [];
-  for (let i = 0; i < Math.max(draft.antes.length, draft.despues.length); i++) {
-    const [before, after] = await Promise.all([digest(draft.antes[i]), digest(draft.despues[i])]);
-    if (before && before === after) continue;
-    if (seen.has(`${before} ${after}`)) continue;
-    seen.add(`${before} ${after}`);
-    keep.push(i);
-  }
-  return keep.length ? keep : [0];
-}
 
 // Befores and afters side by side: antes-1, después-1, antes-2…, numbered
 // by the pairs kept.
@@ -162,7 +138,7 @@ function draw(request: PortalRequest, round: number): Promise<PortalRequest | un
         }),
     },
     async (draft) => {
-      await saveLearned(request.app, draft.learned, draft.script ? { script: draft.script } : {});
+      await saveLearned(request.app, parseLearned(draft.learned), draft.script ? { script: draft.script } : {});
       return deliver(n, round, draft);
     },
   );

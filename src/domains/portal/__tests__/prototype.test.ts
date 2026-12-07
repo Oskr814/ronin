@@ -4,8 +4,8 @@ import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
-import type { PrototypeTarget } from '../app-run.js';
-import type { PrototypeDraft } from '../types.js';
+import type { PrototypeTarget } from '@domains/runtime/app-run.js';
+import type { PrototypeDraft } from '@domains/runtime/types.js';
 import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, MAX_PROTOTYPES, prototypePatchPath, requestImagePath, updateRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
@@ -17,14 +17,13 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
 const makePrototype = vi.fn();
-vi.mock('../app-run.js', async (original) => ({
-  ...(await original<typeof import('../app-run.js')>()),
+vi.mock('@domains/runtime/prototype.js', async (original) => ({
+  ...(await original<typeof import('@domains/runtime/prototype.js')>()),
   makePrototype: (...args: unknown[]) => makePrototype(...args),
 }));
 
-const { APPROVED_REPLY, decideRequest, distinctPairs, FAILED_PROTOTYPE_REPLY, proposedReply, prototypeRequest, REJECTED_REPLY } =
-  await import('../prototype.js');
-const { PrototypeDeclined } = await import('../app-run.js');
+const { APPROVED_REPLY, decideRequest, FAILED_PROTOTYPE_REPLY, proposedReply, prototypeRequest, REJECTED_REPLY } = await import('../prototype.js');
+const { distinctPairs, PrototypeDeclined } = await import('@domains/runtime/prototype.js');
 
 const shots = mkdtempSync(join(tmpdir(), 'ronin-portal-shots-'));
 for (const name of ['antes-1.png', 'despues-1.png', 'despues-2.png']) writeFileSync(join(shots, name), name);

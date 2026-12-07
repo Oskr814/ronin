@@ -2,9 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 // The domain map of #825: where each file of src/domains/ goes, and which
-// domains each one may import once it's there. The test compares today's
-// imports with that map; what's outside it is in baseline.json and may only
-// shrink, as the PRs of #831, #832 and #833 move the code.
+// domains each one may import once it's there. The test fails on any import
+// outside that map.
 
 export const SRC = resolve(import.meta.dirname, '..', '..', 'src');
 const DOMAINS = join(SRC, 'domains');
@@ -27,11 +26,9 @@ export const ALLOWED: Record<string, string[]> = {
   metrics: ['access', 'model', 'workspaces', 'develop'],
 };
 
-// Where something goes that isn't a domain: the tablero's backend, platform/,
-// or nowhere (it's deleted in #831).
+// Where something goes that isn't a domain: the tablero's backend or platform/.
 export const APPS = 'apps';
 export const PLATFORM = 'platform';
-export const DELETED = 'deleted';
 
 // Where each folder or file of src/domains/ goes (the table «De dónde a
 // dónde» of the analysis). The longest path that matches wins.
@@ -45,7 +42,6 @@ export const DESTINATION: Record<string, string> = {
   metrics: 'metrics',
   model: 'model',
   portal: 'portal',
-  'portal/app-run': 'runtime',
   previews: 'previews',
   review: 'review',
   runtime: 'runtime',
@@ -62,7 +58,7 @@ function files(dir: string): string[] {
   });
 }
 
-// Where a file of src/ goes: a domain, APPS, PLATFORM or DELETED. Undefined
+// Where a file of src/ goes: a domain, APPS or PLATFORM. Undefined
 // for a file of src/domains/ the map doesn't cover.
 export function destination(file: string): string | undefined {
   const path = relative(SRC, file).replace(/\.tsx?$/, '');
@@ -88,17 +84,17 @@ function imported(file: string): string[] {
 }
 
 // Each import of src/ that falls outside the map, as «from → to», both
-// relative to src/. Tests included: they move with their domain. What's
-// deleted in #831 doesn't count, nor what apps/ imports.
+// relative to src/. Tests included: they move with their domain. What
+// apps/ imports doesn't count.
 export function outside(): string[] {
   const found = new Set<string>();
   for (const file of files(DOMAINS)) {
     const from = destination(file);
-    if (from === undefined || from === DELETED || from === APPS) continue;
+    if (from === undefined || from === APPS) continue;
 
     for (const target of imported(file)) {
       const to = destination(target);
-      if (to === undefined || to === DELETED || to === from || to === PLATFORM || relative(SRC, target).startsWith('ui/')) continue;
+      if (to === undefined || to === from || to === PLATFORM || relative(SRC, target).startsWith('ui/')) continue;
 
       const allowed = from !== PLATFORM && to !== APPS && ALLOWED[from]?.includes(to);
       if (!allowed) found.add(`${relative(SRC, file)} → ${relative(SRC, target)}`);

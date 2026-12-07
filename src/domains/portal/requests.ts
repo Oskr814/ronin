@@ -199,3 +199,15 @@ export async function noteEvent(n: number, event: EventInput, now = new Date()):
 
 // The first line of an error, short, for an event.
 export const errorLine = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0].slice(0, 300);
+
+// The request's conversation for the agent, each image staged where it
+// can read it (domains/runtime's runOnApp `stage`): the request's own are in ronin's data.
+export async function stagedConversation(request: Pick<PortalRequest, 'number' | 'messages'>, stage: (path: string) => Promise<string>) {
+  const conversation = [];
+  for (const m of request.messages) {
+    const images = [];
+    for (const file of m.images) images.push(await stage(requestImagePath(request.number, file)));
+    conversation.push({ from: m.from, text: m.text, images });
+  }
+  return conversation;
+}

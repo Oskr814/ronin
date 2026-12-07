@@ -3,6 +3,8 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { releasePrototypeLock, runOnApp, runningApp, waitForPrototypeLock } from './app-run.js';
+export { parseTeamNotes } from './team-notes.js';
 export { appDown, appRerun, appStateDir, appUp, checkoutAgent, ensureAppWorktree, isAgentCheckout, removeAppCheckout, stepLabel } from './app.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
@@ -19,6 +21,19 @@ export {
   repoApps,
   stepsToRerun,
 } from './manifest.js';
+export { PrototypeDeclined, distinctPairs, makePrototype } from './prototype.js';
 export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
 export { appStack, runServices } from './services.js';
-export type { AppDefinition, AppSession, AppStep, AppUser, EvidenceFile, TemplateContext } from './types.js';
+export type {
+  AppDefinition,
+  AppRun,
+  AppSession,
+  AppStep,
+  AppUser,
+  EvidenceFile,
+  PrototypeBrowser,
+  PrototypeDraft,
+  PrototypeTaskBase,
+  TeamNotes,
+  TemplateContext,
+} from './types.js';

@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changedFiles, draftDiff, parsePrototypeResult, prototypeBrowsers, serverName } from '../app-run.js';
+import { changedFiles, draftDiff, prototypeBrowsers, serverName } from '../app-run.js';
+import { parsePrototypeResult } from '../prototype.js';
 
 const OUT = '/tmp/prototype-out/820-1';
 
