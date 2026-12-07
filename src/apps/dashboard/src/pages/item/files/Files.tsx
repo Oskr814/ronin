@@ -1,5 +1,5 @@
 import { SourceSwitch } from './LiveFiles.js';
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useLayoutEffect, useReducer, type MutableRefObject } from 'react';
 import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
@@ -13,24 +13,20 @@ import type { Review } from '../Review.js';
 import { BIG_DIFF_LINES, pendingOf, type PrFile } from './diff.js';
 import type { FilesRead } from './model.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
-import { litLines, uncoveredLines } from './presentation.js';
 import { prefs } from './prefs.js';
 import type { Composing, FilesCtx } from './types.js';
 import { contents, contentState, dropOldContents, useShowMore } from './useShowMore.js';
 import { useFilesApi } from './useFilesApi.js';
 import { useThreadActions } from './useThreadActions.js';
 import { useComposer } from './useComposer.js';
-import { useTour, useTourLayout } from './useTour.js';
+import { usePresent } from './usePresent.js';
 import { useFileNav } from './useFileNav.js';
 import { useCardCalls } from './useCardCalls.js';
-import { partQa } from './partQa.js';
 import { FileCard } from './components/FileCard.js';
 import { FileTree } from './components/FileTree.js';
 import { ReviewButton } from './components/ReviewButton.js';
-import { StopTalk } from './components/StopTalk.js';
 import { Toolbar } from './components/Toolbar.js';
-import { TourBanner } from './components/TourBanner.js';
-import { TourRail } from './components/TourRail.js';
+import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
 
@@ -46,16 +42,11 @@ export interface FilesKeys {
   viewed(): void;
   composing(): boolean;
   closeComposer(): void;
-  // While ronin presents the PR (#479): ← and → go through it, Esc leaves it.
-  presenting(): boolean;
-  step(by: 1 | -1): void;
-  stopPresenting(): void;
 }
 
 export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null> }) {
   const shell = useShell();
   const w = useWords()(v.item.repo);
-  const qc = useQueryClient();
   const key = v.item.id;
   // A spec's PR while its conversation goes on: its Markdown takes comments to ronin (#772).
   const spec = useSpec(v.item.id, Boolean(v.item.spec)).data?.session;
@@ -80,22 +71,14 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const pr = v.detail?.data?.pr;
   useWatch(key, Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones')));
   const askPr = useAskPr(key);
-  const t = useTour(key, data, setCur, redraw, api.failed);
-  const { presenting, pres, prow, stops, at, stop, tourPath, stale, tourOpen, setTourOpen } = t;
-  const isFolded = (file: PrFile) =>
-    presenting
-      ? file.path !== tourPath && !tourOpen[file.path]
-      : (fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES));
+  // ronin's presentation of the PR (#898, part 3), above the diffs.
+  const present = usePresent(key, data, api.failed);
+  const isFolded = (file: PrFile) => fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES);
   const { latest, calls } = useCardCalls();
-  const listed = data?.files ?? [];
-  // Presenting, in the walk's order; otherwise, in the tree's (by folder).
-  const files = presenting
-    ? [...pres!.files.flatMap((f) => listed.filter((x) => x.path === f.path)), ...listed.filter((x) => !pres!.files.some((f) => f.path === x.path))]
-    : inFolderOrder(listed);
+  const files = inFolderOrder(data?.files ?? []);
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;
   const composer = useComposer({ key, decidable: v.decidable, w, read, comp, setComp, api, files });
-  useTourLayout(t, redraw);
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
   // Marked viewed, by its checkbox or with v: the file folds and the next one
@@ -132,14 +115,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     closeComposer() {
       if (comp && !comp.sending) setComp(null);
     },
-    presenting: () => presenting,
-    step(by) {
-      if (!presenting) return;
-      const next = at + by;
-      if (next >= stops.length) return t.stopTour();
-      t.goStop(Math.max(0, next));
-    },
-    stopPresenting: () => t.stopTour(),
   };
 
   if (!data)
@@ -171,8 +146,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     comp,
     box: composer.box,
     busy: new Set(busy),
-    // Presenting, unified: the balloon points at one line, not at a pair.
-    split: !presenting && (isMobile() ? 'unified' : prefs.mode) === 'split',
+    split: (isMobile() ? 'unified' : prefs.mode) === 'split',
     contents,
     exp,
     setComp,
@@ -191,7 +165,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
   latest.current = {
     ctx: live,
-    toggle: (f) => (presenting ? setTourOpen({ ...tourOpen, [f.path]: isFolded(f) }) : setFold({ ...fold, [f.path]: !isFolded(f) })),
+    toggle: (f) => setFold({ ...fold, [f.path]: !isFolded(f) }),
     setViewed: markViewed,
   };
   // Any other PR the person can comment on: what they select gets the same menu (#796).
@@ -220,46 +194,27 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
         }
       : null;
   const canAsk = canDo(v.item.repo, 'acciones');
-  const qa = partQa({ key, t, api, headSha: data.headSha, review: review0, decidable: v.decidable, canAsk, w, shell, qc });
-  const talk = presenting && (
-    <StopTalk
-      p={pres!}
-      stops={stops}
-      at={at}
-      repo={v.item.repo}
-      balloon={prefs.tourMode === 'bubble'}
-      prev={() => keys.current?.step(-1)}
-      next={() => keys.current?.step(1)}
-      qa={qa}
-    />
-  );
-  // The current part's lines lit and the rest of its file dimmed; what no part explains, marked.
-  const tourOf = (f: PrFile) => {
-    if (!presenting) return undefined;
-    const pf = pres!.files.find((x) => x.path === f.path);
-    const part = stop && stop.part >= 0 && f.path === tourPath ? pres!.files[stop.file].parts[stop.part] : null;
-    return { here: f.path === tourPath, lit: part ? litLines(f, part) : null, uncovered: pf ? uncoveredLines(pf) : new Set<string>() };
-  };
+  // A suggested question goes to the companion, on its lines (#898, part 3).
+  const askSuggested = async (q: { path: string; from?: number; to?: number; question: string }) =>
+    asking
+      ? asking.ask({ path: q.path, from: q.from ?? null, to: q.to ?? q.from ?? null, quote: '' }, q.question)
+      : (shell.toast('Aquí no se le puede preguntar a ronin.'), false);
 
   return (
     <AskContext.Provider value={asking}>
-      <div className={`doc files${tree ? ' tree' : ''}${presenting ? ` presenting tour-${prefs.tourMode}` : ''}`} id="doc" data-key={`${key}:files`}>
-        {presenting ? (
-          <TourRail p={pres!} stops={stops} at={at} go={t.goStop} mode={prefs.tourMode} setMode={t.setTourMode} source={prow!.source} reviewed={t.reviewed} />
-        ) : (
-          <FileTree
-            files={files}
-            threads={data.threads}
-            pending={pending}
-            viewed={viewed}
-            shown={shown}
-            filter={filter}
-            setFilter={setFilter}
-            tree={tree}
-            setTree={setTree}
-            go={go}
-          />
-        )}
+      <div className={`doc files${tree ? ' tree' : ''}`} id="doc" data-key={`${key}:files`}>
+        <FileTree
+          files={files}
+          threads={data.threads}
+          pending={pending}
+          viewed={viewed}
+          shown={shown}
+          filter={filter}
+          setFilter={setFilter}
+          tree={tree}
+          setTree={setTree}
+          go={go}
+        />
         <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll}>
           <Toolbar
             item={v.item}
@@ -267,13 +222,26 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             files={files}
             tree={tree}
             setTree={setTree}
-            t={t}
+            present={present}
             canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             redraw={redraw}
           />
-          {presenting && <TourBanner repo={v.item.repo} row={prow!} stale={stale} canAsk={canAsk} redo={() => void t.ask(true)} />}
-          <div className="fcards" ref={t.cardsRef}>
+          {present.shown && (
+            <PresentationCard
+              repo={v.item.repo}
+              row={present.ready!}
+              stale={present.stale}
+              canPresent={canAsk}
+              canAsk={Boolean(asking)}
+              asked={asked ?? []}
+              go={go}
+              ask={askSuggested}
+              redo={() => void present.ask(true)}
+              close={() => present.setOpen(false)}
+            />
+          )}
+          <div className="fcards">
             {files.map((f) => (
               <FileCard
                 key={f.path}
@@ -282,26 +250,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
                 folded={isFolded(f)}
                 seen={viewed.has(f.path)}
                 explicit={fold[f.path] !== undefined}
-                tour={tourOf(f)}
-                eager={f.path === shown || f.path === tourPath || f.path === comp?.path}
+                eager={f.path === shown || f.path === comp?.path}
                 content={contentState(contents.get(`${key}|${f.path}`))}
                 calls={calls}
               />
             ))}
-            {talk && prefs.tourMode === 'bubble' && (
-              <div className="balloon" ref={t.balloonRef} aria-live="polite">
-                {talk}
-              </div>
-            )}
           </div>
           {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
           {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>
-        {talk && prefs.tourMode === 'panel' && (
-          <aside className="tour-narr" aria-live="polite">
-            {talk}
-          </aside>
-        )}
       </div>
     </AskContext.Provider>
   );

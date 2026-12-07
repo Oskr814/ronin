@@ -1,9 +1,19 @@
 import type { PrFile } from '@platform/github/github.js';
-import type { Row } from './types.js';
 
-// A PR's patches as rows (#479): what the presentation's parts point at,
-// what the agent reads numbered, and what the coverage is measured on. The
-// same patches Archivos draws (GitHub's), so a part lands where it's shown.
+// A PR's patches as rows (#479): what the agent reads numbered, where a
+// finding's lines are checked, and what tells a trivial file. The same
+// patches Archivos draws (GitHub's), so a finding lands where it's shown.
+
+export interface Row {
+  t: 'add' | 'del' | 'eq';
+  // Its number in the old file (o) and in the new one (n).
+  o?: number;
+  n?: number;
+  text: string;
+  // Its hunk, and its change block: the run of added and removed lines it's in.
+  hunk: number;
+  block?: number;
+}
 
 export function rowsOf(patch: string | undefined): Row[] {
   const rows: Row[] = [];

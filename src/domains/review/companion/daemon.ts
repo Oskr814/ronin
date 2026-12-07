@@ -4,7 +4,8 @@
 // a copy of the workshop's session (--fork-session), so the session that
 // wrote the code stays as it was; on a PR without one, its first question
 // reads the change, and that becomes the workshop's session. It only
-// reads: its tools are Read, Glob and Grep.
+// reads: its tools are Read, Glob and Grep. It also makes the PR's light
+// presentation when someone asks for it (part 3), between questions.
 //
 // It goes once nobody has had the PR open for WATCH_MS, or nothing was asked
 // for IDLE_MS. The next question launches it again (launch.ts), and that one
@@ -23,8 +24,12 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { BEAT_MS } from './launch.js';
-import { opening, questionText } from './prompts.js';
-import { claimNext, companionAges, failWaiting, finishPrQuestion, stampCompanion, type StoredQuestion } from './store.js';
+import { numberedDiff } from '../present/diff.js';
+import { parseLight } from '../present/light.js';
+import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
+import type { PresentationRow } from '../present/types.js';
+import { opening, presentText, questionText } from './prompts.js';
+import { claimNext, companionAges, failWaiting, finishPrQuestion, requeue, stampCompanion, type StoredQuestion } from './store.js';
 import type { CompanionRequest } from './types.js';
 
 const request = workerRequest<CompanionRequest>();
@@ -53,6 +58,8 @@ async function main(): Promise<void> {
     // One per PR: another already up answers.
     if (!(await tryLockResource(lockName(pr)))) return;
 
+    // What the one before left half done, if it went in the middle.
+    await requeue(db, repo, pr);
     const beat = () => void stampCompanion(db, repo, pr, 'beat_at').catch(() => {});
     beat();
     let beating = setInterval(beat, BEAT_MS);
@@ -66,7 +73,9 @@ async function main(): Promise<void> {
     try {
       const head = await getPrHead(pr);
       if (head.state !== 'OPEN' || head.isCrossRepository) {
-        await failWaiting(db, repo, pr, 'solo se pregunta sobre un pull request abierto de este repositorio');
+        const why = 'solo se pregunta sobre un pull request abierto de este repositorio';
+        await failWaiting(db, repo, pr, why);
+        await failPresentations(db, repo, pr, why);
         return;
       }
 
@@ -105,16 +114,8 @@ async function main(): Promise<void> {
       let first = true;
       let kept = false;
       let costSoFar = 0;
-      const answer = async (q: StoredQuestion) => {
-        let at = await cloneHead(reading);
-        const moved = at !== null && at !== q.headSha;
-        if (moved && (await refreshWorkshop(reading.dir, head.headRefName, `companion #${pr}`).catch(() => false))) at = await cloneHead(reading);
-        const prFiles = await filesAt(q.headSha);
-        const text = questionText(
-          q,
-          prFiles.find((f) => f.path === q.path),
-          at,
-        );
+      // Said to the agent: the first message of the process opens with who it is.
+      const say = async (text: string, prFiles: PrFile[]) => {
         const said = first ? `${opening({ repo, pr, branch: head.headRefName, resumed: Boolean(reading.resume), files: prFiles })}\n\n---\n\n${text}` : text;
         first = false;
         const result = await live.ask(said, () => {});
@@ -124,15 +125,75 @@ async function main(): Promise<void> {
           kept = true;
           await keepReading(reading, live.sessionId).catch((error) => log.error(`compañero ${repo}#${pr}: no se pudo guardar su sesión`, error));
         }
-        if (result.ok && result.reply) await finishPrQuestion(db, q.id, { answer: result.reply, costUsd: cost });
+
+        return { ...result, cost };
+      };
+      // The clone at the asked head, if the branch moved since it was opened.
+      const cloneAt = async (sha: string) => {
+        const at = await cloneHead(reading);
+        if (at === null || at === sha) return at;
+
+        return (await refreshWorkshop(reading.dir, head.headRefName, `companion #${pr}`).catch(() => false)) ? cloneHead(reading) : at;
+      };
+      const answer = async (q: StoredQuestion) => {
+        const at = await cloneAt(q.headSha);
+        const prFiles = await filesAt(q.headSha);
+        const result = await say(
+          questionText(
+            q,
+            prFiles.find((f) => f.path === q.path),
+            at,
+          ),
+          prFiles,
+        );
+        if (result.ok && result.reply) await finishPrQuestion(db, q.id, { answer: result.reply, costUsd: result.cost });
         else await finishPrQuestion(db, q.id, { error: result.reply.split('\n')[0] || 'el agente no respondió' });
+      };
+      // The light presentation (part 3): its JSON checked against the diff;
+      // one that doesn't hold, asked again once with why.
+      const present = async (p: PresentationRow) => {
+        const key = { repo, pr, headSha: p.headSha };
+        try {
+          const at = await cloneAt(p.headSha);
+          const prFiles = await filesAt(p.headSha);
+          if (files?.headSha !== p.headSha) throw new Error('llegó un commit nuevo mientras se armaba: vuelve a presentarlo');
+
+          const resumed = Boolean(reading.resume);
+          // Its own diff, numbered: the opening goes without one.
+          let result = await say(presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed }), []);
+          let made;
+          try {
+            if (!result.ok) throw new Error(result.reply.split('\n')[0] || 'el agente no respondió');
+            made = parseLight(result.reply, prFiles);
+          } catch (error) {
+            result = await say(`Esa respuesta no sirve: ${(error as Error).message}. Responde solo con el objeto JSON de la skill, completo.`, []);
+            if (!result.ok) throw new Error(result.reply.split('\n')[0] || 'el agente no respondió');
+            made = parseLight(result.reply, prFiles);
+          }
+          if (made.dropped.length) log.info(`compañero ${repo}#${pr}: la presentación dejó fuera ${made.dropped.join('; ')}`);
+
+          await finishPresentation(db, key, { data: made, source: p.source === 'run' && resumed ? 'run' : 'reading' });
+          log.info(`compañero ${repo}#${pr}: presentó ${p.headSha.slice(0, 7)} (${made.findings.length} hallazgos)`);
+        } catch (error) {
+          log.error(`compañero ${repo}#${pr}: no pudo presentar`, error);
+          await finishPresentation(db, key, { error: (error as Error).message.split('\n')[0].slice(0, 300) });
+        }
       };
 
       let lastAsked = Date.now();
       let touched = Date.now();
+      // Questions first, they're quick; then a presentation asked for.
+      const next = async (): Promise<(() => Promise<void>) | null> => {
+        const q = await claimNext(db, repo, pr);
+        if (q) return () => answer(q);
+
+        const p = await claimPresentation(db, repo, pr);
+
+        return p ? () => present(p) : null;
+      };
       while (!stopping && !gone) {
-        let q = await claimNext(db, repo, pr);
-        if (!q) {
+        let job = await next();
+        if (!job) {
           const ages = await companionAges(db, repo, pr);
           const watched = ages.watched_at !== null && ages.watched_at < WATCH_MS;
           if (!watched || Date.now() - lastAsked > IDLE_MS) {
@@ -140,8 +201,8 @@ async function main(): Promise<void> {
             // launches another; one asked just before is still this one's.
             clearInterval(beating);
             await stampCompanion(db, repo, pr, 'beat_at', null);
-            q = await claimNext(db, repo, pr);
-            if (!q) break;
+            job = await next();
+            if (!job) break;
 
             beat();
             beating = setInterval(beat, BEAT_MS);
@@ -156,12 +217,14 @@ async function main(): Promise<void> {
         }
 
         lastAsked = Date.now();
-        await answer(q);
+        await job();
       }
       if (gone) log.error(`compañero ${repo}#${pr}: el agente se fue (${gone})`);
     } catch (error) {
       log.error(`compañero ${repo}#${pr}: no pudo seguir`, error);
-      await failWaiting(db, repo, pr, `no se pudo responder: ${(error as Error).message.split('\n')[0]}`).catch(() => {});
+      const why = (error as Error).message.split('\n')[0];
+      await failWaiting(db, repo, pr, `no se pudo responder: ${why}`).catch(() => {});
+      await failPresentations(db, repo, pr, `no se pudo presentar: ${why}`).catch(() => {});
     } finally {
       clearInterval(beating);
       await agent?.stop().catch(() => {});

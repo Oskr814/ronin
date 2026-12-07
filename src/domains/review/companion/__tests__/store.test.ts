@@ -7,8 +7,9 @@ vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: vi.fn(() =>
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { launchWorker } = await import('@platform/workers/worker-launch.js');
-const { askPrQuestion, claimNext, companionAges, failWaiting, finishPrQuestion, listPrQuestions, stampCompanion } = await import('../store.js');
-const { ensureCompanion } = await import('../launch.js');
+const { askPrQuestion, claimNext, companionAges, failWaiting, finishPrQuestion, listPrQuestions, requeue, stampCompanion } = await import('../store.js');
+const { ensureCompanion, keepCompanion } = await import('../launch.js');
+const { claimPresentation, getPresentation, requestPresentation } = await import('@domains/review/present/store.js');
 
 const AT = { repo: 'northwind/shoppingcart', pr: 12, headSha: 'aaa111', path: 'src/a.ts', from: 3, to: 5, quote: 'const x = 40;', question: '¿Por qué 40?' };
 
@@ -20,6 +21,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's companion: its questions and its pro
   beforeEach(async () => {
     await db.deleteFrom('pr_questions').execute();
     await db.deleteFrom('pr_companions').execute();
+    await db.deleteFrom('pr_presentations').execute();
     vi.mocked(launchWorker).mockClear();
   });
 
@@ -65,6 +67,37 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's companion: its questions and its pro
     expect([launched, starting, up, again]).toEqual(['launched', 'starting', 'up', 'launched']);
     expect(launchWorker).toHaveBeenCalledTimes(2);
     expect(launchWorker).toHaveBeenCalledWith('domains/review/companion/worker', { repo: AT.repo, pr: AT.pr });
+  });
+
+  it('gives back to the next process what the one that went left half done', async () => {
+    // Arrange
+    const asked = await askPrQuestion(db, AT, 'ana-dev');
+    await requestPresentation(db, { ...AT, by: 'ana-dev', source: 'run' });
+    await claimNext(db, AT.repo, AT.pr);
+    await claimPresentation(db, AT.repo, AT.pr);
+
+    // Act
+    await requeue(db, AT.repo, AT.pr);
+
+    // Assert
+    expect((await claimNext(db, AT.repo, AT.pr))?.id).toBe(asked.id);
+    expect(await getPresentation(db, AT)).toMatchObject({ status: 'pending' });
+  });
+
+  it('launches the process again while something waits, though it still looks up (#898)', async () => {
+    // Arrange
+    await stampCompanion(db, AT.repo, AT.pr, 'launched_at');
+    await sql`update pr_companions set launched_at = now() - interval '5 minutes', beat_at = now() - interval '1 minute'`.execute(db);
+    await keepCompanion(db, { repo: AT.repo, pr: AT.pr });
+    const idle = vi.mocked(launchWorker).mock.calls.length;
+
+    // Act
+    await requestPresentation(db, { ...AT, by: 'ana-dev', source: 'run' });
+    await keepCompanion(db, { repo: AT.repo, pr: AT.pr });
+
+    // Assert
+    expect(idle).toBe(0);
+    expect(launchWorker).toHaveBeenCalledTimes(1);
   });
 
   it('knows how long ago someone had the PR open', async () => {

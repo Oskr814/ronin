@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { liveArgs } from '@platform/agents/live-claude.js';
-import { opening, questionText } from '../prompts.js';
+import type { PrFile } from '@platform/github/github.js';
+import { opening, presentText, questionText } from '../prompts.js';
 import type { StoredQuestion } from '../store.js';
 
 const Q: StoredQuestion = {
@@ -48,5 +49,32 @@ describe("the companion's messages", () => {
 
     expect(args.join(' ')).toContain('--resume ses-1 --fork-session');
     expect(liveArgs({ pluginDir: '/p', resume: 'ses-1' })).not.toContain('--fork-session');
+  });
+});
+
+describe('asking the companion to present its PR', () => {
+  it('says whose PR it is and brings the diff, warning when the clone is elsewhere', () => {
+    const text = presentText({
+      headSha: 'abc1234def',
+      cloneAt: '9999999aaa',
+      files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0 } as PrFile],
+      diff: '### a.ts\n    1     1  │x',
+      resumed: false,
+    });
+
+    expect(text).toMatch(/ronin:present-pr/);
+    expect(text).toMatch(/Lo escribió otra persona/);
+    expect(text).toContain('a.ts (modified, +1 −0)');
+    expect(text).toContain('### a.ts');
+    expect(text).toMatch(/el clon está en 9999999/);
+  });
+
+  it('goes on from the session that wrote it, without repeating the diff in the opening', () => {
+    const text = presentText({ headSha: 'abc1234', cloneAt: 'abc1234', files: [], diff: '', resumed: true });
+    const open = opening({ repo: 'northwind/shoppingcart', pr: 7, branch: 'ronin/7', resumed: false, files: [] });
+
+    expect(text).toMatch(/Lo escribiste tú/);
+    expect(text).not.toMatch(/el clon está/);
+    expect(open).toMatch(/con el diff que viene abajo/);
   });
 });

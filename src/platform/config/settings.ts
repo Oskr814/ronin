@@ -89,8 +89,6 @@ export const TASK_TYPES = [
   'issue-prototype',
   'spec-prototype',
   'meeting-read',
-  'present-pr',
-  'present-answer',
   'pr-question',
   'improve',
   'live-edit',

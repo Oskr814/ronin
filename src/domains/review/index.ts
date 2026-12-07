@@ -3,17 +3,14 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export { ensureCompanion } from './companion/launch.js';
+export { ensureCompanion, keepCompanion } from './companion/launch.js';
 export { MAX_PR_QUESTION, MAX_PR_QUOTE, askPrQuestion, listPrQuestions, stampCompanion } from './companion/store.js';
 export type { PrQuestion } from './companion/types.js';
 export { findPrsNeedingReview } from './external.js';
 export { runInternalReview } from './internal.js';
-export { launchAnswerWorker, launchPresentWorker } from './present/launch.js';
-export { MAX_QUESTION, askQuestion, listQuestions, listReviewed, setReviewed } from './present/questions.js';
-export { getPresentation, latestPresentation, requestPresentation } from './present/store.js';
-export { codeRuns } from './present/transcript.js';
-export type { AskedQuestion, Part, Presentation, PresentationRow, PresentedFile } from './present/types.js';
+export { latestPresentation, requestPresentation } from './present/store.js';
+export type { Category, Finding, FindingKind, Presentation, PresentationRow, PresentedFile, Suggested } from './present/types.js';
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';
 export type { ReviewCandidate, TrustedFixCandidate } from './types.js';
-export { sweepPresentationSessions } from './present/sessions.js';
+export { sweepOldPresentations } from './present/cleanup.js';

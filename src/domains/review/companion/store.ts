@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
+import { STALE_MS as PRESENTATION_STALE_MS } from '../present/store.js';
 import type { Asked, PrQuestion, PrQuestionStatus } from './types.js';
 
 // What's asked of a PR's companion (#898) and its answers, for everyone who
@@ -143,6 +144,55 @@ export async function finishPrQuestion(db: Db, id: string, outcome: { answer: st
     .returning(['repo', 'pr'])
     .executeTakeFirst();
   if (row) told(db, row.repo, row.pr);
+}
+
+// What a process that went left half done, back to waiting: the next one
+// (the only one, by its lock) takes it. A presentation too (part 3).
+export async function requeue(db: Db, repo: string, pr: number): Promise<void> {
+  const questions = await db
+    .updateTable('pr_questions')
+    .set({ status: 'pending' })
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('status', '=', 'answering')
+    .returning('id')
+    .execute();
+  const presentations = await db
+    .updateTable('pr_presentations')
+    .set({ status: 'pending' })
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('status', '=', 'running')
+    .returning('head_sha')
+    .execute();
+  if (questions.length) told(db, repo, pr);
+  if (presentations.length) publishQuietly(db, { type: 'presentation', repo, number: pr });
+}
+
+// Whether a question or a presentation waits for the PR's companion.
+export async function somethingWaits(db: Db, repo: string, pr: number): Promise<boolean> {
+  const [q, p] = await Promise.all([
+    db
+      .selectFrom('pr_questions')
+      .select('id')
+      .where('repo', '=', repo)
+      .where('pr', '=', pr)
+      .where('status', 'in', ['pending', 'answering'])
+      .where('asked_at', '>', sql<Date>`now() - ${`${STALE_MS / 1000} seconds`}::interval`)
+      .limit(1)
+      .executeTakeFirst(),
+    db
+      .selectFrom('pr_presentations')
+      .select('head_sha')
+      .where('repo', '=', repo)
+      .where('pr', '=', pr)
+      .where('status', 'in', ['pending', 'running'])
+      .where('requested_at', '>', sql<Date>`now() - ${`${PRESENTATION_STALE_MS / 1000} seconds`}::interval`)
+      .limit(1)
+      .executeTakeFirst(),
+  ]);
+
+  return Boolean(q || p);
 }
 
 // What's still waiting when the process can't go on: each fails, with why.

@@ -78,31 +78,7 @@ beforeEach(() => {
       }
       // The whole file at the head, for "show more lines".
       if (url.includes('/files/content')) return json({ sha: 'def5678', text: WHOLE[new URL(url, 'http://x').searchParams.get('path') ?? ''] ?? '' });
-      if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET'))
-        return json({ headSha: 'def5678', presentation, questions: [], reviewed: [] });
-      if (url.endsWith('/files/presentation/questions')) {
-        const asked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number; question: string };
-        posted.push([url, asked]);
-        return json({
-          question: {
-            id: '1',
-            path: asked.path,
-            part: asked.part,
-            question: asked.question,
-            answer: null,
-            status: 'pending',
-            error: null,
-            runId: null,
-            askedBy: 'carla-dev',
-            askedAt: at,
-          },
-        });
-      }
-      if (url.endsWith('/files/presentation/reviewed')) {
-        const marked = JSON.parse(String(init?.body ?? 'null')) as { path: string; part: number };
-        posted.push([url, marked]);
-        return json({ reviewed: [`${marked.path}#${marked.part}`] });
-      }
+      if (url.endsWith('/files/presentation') && (!init?.method || init.method === 'GET')) return json({ headSha: 'def5678', presentation });
       if (url.endsWith('/files/presentation')) {
         posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
         return json({ presentation: { ...PRESENTED, status: 'pending', data: null } });
@@ -165,7 +141,7 @@ function show(read: ReturnType<typeof person>) {
 }
 const FILES = '/api/items/acme%2Ftienda%2350/files/actions';
 
-// Told in its own order: the new file first, then the one it changes.
+// The light presentation (#898, part 3): the list by category, the new file folded as trivial.
 const PRESENTED = {
   repo: 'acme/tienda',
   pr: 50,
@@ -173,41 +149,17 @@ const PRESENTED = {
   status: 'ready',
   source: 'reading',
   error: null,
-  runIds: [],
   requestedBy: 'carla-dev',
   requestedAt: at,
   finishedAt: at,
   data: {
     summary: ['Ordena la lista por fecha.'],
     files: [
-      {
-        path: 'web/src/orden.ts',
-        summary: 'El orden, nuevo.',
-        parts: [
-          {
-            from: 1,
-            to: 1,
-            name: 'orden',
-            text: 'El criterio.',
-            kind: 'decision',
-            questions: [{ question: '¿Por qué por fecha?', answer: 'Lo pidió @ana-dev en el issue.' }],
-          },
-        ],
-        uncovered: [],
-        lines: 1,
-        covered: 1,
-      },
-      {
-        path: 'web/src/Lista.tsx',
-        summary: 'La lista lo usa.',
-        parts: [{ from: 2, to: 2, name: 'b', text: 'Ahora vale 3.' }],
-        uncovered: [{ from: 3, to: 3 }],
-        lines: 3,
-        covered: 2,
-      },
+      { path: 'web/src/Lista.tsx', category: 'ui', summary: 'La lista lo usa.', trivial: false, additions: 2, deletions: 1 },
+      { path: 'web/src/orden.ts', category: 'logic', summary: '', trivial: true, additions: 1, deletions: 0 },
     ],
-    lines: 4,
-    covered: 3,
+    findings: [{ path: 'web/src/Lista.tsx', from: 2, to: 3, kind: 'risk', title: 'Sin fecha', text: 'Un pedido sin fecha queda al final.' }],
+    questions: [{ question: '¿Por qué 4?', path: 'web/src/Lista.tsx', from: 3, to: 3 }],
     dropped: [],
   },
 };
@@ -482,99 +434,81 @@ describe('Archivos', () => {
     await waitFor(() => expect(posted).toHaveLength(3));
     expect(posted[2]).toEqual([FILES, { action: 'submit', event: 'REQUEST_CHANGES', text: '', commitId: 'def5678', fixComments: false, autoMerge: false }]);
   });
-  it('presents the PR stop by stop, its lines lit, with ← → and Esc (#479)', async () => {
+  it('shows the presentation above the diffs: the files by category, the trivial ones and the findings folded (#898)', async () => {
+    // Arrange
     presentation = PRESENTED;
     show(person());
-    fireEvent.click(await screen.findByRole('button', { name: /^Presentar/ }));
+    const card = await waitFor(() => {
+      const found = document.querySelector('.pres');
+      expect(found).toBeTruthy();
 
-    const balloon = await waitFor(() => document.querySelector('.balloon')!);
-    const first = balloon.textContent;
-    const rail = document.querySelector('.tour-rail')!.textContent;
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    await waitFor(() => expect(document.querySelector('.balloon h3')!.textContent).toBe('orden.ts'));
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    await waitFor(() => expect(document.querySelector('.balloon h3')!.textContent).toBe('b'));
-    const lista = document.querySelector('[data-file="web/src/Lista.tsx"]')!;
-    const lit = [...lista.querySelectorAll('tr.lit')].map((r) => r.getAttribute('data-k'));
-    const uncovered = [...lista.querySelectorAll('tr.uncov')].map((r) => r.getAttribute('data-k'));
-    const order = [...document.querySelectorAll('.fcard')].map((c) => c.getAttribute('data-file'));
-    const banner = document.querySelector('.tour-banners')!.textContent;
-    fireEvent.keyDown(document, { key: 'Escape' });
+      return found!;
+    });
 
-    expect(first).toContain('Ordena la lista por fecha.');
-    expect(rail).toContain('Explica 3 de 4 líneas de código cambiadas · 1 sin explicar');
-    expect(order).toEqual(['web/src/orden.ts', 'web/src/Lista.tsx']);
-    // The removed line goes lit with the one that replaced it.
-    expect(lit).toEqual(['o2', 'n2']);
-    expect(uncovered).toEqual(['n3']);
-    expect(banner).toContain('Una lectura de ronin, no la del autor');
-    await waitFor(() => expect(document.querySelector('.balloon')).toBeNull());
+    // Act
+    const text = card.textContent;
+    const folded = [...card.querySelectorAll('details')].map((d) => [d.querySelector('summary')!.textContent, d.open]);
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar la presentación' }));
+    await waitFor(() => expect(document.querySelector('.pres')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Presentación' }));
+
+    // Assert
+    expect(text).toContain('Ordena la lista por fecha.');
+    expect(text).toContain('Interfaz');
+    expect(text).toContain('una lectura de ronin');
+    expect(folded).toEqual([
+      ['Cambios menores 1 · imports o menos de 4 líneas', false],
+      ['Lo que merece atención 1', false],
+    ]);
+    await waitFor(() => expect(document.querySelector('.pres')).toBeTruthy());
   });
 
   it('asks ronin to present it, and says it is being made (#479)', async () => {
+    // Arrange
     show(person());
 
+    // Act
     fireEvent.click(await screen.findByRole('button', { name: 'Presentar' }));
 
+    // Assert
     await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: false }]]));
     expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
   });
 
   it('says a presentation is of an earlier version, and offers to make it again (#479)', async () => {
+    // Arrange
     presentation = { ...PRESENTED, headSha: 'abc1234' };
     show(person());
 
-    fireEvent.click(await screen.findByRole('button', { name: /versión anterior/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Rehacer la presentación' }));
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a presentar' }));
 
+    // Assert
     await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: true }]]));
-    await waitFor(() => expect(document.querySelector('.tour-banners')).toBeNull());
-    expect(screen.getByText('Presentación pedida…')).toBeTruthy();
+    expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
   });
 
-  it('takes a suggested question to the person’s review, asks one of its own and marks the part (#479)', async () => {
+  it('sends a suggested question to the companion, on its lines, and the answer comes in the file (#898)', async () => {
+    // Arrange
     presentation = PRESENTED;
-    show(person());
-    fireEvent.click(await screen.findByRole('button', { name: /^Presentar/ }));
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    await waitFor(() => expect(document.querySelector('.balloon h3')!.textContent).toBe('orden'));
+    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
+    show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
+    await waitFor(() => expect(document.querySelector('.pres')).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('button', { name: /^Preguntar/ }));
-    fireEvent.click(screen.getByText('¿Por qué por fecha?'));
-    fireEvent.click(screen.getByRole('button', { name: 'Comentar en estas líneas' }));
-    await waitFor(() => expect(posted.length).toBe(1));
-    fireEvent.change(screen.getByLabelText('Tu pregunta sobre esta parte'), { target: { value: '¿Y si no hay fecha?' } });
+    // Act
     fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
-    await screen.findByText('ronin está respondiendo…');
-    fireEvent.click(screen.getByRole('button', { name: 'Me convence' }));
 
+    // Assert
     await waitFor(() =>
       expect(posted).toEqual([
         [
-          FILES,
-          {
-            action: 'comment',
-            path: 'web/src/orden.ts',
-            commitId: 'def5678',
-            subject: 'line',
-            side: 'RIGHT',
-            line: 1,
-            text: '¿Por qué por fecha?\n\n> Lo pidió `@ana-dev` en el issue.\n> — ronin, en la presentación del pull request',
-            review: true,
-          },
+          '/api/items/acme%2Ftienda%2350/files/questions',
+          { headSha: 'def5678', path: 'web/src/Lista.tsx', from: 3, to: 3, quote: '', question: '¿Por qué 4?' },
         ],
-        [
-          '/api/items/acme%2Ftienda%2350/files/presentation/questions',
-          { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, question: '¿Y si no hay fecha?' },
-        ],
-        ['/api/items/acme%2Ftienda%2350/files/presentation/reviewed', { headSha: 'def5678', path: 'web/src/orden.ts', part: 0, on: true }],
       ]),
     );
-    expect(await screen.findByRole('button', { name: '✓ Me convence' })).toBeTruthy();
-    expect(document.querySelector('.tour-rail')!.textContent).toContain('Te convencen 1 de 2 partes');
+    expect(await screen.findByText('ronin está respondiendo…')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Preguntada' })).toBeTruthy();
   });
 });
 

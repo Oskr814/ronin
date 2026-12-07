@@ -1,7 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
-import { companionAges, stampCompanion } from './store.js';
+import { companionAges, somethingWaits, stampCompanion } from './store.js';
 import type { CompanionRequest } from './types.js';
 
 // The companion's process says it's up this often (daemon.ts); one that
@@ -24,4 +24,11 @@ export async function ensureCompanion(db: Db, request: CompanionRequest): Promis
   log.info(`compañero ${request.repo}#${request.pr}: worker lanzado (${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 
   return 'launched';
+}
+
+// Read while something waits (the tablero polls it): a process that went
+// without saying so, killed by a restart, is up for UP_MS still, and what
+// was asked meanwhile would wait for nobody. Launched again, if so.
+export async function keepCompanion(db: Db, request: CompanionRequest): Promise<void> {
+  if (await somethingWaits(db, request.repo, request.pr)) await ensureCompanion(db, request);
 }

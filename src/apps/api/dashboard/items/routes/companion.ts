@@ -4,7 +4,7 @@ import { log } from '@platform/logger.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
-import { ensureCompanion } from '@domains/review/companion/launch.js';
+import { ensureCompanion, keepCompanion } from '@domains/review/companion/launch.js';
 import { askPrQuestion, listPrQuestions, MAX_PR_QUESTION, MAX_PR_QUOTE, stampCompanion } from '@domains/review/companion/store.js';
 import { prOfItem } from '../service.js';
 import { MAX_BODY, NO_PR } from './shared.js';
@@ -22,7 +22,12 @@ export function companionRoutes() {
         const ctx = await prOfItem(c.env.access, c.req.param('id'));
         if (!ctx) return c.json(NO_PR, 404);
 
-        return c.json({ questions: await listPrQuestions(getDb(), ctx.entry.productRepo, ctx.prNumber) }, 200);
+        const db = getDb();
+        const questions = await listPrQuestions(db, ctx.entry.productRepo, ctx.prNumber);
+        if (questions.some((q) => q.status === 'pending' || q.status === 'answering'))
+          await keepCompanion(db, { repo: ctx.entry.productRepo, pr: ctx.prNumber }).catch(() => {});
+
+        return c.json({ questions }, 200);
       })
       // { headSha, path, from?, to?, quote, question }: answered by the companion, which starts if it isn't up.
       .post('/:id/files/questions', onlyJson, jsonBody(MAX_BODY, 'falta la pregunta'), anyObject(), async (c) => {
