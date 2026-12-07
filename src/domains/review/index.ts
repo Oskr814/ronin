@@ -3,6 +3,9 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { ensureCompanion } from './companion/launch.js';
+export { MAX_PR_QUESTION, MAX_PR_QUOTE, askPrQuestion, listPrQuestions, stampCompanion } from './companion/store.js';
+export type { PrQuestion } from './companion/types.js';
 export { findPrsNeedingReview } from './external.js';
 export { runInternalReview } from './internal.js';
 export { launchAnswerWorker, launchPresentWorker } from './present/launch.js';

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactElement } from 'react';
 import { showDoc, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { queryClient } from '@apps/dashboard/src/shell/state.js';
 import { sendSpecMessage, specKey } from '@apps/dashboard/src/lib/spec.js';
@@ -6,6 +6,7 @@ import { client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
 import { itemParam } from '../model.js';
 import { showCommand } from '../Commands.js';
 import { rereadFiles } from './model.js';
+import { AskContext } from './companion.js';
 import {
   clearComments,
   commentsMessage,
@@ -117,9 +118,21 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
 
 export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   const [text, setText] = useState(c.text);
+  // On a PR, a question goes right away to its companion (#898), and its answer shows where it was asked.
+  const asking = useContext(AskContext);
+  const now = c.kind === 'ask' && asking ? asking : null;
+  const [sending, setSending] = useState(false);
   const save = () => {
-    if (!text.trim()) return;
-    updateComment(item, c.id, { text: text.trim(), editing: false });
+    if (!text.trim() || sending) return;
+    if (!now) return updateComment(item, c.id, { text: text.trim(), editing: false });
+
+    setSending(true);
+    const to = c.at.line ?? null;
+    const from = c.at.mode === 'code' ? (c.at.from ?? to) : to;
+    void now.ask({ path: c.file, from, to, quote: c.quote }, text.trim()).then((sent) => {
+      setSending(false);
+      if (sent) removeComment(item, c.id);
+    });
   };
   const head = (
     <div className="top">
@@ -163,12 +176,12 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
             }}
           />
           <div className="row">
-            <span className="m">Queda pendiente hasta que lo envíes con los demás</span>
+            <span className="m">{now ? 'ronin responde aquí, sin cambiar nada' : 'Queda pendiente hasta que lo envíes con los demás'}</span>
             <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
               Cancelar
             </button>
-            <button type="button" className="btn-s primary" disabled={!text.trim()} onClick={save}>
-              {c.text ? 'Guardar' : 'Agregar comentario'}
+            <button type="button" className="btn-s primary" disabled={!text.trim() || sending} onClick={save}>
+              {now ? (sending ? 'Preguntando…' : 'Preguntar') : c.text ? 'Guardar' : 'Agregar comentario'}
             </button>
           </div>
         </>

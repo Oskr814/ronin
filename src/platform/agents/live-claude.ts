@@ -30,6 +30,8 @@ export interface LiveClaudeOptions {
   tools?: string[];
   // The agent's session to go on with (--resume), from an earlier process.
   resume?: string;
+  // On a copy of it (--fork-session): the session itself stays as it was.
+  fork?: boolean;
   // Also what it says and thinks between steps, as steps: a spec's
   // conversation shows it while it answers (#772).
   textSteps?: boolean;
@@ -105,7 +107,7 @@ export function editedPath(name: string, input: Record<string, unknown>, cwd: st
 
 // Its command line: stream-json both ways, the plugin's skills, the tools
 // it has and nothing else, and the agent's session to go on with.
-export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'tools' | 'resume'>): string[] {
+export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'tools' | 'resume' | 'fork'>): string[] {
   return [
     '-p',
     '--input-format',
@@ -124,7 +126,7 @@ export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | '
     'user',
     ...(opts.model ? ['--model', opts.model] : []),
     ...(opts.effort ? ['--effort', opts.effort] : []),
-    ...(opts.resume ? ['--resume', opts.resume] : []),
+    ...(opts.resume ? ['--resume', opts.resume, ...(opts.fork ? ['--fork-session'] : [])] : []),
   ];
 }
 

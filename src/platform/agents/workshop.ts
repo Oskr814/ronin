@@ -42,6 +42,9 @@ interface WorkshopState {
   branch: string;
   session?: string;
   at: string;
+  // The questions' copy of the session (#898, part 2): forked from `from`,
+  // the session as it was then. A new session of the branch forks anew.
+  questions?: { from: string; session: string };
 }
 
 export type WorkshopCheckout = Extract<TaskCheckout, { kind: 'branch' } | { kind: 'pr-branch' }>;
@@ -154,6 +157,72 @@ export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, 
   });
 
   return result as T;
+}
+
+// The workshop to read in (#898, part 2), for the questions about a PR: its
+// clone, brought to the branch on origin when nobody is working in it (as
+// it is, when a run is), and the session the questions go on from.
+export interface Reading {
+  dir: string;
+  user: AgentLease;
+  // The agent's config, where its sessions are.
+  claude: string;
+  // The questions' copy, as it was left; or the branch's session, to fork.
+  // Null for a branch without one: the first question reads the PR, and its
+  // session becomes the branch's.
+  resume: string | null;
+  fork: boolean;
+  // The branch's session when it opened: what a fork comes from.
+  from: string | null;
+}
+
+export async function openWorkshop(branch: string, purpose: string): Promise<Reading> {
+  const dir = workshopDirFor(branch);
+  let user: AgentLease | null = null;
+  const fresh = await withResourceLock(lockOf(dir), 'skip', async () => {
+    user = await ready(dir, branch, { kind: 'pr-branch' }, purpose);
+  });
+  if (!fresh) user = (await host().fs.exists(join(dir, '.git'))) ? await checkoutLease(dir) : null;
+  // No clone yet, and a run is making it: once it's done.
+  if (!user)
+    await withResourceLock(lockOf(dir), 'wait', async () => {
+      user = await ready(dir, branch, { kind: 'pr-branch' }, purpose);
+    });
+
+  const claude = join(homeOf(dir), 'claude');
+  await host().fs.mkdir(homeOf(dir), { recursive: true, mode: 0o711 });
+  await host().fs.mkdir(claude, { recursive: true });
+  const state = (await readState(dir)) ?? { branch, at: new Date().toISOString() };
+  const kept = (id: string | undefined) => (id ? sessionKept(id, { kept: claude, account: repoAccount().claudeConfigDir }) : Promise.resolve(false));
+  const from = (await kept(state.session)) ? state.session! : null;
+  await writeState(dir, { ...state, branch, at: new Date().toISOString() });
+  const base = { dir, user: user!, claude, from };
+  if (from && state.questions?.from === from && (await kept(state.questions.session))) return { ...base, resume: state.questions.session, fork: false };
+
+  return { ...base, resume: from, fork: Boolean(from) };
+}
+
+// What a reading's process left: its fork, as the questions' copy; or, on
+// a branch that had no session, the branch's, unless a run made one since.
+export async function keepReading(reading: Reading, session: string): Promise<void> {
+  const state = (await readState(reading.dir)) ?? { branch: '', at: new Date().toISOString() };
+  if (reading.from) {
+    if (reading.fork) await writeState(reading.dir, { ...state, questions: { from: reading.from, session } });
+  } else if (!state.session) await writeState(reading.dir, { ...state, session });
+}
+
+// A workshop being read is in use: the sweep's grace and the disk's order
+// count from now.
+export async function touchWorkshop(dir: string): Promise<void> {
+  const state = await readState(dir);
+  if (state) await writeState(dir, { ...state, at: new Date().toISOString() });
+}
+
+// Brings the clone to the branch on origin, if nobody is working in it.
+export async function refreshWorkshop(dir: string, branch: string, purpose: string): Promise<boolean> {
+  return withResourceLock(lockOf(dir), 'skip', async () => {
+    await ready(dir, branch, { kind: 'pr-branch' }, purpose);
+  });
 }
 
 async function workshopDirs(base: string): Promise<string[]> {

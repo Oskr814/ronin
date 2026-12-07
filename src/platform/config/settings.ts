@@ -91,6 +91,7 @@ export const TASK_TYPES = [
   'meeting-read',
   'present-pr',
   'present-answer',
+  'pr-question',
   'improve',
   'live-edit',
 ];

@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode, RefObject } from 'react';
 import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import type { PendingReview, PrFile, Side } from './diff.js';
 import type { PrFiles } from './model.js';
+import type { PrQuestion } from './companion.js';
 
 // A comment being written: where, and what.
 export interface Composing {
@@ -42,6 +43,8 @@ export interface FilesCtx {
   // A PR the person can comment on from what they select (#796): the
   // draft's menu, and its comments sent together as their review.
   notesOn?: boolean;
+  // What's been asked of the PR's companion about its lines, and the answers (#898).
+  asked?: PrQuestion[];
   data: PrFiles;
   ronin: string | undefined;
   review: PendingReview | null;

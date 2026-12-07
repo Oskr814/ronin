@@ -32,6 +32,7 @@ import { Toolbar } from './components/Toolbar.js';
 import { TourBanner } from './components/TourBanner.js';
 import { TourRail } from './components/TourRail.js';
 import { inFolderOrder } from './folders.js';
+import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
 
 // A PR's Archivos (#111): the files on the left, their diffs on the right,
 // each review thread under the line it's on. Commenting, replying,
@@ -73,6 +74,12 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   dropOldContents(key, data);
 
   const api = useFilesApi(key);
+  // The PR's companion (#898): what was asked of it, and Archivos keeping it up while it's open.
+  const asked = usePrQuestions(key, true).data;
+  // Only where a question can be asked: the PR open, not a draft nor a spec's, and the person allowed.
+  const pr = v.detail?.data?.pr;
+  useWatch(key, Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones')));
+  const askPr = useAskPr(key);
   const t = useTour(key, data, setCur, redraw, api.failed);
   const { presenting, pres, prow, stops, at, stop, tourPath, stale, tourOpen, setTourOpen } = t;
   const isFolded = (file: PrFile) =>
@@ -195,7 +202,23 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     askRonin: live.askRonin ? calls.askRonin : null,
     ...(specOpen ? { specSession: specOpen } : {}),
     ...(notesOn ? { notesOn } : {}),
+    ...(asked?.length ? { asked } : {}),
   };
+  // On a PR the person can ask about, a «Pregunta» goes right away (#898).
+  const asking: Asking | null =
+    notesOn && data.headSha
+      ? {
+          async ask(at, question) {
+            try {
+              await askPr({ ...at, headSha: data.headSha }, question);
+              return true;
+            } catch (e) {
+              if (!api.failed(e)) shell.toast(`No se pudo preguntar: ${(e as Error).message}`);
+              return false;
+            }
+          },
+        }
+      : null;
   const canAsk = canDo(v.item.repo, 'acciones');
   const qa = partQa({ key, t, api, headSha: data.headSha, review: review0, decidable: v.decidable, canAsk, w, shell, qc });
   const talk = presenting && (
@@ -219,65 +242,67 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
 
   return (
-    <div className={`doc files${tree ? ' tree' : ''}${presenting ? ` presenting tour-${prefs.tourMode}` : ''}`} id="doc" data-key={`${key}:files`}>
-      {presenting ? (
-        <TourRail p={pres!} stops={stops} at={at} go={t.goStop} mode={prefs.tourMode} setMode={t.setTourMode} source={prow!.source} reviewed={t.reviewed} />
-      ) : (
-        <FileTree
-          files={files}
-          threads={data.threads}
-          pending={pending}
-          viewed={viewed}
-          shown={shown}
-          filter={filter}
-          setFilter={setFilter}
-          tree={tree}
-          setTree={setTree}
-          go={go}
-        />
-      )}
-      <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll}>
-        <Toolbar
-          item={v.item}
-          data={data}
-          files={files}
-          tree={tree}
-          setTree={setTree}
-          t={t}
-          canAsk={canAsk}
-          review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
-          redraw={redraw}
-        />
-        {presenting && <TourBanner repo={v.item.repo} row={prow!} stale={stale} canAsk={canAsk} redo={() => void t.ask(true)} />}
-        <div className="fcards" ref={t.cardsRef}>
-          {files.map((f) => (
-            <FileCard
-              key={f.path}
-              ctx={ctx}
-              file={f}
-              folded={isFolded(f)}
-              seen={viewed.has(f.path)}
-              explicit={fold[f.path] !== undefined}
-              tour={tourOf(f)}
-              eager={f.path === shown || f.path === tourPath || f.path === comp?.path}
-              content={contentState(contents.get(`${key}|${f.path}`))}
-              calls={calls}
-            />
-          ))}
-          {talk && prefs.tourMode === 'bubble' && (
-            <div className="balloon" ref={t.balloonRef} aria-live="polite">
-              {talk}
-            </div>
-          )}
+    <AskContext.Provider value={asking}>
+      <div className={`doc files${tree ? ' tree' : ''}${presenting ? ` presenting tour-${prefs.tourMode}` : ''}`} id="doc" data-key={`${key}:files`}>
+        {presenting ? (
+          <TourRail p={pres!} stops={stops} at={at} go={t.goStop} mode={prefs.tourMode} setMode={t.setTourMode} source={prow!.source} reviewed={t.reviewed} />
+        ) : (
+          <FileTree
+            files={files}
+            threads={data.threads}
+            pending={pending}
+            viewed={viewed}
+            shown={shown}
+            filter={filter}
+            setFilter={setFilter}
+            tree={tree}
+            setTree={setTree}
+            go={go}
+          />
+        )}
+        <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll}>
+          <Toolbar
+            item={v.item}
+            data={data}
+            files={files}
+            tree={tree}
+            setTree={setTree}
+            t={t}
+            canAsk={canAsk}
+            review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
+            redraw={redraw}
+          />
+          {presenting && <TourBanner repo={v.item.repo} row={prow!} stale={stale} canAsk={canAsk} redo={() => void t.ask(true)} />}
+          <div className="fcards" ref={t.cardsRef}>
+            {files.map((f) => (
+              <FileCard
+                key={f.path}
+                ctx={ctx}
+                file={f}
+                folded={isFolded(f)}
+                seen={viewed.has(f.path)}
+                explicit={fold[f.path] !== undefined}
+                tour={tourOf(f)}
+                eager={f.path === shown || f.path === tourPath || f.path === comp?.path}
+                content={contentState(contents.get(`${key}|${f.path}`))}
+                calls={calls}
+              />
+            ))}
+            {talk && prefs.tourMode === 'bubble' && (
+              <div className="balloon" ref={t.balloonRef} aria-live="polite">
+                {talk}
+              </div>
+            )}
+          </div>
+          {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
+          {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>
-        {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
-        {notesOn && <PrCommentsBar item={v.item.id} />}
+        {talk && prefs.tourMode === 'panel' && (
+          <aside className="tour-narr" aria-live="polite">
+            {talk}
+          </aside>
+        )}
       </div>
-      {talk && prefs.tourMode === 'panel' && (
-        <aside className="tour-narr" aria-live="polite">
-          {talk}
-        </aside>
-      )}
-    </div>
+    </AskContext.Provider>
   );
 }

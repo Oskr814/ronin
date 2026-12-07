@@ -77,6 +77,7 @@ const TYPE: Record<string, string> = {
   'meeting-read': 'Lectura de reunión',
   'present-pr': 'Presentar el cambio',
   'present-answer': 'Pregunta de la presentación',
+  'pr-question': 'Pregunta sobre las líneas',
   'live-edit': 'Edición en vivo',
 };
 export const typeName = (type: string) => TYPE[type] ?? type;

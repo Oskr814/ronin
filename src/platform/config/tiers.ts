@@ -16,6 +16,8 @@ export const TASK_TIER: Record<string, Tier> = {
   'preview-data-delta': 'fast',
   'portal-interview': 'fast',
   'present-answer': 'fast',
+  // A question on lines selected in Archivos (#898): someone waits on the page.
+  'pr-question': 'fast',
   'explore-feedback': 'fast',
   'explore-redo-after': 'fast',
   // Someone waiting on the page for each change (#752).

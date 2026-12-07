@@ -30,6 +30,7 @@ import { decisionRoutes } from './routes/decision.js';
 import { itemExplorationRoutes } from './routes/exploration.js';
 import { filesRoutes } from './routes/files.js';
 import { presentationRoutes } from './routes/presentation.js';
+import { companionRoutes } from './routes/companion.js';
 import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 
 // The dashboard's heart (#65), in Hono (#235, stage 6) — server/
@@ -49,11 +50,14 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   POST /api/items/<id>/decision            on a PR ronin opened: approve and merge it, ask for an adjustment, or close it, as the person (#195)
 //   POST /api/items/<id>/files/actions       a comment, a reply, resolving a thread, marking a file viewed, the review, as the person
 //   POST /api/items/<id>/exploration/<what>  on its findings: actions on one, a general comment, the approval, as the person
+//   GET  /api/items/<id>/files/questions     what's asked of its PR's companion about selected lines, and the answers (#898)
+//   POST /api/items/<id>/files/questions     one more, answered by the companion
+//   POST /api/items/<id>/files/watch         Archivos is open: the companion stays up
 // An item's id is "<owner>/<repo>#<n>", or "<repo>:<task>:<label>" for a run
 // about neither; URI-encoded as one segment.
 //
 // Each group of an item's routes lives in routes/ (files, presentation,
-// actions, decision, exploration), mounted by itemsRoutes with .route() so
+// companion, actions, decision, exploration), mounted by itemsRoutes with .route() so
 // their types reach DashboardApi.
 
 // `wake`: starts the run of a delegated new issue now (personal mode, #503).
@@ -171,6 +175,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       })
       .route('/', filesRoutes({ wake }))
       .route('/', presentationRoutes())
+      .route('/', companionRoutes())
       .route('/', itemExplorationRoutes({ wake }))
       .route('/', actionsRoutes({ wake }))
       .route('/', decisionRoutes({ wake }))
