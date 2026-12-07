@@ -1,7 +1,7 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { RunSummary } from '@platform/agents/runs.js';
 import { ExtractError, extractFile, extractPasted, MAX_FILE_BYTES } from './extract.js';
-import { ORIGINAL_EXT, readNotes, readOriginal } from './meetings.js';
+import { adjustable, ORIGINAL_EXT, readNotes, readOriginal } from './meetings.js';
 import type { Meeting, NewMeeting } from './types.js';
 import { DomainError } from '@platform/errors.js';
 
@@ -95,6 +95,9 @@ export async function meetingDetail(m: Meeting, runs: RunSummary[]) {
     text: await readNotes(m.number).catch(() => ''),
     proposals: m.proposals ?? null,
     results: m.results ?? {},
+    // The conversation over what ronin proposed (#841), and whether it can still be adjusted.
+    messages: m.messages ?? [],
+    adjustable: adjustable(m),
     events: m.events,
     // Its readings: what ronin did with it.
     runs: runs.filter((run) => run.repo === m.repo && run.meeting === m.number).sort((a, b) => b.startedAt.localeCompare(a.startedAt)),

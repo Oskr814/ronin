@@ -5,13 +5,21 @@ import type { Detail } from '@apps/dashboard/src/pages/meetings/model.js';
 export function Now({ d, onRun, retrying, onRetry }: { d: Detail; onRun: (runId: string) => void; retrying: boolean; onRetry: () => void }) {
   const running = d.runs.find((run) => run.state === 'running');
   if (d.status === 'pending' || d.status === 'reading') {
+    // An adjustment the team asked for (#841): ronin proposes it all again.
+    const adjusting = d.messages.at(-1)?.from === 'person';
     return (
       <div className="pd-now running">
         <div className="k">
           <Dot cls="live" />
           {` Ahora · ${d.status === 'reading' ? 'ronin la está leyendo' : 'en cola para ronin'}`}
         </div>
-        <div className="t">{d.status === 'reading' ? 'Lee las notas contra los issues abiertos, Linear y el código' : 'Espera un lugar libre para leerla'}</div>
+        <div className="t">
+          {adjusting
+            ? 'Ajusta lo propuesto con lo que le pidieron'
+            : d.status === 'reading'
+              ? 'Lee las notas contra los issues abiertos, Linear y el código'
+              : 'Espera un lugar libre para leerla'}
+        </div>
         {running ? (
           <>
             <div className="feed">{running.lastStep ? `▸ ${running.lastStep}` : 'Arrancando…'}</div>
@@ -22,7 +30,11 @@ export function Now({ d, onRun, retrying, onRetry }: { d: Detail; onRun: (runId:
             </div>
           </>
         ) : (
-          <div className="d">Suele tardar unos minutos. Al terminar, el equipo del repositorio recibe un correo si hay algo que revisar.</div>
+          <div className="d">
+            {adjusting
+              ? 'Suele tardar unos minutos. Su respuesta aparece abajo, en «Ajustar con ronin».'
+              : 'Suele tardar unos minutos. Al terminar, el equipo del repositorio recibe un correo si hay algo que revisar.'}
+          </div>
         )}
       </div>
     );

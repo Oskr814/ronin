@@ -31,9 +31,8 @@ import {
   type Verdict,
 } from './requests.js';
 import { host } from '@platform/host/host.js';
-import { repoAccount } from '@platform/agents/repo-agent.js';
-import { sessionKept } from '@platform/agents/conversation/session.js';
-import { sessionHomeFor } from './sessions.js';
+import { resumable } from '@platform/agents/conversation/session.js';
+import { SESSION_KIND } from './sessions.js';
 import { conversationOf, stageImages } from './staged.js';
 import { precedentsOf } from './precedents.js';
 import { parseTechnical, proposalFacts, scopeOf, type ScopeReading, type TechnicalProposal } from '@platform/agents/scope.js';
@@ -414,12 +413,7 @@ export async function classifyRequest(n: number): Promise<void> {
     dir = await checkout(n);
     const outputPath = join(outDir, 'result.json');
     // The agent that read it before goes on (#841), told only what's new; without its session, a full read.
-    const home = sessionHomeFor(n);
-    await host().fs.mkdir(home, { recursive: true, mode: 0o711 });
-    const kept =
-      request.agent && (await sessionKept(request.agent.session, { kept: join(home, 'claude'), account: repoAccount().claudeConfigDir }))
-        ? request.agent
-        : null;
+    const { kept, dir: sessionDir } = await resumable(SESSION_KIND, n, request.agent);
     let session: string | undefined;
     await runAgentTask(
       portalTask({
@@ -430,7 +424,7 @@ export async function classifyRequest(n: number): Promise<void> {
         resumed: kept !== null,
         session: {
           resume: kept?.session ?? null,
-          dir: join(home, 'claude'),
+          dir: sessionDir,
           onSession: async (id) => {
             session = id;
           },

@@ -10,7 +10,7 @@ import { approveMeeting, discardMeeting } from './approve.js';
 import { refusal, visibleRepos, visibleRuns } from '../access/visible.js';
 import { body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import { launchMeetingWorker, retryMeeting } from './launch.js';
-import { createMeeting, getMeeting, listMeetings } from './meetings.js';
+import { askAdjustment, createMeeting, getMeeting, listMeetings, MESSAGE_MAX } from './meetings.js';
 
 // Reuniones (#62) from the dashboard, in Hono (#235, stage 6) — server/
 // apps/api/routes.ts mounts them under /api/meetings:
@@ -21,6 +21,7 @@ import { createMeeting, getMeeting, listMeetings } from './meetings.js';
 //   POST /<n>/retry       reads it again, after its reading failed
 //   POST /<n>/approve     creates what the person chose of its proposals, as them (meetings/approve.ts)
 //   POST /<n>/discard     sets the rest of it aside
+//   POST /<n>/messages    asks ronin to adjust what it proposed (#841)
 
 const MISSING = { error: 'no existe esa reunión' };
 
@@ -73,6 +74,19 @@ export function meetingsRoutes() {
       const refused = refusal(c, c.env.access, meeting.repo, 'notas');
       if (refused) return refused;
       if (!(await retryMeeting(meeting.number, c.env.session.login))) return c.json({ error: 'esa reunión no falló: no hay nada que reintentar' }, 409);
+      await launch(meeting.number);
+      return c.json({ ok: true }, 200);
+    })
+    .post('/:n/messages', onlyJson, jsonBody(64 * 1024, 'el pedido no llegó bien'), body(z.object({ text: z.string() })), async (c) => {
+      const meeting = await visibleMeeting(c.env.access, c.req.param('n'));
+      if (!meeting) return c.json(MISSING, 404);
+      const refused = refusal(c, c.env.access, meeting.repo, 'aprobar');
+      if (refused) return refused;
+      const text = c.req.valid('json').text.trim();
+      if (!text) return c.json({ error: 'Falta el texto.' }, 400);
+      if (text.length > MESSAGE_MAX) return c.json({ error: `El mensaje pasa de ${MESSAGE_MAX} caracteres.` }, 400);
+      if (!(await askAdjustment(meeting.number, c.env.session.login, text)))
+        return c.json({ error: 'Lo propuesto ya no se puede ajustar: se creó algo de ello o la reunión ya no espera revisión.' }, 409);
       await launch(meeting.number);
       return c.json({ ok: true }, 200);
     })

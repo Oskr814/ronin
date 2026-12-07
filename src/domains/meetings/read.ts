@@ -12,7 +12,9 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { removeWorktreeDir } from '@platform/git/worktree.js';
 import { teamTo } from '@platform/notify/notifications.js';
 import { MEETINGS_FROM_NAME, meetingMail } from './mail.js';
-import { addEvent, errorLine, getMeeting, listMeetings, noteEvent, noteLines, readNotes, updateMeeting } from './meetings.js';
+import { addEvent, addMessage, errorLine, getMeeting, listMeetings, noteEvent, noteLines, readNotes, updateMeeting } from './meetings.js';
+import { resumable } from '@platform/agents/conversation/session.js';
+import { SESSION_KIND } from './sessions.js';
 import type { Meeting } from './types.js';
 import { meetingTask } from './prompts.js';
 import { parseProposals, proposalCount } from './proposals.js';
@@ -142,6 +144,14 @@ export async function readMeeting(n: number): Promise<void> {
     );
     dir = await checkout(n);
     const outputPath = join(outDir, 'result.json');
+    // The agent that read it before goes on (#841), told only what the team
+    // asked since; without its session, a full read with all of it.
+    const { kept, dir: sessionDir } = await resumable(SESSION_KIND, n, meeting.agent);
+    const messages = meeting.messages ?? [];
+    const asked = messages.slice(kept?.seen ?? 0).filter((m) => m.from === 'person');
+    const previousPath = join(outDir, 'previous.json');
+    if (asked.length && !kept && meeting.proposals) await host().fs.writeFile(previousPath, JSON.stringify(meeting.proposals, null, 2), { mode: 0o600 });
+    let session: string | undefined;
     await runAgentTask(
       meetingTask({
         type: 'meeting-read',
@@ -152,6 +162,16 @@ export async function readMeeting(n: number): Promise<void> {
         contextPath,
         outputPath,
         linear: Boolean(ctx.linear),
+        ...(asked.length
+          ? { adjust: asked.map((m) => ({ by: m.by ?? 'alguien del equipo', text: m.text })), resumed: kept !== null, ...(kept ? {} : { previousPath }) }
+          : {}),
+        session: {
+          resume: kept?.session ?? null,
+          dir: sessionDir,
+          onSession: async (id) => {
+            session = id;
+          },
+        },
       }),
     );
     const parsed = parseProposals(await host().fs.readFile(outputPath, 'utf8'), {
@@ -160,9 +180,11 @@ export async function readMeeting(n: number): Promise<void> {
       linear: ctx.linear ? { projects: ctx.linear.projects.map((p) => p.name), people: ctx.linear.people.map((p) => p.name) } : null,
     });
     if (parsed.dropped.length) log.info(`reuniones: R-${n}: quedaron fuera ${parsed.dropped.join('; ')}`);
-    const { dropped: _dropped, ...proposals } = parsed;
+    const { dropped: _dropped, reply, ...proposals } = parsed;
     const updated = await updateMeeting(n, (m) => {
       m.proposals = { ...proposals, at: new Date().toISOString() };
+      if (asked.length) addMessage(m, { from: 'ronin', text: reply || 'Ajusté lo propuesto.' });
+      if (session) m.agent = { session, seen: m.messages?.length ?? 0 };
       m.status = proposalCount(proposals) ? 'review' : 'empty';
       delete m.worker;
       addEvent(m, {
@@ -175,8 +197,8 @@ export async function readMeeting(n: number): Promise<void> {
       return m;
     });
     log.info(`reuniones: R-${n} → ${updated.status}`);
-    // Nothing to review, nothing to tell.
-    if (updated.status === 'review') await notifyTeam(updated);
+    // Nothing to review, nothing to tell; an adjustment, to who asked, on its page.
+    if (updated.status === 'review' && !asked.length) await notifyTeam(updated);
   } catch (error) {
     // Without quota it isn't a failure: it goes back to wait, and the tick
     // launches it again once the quota is back (#508).

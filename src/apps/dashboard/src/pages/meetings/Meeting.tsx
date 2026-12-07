@@ -5,6 +5,7 @@ import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { FLASH_MS, landOn } from '@apps/dashboard/src/lib/motion.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { Activity } from './components/Meeting/Activity.js';
+import { Conversation } from './components/Meeting/Conversation.js';
 import { Head } from './components/Meeting/Head.js';
 import { Notes } from './components/Meeting/Notes.js';
 import { Now } from './components/Meeting/Now.js';
@@ -128,7 +129,10 @@ export function Meeting({ n, run }: { n: number; run?: string | null }) {
           <div className="pd-main">
             {tab !== 'runs' && <Now d={d} onRun={openRun} retrying={retrying} onRetry={retry} />}
             {tab === 'props' ? (
-              <Proposals d={d} cites={cites} onDone={reload} />
+              <>
+                <Proposals d={d} cites={cites} onDone={reload} />
+                <Conversation d={d} onDone={reload} />
+              </>
             ) : tab === 'act' ? (
               <Activity d={d} onRun={openRun} />
             ) : tab === 'runs' ? (
