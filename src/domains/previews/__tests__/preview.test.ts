@@ -91,7 +91,7 @@ describe('renderPreviewReady', () => {
 
   it('says when it goes on its own', () => {
     const result = { appName: 'backoffice', sha: 'abcdef1234567', url: 'https://h:20001', users: [] };
-    expect(renderPreviewReady(result, 'r', 60)).toContain('se baja sola en 1 hora)');
+    expect(renderPreviewReady(result, 'r', 60)).toContain('se pausa sola en 1 hora, con sus datos)');
     expect(renderPreviewReady(result, 'r', 0)).toContain('se baja sola al mergear o cerrar el pull request)');
   });
 
@@ -102,7 +102,7 @@ describe('renderPreviewReady', () => {
     const body = renderPreviewReady(result, 'ronin', 60);
 
     expect(body.split('\n')[0]).toBe(
-      '🚀 Preview de `webapp` lista: **https://h:20001** (commit `abcdef1`, solo desde la tailnet; se baja sola en 1 hora). Desde el tablero se baja antes.',
+      '🚀 Preview de `webapp` lista: **https://h:20001** (commit `abcdef1`, solo desde la tailnet; se pausa sola en 1 hora, con sus datos). Desde el tablero se baja antes.',
     );
     expect(body).not.toContain('se suma a lo que piden');
     expect(body.length).toBeLessThan(260);

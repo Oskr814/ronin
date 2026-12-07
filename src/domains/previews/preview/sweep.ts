@@ -1,91 +1,93 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { install } from '@platform/config/reach.js';
-import { commentOnSpecPr, listOpenPrHeads } from '@platform/github/github.js';
-import { host } from '@platform/host/host.js';
+import { listOpenPrHeads } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
-import { launchPreviewWorker, previewDirFor, previewDirs, previewPrFromDirName, previewWorkerBusy } from './dirs.js';
-import { renderPreviewExpired } from './replies.js';
-import { stopPreview } from './start.js';
-import { previewStatePath, readPreviewState } from './state.js';
+import { acquirePreviewLock, launchPreviewWorker, legacyPreviewDirs, previewWorkerBusy, releasePreviewLock } from './dirs.js';
+import { pauseAndTell } from './room.js';
+import { pausePreview, stopPreview } from './start.js';
+import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
+import type { PreviewState } from '../types.js';
 
-// At boot in personal mode (#596): the active repo's previews that a state
-// still names went down with the container that ran their apps. They go
-// like a /preview stop, so their slot, ports and services free up.
+// With the preview's lock, or not at all: its worker (or a live session)
+// has it now, and the next tick tries again.
+async function withLock(prNumber: number, run: () => Promise<unknown>): Promise<void> {
+  if (!(await acquirePreviewLock(prNumber))) return;
+  try {
+    await run();
+  } finally {
+    await releasePreviewLock(prNumber);
+  }
+}
+
+// At boot in personal mode (#596): the active repo's previews up went down
+// with the container that ran their processes. They're paused, their data
+// kept, for /preview to bring back.
 export async function stopLeftoverPreviews(): Promise<void> {
-  for (const pr of await previewDirs()) {
-    if (!(await readPreviewState(previewDirFor(pr)))) continue;
-    log.info(`preview pull request #${pr}: su aplicación no sigue arriba tras reiniciar ronin, bajándola`);
-    await stopPreview(pr);
+  for (const state of await listPreviewStates()) {
+    if (state.status !== 'up') continue;
+
+    log.info(`preview pull request #${state.prNumber}: su aplicación no sigue arriba tras reiniciar ronin, se pausa`);
+    await withLock(state.prNumber, () => pausePreview(state.prNumber, 'restart'));
   }
 }
 
 // A preview lives as long as its PR: once it's merged or closed, its app,
-// its tailnet ports and its worktree go. Runs every tick, and a merge starts
-// an event handler that runs it (pull_request closed — see
-// apps/api/webhooks/events.ts), so it goes right after.
-// Costs nothing when there are no previews: the PR list is only read if
-// there's a preview worktree on disk. A preview whose worker is still running
-// waits for the next tick.
+// its data and its tailnet ports go. Runs every tick, and a merge starts an
+// event handler that runs it (pull_request closed: see
+// apps/api/webhooks/events.ts), so it goes right after. Costs nothing
+// without previews: the PR list is only read when there's one. A preview
+// whose worker is still running waits for the next tick.
 //
-// A preview follows its PR: a new commit (ronin applying a requested
-// change, or anyone's push) launches its update — see updatePreview. The
-// pull_request.synchronize event does it right away
-// (launchPreviewUpdates); the sweep catches whatever that missed.
-//
-// Nor does it hold a stack forever on an open PR: previewTtlMinutes after
-// it came up it goes, and the PR is told `/preview` brings it back.
+// One up follows its PR: a new commit (ronin applying a requested change,
+// or anyone's push) launches its update, see updatePreview. The
+// pull_request.synchronize event does it right away (launchPreviewUpdates);
+// the sweep catches whatever that missed. Nor does it hold a stack forever
+// on an open PR: previewTtlMinutes after it came up it's paused (#898, part
+// 4), its data kept, and the PR is told `/preview` brings it back.
 export async function sweepPreviews(now: Date = new Date()): Promise<void> {
-  let entries: string[];
-  try {
-    entries = await host().fs.readdir(activeRepo().worktreeBasePath);
-  } catch {
-    return;
-  }
-  const previews = entries.flatMap((name) => {
-    const pr = previewPrFromDirName(name);
-    return pr === null ? [] : [pr];
-  });
+  const previews = await listPreviewStates();
+  const legacy = await legacyPreviewDirs();
+  if (previews.length === 0 && legacy.length === 0) return;
+
+  // What's left of previews from before the workshop goes.
+  for (const pr of legacy) await withLock(pr, () => stopPreview(pr));
   if (previews.length === 0) return;
+
   const heads = new Map((await listOpenPrHeads()).map((p) => [p.number, p.headRefOid]));
-  for (const pr of previews) {
+  for (const state of previews) {
+    const pr = state.prNumber;
     if (await previewWorkerBusy(pr)) continue;
+
     const head = heads.get(pr);
     if (head === undefined) {
       log.info(`preview pull request #${pr}: el pull request ya no está abierto, bajando su preview`);
-      await stopPreview(pr);
-    } else if (!(await expireIfDue(pr, now))) {
-      const state = await readPreviewState(previewDirFor(pr));
-      if (state && state.sha !== head) {
-        log.info(`preview pull request #${pr}: quedó atrás de ${head.slice(0, 7)}, actualizándola`);
-        launchUpdate(pr);
-      }
+      await withLock(pr, () => stopPreview(pr));
+    } else if (state.status === 'up' && !(await pauseIfDue(state, now)) && state.sha !== head) {
+      log.info(`preview pull request #${pr}: quedó atrás de ${head.slice(0, 7)}, actualizándola`);
+      launchUpdate(pr);
     }
   }
 }
 
-// True when it took the preview down.
-async function expireIfDue(prNumber: number, now: Date): Promise<boolean> {
+// True when it paused the preview.
+async function pauseIfDue(state: PreviewState, now: Date): Promise<boolean> {
   const ttlMinutes = config.previewTtlMinutes;
   if (!(ttlMinutes > 0)) return false;
-  const dir = previewDirFor(prNumber);
-  const state = await readPreviewState(dir);
-  if (!state) return false;
+
   const startedAt = state.startedAt ? Date.parse(state.startedAt) : NaN;
   if (Number.isNaN(startedAt)) {
-    await host().fs.writeFile(await previewStatePath(dir), JSON.stringify({ ...state, startedAt: now.toISOString() }, null, 2));
+    await patchPreview(state.prNumber, { startedAt: now.toISOString() });
     return false;
   }
   if (now.getTime() - startedAt < ttlMinutes * 60_000) return false;
-  log.info(`preview pull request #${prNumber}: pasaron ${ttlMinutes} min desde que se levantó, bajándola`);
-  await stopPreview(prNumber);
-  // With the dev's own account (#596, #617) the PR is the dev's, and so is
-  // the account: the preview's tab in the dashboard is where they see it went.
-  if (install().ownAccount) return true;
-  await commentOnSpecPr(prNumber, renderPreviewExpired(ttlMinutes, config.githubLogin)).catch((error) =>
-    log.error(`preview pull request #${prNumber}: no se pudo avisar que venció`, error),
-  );
-  return true;
+
+  log.info(`preview pull request #${state.prNumber}: pasaron ${ttlMinutes} min desde que se levantó, se pausa`);
+  let paused = false;
+  await withLock(state.prNumber, async () => {
+    paused = await pauseAndTell(state.prNumber, 'ttl');
+  });
+
+  return paused;
 }
 
 function launchUpdate(prNumber: number): void {
@@ -96,15 +98,16 @@ function launchUpdate(prNumber: number): void {
   }
 }
 
-// New commits on `prs` (pull_request.synchronize — see
+// New commits on `prs` (pull_request.synchronize: see
 // apps/api/webhooks/handler.ts): each one with a preview up gets its
-// update. The worker compares the SHA itself, so this reads nothing from
-// GitHub. One whose worker is busy is skipped: an update reads the PR's
-// head again before it ends, and a /preview still coming up is left to the
-// sweep.
+// update; a paused one moves when it comes back. The worker compares the
+// SHA itself, so this reads nothing from GitHub. One whose worker is busy
+// is skipped: an update reads the PR's head again before it ends, and a
+// /preview still coming up is left to the sweep.
 export async function launchPreviewUpdates(prs: number[]): Promise<void> {
   for (const pr of prs) {
-    if (!(await readPreviewState(previewDirFor(pr))) || (await previewWorkerBusy(pr))) continue;
+    if ((await readPreviewOf(pr))?.status !== 'up' || (await previewWorkerBusy(pr))) continue;
+
     log.info(`preview pull request #${pr}: commit nuevo, actualizándola`);
     launchUpdate(pr);
   }

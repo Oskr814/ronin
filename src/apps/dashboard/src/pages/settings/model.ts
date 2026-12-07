@@ -349,8 +349,13 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'funciones',
   ],
   'preview.prepareData': ['Preparar datos para probar', `Un agente lee ${words.change.the} y deja los datos para probarlo, además de los seeds.`, ''],
-  'preview.ttlMinutes': ['Cuánto vive una preview', `Desde que se levanta. 0: hasta /preview stop o que se cierre ${words.change.the}.`, 'min'],
-  'preview.maxPerRepo': ['Previews a la vez', 'Por repositorio; la siguiente se rechaza.', 'por repositorio'],
+  'preview.ttlMinutes': [
+    'Cuánto vive una preview',
+    `Desde que se levanta; después se pausa con sus datos. 0: hasta /preview stop o que se cierre ${words.change.the}.`,
+    'min',
+  ],
+  'preview.maxPerWorkspace': ['Previews a la vez', 'Por workspace; con el cupo lleno, se pausa la más vieja.', 'por workspace'],
+  'preview.maxUp': ['Previews a la vez en total', 'En toda la instalación; con el cupo lleno, se pausa la más vieja.', 'en total'],
 });
 // The emails ronin sends the team (#174, stage 4), each person choosing theirs repo by repo.
 export const events = (words: Words) =>

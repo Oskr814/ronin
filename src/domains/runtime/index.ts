@@ -5,7 +5,19 @@
 
 export { releasePrototypeLock, runOnApp, runningApp, waitForPrototypeLock } from './app-run.js';
 export { parseTeamNotes } from './team-notes.js';
-export { appDown, appRerun, appStateDir, appUp, checkoutAgent, ensureAppWorktree, isAgentCheckout, removeAppCheckout, stepLabel } from './app.js';
+export {
+  appDown,
+  appPause,
+  appRerun,
+  appStateDir,
+  appUp,
+  checkoutAgent,
+  ensureAppWorktree,
+  isAgentCheckout,
+  removeAppCheckout,
+  stepLabel,
+  stepsToResume,
+} from './app.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
 export { readEvidence } from './evidence.js';

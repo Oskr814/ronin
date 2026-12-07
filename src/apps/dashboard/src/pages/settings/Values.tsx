@@ -231,7 +231,8 @@ export function Previews({ d }: { d: Page }) {
       <Sec title="Previews">
         {row('preview.prepareData')}
         {row('preview.ttlMinutes')}
-        {row('preview.maxPerRepo')}
+        {row('preview.maxPerWorkspace')}
+        {row('preview.maxUp')}
         <Row
           label="Puertos"
           desc="Lo único que la política de Tailscale le abre a alguien de afuera: se cambian juntos, por eso no se tocan aquí."

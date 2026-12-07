@@ -48,7 +48,7 @@ vi.mock('@platform/git/agent-clones.js', () => ({
   },
 }));
 
-const { inWorkshop, keepReading, openWorkshop, pruneWorkshops, sweepWorkshops, workshopDirFor } = await import('./workshop.js');
+const { inWorkshop, keepReading, markWorkshopApp, openWorkshop, pruneWorkshops, sweepWorkshops, workshopDirFor } = await import('./workshop.js');
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
 const origin = join(root, 'origin');
@@ -167,6 +167,19 @@ describe("a branch's workshop", () => {
     expect(none).toEqual([]);
     expect(existsSync(dir)).toBe(false);
     expect(existsSync(`${dir}.agent/workshop.json`)).toBe(true);
+  });
+
+  it('with an app running from it (a preview), is neither swept nor pruned, until it says it no longer has one', async () => {
+    const { dir } = await run();
+    await markWorkshopApp(dir, true);
+
+    const swept = await sweepWorkshops([], Date.now() + 2 * HOUR);
+    const pruned = await pruneWorkshops(0.0000001);
+    await markWorkshopApp(dir, false);
+    const after = await sweepWorkshops([], Date.now() + 2 * HOUR);
+
+    expect([swept, pruned]).toEqual([[], []]);
+    expect(after).toEqual([BRANCH]);
   });
 
   it('opens for reading on a copy of the branch session, and keeps that copy for the next one', async () => {

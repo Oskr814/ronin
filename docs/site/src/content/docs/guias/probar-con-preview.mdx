@@ -17,7 +17,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 <Steps>
 
-1. Levanta la aplicación con el código del pull request, su base y sus seeds.
+1. Levanta la aplicación con el código del pull request, su base y sus seeds, en el mismo clon donde ronin trabaja el pull request: con sus dependencias ya instaladas, arranca más rápido.
 
 2. Prepara los datos que pide **Cómo probar** en la descripción del pull request (los de ronin lo traen plegado al final de *Cómo se verificó*), más lo que escribiste después del comando. Si el pull request no lo trae, los deduce de su diff. Si el cambio está detrás de un feature flag (u otro interruptor por tenant, por usuario o de configuración), lo deja **encendido** para los usuarios de prueba, aunque los pasos empiecen con el flag apagado, y la respuesta dice cómo apagarlo. Si el flag es una variable de entorno, no lo toca: la respuesta dice que hay que encenderlo ahí.
 
@@ -99,14 +99,17 @@ Si algo quedó raro, **Actualizar la preview** en el tablero la levanta de cero.
 
 ## Cuánto dura
 
-- **Se baja sola** a la hora de levantarse (cuánto vive una preview: 60 minutos por defecto, en Ajustes → Previews), o al mergear o cerrar el pull request. Las actualizaciones no reinician la hora.
-- **Bajar la preview** en el tablero la baja antes. Si hay una sesión en vivo abierta, primero la cierra y guarda lo pendiente en una rama aparte.
-- **Un despliegue del runner de ronin también la baja.** Después, se vuelve a pedir desde el tablero.
-- **Hay un tope** de previews activas a la vez por repositorio (2 por defecto, en Ajustes → Previews). Si no queda lugar, ronin te dice qué pull requests las tienen.
+Una preview está arriba, pausada o abajo. **Pausada** quiere decir que su aplicación se detuvo pero sus datos se guardan: la base, lo que preparaste, los usuarios.
+
+- **Se pausa sola** a la hora de levantarse (cuánto vive una preview: 60 minutos por defecto, en Ajustes → Previews). Las actualizaciones no reinician la hora. El pull request lo dice en un comentario.
+- **Hay un tope** de previews arriba a la vez: 2 por workspace y 4 en toda la instalación, por defecto, en Ajustes → Previews. Una nueva nunca espera: con el cupo lleno, ronin pausa la más vieja que está arriba, primero en el mismo workspace, y lo dice en su pull request. Una pausada no cuenta.
+- **Reanudar la preview,** en la pestaña Preview o en **Acciones**, la trae de vuelta con sus datos, en la misma URL y en el último commit del pull request: ronin vuelve a correr solo lo que piden los commits nuevos y completa los datos que hagan falta. Si escribes otro texto, o si no se puede en el lugar (cambió el `ronin.app.json`, por ejemplo), se levanta de cero.
+- **Se baja** al mergear o cerrar el pull request, o con **Bajar la preview**, y con ella se borran sus datos. Si hay una sesión en vivo abierta, primero la cierra y guarda lo pendiente en una rama aparte.
+- **Un despliegue del runner de ronin** detiene sus procesos. Después, se vuelve a pedir desde el tablero.
 
 ## En modo personal
 
-En [modo personal](/ronin/operar/modo-personal/#previews) la preview se pide desde el tablero y se abre en tu máquina, en `http://preview.localhost:<puerto>`, sin la tailnet, y se baja si ronin se reinicia.
+En [modo personal](/ronin/operar/modo-personal/#previews) la preview se pide desde el tablero y se abre en tu máquina, en `http://preview.localhost:<puerto>`, sin la tailnet, y se pausa si ronin se reinicia.
 
 ## Para alguien de afuera
 

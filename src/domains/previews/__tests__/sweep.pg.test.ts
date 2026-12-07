@@ -1,0 +1,192 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { Db } from '@platform/db/db.js';
+
+vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
+
+let db: Db | null = null;
+vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getDb: () => db }));
+let base: string;
+const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewTtlMinutes: 60 };
+vi.mock('@platform/config/config.js', () => ({ config }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/product', productRepoPath: '/repo', worktreeBasePath: base }) }));
+
+const listOpenPrHeads = vi.fn();
+const commentOnSpecPr = vi.fn();
+vi.mock('@platform/github/github.js', () => ({
+  listOpenPrHeads: (...args: unknown[]) => listOpenPrHeads(...args),
+  commentOnSpecPr: (...args: unknown[]) => commentOnSpecPr(...args),
+}));
+const appDown = vi.fn();
+const appPause = vi.fn();
+vi.mock('@domains/runtime/app.js', () => ({
+  appDown: (...args: unknown[]) => appDown(...args),
+  appPause: (...args: unknown[]) => appPause(...args),
+  appUp: vi.fn(),
+  appStateDir: async (dir: string) => join(dir, '.ronin-app'),
+  isAgentCheckout: async () => false,
+  removeAppCheckout: (dir: string, label: string) => removeWorktreeDir(dir, label),
+  APP_STATE_DIR: '.ronin-app',
+}));
+const markWorkshopApp = vi.fn();
+vi.mock('@platform/agents/workshop.js', () => ({ markWorkshopApp: (...args: unknown[]) => markWorkshopApp(...args), refreshWorkshop: vi.fn() }));
+const removeWorktreeDir = vi.fn();
+vi.mock('@platform/git/worktree.js', () => ({ removeWorktreeDir: (...args: unknown[]) => removeWorktreeDir(...args) }));
+const busy = new Set<number>();
+const launchWorker = vi.fn();
+vi.mock('@platform/workers/worker-launch.js', () => ({
+  lockHeld: async (path: string) => [...busy].some((pr) => path.endsWith(`.preview-pr-${pr}.lock`)),
+  acquireLock: async (path: string) => ![...busy].some((pr) => path.endsWith(`.preview-pr-${pr}.lock`)),
+  launchWorker: (...args: unknown[]) => launchWorker(...args),
+}));
+vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: vi.fn() }));
+
+const { launchPreviewUpdates, sweepPreviews } = await import('../preview.js');
+const { readPreviewOf, writePreview } = await import('../preview/state.js');
+
+const workshop = () => join(base, 'workshop-ronin-818');
+
+async function put(pr: number, state: object): Promise<void> {
+  await writePreview({
+    prNumber: pr,
+    status: 'up',
+    dir: workshop(),
+    appName: 'backoffice',
+    sha: 'aaaaaaa1111',
+    url: 'https://h:20001',
+    published: [],
+    startedAt: new Date().toISOString(),
+    ...state,
+  } as never);
+}
+
+describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
+  let drop: () => Promise<void>;
+
+  beforeAll(async () => {
+    let made: Db;
+    ({ db: made, drop } = await testDb());
+    db = made;
+  });
+  afterAll(async () => drop());
+
+  beforeEach(async () => {
+    base = await mkdtemp(join(tmpdir(), 'preview-sweep-'));
+    vi.clearAllMocks();
+    busy.clear();
+    commentOnSpecPr.mockResolvedValue(undefined);
+    config.previewTtlMinutes = 60;
+    await db!.deleteFrom('pr_previews').execute();
+  });
+
+  afterEach(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  describe('sweepPreviews', () => {
+    it('launches the update of a preview that is behind its PR, without a comment of its own', async () => {
+      await put(818, {});
+      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'bbbbbbb2222' }]);
+
+      await sweepPreviews();
+
+      expect(launchWorker).toHaveBeenCalledWith('domains/previews/worker', { repo: 'acme/product', prNumber: 818, action: 'update' });
+      expect(commentOnSpecPr).not.toHaveBeenCalled();
+      expect(appDown).not.toHaveBeenCalled();
+    });
+
+    it('leaves alone a preview on the PR head, one whose worker is busy, and one paused', async () => {
+      await put(818, {});
+      await put(819, { sha: 'ccccccc3333' });
+      await put(820, { status: 'paused' });
+      listOpenPrHeads.mockResolvedValue([
+        { number: 818, headRefOid: 'aaaaaaa1111' },
+        { number: 819, headRefOid: 'ddddddd4444' },
+        { number: 820, headRefOid: 'ddddddd4444' },
+      ]);
+      busy.add(819);
+
+      await sweepPreviews();
+
+      expect(launchWorker).not.toHaveBeenCalled();
+      expect(commentOnSpecPr).not.toHaveBeenCalled();
+    });
+
+    it('takes down the preview of a PR that is no longer open, its data too, and lets its workshop go', async () => {
+      await put(818, {});
+      listOpenPrHeads.mockResolvedValue([]);
+
+      await sweepPreviews();
+
+      expect(appDown).toHaveBeenCalledWith(workshop());
+      expect(await readPreviewOf(818)).toBeNull();
+      expect(markWorkshopApp).toHaveBeenCalledWith(workshop(), false);
+      expect(removeWorktreeDir).not.toHaveBeenCalled();
+      expect(commentOnSpecPr).not.toHaveBeenCalled();
+    });
+
+    it('pauses a preview past its TTL, keeping its data, and tells the PR how to bring it back', async () => {
+      await put(818, { startedAt: '2026-10-14T10:00:00.000Z' });
+      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'bbbbbbb2222' }]);
+
+      await sweepPreviews(new Date('2026-10-14T11:00:00.000Z'));
+
+      expect(appPause).toHaveBeenCalledWith(workshop());
+      expect(appDown).not.toHaveBeenCalled();
+      expect(await readPreviewOf(818)).toMatchObject({ status: 'paused', pausedBy: 'ttl' });
+      expect(commentOnSpecPr).toHaveBeenCalledWith(818, expect.stringContaining('llevaba 1 hora arriba'));
+      expect(commentOnSpecPr.mock.calls[0][1]).toContain('Sus datos se guardan');
+      expect(launchWorker).not.toHaveBeenCalled();
+    });
+
+    it('leaves a preview alone before its TTL, and never pauses one with a TTL of 0', async () => {
+      await put(818, { startedAt: '2026-10-14T10:00:00.000Z' });
+      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);
+
+      await sweepPreviews(new Date('2026-10-14T10:59:00.000Z'));
+      config.previewTtlMinutes = 0;
+      await sweepPreviews(new Date('2030-01-01T00:00:00.000Z'));
+
+      expect(appPause).not.toHaveBeenCalled();
+      expect((await readPreviewOf(818))?.status).toBe('up');
+    });
+
+    it('starts the count for a preview without one instead of pausing it', async () => {
+      await put(818, { startedAt: undefined });
+      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);
+
+      await sweepPreviews(new Date('2026-10-14T10:00:00.000Z'));
+
+      expect(appPause).not.toHaveBeenCalled();
+      expect((await readPreviewOf(818))?.startedAt).toBe('2026-10-14T10:00:00.000Z');
+    });
+
+    it('takes down what is left of a preview from before the workshop, with its checkout', async () => {
+      await mkdir(join(base, 'preview-pr-700', '.ronin-app'), { recursive: true });
+
+      await sweepPreviews();
+
+      expect(appDown).toHaveBeenCalledWith(join(base, 'preview-pr-700'));
+      expect(removeWorktreeDir).toHaveBeenCalledWith(join(base, 'preview-pr-700'), 'stopPreview');
+      expect(listOpenPrHeads).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('launchPreviewUpdates', () => {
+    it('launches the update of each PR with a preview up and no worker on it', async () => {
+      await put(818, {});
+      await put(819, {});
+      await put(821, { status: 'paused' });
+      busy.add(819);
+
+      await launchPreviewUpdates([818, 819, 820, 821]);
+
+      expect(launchWorker).toHaveBeenCalledTimes(1);
+      expect(launchWorker).toHaveBeenCalledWith('domains/previews/worker', { repo: 'acme/product', prNumber: 818, action: 'update' });
+      expect(listOpenPrHeads).not.toHaveBeenCalled();
+    });
+  });
+});

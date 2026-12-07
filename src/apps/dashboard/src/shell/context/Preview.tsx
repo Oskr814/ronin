@@ -45,7 +45,7 @@ export function Preview({ item, preview }: { item: Item; preview: NonNullable<It
       {left !== null ? (
         <>
           <dl className="kv" style={{ marginTop: '8px' }}>
-            <dt>Se baja en</dt>
+            <dt>Se pausa en</dt>
             <Live as="dd" until={preview.expiresAt!} text={clock(left)} />
           </dl>
           <div className="ttl">

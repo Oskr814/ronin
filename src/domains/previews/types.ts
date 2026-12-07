@@ -18,16 +18,27 @@ export type PreviewWorkerRequest =
     }
   | { repo: string; prNumber: number; action: 'update' };
 
+// Up, or paused (#898, part 4): its app stopped with its data kept, for
+// /preview (or the tablero) to bring back at the PR's head. A preview taken
+// down has no state.
+export type PreviewStatus = 'up' | 'paused';
+
 export interface PreviewState {
   prNumber: number;
+  status: PreviewStatus;
+  // The checkout it runs from: the PR's workshop.
+  dir: string;
+  // When it was paused (ISO), and why: its time ran out, or another took its place.
+  pausedAt?: string;
+  pausedBy?: 'ttl' | 'limit' | 'restart';
   appName: string;
   sha: string;
   url: string;
   published?: Array<{ public: number; local: number }>;
   // Before the preview range: published on the local port itself.
   ports?: number[];
-  // When it came up (ISO), what previewTtlMinutes counts from. A state
-  // from before the TTL has none: the sweep stamps it on first sight.
+  // When it came up, or was last brought back from a pause (ISO): what
+  // previewTtlMinutes counts from.
   startedAt?: string;
   // Up, but prepare-preview-data is still making the data the PR's test
   // steps need: the dashboard says so instead of offering a URL that would

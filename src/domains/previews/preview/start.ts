@@ -1,64 +1,78 @@
+import { join } from 'node:path';
 import { previewRunGroup, withRunGroup } from '@platform/agents/run-group.js';
+import { markWorkshopApp } from '@platform/agents/workshop.js';
 import { config } from '@platform/config/config.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { appDown, appUp, checkoutAgent, removeAppCheckout } from '@domains/runtime/app.js';
+import { appDown, appPause, appStateDir, appUp, checkoutAgent, removeAppCheckout } from '@domains/runtime/app.js';
 import { appsTouched, parseAppManifest, publicUrl } from '@domains/runtime/manifest.js';
 import type { AppSession } from '@domains/runtime/types.js';
 import { parsePortRange } from '../reservations.js';
-import { ensurePreviewWorktree } from './checkout.js';
+import { previewCheckout } from './checkout.js';
 import { prepareData } from './data.js';
-import { previewDirFor } from './dirs.js';
+import { legacyPreviewDirFor } from './dirs.js';
+import { makeRoom } from './room.js';
 import { prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
-import { markPrepared, previewManifestPath, previewStatePath, readPreviewState, reservations, slotKey, writePreviewState } from './state.js';
+import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, reservations, writePreview } from './state.js';
 import type { PreviewResult, PreviewState } from '../types.js';
 
-// Unpublishes and stops whatever preview `dir` has up, keeping the worktree.
-// Never throws, like appDown.
-async function takeDownPreviewApp(dir: string): Promise<void> {
-  const state = await readPreviewState(dir);
-  const published = state?.published?.map((p) => p.public) ?? state?.ports ?? [];
-  for (const port of published) await unservePort(port);
+// Unpublishes and takes down the app of the preview in `dir`, its data
+// too, keeping the checkout. Never throws, like appDown.
+async function takeDown(dir: string, state: Pick<PreviewState, 'published' | 'ports' | 'status'> | null): Promise<void> {
+  if (state?.status !== 'paused') for (const port of state?.published?.map((p) => p.public) ?? state?.ports ?? []) await unservePort(port);
   await appDown(dir);
   await reservations().releasePorts(dir);
-  await host().fs.rm(await previewStatePath(dir), { force: true });
+  await reservations().releaseSlots(dir);
   await host().fs.rm(await previewManifestPath(dir), { force: true });
 }
 
-// `startedAt`: when the preview first came up, for a rebuild that an update
-// fell back to — the TTL keeps counting from there.
+// A preview from before the workshop (#898, part 4): its checkout of its
+// own goes with its app. Its state was a preview.json next to the app's.
+export async function takeDownLegacy(prNumber: number): Promise<boolean> {
+  const dir = legacyPreviewDirFor(prNumber);
+  if (!(await host().fs.exists(dir))) return false;
+
+  const file = join(await appStateDir(dir), 'preview.json');
+  const old = await host()
+    .fs.readFile(file, 'utf8')
+    .then(
+      (text) => JSON.parse(text) as PreviewState,
+      () => null,
+    );
+  await takeDown(dir, old ? { ...old, status: 'up' } : null);
+  await host().fs.rm(file, { force: true });
+  await removeAppCheckout(dir, 'stopPreview');
+
+  return true;
+}
+
+// `startedAt`: when the preview came up, for a rebuild that an update fell
+// back to: the TTL keeps counting from there.
 export async function startPreview(prNumber: number, pr: PrHead, args?: string, opts: { startedAt?: string; origin?: 'tablero' } = {}): Promise<PreviewResult> {
   const { publicHost, publicScheme } = await previewHost();
-  const sha = pr.headRefOid;
-  const existing = previewDirFor(prNumber);
-  if (await host().fs.exists(existing)) await takeDownPreviewApp(existing);
-  const dir = await ensurePreviewWorktree(prNumber, sha);
-  const manifest = await previewManifest(pr);
+  const existing = await readPreviewOf(prNumber);
+  if (existing) await takeDown(existing.dir, existing);
+  await takeDownLegacy(prNumber);
+
+  // The workshop's commit: the PR's head, or, while a run works in it,
+  // where the run has it.
+  const { dir, sha, moved } = await previewCheckout(prNumber, pr);
+  const at = moved ? { ...pr, headRefOid: sha } : pr;
+  const manifest = await previewManifest(at);
   const { apps } = parseAppManifest(manifest);
-  const files = await prFiles(pr);
+  const files = await prFiles(at);
   const touched = appsTouched(apps, files);
   const { appName, instruction, implicit } = resolvePreviewArgs(args, Object.keys(apps), touched, await undeclaredAppFolders(dir, apps));
   // Only when there's a diff to go by: a PR whose files can't be compared
   // says nothing about which app it is.
   const note = implicit && files.length > 0 ? untouchedAppNote(appName, apps[appName].path) : undefined;
-  // Checked before anything starts: a preview is a whole stack, and this
-  // host runs a handful at most. A second /preview on the same PR keeps its
-  // slot.
+
+  // Past the limits, the oldest up is paused: this one never waits for it.
+  await makeRoom(prNumber);
   const owner = { dir, prNumber };
-  const slot = await reservations().acquireSlot(slotKey(), config.previewMaxPerRepo, owner);
-  if (!slot.ok) {
-    // Nothing of this PR is running: don't leave its checkout behind until
-    // the PR closes.
-    await removeAppCheckout(dir, 'startPreview');
-    const holders = slot.holders.map((n) => `#${n}`).join(', ');
-    const max = config.previewMaxPerRepo;
-    throw new Error(
-      `ya hay ${max} ${max === 1 ? 'preview activa' : 'previews activas'} en este repositorio (${holders}). Se puede bajar una con \`/preview stop\` en su pull request, o esperar a que se mergee o se cierre`,
-    );
-  }
   const range = parsePortRange(config.previewPortRange);
   const publicPort = () => reservations().allocatePort(range, owner);
   let session: AppSession;
@@ -68,9 +82,10 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
     session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicScheme, publicPort, manifest, ...(as ? { as } : {}) });
   } catch (error) {
     await reservations().releasePorts(dir);
-    await reservations().releaseSlots(dir);
+    await deletePreview(prNumber);
     throw error;
   }
+
   let result: PreviewResult;
   try {
     const locals = previewPorts(session);
@@ -82,6 +97,8 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
     // ports to unpublish.
     const state: PreviewState = {
       prNumber,
+      status: 'up',
+      dir,
       appName,
       sha,
       url,
@@ -93,30 +110,54 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
       ...(opts.origin ? { origin: opts.origin } : {}),
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
     };
-    await writePreviewState(dir, state);
+    await writePreview(state);
+    await markWorkshopApp(dir, true);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
     for (const p of published) await servePort(p.public, p.local);
     log.info(`preview pull request #${prNumber}: ${appName} arriba en ${url}`);
     result = { appName, sha, url, users: session.app.users, ...(note ? { note } : {}) };
   } catch (error) {
-    await takeDownPreviewApp(dir);
-    await reservations().releaseSlots(dir);
+    await takeDown(dir, await readPreviewOf(prNumber));
+    await deletePreview(prNumber);
+    await markWorkshopApp(dir, false);
     throw error;
   }
   if (!config.previewPrepareData) return result;
+
   // Its agents are one run on the dashboard: the preview (run-group.ts).
-  const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr, session, ...(instruction ? { instruction } : {}) }));
-  await markPrepared(dir, data);
+  const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr: at, session, ...(instruction ? { instruction } : {}) }));
+  await markPrepared(prNumber, data);
+
   return { ...result, data };
 }
 
-// Unpublishes, stops and deletes the PR's preview. False when there was none.
+// Stops the PR's preview and keeps its data (#898, part 4): its time ran
+// out, another took its place, or ronin restarted under it. Unpublished,
+// its ports stay its own, for the same URL when it comes back. False when
+// it wasn't up. The caller holds the preview's lock.
+export async function pausePreview(prNumber: number, why: NonNullable<PreviewState['pausedBy']>): Promise<boolean> {
+  const state = await readPreviewOf(prNumber);
+  if (state?.status !== 'up') return false;
+
+  for (const p of state.published ?? []) await unservePort(p.public);
+  await appPause(state.dir);
+  await patchPreview(prNumber, { status: 'paused', pausedAt: new Date().toISOString(), pausedBy: why }, ['liveProxy', 'updating', 'preparing']);
+  log.info(`preview pull request #${prNumber}: pausada (${why})`);
+
+  return true;
+}
+
+// Unpublishes, stops and deletes the PR's preview, its data too; the
+// workshop stays, for the PR's runs. False when there was none.
 export async function stopPreview(prNumber: number): Promise<boolean> {
-  const dir = previewDirFor(prNumber);
-  if (!(await host().fs.exists(dir))) return false;
-  await takeDownPreviewApp(dir);
-  await reservations().releaseSlots(dir);
-  await removeAppCheckout(dir, 'stopPreview');
-  log.info(`preview pull request #${prNumber}: bajada y worktree borrado`);
+  const legacy = await takeDownLegacy(prNumber);
+  const state = await readPreviewOf(prNumber);
+  if (!state) return legacy;
+
+  await takeDown(state.dir, state);
+  await deletePreview(prNumber);
+  await markWorkshopApp(state.dir, false);
+  log.info(`preview pull request #${prNumber}: bajada`);
+
   return true;
 }

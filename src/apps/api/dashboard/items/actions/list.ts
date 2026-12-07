@@ -162,14 +162,22 @@ function baseActions(
     // With several apps, which one: the one up now, or the only one the PR changes.
     const touched = apps.length > 1 && prDoc?.files ? appsTouched(Object.fromEntries(apps.map((a) => [a, { path: paths[a] ?? '' }])), prDoc.files) : [];
     const up = preview && apps.includes(preview.appName) ? preview.appName : undefined;
-    const pick = up ? { app: up, appNote: 'arriba ahora' } : touched.length === 1 ? { app: touched[0], appNote: 'la que cambia el pull request' } : {};
+    const pick = up
+      ? { app: up, appNote: preview?.paused ? 'pausada' : 'arriba ahora' }
+      : touched.length === 1
+        ? { app: touched[0], appNote: 'la que cambia el pull request' }
+        : {};
     actions.push({
       id: 'preview',
-      label: `${preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`,
+      label: `${preview?.paused ? 'Reanudar la preview' : preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`,
       command: '/preview',
       target: prNumber,
       ...(apps.length > 1 ? { apps, ...pick } : {}),
-      help: preview ? 'La vuelve a levantar con el código de ahora.' : 'Con los datos que piden los pasos de prueba del pull request.',
+      help: preview?.paused
+        ? 'Vuelve con sus datos, en el último commit. Con otro texto, se levanta de cero.'
+        : preview
+          ? 'La vuelve a levantar con el código de ahora.'
+          : 'Con los datos que piden los pasos de prueba del pull request.',
       text: {
         required: false,
         label: 'Qué preparar, además de los pasos de prueba (opcional)',
@@ -178,7 +186,7 @@ function baseActions(
     });
     // A live edit session on it (#752), once it's up and ready, and if
     // nobody has one open.
-    if (preview && !preview.preparing && !preview.updating && !preview.live && getDb())
+    if (preview && !preview.paused && !preview.preparing && !preview.updating && !preview.live && getDb())
       actions.push({
         id: 'live-edit',
         label: `Editar en vivo${on}`,
@@ -193,7 +201,7 @@ function baseActions(
         label: `Bajar la preview${on}`,
         command: '/preview stop',
         target: prNumber,
-        help: `${preview.appName}, arriba ahora.`,
+        help: preview.paused ? `${preview.appName}, pausada: se borran también sus datos.` : `${preview.appName}, arriba ahora.`,
       });
     const autoMerge = prDoc?.labels.includes(LABEL_AUTO_MERGE);
     actions.push(
