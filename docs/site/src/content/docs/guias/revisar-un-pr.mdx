@@ -11,7 +11,7 @@ La pestaña **Archivos** de la ficha de un pull request es el *Files changed* de
 
 - **A la izquierda**, los archivos por carpeta, con filtro, sus `+`/`−`, las conversaciones sin resolver, lo que tienes pendiente (✎) y cuántos marcaste como vistos.
 - **A la derecha**, el diff de cada archivo, en el mismo orden que la lista, unificado o lado a lado, con cada conversación bajo su línea. El código va con colores en TypeScript, JavaScript, JSON, CSS, SQL, shell, YAML, Markdown, Python y Ruby; los demás archivos, sin colores. *Mostrar más líneas* abre el código de alrededor. Los diffs muy grandes y los archivos vistos empiezan plegados. En un pull request con muchos archivos, cada uno se dibuja cuando te acercas a él, así que la búsqueda del navegador (Ctrl+F) encuentra solo los que ya se dibujaron: los que pasaste y los que tienes cerca. Para ir a uno, usa el filtro de la izquierda.
-- `j`/`k` pasa de archivo, `v` lo marca como visto y salta al siguiente, `r` abre la revisión.
+- `j`/`k` pasa de archivo, `v` lo marca como visto y lo pliega en su lugar, `r` abre la revisión.
 - **Presentar** hace que ronin te cuente el cambio en pocas líneas: ver abajo.
 
 ## Que ronin presente el pull request
@@ -40,7 +40,7 @@ Todo queda en GitHub a tu nombre, igual que en *Files changed*:
 | **Sugerir un cambio** | **± Sugerir cambio**, en el editor: pone el código de esas líneas para editarlo. En GitHub queda como sugerencia, con el botón para aplicarla. |
 | **Conversaciones** | **Responder…**, **Resolver conversación** o **Reabrir**. |
 | **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del pull request. Se crea a tu nombre, o en el tracker del workspace si sus issues no están en GitHub ([Nuevo issue](/ronin/referencia/acciones/#nuevo-issue)). Para que lo escriba ronin, mirando el código, pídeselo con *Ajustar*: [Abrir un issue](/ronin/referencia/acciones/#abrir-un-issue). |
-| **Visto** | El mismo *Viewed* de GitHub: pliega el archivo y salta al siguiente sin ver, como `v`. Si el archivo cambia, GitHub lo vuelve a marcar sin ver. |
+| **Visto** | El mismo *Viewed* de GitHub: pliega el archivo en su lugar, como `v`: su encabezado queda donde estaba y el archivo siguiente sube justo debajo, sin saltar a otro. Si el archivo cambia, GitHub lo vuelve a marcar sin ver. |
 
 ### Comentar lo que seleccionas
 

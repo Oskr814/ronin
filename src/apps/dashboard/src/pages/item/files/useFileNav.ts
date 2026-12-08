@@ -52,6 +52,37 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     landOn(comment ?? file);
   });
 
+  // A file marked viewed folds where it is, as in GitHub: its header stays
+  // where it was on screen, or at the top if the list had scrolled past it
+  // (under the sticky toolbar: where going to a file leaves it, its scroll-margin).
+  // Without this the scroll stays put and everything below jumps up by the
+  // lines the file had.
+  const holding = useRef<{ path: string; top: number } | null>(null);
+  const foldInPlace = (path: string) => {
+    const card = document.getElementById(fileAnchor(path));
+    const diffs = document.getElementById('fdiffs');
+    if (!card || !diffs) return;
+
+    const floor = diffs.getBoundingClientRect().top + (parseFloat(getComputedStyle(card).scrollMarginTop) || 0);
+    holding.current = { path, top: Math.max(card.getBoundingClientRect().top, floor) };
+  };
+  useLayoutEffect(() => {
+    const hold = holding.current;
+    const card = hold && document.getElementById(fileAnchor(hold.path));
+    const diffs = document.getElementById('fdiffs');
+    if (!hold || !card?.classList.contains('folded') || !diffs) return;
+
+    holding.current = null;
+    diffs.scrollTop += card.getBoundingClientRect().top - hold.top;
+    // The file in view is now the one under it, even if nothing scrolled: `v` goes on from there.
+    const next = (card.nextElementSibling as HTMLElement | null)?.dataset.file;
+    if (!next) return;
+
+    inView.current = next;
+    keepView(`files:${key}:cur`, next);
+    markInView(next);
+  });
+
   const drawnAt = cur ?? files[0]?.path;
   // Where it is now: scrolled to, or gone to.
   const shown = inView.current ?? drawnAt;
@@ -78,5 +109,5 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     markInView(at);
   };
 
-  return { go, markInView, shown, now, onScroll };
+  return { go, foldInPlace, markInView, shown, now, onScroll };
 }

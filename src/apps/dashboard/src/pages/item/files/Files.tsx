@@ -85,18 +85,11 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const composer = useComposer({ key, decidable: v.decidable, w, read, comp, setComp, api, files });
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
-  // Marked viewed, by its checkbox or with v: the file folds and the next one
-  // not viewed comes up (after it, then from the top), or, with none left, it
-  // stays in view. Folding alone keeps the scroll where it was, and what was
-  // below the file jumps up by all its lines.
+  // Marked viewed, by its checkbox or with v: the file folds in place, its
+  // header where it was, and the next file comes right under it (#871).
   const markViewed = (path: string, on: boolean) => {
+    if (on) nav.foldInPlace(path);
     void setViewed(path, on);
-    if (!on) return;
-
-    viewed.add(path);
-    const i = files.findIndex((f) => f.path === path);
-    const next = [...files.slice(i + 1), ...files.slice(0, Math.max(0, i))].find((f) => !viewed.has(f.path));
-    go(next?.path ?? path);
   };
 
   // React sets the tree's mark against what it drew last, not against what
@@ -109,7 +102,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       const i = files.findIndex((f) => f.path === now());
       go(files[Math.max(0, Math.min(files.length - 1, i + step))].path);
     },
-    // v: the file in view goes viewed (or back), and the next one not viewed comes up.
+    // v: the file in view goes viewed (or back), folded in place.
     viewed() {
       const at = now();
       if (!files.length || !at) return;
