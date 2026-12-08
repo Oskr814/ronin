@@ -176,8 +176,8 @@ svg.i {
 }
 .pill .bd {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 4px;
+  right: 4px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -189,10 +189,11 @@ svg.i {
   line-height: 16px;
   text-align: center;
 }
+/* Inside the circle: the frame is round and cuts what goes past it. */
 .pill .dot.live {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 5px;
+  right: 5px;
   margin: 0;
 }
 
