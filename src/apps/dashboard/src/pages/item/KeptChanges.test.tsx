@@ -7,7 +7,7 @@ import { Item } from './Item.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
 // The chat over the PR's preview (#752, #898), from the dashboard: its
-// section in the Preview tab, closing it, and an old session's changes.
+// URL in the Preview tab, and what an old live session kept.
 // Invented data.
 
 const up = { prNumber: 42, appName: 'tienda', url: 'https://runner.ejemplo.ts.net:20031', sha: 'a41c9e2f0', startedAt: '2026-10-21T14:35:00Z' };
@@ -105,38 +105,23 @@ function show(opts: { me?: string; doc?: string; preview?: unknown; actions?: un
 }
 
 describe('the chat over the preview, in the Preview tab', () => {
-  it('says the URL shows the changes not sent, and goes through the chat', () => {
+  it('opens the URL through the chat, with nothing to open by hand', () => {
     // Act
     const { container } = show();
 
     // Assert
     expect(container.querySelector('.pvt a.url')?.getAttribute('href')).toBe('/api/live/s1/enter');
-    expect(container.querySelector('.pvt-live')?.textContent).toContain(
-      'Chat abierto por ana-dev. Quien abra la URL ve la aplicación con los cambios sin enviar',
-    );
+    expect(container.textContent).toContain('Desde aquí, la URL abre la aplicación con el chat de ronin: pides un cambio y lo ves en segundos.');
     expect(screen.queryByRole('button', { name: /Pedir cambios en la preview/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Bajarla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cerrar el chat/ })).toBeNull();
   });
 
-  it("lets its owner close it, and says its changes are the companion's", async () => {
-    // Arrange
-    const { container } = show();
-
+  it('tells anyone who cannot write that they watch', () => {
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el chat' }));
+    const { container } = show({ me: 'luis-qa', admin: false });
 
     // Assert
-    expect(container.textContent).toContain('Lo que pides ahí lo hace el compañero');
-    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/live/s1/close']));
-  });
-
-  it('shows it read-only to anyone else', () => {
-    // Act
-    show({ me: 'luis-qa', admin: false });
-
-    // Assert
-    expect(screen.queryByRole('button', { name: 'Cerrar el chat' })).toBeNull();
-    expect(document.body.textContent).toContain('Lo que ana-dev pide ahí');
+    expect(container.textContent).toContain('la URL abre la aplicación con el chat de ronin: ves lo que se pide.');
   });
 });
 
@@ -160,32 +145,6 @@ describe("a live edit session's changes in Archivos", () => {
 
     await waitFor(() => expect(container.querySelector('.lv-src [aria-pressed="true"]')?.textContent).toMatch(/^Pull request/));
     expect(container.querySelector('.lv-band')).toBeNull();
-  });
-});
-
-describe('Pedir cambios en la preview from Acciones', () => {
-  it('opens the preview with the chat in a new tab, without asking anything', async () => {
-    const tab = { location: { href: '' }, close: vi.fn() };
-    vi.stubGlobal(
-      'open',
-      vi.fn(() => tab),
-    );
-    const action = {
-      id: 'live-edit',
-      label: 'Pedir cambios en la preview',
-      command: 'pedir cambios en la preview',
-      help: '',
-      target: 42,
-      opens: 'live',
-      preview: '',
-    };
-    show({ preview: up, actions: [action] });
-
-    fireEvent.click(screen.getByRole('button', { name: /Acciones/ }));
-    fireEvent.click(screen.getByText('Pedir cambios en la preview'));
-
-    await waitFor(() => expect(tab.location.href).toBe('/api/live/s9/enter'));
-    expect(posted).toEqual([['/api/live', { item: 'acme/tienda#41' }]]);
   });
 });
 
@@ -215,18 +174,5 @@ describe('a session closed without finishing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Descartar los cambios' }));
 
     await waitFor(() => expect(posted).toEqual([['/api/live/s0/kept/discard', {}]]));
-  });
-});
-
-describe('an administrator and an open chat of someone else', () => {
-  it('closes it', async () => {
-    // Arrange
-    show({ me: 'luis-qa', admin: true });
-
-    // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el chat' }));
-
-    // Assert
-    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/live/s1/close']));
   });
 });

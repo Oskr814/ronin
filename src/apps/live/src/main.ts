@@ -34,8 +34,8 @@ interface View {
   head: string;
   lastCommit: { subject: string; author: string };
   status: 'open' | 'finishing' | 'closed';
-  ended: { outcome: string; sha?: string; message?: string; branch?: string; reason?: 'idle' | 'closed' | 'lost'; by?: string } | null;
-  closingAt: string | null;
+  // The preview went, or the chat's process stopped.
+  ended: { outcome: string; message?: string } | null;
   working: { n: number; step: string | null; steps: number; startedAt: string } | null;
   requests: Request[];
   notices: Array<{ at: string; kind: 'commit' | 'info'; text: string }>;
@@ -159,7 +159,7 @@ function listen(): void {
     render();
   };
   source.onerror = () => {
-    // Closed: the session ended and its proxy went, or the network blinked.
+    // Closed: the preview went and the proxy with it, or the network blinked.
     if (ui.view?.status === 'closed') source.close();
     else ui.lost = true;
     render();
@@ -184,8 +184,8 @@ function header(v: View): string {
     v.status === 'closed'
       ? `#${v.prNumber} · ${esc(v.branch)}`
       : owner()
-        ? `#${v.prNumber} · ${esc(v.branch)} · tuya`
-        : `#${v.prNumber} · de ${esc(v.owner)} · solo lectura`;
+        ? `#${v.prNumber} · ${esc(v.branch)}`
+        : `#${v.prNumber} · ${esc(v.branch)} · solo lectura`;
   return `<div class="hd"><span class="seal">浪人</span><div class="tt"><b>${v.status === 'closed' ? 'Chat cerrado' : 'Cambios con ronin'}</b><span>${sub}</span></div>
     <button class="ib" data-a="side" title="Pasar al otro lado">${ICON.side}</button><button class="ib" data-a="min" title="Minimizar">${ICON.min}</button></div>`;
 }
@@ -198,7 +198,7 @@ function chat(v: View): string {
       owner()
         ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. ronin lo hace en el taller ${esc(ofThe(v.change.the))} y queda sin enviar hasta que lo envíes: entonces va ${esc(toThe(v.change.the))}.</p>
             <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>.</p></div>`
-        : `<div class="empty">${esc(v.owner)} todavía no pidió cambios.</div>`,
+        : `<div class="empty">Todavía nadie pidió cambios en esta preview.</div>`,
     );
   }
   // Requests and notices, in the order they happened.
@@ -208,12 +208,6 @@ function chat(v: View): string {
   ].sort((a, b) => a.at.localeCompare(b.at));
   out.push(...items.map((i) => i.html));
   if (ui.lost && v.status !== 'closed') out.push('<div class="sys e">Se perdió la conexión con el chat. Reintentando…</div>');
-  if (v.closingAt && v.status === 'open') {
-    const left = Math.max(0, Date.parse(v.closingAt) - Date.now());
-    out.push(
-      `<div class="sys w"><b>Sin actividad hace un rato.</b> El chat se cierra en <span data-until="${Date.parse(v.closingAt)}">${fmt(left)}</span>${v.files.length ? '; los cambios sin enviar siguen en el tablero' : ''}.${owner() ? '<div class="act"><button class="bt" data-a="here">Sigo aquí</button></div>' : ''}</div>`,
-    );
-  }
 
   return out.join('');
 }
@@ -235,7 +229,7 @@ function request(v: View, r: Request): string {
       ${long && owner() ? '<div class="sys">Va largo para un ajuste en vivo. Si es un cambio grande, puede convenir pedirlo como una corrida normal, con su review.</div>' : ''}</div>`;
   }
 
-  const lastUndoable = owner() && v.status === 'open' && !v.working && r.n === lastDone(v);
+  const lastUndoable = owner() && !v.heldBy && v.status === 'open' && !v.working && r.n === lastDone(v);
   const steps = r.steps.length ? `<button class="lk" data-steps="${r.n}">${plural(r.steps.length, 'paso', 'pasos')} ${open ? '▾' : '▸'}</button>` : '';
   const took = r.endedAt ? fmt(Date.parse(r.endedAt) - Date.parse(r.startedAt)) : '';
   const [dot, status, reply] =
@@ -273,20 +267,11 @@ function closing(v: View): string {
 }
 
 function ended(v: View): string {
-  const e = v.ended;
-  const why =
-    e?.reason === 'idle'
-      ? 'Se cerró por inactividad'
-      : e?.reason === 'closed'
-        ? `Lo cerró ${esc(e.by ?? 'un administrador')}`
-        : e?.outcome === 'lost'
-          ? 'El chat se cortó'
-          : 'Chat cerrado';
   const pending = v.files.length
     ? ` Los cambios sin enviar siguen en ${esc(v.change.the)}: se envían o se descartan desde el tablero, en Archivos o en la pestaña Preview.`
     : '';
 
-  return `<div class="done"><div class="big"><span class="dot${e?.outcome === 'lost' ? ' warn' : ''}"></span>${why}</div><p>${e?.message ? `${esc(e.message)}.` : ''}${pending}</p></div>`;
+  return `<div class="done"><div class="big"><span class="dot"></span>Chat cerrado</div><p>${esc(v.ended?.message ?? 'La preview ya no está arriba.')}${pending}</p></div>`;
 }
 
 function footer(v: View): string {
@@ -300,7 +285,7 @@ function footer(v: View): string {
   const n = v.files.length;
   const see = n && v.filesUrl ? ` · <a class="lk" href="${esc(v.filesUrl)}" target="_blank" rel="noopener">Ver cambios ↗</a>` : '';
   if (!owner()) {
-    return `<div class="ft"><div class="ro">${ICON.lock}<span>Solo ${esc(v.owner)} pide cambios en este chat. Lo que ves aquí todavía no está en ${esc(v.change.the)}.${see}</span></div></div>`;
+    return `<div class="ft"><div class="ro">${ICON.lock}<span>Pedir cambios es de quien puede escribir en el repositorio. Lo que ves aquí puede no estar todavía en ${esc(v.change.the)}.${see}</span></div></div>`;
   }
   if (v.heldBy) {
     return `<div class="ft"><div class="ro">${ICON.lock}<span>${esc(v.heldBy)} tiene cambios sin enviar en ${esc(v.change.the)}: hasta que los envíe o los descarte, solo esa persona pide cambios.${see}</span></div></div>`;
@@ -323,7 +308,7 @@ function pill(v: View | null): string {
         ? '<span class="m">chat cerrado</span>'
         : n
           ? `<span class="n">${n} sin enviar</span>`
-          : `<span class="m">${owner() ? 'Pedir un cambio' : `chat de ${esc(v.owner)}`}</span>`;
+          : `<span class="m">${owner() ? 'Pedir un cambio' : 'Cambios con ronin'}</span>`;
   return `<button class="pill" data-a="max"><span class="seal">浪人</span>${what}</button>`;
 }
 
@@ -416,9 +401,6 @@ document.addEventListener('click', (event) => {
       return;
     case 'undo':
       void post('undo');
-      return;
-    case 'here':
-      void post('here');
       return;
     case 'finish':
       ui.closing = 'finish';

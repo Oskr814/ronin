@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChangesView, PrChange } from '@domains/review/companion/types.js';
 
-// The chat over a preview on the PR's companion (#898, part 6b), with the
-// companion's store in memory: what it asks, what it shows, and closing it.
+// The chat over a preview on the PR's companion (#898, parts 6b and 6c),
+// with the companion's store in memory: what it asks, as whom, what it
+// shows to each, and ending with the preview.
 // Invented data.
 
 const store = { view: { changes: [], actions: [], owner: null, keepsAt: null } as ChangesView };
@@ -38,12 +39,13 @@ const change = (over: Partial<PrChange>): PrChange =>
     ...over,
   }) as PrChange;
 
+const ANA = { login: 'ana-dev', role: 'owner' as const };
+
 const relay = () =>
   new ChatRelay({
     id: 's1',
     repo: 'northwind/shoppingcart',
     prNumber: 12,
-    owner: 'ana-dev',
     branch: 'feature',
     head: 'aaa1111',
     lastCommit: { subject: 'Ficha', author: 'ana-dev' },
@@ -66,7 +68,7 @@ describe('the chat over a preview, on the companion', () => {
     await chat.start();
 
     // Act
-    await chat.ask({ text: ' El botón en naranja ', pick: { label: '<button> «Pagar»' } as never, page: '/carrito' });
+    await chat.ask({ text: ' El botón en naranja ', pick: { label: '<button> «Pagar»' } as never, page: '/carrito' }, 'ana-dev');
 
     // Assert
     expect(changes.askChange).toHaveBeenCalledWith(
@@ -94,7 +96,8 @@ describe('the chat over a preview, on the companion', () => {
     await chat.start();
 
     // Act
-    const view = chat.view('owner');
+    const view = chat.view(ANA);
+    const luis = chat.view({ login: 'Luis-Dev', role: 'owner' });
 
     // Assert
     expect(view.requests.map((r) => [r.text, r.status])).toEqual([
@@ -105,6 +108,7 @@ describe('the chat over a preview, on the companion', () => {
     expect(view.files).toEqual([{ path: 'web/app.css', status: 'modified', additions: 0, deletions: 0, requests: [1] }]);
     expect(view.notices).toEqual([]);
     expect(view.heldBy).toBe('luis-dev');
+    expect(luis.heldBy).toBeNull();
   });
 
   it('refuses a request while the last one is going, and sends with the message', async () => {
@@ -113,8 +117,8 @@ describe('the chat over a preview, on the companion', () => {
     await chat.start();
 
     // Act
-    const busy = await chat.ask({ text: 'Otro' }).catch((e: unknown) => e);
-    await chat.finish({ message: 'Botón naranja' });
+    const busy = await chat.ask({ text: 'Otro' }, 'ana-dev').catch((e: unknown) => e);
+    await chat.finish({ message: 'Botón naranja' }, 'ana-dev');
 
     // Assert
     expect(busy).toBeInstanceOf(LiveRefused);
@@ -124,19 +128,19 @@ describe('the chat over a preview, on the companion', () => {
     });
   });
 
-  it('closes without touching the changes, and takes nothing after', async () => {
+  it('ends with the preview, without touching the changes, and takes nothing after', async () => {
     // Arrange
     await chat.start();
-    const ended = vi.fn();
-    chat.onEnd(ended);
+    const told = vi.fn();
+    chat.onChange(told);
 
     // Act
-    await chat.keep('closed', 'admin-dev');
-    const after = await chat.discard().catch((e: unknown) => e);
+    chat.end('La preview se pausó: el chat vuelve con ella.');
+    const after = await chat.discard('ana-dev').catch((e: unknown) => e);
 
     // Assert
-    expect(chat.view('owner').ended).toEqual({ outcome: 'empty', reason: 'closed', by: 'admin-dev' });
-    expect(ended).toHaveBeenCalledOnce();
+    expect(chat.view(ANA)).toMatchObject({ status: 'closed', ended: { outcome: 'closed', message: 'La preview se pausó: el chat vuelve con ella.' } });
+    expect(told).toHaveBeenCalledOnce();
     expect(after).toBeInstanceOf(LiveRefused);
     expect(changes.askChangeAction).not.toHaveBeenCalled();
   });

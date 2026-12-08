@@ -184,17 +184,6 @@ function baseActions(
         placeholder: 'Por ejemplo: un cliente con más de 10 pedidos creados',
       },
     });
-    // The chat over it (#752; on the PR's companion since #898, part 6b),
-    // once it's up and ready, and if nobody has one open.
-    if (preview && !preview.paused && !preview.preparing && !preview.updating && !preview.live && getDb())
-      actions.push({
-        id: 'live-edit',
-        label: `Pedir cambios en la preview${on}`,
-        command: 'pedir cambios en la preview',
-        target: prNumber,
-        opens: 'live',
-        help: 'Abre la preview con el chat de ronin: pides cambios y los ves enseguida; quedan sin enviar hasta que los envíes.',
-      });
     if (preview)
       actions.push({
         id: 'preview-stop',

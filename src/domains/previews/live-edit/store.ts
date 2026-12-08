@@ -97,7 +97,7 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 
 export class SessionTaken extends Error {
   constructor(readonly owner: string) {
-    super(`ya hay una sesión en vivo en esta preview, de ${owner}`);
+    super(`la preview ya tiene su chat (${owner})`);
   }
 }
 
@@ -181,6 +181,32 @@ export async function openSessions(db: Db, repo?: string): Promise<LiveSession[]
   if (repo) q = q.where('repo', '=', repo);
 
   return (await q.execute()).map((row) => toSession(row as SessionRow));
+}
+
+// The chat's process says it's alive (#898, part 6c), without telling the
+// dashboard: nothing it shows changed.
+export async function beatSession(db: Db, id: string): Promise<void> {
+  await db
+    .updateTable('live_sessions')
+    .set({ active_at: sql`now()` })
+    .where('id', '=', id)
+    .execute();
+}
+
+// The chats whose process stopped without closing them (the runner went,
+// say): closed as lost, for a new one to take the preview. True if any.
+export async function closeStaleSessions(db: Db, repo: string, staleMs: number): Promise<boolean> {
+  const rows = await db
+    .updateTable('live_sessions')
+    .set({ status: 'closed', outcome: 'lost', ended_at: sql`now()`, pid: null, control_port: null, control_token: null })
+    .where('repo', '=', repo)
+    .where('status', '<>', 'closed')
+    .where('active_at', '<', sql<Date>`now() - make_interval(secs => ${staleMs / 1000})`)
+    .returning(['repo', 'pr_number'])
+    .execute();
+  for (const row of rows) changed(db, row.repo, row.pr_number);
+
+  return rows.length > 0;
 }
 
 export interface SessionPatch {

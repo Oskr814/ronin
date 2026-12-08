@@ -1,4 +1,3 @@
-import { startLive } from '@apps/dashboard/src/lib/live.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
@@ -50,11 +49,6 @@ export function Item({ id }: { id: string }) {
 
   const pick = (action: Action) => {
     setMenu(false);
-    // Pedir cambios en la preview (#752, #898) opens the preview with the chat, nothing to ask.
-    if (action.opens === 'live') {
-      void startLive(id).catch((error: unknown) => shell.toast(error instanceof Error ? error.message : 'No se pudo abrir la sesión.'));
-      return;
-    }
     setAsked({ item: id, action });
   };
   const toggleMenu = () => {

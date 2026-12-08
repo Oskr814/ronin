@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { enterUrl, startLive } from '@apps/dashboard/src/lib/live.js';
-import { KeptChanges, LiveSession } from './LiveSession.js';
+import { enterUrl } from '@apps/dashboard/src/lib/live.js';
+import { KeptChanges } from './KeptChanges.js';
 import { ChangesPanel } from './files/components/ChangesPanel.js';
 import { showRun, useMarkdown, useSession, useWords, type ItemView } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
@@ -61,15 +61,11 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const left = up?.expiresAt ? Date.parse(up.expiresAt) - Date.now() : null;
   const safe = up && /^https?:\/\//.test(up.url);
   const host = up?.url.replace(/^https?:\/\//, '');
-  // A live edit session (#752): the preview's URL goes through it, so the
-  // chat comes along — to its owner to ask, to anyone else to watch.
+  // Its chat (#752, #898): the preview's URL goes through it, so the chat
+  // comes along — to ask for changes, for who can write; to watch, for
+  // anyone else.
   const live = up?.live;
   const href = live ? enterUrl(live.id) : up?.url;
-  const [liveError, setLiveError] = useState('');
-  const editLive = async () => {
-    setLiveError('');
-    await startLive(item.id).catch((error: unknown) => setLiveError(error instanceof Error ? error.message : 'No se pudo abrir el chat.'));
-  };
   // What ronin last said, when it failed: the error, and the log's tail.
   const failed = !up && last?.status === 'failed' ? (last.messages.at(-1)?.text ?? last.error) : null;
 
@@ -111,26 +107,13 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                   {host}
                 </a>
                 <Copy text={up.url} label="Copiar la URL" />
-                {can && !live && !up.updating && !up.preparing && (
-                  <button
-                    className="btn-s primary pvt-open"
-                    onClick={() => void editLive()}
-                    title="Pides cambios sobre la preview y los ves enseguida; quedan sin enviar hasta que los envíes"
-                  >
-                    Pedir cambios en la preview ↗
-                  </button>
-                )}
               </div>
             )}
-            {liveError && <p className="pvt-note bad">{liveError}</p>}
-            {live && (
-              <div className="pvt-live">
-                <Dot cls={live.status === 'open' ? 'run' : 'live'} />
-                <span>
-                  Chat abierto por {live.owner}. Quien abra la URL ve la aplicación con los cambios sin enviar, <b>no como está {w.change.the}</b>. Mientras el
-                  chat está abierto, la preview no se actualiza ni se pausa por su hora.
-                </span>
-              </div>
+            {live && up && !up.updating && (
+              <p className="pvt-note">
+                Desde aquí, la URL abre la aplicación con el chat de ronin: {can ? 'pides un cambio y lo ves en segundos.' : 'ves lo que se pide.'} Con cambios
+                sin enviar, muestra la aplicación con ellos, no como está {w.change.the}.
+              </p>
             )}
             {up?.updating && <p className="pvt-note">Pasando al commit nuevo {w.change.of}. Mientras tanto responde con el anterior, en la misma URL.</p>}
             {left !== null && (
@@ -165,9 +148,8 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
           </div>
         )}
       </div>
-      {live && <LiveSession v={v} id={live.id} />}
-      {!live && up?.kept && <KeptChanges v={v} kept={up.kept} />}
-      {!live && (up || paused) && <ChangesPanel item={item.id} repo={item.repo} headSha={up?.sha ?? null} can={can} />}
+      {up?.kept && <KeptChanges v={v} kept={up.kept} />}
+      {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} headSha={up?.sha ?? null} can={can} />}
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       <Story v={v} asked={asked} />

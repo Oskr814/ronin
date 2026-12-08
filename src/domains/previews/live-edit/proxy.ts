@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
@@ -8,13 +8,14 @@ import { log } from '@platform/logger.js';
 import { LiveRefused, type ChatRelay } from './relay.js';
 import type { LivePick, LiveRole } from './types.js';
 
-// The proxy in front of a preview's dev server while its chat is open
-// (#752; on the PR's companion since #898, part 6b, relay.ts). The preview's public port points here instead of at the app
+// The proxy in front of a preview's dev server (#752), with the chat over
+// it, on the PR's companion (#898, parts 6b and 6c, relay.ts), for as long
+// as the preview is up. The preview's public port points here instead of at the app
 // (daemon.ts); everything goes through to the app as it came, the hot
 // reload's websocket included, except:
 //
 //   /__ronin/enter?t=…  the link of one use the dashboard makes: spent, it
-//                       leaves a cookie of this session and goes to the app.
+//                       leaves a cookie of the chat and goes to the app.
 //   /__ronin/…          the chat (its page, built by Vite into
 //                       dist/public/live) and its API, only with that cookie.
 //
@@ -36,16 +37,14 @@ export interface Viewer {
 }
 
 export interface LiveProxyOptions {
-  // Where the app listens, in loopback.
-  target: number;
+  // Where the app listens, in loopback: read on each connection, since a
+  // preview brought up again from scratch may listen somewhere else.
+  target: number | (() => number);
   session: ChatRelay;
   // Spends a link's token: who it was for, or null.
   enter: (token: string) => Promise<Viewer | null>;
-  // Something happened in the chat: the session is alive.
+  // Someone asked for something in the chat: the preview is in use.
   touch?: () => void;
-  // What the API sends in X-Ronin-Control to finish or discard the session
-  // from the dashboard (/__ronin/control/…), in the loopback both share.
-  control?: string;
   webRoot?: string;
 }
 
@@ -90,6 +89,7 @@ export function injectLoader(html: string): string {
 export function createLiveProxy(opts: LiveProxyOptions): Server {
   const viewers = new Map<string, Viewer>();
   const webRoot = opts.webRoot ?? LIVE_WEB_ROOT;
+  const target = () => (typeof opts.target === 'function' ? opts.target() : opts.target);
   const viewerOf = (req: IncomingMessage) => {
     const key = cookieValue(req.headers.cookie);
     return key ? (viewers.get(key) ?? null) : null;
@@ -105,7 +105,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
       forward(req, res, viewerOf(req) !== null);
     };
     handle().catch((error) => {
-      log.error(`sesión en vivo: falló ${req.method} ${req.url}`, error);
+      log.error(`chat de la preview: falló ${req.method} ${req.url}`, error);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
@@ -113,7 +113,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
 
   // The hot reload's websocket (and any other): straight through, without our cookie.
   server.on('upgrade', (req, socket, head) => {
-    const app = connect(opts.target, '127.0.0.1', () => {
+    const app = connect(target(), '127.0.0.1', () => {
       const headers = { ...req.headers, cookie: withoutOurCookie(req.headers.cookie) };
       const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
       for (const [key, value] of Object.entries(headers)) {
@@ -134,10 +134,6 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
 
   async function ours(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const path = url.pathname.slice(PREFIX.length);
-    if (path.startsWith('control/')) {
-      await control(req, res, path.slice('control/'.length));
-      return;
-    }
     if (path === 'enter') {
       const viewer = await opts.enter(url.searchParams.get('t') ?? '');
       if (!viewer) {
@@ -158,7 +154,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
 
     const viewer = viewerOf(req);
     if (!viewer) {
-      page(res, 403, 'Esta preview no tiene una sesión en vivo abierta para ti. Ábrela desde el tablero.');
+      page(res, 403, 'El chat de ronin se abre con la preview desde el tablero.');
       return;
     }
     if (path === 'loader.js') {
@@ -188,7 +184,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
   async function api(req: IncomingMessage, res: ServerResponse, path: string, viewer: Viewer): Promise<void> {
     const { session } = opts;
     if (req.method === 'GET' && path === 'state') {
-      json(res, 200, session.view(viewer.role));
+      json(res, 200, session.view(viewer));
       return;
     }
     if (req.method === 'GET' && path === 'events') {
@@ -202,39 +198,36 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
     // A cross-site form can't set this header, nor a page of another origin
     // without a preflight this server never answers.
     if (req.headers['x-ronin-live'] !== '1') {
-      json(res, 403, { error: 'falta la cabecera de la sesión' });
+      json(res, 403, { error: 'falta la cabecera del chat' });
       return;
     }
     if (viewer.role !== 'owner') {
-      json(res, 403, { error: `solo ${session.view('viewer').owner} pide cambios en esta sesión` });
+      json(res, 403, { error: 'pedir cambios es de quien puede escribir en el repositorio' });
       return;
     }
 
     const body = await readJson(req);
     opts.touch?.();
-    session.touch();
     try {
       switch (path) {
         case 'ask':
-          await session.ask({
-            text: String(body.text ?? ''),
-            pick: pickOf(body.pick),
-            ...(typeof body.page === 'string' ? { page: body.page.slice(0, 500) } : {}),
-          });
-          break;
-        case 'stop':
-          session.stop();
+          await session.ask(
+            {
+              text: String(body.text ?? ''),
+              pick: pickOf(body.pick),
+              ...(typeof body.page === 'string' ? { page: body.page.slice(0, 500) } : {}),
+            },
+            viewer.login,
+          );
           break;
         case 'undo':
-          await session.undo();
+          await session.undo(viewer.login);
           break;
         case 'finish':
-          await session.finish({ message: String(body.message ?? '') });
+          await session.finish({ message: String(body.message ?? '') }, viewer.login);
           break;
         case 'discard':
-          await session.discard();
-          break;
-        case 'here':
+          await session.discard(viewer.login);
           break;
         default:
           res.writeHead(404).end();
@@ -247,43 +240,14 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
       }
       throw error;
     }
-    json(res, 200, session.view(viewer.role));
+    json(res, 200, session.view(viewer));
   }
 
-  // The dashboard, on behalf of the session's owner (routes.ts checked who
-  // asks): only with the control token, never from a browser.
-  async function control(req: IncomingMessage, res: ServerResponse, action: string): Promise<void> {
-    const given = Buffer.from(String(req.headers['x-ronin-control'] ?? ''));
-    const want = Buffer.from(opts.control ?? '');
-    if (req.method !== 'POST' || !opts.control || given.length !== want.length || !timingSafeEqual(given, want)) {
-      res.writeHead(403).end();
-      return;
-    }
-    const body = await readJson(req);
-    try {
-      if (action === 'finish') await opts.session.finish({ message: String(body.message ?? '') });
-      else if (action === 'discard') await opts.session.discard();
-      // An administrator closes it, keeping what's pending.
-      else if (action === 'close') await opts.session.keep('closed', typeof body.by === 'string' ? body.by.slice(0, 100) : undefined);
-      else {
-        res.writeHead(404).end();
-        return;
-      }
-    } catch (error) {
-      if (error instanceof LiveRefused) {
-        json(res, 409, { error: error.message });
-        return;
-      }
-      throw error;
-    }
-    json(res, 200, opts.session.view('owner'));
-  }
-
-  // The session's view every time it changes, and a comment now and then so
+  // The chat's view every time it changes, and a comment now and then so
   // no proxy on the way takes the stream for dead.
   function events(req: IncomingMessage, res: ServerResponse, viewer: Viewer): void {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    const send = () => res.write(`data: ${JSON.stringify(opts.session.view(viewer.role))}\n\n`);
+    const send = () => res.write(`data: ${JSON.stringify(opts.session.view(viewer))}\n\n`);
     send();
     const off = opts.session.onChange(send);
     const beat = setInterval(() => res.write(': sigue\n\n'), 15_000);
@@ -300,7 +264,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
     const page = inject && req.method === 'GET' && wantsPage(req);
     if (page) headers['accept-encoding'] = 'identity';
 
-    const upstream = httpRequest({ host: '127.0.0.1', port: opts.target, method: req.method, path: req.url, headers }, (app) => {
+    const upstream = httpRequest({ host: '127.0.0.1', port: target(), method: req.method, path: req.url, headers }, (app) => {
       const type = String(app.headers['content-type'] ?? '');
       if (!page || !type.includes('text/html') || app.headers['content-encoding']) {
         res.writeHead(app.statusCode ?? 502, app.headers);
@@ -321,7 +285,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
     upstream.on('error', (error) => {
       if (!res.headersSent) page ? pageError(res) : res.writeHead(502);
       res.end();
-      log.info(`sesión en vivo: la aplicación no respondió ${req.method} ${req.url}: ${error.message}`);
+      log.info(`chat de la preview: la aplicación no respondió ${req.method} ${req.url}: ${error.message}`);
     });
     req.pipe(upstream);
   }

@@ -48,15 +48,6 @@ export const liveFilesKey = (id: string) => ['live-files', id];
 // The routes also answer refusal()'s plain Response, which the client can't type.
 const raw = <T>(p: Promise<unknown>) => p as Promise<T>;
 
-export function useLive(id: string | undefined) {
-  return useQuery({
-    queryKey: liveKey(id ?? ''),
-    queryFn: () => raw<{ session: LiveSession; requests: LiveRequest[] }>(ok(client.api.live[':id'].$get({ param: { id: id! } }))),
-    enabled: Boolean(id),
-    refetchInterval: EVERY_MS,
-  });
-}
-
 export function useLiveFiles(id: string | undefined, shown: boolean) {
   return useQuery({
     queryKey: liveFilesKey(id ?? ''),
@@ -66,39 +57,8 @@ export function useLiveFiles(id: string | undefined, shown: boolean) {
   });
 }
 
-// Where the preview is entered through the session: as its owner, or to watch.
+// Where the preview is entered through its chat: to ask for changes, or to watch.
 export const enterUrl = (id: string) => `/api/live/${encodeURIComponent(id)}/enter`;
-
-// Opens a session on the item's PR's preview, in a new tab: opened right
-// away (a browser allows it only on the click), and sent to the preview
-// once the session is open. Throws why it couldn't.
-export async function startLive(item: string): Promise<void> {
-  const tab = window.open('about:blank', '_blank');
-  try {
-    const { session } = await raw<{ session: { id: string } }>(ok(client.api.live.$post({ json: { item } })));
-    if (tab) tab.location.href = enterUrl(session.id);
-  } catch (error) {
-    tab?.close();
-    throw error;
-  }
-}
-
-export function useLiveActions(id: string | undefined) {
-  const qc = useQueryClient();
-  const after = () => {
-    if (!id) return;
-    void qc.invalidateQueries({ queryKey: liveKey(id) });
-    void qc.invalidateQueries({ queryKey: liveFilesKey(id) });
-  };
-
-  return {
-    // Its owner, or an administrator, closes it: its changes stay as they are.
-    close: async () => {
-      await ok(client.api.live[':id'].close.$post({ param: { id: id! } }));
-      after();
-    },
-  };
-}
 
 // What a closed session kept on its branch apart: applied to the PR, or thrown away.
 export async function decideKept(id: string, action: 'apply' | 'discard', message = ''): Promise<void> {

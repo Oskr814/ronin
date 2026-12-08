@@ -1,7 +1,9 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { listOpenPrHeads } from '@platform/github/github.js';
+import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
+import { sweepPreviewChats } from '../live-edit/launch.js';
 import { acquirePreviewLock, launchPreviewWorker, legacyPreviewDirs, previewWorkerBusy, releasePreviewLock } from './dirs.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
@@ -67,6 +69,12 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
       launchUpdate(pr);
     }
   }
+
+  // Every preview up has its chat (#898, part 6c).
+  const db = getDb();
+  if (!db) return;
+  const up = (await listPreviewStates()).filter((s) => s.status === 'up' && heads.has(s.prNumber)).map((s) => s.prNumber);
+  await sweepPreviewChats(db, activeRepo().productRepo, up);
 }
 
 // True when it paused the preview.
