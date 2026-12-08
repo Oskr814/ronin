@@ -401,29 +401,44 @@ describe('Archivos', () => {
     }
   });
 
-  it('marks a file as viewed with v, and goes on to the next one not viewed', async () => {
+  it('marks files as viewed with v one after the other, each folding in place', async () => {
+    // Arrange
     show(person());
     await screen.findByText('0 de 2 vistos');
+
+    // Act
     fireEvent.keyDown(document, { key: 'v' });
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([FILES, { action: 'viewed', path: 'web/src/Lista.tsx', viewed: true }]);
-    expect(document.querySelector('.ffile[aria-current="true"] .nm')?.textContent).toBe('orden.ts');
-    expect(document.querySelector('.fseen')?.textContent).toBe('1 de 2 vistos');
+    const inView = document.querySelector('.ffile[aria-current="true"] .nm')?.textContent;
+    fireEvent.keyDown(document, { key: 'v' });
+
+    // Assert
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted).toEqual([
+      [FILES, { action: 'viewed', path: 'web/src/Lista.tsx', viewed: true }],
+      [FILES, { action: 'viewed', path: 'web/src/orden.ts', viewed: true }],
+    ]);
+    expect(inView).toBe('orden.ts');
+    expect(document.querySelector('.fseen')?.textContent).toBe('2 de 2 vistos');
   });
 
-  // Folding alone kept the scroll where it was: what was below the file
-  // jumped up by all its lines, past the next one.
-  it('marks a file as viewed with its checkbox, and goes on to the next one not viewed', async () => {
+  // As in GitHub: the file folds where it is, with no scrolling to another
+  // one. Scrolling first and folding after left the view two files below.
+  it('folds a file marked viewed with its checkbox in place, without scrolling to another one', async () => {
+    // Arrange
     show(person());
     await screen.findByText('0 de 2 vistos');
-
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
     const [first] = screen.getAllByLabelText('Visto');
+
+    // Act
     fireEvent.click(first);
 
+    // Assert
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([FILES, { action: 'viewed', path: 'web/src/Lista.tsx', viewed: true }]);
-    expect(document.querySelector('.ffile[aria-current="true"] .nm')?.textContent).toBe('orden.ts');
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(document.querySelector('[data-file="web/src/Lista.tsx"]')?.classList.contains('folded')).toBe(true);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('edits and deletes a pending comment, and sends the review from the toolbar', async () => {
