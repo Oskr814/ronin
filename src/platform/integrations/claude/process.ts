@@ -435,6 +435,8 @@ export interface ClaudeStreamOptions {
   runAs?: Pick<AgentUser, 'uid' | 'gid'>;
   onEvent: (event: any) => void;
   onExit: (why: string) => void;
+  // Told its pid as soon as it starts, as spawnClaude's.
+  onSpawn?: (pid: number) => void;
 }
 
 export interface ClaudeStream {
@@ -468,7 +470,8 @@ export function spawnClaudeStream(opts: ClaudeStreamOptions): Promise<ClaudeStre
     child.stderr.on('data', (chunk: Buffer) => log.info(`[${opts.label}] ${chunk.toString().trim()}`));
     child.once('error', reject);
     child.once('close', (code) => opts.onExit(`claude terminó (código ${code ?? '?'})`));
-    child.once('spawn', () =>
+    child.once('spawn', () => {
+      if (child.pid !== undefined) opts.onSpawn?.(child.pid);
       resolve({
         send: (message) => {
           if (child.stdin.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
@@ -479,7 +482,7 @@ export function spawnClaudeStream(opts: ClaudeStreamOptions): Promise<ClaudeStre
           await closed;
           clearTimeout(kill);
         },
-      }),
-    );
+      });
+    });
   });
 }
