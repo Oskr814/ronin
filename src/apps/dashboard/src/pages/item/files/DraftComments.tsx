@@ -120,7 +120,9 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   const [text, setText] = useState(c.text);
   // On a PR, a question goes right away to its companion (#898), and its answer shows where it was asked.
   const asking = useContext(AskContext);
-  const now = c.kind === 'ask' && asking ? asking : null;
+  // A change too (part 6): ronin makes it in the PR's workshop, not pushed until it's sent.
+  const now = (c.kind === 'ask' || c.kind === 'change') && asking ? asking : null;
+  const changing = c.kind === 'change';
   const [sending, setSending] = useState(false);
   const save = () => {
     if (!text.trim() || sending) return;
@@ -129,7 +131,7 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
     setSending(true);
     const to = c.at.line ?? null;
     const from = c.at.mode === 'code' ? (c.at.from ?? to) : to;
-    void now.ask({ path: c.file, from, to, quote: c.quote }, text.trim()).then((sent) => {
+    void (changing ? now.change : now.ask)({ path: c.file, from, to, quote: c.quote }, text.trim()).then((sent) => {
       setSending(false);
       if (sent) removeComment(item, c.id);
     });
@@ -176,12 +178,28 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
             }}
           />
           <div className="row">
-            <span className="m">{now ? 'ronin responde aquí, sin cambiar nada' : 'Queda pendiente hasta que lo envíes con los demás'}</span>
+            <span className="m">
+              {now
+                ? changing
+                  ? 'ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes'
+                  : 'ronin responde aquí, sin cambiar nada'
+                : 'Queda pendiente hasta que lo envíes con los demás'}
+            </span>
             <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
               Cancelar
             </button>
             <button type="button" className="btn-s primary" disabled={!text.trim() || sending} onClick={save}>
-              {now ? (sending ? 'Preguntando…' : 'Preguntar') : c.text ? 'Guardar' : 'Agregar comentario'}
+              {now
+                ? changing
+                  ? sending
+                    ? 'Pidiendo…'
+                    : 'Pedir el cambio'
+                  : sending
+                    ? 'Preguntando…'
+                    : 'Preguntar'
+                : c.text
+                  ? 'Guardar'
+                  : 'Agregar comentario'}
             </button>
           </div>
         </>

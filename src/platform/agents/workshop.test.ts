@@ -9,6 +9,11 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 useTestDb(['locks', 'lock_waits']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+// A run waiting for the workshop's changes looks again every 30 s: here, at once.
+vi.mock('node:timers/promises', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  setTimeout: (_ms: number, value?: unknown) => new Promise((resolve) => setTimeout(() => resolve(value), 20)),
+}));
 
 const root = mkdtempSync(join(tmpdir(), 'ronin-workshop-'));
 const entry = {
@@ -48,7 +53,8 @@ vi.mock('@platform/git/agent-clones.js', () => ({
   },
 }));
 
-const { inWorkshop, keepReading, markWorkshopApp, openWorkshop, pruneWorkshops, sweepWorkshops, workshopDirFor } = await import('./workshop.js');
+const { inWorkshop, keepReading, markWorkshopApp, markWorkshopChanges, openWorkshop, pruneWorkshops, sweepWorkshops, workshopClone, workshopDirFor } =
+  await import('./workshop.js');
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
 const origin = join(root, 'origin');
@@ -119,6 +125,33 @@ describe("a branch's workshop", () => {
     const seen = await run();
 
     expect(seen.resume).toBeNull();
+  });
+
+  // #898, part 6: the commits of changes asked of the companion, not pushed yet.
+  it('keeps its pending changes from whoever reads it, and makes a run wait until they go', async () => {
+    // Arrange
+    const { dir } = await run();
+    commitOnOrigin(BRANCH, 'a.txt', 'subido');
+    writeFileSync(join(dir, 'a.txt'), 'pedido');
+    git(dir, 'commit', '--quiet', '-am', 'Cambio pedido');
+    const local = git(dir, 'rev-parse', 'HEAD');
+    await markWorkshopChanges(dir, { owner: 'ana-dev', base: 'abc' });
+    const order: string[] = [];
+
+    // Act
+    const read = await workshopClone(BRANCH, 'preview #12');
+    const readAt = git(dir, 'rev-parse', 'HEAD');
+    const waiting = inWorkshop(BRANCH, { kind: 'branch' }, 'fix-comments', async () => void order.push('run'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    order.push('sent');
+    await markWorkshopChanges(dir, null);
+    await waiting;
+
+    // Assert
+    expect(read.fresh).toBe(false);
+    expect(readAt).toBe(local);
+    expect(order).toEqual(['sent', 'run']);
+    expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('subido');
   });
 
   it('runs one at a time: the second waits for the first', async () => {

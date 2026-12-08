@@ -1,0 +1,133 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { LiveCheckout } from './live-checkout.js';
+import { commitChange, discardCommits, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit } from './workshop-commits.js';
+
+// A GitHub of its own (a bare repo), the shared clone, and the PR's
+// workshop as a worktree of it: the layout without agent users.
+function setup() {
+  const root = mkdtempSync(join(tmpdir(), 'workshop-commits-'));
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const origin = join(root, 'origin.git');
+  const repo = join(root, 'repo');
+  const dir = join(root, 'workshop');
+  git(root, 'init', '--quiet', '--bare', '-b', 'main', origin);
+  git(root, 'clone', '--quiet', origin, repo);
+  git(repo, 'config', 'user.name', 'ronin');
+  git(repo, 'config', 'user.email', 'ronin@example.test');
+  writeFileSync(join(repo, 'app.css'), '.a { color: gray; }\n');
+  writeFileSync(join(repo, 'list.ts'), 'export const n = 1;\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '--quiet', '-m', 'Filtro por fecha');
+  git(repo, 'push', '--quiet', 'origin', 'main:feature');
+  const base = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'worktree', 'add', '--quiet', '--detach', dir, base);
+  const c: LiveCheckout = { dir, repo, user: null };
+
+  return { c, base, git, origin, repo, dir };
+}
+
+describe('the commits of changes asked of a PR', () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => {
+    t = setup();
+  });
+
+  it('commits only the files the agent wrote, and nothing when they are as before', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    writeFileSync(join(t.dir, 'next-env.d.ts'), '// the dev server\n');
+
+    // Act
+    const made = await commitChange(t.c, ['app.css'], 'Color naranja', 'Pedido por @ana');
+    const none = await commitChange(t.c, ['list.ts'], 'Nada', '');
+
+    // Assert
+    expect(made?.files).toEqual(['app.css']);
+    expect(t.git(t.dir, 'log', '-1', '--format=%s%n%b')).toBe('Color naranja\nPedido por @ana');
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('?? next-env.d.ts');
+    expect(none).toBeNull();
+  });
+
+  it('undoes only the last commit, and throws away what a change that failed wrote', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const first = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    writeFileSync(join(t.dir, 'list.ts'), 'export const n = 2;\n');
+    const second = (await commitChange(t.c, ['list.ts'], 'Dos', ''))!;
+    writeFileSync(join(t.dir, 'list.ts'), 'export const n = 3;\n');
+    writeFileSync(join(t.dir, 'New.ts'), 'x\n');
+
+    // Act
+    await dropEdits(t.c, ['list.ts', 'New.ts']);
+    const notLast = await undoCommit(t.c, first.sha).catch((e: unknown) => e);
+    await undoCommit(t.c, second.sha);
+
+    // Assert
+    expect(notLast).toBeInstanceOf(SendRefused);
+    expect(readFileSync(join(t.dir, 'list.ts'), 'utf8')).toBe('export const n = 1;\n');
+    expect(existsSync(join(t.dir, 'New.ts'))).toBe(false);
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(first.sha);
+  });
+
+  it('sends the changes as one commit on top of a head someone pushed meanwhile', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    await commitChange(t.c, ['app.css'], 'Naranja', '');
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; font-weight: bold; }\n');
+    await commitChange(t.c, ['app.css'], 'Negrita', '');
+    t.git(t.repo, 'checkout', '--quiet', '-b', 'other', t.base);
+    writeFileSync(join(t.repo, 'list.ts'), 'export const n = 5;\n');
+    t.git(t.repo, 'commit', '--quiet', '-am', 'Cinco');
+    const head = t.git(t.repo, 'rev-parse', 'HEAD');
+    t.git(t.repo, 'push', '--quiet', 'origin', 'other:feature');
+
+    // Act
+    const sha = await sendCommits(t.c, { base: t.base, head, headRef: 'feature', squash: { message: 'Naranja y negrita' } });
+
+    // Assert
+    expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(sha);
+    expect(t.git(t.origin, 'log', '--format=%s', 'feature')).toBe('Naranja y negrita\nCinco\nFiltro por fecha');
+    expect(t.git(t.origin, 'show', 'feature:app.css')).toBe('.a { color: orange; font-weight: bold; }');
+  });
+
+  it('sends nothing, and keeps its commits, when they clash with the new head', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    t.git(t.repo, 'checkout', '--quiet', '-b', 'other', t.base);
+    writeFileSync(join(t.repo, 'app.css'), '.a { color: blue; }\n');
+    t.git(t.repo, 'commit', '--quiet', '-am', 'Azul');
+    const head = t.git(t.repo, 'rev-parse', 'HEAD');
+    t.git(t.repo, 'push', '--quiet', 'origin', 'other:feature');
+
+    // Act
+    const sent = sendCommits(t.c, { base: t.base, head, headRef: 'feature', squash: null });
+
+    // Assert
+    await expect(sent).rejects.toThrow('chocan');
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(mine.sha);
+    expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(head);
+  });
+
+  it('keeps them on a branch apart, or discards them, and goes back to where they started', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+
+    // Act
+    const kept = await keepCommits(t.c, { base: t.base, branch: 'feature-vivo' });
+    writeFileSync(join(t.dir, 'list.ts'), 'export const n = 9;\n');
+    await commitChange(t.c, ['list.ts'], 'Nueve', '');
+    await discardCommits(t.c, t.base);
+
+    // Assert
+    expect(kept).toBe(mine.sha);
+    expect(t.git(t.origin, 'rev-parse', 'feature-vivo')).toBe(mine.sha);
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
+    expect(readFileSync(join(t.dir, 'list.ts'), 'utf8')).toBe('export const n = 1;\n');
+  });
+});

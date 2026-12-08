@@ -22,6 +22,7 @@ import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepMeetingSessions } from '@domains/meetings/sessions.js';
 import { sweepOldPresentations } from '@domains/review/present/cleanup.js';
+import { keepIdleChanges } from '@domains/review/companion/launch.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { concurrencyFor, config } from '@platform/config/config.js';
 import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
@@ -163,6 +164,11 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
         await sweepOrphanedWorktrees(open);
         const workshops = await sweepWorkshops(open);
         if (workshops.length) log.info(`taller: borrados los de ${workshops.join(', ')}, sin pull request abierto`);
+        const kept = await keepIdleChanges(db, activeRepo().productRepo).catch((error) => {
+          log.error('taller: no se pudieron apartar los cambios sin enviar', error);
+          return [];
+        });
+        if (kept.length) log.info(`taller: los cambios sin enviar de ${kept.map((n) => `#${n}`).join(', ')} pasan a una rama aparte, una hora sin tocarlos`);
         await pruneFailureSignatures(open.map((pr) => pr.number));
         await pruneInternalReviewedSha(open.map((pr) => pr.number));
       } catch (error) {

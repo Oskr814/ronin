@@ -37,3 +37,63 @@ export interface CompanionRequest {
   repo: string;
   pr: number;
 }
+
+// A change asked of the companion (#898, part 6): it edits the workshop and
+// ronin commits what it wrote there, without pushing. `done`: committed;
+// `nothing`: it changed no file (its reply says why); then what became of
+// the commit: undone, sent to the PR, discarded or kept on a branch apart.
+export type PrChangeStatus = 'pending' | 'working' | 'done' | 'nothing' | 'failed' | 'undone' | 'sent' | 'discarded' | 'kept';
+
+export interface PrChange {
+  id: string;
+  headSha: string;
+  // Where it was asked, if on lines of Archivos.
+  path: string | null;
+  from: number | null;
+  to: number | null;
+  quote: string;
+  request: string;
+  status: PrChangeStatus;
+  reply: string | null;
+  // Its commit's subject and SHA, and the files it changed.
+  subject: string | null;
+  commitSha: string | null;
+  files: string[];
+  error: string | null;
+  askedBy: string;
+  askedAt: string;
+}
+
+export interface ChangeAsked {
+  repo: string;
+  pr: number;
+  headSha: string;
+  path: string | null;
+  from: number | null;
+  to: number | null;
+  quote: string;
+  request: string;
+}
+
+export type ChangeActionKind = 'send' | 'discard' | 'undo' | 'keep';
+
+export interface PrChangeAction {
+  id: string;
+  action: ChangeActionKind;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  // Sent: the PR's new head; kept: the branch.
+  result: string | null;
+  error: string | null;
+  askedBy: string;
+  askedAt: string;
+}
+
+// A PR's changes, for the tablero: the ones asked, the last actions, and
+// who owns the pending ones (one person at a time) and until when they wait
+// before going to a branch apart.
+export interface ChangesView {
+  changes: PrChange[];
+  actions: PrChangeAction[];
+  owner: string | null;
+  keepsAt: string | null;
+}

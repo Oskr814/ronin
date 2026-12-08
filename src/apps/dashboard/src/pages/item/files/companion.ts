@@ -72,6 +72,9 @@ export function useAskPr(key: string) {
 // companion, instead of waiting for the review (#898). Null elsewhere.
 export interface Asking {
   ask: (at: Omit<AskAt, 'headSha'>, question: string) => Promise<boolean>;
+  // A «Cambio» goes right away too (part 6): ronin makes it in the PR's
+  // workshop, without pushing it.
+  change: (at: Omit<AskAt, 'headSha'>, request: string) => Promise<boolean>;
 }
 
 export const AskContext = createContext<Asking | null>(null);

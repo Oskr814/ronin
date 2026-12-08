@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { enterUrl, startLive } from '@apps/dashboard/src/lib/live.js';
 import { KeptChanges, LiveSession } from './LiveSession.js';
+import { ChangesPanel } from './files/components/ChangesPanel.js';
 import { showRun, useMarkdown, useSession, useWords, type ItemView } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { Live } from '@apps/dashboard/src/shell/Live.js';
@@ -167,6 +168,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
       </div>
       {live && <LiveSession v={v} id={live.id} />}
       {!live && up?.kept && <KeptChanges v={v} kept={up.kept} />}
+      {!live && (up || paused) && <ChangesPanel item={item.id} repo={item.repo} headSha={up?.sha ?? null} can={can} />}
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       <Story v={v} asked={asked} />

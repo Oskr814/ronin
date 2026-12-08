@@ -1,4 +1,5 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { config } from '../config/config.js';
 import { loadRepos } from '../config/repos.js';
@@ -48,6 +49,10 @@ interface WorkshopState {
   // An app runs from the clone (a preview, #898 part 4): neither the sweep
   // nor the disk's limit takes it while it does.
   app?: boolean;
+  // Changes asked of the PR's companion (#898, part 6), committed in the
+  // clone and not pushed yet: nothing brings it back to origin while there
+  // are, and a run waits for them to be sent, discarded or kept apart.
+  changes?: { owner: string; base: string };
 }
 
 export type WorkshopCheckout = Extract<TaskCheckout, { kind: 'branch' } | { kind: 'pr-branch' }>;
@@ -104,6 +109,9 @@ async function ready(dir: string, branch: string, checkout: WorkshopCheckout, pu
   await host().exec('git', ['fetch', 'origin'], { cwd: repo });
   const ref = await startRef(branch, checkout);
   const held = (await host().fs.exists(join(dir, '.git'))) ? await checkoutLease(dir) : null;
+  // Its pending changes stay as they are: whoever reads it reads them.
+  if (held && (await readState(dir))?.changes) return held;
+
   if (held) {
     // What an app's containers wrote in it is root's (a preview, part 4):
     // back to its user, or its git can't move or clean it.
@@ -142,9 +150,19 @@ export interface Workshop {
   conversation: NonNullable<PreparedTask['conversation']>;
 }
 
+// How often a run waiting for the workshop's pending changes looks again.
+const CHANGES_POLL_MS = 30_000;
+
 // Runs `fn` in the branch's workshop, one run at a time: the next one waits.
+// So does a run while the workshop has changes nobody sent yet (part 6):
+// ronin's own run would throw them away.
 export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, purpose: string, fn: (workshop: Workshop) => Promise<T>): Promise<T> {
   const dir = workshopDirFor(branch);
+  for (let told = false; (await readState(dir))?.changes; told = true) {
+    if (!told) log.info(`taller ${branch}: ${purpose} espera a que se envíen o descarten los cambios pedidos al compañero`);
+    await sleep(CHANGES_POLL_MS);
+  }
+
   let result: T | undefined;
   await withResourceLock(lockOf(dir), 'wait', async () => {
     const user = await ready(dir, branch, checkout, purpose);
@@ -200,7 +218,26 @@ export async function workshopClone(branch: string, purpose: string): Promise<{ 
       user = await ready(dir, branch, { kind: 'pr-branch' }, purpose);
     });
 
-  return { dir, user: user!, fresh: fresh && Boolean(user) };
+  // With pending changes (part 6) it stayed where they are, as when a run works in it.
+  const changes = Boolean((await readState(dir))?.changes);
+
+  return { dir, user: user!, fresh: fresh && Boolean(user) && !changes };
+}
+
+// The workshop's pending changes (part 6): who asked for them and the
+// commit they go on top of; null when there are none.
+export async function workshopChanges(dir: string): Promise<WorkshopState['changes'] | null> {
+  return (await readState(dir))?.changes ?? null;
+}
+
+export async function markWorkshopChanges(dir: string, changes: WorkshopState['changes'] | null): Promise<void> {
+  const { changes: _, ...rest } = (await readState(dir)) ?? { branch: '', at: new Date().toISOString() };
+  await writeState(dir, changes ? { ...rest, changes } : rest);
+}
+
+// `fn` holding the workshop, if no run is working in it: false if one is.
+export async function whileWorkshopFree(dir: string, fn: () => Promise<void>): Promise<boolean> {
+  return withResourceLock(lockOf(dir), 'skip', fn);
 }
 
 // Says an app runs from the workshop, or no longer does.
@@ -309,7 +346,7 @@ export async function pruneWorkshops(limitGb = config.workshopDiskGb): Promise<s
     await withActiveRepo(entry, async () => {
       for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
         const state = await readState(dir);
-        if (state?.app) continue;
+        if (state?.app || state?.changes) continue;
 
         all.push({ dir, kb: await sizeKb(dir).catch(() => 0), at: state ? Date.parse(state.at) : 0, repo: entry });
       }

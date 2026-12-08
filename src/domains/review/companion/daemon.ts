@@ -5,7 +5,9 @@
 // wrote the code stays as it was; on a PR without one, its first question
 // reads the change, and that becomes the workshop's session. It only
 // reads: its tools are Read, Glob and Grep. It also makes the PR's light
-// presentation when someone asks for it (part 3), between questions.
+// presentation when someone asks for it (part 3), between questions. And it
+// makes the changes asked of it (part 6, changes.ts): for the first one it
+// comes back up able to edit (Edit, Write), on the same session.
 //
 // It goes once nobody has had the PR open for WATCH_MS, or nothing was asked
 // for IDLE_MS. The next question launches it again (launch.ts), and that one
@@ -15,7 +17,7 @@ import { config, agentEffortFor, agentModelFor } from '@platform/config/config.j
 import { getDb } from '@platform/db/db.js';
 import { getPrFiles, getPrHead, type PrFile } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
-import { LiveClaude } from '@platform/agents/live-claude.js';
+import { LIVE_TOOLS, LiveClaude } from '@platform/agents/live-claude.js';
 import { asAgent } from '@platform/agents/agent-user.js';
 import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
 import { repoAccount } from '@platform/agents/repo-agent.js';
@@ -31,6 +33,8 @@ import type { PresentationRow } from '../present/types.js';
 import { opening, presentText, questionText } from './prompts.js';
 import { claimNext, companionAges, failWaiting, finishPrQuestion, requeue, stampCompanion, type StoredQuestion } from './store.js';
 import type { CompanionRequest } from './types.js';
+import { changeHandlers } from './changes.js';
+import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
 
 const request = workerRequest<CompanionRequest>();
 
@@ -41,6 +45,8 @@ export const IDLE_MS = 30 * 60_000;
 const POLL_MS = 1000;
 const TOUCH_MS = 5 * 60_000;
 const TOOLS = ['Read', 'Glob', 'Grep'];
+// How long changes wait before trying again while a run has the workshop.
+const BUSY_MS = 30_000;
 
 const lockName = (pr: number) => `companion-${pr}`;
 
@@ -60,6 +66,7 @@ async function main(): Promise<void> {
 
     // What the one before left half done, if it went in the middle.
     await requeue(db, repo, pr);
+    await requeueChanges(db, repo, pr);
     const beat = () => void stampCompanion(db, repo, pr, 'beat_at').catch(() => {});
     beat();
     let beating = setInterval(beat, BEAT_MS);
@@ -76,31 +83,52 @@ async function main(): Promise<void> {
         const why = 'solo se pregunta sobre un pull request abierto de este repositorio';
         await failWaiting(db, repo, pr, why);
         await failPresentations(db, repo, pr, why);
+        await failWaitingChanges(db, repo, pr, why);
         return;
       }
 
       const reading = await openWorkshop(head.headRefName, `companion #${pr}`);
       const { account, claudeConfigDir } = repoAccount();
-      const live = new LiveClaude({
-        command: config.claudeCommand,
-        cwd: reading.dir,
-        user: reading.user,
-        account,
-        claudeConfigDir,
-        model: agentModelFor('pr-question') || undefined,
-        effort: agentEffortFor('pr-question') || undefined,
-        pluginDir: PLUGIN_DIR,
-        label: `companion #${pr}`,
-        tools: TOOLS,
-        configDir: reading.claude,
-        ...(reading.resume ? { resume: reading.resume, fork: reading.fork } : {}),
-      });
-      agent = live;
       let gone: string | null = null;
-      live.onExit((why) => {
-        gone = why;
-      });
-      await live.start();
+      const startAgent = async (tools: string[], resume: { resume: string; fork: boolean } | null) => {
+        const made = new LiveClaude({
+          command: config.claudeCommand,
+          cwd: reading.dir,
+          user: reading.user,
+          account,
+          claudeConfigDir,
+          model: agentModelFor('pr-question') || undefined,
+          effort: agentEffortFor('pr-question') || undefined,
+          pluginDir: PLUGIN_DIR,
+          label: `companion #${pr}`,
+          tools,
+          configDir: reading.claude,
+          ...(resume ?? {}),
+        });
+        made.onExit((why) => {
+          if (agent === made) gone = why;
+        });
+        agent = made;
+        await made.start();
+
+        return made;
+      };
+      let live = await startAgent(TOOLS, reading.resume ? { resume: reading.resume, fork: reading.fork } : null);
+      let editing = false;
+      // Able to edit, on the session it has: the first change brings it back up so.
+      const editor = async () => {
+        if (editing) return live;
+
+        const resume = live.sessionId ? { resume: live.sessionId, fork: false } : reading.resume ? { resume: reading.resume, fork: reading.fork } : null;
+        const old = live;
+        agent = null;
+        await old.stop().catch(() => {});
+        live = await startAgent(LIVE_TOOLS, resume);
+        editing = true;
+        log.info(`compañero ${repo}#${pr}: puede editar el taller`);
+
+        return live;
+      };
       log.info(
         `compañero ${repo}#${pr}: arriba en ${reading.dir} (${reading.resume ? (reading.fork ? 'copia de la sesión del taller' : 'su copia de antes') : 'sesión nueva'})`,
       );
@@ -115,10 +143,10 @@ async function main(): Promise<void> {
       let kept = false;
       let costSoFar = 0;
       // Said to the agent: the first message of the process opens with who it is.
-      const say = async (text: string, prFiles: PrFile[]) => {
+      const say = async (text: string, prFiles: PrFile[], onEdit?: (path: string) => void) => {
         const said = first ? `${opening({ repo, pr, branch: head.headRefName, resumed: Boolean(reading.resume), files: prFiles })}\n\n---\n\n${text}` : text;
         first = false;
-        const result = await live.ask(said, () => {});
+        const result = await (onEdit ? await editor() : live).ask(said, () => {}, onEdit);
         const cost = result.costUsd !== null ? result.costUsd - costSoFar : null;
         if (result.costUsd !== null) costSoFar = result.costUsd;
         if (!kept && live.sessionId) {
@@ -180,10 +208,37 @@ async function main(): Promise<void> {
         }
       };
 
+      const changes = changeHandlers({
+        db,
+        repo,
+        pr,
+        branch: head.headRefName,
+        reading,
+        filesAt,
+        ask: async (text, onEdit) => {
+          const result = await say(text, [], onEdit);
+
+          return { ok: result.ok, reply: result.reply, cost: result.cost };
+        },
+      });
+      // A run has the workshop: changes and actions wait until then.
+      let busyUntil = 0;
+      const busy = (done: 'done' | 'busy') => {
+        if (done === 'busy') busyUntil = Date.now() + BUSY_MS;
+      };
+
       let lastAsked = Date.now();
       let touched = Date.now();
       // Questions first, they're quick; then a presentation asked for.
       const next = async (): Promise<(() => Promise<void>) | null> => {
+        if (Date.now() >= busyUntil) {
+          const a = await claimNextAction(db, repo, pr);
+          if (a) return async () => busy(await changes.action(a));
+
+          const c = await claimNextChange(db, repo, pr);
+          if (c) return async () => busy(await changes.change(c));
+        }
+
         const q = await claimNext(db, repo, pr);
         if (q) return () => answer(q);
 
@@ -225,9 +280,10 @@ async function main(): Promise<void> {
       const why = (error as Error).message.split('\n')[0];
       await failWaiting(db, repo, pr, `no se pudo responder: ${why}`).catch(() => {});
       await failPresentations(db, repo, pr, `no se pudo presentar: ${why}`).catch(() => {});
+      await failWaitingChanges(db, repo, pr, `no se pudo hacer: ${why}`).catch(() => {});
     } finally {
       clearInterval(beating);
-      await agent?.stop().catch(() => {});
+      await (agent as LiveClaude | null)?.stop().catch(() => {});
       await stampCompanion(db, repo, pr, 'beat_at', null).catch(() => {});
       await unlockResource(lockName(pr));
       process.off('SIGTERM', stop);

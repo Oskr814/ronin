@@ -29,6 +29,8 @@ import { Toolbar } from './components/Toolbar.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
+import { useAskChange } from './changes.js';
+import { ChangesPanel } from './components/ChangesPanel.js';
 
 // A PR's Archivos (#111): the files on the left, their diffs on the right,
 // each review thread under the line it's on. Commenting, replying,
@@ -69,8 +71,10 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const asked = usePrQuestions(key, true).data;
   // Only where a question can be asked: the PR open, not a draft nor a spec's, and the person allowed.
   const pr = v.detail?.data?.pr;
-  useWatch(key, Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones')));
+  const companionOn = Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones'));
+  useWatch(key, companionOn);
   const askPr = useAskPr(key);
+  const askChange = useAskChange(key);
   // ronin's presentation of the PR (#898, part 3), above the diffs.
   const present = usePresent(key, data, api.failed);
   const isFolded = (file: PrFile) => fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES);
@@ -191,6 +195,16 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               return false;
             }
           },
+          async change(at, request) {
+            try {
+              await askChange({ ...at, headSha: data.headSha }, request);
+              shell.toast('ronin hace el cambio en el taller: lo ves abajo, en «Cambios pedidos a ronin», y en la preview.');
+              return true;
+            } catch (e) {
+              if (!api.failed(e)) shell.toast(`No se pudo pedir el cambio: ${(e as Error).message}`);
+              return false;
+            }
+          },
         }
       : null;
   const canAsk = canDo(v.item.repo, 'acciones');
@@ -256,6 +270,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               />
             ))}
           </div>
+          {companionOn && <ChangesPanel item={key} repo={v.item.repo} headSha={data?.headSha ?? null} can />}
           {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
           {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>
