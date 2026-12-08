@@ -11788,22 +11788,21 @@ html.ws-change .bar-s {
 .chg p {
   margin: var(--s-1) 0;
 }
-.chg-ask textarea,
-.chg-send textarea {
-  width: 100%;
-  min-height: 64px;
-  box-sizing: border-box;
-}
-.chg-ask .row,
-.chg-send .row {
+.chg-panel > .row {
   display: flex;
   gap: var(--s-2);
   justify-content: flex-end;
-  margin-top: var(--s-2);
 }
-.chg-send label {
+/* Sending: a comment's box (.dcomp), with «Un solo commit» on the left of its buttons. */
+.chg-send .dfoot label {
   display: flex;
-  gap: var(--s-2);
+  gap: var(--s-1);
   align-items: center;
-  margin-bottom: var(--s-2);
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.chg-send > .m {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
 }

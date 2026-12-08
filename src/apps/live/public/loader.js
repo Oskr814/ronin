@@ -8,7 +8,8 @@
 
   const ORIGIN = location.origin;
   const PANEL = { w: 380, h: 620 };
-  const PILL = { w: 240, h: 52 };
+  // Minimized: ronin's seal alone, round.
+  const PILL = { w: 44, h: 44 };
   const frame = document.createElement('iframe');
   frame.id = '__ronin-live';
   frame.src = '/__ronin/chat';
@@ -34,7 +35,7 @@
       background: 'transparent',
       colorScheme: 'normal',
       borderRadius: state.open ? '12px' : '999px',
-      boxShadow: state.open ? '0 16px 48px rgba(0,0,0,.45)' : 'none',
+      boxShadow: state.open ? '0 16px 48px rgba(0,0,0,.45)' : '0 6px 20px rgba(0,0,0,.35)',
     });
   }
 
