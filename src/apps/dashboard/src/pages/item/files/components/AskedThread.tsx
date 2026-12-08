@@ -73,9 +73,7 @@ export function AskedThread({ item, q, replies = [], repo, headSha }: { item: st
                   !made &&
                   asking &&
                   (held ? (
-                    <p className="m">
-                      {held} tiene cambios sin enviar en este pull request: hasta que los envíe o los descarte, solo esa persona pide cambios.
-                    </p>
+                    <p className="m">{held} tiene cambios sin enviar: hasta que los envíe o los descarte, solo esa persona pide cambios.</p>
                   ) : (
                     <div className="tacts">
                       <button type="button" className="btn-s primary" disabled={sending || busy} onClick={() => void make(t)}>
