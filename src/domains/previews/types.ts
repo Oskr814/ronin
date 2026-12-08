@@ -44,13 +44,15 @@ export interface PreviewState {
   // steps need: the dashboard says so instead of offering a URL that would
   // be tried without them. Cleared once the data is done (or failed).
   preparing?: boolean;
-  // What followed /preview, so a full rebuild during an update (see
-  // updatePreview) prepares the same data again; and the part of it that
-  // describes the data, for completing it on an update in place.
+  // What followed /preview, so bringing it up again from scratch prepares
+  // the same data again; and the part of it that describes the data, for
+  // completing it when it follows the PR in place.
   args?: string;
   instruction?: string;
-  // Moving to a new commit of the PR right now (updatePreview).
-  updating?: boolean;
+  // A commit of the PR it couldn't follow in place (updatePreview), and
+  // why: it stays where it was, with its data, until someone brings it up
+  // again from scratch or a later commit can be followed.
+  held?: { sha: string; reason: string };
   // When it last moved to a new commit (ISO). startedAt doesn't change:
   // the TTL counts from the first boot.
   updatedAt?: string;
@@ -100,5 +102,6 @@ export type PreviewUpdate =
   // `data`: what was added for the new commits; `dataKept`: why what was
   // there still covers them (see completeData).
   | { kind: 'in-place'; from: string; sha: string; url: string; rerun: string[]; data?: PreviewData; dataKept?: string }
-  // Brought up from scratch, like /preview, because of `reason`.
-  | { kind: 'rebuilt'; from: string; reason: string; result: PreviewResult };
+  // Not followed, because of `reason`: it stays on `from`, with its data.
+  // It's never brought up from scratch on its own (#919).
+  | { kind: 'held'; from: string; sha: string; reason: string };

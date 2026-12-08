@@ -74,10 +74,15 @@ async function dataSince(prNumber: number, pr: PrHead, session: AppSession, stat
 }
 
 // A new commit on a PR whose preview is up (pull_request.synchronize, or
-// the sweep noticing it): the preview moves to it in place when it can
-// (the dev servers recompile on their own, and only the steps the change
-// touches run again) and is brought up from scratch otherwise, or when a
-// step fails. Null when the PR has no preview up.
+// the sweep noticing it). The preview runs from the PR's workshop, so the
+// dev servers already show what's in it: following the PR is only running
+// again the steps the commits touch (migrations, dependencies) and
+// completing the data. It's never brought up from scratch on its own
+// (#919): that would take its data and the session of whoever is trying
+// it. When it can't follow in place (its manifest or compose changed, a
+// step failed), it stays as it is and says why (`held`), until someone
+// brings it up again from scratch or a later commit can be followed. Null
+// when the PR has no preview up.
 export async function updatePreview(prNumber: number, pr: PrHead): Promise<PreviewUpdate | null> {
   const state = await readPreviewOf(prNumber);
   if (state?.status !== 'up') return null;
@@ -85,41 +90,37 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   const from = state.sha;
   if (from === pr.headRefOid) return { kind: 'current' };
 
-  const rebuild = async (reason: string): Promise<PreviewUpdate> => {
-    await patchPreview(prNumber, { updating: true });
-    log.info(`preview pull request #${prNumber}: reconstruyéndola de cero en ${pr.headRefOid.slice(0, 7)} (${reason})`);
-    const result = await startPreview(prNumber, pr, state.args, {
-      ...(state.startedAt ? { startedAt: state.startedAt } : {}),
-      ...(state.origin ? { origin: state.origin } : {}),
-    });
-    return { kind: 'rebuilt', from, reason, result: await withData(result) };
+  const hold = async (reason: string): Promise<PreviewUpdate> => {
+    log.info(`preview pull request #${prNumber}: no sigue a ${pr.headRefOid.slice(0, 7)} en el lugar (${reason}), queda como está`);
+    await patchPreview(prNumber, { held: { sha: pr.headRefOid, reason } });
+
+    return { kind: 'held', from, sha: pr.headRefOid, reason };
   };
   let plan: Plan;
   try {
     plan = await planInPlaceUpdate(prNumber, state, pr);
   } catch (error) {
-    return rebuild(firstLine(error));
+    return hold(firstLine(error));
   }
-  if ('reason' in plan) return rebuild(plan.reason);
+  if ('reason' in plan) return hold(plan.reason);
 
   // A run is working in the workshop, or the companion holds changes in it
   // that the dev servers already show: once they're pushed, the next update
-  // moves it. Nothing changes meanwhile, nor says it's updating.
+  // moves it.
   if (plan.sha === from) {
-    log.info(`preview pull request #${prNumber}: el taller está ocupado o tiene cambios sin subir, se actualiza después`);
+    log.info(`preview pull request #${prNumber}: el taller está ocupado o tiene cambios sin subir, sigue después`);
     return { kind: 'current' };
   }
 
-  await patchPreview(prNumber, { updating: true });
   let session: AppSession;
   try {
     session = await appRerun(state.dir, plan.app, plan.steps);
   } catch (error) {
-    log.error(`preview pull request #${prNumber}: la actualización en el lugar falló`, error);
-    return rebuild(firstLine(error));
+    log.error(`preview pull request #${prNumber}: no se pudieron volver a correr sus pasos`, error);
+    return hold(firstLine(error));
   }
-  await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString() }, ['updating']);
-  log.info(`preview pull request #${prNumber}: actualizada en el lugar a ${plan.sha.slice(0, 7)}`);
+  await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString() }, ['held']);
+  log.info(`preview pull request #${prNumber}: sigue en el lugar a ${plan.sha.slice(0, 7)}`);
 
   const update: PreviewUpdate = { kind: 'in-place', from, sha: plan.sha, url: state.url, rerun: plan.steps.map(stepLabel) };
   const completed = await dataSince(prNumber, pr, session, state, from);

@@ -153,12 +153,12 @@ describe('planInPlaceUpdate', () => {
     });
   });
 
-  it('rebuilds when the PR changes the manifest it came up with', async () => {
+  it("can't follow in place when the PR changes the manifest it came up with", async () => {
     const sha = await pushPr({ 'ronin.app.json': manifest([install, web]) });
     expect(await planInPlaceUpdate(7, { sha: first, appName: 'web', dir: previewDir() }, head(sha))).toEqual({ reason: 'cambió el ronin.app.json' });
   });
 
-  it('rebuilds when no step declares rerunOn', async () => {
+  it("can't follow in place when no step declares rerunOn", async () => {
     const bare = manifest([{ name: 'dependencias', run: 'pnpm install' }, web]);
     await writeFile(join(previewDir(), '.ronin-app', 'preview-manifest.json'), bare);
     const sha = await pushPr({ 'ronin.app.json': bare });
@@ -187,13 +187,44 @@ describe('updatePreview', () => {
     expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install]);
     const state = await stateOf();
     expect(state).toMatchObject({ sha, startedAt: '2026-10-19T10:00:00.000Z' });
-    expect(state.updating).toBeUndefined();
+    expect(state.held).toBeUndefined();
     expect(state.updatedAt).toEqual(expect.any(String));
   });
 
   it('does nothing when the preview is already on the head', async () => {
     expect(await updatePreview(7, head(first))).toEqual({ kind: 'current' });
     expect(appRerun).not.toHaveBeenCalled();
+  });
+
+  it('never brings it up from scratch: it stays as it is and says why', async () => {
+    const sha = await pushPr({ 'ronin.app.json': manifest([install, web]) });
+
+    const update = await updatePreview(7, head(sha));
+
+    expect(update).toEqual({ kind: 'held', from: first, sha, reason: 'cambió el ronin.app.json' });
+    expect(appRerun).not.toHaveBeenCalled();
+    expect(await stateOf()).toMatchObject({ sha: first, held: { sha, reason: 'cambió el ronin.app.json' } });
+  });
+
+  it('stays as it is when a step fails again', async () => {
+    const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
+    appRerun.mockRejectedValueOnce(new Error('pnpm install falló'));
+
+    const update = await updatePreview(7, head(sha));
+
+    expect(update).toEqual({ kind: 'held', from: first, sha, reason: 'pnpm install falló' });
+    expect(await stateOf()).toMatchObject({ sha: first, held: { sha } });
+  });
+
+  it('follows a later commit and forgets the one it held on', async () => {
+    await writePreview({ ...(await stateOf()), held: { sha: 'viejo', reason: 'x' } });
+    const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
+
+    await updatePreview(7, head(sha));
+
+    const state = await stateOf();
+    expect(state).toMatchObject({ sha });
+    expect(state.held).toBeUndefined();
   });
 
   it('is null for a PR without a preview up', async () => {
@@ -210,7 +241,7 @@ describe('updatePreview', () => {
     expect(update).toEqual({ kind: 'current' });
     expect(appRerun).not.toHaveBeenCalled();
     expect(await stateOf()).toMatchObject({ sha: first });
-    expect((await stateOf()).updating).toBeUndefined();
+    expect((await stateOf()).held).toBeUndefined();
   });
 
   it("stays as it is while the workshop holds the companion's changes, a commit only it has", async () => {
@@ -230,7 +261,7 @@ describe('updatePreview', () => {
     expect(update).toEqual({ kind: 'current' });
     expect(appRerun).not.toHaveBeenCalled();
     expect(await stateOf()).toMatchObject({ sha: pending });
-    expect((await stateOf()).updating).toBeUndefined();
+    expect((await stateOf()).held).toBeUndefined();
   });
 });
 
@@ -357,17 +388,14 @@ describe('renderPreviewUpdated', () => {
     ).toContain('- 3 vencidos');
   });
 
-  it('says when no step had to run', () => {
-    expect(renderPreviewUpdated({ kind: 'in-place', from: 'a', sha: 'b', url: 'u', rerun: [] })).toContain('los dev servers tomaron el cambio solos');
+  it('says nothing when the dev servers took the commit on their own', () => {
+    expect(renderPreviewUpdated({ kind: 'in-place', from: 'a', sha: 'b', url: 'u', rerun: [] })).toBeNull();
   });
 
-  it('gives the reason and the URL of a rebuild', () => {
-    const body = renderPreviewUpdated({
-      kind: 'rebuilt',
-      from: 'aaaaaaa111',
-      reason: 'cambió el ronin.app.json',
-      result: { appName: 'web', sha: 'bbbbbbb222', url: 'https://h:2', users: [] },
-    });
-    expect(body).toContain('levantándola de cero, porque cambió el ronin.app.json: **https://h:2**');
+  it('gives the reason it stayed as it is, and how to bring it up to date', () => {
+    const body = renderPreviewUpdated({ kind: 'held', from: 'aaaaaaa111', sha: 'bbbbbbb222', reason: 'cambió el ronin.app.json' });
+
+    expect(body).toContain('no siguió al commit nuevo (`aaaaaaa` → `bbbbbbb`) porque cambió el ronin.app.json');
+    expect(body).toContain('levantar de cero desde Acciones');
   });
 });

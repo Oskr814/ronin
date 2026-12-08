@@ -96,7 +96,7 @@ export function Runner() {
                 {p.appName} con {words(p.repo).change.ref(p.prNumber)}{' '}
                 <span className="m">
                   {repoShort(p.repo)}
-                  {p.updating ? ', actualizando' : p.preparing ? ', preparando datos' : ''}
+                  {p.preparing ? ', preparando datos' : ''}
                 </span>
               </div>
               {/^https?:\/\//.test(p.url) ? (

@@ -73,23 +73,22 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
     .trim();
 }
 
-export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'current' }>): string {
-  const commits = `\`${update.from.slice(0, 7)}\` → \`${(update.kind === 'in-place' ? update.sha : update.result.sha).slice(0, 7)}\``;
-  if (update.kind === 'rebuilt') {
+// What following the PR says, if anything: a commit the dev servers took on
+// their own, with nothing to run again nor data to add, says nothing.
+export function renderPreviewUpdated(update: Exclude<PreviewUpdate, { kind: 'current' }>): string | null {
+  const commits = `\`${update.from.slice(0, 7)}\` → \`${update.sha.slice(0, 7)}\``;
+  if (update.kind === 'held') {
     return [
-      `🔄 Actualicé la preview de este pull request (${commits}) levantándola de cero, porque ${update.reason}: **${update.result.url}**`,
+      `⚠️ La preview no siguió al commit nuevo (${commits}) porque ${update.reason}. Sigue arriba en la misma URL y con sus datos.`,
       '',
-      ...renderData(update.result.data),
-    ]
-      .join('\n')
-      .trim();
+      'Para dejarla al día, se puede levantar de cero desde Acciones, con una base y datos nuevos.',
+    ].join('\n');
   }
-  const rerun =
-    update.rerun.length > 0
-      ? `Volví a correr: ${update.rerun.map((s) => `*${s}*`).join(', ')}.`
-      : 'No hizo falta volver a correr ningún paso: los dev servers tomaron el cambio solos.';
+  if (update.rerun.length === 0 && !update.data && !update.dataKept) return null;
+
+  const rerun = update.rerun.length > 0 ? ` Volví a correr: ${update.rerun.map((s) => `*${s}*`).join(', ')}.` : '';
   return [
-    `🔄 Actualicé la preview de este pull request (${commits}), en la misma URL y con los mismos datos. ${rerun}`,
+    `🔄 La preview siguió al commit nuevo (${commits}), en la misma URL y con los mismos datos.${rerun}`,
     ...(update.dataKept ? ['', `Los datos que ya había siguen sirviendo: ${update.dataKept}`] : []),
     ...(update.data ? ['', ...renderData(update.data)] : []),
   ]

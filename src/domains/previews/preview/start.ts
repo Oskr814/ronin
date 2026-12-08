@@ -156,7 +156,7 @@ export async function pausePreview(prNumber: number, why: NonNullable<PreviewSta
 
   for (const p of state.published ?? []) await unservePort(p.public);
   await appPause(state.dir);
-  await patchPreview(prNumber, { status: 'paused', pausedAt: new Date().toISOString(), pausedBy: why }, ['liveProxy', 'updating', 'preparing']);
+  await patchPreview(prNumber, { status: 'paused', pausedAt: new Date().toISOString(), pausedBy: why }, ['liveProxy', 'held', 'preparing']);
   log.info(`preview pull request #${prNumber}: pausada (${why})`);
 
   return true;

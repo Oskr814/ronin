@@ -141,7 +141,7 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
         appName: p.appName,
         url: p.url,
         sha: p.sha,
-        ...(p.updating ? { updating: true } : {}),
+        ...(p.status === 'up' && p.held ? { held: p.held } : {}),
         ...(p.startedAt ? { startedAt: p.startedAt } : {}),
         ...(p.status === 'paused' ? { paused: { at: p.pausedAt ?? p.startedAt ?? '', by: p.pausedBy ?? 'ttl' } } : {}),
         ...(p.status === 'up' && p.startedAt && ttl > 0 ? { expiresAt: new Date(Date.parse(p.startedAt) + ttl * 60_000).toISOString() } : {}),

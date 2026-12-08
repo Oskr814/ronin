@@ -80,19 +80,16 @@ Lo que conviene saber:
 - **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en la pestaña Preview hasta que su dueño los aplica al pull request o los descarta.
 - **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
 
-## Se actualiza sola
+## Sigue al pull request sola
 
-Con cada commit nuevo del pull request, de ronin aplicando un pedido o de cualquiera, sin que nadie lo pida:
+La preview corre desde la copia en la que ronin trabaja el pull request, así que el dev server ya muestra cada cambio que se hace ahí. Con cada commit nuevo, de ronin aplicando un pedido o de cualquiera, sin que nadie lo pida:
 
-- **En el lugar**, si el `ronin.app.json` dice con [`rerunOn`](/ronin/referencia/app-json/#rerunon) qué pasos repetir según los archivos que cambian: ronin mueve la preview al commit nuevo y vuelve a correr solo esos pasos (instalar si cambió el lockfile, migrar si hay migraciones nuevas). La URL, los usuarios y los datos se conservan.
-- **De cero**, como **Levantar la preview**, si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la aplicación, o si algo falla al actualizar. La URL puede cambiar.
+- **Vuelve a correr solo los pasos que el commit toca,** si el `ronin.app.json` lo dice con [`rerunOn`](/ronin/referencia/app-json/#rerunon): instalar si cambió el lockfile, migrar si hay migraciones nuevas. La URL, los usuarios, los datos y la sesión de quien la está probando se conservan.
+- **Nunca se levanta de cero sola.** Si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la aplicación, o si falla un paso, la preview sigue arriba como estaba, y la pestaña Preview dice por qué no siguió. Para dejarla al día, **Levantar de cero la preview** en **Acciones** la vuelve a levantar con una base y datos nuevos.
+- **Con cambios del chat sin enviar,** no se mueve: ya los muestra, y sigue al pull request cuando se envían o se descartan.
 - **Los datos:** un modelo barato mira los commits nuevos y decide si cambian lo que hay que probar. Si los cambian, ronin agrega lo que falta sobre lo que ya estaba, sin borrar nada.
 
-Cada actualización deja un comentario corto en el pull request: qué commits, qué pasos volvieron a correr (o por qué se levantó de cero) y qué datos se sumaron. El tablero dice «actualizándose» mientras tanto.
-
-<Aside type="tip">
-Si algo quedó raro, **Actualizar la preview** en el tablero la levanta de cero.
-</Aside>
+Cuando vuelve a correr algún paso o suma datos, o cuando no pudo seguir un commit, deja un comentario corto en el pull request. Si el dev server tomó el cambio solo, no dice nada.
 
 ## Cuánto dura
 

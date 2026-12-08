@@ -17,13 +17,13 @@ const EXPLORE_ICON = (
 );
 
 // An item's preview, on its sidebar row: ready to open, or still on its way
-// (its data being prepared, or moving to a new commit).
+// (its data being prepared).
 function PreviewTag({ preview, w }: { preview: Item['preview']; w: Words }) {
   // A paused one (#898) has nothing to open: its tab says so.
   if (!preview || preview.paused) return null;
-  const ready = !preview.preparing && !preview.updating;
+  const ready = !preview.preparing;
   const of = w.change.ref(preview.prNumber);
-  const title = ready ? `Preview de ${of} lista` : preview.preparing ? `Preview de ${of}: preparando los datos` : `Preview de ${of}: actualizándose`;
+  const title = ready ? `Preview de ${of} lista` : `Preview de ${of}: preparando los datos`;
   return (
     <span className={`pvtag ${ready ? 'ok' : 'prep'}`} title={title}>
       <svg viewBox="0 0 24 24" aria-hidden="true">

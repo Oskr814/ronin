@@ -83,12 +83,9 @@ export async function listPreviewStates(): Promise<PreviewState[]> {
   const states: PreviewState[] = [];
   for (const row of rows) {
     const state = toState(row);
-    // A worker that died mid-preparation (or mid-update) never cleared it:
-    // nothing is preparing anymore.
-    if ((state.preparing || state.updating) && !(await previewWorkerBusy(state.prNumber))) {
-      delete state.preparing;
-      delete state.updating;
-    }
+    // A worker that died mid-preparation never cleared it: nothing is
+    // preparing anymore.
+    if (state.preparing && !(await previewWorkerBusy(state.prNumber))) delete state.preparing;
     states.push(state);
   }
 

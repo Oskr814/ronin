@@ -167,9 +167,10 @@ export interface PreviewView {
   expiresAt?: string;
   // Still making the PR's test data (preview.ts).
   preparing?: boolean;
-  // The commit it's on, and whether it's moving to a newer one.
+  // The commit it's on, and a newer one of the PR it couldn't follow in
+  // place, with why (#919): it's never brought up from scratch on its own.
   sha: string;
-  updating?: boolean;
+  held?: { sha: string; reason: string };
   // Paused (#898, part 4): its app stopped with its data kept, since `at`,
   // for its time (`ttl`), to make room for another (`limit`) or because
   // ronin restarted. /preview brings it back at the PR's head.
