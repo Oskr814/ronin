@@ -10,7 +10,7 @@
 // request's lock throughout, so two workers never work the same request.
 import { concurrencyFor, config } from '@platform/config/config.js';
 import { tryLockResource, unlockResource, withSlots } from '@platform/locks/locks.js';
-import { releasePrototypeLock, waitForPrototypeLock } from '@domains/runtime/app-run.js';
+import { takeAppTurn } from '@domains/runtime/budget.js';
 import { classifyRequest, followUpRequest } from './classify.js';
 import { needsIssue, openPortalIssue } from './issue.js';
 import { prototypeRequest } from './prototype.js';
@@ -26,8 +26,8 @@ const claim = (n: number) =>
     r.worker = { pid: process.pid, since: new Date().toISOString() };
   });
 
-// What brings the app up: a prototype or a reproduction, one at a time per
-// repo.
+// What brings the app up: a prototype or a reproduction, each in its turn
+// of the budget of apps (domains/runtime/budget.ts).
 const ON_APP = {
   prototype: {
     run: prototypeRequest,
@@ -43,7 +43,8 @@ const ON_APP = {
 
 async function onApp(n: number, step: keyof typeof ON_APP): Promise<void> {
   await claim(n);
-  if (!(await waitForPrototypeLock({ onWait: () => noteEvent(n, { kind: 'waiting', for: 'prototype-lock' }) }))) {
+  const turn = await takeAppTurn(`pedido P-${n}`, { onWait: () => noteEvent(n, { kind: 'waiting', for: 'app-turn' }) });
+  if (!turn) {
     await updateRequest(n, (r) => {
       addRoninMessage(r, ON_APP[step].waiting);
       addEvent(r, { kind: 'failed', step, error: `sin turno para ${ON_APP[step].what} después de esperar 3 horas` });
@@ -54,7 +55,7 @@ async function onApp(n: number, step: keyof typeof ON_APP): Promise<void> {
   try {
     await ON_APP[step].run(n);
   } finally {
-    await releasePrototypeLock();
+    await turn.release();
   }
 }
 

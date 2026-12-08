@@ -97,7 +97,8 @@ export type RequestEvent = { at: string } &
     | { kind: 'failed'; step: 'classify' | 'prototype' | 'reproduce' | 'worker'; error: string; code?: string }
     // The prototype (or the reproduction) waited for the repo's turn: they
     // share it, each brings the app up.
-    | { kind: 'waiting'; for: 'prototype-lock' }
+    // prototype-lock: the per-repo lock before the budget of apps (#898, part 4).
+    | { kind: 'waiting'; for: 'app-turn' | 'prototype-lock' }
     // ronin read it and decided (a question or an answer are its messages).
     | { kind: 'classified'; verdict: 'minor' | 'big' | 'error' }
     // A try at reproducing a reported error (#137).

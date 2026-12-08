@@ -232,7 +232,7 @@ export function Previews({ d }: { d: Page }) {
         {row('preview.prepareData')}
         {row('preview.ttlMinutes')}
         {row('preview.maxPerWorkspace')}
-        {row('preview.maxUp')}
+        {row('apps.maxUp')}
         <Row
           label="Puertos"
           desc="Lo único que la política de Tailscale le abre a alguien de afuera: se cambian juntos, por eso no se tocan aquí."

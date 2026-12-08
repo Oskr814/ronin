@@ -87,15 +87,13 @@ export function Now({ d }: { d: Detail }) {
       return card(
         'running',
         k,
-        lastEvent?.kind === 'waiting' ? 'El prototipo espera turno: hay otro en curso en este repositorio' : 'ronin va a armar el prototipo',
+        lastEvent?.kind === 'waiting' ? 'El prototipo espera turno: ya hay tantas aplicaciones arriba como admite ronin' : 'ronin va a armar el prototipo',
       );
     case 'reproducing':
       return card(
         'running',
         k,
-        lastEvent?.kind === 'waiting'
-          ? 'La reproducción espera turno: hay otra copia de la aplicación en curso en este repositorio'
-          : 'ronin va a reproducir el error',
+        lastEvent?.kind === 'waiting' ? 'La reproducción espera turno: ya hay tantas aplicaciones arriba como admite ronin' : 'ronin va a reproducir el error',
         desc(
           `Levanta una copia de la aplicación con datos de prueba, sigue los pasos, escribe un test que falle y prueba el arreglo. Intento ${(d.bug?.reproductions.length ?? 0) + 1} de ${REPRODUCTIONS}.`,
         ),

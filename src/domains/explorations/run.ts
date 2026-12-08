@@ -16,6 +16,7 @@ import type {
   FunctionOutcome,
 } from './types.js';
 import { appDown, appUp, checkoutAgent } from '@domains/runtime/app.js';
+import { takeAppTurn, type AppTurn } from '@domains/runtime/budget.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { loginAllUsers } from '@domains/runtime/browser.js';
 import { loadAppDefinition } from '@domains/runtime/manifest.js';
@@ -166,7 +167,13 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
 
   const as: AgentUser | null = plan.functions.length > 0 ? await checkoutAgent(codeDir) : null;
   // A focus no function fits: nothing to bring the app up for.
-  const session = plan.functions.length > 0 ? await appUp(codeDir, appName, as ? { as } : {}) : null;
+  const turn = plan.functions.length > 0 ? await appTurn(appName) : null;
+  const session = turn
+    ? await appUp(codeDir, appName, as ? { as } : {}).catch(async (error) => {
+        await turn.release();
+        throw error;
+      })
+    : null;
   if (session)
     try {
       const authStates = await loginAllUsers(session);
@@ -242,6 +249,7 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
       }
     } finally {
       await appDown(codeDir);
+      await turn?.release();
     }
 
   // Repeats of what the memory already has (rejected included), and of each
@@ -387,4 +395,12 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
   };
   await host().fs.writeFile(runFile, renderRunFile(appName, summary, inventory));
   return summary;
+}
+
+// Its turn in the budget of apps of the installation (domains/runtime/budget.ts).
+async function appTurn(appName: string): Promise<AppTurn> {
+  const turn = await takeAppTurn(`exploración ${appName}`);
+  if (!turn) throw new Error('no hubo lugar para levantar la aplicación: estuvo horas con tantas arriba como admite ronin');
+
+  return turn;
 }

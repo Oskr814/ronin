@@ -2,9 +2,10 @@ import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 
 // How many previews are up at once (#898, part 4): at most
-// previewMaxPerWorkspace in a workspace and previewMaxUp in the
-// installation. A new one never waits nor is refused for it: the oldest up
-// in the way is paused (pause.ts), its data kept, for /preview to bring back.
+// previewMaxPerWorkspace in a workspace and appsMaxUp in all, the budget
+// of apps of the installation (domains/runtime/budget.ts), which they come
+// first in. A new one never waits nor is refused for it: the oldest up in
+// the way is paused (room.ts), its data kept, for /preview to bring back.
 
 export interface UpPreview {
   repo: string;
@@ -49,7 +50,7 @@ export async function workspaceOfRepo(repo: string): Promise<string> {
 export function inTheWay(
   up: UpPreview[],
   me: { repo: string; pr: number; workspace: string },
-  limits = { workspace: config.previewMaxPerWorkspace, all: config.previewMaxUp },
+  limits = { workspace: config.previewMaxPerWorkspace, all: config.appsMaxUp },
 ): UpPreview[] {
   const others = up.filter((p) => !(p.repo === me.repo && p.pr === me.pr));
   const pause: UpPreview[] = [];

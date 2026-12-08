@@ -191,10 +191,13 @@ export const config = {
   // browser's cookies for it. Empty, the machine's own node, the dashboard's
   // (a runner installed by hand): it works, but it's the less safe setup.
   previewsTailscaleSocket: process.env.TAILSCALE_PREVIEWS_SOCKET ?? '',
-  // Previews up at once (#898, part 4): per workspace and in the
-  // installation; past either, the oldest up is paused.
+  // Previews up at once in a workspace (#898, part 4); past it, the oldest
+  // up is paused.
   previewMaxPerWorkspace: 2 as number,
-  previewMaxUp: 4 as number,
+  // Apps up at once in the installation (#898, part 4): previews,
+  // prototypes, reproductions and explorations (domains/runtime/budget.ts).
+  // A preview pauses the oldest in its way; the rest wait their turn.
+  appsMaxUp: 4 as number,
   // A preview nobody took down is paused this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
   previewTtlMinutes: 60 as number,

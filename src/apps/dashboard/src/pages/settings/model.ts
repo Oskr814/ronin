@@ -361,7 +361,11 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'min',
   ],
   'preview.maxPerWorkspace': ['Previews a la vez', 'Por workspace; con el cupo lleno, se pausa la más vieja.', 'por workspace'],
-  'preview.maxUp': ['Previews a la vez en total', 'En toda la instalación; con el cupo lleno, se pausa la más vieja.', 'en total'],
+  'apps.maxUp': [
+    'Aplicaciones a la vez',
+    'En toda la instalación: previews, prototipos, reproducciones y exploraciones. Una preview pausa la más vieja; lo demás espera su turno.',
+    'en total',
+  ],
 });
 // The emails ronin sends the team (#174, stage 4), each person choosing theirs repo by repo.
 export const events = (words: Words) =>

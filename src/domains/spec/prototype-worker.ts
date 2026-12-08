@@ -12,7 +12,7 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { evidenceUrl, publishEvidence } from '../runtime/evidence-store.js';
-import { releasePrototypeLock, waitForPrototypeLock } from '@domains/runtime/app-run.js';
+import { takeAppTurn } from '@domains/runtime/budget.js';
 import { distinctPairs, makePrototype, PrototypeDeclined } from '@domains/runtime/prototype.js';
 import type { PrototypeDraft } from '@domains/runtime/types.js';
 import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
@@ -113,8 +113,9 @@ async function main(): Promise<void> {
   }
 
   await withProductRepo(request.repo, async () => {
-    if (!(await waitForPrototypeLock())) {
-      await failed('esperó horas a que terminara otro prototipo en este repositorio. Se puede volver a pedir más tarde');
+    const turn = await takeAppTurn(tag);
+    if (!turn) {
+      await failed('esperó horas su turno: había tantas aplicaciones arriba como admite ronin. Se puede volver a pedir más tarde');
       return;
     }
     try {
@@ -125,7 +126,7 @@ async function main(): Promise<void> {
       log.error(`${tag}: falló`, error);
       await failed(error instanceof PrototypeDeclined ? error.message : `no se pudo armar: ${(error as Error).message}`);
     } finally {
-      await releasePrototypeLock();
+      await turn.release();
     }
   });
 }

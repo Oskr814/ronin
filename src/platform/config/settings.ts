@@ -56,7 +56,8 @@ export const SETTINGS: SettingDef[] = [
   { key: 'preview.prepareData', path: ['previewPrepareData'], type: 'bool', default: true },
   int('preview.ttlMinutes', ['previewTtlMinutes'], 60, 0, 1440),
   int('preview.maxPerWorkspace', ['previewMaxPerWorkspace'], 2, 1, 10),
-  int('preview.maxUp', ['previewMaxUp'], 4, 1, 20),
+  // Apps up at once, of every kind (domains/runtime/budget.ts)
+  int('apps.maxUp', ['appsMaxUp'], 4, 1, 20),
 ];
 
 export const settingDef = (key: string) => SETTINGS.find((s) => s.key === key);

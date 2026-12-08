@@ -87,7 +87,7 @@ describe('values', () => {
       'preview.prepareData',
       'preview.ttlMinutes',
       'preview.maxPerWorkspace',
-      'preview.maxUp',
+      'apps.maxUp',
     ]);
   });
 });

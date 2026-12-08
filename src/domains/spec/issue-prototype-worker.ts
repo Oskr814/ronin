@@ -11,7 +11,7 @@ import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
-import { releasePrototypeLock, waitForPrototypeLock } from '@domains/runtime/app-run.js';
+import { takeAppTurn } from '@domains/runtime/budget.js';
 import { renderPrototypeComment, renderPrototypeFailed, runIssuePrototype } from './issue-prototype.js';
 import type { PrototypeWorkerRequest } from './types.js';
 
@@ -45,10 +45,11 @@ async function asker(): Promise<string | undefined> {
 async function main(): Promise<void> {
   await withCommands(commands, () =>
     withProductRepo(request.repo, async () => {
-      if (!(await waitForPrototypeLock())) {
+      const turn = await takeAppTurn(tag);
+      if (!turn) {
         const body = renderPrototypeFailed(
           request.appName,
-          'llevo horas esperando que termine otro prototipo en este repositorio. Vuelve a pedirlo más tarde.',
+          'llevo horas esperando turno: hay tantas aplicaciones arriba como admite ronin. Vuelve a pedirlo más tarde.',
         );
         await answerIssue(body, true).catch((e) => log.error(`${tag}: no se pudo responder`, e));
         await answerCommands(body, 'esperó demasiado su turno');
@@ -64,7 +65,7 @@ async function main(): Promise<void> {
         error = (e as Error).message.split('\n')[0].slice(0, 200);
         body = renderPrototypeFailed(request.appName, (e as Error).message);
       } finally {
-        await releasePrototypeLock();
+        await turn.release();
       }
       await answerIssue(body, Boolean(error)).catch((e) => log.error(`${tag}: no se pudo responder en el issue`, e));
       await answerCommands(body, error);

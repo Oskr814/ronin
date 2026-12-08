@@ -9,7 +9,7 @@ import type { Db } from '@platform/db/db.js';
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 let db: Db | null = null;
 vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getDb: () => db }));
-const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewPrepareData: false, previewMaxPerWorkspace: 2, previewMaxUp: 4 };
+const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewPrepareData: false, previewMaxPerWorkspace: 2, appsMaxUp: 4 };
 vi.mock('@platform/config/config.js', () => ({ config }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));

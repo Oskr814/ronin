@@ -2,6 +2,7 @@ import { extname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { explorationTask } from './prompts.js';
 import { appDown, appUp, checkoutAgent } from '@domains/runtime/app.js';
+import { withAppTurn } from '@domains/runtime/budget.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { loginAllUsers, renderHtmlToPng } from '@domains/runtime/browser.js';
 import { loadAppDefinition } from '@domains/runtime/manifest.js';
@@ -35,7 +36,19 @@ export function redoPath(body: string, appName: string, findingId: string, ext: 
 }
 
 // Returns the ids whose after was redone; the others failed and were logged.
-export async function redoAfterImages(opts: { appName: string; codeDir: string; memoryDir: string; requests: RedoRequest[] }): Promise<string[]> {
+// The app comes up in its turn of the budget of apps (domains/runtime/budget.ts).
+export async function redoAfterImages(opts: RedoOptions): Promise<string[]> {
+  return withAppTurn(`exploración ${opts.appName}`, () => redoOnApp(opts));
+}
+
+interface RedoOptions {
+  appName: string;
+  codeDir: string;
+  memoryDir: string;
+  requests: RedoRequest[];
+}
+
+async function redoOnApp(opts: RedoOptions): Promise<string[]> {
   const app = await loadAppDefinition(opts.codeDir, opts.appName);
   const done: string[] = [];
   const as = await checkoutAgent(opts.codeDir);
