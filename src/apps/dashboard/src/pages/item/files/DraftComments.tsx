@@ -160,7 +160,8 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   return (
     <div className="dc-card" data-comment={c.id}>
       {head}
-      {c.quote && <blockquote>{c.quote}</blockquote>}
+      {/* On code lines the card sits right under the selection: «líneas 42–56» is enough. */}
+      {c.quote && c.at.mode !== 'code' && <blockquote>{c.quote}</blockquote>}
       {c.editing ? (
         <>
           <textarea
