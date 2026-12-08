@@ -23,7 +23,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 3. Prepara los datos que pide **Cómo probar** en la descripción del pull request (los de ronin lo traen plegado al final de *Cómo se verificó*), más lo que escribiste después del comando. Si el pull request no lo trae, los deduce de su diff. Si el cambio está detrás de un feature flag (u otro interruptor por tenant, por usuario o de configuración), lo deja **encendido** para los usuarios de prueba, aunque los pasos empiecen con el flag apagado, y la respuesta dice cómo apagarlo. Si el flag es una variable de entorno, no lo toca: la respuesta dice que hay que encenderlo ahí.
 
-   Los inserta en la base de datos con un solo script, en uno o dos minutos.
+   Si el pull request es de ronin y su **Cómo probar** trae un **Script de datos**, lo corre tal cual, en segundos. Si no, o si falla, un agente inserta los datos en la base con un solo script, en uno o dos minutos.
 
 4. Vuelve a responder con qué datos quedaron listos y cuáles no pudo preparar.
 

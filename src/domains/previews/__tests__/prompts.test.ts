@@ -194,6 +194,19 @@ describe('runAgentTask — prepare-preview-data with a catalog', () => {
     expect(skill).toMatch(/confía en ellos, no explores el esquema/);
   });
 
+  // #898, part 5b: the PR's data script failed; the agent starts from it.
+  it('hands the output of a failed data script, fenced', async () => {
+    // Arrange
+    const failed = { ...task, scriptFailure: 'ERROR:  column "due" does not exist' };
+
+    // Act
+    const { prompt } = await buildTask(failed);
+
+    // Assert
+    expect(prompt).toContain('<<<SCRIPT_OUTPUT_START>>>\nERROR:  column "due" does not exist\n<<<SCRIPT_OUTPUT_END>>>');
+    expect(prompt).toContain('Parte de ese script: corrígelo y córrelo');
+  });
+
   it('says nothing about a catalog without one', async () => {
     const { prompt } = await buildTask(task);
 

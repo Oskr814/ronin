@@ -8,11 +8,13 @@ import { checkoutAgent } from '@domains/runtime/app.js';
 import type { AppSession, TemplateContext } from '@domains/runtime/types.js';
 import { appStack } from '@domains/runtime/services.js';
 import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
+import { TEST_STEPS_TITLE } from '@platform/agents/prompts.js';
 import { knowledgeForRun, parseLearned, saveLearned } from '@domains/knowledge/knowledge.js';
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { previewTask } from '../prompts.js';
 import { parseSeedCatalog, readSeedCatalog, saveSeedCatalog, seedCatalogPath } from '../seed-catalog.js';
 import { refreshWorkshop } from '@platform/agents/workshop.js';
+import { dataScriptOf, type DataScript } from './script.js';
 import { markPrepared, patchPreview } from './state.js';
 import type { PreviewData } from '../types.js';
 
@@ -173,6 +175,16 @@ export async function prepareData(opts: {
     // already decided the data needs completing.
     // No triage first (it said "enough" once in 18 previews, for ~17 s each):
     // the agent that prepares the data says so itself, and prepares nothing.
+    // The PR's own data script, when its agent left one (#898, part 5b):
+    // run as is, no agent. What the requester asked for on top needs one.
+    const script = since || opts.instruction ? null : dataScriptOf(about.body);
+    const ran = script ? await runDataScript(prNumber, dir, script) : null;
+    if (script && ran?.ok) {
+      const data = { preparado: script.data.length > 0 ? script.data : [`Lo que pide «${TEST_STEPS_TITLE}»`], noPreparado: [] };
+      await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
+      return data;
+    }
+
     const catalog = since ? null : await seedCatalog(prNumber, pr.headRefOid, session);
     const app = await previewStack(dir);
     const raw = await withOutputDir(prNumber, 'data', async (out) =>
@@ -185,6 +197,7 @@ export async function prepareData(opts: {
           outputDir: out,
           ...(catalog ? { catalog } : {}),
           ...(since ? { previous: since.previous } : {}),
+          ...(ran && !ran.ok ? { scriptFailure: ran.output } : {}),
           ...(await knowledgeForPreview(session.appName, out)),
           baseUrl: session.baseUrl,
           services: describeServices(session.ctx),
@@ -210,6 +223,21 @@ export async function prepareData(opts: {
     await refreshWorkshop(dir, pr.headRefName, `preview #${prNumber}`).catch((error) =>
       log.error(`preview pull request #${prNumber}: no se pudo limpiar el checkout`, error),
     );
+  }
+}
+
+// Runs the PR's data script in its service, in one go: a transaction, so
+// a failure leaves nothing half done. What it printed when it failed, for
+// the agent that takes over.
+async function runDataScript(prNumber: number, dir: string, script: DataScript): Promise<{ ok: true } | { ok: false; output: string }> {
+  try {
+    const app = await previewStack(dir);
+    const { exitCode, output } = await app.exec(script.service, script.command, false, script.sql);
+    log.info(`preview pull request #${prNumber}: script de datos del pull request ${exitCode === 0 ? 'corrido' : `falló (${exitCode})`}`);
+    return exitCode === 0 ? { ok: true } : { ok: false, output: output.slice(-2_000) };
+  } catch (error) {
+    log.error(`preview pull request #${prNumber}: no se pudo correr el script de datos del pull request`, error);
+    return { ok: false, output: (error as Error).message.slice(0, 500) };
   }
 }
 
