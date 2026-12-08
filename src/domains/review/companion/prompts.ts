@@ -32,23 +32,55 @@ export function opening(o: Opening): string {
   return `${who}\n\nAntes de la primera pregunta, entiende el cambio: estos son sus archivos y su diff (puede venir recortado). Lee del clon lo que necesites.\n\n${clip(diff, MAX_DIFF)}`;
 }
 
-// One question, with what was selected and the file's diff.
-export function questionText(q: StoredQuestion, file: PrFile | undefined, cloneAt: string | null): string {
+// One question, with what was selected and the file's diff. One asked after
+// an answer goes on in its thread: what was asked and answered before in it
+// comes along, in case this process didn't hear it (the thread started on
+// another one, or on another day).
+const MAX_EARLIER = 4000;
+
+export function questionText(q: StoredQuestion, file: PrFile | undefined, cloneAt: string | null, earlier: StoredQuestion[] = []): string {
   const lines = q.from && q.to ? (q.from === q.to ? `línea ${q.to}` : `líneas ${q.from}–${q.to}`) : 'el archivo';
   const stale =
     cloneAt && !cloneAt.startsWith(q.headSha) && !q.headSha.startsWith(cloneAt)
       ? `\n\nOjo: el clon está en ${cloneAt.slice(0, 7)}, no en ${q.headSha.slice(0, 7)}, el commit que la persona ve: lo que leas puede no coincidir.`
       : '';
+  const thread = earlier
+    .map((e) => `**${e.askedBy}:** ${e.question}\n\n**Tú:** ${e.status === 'answered' && e.answer ? e.answer : '(sin respuesta)'}`)
+    .join('\n\n');
 
   return [
-    `Pregunta de ${q.askedBy} sobre \`${q.path}\`, ${lines} (commit ${q.headSha.slice(0, 7)}).`,
+    earlier.length
+      ? `${q.askedBy} sigue la conversación sobre \`${q.path}\`, ${lines} (commit ${q.headSha.slice(0, 7)}).`
+      : `Pregunta de ${q.askedBy} sobre \`${q.path}\`, ${lines} (commit ${q.headSha.slice(0, 7)}).`,
     `Lo seleccionado:\n\`\`\`\n${q.quote}\n\`\`\``,
     file?.patch ? `El diff de ese archivo:\n\`\`\`diff\n${clip(file.patch, MAX_PATCH)}\n\`\`\`` : '',
-    `La pregunta: ${q.question}`,
+    thread ? `Lo que ya se habló en esta conversación:\n\n${clip(thread, MAX_EARLIER)}` : '',
+    earlier.length ? `Lo que pregunta ahora: ${q.question}` : `La pregunta: ${q.question}`,
     `Responde en español, en Markdown, corto y al punto: lo que la persona necesita para entender estas líneas. Lee el código del clon si hace falta. No cambies archivos.${stale}`,
+    CHANGE_ASKED,
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+// What's written in a thread may ask for a change instead of a question:
+// ronin doesn't make it there, it says what it would change and marks it,
+// and the person makes it with a click (readProposed).
+const CHANGE_ASKED = `Si lo que escribe pide cambiar el código (hazlo, cámbialo, agrega…) y no es una pregunta, no lo cambies: di en una o dos líneas qué cambiarías y en qué archivos, y termina con una línea aparte que empiece con \`${'CAMBIO:'}\` y diga el cambio en una frase, como se lo pedirías a quien lo hace. Si es una pregunta, no pongas esa línea.`;
+
+// The answer without its change line, and the change it offers, if any.
+export function readProposed(reply: string): { answer: string; proposed: string | null } {
+  const lines = reply.trimEnd().split('\n');
+  const marked = (l: string) => /^\s*\**CAMBIO:\**/.test(l);
+  const at = lines.length - 1 - [...lines].reverse().findIndex(marked);
+  if (!lines.some(marked)) return { answer: reply, proposed: null };
+
+  const proposed = lines[at]!.replace(/^\s*\**CAMBIO:\**\s*/, '')
+    .replace(/^`|`$/g, '')
+    .trim();
+  const answer = [...lines.slice(0, at), ...lines.slice(at + 1)].join('\n').trim();
+
+  return proposed ? { answer: answer || proposed, proposed } : { answer: reply, proposed: null };
 }
 
 // Asked to present the PR (#898, part 3): the light presentation, as the

@@ -1,32 +1,168 @@
+import { useContext, useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
-import { waiting, type PrQuestion } from '../companion.js';
+import { useSession } from '@apps/dashboard/src/shell/hooks.js';
+import { AskContext, waiting, type PrQuestion } from '../companion.js';
+import { changeGoing, usePrChanges } from '../changes.js';
+import { ThreadMsg } from './ThreadMsg.js';
 
-// A question asked about some lines and ronin's answer (#898): where the
-// lines are, or on top of the file when they're no longer in the diff.
-export function AskedThread({ q, repo, headSha }: { q: PrQuestion; repo: string; headSha: string }) {
-  const lines = q.from && q.to ? (q.from === q.to ? `línea ${q.to}` : `líneas ${q.from}–${q.to}`) : null;
+// A question asked about some lines and ronin's answer (#898), as a thread
+// like a review's: under the lines, or on top of the file when they're no
+// longer in the diff. Responder… goes on in it, and ronin gets what was
+// said before. When what's written asks for a change, ronin says what it
+// would change and offers it: it's made on a click, as any change asked of
+// it, and the thread follows it.
+export function AskedThread({ item, q, replies = [], repo, headSha }: { item: string; q: PrQuestion; replies?: PrQuestion[]; repo: string; headSha: string }) {
+  const asking = useContext(AskContext);
+  const me = useSession().me;
+  const changes = usePrChanges(item, true).data;
+  const [box, setBox] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [sending, setSending] = useState(false);
+  const turns = [q, ...replies];
+  const madeOf = (t: PrQuestion) => changes?.changes.find((c) => c.questionId === t.id);
+  // One at a time: the next once ronin has answered, or made the change.
+  const busy = turns.some((t) => waiting(t) || Boolean(madeOf(t) && changeGoing(madeOf(t)!)));
+  const lines = q.from && q.to ? (q.from === q.to ? `línea ${q.to}` : `líneas ${q.from}–${q.to}`) : 'el archivo';
   const old = headSha && q.headSha !== headSha;
+  const held = changes?.owner && changes.owner !== me ? changes.owner : null;
+  const count = turns.reduce((n, t) => n + 2 + (madeOf(t) ? 1 : 0), 0);
+  const last = turns[turns.length - 1]!;
+
+  const send = async (question: string) => {
+    if (!asking || !question.trim() || sending) return;
+
+    setSending(true);
+    const sent = await asking.reply(q.id, question.trim());
+    setSending(false);
+    if (sent) {
+      setBox(null);
+      setPreview(false);
+    }
+  };
+  const make = async (t: PrQuestion) => {
+    if (!asking || sending) return;
+
+    setSending(true);
+    await asking.make(t.id);
+    setSending(false);
+  };
 
   return (
-    <div className="dc-card asked" data-question={q.id}>
-      <div className="top">
-        <span className="kind">Pregunta a ronin</span>
-        {lines && <span>{lines}</span>}
-        {old && <span className="m">· sobre el commit {q.headSha.slice(0, 7)}</span>}
-      </div>
-      <p className="txt">
-        <b>{q.askedBy}:</b> {q.question}
-      </p>
-      {q.status === 'answered' && q.answer ? (
-        <Md text={q.answer} repo={repo} />
-      ) : waiting(q) ? (
-        <p className="m tour-qwait">
-          <span className="dot live" aria-hidden="true" />
-          ronin está respondiendo…
-        </p>
-      ) : (
-        <p className="bad">No se pudo responder{q.error ? `: ${q.error}` : ''}.</p>
-      )}
-    </div>
+    <details className="dthread asked" open data-question={q.id}>
+      <summary>
+        <span>Pregunta a ronin, {lines}</span>
+        {old && <span className="chip idle">sobre el commit {q.headSha.slice(0, 7)}</span>}
+        {turns.length > 1 && <span className="n">{count} mensajes</span>}
+      </summary>
+      {turns.map((t) => {
+        const made = madeOf(t);
+
+        return (
+          <div key={t.id} className="turn" data-question={t.id}>
+            <ThreadMsg login={t.askedBy} at={t.askedAt}>
+              <div className="md">
+                <p>{t.question}</p>
+              </div>
+            </ThreadMsg>
+            {waiting(t) ? (
+              <ThreadMsg login={null} busy="respondiendo…" />
+            ) : t.status === 'answered' && t.answer ? (
+              <ThreadMsg login={null}>
+                <Md text={t.answer} repo={repo} />
+                {t.proposedChange &&
+                  !made &&
+                  asking &&
+                  (held ? (
+                    <p className="m">
+                      {held} tiene cambios sin enviar en este pull request: hasta que los envíe o los descarte, solo esa persona pide cambios.
+                    </p>
+                  ) : (
+                    <div className="tacts">
+                      <button type="button" className="btn-s primary" disabled={sending || busy} onClick={() => void make(t)}>
+                        Hacer el cambio
+                      </button>
+                    </div>
+                  ))}
+              </ThreadMsg>
+            ) : (
+              <ThreadMsg login={null}>
+                <p className="bad">No se pudo responder{t.error ? `: ${t.error}` : ''}.</p>
+              </ThreadMsg>
+            )}
+            {made &&
+              (changeGoing(made) ? (
+                <ThreadMsg login={null} busy={made.status === 'pending' ? 'en cola…' : 'haciendo el cambio…'} />
+              ) : (
+                <ThreadMsg login={null}>
+                  {made.status === 'failed' ? (
+                    <p className="bad">No se pudo hacer el cambio{made.error ? `: ${made.error}` : ''}.</p>
+                  ) : made.commitSha ? (
+                    <p>
+                      Hecho, sin enviar: <span className="mono">{made.commitSha.slice(0, 7)}</span>
+                      {made.subject ? ` «${made.subject}»` : ''}. Lo ves en <i>Cambios pedidos a ronin</i> y en la preview.
+                    </p>
+                  ) : (
+                    made.reply && <Md text={made.reply} repo={repo} />
+                  )}
+                </ThreadMsg>
+              ))}
+          </div>
+        );
+      })}
+      {asking &&
+        !busy &&
+        (box === null ? (
+          <div className="tfoot">
+            <button type="button" className="treply" onClick={() => setBox('')}>
+              Responder…
+            </button>
+            {last.status === 'failed' && (
+              <button type="button" className="btn-s" disabled={sending} onClick={() => void send(last.question)}>
+                Volver a preguntar
+              </button>
+            )}
+          </div>
+        ) : (
+          // The same box as a reply in a review's thread.
+          <div className="dcomp">
+            <div className="dct">
+              <button type="button" className="dtb" aria-selected={!preview} onClick={() => setPreview(false)}>
+                Escribir
+              </button>
+              <button type="button" className="dtb" aria-selected={preview} onClick={() => setPreview(true)}>
+                Vista previa
+              </button>
+            </div>
+            {preview ? (
+              <div className="dpv md">{box.trim() ? <Md text={box} repo={repo} /> : <p className="m">Nada que mostrar.</p>}</div>
+            ) : (
+              <textarea
+                autoFocus
+                rows={4}
+                value={box}
+                aria-label="Respuesta a ronin"
+                placeholder="Respuesta a ronin. Ctrl+Enter la envía."
+                disabled={sending}
+                onChange={(e) => setBox(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    void send(box);
+                  }
+                  if (e.key === 'Escape') setBox(null);
+                }}
+              />
+            )}
+            <div className="dfoot">
+              <button type="button" className="btn-s" disabled={sending} onClick={() => setBox(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn-s primary" disabled={sending || !box.trim()} onClick={() => void send(box)}>
+                Responder
+              </button>
+            </div>
+          </div>
+        ))}
+    </details>
   );
 }

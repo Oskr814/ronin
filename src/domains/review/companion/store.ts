@@ -31,6 +31,8 @@ const COLUMNS = [
   'error',
   'asked_by',
   'asked_at',
+  'parent_id',
+  'proposed_change',
 ] as const;
 type Row = {
   id: string;
@@ -47,6 +49,8 @@ type Row = {
   error: string | null;
   asked_by: string;
   asked_at: Date;
+  parent_id: string | null;
+  proposed_change: string | null;
 };
 
 export type StoredQuestion = PrQuestion & { repo: string; pr: number };
@@ -70,6 +74,8 @@ function toQuestion(row: Row, now = Date.now()): StoredQuestion {
     error: died ? 'la respuesta se cortó: vuelve a preguntar' : row.error,
     askedBy: row.asked_by,
     askedAt: row.asked_at.toISOString(),
+    parentId: row.parent_id === null ? null : String(row.parent_id),
+    proposedChange: row.proposed_change,
   };
 }
 
@@ -89,6 +95,7 @@ export async function askPrQuestion(db: Db, q: Asked, by: string): Promise<Store
       question: q.question,
       status: 'pending',
       asked_by: by,
+      parent_id: q.parentId ?? null,
     })
     .returning(COLUMNS)
     .executeTakeFirstOrThrow();
@@ -101,6 +108,47 @@ export async function listPrQuestions(db: Db, repo: string, pr: number): Promise
   const rows = await db.selectFrom('pr_questions').select(COLUMNS).where('repo', '=', repo).where('pr', '=', pr).orderBy('asked_at').execute();
 
   return rows.map((row) => toQuestion(row));
+}
+
+// A thread: the question that opened it, then what was asked after, in order.
+export async function prThread(db: Db, repo: string, pr: number, rootId: string): Promise<StoredQuestion[]> {
+  const rows = await db
+    .selectFrom('pr_questions')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where((w) => w.or([w('id', '=', rootId), w('parent_id', '=', rootId)]))
+    .orderBy('asked_at')
+    .orderBy('id')
+    .execute();
+
+  return rows.map((row) => toQuestion(row));
+}
+
+export async function prQuestion(db: Db, repo: string, pr: number, id: string): Promise<StoredQuestion | null> {
+  const row = await db.selectFrom('pr_questions').select(COLUMNS).where('repo', '=', repo).where('pr', '=', pr).where('id', '=', id).executeTakeFirst();
+
+  return row ? toQuestion(row) : null;
+}
+
+// The question that opened the thread `id` is in (itself, if it opened one).
+export async function threadOpener(db: Db, repo: string, pr: number, id: string): Promise<StoredQuestion | null> {
+  const row = await db
+    .selectFrom('pr_questions')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where(
+      'id',
+      '=',
+      db
+        .selectFrom('pr_questions')
+        .select(sql<string>`coalesce(parent_id, id)`.as('id'))
+        .where('id', '=', id),
+    )
+    .executeTakeFirst();
+
+  return row ? toQuestion(row) : null;
 }
 
 // The oldest one waiting, now being answered; null when none waits.
@@ -131,12 +179,17 @@ export async function claimNext(db: Db, repo: string, pr: number): Promise<Store
   return toQuestion(row);
 }
 
-export async function finishPrQuestion(db: Db, id: string, outcome: { answer: string; costUsd: number | null } | { error: string }): Promise<void> {
+export async function finishPrQuestion(
+  db: Db,
+  id: string,
+  outcome: { answer: string; costUsd: number | null; proposedChange?: string | null } | { error: string },
+): Promise<void> {
   const row = await db
     .updateTable('pr_questions')
     .set({
       status: 'answer' in outcome ? 'answered' : 'failed',
       answer: 'answer' in outcome ? outcome.answer.slice(0, MAX_ANSWER) : null,
+      proposed_change: 'answer' in outcome ? (outcome.proposedChange?.slice(0, MAX_PR_QUESTION) ?? null) : null,
       error: 'error' in outcome ? outcome.error.slice(0, 300) : null,
       cost_usd: 'answer' in outcome ? outcome.costUsd : null,
       answered_at: sql<string>`now()`,

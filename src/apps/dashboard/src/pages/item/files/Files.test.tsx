@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '../Item.js';
@@ -51,6 +51,9 @@ let gate: Promise<void> | null = null;
 let failNext: string | null = null;
 // What ronin presented of the PR (#479), if anything.
 let presentation: unknown = null;
+// What was asked of the PR's companion, and the changes it made (#898).
+let questions: unknown[] = [];
+let changes: unknown[] = [];
 beforeEach(() => {
   presentation = null;
   gate = null;
@@ -58,6 +61,8 @@ beforeEach(() => {
   posted = [];
   clicks = [];
   asked = [];
+  questions = [];
+  changes = [];
   mine = { viewed: [], review: null };
   // A desk's window: diffs can go side by side.
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -70,8 +75,28 @@ beforeEach(() => {
       if (url.endsWith('/files/mine')) return json(mine);
       // The PR's companion (#898): Archivos says it's open, and what was asked of it.
       if (url.endsWith('/files/watch')) return json({ ok: true });
-      if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes: [], actions: [], owner: null, keepsAt: null });
-      if (url.endsWith('/files/questions') && (!init?.method || init.method === 'GET')) return json({ questions: [] });
+      if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner: null, keepsAt: null });
+      if (url.endsWith('/files/questions') && (!init?.method || init.method === 'GET')) return json({ questions });
+      // A change made from what ronin offered in a thread: done at once here.
+      if (url.endsWith('/changes') && init?.method === 'POST') {
+        const asked = JSON.parse(String(init.body ?? 'null')) as { questionId?: string };
+        posted.push([url, asked]);
+        if (asked.questionId)
+          changes = [
+            {
+              id: '9',
+              questionId: asked.questionId,
+              status: 'done',
+              commitSha: 'c0ffee1234',
+              subject: 'Poner 5',
+              request: 'Poner 5',
+              askedBy: 'carla-dev',
+              askedAt: at,
+              files: [],
+            },
+          ];
+        return json({ change: {} });
+      }
       if (url.endsWith('/files/questions')) {
         const q = JSON.parse(String(init?.body ?? 'null')) as Record<string, unknown>;
         posted.push([url, q]);
@@ -270,8 +295,8 @@ describe('Archivos', () => {
       '/api/items/acme%2Ftienda%2350/files/questions',
       { headSha: 'def5678', path: 'web/src/Lista.tsx', from: 2, to: 3, quote: expect.stringContaining('const c = 4;'), question: '¿Por qué 4?' },
     ]);
-    expect(await screen.findByText('ronin está respondiendo…')).toBeTruthy();
-    expect(screen.getByText('líneas 2–3')).toBeTruthy();
+    expect(await screen.findByText('respondiendo…')).toBeTruthy();
+    expect(screen.getByText('Pregunta a ronin, líneas 2–3')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
   });
 
@@ -551,8 +576,73 @@ describe('Archivos', () => {
         ],
       ]),
     );
-    expect(await screen.findByText('ronin está respondiendo…')).toBeTruthy();
+    expect(await screen.findByText('respondiendo…')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Preguntada' })).toBeTruthy();
+  });
+
+  // Answered, its thread goes on: the reply hangs from the first question,
+  // and a change ronin offers is made on a click, and followed there.
+  const answered = (over: object = {}) => ({
+    id: '1',
+    headSha: 'def5678',
+    path: 'web/src/Lista.tsx',
+    from: 3,
+    to: 3,
+    quote: '',
+    question: '¿Por qué 4?',
+    answer: 'Es el máximo de la lista.',
+    status: 'answered',
+    error: null,
+    askedBy: 'carla-dev',
+    askedAt: at,
+    parentId: null,
+    proposedChange: null,
+    ...over,
+  });
+  const openPr = () =>
+    show(
+      itemRead({
+        item: { id: 'acme/tienda#50', number: 50, kind: 'pr' },
+        detail: detail({ ...PR, pr: { ...PR.pr!, isDraft: false } }),
+        doc: 'files',
+        me: 'carla-dev',
+      }),
+    );
+
+  it("replies in a question's thread, in a review's reply box", async () => {
+    // Arrange
+    questions = [answered()];
+    openPr();
+    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+    fireEvent.click(within(document.querySelector<HTMLElement>('.dthread.asked')!).getByRole('button', { name: 'Responder…' }));
+
+    // Act
+    fireEvent.change(screen.getByRole('textbox', { name: 'Respuesta a ronin' }), { target: { value: '¿Y si son 5?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/questions', { parentId: '1', headSha: 'def5678', question: '¿Y si son 5?' }]]),
+    );
+    expect(await screen.findByText('respondiendo…')).toBeTruthy();
+  });
+
+  it('makes the change ronin offered on a click, and the thread says when it is done', async () => {
+    // Arrange
+    questions = [
+      answered(),
+      answered({ id: '2', parentId: '1', question: 'Hazlo con 5', answer: 'Cambiaría el 4 por 5.', proposedChange: 'Poner 5 en vez de 4' }),
+    ];
+    openPr();
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Hacer el cambio' }));
+
+    // Assert
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/changes', { headSha: 'def5678', questionId: '2', request: '' }]);
+    expect(await screen.findByText(/Hecho, sin enviar/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hacer el cambio' })).toBeNull();
   });
 });
 

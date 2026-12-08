@@ -7,7 +7,9 @@ vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: vi.fn(() =>
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { launchWorker } = await import('@platform/workers/worker-launch.js');
-const { askPrQuestion, claimNext, companionAges, failWaiting, finishPrQuestion, listPrQuestions, requeue, stampCompanion } = await import('../store.js');
+const { askPrQuestion, claimNext, companionAges, failWaiting, finishPrQuestion, listPrQuestions, prThread, requeue, stampCompanion, threadOpener } =
+  await import('../store.js');
+const { askChange, ChangeRefused } = await import('../changes-store.js');
 const { ensureCompanion, keepCompanion } = await import('../launch.js');
 const { claimPresentation, getPresentation, requestPresentation } = await import('@domains/review/present/store.js');
 
@@ -19,6 +21,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's companion: its questions and its pro
   beforeAll(async () => ({ db, drop } = await testDb()));
   afterAll(async () => drop());
   beforeEach(async () => {
+    await db.deleteFrom('pr_changes').execute();
     await db.deleteFrom('pr_questions').execute();
     await db.deleteFrom('pr_companions').execute();
     await db.deleteFrom('pr_presentations').execute();
@@ -40,6 +43,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's companion: its questions and its pro
       expect.objectContaining({ path: 'src/a.ts', from: 3, to: 5, quote: 'const x = 40;', answer: 'Lo pidió bodega.', status: 'answered', askedBy: 'ana-dev' }),
       expect.objectContaining({ question: '¿Y esto?', status: 'answering' }),
     ]);
+  });
+
+  it('goes on in a thread, from its first question, and keeps the change ronin offered in it', async () => {
+    // Arrange
+    const first = await askPrQuestion(db, AT, 'ana-dev');
+    await finishPrQuestion(db, first.id, { answer: 'Es el tope.', costUsd: 0.01 });
+    const reply = await askPrQuestion(db, { ...AT, question: 'Hazlo 50', parentId: first.id }, 'ana-dev');
+
+    // Act
+    await finishPrQuestion(db, reply.id, { answer: 'Cambiaría el 40 por 50.', costUsd: 0.01, proposedChange: 'Poner 50 en vez de 40' });
+    const thread = await prThread(db, AT.repo, AT.pr, first.id);
+    const opener = await threadOpener(db, AT.repo, AT.pr, reply.id);
+    await askChange(db, { ...AT, request: 'Poner 50 en vez de 40', questionId: reply.id }, 'ana-dev');
+    const twice = await askChange(db, { ...AT, request: 'Poner 50 en vez de 40', questionId: reply.id }, 'ana-dev').catch((e: unknown) => e);
+
+    // Assert
+    expect(thread.map((q) => [q.question, q.parentId, q.proposedChange])).toEqual([
+      ['¿Por qué 40?', null, null],
+      ['Hazlo 50', first.id, 'Poner 50 en vez de 40'],
+    ]);
+    expect(opener?.id).toBe(first.id);
+    expect(twice).toBeInstanceOf(ChangeRefused);
   });
 
   it('fails what still waits when the process cannot go on, and what was left unanswered too long', async () => {

@@ -56,11 +56,17 @@ export interface AskAt {
   quote: string;
 }
 
+// One more in a question's thread, on its lines.
+export interface AskInThread {
+  headSha: string;
+  parentId: string;
+}
+
 // Asks, and shows the question at once, waiting for its answer.
 export function useAskPr(key: string) {
   const qc = useQueryClient();
 
-  return async (at: AskAt, question: string): Promise<void> => {
+  return async (at: AskAt | AskInThread, question: string): Promise<void> => {
     const { question: asked } = (await ok(client.api.items[':id'].files.questions.$post({ param: itemParam(key), json: { ...at, question } }))) as {
       question: PrQuestion;
     };
@@ -72,6 +78,10 @@ export function useAskPr(key: string) {
 // companion, instead of waiting for the review (#898). Null elsewhere.
 export interface Asking {
   ask: (at: Omit<AskAt, 'headSha'>, question: string) => Promise<boolean>;
+  // Goes on in the thread of the question `parentId` (after its answer).
+  reply: (parentId: string, question: string) => Promise<boolean>;
+  // Makes the change ronin offered in its answer to that question.
+  make: (questionId: string) => Promise<boolean>;
   // A «Cambio» goes right away too (part 6): ronin makes it in the PR's
   // workshop, without pushing it.
   change: (at: Omit<AskAt, 'headSha'>, request: string) => Promise<boolean>;

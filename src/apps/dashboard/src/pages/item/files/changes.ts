@@ -34,6 +34,8 @@ export interface ChangeAt {
   from?: number | null;
   to?: number | null;
   quote?: string;
+  // The change ronin offered in that question's thread: the server takes it from there.
+  questionId?: string;
 }
 
 // Asks for a change: it shows at once, waiting for ronin.

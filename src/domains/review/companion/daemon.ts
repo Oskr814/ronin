@@ -30,8 +30,8 @@ import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
 import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
 import type { PresentationRow } from '../present/types.js';
-import { opening, presentText, questionText } from './prompts.js';
-import { claimNext, companionAges, failWaiting, finishPrQuestion, requeue, stampCompanion, type StoredQuestion } from './store.js';
+import { opening, presentText, questionText, readProposed } from './prompts.js';
+import { claimNext, companionAges, failWaiting, finishPrQuestion, prThread, requeue, stampCompanion, type StoredQuestion } from './store.js';
 import type { CompanionRequest } from './types.js';
 import { changeHandlers } from './changes.js';
 import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
@@ -167,16 +167,22 @@ async function main(): Promise<void> {
       const answer = async (q: StoredQuestion) => {
         const at = await cloneAt(q.headSha);
         const prFiles = await filesAt(q.headSha);
+        // In a thread: what was asked in it before this one.
+        const earlier = q.parentId ? (await prThread(db, repo, pr, q.parentId)).filter((e) => Number(e.id) < Number(q.id)) : [];
         const result = await say(
           questionText(
             q,
             prFiles.find((f) => f.path === q.path),
             at,
+            earlier,
           ),
           prFiles,
         );
-        if (result.ok && result.reply) await finishPrQuestion(db, q.id, { answer: result.reply, costUsd: result.cost });
-        else await finishPrQuestion(db, q.id, { error: result.reply.split('\n')[0] || 'el agente no respondió' });
+        if (!result.ok || !result.reply) return finishPrQuestion(db, q.id, { error: result.reply.split('\n')[0] || 'el agente no respondió' });
+
+        // A change asked in it: offered, not made.
+        const { answer: text, proposed } = readProposed(result.reply);
+        await finishPrQuestion(db, q.id, { answer: text, costUsd: result.cost, proposedChange: proposed });
       };
       // The light presentation (part 3): its JSON checked against the diff;
       // one that doesn't hold, asked again once with why.

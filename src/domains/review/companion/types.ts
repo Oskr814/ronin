@@ -19,6 +19,10 @@ export interface PrQuestion {
   error: string | null;
   askedBy: string;
   askedAt: string;
+  // Asked after an answer, in its thread: the question that opened it.
+  parentId: string | null;
+  // What ronin read in it as asking for a change: offered, made only on a click.
+  proposedChange: string | null;
 }
 
 export interface Asked {
@@ -30,6 +34,7 @@ export interface Asked {
   to: number | null;
   quote: string;
   question: string;
+  parentId?: string | null;
 }
 
 // The companion's process: one per PR.
@@ -66,6 +71,8 @@ export interface PrChange {
   // the element they pointed at.
   page: string | null;
   pick: ChangePick | null;
+  // Made from what ronin offered in a question's thread: that question.
+  questionId: string | null;
 }
 
 export interface ChangePick {
@@ -86,6 +93,7 @@ export interface ChangeAsked {
   request: string;
   page?: string | null;
   pick?: ChangePick | null;
+  questionId?: string | null;
 }
 
 export type ChangeActionKind = 'send' | 'discard' | 'undo' | 'keep';
