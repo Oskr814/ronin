@@ -1,0 +1,119 @@
+import { host } from '@platform/host/host.js';
+import { asAgent } from '@platform/agents/agent-user.js';
+import { headSha, restore, takeHead, type LiveCheckout } from './live-checkout.js';
+
+// The commits of changes asked of a PR's companion (#898, part 6), in the
+// PR's workshop: one per change, made by the clone's own user with the
+// files the agent wrote, and none pushed until someone sends them. Sending
+// pushes them as they are or as one commit, on top of the PR's head as it is
+// then; discarding takes the clone back to where they started; keeping
+// them apart pushes them to a branch of their own.
+
+export class SendRefused extends Error {}
+
+async function git(c: LiveCheckout, args: string[]): Promise<string> {
+  const opts = { cwd: c.dir, maxBuffer: 64 * 1024 * 1024 };
+  const { stdout } = await host().exec('git', args, c.user ? asAgent(c.user, opts) : opts);
+
+  return stdout;
+}
+
+const rootGit = async (repo: string, args: string[]) => (await host().exec('git', args, { cwd: repo })).stdout.trim();
+
+// Which of `paths` differ from HEAD now: what a change left to commit.
+async function dirty(c: LiveCheckout, paths: string[]): Promise<string[]> {
+  if (!paths.length) return [];
+
+  const out = await git(c, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...paths]);
+
+  return out
+    .split('\0')
+    .filter((entry) => entry.length > 3)
+    .map((entry) => entry.slice(3));
+}
+
+// The files the agent wrote, as one commit; null when they're as HEAD has them.
+export async function commitChange(c: LiveCheckout, paths: string[], subject: string, body: string): Promise<{ sha: string; files: string[] } | null> {
+  const files = await dirty(c, paths);
+  if (!files.length) return null;
+
+  await git(c, ['add', '-A', '--', ...files]);
+  await git(c, ['commit', '--quiet', '-m', subject, ...(body ? ['-m', body] : [])]);
+
+  return { sha: await headSha(c), files };
+}
+
+// What a change that didn't end left in the files it wrote, as HEAD has them.
+export async function dropEdits(c: LiveCheckout, paths: string[]): Promise<void> {
+  await restore(c, (await git(c, ['rev-parse', 'HEAD^{tree}'])).trim(), paths);
+}
+
+// The last commit gone, its files as they were before it. Only that one:
+// refused if HEAD isn't `sha`.
+export async function undoCommit(c: LiveCheckout, sha: string): Promise<void> {
+  if ((await headSha(c)) !== sha) throw new SendRefused('ese cambio ya no es el último: solo se deshace el último');
+
+  await git(c, ['reset', '--quiet', '--hard', `${sha}^`]);
+}
+
+// Back to `base`: every change's commit gone. What git ignores, and what
+// the app's dev server made, stays.
+export async function discardCommits(c: LiveCheckout, base: string): Promise<void> {
+  await git(c, ['reset', '--quiet', '--hard', base]);
+}
+
+export interface SendOptions {
+  // Where the changes started, and the PR's head now (fetched into the shared repo).
+  base: string;
+  head: string;
+  headRef: string;
+  // One commit with this message, or the changes' commits as they are.
+  squash: { message: string } | null;
+}
+
+// The changes on the PR: rebased onto its head if someone pushed since they
+// started (refused, with nothing pushed, if they clash), then pushed with a
+// lease. Whatever fails leaves the clone with its commits as they were.
+// Returns the PR's new head.
+export async function sendCommits(c: LiveCheckout, opts: SendOptions): Promise<string> {
+  const before = await headSha(c);
+  try {
+    if (opts.squash) {
+      await git(c, ['reset', '--quiet', '--soft', opts.base]);
+      await git(c, ['commit', '--quiet', '-m', opts.squash.message]);
+    }
+    if (opts.head !== opts.base) {
+      try {
+        await git(c, ['rebase', '--quiet', opts.head]);
+      } catch {
+        await git(c, ['rebase', '--abort']).catch(() => {});
+        throw new SendRefused('los cambios chocan con un commit nuevo del pull request: no se subió nada');
+      }
+    }
+
+    const sha = await takeHead(c, opts.head);
+    try {
+      await rootGit(c.repo, ['push', `--force-with-lease=refs/heads/${opts.headRef}:${opts.head}`, 'origin', `${sha}:refs/heads/${opts.headRef}`]);
+    } catch (error) {
+      const stderr = String((error as { stderr?: string }).stderr ?? error);
+      if (/\[rejected\]|stale info/.test(stderr))
+        throw new SendRefused('alguien subió un commit al pull request justo ahora: no se subió nada, vuelve a intentarlo');
+      throw error;
+    }
+
+    return sha;
+  } catch (error) {
+    await git(c, ['reset', '--quiet', '--hard', before]).catch(() => {});
+    throw error;
+  }
+}
+
+// The changes on a branch of their own (forced: it's theirs), and the clone
+// back to `base`. The PR isn't touched. Returns the branch's commit.
+export async function keepCommits(c: LiveCheckout, opts: { base: string; branch: string }): Promise<string> {
+  const sha = await takeHead(c, opts.base);
+  await rootGit(c.repo, ['push', '--force', 'origin', `${sha}:refs/heads/${opts.branch}`]);
+  await discardCommits(c, opts.base);
+
+  return sha;
+}

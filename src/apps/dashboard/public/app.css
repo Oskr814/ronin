@@ -11746,3 +11746,64 @@ html.ws-change .bar-s {
     max-width: none;
   }
 }
+
+/* The changes asked of a PR's companion (#898, part 6), in Archivos and Preview. */
+.chg-panel {
+  margin: var(--s-4) 0;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.chg-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: baseline;
+  margin-bottom: var(--s-2);
+}
+.chg-list {
+  list-style: none;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.chg {
+  border-left: 3px solid var(--rule);
+  padding: var(--s-1) var(--s-3);
+}
+.chg-done {
+  border-left-color: var(--ok);
+}
+.chg-failed {
+  border-left-color: var(--crit);
+}
+.chg-undone,
+.chg-nothing {
+  opacity: 0.7;
+}
+.chg p {
+  margin: var(--s-1) 0;
+}
+.chg-ask textarea,
+.chg-send textarea {
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+}
+.chg-ask .row,
+.chg-send .row {
+  display: flex;
+  gap: var(--s-2);
+  justify-content: flex-end;
+  margin-top: var(--s-2);
+}
+.chg-send label {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  margin-bottom: var(--s-2);
+}

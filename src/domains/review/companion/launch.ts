@@ -2,6 +2,7 @@ import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { companionAges, somethingWaits, stampCompanion } from './store.js';
+import { askChangeAction, idleChanges } from './changes-store.js';
 import type { CompanionRequest } from './types.js';
 
 // The companion's process says it's up this often (daemon.ts); one that
@@ -31,4 +32,17 @@ export async function ensureCompanion(db: Db, request: CompanionRequest): Promis
 // was asked meanwhile would wait for nobody. Launched again, if so.
 export async function keepCompanion(db: Db, request: CompanionRequest): Promise<void> {
   if (await somethingWaits(db, request.repo, request.pr)) await ensureCompanion(db, request);
+}
+
+// The tick's (#898, part 6): pending changes nobody touched for an hour go
+// to a branch apart, and the workshop is free for ronin's runs again. The
+// companion does it, launched if it isn't up.
+export async function keepIdleChanges(db: Db, repo: string): Promise<number[]> {
+  const idle = await idleChanges(db, repo);
+  for (const pr of idle) {
+    await askChangeAction(db, repo, pr, 'keep', 'ronin');
+    await ensureCompanion(db, { repo, pr });
+  }
+
+  return idle;
 }

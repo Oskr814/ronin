@@ -44,7 +44,7 @@ Todo queda en GitHub a tu nombre, igual que en *Files changed*:
 
 ### Comentar lo que seleccionas
 
-En un pull request que no es draft, **selecciona un texto**, en *Código* o en la vista formateada de un Markdown, y elige en el menú **Comentar**, **Pedir un cambio** o **Pregunta** (o *Copiar*). Una pregunta va a ronin en el momento ([Preguntar sobre unas líneas](#preguntar-sobre-unas-líneas)). Los comentarios y los pedidos de cambio quedan pendientes donde los hiciste, con su tipo, y se editan o se borran. La barra de abajo los envía juntos (**Enviar**, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>):
+En un pull request que no es draft, **selecciona un texto**, en *Código* o en la vista formateada de un Markdown, y elige en el menú **Comentar**, **Pedir un cambio** o **Pregunta** (o *Copiar*). Una pregunta va a ronin en el momento ([Preguntar sobre unas líneas](#preguntar-sobre-unas-líneas)), y un pedido de cambio también, cuando el compañero puede hacerlo ([Pedir cambios al compañero](#pedir-cambios-al-compañero)). Los comentarios, y los pedidos de cambio donde no hay compañero (un draft, el pull request de un spec), quedan pendientes donde los hiciste, con su tipo, y se editan o se borran. La barra de abajo los envía juntos (**Enviar**, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>):
 
 - **Todos quedan en GitHub como tu review,** en la línea que seleccionaste. Si el texto de un Markdown no está en una línea que muestra el diff, el comentario va al archivo, con lo que seleccionaste citado.
 - **Los pedidos de cambio también van a ronin,** juntos en un solo pedido. ronin hace cada uno y dice qué cambió en su hilo.
@@ -57,6 +57,20 @@ Selecciona las líneas en *Código*, elige **Pregunta**, escribe y presiona **Pr
 Responde el compañero del pull request: el agente de su taller, el clon donde ronin trabaja el pull request hasta que se mergea o se cierra. En un pull request de ronin, es el agente que escribió el código, y responde desde una copia de su conversación: lo que le preguntas no la cambia. En el de una persona, la primera pregunta lee antes el cambio, y tarda más. El compañero solo lee: no cambia archivos.
 
 Mientras alguien tiene *Archivos* abierto, el compañero sigue listo, y la pregunta siguiente se responde antes. Se va unos minutos después de que nadie lo mira, o tras media hora sin preguntas, y la próxima pregunta lo vuelve a abrir. Si el pull request recibió commits después de la pregunta, la respuesta dice sobre qué commit es.
+
+### Pedir cambios al compañero
+
+El mismo compañero hace cambios. Selecciona las líneas, elige **Pedir un cambio**, escribe y presiona **Pedir el cambio**; o escríbelo abajo, en **Cambios pedidos a ronin**, en *Archivos* o en la pestaña Preview. ronin edita el taller del pull request y deja cada cambio como un commit, **sin subirlo**: la preview, que corre desde ese taller, lo muestra al recargarse. Así iteras varios cambios sin que cada uno dispare el CI, la review y la actualización de la preview.
+
+- **Cada cambio** queda en la lista con lo que pediste, lo que ronin respondió, su commit y cuántos archivos tocó. Si ronin no cambió nada (el pedido ya estaba hecho o no convenía), lo dice.
+- **Deshacer el último** quita el commit del último cambio, si es tuyo. El siguiente pedido le dice a ronin qué se deshizo.
+- **Enviar…** sube los cambios al pull request: en un solo commit, con el mensaje que propone ronin y que puedes editar, o uno por pedido. Si alguien subió un commit mientras tanto, van encima; si chocan, no se sube nada y se avisa.
+- **Descartar** los quita todos, y el taller vuelve al commit del pull request.
+- **Una persona a la vez:** quien tiene cambios sin enviar es la única que pide cambios, los envía o los descarta. Los demás ven la lista.
+- **Mientras haya cambios sin enviar,** ronin no trabaja en ese pull request (corregir comentarios, arreglar el CI): espera, porque prepararía el taller desde GitHub y los perdería.
+- **Si nadie los toca durante una hora,** pasan a una rama aparte, `<rama del pull request>-vivo`, y el taller queda libre. La lista dice a qué hora pasa.
+
+Pedir cambios necesita el permiso de *acciones*. Se pide en un pull request abierto de este repositorio que no es draft.
 
 Un comentario que mandas ya, una respuesta, resolver o reabrir una conversación y borrar un comentario de tu revisión se ven en el momento, sin esperar a GitHub: lo que se está mandando dice *enviando…*. Si GitHub no lo toma, vuelve como estaba y el editor se abre con tu texto.
 

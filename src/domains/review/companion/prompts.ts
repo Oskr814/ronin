@@ -1,5 +1,6 @@
 import type { PrFile } from '@platform/github/github.js';
 import type { StoredQuestion } from './store.js';
+import type { StoredChange } from './changes-store.js';
 
 // What the companion is told (#898, part 2): who it is, on its first
 // message, and each question with the lines it's about.
@@ -70,4 +71,49 @@ export function presentText(o: { headSha: string; cloneAt: string | null; files:
     `El diff, con el número de cada línea antes y después (puede venir recortado: lee del clon lo que falte):\n\`\`\`\n${clip(o.diff, MAX_DIFF)}\n\`\`\``,
     `Responde solo con el objeto JSON de la skill, sin nada antes ni después. No cambies archivos.${stale}`,
   ].join('\n\n');
+}
+
+// A change asked of the companion (#898, part 6): this time it edits the
+// clone, and ronin commits what it wrote. Its reply ends with the commit's
+// subject (changeReply reads it).
+export function changeText(c: StoredChange, file: PrFile | undefined, undone: string[]): string {
+  const where = c.path ? ` sobre \`${c.path}\`${c.from && c.to ? (c.from === c.to ? `, línea ${c.to}` : `, líneas ${c.from}–${c.to}`) : ''}` : '';
+
+  return [
+    undone.length
+      ? `Antes: la persona deshizo lo que hiciste para estos pedidos, y sus archivos volvieron a como estaban. No lo rehagas si no te lo piden.\n${undone.map((t) => `- ${t.split('\n')[0]}`).join('\n')}`
+      : '',
+    `Cambio que pide ${c.askedBy}${where}.`,
+    c.quote ? `Lo seleccionado:\n\`\`\`\n${c.quote}\n\`\`\`` : '',
+    file?.patch ? `El diff de ese archivo en el pull request:\n\`\`\`diff\n${clip(file.patch, MAX_PATCH)}\n\`\`\`` : '',
+    `El pedido: ${c.request}`,
+    [
+      'Esta vez sí cambias archivos: haz el cambio en el clon, con Edit y Write, lo justo para lo que se pide y siguiendo cómo está escrito el resto del código.',
+      'No corres comandos ni haces commits: ronin hace un commit con los archivos que escribas, sin subirlo, y la preview de la rama, si está arriba, lo muestra al recargarse.',
+      'Si el pedido no se entiende, no conviene o ya está hecho, no cambies nada y explica por qué.',
+      'Responde en español, corto: qué cambiaste y dónde. Si cambiaste archivos, termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
+    ].join(' '),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+// The reply, without its last «Commit:» line, and that subject: the reply's
+// first line if it gave none.
+export function changeReply(reply: string): { text: string; subject: string } {
+  const lines = reply.trim().split('\n');
+  let at = lines.length - 1;
+  while (at >= 0 && !/^\s*`?Commit:\s*/i.test(lines[at]!)) at--;
+  const given =
+    at >= 0
+      ? lines[at]!.replace(/^\s*`?Commit:\s*/i, '')
+          .replace(/`\s*$/, '')
+          .trim()
+      : '';
+  const text = (at >= 0 ? lines.filter((_, i) => i !== at) : lines).join('\n').trim();
+  const whole = (given || text.split('\n')[0] || 'Cambio pedido desde el tablero').replace(/^[#*\s-]+/, '');
+  // A long one, cut at the last word that fits.
+  const subject = whole.length <= 72 ? whole : `${whole.slice(0, 71).replace(/\s+\S*$/, '')}…`;
+
+  return { text, subject };
 }

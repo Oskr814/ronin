@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { liveArgs } from '@platform/agents/live-claude.js';
 import type { PrFile } from '@platform/github/github.js';
-import { opening, presentText, questionText } from '../prompts.js';
+import { changeReply, changeText, opening, presentText, questionText } from '../prompts.js';
+import type { StoredChange } from '../changes-store.js';
 import type { StoredQuestion } from '../store.js';
 
 const Q: StoredQuestion = {
@@ -76,5 +77,54 @@ describe('asking the companion to present its PR', () => {
     expect(text).toMatch(/Lo escribiste tú/);
     expect(text).not.toMatch(/el clon está/);
     expect(open).toMatch(/con el diff que viene abajo/);
+  });
+});
+
+// #898, part 6: a change asked of the companion, which edits the clone this time.
+const C: StoredChange = {
+  id: '7',
+  repo: 'northwind/shoppingcart',
+  pr: 12,
+  headSha: 'aaa1111222',
+  path: 'src/a.ts',
+  from: 3,
+  to: 3,
+  quote: 'const x = 40;',
+  request: 'Que sea 50',
+  status: 'working',
+  reply: null,
+  subject: null,
+  commitSha: null,
+  files: [],
+  error: null,
+  askedBy: 'ana-dev',
+  askedAt: '2026-12-08T00:00:00.000Z',
+};
+
+describe('a change asked of the companion', () => {
+  it('asks it to edit, says what was undone, and wants the commit subject last', () => {
+    // Act
+    const text = changeText(C, { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+const x = 40;' } as PrFile, [
+      'El botón en naranja',
+    ]);
+
+    // Assert
+    expect(text).toMatch(/Cambio que pide ana-dev sobre `src\/a.ts`, línea 3/);
+    expect(text).toMatch(/deshizo[\s\S]*- El botón en naranja/);
+    expect(text).toMatch(/Esta vez sí cambias archivos/);
+    expect(text).toMatch(/`Commit: <asunto del commit>`/);
+  });
+
+  it('reads the subject off the reply, or takes its first line', () => {
+    // Act
+    const given = changeReply('Cambié 40 por 50 en `src/a.ts`.\n\nCommit: Sube el límite a 50');
+    const none = changeReply('## Nada que cambiar\nYa es 50.');
+
+    // Assert
+    expect(given).toEqual({ text: 'Cambié 40 por 50 en `src/a.ts`.', subject: 'Sube el límite a 50' });
+    expect(none.subject).toBe('Nada que cambiar');
+    expect(changeReply('Commit: feat(tareas): /tasks/done envía la cantidad de completadas en la cabecera X-Total').subject).toBe(
+      'feat(tareas): /tasks/done envía la cantidad de completadas en la…',
+    );
   });
 });

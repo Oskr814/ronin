@@ -506,6 +506,48 @@ export interface PrCompanionsTable {
   watched_at: MaybeStamp;
   launched_at: MaybeStamp;
   beat_at: MaybeStamp;
+  // When the owner of its changes last did something with them (#898, part 6).
+  changes_at: MaybeStamp;
+}
+
+// A change asked of a PR's companion (#898, part 6): a commit in its
+// workshop, pushed when someone sends it (domains/review/companion).
+export interface PrChangesTable {
+  id: Generated<string>;
+  repo: string;
+  pr: number;
+  head_sha: string;
+  path: string | null;
+  line_from: number | null;
+  line_to: number | null;
+  quote: Generated<string>;
+  request: string;
+  status: string;
+  reply: string | null;
+  subject: string | null;
+  commit_sha: string | null;
+  files: ColumnType<string[] | null, string | null | undefined, string | null>;
+  error: string | null;
+  cost_usd: number | null;
+  asked_by: string;
+  asked_at: Stamp;
+  done_at: MaybeStamp;
+}
+
+// What's asked of a PR's pending changes: send, discard, undo the last, keep.
+export interface PrChangeActionsTable {
+  id: Generated<string>;
+  repo: string;
+  pr: number;
+  action: string;
+  message: string | null;
+  squash: Generated<boolean>;
+  status: string;
+  result: string | null;
+  error: string | null;
+  asked_by: string;
+  asked_at: Stamp;
+  done_at: MaybeStamp;
 }
 
 // A PR's preview, up or paused (domains/previews/preview/state.ts, #898):
@@ -866,6 +908,8 @@ export interface Database {
   pr_presentations: PrPresentationsTable;
   pr_questions: PrQuestionsTable;
   pr_companions: PrCompanionsTable;
+  pr_changes: PrChangesTable;
+  pr_change_actions: PrChangeActionsTable;
   pr_previews: PrPreviewsTable;
   dashboard_tokens: DashboardTokensTable;
   dashboard_sessions: DashboardSessionsTable;

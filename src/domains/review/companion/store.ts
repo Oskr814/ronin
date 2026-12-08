@@ -3,6 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { STALE_MS as PRESENTATION_STALE_MS } from '../present/store.js';
 import type { Asked, PrQuestion, PrQuestionStatus } from './types.js';
+import { changesWait } from './changes-store.js';
 
 // What's asked of a PR's companion (#898) and its answers, for everyone who
 // opens the PR; and the companion's own row: when someone last looked at
@@ -169,7 +170,8 @@ export async function requeue(db: Db, repo: string, pr: number): Promise<void> {
   if (presentations.length) publishQuietly(db, { type: 'presentation', repo, number: pr });
 }
 
-// Whether a question or a presentation waits for the PR's companion.
+// Whether a question, a presentation, a change or an action on the changes
+// waits for the PR's companion.
 export async function somethingWaits(db: Db, repo: string, pr: number): Promise<boolean> {
   const [q, p] = await Promise.all([
     db
@@ -192,7 +194,7 @@ export async function somethingWaits(db: Db, repo: string, pr: number): Promise<
       .executeTakeFirst(),
   ]);
 
-  return Boolean(q || p);
+  return Boolean(q || p) || changesWait(db, repo, pr);
 }
 
 // What's still waiting when the process can't go on: each fails, with why.

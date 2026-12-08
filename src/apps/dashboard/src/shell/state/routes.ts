@@ -195,6 +195,10 @@ function listenLive() {
   stream.addEventListener('pr-questions', () => {
     void queryClient.invalidateQueries({ queryKey: ['pr-questions'] });
   });
+  // A change asked of a PR's companion, made, sent or discarded (#898, part 6).
+  stream.addEventListener('pr-changes', () => {
+    void queryClient.invalidateQueries({ queryKey: ['pr-changes'] });
+  });
   stream.addEventListener('reconnected', again);
   stream.addEventListener('ready', () => {
     if (lost) again();
