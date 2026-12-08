@@ -90,15 +90,16 @@ async function main(): Promise<void> {
       const reading = await openWorkshop(head.headRefName, `companion #${pr}`);
       const { account, claudeConfigDir } = repoAccount();
       let gone: string | null = null;
-      const startAgent = async (tools: string[], resume: { resume: string; fork: boolean } | null) => {
+      // Answering, the tier of questions; editing, the quick one of changes (live-edit).
+      const startAgent = async (tools: string[], resume: { resume: string; fork: boolean } | null, task: 'pr-question' | 'live-edit' = 'pr-question') => {
         const made = new LiveClaude({
           command: config.claudeCommand,
           cwd: reading.dir,
           user: reading.user,
           account,
           claudeConfigDir,
-          model: agentModelFor('pr-question') || undefined,
-          effort: agentEffortFor('pr-question') || undefined,
+          model: agentModelFor(task) || undefined,
+          effort: agentEffortFor(task) || undefined,
           pluginDir: PLUGIN_DIR,
           label: `companion #${pr}`,
           tools,
@@ -123,7 +124,7 @@ async function main(): Promise<void> {
         const old = live;
         agent = null;
         await old.stop().catch(() => {});
-        live = await startAgent(LIVE_TOOLS, resume);
+        live = await startAgent(LIVE_TOOLS, resume, 'live-edit');
         editing = true;
         log.info(`compañero ${repo}#${pr}: puede editar el taller`);
 

@@ -18,6 +18,8 @@ const change = (id: string, status: PrChange['status'], subject: string | null =
   error: null,
   askedBy: 'ana-dev',
   askedAt: '2026-12-08T00:00:00.000Z',
+  page: null,
+  pick: null,
 });
 
 describe("the changes asked of a PR's companion, in the tablero", () => {

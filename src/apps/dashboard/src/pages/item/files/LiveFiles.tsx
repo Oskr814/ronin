@@ -28,8 +28,10 @@ const subscribe = (fn: () => void) => {
 export function useFilesSource(item: SnapshotItem): Source | null {
   const live = item.preview?.live;
   const source = useSyncExternalStore(subscribe, () => chosen.get(item.id) ?? null);
-  if (!live) return null;
-  return source ?? (live.files > 0 ? 'live' : 'pr');
+  // The chat over the preview on the companion (#898, part 6b) leaves no
+  // pending files of its own: its changes are commits, in the PR's Archivos.
+  if (!live || live.files === 0) return null;
+  return source ?? 'live';
 }
 
 function choose(item: string, source: Source): void {

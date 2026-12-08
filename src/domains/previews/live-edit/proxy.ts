@@ -5,11 +5,11 @@ import { connect } from 'node:net';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { log } from '@platform/logger.js';
-import { LiveRefused, type LiveSession } from './session.js';
+import { LiveRefused, type ChatRelay } from './relay.js';
 import type { LivePick, LiveRole } from './types.js';
 
-// The proxy in front of a preview's dev server while a live session is open
-// (#752). The preview's public port points here instead of at the app
+// The proxy in front of a preview's dev server while its chat is open
+// (#752; on the PR's companion since #898, part 6b, relay.ts). The preview's public port points here instead of at the app
 // (daemon.ts); everything goes through to the app as it came, the hot
 // reload's websocket included, except:
 //
@@ -38,7 +38,7 @@ export interface Viewer {
 export interface LiveProxyOptions {
   // Where the app listens, in loopback.
   target: number;
-  session: LiveSession;
+  session: ChatRelay;
   // Spends a link's token: who it was for, or null.
   enter: (token: string) => Promise<Viewer | null>;
   // Something happened in the chat: the session is alive.
@@ -229,7 +229,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
           await session.undo();
           break;
         case 'finish':
-          await session.finish({ message: String(body.message ?? ''), amend: body.amend === true });
+          await session.finish({ message: String(body.message ?? '') });
           break;
         case 'discard':
           await session.discard();
@@ -261,7 +261,7 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
     }
     const body = await readJson(req);
     try {
-      if (action === 'finish') await opts.session.finish({ message: String(body.message ?? ''), amend: body.amend === true });
+      if (action === 'finish') await opts.session.finish({ message: String(body.message ?? '') });
       else if (action === 'discard') await opts.session.discard();
       // An administrator closes it, keeping what's pending.
       else if (action === 'close') await opts.session.keep('closed', typeof body.by === 'string' ? body.by.slice(0, 100) : undefined);

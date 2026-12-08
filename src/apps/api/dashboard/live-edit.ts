@@ -24,23 +24,23 @@ import type { LiveSession } from '@domains/previews/live-edit/types.js';
 import { applyKept, discardKept, KeptRefused } from '@domains/previews/live-edit/kept.js';
 import { toSession } from '@domains/previews/live-edit/control.js';
 
-// The dashboard's side of a live session (#752), under /api/live:
+// The dashboard's side of the chat over a preview (#752; on the PR's
+// companion since #898, part 6b), under /api/live:
 //   POST /api/live { item }   opens one on the item's PR's preview, or
 //                             answers the one its owner already has open
-//   GET  /api/live/<id>         the session and its requests
-//   GET  /api/live/<id>/files   its pending changes, with their patches (Archivos)
+//   GET  /api/live/<id>         the chat
+//   GET  /api/live/<id>/files   what an old live session left pending (Archivos)
 //   GET  /api/live/<id>/enter   waits for it to be open and goes to the
 //                               preview with a link of one use: as its
 //                               owner, or, for anyone else, to watch.
-//   POST /api/live/<id>/finish  { message, amend } its owner finishes it
-//   POST /api/live/<id>/discard its owner discards it
-//   POST /api/live/<id>/close   an administrator closes it, keeping what's pending
-//   POST /api/live/<id>/kept/<apply|discard> { message } what a closed
+//   POST /api/live/<id>/close   its owner or an administrator closes it;
+//                               its changes, the PR's, stay as they are
+//   POST /api/live/<id>/kept/<apply|discard> { message } what an old live
 //                               session kept on its branch apart, applied to
-//                               the PR or thrown away (taking it up again is
-//                               POST /api/live with `resumeFrom`)
-// Finishing and discarding go to the session's own process (proxy.ts's
-// /__ronin/control), in the loopback the API and the runner share.
+//                               the PR or thrown away
+// Closing goes to the chat's own process (proxy.ts's /__ronin/control), in
+// the loopback the API and the runner share. Sending or discarding the
+// changes is the companion's (items/routes/companion.ts).
 
 const MAX_BODY = 4 * 1024;
 const ENTER_WAIT_MS = 30_000;
@@ -56,7 +56,6 @@ export function liveRoutes() {
   return new Hono<DashboardEnv>()
     .post('/', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
       const item = String(c.req.valid('json').item ?? '');
-      const resumeFrom = typeof c.req.valid('json').resumeFrom === 'string' ? String(c.req.valid('json').resumeFrom) : undefined;
       const found = await prOfItem(c.env.access, item);
       if (!found) return c.json({ error: 'ese ítem no tiene un pull request' }, 404);
       const repo = found.entry.productRepo;
@@ -68,18 +67,11 @@ export function liveRoutes() {
       const open = await openSessionOf(db, repo, found.prNumber);
       if (open) {
         if (sameLogin(open.owner, login)) return c.json({ session: shown(open) }, 200);
-        return c.json({ error: `ya hay una sesión en vivo en esta preview, de ${open.owner}` }, 409);
+        return c.json({ error: `ya hay un chat abierto en esta preview, de ${open.owner}` }, 409);
       }
       const preview = await withActiveRepo(found.entry, () => readPreviewOf(found.prNumber));
-      if (!preview || preview.preparing || preview.updating) return c.json({ error: 'la preview tiene que estar arriba y lista para editarla en vivo' }, 409);
-
-      // Taking up what an earlier session kept: its own owner, on the same preview.
-      if (resumeFrom) {
-        const from = await getSession(db, resumeFrom);
-        if (!from || from.repo !== repo || from.prNumber !== found.prNumber || from.leftover?.state !== 'kept')
-          return c.json({ error: 'esos cambios ya no están guardados' }, 409);
-        if (!sameLogin(from.owner, login)) return c.json({ error: `solo ${from.owner} retoma sus cambios` }, 403);
-      }
+      if (!preview || preview.preparing || preview.updating)
+        return c.json({ error: 'la preview tiene que estar arriba y lista para pedir cambios en ella' }, 409);
 
       let session: LiveSession;
       try {
@@ -88,8 +80,8 @@ export function liveRoutes() {
         if (error instanceof SessionTaken) return c.json({ error: error.message }, 409);
         throw error;
       }
-      launchWorker(LIVE_WORKER, { repo, prNumber: found.prNumber, session: session.id, ...(resumeFrom ? { resumeFrom } : {}) });
-      log.info(`tablero: ${login} abrió una sesión en vivo en ${repo}#${found.prNumber}`);
+      launchWorker(LIVE_WORKER, { repo, prNumber: found.prNumber, session: session.id });
+      log.info(`tablero: ${login} abrió el chat de la preview de ${repo}#${found.prNumber}`);
 
       return c.json({ session: shown(session) }, 200);
     })
@@ -111,10 +103,11 @@ export function liveRoutes() {
       const db = getDb();
       const session = await getSession(db, c.req.param('id'));
       if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
-      if (!c.env.access.admin) return c.json({ error: 'solo un administrador cierra la sesión de otra persona' }, 403);
+      if (!sameLogin(session.owner, c.env.session.login) && !c.env.access.admin)
+        return c.json({ error: 'solo un administrador cierra el chat de otra persona' }, 403);
       const done = await toSession(session, 'close', { by: c.env.session.login });
       if (!done.ok) return c.json({ error: done.error ?? 'no se pudo' }, 409);
-      log.info(`tablero: ${c.env.session.login} cerró la sesión en vivo de ${session.owner} en ${session.repo}#${session.prNumber}`);
+      log.info(`tablero: ${c.env.session.login} cerró el chat de ${session.owner} en ${session.repo}#${session.prNumber}`);
 
       return c.json({ ok: true }, 200);
     })
@@ -138,19 +131,6 @@ export function liveRoutes() {
       log.info(
         `tablero: ${login} ${action === 'apply' ? 'aplicó' : 'descartó'} lo que guardó la sesión en vivo de ${session.owner} en ${session.repo}#${session.prNumber}`,
       );
-
-      return c.json({ ok: true }, 200);
-    })
-    .post('/:id/:action{finish|discard}', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-      const db = getDb();
-      const session = await getSession(db, c.req.param('id'));
-      if (!session || !sees(c.env.access, session.repo)) return c.json({ error: 'no existe esa sesión' }, 404);
-      if (!sameLogin(session.owner, c.env.session.login)) return c.json({ error: `solo ${session.owner} finaliza o descarta esta sesión` }, 403);
-      const action = c.req.param('action') as 'finish' | 'discard';
-      const body = c.req.valid('json');
-      const done = await toSession(session, action, action === 'finish' ? { message: String(body.message ?? ''), amend: body.amend === true } : {});
-      if (!done.ok) return c.json({ error: done.error ?? 'no se pudo' }, 409);
-      log.info(`tablero: ${c.env.session.login} ${action === 'finish' ? 'finalizó' : 'descartó'} la sesión en vivo de ${session.repo}#${session.prNumber}`);
 
       return c.json({ ok: true }, 200);
     })

@@ -62,6 +62,17 @@ export interface PrChange {
   error: string | null;
   askedBy: string;
   askedAt: string;
+  // From the chat over the preview (6b): the page the person was on, and
+  // the element they pointed at.
+  page: string | null;
+  pick: ChangePick | null;
+}
+
+export interface ChangePick {
+  label: string;
+  selector?: string;
+  component?: string;
+  file?: string;
 }
 
 export interface ChangeAsked {
@@ -73,6 +84,8 @@ export interface ChangeAsked {
   to: number | null;
   quote: string;
   request: string;
+  page?: string | null;
+  pick?: ChangePick | null;
 }
 
 export type ChangeActionKind = 'send' | 'discard' | 'undo' | 'keep';

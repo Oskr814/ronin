@@ -43,6 +43,8 @@ interface View {
   costUsd: number;
   filesUrl: string | null;
   change: { one: string; the: string };
+  // Someone else has changes not sent on the PR: only they ask for more.
+  heldBy: string | null;
 }
 
 // A request this long is worth stopping and asking as a normal run.
@@ -67,7 +69,6 @@ const ui = {
   page: '',
   openSteps: new Set<number>(),
   closing: null as null | 'finish' | 'discard',
-  amend: false,
   message: '',
   error: '',
   sending: false,
@@ -85,6 +86,7 @@ const fmt = (ms: number) => {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 // «a» + «el …» is «al …».
 const toThe = (the: string) => (the.startsWith('el ') ? `al ${the.slice(3)}` : `a ${the}`);
+const ofThe = (the: string) => (the.startsWith('el ') ? `del ${the.slice(3)}` : `de ${the}`);
 
 // --- talking to the page around ---
 
@@ -141,7 +143,7 @@ async function post(path: string, body: Record<string, unknown> = {}): Promise<b
     ui.view = out;
     return true;
   } catch {
-    ui.error = 'Se perdió la conexión con la sesión. Se puede volver a intentar.';
+    ui.error = 'Se perdió la conexión con el chat. Se puede volver a intentar.';
     return false;
   } finally {
     ui.sending = false;
@@ -184,7 +186,7 @@ function header(v: View): string {
       : owner()
         ? `#${v.prNumber} · ${esc(v.branch)} · tuya`
         : `#${v.prNumber} · de ${esc(v.owner)} · solo lectura`;
-  return `<div class="hd"><span class="seal">浪人</span><div class="tt"><b>${v.status === 'closed' ? 'Sesión terminada' : 'Sesión en vivo'}</b><span>${sub}</span></div>
+  return `<div class="hd"><span class="seal">浪人</span><div class="tt"><b>${v.status === 'closed' ? 'Chat cerrado' : 'Cambios con ronin'}</b><span>${sub}</span></div>
     <button class="ib" data-a="side" title="Pasar al otro lado">${ICON.side}</button><button class="ib" data-a="min" title="Minimizar">${ICON.min}</button></div>`;
 }
 
@@ -194,7 +196,7 @@ function chat(v: View): string {
   if (!shown) {
     out.push(
       owner()
-        ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. Queda sin guardar hasta que finalices la sesión: entonces va ${esc(toThe(v.change.the))}.</p>
+        ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. ronin lo hace en el taller ${esc(ofThe(v.change.the))} y queda sin enviar hasta que lo envíes: entonces va ${esc(toThe(v.change.the))}.</p>
             <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>.</p></div>`
         : `<div class="empty">${esc(v.owner)} todavía no pidió cambios.</div>`,
     );
@@ -205,11 +207,11 @@ function chat(v: View): string {
     ...v.notices.map((n) => ({ at: n.at, html: `<div class="sys${n.kind === 'commit' ? ' w' : ''}">${md(n.text)}</div>` })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   out.push(...items.map((i) => i.html));
-  if (ui.lost && v.status !== 'closed') out.push('<div class="sys e">Se perdió la conexión con la sesión. Reintentando…</div>');
+  if (ui.lost && v.status !== 'closed') out.push('<div class="sys e">Se perdió la conexión con el chat. Reintentando…</div>');
   if (v.closingAt && v.status === 'open') {
     const left = Math.max(0, Date.parse(v.closingAt) - Date.now());
     out.push(
-      `<div class="sys w"><b>Sin actividad hace un rato.</b> La sesión se cierra en <span data-until="${Date.parse(v.closingAt)}">${fmt(left)}</span>${v.files.length ? ` y lo que no guardaste queda en la rama <span class="mono">${esc(v.branch)}-vivo</span>, sin tocar ${esc(v.change.the)}` : ''}.${owner() ? '<div class="act"><button class="bt" data-a="here">Sigo aquí</button></div>' : ''}</div>`,
+      `<div class="sys w"><b>Sin actividad hace un rato.</b> El chat se cierra en <span data-until="${Date.parse(v.closingAt)}">${fmt(left)}</span>${v.files.length ? '; los cambios sin enviar siguen en el tablero' : ''}.${owner() ? '<div class="act"><button class="bt" data-a="here">Sigo aquí</button></div>' : ''}</div>`,
     );
   }
 
@@ -229,8 +231,8 @@ function request(v: View, r: Request): string {
     const long = r.steps.length >= LONG_STEPS;
     return `${me}<div class="msg ai">${open ? list(before) : ''}
       <div class="now-l"><span class="dot live"></span><span>${esc(now)}</span></div>
-      <div class="meta">paso ${Math.max(1, r.steps.length)} · <span data-clock="${started}">${fmt(Date.now() - started)}</span>${before.length ? ` · <button class="lk" data-steps="${r.n}">${open ? 'ocultar pasos' : 'ver los pasos'}</button>` : ''}${owner() ? ' · <button class="lk" data-a="stop">Detener</button>' : ''}</div>
-      ${long && owner() ? '<div class="sys">Va largo para un ajuste en vivo. Si es un cambio grande, puede convenir detenerlo y pedirlo como una corrida normal, con su review.</div>' : ''}</div>`;
+      <div class="meta">paso ${Math.max(1, r.steps.length)} · <span data-clock="${started}">${fmt(Date.now() - started)}</span>${before.length ? ` · <button class="lk" data-steps="${r.n}">${open ? 'ocultar pasos' : 'ver los pasos'}</button>` : ''}</div>
+      ${long && owner() ? '<div class="sys">Va largo para un ajuste en vivo. Si es un cambio grande, puede convenir pedirlo como una corrida normal, con su review.</div>' : ''}</div>`;
   }
 
   const lastUndoable = owner() && v.status === 'open' && !v.working && r.n === lastDone(v);
@@ -264,42 +266,27 @@ function lastDone(v: View): number | null {
 function closing(v: View): string {
   const n = v.files.length;
   if (ui.closing === 'discard') {
-    return `<div class="close"><p>Se pierden ${plural(n, 'archivo sin guardar', 'archivos sin guardar')} y la preview vuelve a <span class="mono">${v.base.slice(0, 7)}</span>, como está ${esc(v.change.the)}.</p></div>`;
+    return `<div class="close"><p>Se descartan los cambios sin enviar y la preview vuelve a <span class="mono">${v.base.slice(0, 7)}</span>, como está ${esc(v.change.the)}.</p></div>`;
   }
-  if (n === 0) return `<div class="close"><p>No hay cambios sin guardar: la sesión se cierra sin tocar ${esc(v.change.the)}.</p></div>`;
-  const moved = v.head !== v.base;
-  return `<div class="close"><p>${n === 1 ? 'El archivo sin guardar se aplica' : `Los ${n} archivos sin guardar se aplican`} ${esc(toThe(v.change.the))}, en <span class="mono">${esc(v.branch)}</span>. Después siguen la review interna y el CI, y la preview se actualiza a ese commit.</p>
-    <div class="how" role="radiogroup">
-      <label class="opt${ui.amend ? '' : ' on'}"><input type="radio" name="how" value="new" ${ui.amend ? '' : 'checked'}><span><b>Un commit nuevo</b><span>Encima de <span class="mono">${(moved ? v.head : v.base).slice(0, 7)}</span>.${moved ? ' Es el commit nuevo de ${esc(v.change.the)}: si los cambios chocan, se avisa sin subir nada.' : ''}</span></span></label>
-      <label class="opt${ui.amend ? ' on' : ''}${moved ? ' dis' : ''}"><input type="radio" name="how" value="amend" ${ui.amend ? 'checked' : ''} ${moved ? 'disabled' : ''}><span><b>Corregir el último commit</b><span>${
-        moved
-          ? `No se puede: ${esc(v.change.the)} tiene un commit nuevo desde que empezó la sesión.`
-          : `Suma los cambios a <span class="mono">${v.base.slice(0, 7)}</span> («${esc(v.lastCommit.subject)}», de ${esc(v.lastCommit.author)}) y reescribe la rama con push forzado.`
-      }</span></span></label>
-    </div>
-    ${ui.amend ? '<div class="sys w"><b>Push forzado:</b> quien tenga la rama en su máquina tiene que traerla de nuevo, y los comentarios de review sobre ese commit pueden quedar desactualizados.</div>' : ''}
+  return `<div class="close"><p>${n === 1 ? 'El archivo cambiado va' : `Los ${n} archivos cambiados van`} ${esc(toThe(v.change.the))}, en un commit en <span class="mono">${esc(v.branch)}</span>. Si alguien subió otro mientras tanto, va encima; si chocan, se avisa sin subir nada. Después siguen la review interna y el CI.</p>
     <label class="f">Mensaje del commit<textarea id="msg">${esc(ui.message)}</textarea></label></div>`;
 }
 
 function ended(v: View): string {
   const e = v.ended;
-  if (!e) return '<div class="done"><div class="big"><span class="dot"></span>Sesión terminada</div></div>';
-  if (e.outcome === 'committed' || e.outcome === 'amended') {
-    return `<div class="done"><div class="big"><span class="sv">${ICON.ok}</span>Sesión finalizada</div><p>${e.outcome === 'amended' ? `El último commit ahora es <span class="mono">${e.sha?.slice(0, 7)}</span> (corregido, con push forzado)` : `Commit nuevo <span class="mono">${e.sha?.slice(0, 7)}</span>`} en #${v.prNumber}. Ahora siguen la review interna y el CI; la preview se actualiza sola a ese commit.</p></div>`;
-  }
-  if (e.outcome === 'empty')
-    return `<div class="done"><div class="big"><span class="dot"></span>Sesión finalizada</div><p>Sin cambios: ${esc(v.change.the)} quedó como estaba.</p></div>`;
-  if (e.outcome === 'kept') {
-    const why = e.reason === 'idle' ? 'Se cerró por inactividad' : e.reason === 'closed' ? `La cerró ${esc(e.by ?? 'un administrador')}` : 'La sesión se cortó';
-    return `<div class="done"><div class="big"><span class="dot warn"></span>${why}</div><p>Lo que estaba sin guardar quedó en la rama <span class="mono">${esc(e.branch ?? '')}</span>, sin tocar ${esc(v.change.the)}. Desde la pestaña Preview del tablero se puede retomar en una sesión nueva, aplicar o descartar.</p></div>`;
-  }
-  if (e.outcome === 'empty' && e.reason) {
-    const why = e.reason === 'idle' ? 'Se cerró por inactividad' : e.reason === 'closed' ? `La cerró ${esc(e.by ?? 'un administrador')}` : 'La sesión se cortó';
-    return `<div class="done"><div class="big"><span class="dot"></span>${why}</div><p>No había cambios sin guardar.</p></div>`;
-  }
-  if (e.outcome === 'discarded')
-    return `<div class="done"><div class="big"><span class="dot"></span>Descartada</div><p>La preview volvió a <span class="mono">${v.base.slice(0, 7)}</span>, como está ${esc(v.change.the)}.</p></div>`;
-  return `<div class="done"><div class="big"><span class="dot warn"></span>La sesión se cortó</div><p>${esc(e.message ?? 'Su proceso terminó.')} Lo que estaba sin guardar se descarta la próxima vez que se abra una sesión.</p></div>`;
+  const why =
+    e?.reason === 'idle'
+      ? 'Se cerró por inactividad'
+      : e?.reason === 'closed'
+        ? `Lo cerró ${esc(e.by ?? 'un administrador')}`
+        : e?.outcome === 'lost'
+          ? 'El chat se cortó'
+          : 'Chat cerrado';
+  const pending = v.files.length
+    ? ` Los cambios sin enviar siguen en ${esc(v.change.the)}: se envían o se descartan desde el tablero, en Archivos o en la pestaña Preview.`
+    : '';
+
+  return `<div class="done"><div class="big"><span class="dot${e?.outcome === 'lost' ? ' warn' : ''}"></span>${why}</div><p>${e?.message ? `${esc(e.message)}.` : ''}${pending}</p></div>`;
 }
 
 function footer(v: View): string {
@@ -307,33 +294,36 @@ function footer(v: View): string {
   if (v.status === 'closed') return '';
   if (ui.closing) {
     const finish = ui.closing === 'finish';
-    const label = finish ? (v.files.length === 0 ? 'Finalizar' : ui.amend ? 'Corregir y finalizar' : 'Hacer commit y finalizar') : 'Descartar todo';
-    return `<div class="ft">${err}<div class="row"><span class="st"></span><button class="bt" data-a="back" ${ui.sending ? 'disabled' : ''}>Volver</button><button class="bt ${finish ? 'pri' : 'dan-pri'}" data-a="${finish ? 'finish-ok' : 'discard-ok'}" ${ui.sending || v.status !== 'open' ? 'disabled' : ''}>${ui.sending || v.status === 'finishing' ? (finish ? 'Subiendo…' : 'Descartando…') : label}</button></div></div>`;
+    const label = finish ? 'Enviar' : 'Descartar todo';
+    return `<div class="ft">${err}<div class="row"><span class="st"></span><button class="bt" data-a="back" ${ui.sending ? 'disabled' : ''}>Volver</button><button class="bt ${finish ? 'pri' : 'dan-pri'}" data-a="${finish ? 'finish-ok' : 'discard-ok'}" ${ui.sending || v.status !== 'open' ? 'disabled' : ''}>${ui.sending ? (finish ? 'Enviando…' : 'Descartando…') : label}</button></div></div>`;
   }
   const n = v.files.length;
   const see = n && v.filesUrl ? ` · <a class="lk" href="${esc(v.filesUrl)}" target="_blank" rel="noopener">Ver cambios ↗</a>` : '';
   if (!owner()) {
-    return `<div class="ft"><div class="ro">${ICON.lock}<span>Solo ${esc(v.owner)} pide cambios en esta sesión. Lo que ves aquí todavía no está en ${esc(v.change.the)}.${see}</span></div></div>`;
+    return `<div class="ft"><div class="ro">${ICON.lock}<span>Solo ${esc(v.owner)} pide cambios en este chat. Lo que ves aquí todavía no está en ${esc(v.change.the)}.${see}</span></div></div>`;
+  }
+  if (v.heldBy) {
+    return `<div class="ft"><div class="ro">${ICON.lock}<span>${esc(v.heldBy)} tiene cambios sin enviar en ${esc(v.change.the)}: hasta que los envíe o los descarte, solo esa persona pide cambios.${see}</span></div></div>`;
   }
   const busy = v.working !== null || v.status !== 'open';
   return `<div class="ft">${err}
     ${ui.picked ? `<div class="att">${ICON.pick}<span class="mono">${esc(ui.picked.label)}</span><button class="x" data-a="unpick" title="Quitar">×</button></div>` : ''}
     <div class="box"><button class="ib" data-a="pick" aria-pressed="${ui.picking}" title="Elegir un elemento de la página (E)">${ICON.pick}</button><textarea id="in" rows="1" placeholder="${busy ? 'Puedes escribir el siguiente mientras trabaja' : 'Pide un cambio…'}">${esc(ui.draft)}</textarea><button class="send" data-a="send" title="Enviar (Enter)" ${busy || ui.sending || !ui.draft.trim() ? 'disabled' : ''}>${ICON.send}</button></div>
-    <div class="row"><span class="st">${v.working ? '<span style="color:var(--run)">Trabajando…</span>' : n ? `<b>${n} sin guardar</b>${see}` : 'Nada sin guardar'}</span><button class="bt dan" data-a="discard" ${n && !busy ? '' : 'disabled'}>Descartar</button><button class="bt pri" data-a="finish" ${busy ? 'disabled' : ''}>Finalizar sesión</button></div>
+    <div class="row"><span class="st">${v.working ? '<span style="color:var(--run)">Trabajando…</span>' : n ? `<b>${plural(n, 'archivo sin enviar', 'archivos sin enviar')}</b>${see}` : 'Nada sin enviar'}</span><button class="bt dan" data-a="discard" ${n && !busy ? '' : 'disabled'}>Descartar</button><button class="bt pri" data-a="finish" ${n && !busy ? '' : 'disabled'}>Enviar…</button></div>
   </div>`;
 }
 
 function pill(v: View | null): string {
   const n = v?.files.length ?? 0;
   const what = !v
-    ? '<span class="m">Sesión en vivo</span>'
+    ? '<span class="m">Cambios con ronin</span>'
     : v.working
       ? '<span class="dot live"></span><span class="m">trabajando</span>'
       : v.status === 'closed'
-        ? '<span class="m">sesión terminada</span>'
+        ? '<span class="m">chat cerrado</span>'
         : n
-          ? `<span class="n">${n} sin guardar</span>`
-          : `<span class="m">${owner() ? 'Pedir un cambio' : `sesión de ${esc(v.owner)}`}</span>`;
+          ? `<span class="n">${n} sin enviar</span>`
+          : `<span class="m">${owner() ? 'Pedir un cambio' : `chat de ${esc(v.owner)}`}</span>`;
   return `<button class="pill" data-a="max"><span class="seal">浪人</span>${what}</button>`;
 }
 
@@ -380,17 +370,6 @@ document.addEventListener('input', (event) => {
   } else if (el.id === 'msg') ui.message = el.value;
 });
 
-document.addEventListener('change', (event) => {
-  const el = event.target as HTMLInputElement;
-  if (el.name !== 'how') return;
-  const amend = el.value === 'amend';
-  if (amend !== ui.amend) {
-    ui.amend = amend;
-    ui.message = defaultMessage(ui.view!, amend);
-  }
-  render();
-});
-
 document.addEventListener('keydown', (event) => {
   const el = event.target as HTMLElement;
   if (el.id === 'in' && event.key === 'Enter' && !event.shiftKey) {
@@ -435,9 +414,6 @@ document.addEventListener('click', (event) => {
     case 'send':
       if (ui.draft.trim()) void ask(ui.draft.trim(), ui.picked);
       return;
-    case 'stop':
-      void post('stop');
-      return;
     case 'undo':
       void post('undo');
       return;
@@ -446,8 +422,7 @@ document.addEventListener('click', (event) => {
       return;
     case 'finish':
       ui.closing = 'finish';
-      ui.amend = false;
-      ui.message = v ? defaultMessage(v, false) : '';
+      ui.message = v ? defaultMessage(v) : '';
       ui.error = '';
       break;
     case 'discard':
@@ -459,7 +434,7 @@ document.addEventListener('click', (event) => {
       ui.error = '';
       break;
     case 'finish-ok':
-      void post('finish', { message: ui.message, amend: ui.amend }).then((ok) => {
+      void post('finish', { message: ui.message }).then((ok) => {
         if (ok) ui.closing = null;
         render();
       });
@@ -476,11 +451,12 @@ document.addEventListener('click', (event) => {
   render();
 });
 
-// One line per request still there; with an amend, from the last commit's message.
-function defaultMessage(v: View, amend: boolean): string {
-  const asked = v.requests.filter((r) => r.status !== 'undone' && r.status !== 'failed').map((r) => `- ${r.text.split('\n')[0]}`);
-  const list = asked.join('\n');
-  return amend ? `${v.lastCommit.subject}\n\n${list}` : `Ajustes de la sesión en vivo\n\n${list}`;
+// One line per request still there, under a title; the request itself when it's one.
+function defaultMessage(v: View): string {
+  const asked = v.requests.filter((r) => r.status !== 'undone' && r.status !== 'failed').map((r) => r.text.split('\n')[0]!);
+  if (asked.length === 1) return asked[0]!;
+
+  return `Cambios pedidos desde la preview\n\n${asked.map((a) => `- ${a}`).join('\n')}`;
 }
 
 // The working request's clock, every second, without drawing everything again.

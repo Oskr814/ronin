@@ -1,6 +1,8 @@
-// A live edit session's own process (#752), for as long as the session is
-// open: the agent (claude.ts), the proxy in front of the preview's app
-// (proxy.ts) and the session itself (session.ts). worker.ts starts it as an
+// The chat over a preview's own process (#752), for as long as it's open:
+// the proxy in front of the preview's app (proxy.ts) and the chat itself
+// (relay.ts). Since #898, part 6b, it has no agent nor checkout of its own:
+// what's asked goes to the PR's companion, which makes each change in the
+// PR's workshop, the one the preview runs from. worker.ts starts it as an
 // app's process, so the runner's drain doesn't wait for it: like the
 // preview's dev servers, it goes with the runner.
 //
@@ -8,45 +10,31 @@
 // preview to a new commit, nor take it down for its TTL, and a /preview
 // waits. When it ends, the preview's URL points at the app again, the time
 // it was open doesn't count toward the TTL, and the preview catches up with
-// the PR (the session's own commit, or someone else's).
+// the PR. The changes stay as they are: they're the PR's.
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
 import { getPrHead } from '@platform/github/github.js';
-import { fetchPrHead } from '@platform/git/worktree.js';
-import { activeRepo } from '@platform/agents/repo-context.js';
-import { repoAccount } from '@platform/agents/repo-agent.js';
-import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
-import { checkoutAgent } from '@domains/runtime/app.js';
 import { acquirePreviewLock, launchPreviewWorker, pausePreviewTtl, pointPreviewAt, readPreviewOf, releasePreviewLock } from '@domains/previews/preview.js';
-import { LiveClaude } from '@platform/agents/live-claude.js';
-import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot } from '@platform/git/live-checkout.js';
-import type { LiveCheckout, LiveOutcome, LiveDaemonRequest } from './types.js';
-import { host } from '@platform/host/host.js';
+import type { LiveOutcome, LiveDaemonRequest } from './types.js';
 import { createLiveProxy } from './proxy.js';
-import { checkoutOps, keptBranch, LiveSession } from './session.js';
-import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
-import { getSession, lastClosedOf, supersedeKept, updateSession, useToken } from './store.js';
+import { ChatRelay } from './relay.js';
+import { getSession, updateSession, useToken } from './store.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
-import { workshopLock } from '@platform/agents/workshop.js';
-import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 
 const request = workerRequest<LiveDaemonRequest>();
 
 const OUTCOMES: LiveOutcome[] = ['committed', 'amended', 'discarded', 'empty', 'kept', 'failed', 'lost'];
 const outcomeOf = (outcome: string | undefined): LiveOutcome => (OUTCOMES.includes(outcome as LiveOutcome) ? (outcome as LiveOutcome) : 'lost');
-const HEAD_POLL_MS = 60_000;
 // Without a sign of life from its owner: a warning in the chat at 50
-// minutes, and at 60 it closes, keeping what's pending on a branch apart.
+// minutes, and at 60 it closes.
 export const IDLE_WARN_MS = 50 * 60_000;
 export const IDLE_CLOSE_MS = 60 * 60_000;
 const IDLE_CHECK_MS = 30_000;
-// What a stop signal leaves to keep what's pending before the process goes.
-const KEEP_ON_SIGNAL_MS = 30_000;
 
 async function main(): Promise<void> {
   const db = getDb();
@@ -62,7 +50,7 @@ async function main(): Promise<void> {
   if (!row || row.status !== 'starting') throw new Error(`la sesión ${request.session} no está por arrancar`);
 
   const fail = async (why: string) => {
-    log.error(`sesión en vivo ${request.session} (#${request.prNumber}): ${why}`);
+    log.error(`chat de la preview ${request.session} (#${request.prNumber}): ${why}`);
     await updateSession(db, request.session, { status: 'closed', outcome: 'failed', error: why, pid: null, control: null });
   };
 
@@ -74,7 +62,6 @@ async function main(): Promise<void> {
     }
     const startedAt = Date.now();
     let proxyUp = false;
-    let workshop: string | null = null;
     try {
       const state = await readPreviewOf(prNumber);
       const main = state?.published?.[0];
@@ -84,84 +71,29 @@ async function main(): Promise<void> {
       }
       const pr = await getPrHead(prNumber);
       if (pr.state !== 'OPEN' || pr.isCrossRepository) {
-        await fail('solo se edita en vivo un pull request abierto de este repositorio');
+        await fail('solo se piden cambios en un pull request abierto de este repositorio');
         return;
       }
 
-      // It writes in the PR's workshop (#898): no run moves it meanwhile.
-      const dir = state.dir;
-      workshop = workshopLock(dir);
-      if (!(await tryLockResource(workshop))) {
-        workshop = null;
-        await fail('ronin está trabajando en este pull request: vuelve a intentarlo cuando termine');
-        return;
-      }
-      const checkout: LiveCheckout = { dir, repo: activeRepo().productRepoPath, user: await checkoutAgent(dir) };
-      const base = await headSha(checkout);
-      // What an earlier session that was cut left in the checkout goes to
-      // its branch apart, if it can (its files are known), and the preview
-      // is the PR's head again before this one starts.
-      if ((await snapshot(checkout)) !== (await headTree(checkout))) {
-        await rescue(db, checkout, base, pr.headRefName);
-        await reset(checkout, base);
-      }
-      // Changes an earlier session kept, taken up again on top of the head.
-      let carried: string[] = [];
-      if (request.resumeFrom) {
-        const from = await getSession(db, request.resumeFrom);
-        if (!from?.leftover || from.leftover.state !== 'kept') {
-          await fail('esos cambios ya no están guardados');
-          return;
-        }
-        await rootGit(checkout.repo, ['fetch', '--quiet', 'origin', `+refs/heads/${from.leftover.branch}:refs/ronin/live/kept/${from.leftover.branch}`]).catch(
-          () => {},
-        );
-        try {
-          carried = await resume(checkout, from.leftover.sha);
-        } catch (error) {
-          await fail(error instanceof FinishRefused ? error.message : `no se pudieron retomar los cambios: ${(error as Error).message.split('\n')[0]}`);
-          return;
-        }
-        await updateSession(db, from.id, { leftoverState: 'resumed' });
-      }
-
-      const { account, claudeConfigDir } = repoAccount();
-      const agent = new LiveClaude({
-        command: config.claudeCommand,
-        cwd: dir,
-        user: checkout.user,
-        account,
-        claudeConfigDir,
-        model: agentModelFor('live-edit') || undefined,
-        effort: agentEffortFor('live-edit') || undefined,
-        pluginDir: PLUGIN_DIR,
-        label: `live-edit #${prNumber}`,
-      });
-      await agent.start();
-
-      const session = new LiveSession({
+      const chat = new ChatRelay({
         id: request.session,
+        repo: request.repo,
         prNumber,
         owner: row.owner,
         branch: pr.headRefName,
-        base,
-        lastCommit: await headMessage(checkout),
+        head: pr.headRefOid,
+        lastCommit: { subject: pr.title, author: '' },
         change: await changeWord(db, request.repo),
-        intro: await intro(prNumber, pr.headRefName),
-        carried,
         filesUrl: config.dashboard.url ? `${config.dashboard.url.replace(/\/$/, '')}/${request.repo}/pull/${prNumber}?tab=files` : null,
         db,
-        agent,
-        ops: checkoutOps(checkout, base, pr.headRefName),
       });
-      agent.onExit((why) => session.lost(why));
-      await session.start();
+      await chat.start();
 
       const control = randomBytes(24).toString('base64url');
       const proxy = createLiveProxy({
         target: main.local,
         control,
-        session,
+        session: chat,
         enter: (token) => useToken(db, request.session, token),
         touch: () => void updateSession(db, request.session, { active: true }).catch(() => {}),
       });
@@ -171,46 +103,28 @@ async function main(): Promise<void> {
       proxyUp = true;
       await updateSession(db, request.session, {
         status: 'open',
-        baseSha: base,
+        baseSha: pr.headRefOid,
         headRef: pr.headRefName,
         appName: state.appName,
         previewUrl: state.url,
         pid: process.pid,
         control: { port, token: control },
       });
-      log.info(`sesión en vivo #${prNumber}: abierta por ${row.owner} en ${state.url} (proxy en ${port})`);
-
-      // A commit pushed to the PR meanwhile: the chat says so.
-      const watch = setInterval(() => {
-        getPrHead(prNumber)
-          .then(async (now) => {
-            if (now.headRefOid === base) return;
-            await fetchPrHead(prNumber, now.headRefOid).catch(() => {});
-            session.headMoved(now.headRefOid, now.title);
-          })
-          .catch(() => {});
-      }, HEAD_POLL_MS);
+      log.info(`chat de la preview #${prNumber}: abierto por ${row.owner} en ${state.url} (proxy en ${port})`);
 
       // Without a sign of life from its owner, it warns and then closes.
-      const idle = setInterval(() => void session.checkIdle(Date.now(), IDLE_WARN_MS, IDLE_CLOSE_MS).catch(() => {}), IDLE_CHECK_MS);
+      const idle = setInterval(() => chat.checkIdle(Date.now(), IDLE_WARN_MS, IDLE_CLOSE_MS), IDLE_CHECK_MS);
 
-      const ended = new Promise<string>((resolve) => session.onEnd(resolve));
+      const ended = new Promise<string>((resolve) => chat.onEnd(resolve));
       const signal = new Promise<string>((resolve) => {
         process.once('SIGTERM', () => resolve('signal'));
         process.once('SIGINT', () => resolve('signal'));
       });
       const outcome = await Promise.race([ended, signal]);
-      clearInterval(watch);
       clearInterval(idle);
-      // Going (the runner is redeployed): what's pending to its branch
-      // apart, if there's time.
-      if (outcome === 'signal') {
-        await Promise.race([session.keep('lost'), new Promise((resolve) => setTimeout(resolve, KEEP_ON_SIGNAL_MS))]);
-        session.lost('el proceso de la sesión se detuvo');
-      }
+      if (outcome === 'signal') chat.lost('el proceso del chat se detuvo');
 
-      const view = session.view('owner');
-      const ending = view.ended;
+      const ending = chat.view('owner').ended;
       await updateSession(db, request.session, {
         status: 'closed',
         outcome: outcomeOf(ending?.outcome),
@@ -219,68 +133,27 @@ async function main(): Promise<void> {
         ...(ending?.message ? { error: ending.message } : {}),
         ...(ending?.reason ? { closeReason: ending.reason } : {}),
         ...(ending?.by ? { closedBy: ending.by } : {}),
-        ...(ending?.outcome === 'kept' && ending.branch && ending.sha ? { leftover: { branch: ending.branch, sha: ending.sha } } : {}),
       });
-      // The branch apart has this session's changes now: what an earlier one kept there is gone.
-      if (ending?.outcome === 'kept') await supersedeKept(db, request.repo, prNumber, request.session).catch(() => {});
-      // It took up kept changes and ended with them on the PR or thrown away: the branch apart goes.
-      else if (request.resumeFrom && ending?.outcome !== 'lost')
-        await rootGit(checkout.repo, ['push', '--quiet', 'origin', `:refs/heads/${keptBranch(pr.headRefName)}`]).catch(() => {});
       // Its last events reach the chat before the proxy goes.
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      await agent.stop();
+      chat.stopTimers();
       proxy.close();
       proxy.closeAllConnections();
-      log.info(`sesión en vivo #${prNumber}: terminó (${view.ended?.outcome ?? 'lost'})`);
+      log.info(`chat de la preview #${prNumber}: se cerró (${ending?.outcome ?? 'lost'})`);
     } catch (error) {
       await fail(`no se pudo abrir: ${(error as Error).message.split('\n')[0]}`);
       throw error;
     } finally {
       if (proxyUp)
-        await pointPreviewAt(prNumber, null).catch((error) => log.error(`sesión en vivo #${prNumber}: la preview no volvió a apuntar a la aplicación`, error));
+        await pointPreviewAt(prNumber, null).catch((error) =>
+          log.error(`chat de la preview #${prNumber}: la preview no volvió a apuntar a la aplicación`, error),
+        );
       await pausePreviewTtl(prNumber, Date.now() - startedAt).catch(() => {});
-      if (workshop) await unlockResource(workshop).catch(() => {});
       await releasePreviewLock(prNumber);
-      // The preview catches up with the PR: the session's commit, or someone else's.
+      // The preview catches up with the PR: the changes sent meanwhile, or someone else's.
       launchPreviewWorker({ repo: request.repo, prNumber, action: 'update' });
     }
   });
-}
-
-const rootGit = async (repo: string, args: string[]) => (await host().exec('git', args, { cwd: repo })).stdout.trim();
-
-// What a session that was cut (its process went before keeping anything)
-// left in the checkout: its files, as the database has them, to its branch
-// apart. Anything else there (the dev server's) is the reset's.
-async function rescue(db: Db, checkout: LiveCheckout, base: string, headRef: string): Promise<void> {
-  const last = await lastClosedOf(db, request.repo, request.prNumber);
-  const paths = last && !last.leftover && (last.outcome === 'lost' || last.outcome === 'failed') ? last.files.map((f) => f.path) : [];
-  if (!last || !paths.length) {
-    log.info(`sesión en vivo #${request.prNumber}: el checkout tenía cambios que no son de una sesión cortada, se descartan`);
-    return;
-  }
-  try {
-    const branch = keptBranch(headRef);
-    const sha = await keep(checkout, { base, paths, branch, message: `Cambios sin guardar de la sesión en vivo de ${last.owner}` });
-    await updateSession(db, last.id, { outcome: 'kept', closeReason: 'lost', leftover: { branch, sha } });
-    await supersedeKept(db, request.repo, request.prNumber, last.id);
-    log.info(`sesión en vivo #${request.prNumber}: lo que dejó la sesión cortada de ${last.owner} quedó en ${branch}`);
-  } catch (error) {
-    log.error(`sesión en vivo #${request.prNumber}: no se pudo guardar lo que dejó la sesión cortada`, error);
-  }
-}
-
-// Before the first request: the skill, where it is, and what the
-// workspace's team added to it (#739).
-async function intro(prNumber: number, branch: string): Promise<string> {
-  const instructions = await workspaceInstructions('live-edit');
-
-  return [
-    `Usa la skill ronin:live-edit. Eres ronin, en una sesión en vivo sobre la preview del pull request #${prNumber} (rama ${branch}) de ${request.repo}. Los mensajes que siguen son los pedidos de la persona, uno por vez.`,
-    instructions.line,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
 }
 
 // What the repo's code integration calls a change, for the chat (#611).

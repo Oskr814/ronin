@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import type { ChangeActionKind, ChangeAsked, ChangesView, PrChange, PrChangeAction, PrChangeStatus } from './types.js';
+import type { ChangeActionKind, ChangeAsked, ChangePick, ChangesView, PrChange, PrChangeAction, PrChangeStatus } from './types.js';
 
 // The changes asked of a PR's companion (#898, part 6) and what's asked of
 // them, for everyone who opens the PR. One person at a time asks for
@@ -39,6 +39,8 @@ const COLUMNS = [
   'error',
   'asked_by',
   'asked_at',
+  'page',
+  'pick',
 ] as const;
 type Row = {
   id: string;
@@ -58,6 +60,8 @@ type Row = {
   error: string | null;
   asked_by: string;
   asked_at: Date;
+  page: string | null;
+  pick: ChangePick | null;
 };
 
 export type StoredChange = PrChange & { repo: string; pr: number };
@@ -83,6 +87,8 @@ function toChange(row: Row, now = Date.now()): StoredChange {
     error: died ? 'el cambio se cortó: vuelve a pedirlo' : row.error,
     askedBy: row.asked_by,
     askedAt: row.asked_at.toISOString(),
+    page: row.page,
+    pick: row.pick,
   };
 }
 
@@ -154,6 +160,8 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
       line_to: asked.to,
       quote: asked.quote,
       request: asked.request,
+      page: asked.page ?? null,
+      pick: asked.pick ? JSON.stringify(asked.pick) : null,
       status: 'pending',
       asked_by: by,
     })

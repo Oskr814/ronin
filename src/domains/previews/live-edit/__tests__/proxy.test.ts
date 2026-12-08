@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cookieValue, COOKIE, createLiveProxy, injectLoader, samePath, withoutOurCookie, type Viewer } from '../proxy.js';
-import type { LiveSession } from '../session.js';
+import type { ChatRelay } from '../relay.js';
 
 const listen = (server: Server) => new Promise<number>((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
 
@@ -70,7 +70,7 @@ describe('the proxy in front of the app', () => {
     writeFileSync(join(web, 'loader.js'), '/* loader */');
     proxy = createLiveProxy({
       target,
-      session: session as unknown as LiveSession,
+      session: session as unknown as ChatRelay,
       enter: async (token) => {
         const viewer = tokens.get(token) ?? null;
         tokens.delete(token);
@@ -160,7 +160,7 @@ describe('the proxy in front of the app', () => {
     expect((await call('finish', 'otro-secreto-de-cont')).status).toBe(403);
     expect((await call('finish', 'secreto-de-control')).status).toBe(200);
     expect((await call('discard', 'secreto-de-control')).status).toBe(200);
-    expect(session.finish).toHaveBeenCalledWith({ message: 'Ajustes', amend: true });
+    expect(session.finish).toHaveBeenCalledWith({ message: 'Ajustes' });
     expect(session.discard).toHaveBeenCalled();
     expect((await call('close', 'secreto-de-control')).status).toBe(200);
   });

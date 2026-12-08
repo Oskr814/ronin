@@ -184,16 +184,16 @@ function baseActions(
         placeholder: 'Por ejemplo: un cliente con más de 10 pedidos creados',
       },
     });
-    // A live edit session on it (#752), once it's up and ready, and if
-    // nobody has one open.
+    // The chat over it (#752; on the PR's companion since #898, part 6b),
+    // once it's up and ready, and if nobody has one open.
     if (preview && !preview.paused && !preview.preparing && !preview.updating && !preview.live && getDb())
       actions.push({
         id: 'live-edit',
-        label: `Editar en vivo${on}`,
-        command: 'editar en vivo',
+        label: `Pedir cambios en la preview${on}`,
+        command: 'pedir cambios en la preview',
         target: prNumber,
         opens: 'live',
-        help: 'Abre la preview con el chat de ronin: pides cambios y los ves enseguida; se aplican juntos al finalizar.',
+        help: 'Abre la preview con el chat de ronin: pides cambios y los ves enseguida; quedan sin enviar hasta que los envíes.',
       });
     if (preview)
       actions.push({
