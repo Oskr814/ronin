@@ -52,10 +52,11 @@ export const SETTINGS: SettingDef[] = [
   { key: 'explore.timezone', path: ['exploreTimezone'], type: 'text', default: 'America/Tegucigalpa', check: validTimezone },
   { key: 'explore.nightWindow', path: ['exploreNightWindow'], type: 'text', default: '01:00-06:00', check: validWindow },
   int('explore.functionsPerNight', ['exploreFunctionsPerNight'], 3, 0, 20),
-  // Previews (the TTL and the limit per repo go with #835)
+  // Previews: past its time or the limits, one is paused, not taken down (#898)
   { key: 'preview.prepareData', path: ['previewPrepareData'], type: 'bool', default: true },
   int('preview.ttlMinutes', ['previewTtlMinutes'], 60, 0, 1440),
-  int('preview.maxPerRepo', ['previewMaxPerRepo'], 2, 1, 10),
+  int('preview.maxPerWorkspace', ['previewMaxPerWorkspace'], 2, 1, 10),
+  int('preview.maxUp', ['previewMaxUp'], 4, 1, 20),
 ];
 
 export const settingDef = (key: string) => SETTINGS.find((s) => s.key === key);

@@ -1,11 +1,15 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { Db } from '@platform/db/db.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
-const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewPrepareData: false };
+let db: Db | null = null;
+vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getDb: () => db }));
+const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewPrepareData: false, previewMaxPerWorkspace: 2, previewMaxUp: 4 };
 vi.mock('@platform/config/config.js', () => ({ config }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));
@@ -20,7 +24,18 @@ vi.mock('@domains/runtime/app.js', async (importOriginal) => ({
   appRerun: (...args: unknown[]) => appRerun(...args),
 }));
 
-const { parseDataDecision, planInPlaceUpdate, renderPreviewUpdated, updatePreview } = await import('../preview.js');
+vi.mock('@platform/agents/workshop.js', () => ({ markWorkshopApp: vi.fn(), refreshWorkshop: async () => true }));
+// The workshop, brought to the PR's head; or left where it is while a run works in it.
+let runWorking = false;
+vi.mock('../preview/checkout.js', () => ({
+  previewCheckout: async (_pr: number, pr: { headRefOid: string }) => {
+    if (!runWorking) git(previewDir(), 'checkout', '-q', '--detach', pr.headRefOid);
+    return { dir: previewDir(), sha: git(previewDir(), 'rev-parse', 'HEAD'), moved: !runWorking };
+  },
+}));
+
+const { parseDataDecision, planInPlaceUpdate, renderPreviewUpdated, resumePreview, updatePreview } = await import('../preview.js');
+const { readPreviewOf, writePreview } = await import('../preview/state.js');
 
 const manifest = (steps: object[]) =>
   JSON.stringify(
@@ -67,12 +82,22 @@ async function pushPr(files: Record<string, string>): Promise<string> {
 }
 
 let first: string;
-const previewDir = () => join(root, 'wt', 'preview-pr-7');
-const statePath = () => join(previewDir(), '.ronin-app', 'preview.json');
+const previewDir = () => join(root, 'wt', 'workshop-pr');
+const stateOf = async () => (await readPreviewOf(7))!;
+
+let drop: () => Promise<void> = async () => {};
+beforeAll(async () => {
+  if (!TEST_DATABASE_URL) return;
+  let made: Db;
+  ({ db: made, drop } = await testDb());
+  db = made;
+});
+afterAll(async () => drop());
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'preview-update-'));
   config.previewPrepareData = false;
+  runWorking = false;
   runAgentTask.mockReset();
   appRerun.mockReset().mockImplementation(async (dir: string, app: unknown) => ({
     appName: 'web',
@@ -92,31 +117,45 @@ beforeEach(async () => {
   await writeFile(join(root, 'repo', '.git', 'info', 'exclude'), '.ronin-app/\n');
   await mkdir(join(previewDir(), '.ronin-app'), { recursive: true });
   await writeFile(join(previewDir(), '.ronin-app', 'preview-manifest.json'), MANIFEST);
-  await writeFile(statePath(), JSON.stringify({ prNumber: 7, appName: 'web', sha: first, url: 'https://h:20001', startedAt: '2026-10-19T10:00:00.000Z' }));
+  await db!.deleteFrom('pr_previews').execute();
+  await writePreview({
+    prNumber: 7,
+    status: 'up',
+    dir: previewDir(),
+    appName: 'web',
+    sha: first,
+    url: 'https://h:20001',
+    startedAt: '2026-10-19T10:00:00.000Z',
+  });
 });
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const head = (sha: string) => ({ baseRefName: 'main', headRefOid: sha, title: 't', body: '', state: 'OPEN', isCrossRepository: false }) as never;
+const head = (sha: string) =>
+  ({ baseRefName: 'main', headRefName: 'pr', headRefOid: sha, title: 't', body: '', state: 'OPEN', isCrossRepository: false }) as never;
 
 describe('planInPlaceUpdate', () => {
   it('moves the checkout and picks the steps whose rerunOn the new commit touches', async () => {
     const sha = await pushPr({ 'pnpm-lock.yaml': 'b', 'apps/web/page.tsx': 'b' });
-    const plan = await planInPlaceUpdate(7, { sha: first, appName: 'web' }, head(sha));
-    expect(plan).toEqual({ app: expect.anything(), steps: [install] });
+    const plan = await planInPlaceUpdate(7, { sha: first, appName: 'web', dir: previewDir() }, head(sha));
+    expect(plan).toEqual({ app: expect.anything(), steps: [install], sha: expect.any(String) });
     expect(git(previewDir(), 'rev-parse', 'HEAD')).toBe(sha);
   });
 
   it('runs no step when only code the dev servers reload changed', async () => {
     const sha = await pushPr({ 'apps/web/page.tsx': 'b' });
-    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web' }, head(sha))).toEqual({ app: expect.anything(), steps: [] });
+    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web', dir: previewDir() }, head(sha))).toEqual({
+      app: expect.anything(),
+      steps: [],
+      sha: expect.any(String),
+    });
   });
 
   it('rebuilds when the PR changes the manifest it came up with', async () => {
     const sha = await pushPr({ 'ronin.app.json': manifest([install, web]) });
-    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web' }, head(sha))).toEqual({ reason: 'cambió el ronin.app.json' });
+    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web', dir: previewDir() }, head(sha))).toEqual({ reason: 'cambió el ronin.app.json' });
   });
 
   it('rebuilds when no step declares rerunOn', async () => {
@@ -124,7 +163,7 @@ describe('planInPlaceUpdate', () => {
     await writeFile(join(previewDir(), '.ronin-app', 'preview-manifest.json'), bare);
     const sha = await pushPr({ 'ronin.app.json': bare });
     git(join(root, 'repo'), 'push', '-q', 'origin', `${sha}:main`);
-    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web' }, head(sha))).toEqual({ reason: expect.stringContaining('rerunOn') });
+    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web', dir: previewDir() }, head(sha))).toEqual({ reason: expect.stringContaining('rerunOn') });
   });
 
   it('still compares after a force-push that rewrote the history', async () => {
@@ -132,7 +171,11 @@ describe('planInPlaceUpdate', () => {
     git(repo, 'checkout', '-q', '-b', 'pr', first);
     const rewritten = await commit({ 'apps/api/migrations/2-x.sql': 'x' }, 'rewritten');
     git(repo, 'push', '-q', '--force', 'origin', `${rewritten}:refs/pull/7/head`);
-    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web' }, head(rewritten))).toEqual({ app: expect.anything(), steps: [migrate] });
+    expect(await planInPlaceUpdate(7, { sha: first, appName: 'web', dir: previewDir() }, head(rewritten))).toEqual({
+      app: expect.anything(),
+      steps: [migrate],
+      sha: expect.any(String),
+    });
   });
 });
 
@@ -142,7 +185,7 @@ describe('updatePreview', () => {
     const update = await updatePreview(7, head(sha));
     expect(update).toEqual({ kind: 'in-place', from: first, sha, url: 'https://h:20001', rerun: ['dependencias'] });
     expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install]);
-    const state = JSON.parse(await readFile(statePath(), 'utf8'));
+    const state = await stateOf();
     expect(state).toMatchObject({ sha, startedAt: '2026-10-19T10:00:00.000Z' });
     expect(state.updating).toBeUndefined();
     expect(state.updatedAt).toEqual(expect.any(String));
@@ -154,8 +197,53 @@ describe('updatePreview', () => {
   });
 
   it('is null for a PR without a preview up', async () => {
-    await rm(statePath());
+    await db!.deleteFrom('pr_previews').execute();
     expect(await updatePreview(7, head(first))).toBeNull();
+  });
+
+  it('waits while a run works in the workshop: its push moves the preview later', async () => {
+    const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
+    runWorking = true;
+
+    const update = await updatePreview(7, head(sha));
+
+    expect(update).toEqual({ kind: 'current' });
+    expect(appRerun).not.toHaveBeenCalled();
+    expect(await stateOf()).toMatchObject({ sha: first });
+    expect((await stateOf()).updating).toBeUndefined();
+  });
+});
+
+describe('resumePreview', () => {
+  beforeEach(async () => {
+    await writePreview({ ...(await stateOf()), status: 'paused', pausedAt: '2026-10-19T11:00:00.000Z', pausedBy: 'ttl' });
+  });
+
+  it('starts the stack and its processes again, with its data, on the same commit', async () => {
+    const result = await resumePreview(7, head(first));
+
+    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [web]);
+    expect(result).toMatchObject({ appName: 'web', sha: first, url: 'https://h:20001' });
+    const state = await stateOf();
+    expect(state).toMatchObject({ status: 'up', sha: first });
+    expect(state.pausedAt).toBeUndefined();
+    expect(state.startedAt).not.toBe('2026-10-19T10:00:00.000Z');
+  });
+
+  it('comes back at the head, running again what the commits since touched', async () => {
+    const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
+
+    const result = await resumePreview(7, head(sha));
+
+    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install, web]);
+    expect(result).toMatchObject({ sha });
+    expect(await stateOf()).toMatchObject({ status: 'up', sha });
+  });
+
+  it('is null for a preview that is not paused', async () => {
+    await writePreview({ ...(await stateOf()), status: 'up' });
+
+    expect(await resumePreview(7, head(first))).toBeNull();
   });
 });
 
@@ -200,7 +288,7 @@ describe('updatePreview — data', () => {
       preparado: ['Cliente demo con 30 catálogos', '3 catálogos vencidos'],
       noPreparado: ['un cliente sin email'],
     });
-    const state = JSON.parse(await readFile(statePath(), 'utf8'));
+    const state = await stateOf();
     expect(state.preparing).toBeUndefined();
     // What the tablero's Preview tab shows (#518): all of what's ready.
     expect(state.data).toEqual({ preparado: ['Cliente demo con 30 catálogos', '3 catálogos vencidos'], noPreparado: ['un cliente sin email'] });

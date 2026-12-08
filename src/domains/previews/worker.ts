@@ -18,6 +18,8 @@ import {
   renderPreviewUpdated,
   renderPreviewUpdateFailed,
   previewOrigin,
+  readPreviewOf,
+  resumePreview,
   startPreview,
   stopPreview,
   updatePreview,
@@ -98,6 +100,18 @@ async function run(): Promise<void> {
   if (pr.isCrossRepository) {
     await reply('No levanto previews de pull requests que vienen de un fork: su código no corre en el runner.', true);
     return;
+  }
+  // A paused one comes back with its data (#898, part 4), unless what's
+  // asked of it is different.
+  const paused = await readPreviewOf(request.prNumber);
+  const args = request.args?.trim() || undefined;
+  if (paused?.status === 'paused' && (!args || args === paused.args)) {
+    await reply(`⏳ Reanudando la preview con sus datos, en \`${pr.headRefOid.slice(0, 7)}\`. Te aviso aquí cuando esté.`);
+    const resumed = await resumePreview(request.prNumber, pr);
+    if (resumed) {
+      await reply(renderPreviewReady(resumed, config.githubLogin, config.previewTtlMinutes));
+      return;
+    }
   }
   await reply(renderPreviewStarting(pr.headRefOid, config.previewPrepareData));
   await reply(

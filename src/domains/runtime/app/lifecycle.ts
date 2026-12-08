@@ -98,6 +98,29 @@ export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]
   return { appName: state.appName, app, dir, baseUrl, ctx, stateDir: await stateDirOf(dir) };
 }
 
+// Stops the app appUp left in `dir` without losing its data (#898, part
+// 4): its processes go and its compose stack stops, with its containers
+// and volumes kept. appRerun with stepsToResume brings it back. Never
+// throws, like appDown.
+export async function appPause(dir: string): Promise<void> {
+  const state = await readState(dir);
+  if (!state) return;
+
+  for (const p of state.processes) await host().stopGroup(p.pid);
+  if (state.composeFile && (await host().fs.exists(state.composeFile)))
+    await host()
+      .exec('docker', [...composeArgs(state), 'stop'], { cwd: dir, env: appEnv() })
+      .catch((error) => log.error(`appPause: 'docker compose stop' falló para ${state.project}`, error));
+  await writeState(dir, { ...state, processes: [] });
+}
+
+// What brings a paused app back on its stack (appRerun): the compose stack
+// and every process, and the waits between them, in the manifest's order;
+// of the rest, only `rerun` (the steps the commits since touched).
+export function stepsToResume(app: AppDefinition, rerun: AppStep[]): AppStep[] {
+  return app.steps.filter((step) => 'compose' in step || 'start' in step || 'wait' in step || rerun.includes(step));
+}
+
 // The compose stack appUp left running in `dir`, from its state — never
 // from the checkout: the arguments that follow `docker`, and its services.
 // Null when the app has none. What app.exec runs in (services.ts).

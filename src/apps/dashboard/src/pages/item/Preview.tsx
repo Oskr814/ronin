@@ -22,14 +22,23 @@ import { entryRun, FAILED, runEntries, runNames, runsOf, type Action } from './m
 const GOING = ['queued', 'running'];
 
 // What it's going through, in a chip: the only thing on the tab that moves.
-function stateOf(up: ItemView['item']['preview'], last: ItemCommand | undefined): { cls: string; text: string; live?: boolean } {
+function stateOf(up: ItemView['item']['preview'], paused: boolean, last: ItemCommand | undefined): { cls: string; text: string; live?: boolean } {
   if (up?.updating) return { cls: 'run', text: 'actualizándose', live: true };
   if (up?.preparing) return { cls: 'run', text: 'preparando los datos', live: true };
   if (up) return { cls: 'ok', text: 'lista' };
-  if (last && GOING.includes(last.status)) return { cls: 'run', text: last.kind === 'preview-stop' ? 'bajándose' : 'levantándose', live: true };
+  if (last && GOING.includes(last.status))
+    return { cls: 'run', text: last.kind === 'preview-stop' ? 'bajándose' : paused ? 'reanudándose' : 'levantándose', live: true };
+  if (paused) return { cls: 'idle', text: 'pausada' };
   if (last?.status === 'failed') return { cls: 'crit', text: 'no se pudo' };
   return { cls: 'idle', text: 'abajo' };
 }
+
+// Why a preview was paused (#898), in the words of its note.
+const PAUSED_BY = { ttl: 'se cumplió su tiempo', limit: 'otra preview necesitaba su lugar', restart: 'ronin se reinició' };
+const pausedWhen = (at: string) => {
+  const ago = short(Date.now() - Date.parse(at));
+  return ago === 'recién' ? 'Pausada recién' : `Pausada hace ${ago}`;
+};
 
 export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => void }) {
   const session = useSession();
@@ -37,15 +46,17 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const { item } = v;
   const w = useWords()(item.repo);
   const d = v.detail.data;
-  const up = item.preview;
+  // A paused preview (#898) keeps its data, not its URL: it's down until it comes back.
+  const paused = item.preview?.paused ? item.preview : undefined;
+  const up = paused ? undefined : item.preview;
   const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
   const asked = (commands ?? []).filter((c) => PREVIEW_COMMANDS.includes(c.kind));
   const last = asked[0];
-  const state = stateOf(up, last);
+  const state = stateOf(up, Boolean(paused), last);
   const can = session.can(item.repo, 'acciones');
   const action = (id: string) => (can ? d?.actions?.find((a) => a.id === id) : undefined);
   const again = action('preview');
-  const prNumber = up?.prNumber ?? d?.preview?.prNumber ?? last?.number ?? undefined;
+  const prNumber = up?.prNumber ?? paused?.prNumber ?? d?.preview?.prNumber ?? last?.number ?? undefined;
   const left = up?.expiresAt ? Date.parse(up.expiresAt) - Date.now() : null;
   const safe = up && /^https?:\/\//.test(up.url);
   const host = up?.url.replace(/^https?:\/\//, '');
@@ -133,14 +144,19 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             {up?.updating && <p className="pvt-note">Pasando al commit nuevo {w.change.of}. Mientras tanto responde con el anterior, en la misma URL.</p>}
             {left !== null && (
               <div className="pvt-ttl">
-                <span>Se baja en</span>
+                <span>Se pausa en</span>
                 <div className="ttl">
                   <span style={{ width: `${Math.max(0, Math.min(100, (left / (60 * 60 * 1000)) * 100))}%` }} />
                 </div>
                 <Live className="mono" until={up!.expiresAt!} text={clock(left)} />
               </div>
             )}
-            {!up && !GOING.includes(last?.status ?? '') && (
+            {paused?.paused && !GOING.includes(last?.status ?? '') && (
+              <p className="pvt-note">
+                {pausedWhen(paused.paused.at)}: {PAUSED_BY[paused.paused.by]}. Sus datos se guardan, y vuelve en el último commit {w.change.of}.
+              </p>
+            )}
+            {!up && !paused && !GOING.includes(last?.status ?? '') && (
               <p className="pvt-note">
                 {capital(w.change.the)} no tiene una preview arriba.
                 {last?.kind === 'preview-stop' ? ` La bajó ${last.requestedBy} hace ${short(Date.now() - Date.parse(last.finishedAt ?? last.createdAt))}.` : ''}
@@ -153,7 +169,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
         {again && !up && !state.live && (
           <div className="pvt-acts">
             <button className="btn-s primary" onClick={() => pick(again)}>
-              Levantar la preview…
+              {paused ? 'Reanudar la preview…' : 'Levantar la preview…'}
             </button>
           </div>
         )}

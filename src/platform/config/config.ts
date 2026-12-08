@@ -191,12 +191,15 @@ export const config = {
   // browser's cookies for it. Empty, the machine's own node, the dashboard's
   // (a runner installed by hand): it works, but it's the less safe setup.
   previewsTailscaleSocket: process.env.TAILSCALE_PREVIEWS_SOCKET ?? '',
-  previewMaxPerRepo: 2 as number,
-  // A preview nobody took down goes on its own this long after it came up
+  // Previews up at once (#898, part 4): per workspace and in the
+  // installation; past either, the oldest up is paused.
+  previewMaxPerWorkspace: 2 as number,
+  previewMaxUp: 4 as number,
+  // A preview nobody took down is paused this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
   previewTtlMinutes: 60 as number,
   // Shared by every repo and worker on this runner: the reservations of
-  // public ports and per-app slots (domains/previews/reservations.ts).
+  // public ports (domains/previews/reservations.ts).
   previewReservationsDir: process.env.PREVIEW_RESERVATIONS_DIR || '.preview-reservations',
   // Model for the external review's worker subagents (one per criteria
   // dimension). They only gather candidates; the orchestrating session —

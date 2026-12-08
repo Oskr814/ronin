@@ -116,6 +116,16 @@ describe('listActions', () => {
     expect(of(listActions(PR_REF, gh(), changes(['apps/backoffice/a.ts']), 'Oskr814', ['backoffice'], PATHS))).not.toHaveProperty('apps');
   });
 
+  it('offers to resume a paused preview with its data, never to edit it live', () => {
+    const paused = { prNumber: 849, appName: 'backoffice', url: '', sha: 'a', paused: { at: '2026-12-07T10:00:00Z', by: 'ttl' as const } };
+
+    const actions = listActions(PR_REF, gh({ previews: [paused] }), { fetchedAt: '', pr: discussion(849) }, 'Oskr814');
+
+    expect(actions.find((a) => a.id === 'preview')).toMatchObject({ label: 'Reanudar la preview', help: expect.stringContaining('con sus datos') });
+    expect(ids(actions)).not.toContain('live-edit');
+    expect(actions.find((a) => a.id === 'preview-stop')?.help).toContain('pausada');
+  });
+
   it('offers to stop a preview that is up, and auto-merge off when its label is on', () => {
     const actions = listActions(
       PR_REF,

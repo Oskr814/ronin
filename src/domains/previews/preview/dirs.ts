@@ -11,11 +11,11 @@ export function launchPreviewWorker(request: PreviewWorkerRequest): void {
   log.info(`preview: worker lanzado para el pull request #${request.prNumber} (${request.action}, ${pid ? `pid ${pid}` : 'en la cola del runner'})`);
 }
 
-// Its own directory name, so neither sweepOrphanedWorktrees (ronin-<n>-…)
-// nor exploration (app-<name>) ever touches it.
+// Where a preview ran before it ran from its PR's workshop (#898, part 4):
+// a checkout of its own, preview-pr-<n>. What's left of them, the sweep takes.
 const PREVIEW_DIR_RE = /^preview-pr-(\d+)$/;
 
-export function previewDirFor(prNumber: number): string {
+export function legacyPreviewDirFor(prNumber: number): string {
   return join(activeRepo().worktreeBasePath, `preview-pr-${prNumber}`);
 }
 
@@ -24,7 +24,7 @@ export function previewPrFromDirName(name: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-export async function previewDirs(): Promise<number[]> {
+export async function legacyPreviewDirs(): Promise<number[]> {
   try {
     return (await host().fs.readdir(activeRepo().worktreeBasePath)).flatMap((name) => {
       const pr = previewPrFromDirName(name);

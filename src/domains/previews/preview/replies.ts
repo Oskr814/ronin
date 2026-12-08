@@ -8,8 +8,11 @@ export function describeTtl(minutes: number): string {
   return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
 }
 
-export function renderPreviewExpired(ttlMinutes: number, login: string): string {
-  return `⌛ Bajé la preview de este pull request: llevaba ${describeTtl(ttlMinutes)} arriba. Se puede levantar de nuevo desde el tablero.`;
+// A preview paused (#898, part 4): its data stays, and it comes back at
+// the PR's head.
+export function renderPreviewPaused(why: 'ttl' | 'limit', ttlMinutes: number): string {
+  const reason = why === 'ttl' ? `llevaba ${describeTtl(ttlMinutes)} arriba` : 'otra preview necesitaba su lugar';
+  return `⏸️ Pausé la preview de este pull request: ${reason}. Sus datos se guardan; vuelve con \`/preview\` o desde el tablero, en el último commit.`;
 }
 
 export function renderPreviewStarting(sha: string, withData: boolean): string {
@@ -45,7 +48,7 @@ export function untouchedAppNote(appName: string, path: string): string {
 // down, update it or ask for more data is in the docs, not here
 // every time.
 export function renderPreviewReady(result: PreviewResult, login: string, ttlMinutes = 0): string {
-  const lifetime = ttlMinutes > 0 ? `se baja sola en ${describeTtl(ttlMinutes)}` : 'se baja sola al mergear o cerrar el pull request';
+  const lifetime = ttlMinutes > 0 ? `se pausa sola en ${describeTtl(ttlMinutes)}, con sus datos` : 'se baja sola al mergear o cerrar el pull request';
   const where = personal() ? 'se abre en este equipo' : 'solo desde la tailnet';
   const stop = personal() ? '' : ' Desde el tablero se baja antes.';
   const users = result.users.map((u) => `| ${u.role} | \`${u.username}\` | \`${u.password}\` |`);

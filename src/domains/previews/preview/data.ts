@@ -12,8 +12,8 @@ import { knowledgeForRun, parseLearned, saveLearned } from '@domains/knowledge/k
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { previewTask } from '../prompts.js';
 import { parseSeedCatalog, readSeedCatalog, saveSeedCatalog, seedCatalogPath } from '../seed-catalog.js';
-import { resetCheckout } from './checkout.js';
-import { markPrepared, readPreviewState, writePreviewState } from './state.js';
+import { refreshWorkshop } from '@platform/agents/workshop.js';
+import { markPrepared, patchPreview } from './state.js';
 import type { PreviewData } from '../types.js';
 
 // What preview-data-delta answers: whether the new commits need more data.
@@ -138,7 +138,7 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
 // (see completeData).
 export async function prepareData(opts: {
   prNumber: number;
-  pr: Pick<PrHead, 'title' | 'body' | 'baseRefName' | 'headRefOid'>;
+  pr: Pick<PrHead, 'title' | 'body' | 'baseRefName' | 'headRefOid' | 'headRefName'>;
   session: AppSession;
   instruction?: string;
   since?: { from: string; previous: { preparado: string[]; noPreparado: string[] } };
@@ -202,9 +202,9 @@ export async function prepareData(opts: {
     return { error: (error as Error).message.split('\n')[0].slice(0, 300) };
   } finally {
     // The agent is told never to touch the code, and the dev server is
-    // serving it: make sure of it. Ignored files (node_modules, .ronin-app)
-    // stay.
-    await resetCheckout(dir, pr.headRefOid, await checkoutAgent(dir), true).catch((error) =>
+    // serving it: make sure of it, back to the branch on origin, if no run
+    // is working in the workshop (#898). Ignored files (node_modules) stay.
+    await refreshWorkshop(dir, pr.headRefName, `preview #${prNumber}`).catch((error) =>
       log.error(`preview pull request #${prNumber}: no se pudo limpiar el checkout`, error),
     );
   }
@@ -218,7 +218,7 @@ export async function prepareData(opts: {
 // /preview brings everything back. Never fails the update.
 export async function completeData(opts: {
   prNumber: number;
-  pr: Pick<PrHead, 'title' | 'body' | 'baseRefName' | 'headRefOid'>;
+  pr: Pick<PrHead, 'title' | 'body' | 'baseRefName' | 'headRefOid' | 'headRefName'>;
   session: AppSession;
   from: string;
   instruction?: string;
@@ -257,8 +257,7 @@ export async function completeData(opts: {
   }
   log.info(`preview pull request #${prNumber}: ${decision.completar ? 'completando los datos' : 'los datos siguen sirviendo'} (${decision.motivo})`);
   if (!decision.completar) return { kept: decision.motivo };
-  const state = await readPreviewState(session.dir);
-  if (state) await writePreviewState(session.dir, { ...state, preparing: true });
+  await patchPreview(prNumber, { preparing: true });
   const data = await prepareData({ prNumber, pr, session, since: { from, previous }, ...(instruction ? { instruction } : {}) });
   // What the next update builds on: everything left ready so far, and what
   // is still missing as of now.
@@ -269,6 +268,6 @@ export async function completeData(opts: {
       .catch((error) => log.error(`preview pull request #${prNumber}: no se pudieron guardar los datos completados`, error));
   }
   // The tab shows all of what's ready; a failed completion keeps the earlier.
-  await markPrepared(session.dir, merged ?? undefined);
+  await markPrepared(prNumber, merged ?? undefined);
   return { data };
 }

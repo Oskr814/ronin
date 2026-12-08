@@ -22,15 +22,7 @@ import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { checkoutAgent } from '@domains/runtime/app.js';
-import {
-  acquirePreviewLock,
-  launchPreviewWorker,
-  pausePreviewTtl,
-  pointPreviewAt,
-  previewDirFor,
-  readPreviewOf,
-  releasePreviewLock,
-} from '@domains/previews/preview.js';
+import { acquirePreviewLock, launchPreviewWorker, pausePreviewTtl, pointPreviewAt, readPreviewOf, releasePreviewLock } from '@domains/previews/preview.js';
 import { LiveClaude } from '@platform/agents/live-claude.js';
 import { FinishRefused, headMessage, headSha, headTree, keep, reset, resume, snapshot } from '@platform/git/live-checkout.js';
 import type { LiveCheckout, LiveOutcome, LiveDaemonRequest } from './types.js';
@@ -40,6 +32,8 @@ import { checkoutOps, keptBranch, LiveSession } from './session.js';
 import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
 import { getSession, lastClosedOf, supersedeKept, updateSession, useToken } from './store.js';
 import { handWorkersTo } from '@platform/workers/worker-launch.js';
+import { workshopLock } from '@platform/agents/workshop.js';
+import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 
 const request = workerRequest<LiveDaemonRequest>();
 
@@ -80,10 +74,11 @@ async function main(): Promise<void> {
     }
     const startedAt = Date.now();
     let proxyUp = false;
+    let workshop: string | null = null;
     try {
       const state = await readPreviewOf(prNumber);
       const main = state?.published?.[0];
-      if (!state || !main) {
+      if (state?.status !== 'up' || !main) {
         await fail('la preview no está arriba');
         return;
       }
@@ -93,7 +88,14 @@ async function main(): Promise<void> {
         return;
       }
 
-      const dir = previewDirFor(prNumber);
+      // It writes in the PR's workshop (#898): no run moves it meanwhile.
+      const dir = state.dir;
+      workshop = workshopLock(dir);
+      if (!(await tryLockResource(workshop))) {
+        workshop = null;
+        await fail('ronin está trabajando en este pull request: vuelve a intentarlo cuando termine');
+        return;
+      }
       const checkout: LiveCheckout = { dir, repo: activeRepo().productRepoPath, user: await checkoutAgent(dir) };
       const base = await headSha(checkout);
       // What an earlier session that was cut left in the checkout goes to
@@ -237,6 +239,7 @@ async function main(): Promise<void> {
       if (proxyUp)
         await pointPreviewAt(prNumber, null).catch((error) => log.error(`sesión en vivo #${prNumber}: la preview no volvió a apuntar a la aplicación`, error));
       await pausePreviewTtl(prNumber, Date.now() - startedAt).catch(() => {});
+      if (workshop) await unlockResource(workshop).catch(() => {});
       await releasePreviewLock(prNumber);
       // The preview catches up with the PR: the session's commit, or someone else's.
       launchPreviewWorker({ repo: request.repo, prNumber, action: 'update' });

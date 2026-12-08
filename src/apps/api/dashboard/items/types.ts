@@ -171,6 +171,10 @@ export interface PreviewView {
   // The commit it's on, and whether it's moving to a newer one.
   sha: string;
   updating?: boolean;
+  // Paused (#898, part 4): its app stopped with its data kept, since `at`,
+  // for its time (`ttl`), to make room for another (`limit`) or because
+  // ronin restarted. /preview brings it back at the PR's head.
+  paused?: { at: string; by: 'ttl' | 'limit' | 'restart' };
   // A live edit session on it (#752): its time doesn't run while it's open.
   live?: { id: string; owner: string; status: 'starting' | 'open' | 'finishing'; files: number };
   // What the last session that closed without finishing kept on a branch

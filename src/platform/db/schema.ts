@@ -508,6 +508,17 @@ export interface PrCompanionsTable {
   beat_at: MaybeStamp;
 }
 
+// A PR's preview, up or paused (domains/previews/preview/state.ts, #898):
+// `state` is its PreviewState.
+export interface PrPreviewsTable {
+  repo: string;
+  pr: number;
+  status: string;
+  dir: string;
+  state: ColumnType<unknown, string, string>;
+  changed_at: Stamp;
+}
+
 // The GitHub tokens the dashboard handed out, sealed (apps/api/http/tokens.ts).
 export interface DashboardTokensTable {
   token_hash: string;
@@ -855,6 +866,7 @@ export interface Database {
   pr_presentations: PrPresentationsTable;
   pr_questions: PrQuestionsTable;
   pr_companions: PrCompanionsTable;
+  pr_previews: PrPreviewsTable;
   dashboard_tokens: DashboardTokensTable;
   dashboard_sessions: DashboardSessionsTable;
   person_accounts: PersonAccountsTable;

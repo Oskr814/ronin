@@ -169,7 +169,8 @@ export async function snapshot(access: Access, login: string) {
     despliegues: entries.some((entry) => entry.deploy && can(access, entry.productRepo, 'desplegar')),
     // Each app a repo explores, with its exploration PR and whether it runs now (#155).
     exploraciones: explorationRows(entries, prsOf(entries, github), runs, await liveRuns(entries)),
-    previews: github.flatMap((gh) => (gh ? gh.previews.map((p) => ({ ...p, repo: gh.repo })) : [])),
+    // The ones up: a paused one is only seen on its item (#898).
+    previews: github.flatMap((gh) => (gh ? gh.previews.filter((p) => !p.paused).map((p) => ({ ...p, repo: gh.repo })) : [])),
     github: github.map((gh, i) => ({ repo: repos[i], fetchedAt: gh?.fetchedAt ?? null, ...(gh?.error ? { error: gh.error } : {}) })),
     // How each repo's integrations name a change and an issue (#611).
     vocabulary: await repoVocabularies(getDb(), repos).catch((error: unknown) => {

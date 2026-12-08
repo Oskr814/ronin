@@ -91,7 +91,7 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
             `${p.repo}#${p.prNumber}`,
             p.preparing || p.updating ? 'run' : 'ok',
             `Preview de #${p.prNumber} ${p.updating ? 'actualizando' : p.preparing ? 'preparando datos' : 'arriba'}`,
-            `${p.appName} · ${repoShort(p.repo)}${left !== null ? ` · se baja en ${short(left)}` : ''}`,
+            `${p.appName} · ${repoShort(p.repo)}${left !== null ? ` · se pausa en ${short(left)}` : ''}`,
             p.startedAt ? short(now - Date.parse(p.startedAt)) : '',
             item?.id,
           );

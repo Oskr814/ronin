@@ -19,7 +19,8 @@ const EXPLORE_ICON = (
 // An item's preview, on its sidebar row: ready to open, or still on its way
 // (its data being prepared, or moving to a new commit).
 function PreviewTag({ preview, w }: { preview: Item['preview']; w: Words }) {
-  if (!preview) return null;
+  // A paused one (#898) has nothing to open: its tab says so.
+  if (!preview || preview.paused) return null;
   // A live edit session on it (#752): whose, and how much it has unsaved.
   if (preview.live) {
     const n = preview.live.files;

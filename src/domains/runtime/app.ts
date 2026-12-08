@@ -8,5 +8,5 @@ export { appEnv, appProjectName, rewriteComposeConfig } from './app/env.js';
 export { APP_STATE_DIR, appStateDir, removeAppState } from './app/state.js';
 export type { AppSession, AppUpOptions } from './types.js';
 export { stepLabel, waitForUrl } from './app/steps.js';
-export { appCompose, appDown, appRerun, appUp, attachApp } from './app/lifecycle.js';
+export { appCompose, appDown, appPause, appRerun, appUp, attachApp, stepsToResume } from './app/lifecycle.js';
 export { appWorktreeDirFor, checkoutAgent, checkoutGit, ensureAppWorktree, isAgentCheckout, removeAppCheckout } from './app/checkout.js';

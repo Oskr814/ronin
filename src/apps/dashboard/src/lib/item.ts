@@ -75,9 +75,11 @@ export function previewDot(item: Item, commands: ItemCommand[]): { cls: 'ok' | '
   const preview = item.preview;
   if (preview?.preparing) return { cls: 'run', label: 'preparando los datos' };
   if (preview?.updating) return { cls: 'run', label: 'actualizándose' };
-  if (preview) return { cls: 'ok', label: 'arriba' };
+  if (preview && !preview.paused) return { cls: 'ok', label: 'arriba' };
   const asked = commands.some((c) => (c.kind === 'preview' || c.kind === 'preview-update') && (c.status === 'queued' || c.status === 'running'));
-  return asked ? { cls: 'run', label: 'levantándose' } : { cls: 'idle', label: 'abajo' };
+  if (asked) return { cls: 'run', label: preview?.paused ? 'reanudándose' : 'levantándose' };
+
+  return preview?.paused ? { cls: 'idle', label: 'pausada' } : { cls: 'idle', label: 'abajo' };
 }
 
 // The tab shown: the one chosen, while the page has it, or the first.

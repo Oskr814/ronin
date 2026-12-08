@@ -86,7 +86,8 @@ describe('values', () => {
       'explore.functionsPerNight',
       'preview.prepareData',
       'preview.ttlMinutes',
-      'preview.maxPerRepo',
+      'preview.maxPerWorkspace',
+      'preview.maxUp',
     ]);
   });
 });

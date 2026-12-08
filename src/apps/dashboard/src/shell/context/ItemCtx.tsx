@@ -111,7 +111,7 @@ export function ItemCtx({ item }: { item: Item }) {
           </ul>
         </section>
       ) : null}
-      {item.preview ? <Preview item={item} preview={item.preview} /> : null}
+      {item.preview && !item.preview.paused ? <Preview item={item} preview={item.preview} /> : null}
       {shown ? (
         <>
           <section>

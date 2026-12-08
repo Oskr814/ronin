@@ -1,104 +1,110 @@
 import { join } from 'node:path';
+import { sql } from 'kysely';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { appStateDir } from '@domains/runtime/app.js';
 import { PreviewReservations } from '../reservations.js';
-import { previewDirFor, previewDirs, previewPrFromDirName, previewWorkerBusy } from './dirs.js';
+import { previewWorkerBusy } from './dirs.js';
 import { personal, servePort, unservePort } from './publish.js';
 import type { PreviewState, PreviewData, PreviewPublication } from '../types.js';
 
+// A PR's preview, up or paused (#898, part 4), in pr_previews: one row per
+// PR while it has one, its PreviewState as it is. The limits count the rows
+// up (limits.ts); the tablero reads them.
+
 export const reservations = (): PreviewReservations => new PreviewReservations(config.previewReservationsDir);
 
-// Per repo, not per app: a repo with several apps still runs at most
-// previewMaxPerRepo previews, whichever apps they are.
-export function slotKey(): string {
-  return activeRepo()
-    .productRepo.toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-');
+const repo = () => activeRepo().productRepo;
+const toState = (row: { state: unknown; status: string; dir: string }) =>
+  ({ ...(row.state as PreviewState), status: row.status, dir: row.dir }) as PreviewState;
+
+// The PR's preview, up or paused: what the tablero shows in its Preview tab (#518).
+export async function readPreviewOf(prNumber: number): Promise<PreviewState | null> {
+  const row = await getDb()
+    .selectFrom('pr_previews')
+    .select(['state', 'status', 'dir'])
+    .where('repo', '=', repo())
+    .where('pr', '=', prNumber)
+    .executeTakeFirst();
+
+  return row ? toState(row) : null;
 }
 
-// Next to the app's own state (appStateDir): out of the checkout when it is
-// the agent's.
-export async function previewStatePath(dir: string): Promise<string> {
-  return join(await appStateDir(dir), 'preview.json');
+export async function writePreview(state: PreviewState): Promise<void> {
+  const values = { status: state.status, dir: state.dir, state: JSON.stringify(state), changed_at: sql<string>`now()` };
+  await getDb()
+    .insertInto('pr_previews')
+    .values({ repo: repo(), pr: state.prNumber, ...values })
+    .onConflict((oc) => oc.columns(['repo', 'pr']).doUpdateSet(values))
+    .execute();
+}
+
+// Changes some of its fields, if it still has one.
+export async function patchPreview(prNumber: number, patch: Partial<PreviewState>, drop: Array<keyof PreviewState> = []): Promise<PreviewState | null> {
+  const state = await readPreviewOf(prNumber);
+  if (!state) return null;
+
+  const next = { ...state, ...patch };
+  for (const key of drop) delete next[key];
+  await writePreview(next);
+
+  return next;
+}
+
+export async function deletePreview(prNumber: number): Promise<void> {
+  await getDb().deleteFrom('pr_previews').where('repo', '=', repo()).where('pr', '=', prNumber).execute();
 }
 
 // Where the PR's preview was asked from, for its updates (worker.ts).
 export async function previewOrigin(prNumber: number): Promise<PreviewState['origin']> {
-  return (await readPreviewState(previewDirFor(prNumber)))?.origin;
-}
-
-// The PR's preview, if it's up: what the tablero shows in its Preview tab (#518).
-export function readPreviewOf(prNumber: number): Promise<PreviewState | null> {
-  return readPreviewState(previewDirFor(prNumber));
-}
-
-export async function readPreviewState(dir: string): Promise<PreviewState | null> {
-  try {
-    return JSON.parse(await host().fs.readFile(await previewStatePath(dir), 'utf8')) as PreviewState;
-  } catch {
-    return null;
-  }
-}
-
-export async function writePreviewState(dir: string, state: PreviewState): Promise<void> {
-  await host().fs.writeFile(await previewStatePath(dir), JSON.stringify(state, null, 2));
+  return (await readPreviewOf(prNumber))?.origin;
 }
 
 // The ronin.app.json the preview was brought up with, as text: an update
-// can only run steps again if the manifest is still the same one.
+// can only run steps again if the manifest is still the same one. Next to
+// the app's own state, out of the checkout.
 export async function previewManifestPath(dir: string): Promise<string> {
   return join(await appStateDir(dir), 'preview-manifest.json');
 }
 
 // The data is ready (or couldn't be): the preview is, and its state keeps
 // what was prepared, for the tablero.
-export async function markPrepared(dir: string, data?: PreviewData): Promise<void> {
-  const state = await readPreviewState(dir);
-  if (!state || (!state.preparing && !data)) return;
-  delete state.preparing;
-  if (data) state.data = data;
-  await host()
-    .fs.writeFile(await previewStatePath(dir), JSON.stringify(state, null, 2))
-    .catch((error) => log.error('preview: no se pudo marcar los datos como listos', error));
+export async function markPrepared(prNumber: number, data?: PreviewData): Promise<void> {
+  await patchPreview(prNumber, data ? { data } : {}, ['preparing']).catch((error) => log.error('preview: no se pudo marcar los datos como listos', error));
 }
 
-// The active repo's previews that are up, as their state files say — for
-// the dashboard (#65). Whether each one still answers isn't checked here.
+// The active repo's previews, up or paused — for the dashboard (#65).
+// Whether each one still answers isn't checked here.
 export async function listPreviewStates(): Promise<PreviewState[]> {
-  let entries: string[];
-  try {
-    entries = await host().fs.readdir(activeRepo().worktreeBasePath);
-  } catch {
-    return [];
-  }
+  const rows = await getDb().selectFrom('pr_previews').select(['state', 'status', 'dir']).where('repo', '=', repo()).orderBy('pr').execute();
   const states: PreviewState[] = [];
-  for (const name of entries) {
-    const pr = previewPrFromDirName(name);
-    if (pr === null) continue;
-    const state = await readPreviewState(previewDirFor(pr));
-    if (!state) continue;
+  for (const row of rows) {
+    const state = toState(row);
     // A worker that died mid-preparation (or mid-update) never cleared it:
     // nothing is preparing anymore.
-    if ((state.preparing || state.updating) && !(await previewWorkerBusy(pr))) {
+    if ((state.preparing || state.updating) && !(await previewWorkerBusy(state.prNumber))) {
       delete state.preparing;
       delete state.updating;
     }
     states.push(state);
   }
+
   return states;
 }
 
-// The active repo's previews' ports, as their states say: what the local
-// publisher opens in personal mode (#596).
+// The active repo's previews' ports, the ones up: what the local publisher
+// opens in personal mode (#596).
 export async function publishedPreviewPorts(): Promise<PreviewPublication[]> {
   const all: PreviewPublication[] = [];
-  for (const pr of await previewDirs()) {
-    const state = await readPreviewState(previewDirFor(pr));
-    all.push(...(state?.published ?? []).map((p, i) => (i === 0 && state?.liveProxy ? { public: p.public, local: state.liveProxy } : p)));
+  for (const state of await listPreviewStates()) {
+    if (state.status !== 'up') continue;
+
+    all.push(...(state.published ?? []).map((p, i) => (i === 0 && state.liveProxy ? { public: p.public, local: state.liveProxy } : p)));
   }
+
   return all;
 }
 
@@ -108,21 +114,24 @@ export async function publishedPreviewPorts(): Promise<PreviewPublication[]> {
 // `tailscale serve` is pointed again; in personal mode the local publisher
 // follows the state.
 export async function pointPreviewAt(prNumber: number, proxyPort: number | null): Promise<void> {
-  const dir = previewDirFor(prNumber);
-  const state = await readPreviewState(dir);
+  const state = await readPreviewOf(prNumber);
   const main = state?.published?.[0];
-  if (!state || !main) throw new Error(`la preview del pull request #${prNumber} no está publicada`);
-  const { liveProxy: _, ...rest } = state;
-  await writePreviewState(dir, proxyPort ? { ...rest, liveProxy: proxyPort } : rest);
+  if (!state || state.status !== 'up' || !main) throw new Error(`la preview del pull request #${prNumber} no está publicada`);
+
+  await patchPreview(prNumber, proxyPort ? { liveProxy: proxyPort } : {}, proxyPort ? [] : ['liveProxy']);
   if (personal()) return;
+
   await unservePort(main.public);
   await servePort(main.public, proxyPort ?? main.local);
 }
 
 // The time a live session was open doesn't count toward the preview's TTL.
 export async function pausePreviewTtl(prNumber: number, ms: number): Promise<void> {
-  const dir = previewDirFor(prNumber);
-  const state = await readPreviewState(dir);
+  const state = await readPreviewOf(prNumber);
   if (!state?.startedAt || !(ms > 0)) return;
-  await writePreviewState(dir, { ...state, startedAt: new Date(Date.parse(state.startedAt) + ms).toISOString() });
+
+  await patchPreview(prNumber, { startedAt: new Date(Date.parse(state.startedAt) + ms).toISOString() });
 }
+
+// Whether `dir` still exists: a workshop the disk's limit took goes with its preview.
+export const checkoutThere = (dir: string) => host().fs.exists(dir);

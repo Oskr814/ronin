@@ -45,6 +45,9 @@ interface WorkshopState {
   // The questions' copy of the session (#898, part 2): forked from `from`,
   // the session as it was then. A new session of the branch forks anew.
   questions?: { from: string; session: string };
+  // An app runs from the clone (a preview, #898 part 4): neither the sweep
+  // nor the disk's limit takes it while it does.
+  app?: boolean;
 }
 
 export type WorkshopCheckout = Extract<TaskCheckout, { kind: 'branch' } | { kind: 'pr-branch' }>;
@@ -56,6 +59,10 @@ export const workshopDirFor = (branch: string) => join(activeRepo().worktreeBase
 const homeOf = (dir: string) => `${dir}.agent`;
 const stateFile = (dir: string) => join(homeOf(dir), 'workshop.json');
 const lockOf = (dir: string) => `workshop:${activeRepo().productRepo}:${dir.slice(dir.lastIndexOf('/') + 1)}`;
+
+// The lock a run holds while it works in the clone, for whoever else
+// writes in it (a live edit session).
+export const workshopLock = lockOf;
 
 async function readState(dir: string): Promise<WorkshopState | null> {
   try {
@@ -98,6 +105,9 @@ async function ready(dir: string, branch: string, checkout: WorkshopCheckout, pu
   const ref = await startRef(branch, checkout);
   const held = (await host().fs.exists(join(dir, '.git'))) ? await checkoutLease(dir) : null;
   if (held) {
+    // What an app's containers wrote in it is root's (a preview, part 4):
+    // back to its user, or its git can't move or clean it.
+    if ((await readState(dir))?.app) await host().exec('chown', ['-R', `${held.uid}:${held.gid}`, dir]);
     const git = (args: string[]) => host().exec('git', args, asAgent(held, { cwd: dir }));
     await git(['fetch', '--quiet', '--no-tags', repo, '+refs/remotes/origin/*:refs/remotes/origin/*']);
     await git(['reset', '--quiet', '--hard']);
@@ -176,18 +186,34 @@ export interface Reading {
   from: string | null;
 }
 
-export async function openWorkshop(branch: string, purpose: string): Promise<Reading> {
+// The PR's clone, brought to the branch on origin if nobody is working in
+// it (`fresh`), as it is if a run is; made, once the run that makes it is done.
+export async function workshopClone(branch: string, purpose: string): Promise<{ dir: string; user: AgentLease; fresh: boolean }> {
   const dir = workshopDirFor(branch);
   let user: AgentLease | null = null;
   const fresh = await withResourceLock(lockOf(dir), 'skip', async () => {
     user = await ready(dir, branch, { kind: 'pr-branch' }, purpose);
   });
   if (!fresh) user = (await host().fs.exists(join(dir, '.git'))) ? await checkoutLease(dir) : null;
-  // No clone yet, and a run is making it: once it's done.
   if (!user)
     await withResourceLock(lockOf(dir), 'wait', async () => {
       user = await ready(dir, branch, { kind: 'pr-branch' }, purpose);
     });
+
+  return { dir, user: user!, fresh: fresh && Boolean(user) };
+}
+
+// Says an app runs from the workshop, or no longer does.
+export async function markWorkshopApp(dir: string, on: boolean): Promise<void> {
+  const state = (await readState(dir)) ?? null;
+  if (!state && !on) return;
+
+  const { app: _, ...rest } = state ?? { branch: '', at: new Date().toISOString() };
+  await writeState(dir, on ? { ...rest, app: true } : rest);
+}
+
+export async function openWorkshop(branch: string, purpose: string): Promise<Reading> {
+  const { dir, user } = await workshopClone(branch, purpose);
 
   const claude = join(homeOf(dir), 'claude');
   await host().fs.mkdir(homeOf(dir), { recursive: true, mode: 0o711 });
@@ -196,7 +222,7 @@ export async function openWorkshop(branch: string, purpose: string): Promise<Rea
   const kept = (id: string | undefined) => (id ? sessionKept(id, { kept: claude, account: repoAccount().claudeConfigDir }) : Promise.resolve(false));
   const from = (await kept(state.session)) ? state.session! : null;
   await writeState(dir, { ...state, branch, at: new Date().toISOString() });
-  const base = { dir, user: user!, claude, from };
+  const base = { dir, user, claude, from };
   if (from && state.questions?.from === from && (await kept(state.questions.session))) return { ...base, resume: state.questions.session, fork: false };
 
   return { ...base, resume: from, fork: Boolean(from) };
@@ -248,7 +274,7 @@ export async function sweepWorkshops(open: Pick<PullRequestStatus, 'headRefName'
   for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
     const state = await readState(dir);
     const idle = !state || now - Date.parse(state.at) > GRACE_MS;
-    if ((state && branches.has(state.branch)) || !idle) continue;
+    if ((state && branches.has(state.branch)) || !idle || state?.app) continue;
 
     if (await removeWorkshop(dir)) swept.push(state?.branch ?? dir);
   }
@@ -283,6 +309,8 @@ export async function pruneWorkshops(limitGb = config.workshopDiskGb): Promise<s
     await withActiveRepo(entry, async () => {
       for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
         const state = await readState(dir);
+        if (state?.app) continue;
+
         all.push({ dir, kb: await sizeKb(dir).catch(() => 0), at: state ? Date.parse(state.at) : 0, repo: entry });
       }
     });
