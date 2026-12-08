@@ -115,6 +115,7 @@ describe('a change asked of the companion', () => {
     expect(text).toMatch(/deshizo[\s\S]*- El botón en naranja/);
     expect(text).toMatch(/Esta vez sí cambias archivos/);
     expect(text).toMatch(/`Commit: <asunto del commit>`/);
+    expect(text).toMatch(/Si es una pregunta, contéstala sin cambiar nada, directo/);
   });
 
   it('reads the subject off the reply, or takes its first line', () => {
