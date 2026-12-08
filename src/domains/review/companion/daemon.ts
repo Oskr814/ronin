@@ -285,6 +285,8 @@ async function main(): Promise<void> {
       clearInterval(beating);
       await (agent as LiveClaude | null)?.stop().catch(() => {});
       await stampCompanion(db, repo, pr, 'beat_at', null).catch(() => {});
+      // Gone, not starting: what's asked from now on launches another (launch.ts).
+      await stampCompanion(db, repo, pr, 'launched_at', null).catch(() => {});
       await unlockResource(lockName(pr));
       process.off('SIGTERM', stop);
       process.off('SIGINT', stop);

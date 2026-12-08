@@ -16,7 +16,7 @@ const WAITING_MS = 4_000;
 export const changeGoing = (c: PrChange) => c.status === 'pending' || c.status === 'working';
 
 const busy = (v: ChangesView | undefined) =>
-  Boolean(v && (v.changes.some(changeGoing) || v.actions.some((a) => a.status === 'pending' || a.status === 'running')));
+  Boolean(v && ((v.changes ?? []).some(changeGoing) || (v.actions ?? []).some((a) => a.status === 'pending' || a.status === 'running')));
 
 export function usePrChanges(key: string, shown: boolean) {
   return useQuery({
@@ -60,7 +60,7 @@ export function useChangeAction(key: string) {
 // The changes of the current round: since the last one sent, discarded or
 // kept apart, those asked after it.
 export function currentRound(v: ChangesView | undefined): PrChange[] {
-  if (!v) return [];
+  if (!v?.changes) return [];
 
   const closed = ['sent', 'discarded', 'kept'];
   let from = 0;

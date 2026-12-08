@@ -66,7 +66,7 @@ export function ChangesPanel({ item, repo, headSha, can }: { item: string; repo:
   const done = round.filter((c) => c.status === 'done');
   const owner = data?.owner ?? null;
   const mine = !owner || owner === me;
-  const lastAction = data?.actions[0];
+  const lastAction = data?.actions?.[0];
   const acting = lastAction && (lastAction.status === 'pending' || lastAction.status === 'running');
   const going = round.some(changeGoing);
   const lastDone = done.at(-1);
@@ -143,7 +143,7 @@ export function ChangesPanel({ item, repo, headSha, can }: { item: string; repo:
         <div className="chg-ask">
           <textarea
             value={text}
-            aria-label="Pedir un cambio"
+            aria-label="Cambio para ronin"
             placeholder="Qué cambiar. ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes."
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -178,7 +178,7 @@ export function ChangesPanel({ item, repo, headSha, can }: { item: string; repo:
               </>
             )}
             <button type="button" className="btn-s primary" disabled={!text.trim() || !headSha || sending} onClick={() => void request()}>
-              Pedir el cambio
+              Pedir a ronin
             </button>
           </div>
         </div>
