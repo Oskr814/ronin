@@ -197,10 +197,13 @@ export class ChatRelay {
     };
   }
 
-  // The last action on the changes, done or failed: a line in the chat.
+  // The last action on the changes, done or failed: a line in the chat,
+  // unless a new round started after it.
   private notices(): LiveNotice[] {
     const last = this.changes.actions[0];
     if (!last || last.status === 'pending' || last.status === 'running') return [];
+    const first = round(this.changes)[0];
+    if (first && first.askedAt > last.askedAt) return [];
     if (last.status === 'failed') return [{ at: last.askedAt, kind: 'info', text: `No se pudo: ${last.error ?? 'el compañero no respondió'}.` }];
 
     const say = NOTICE[last.action];

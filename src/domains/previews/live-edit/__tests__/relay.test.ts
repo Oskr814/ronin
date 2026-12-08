@@ -103,7 +103,7 @@ describe('the chat over a preview, on the companion', () => {
     ]);
     expect(view.working?.n).toBe(2);
     expect(view.files).toEqual([{ path: 'web/app.css', status: 'modified', additions: 0, deletions: 0, requests: [1] }]);
-    expect(view.notices[0]?.text).toContain('abc1234');
+    expect(view.notices).toEqual([]);
     expect(view.heldBy).toBe('luis-dev');
   });
 
