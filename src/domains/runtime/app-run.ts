@@ -11,7 +11,6 @@ import { config } from '@platform/config/config.js';
 import { mcpServer, originsOf } from './run-browser.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { leasedCloneAt } from '@platform/git/worktree.js';
-import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { host } from '@platform/host/host.js';
 
 // A run of an agent on the app, brought up from the base branch in a
@@ -31,25 +30,6 @@ import { host } from '@platform/host/host.js';
 // nor the preview sweep (preview-pr-<n>) ever touches it.
 export function prototypeDir(key: string): string {
   return join(activeRepo().worktreeBasePath, `prototype-${key}`);
-}
-
-// One prototype at a time per repo: each brings a whole app stack up, next
-// to whatever previews and exploration are already running.
-const lock = () => worktreeLock('prototype');
-
-export function prototypeWorkerBusy(): Promise<boolean> {
-  return lock().busy();
-}
-
-// Waits its turn instead of giving up: the comment was already marked done,
-// so a worker that left would drop the request for good.
-// `onWait` runs once, when the lock is taken and it starts waiting.
-export function waitForPrototypeLock(opts: { intervalMs?: number; timeoutMs?: number; onWait?: () => void | Promise<void> } = {}): Promise<boolean> {
-  return lock().wait(opts);
-}
-
-export function releasePrototypeLock(): Promise<void> {
-  return lock().release();
 }
 
 // "Admin" → "admin", "Bodega Central" → "bodega-central": an MCP server name.

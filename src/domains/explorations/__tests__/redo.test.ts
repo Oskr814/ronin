@@ -13,6 +13,11 @@ const app = {
 };
 vi.mock('@domains/runtime/manifest.js', () => ({ loadAppDefinition: async () => app }));
 const appDown = vi.hoisted(() => vi.fn());
+// Its turn in the budget of apps: always room here (budget.pg.test.ts tests it).
+vi.mock('@domains/runtime/budget.js', () => ({
+  takeAppTurn: async () => ({ release: async () => {} }),
+  withAppTurn: (_label: string, fn: () => Promise<unknown>) => fn(),
+}));
 vi.mock('@domains/runtime/app.js', () => ({
   appUp: async () => ({ baseUrl: 'http://127.0.0.1:5173', ctx: { ports: {}, port: { web: 5173 } } }),
   appDown: (...a: unknown[]) => appDown(...a),

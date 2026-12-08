@@ -3,7 +3,8 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export { releasePrototypeLock, runOnApp, runningApp, waitForPrototypeLock } from './app-run.js';
+export { runOnApp, runningApp } from './app-run.js';
+export { takeAppTurn, withAppTurn, type AppTurn } from './budget.js';
 export { parseTeamNotes } from './team-notes.js';
 export {
   appDown,

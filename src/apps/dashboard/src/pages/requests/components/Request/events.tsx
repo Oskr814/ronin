@@ -34,9 +34,7 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
       return [
         '',
         'wait',
-        d.bug
-          ? 'La reproducción esperó turno: había otra copia de la aplicación en curso en el repositorio'
-          : 'El prototipo esperó turno: había otro en curso en el repositorio',
+        d.bug ? 'La reproducción esperó turno para levantar la aplicación' : 'El prototipo esperó turno para levantar la aplicación',
         null,
         true,
       ];
