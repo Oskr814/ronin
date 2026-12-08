@@ -6,8 +6,8 @@ import { liveKey } from '@apps/dashboard/src/lib/live.js';
 import { Item } from './Item.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
-// A live edit session on the PR's preview (#752), from the dashboard: its
-// section in the Preview tab, finishing it, and its changes in Archivos.
+// The chat over the PR's preview (#752, #898), from the dashboard: its
+// section in the Preview tab, closing it, and an old session's changes.
 // Invented data.
 
 const up = { prNumber: 42, appName: 'tienda', url: 'https://runner.ejemplo.ts.net:20031', sha: 'a41c9e2f0', startedAt: '2026-10-21T14:35:00Z' };
@@ -99,57 +99,44 @@ function show(opts: { me?: string; doc?: string; preview?: unknown; actions?: un
     me: opts.me ?? 'ana-dev',
   });
   const shell = testShell();
-  if (opts.admin) (shown.snap as { access?: unknown }).access = { admin: true, repos: [] };
+  if (opts.admin !== undefined) (shown.snap as { access?: unknown }).access = { admin: opts.admin, repos: [] };
 
   return showPage(<Item id={shown.id} />, { shell, snap: shown.snap, data: [...shown.data, [liveKey('s1'), { session, requests }]] });
 }
 
-describe('a live edit session in the Preview tab', () => {
-  it('says the URL shows unsaved changes, and goes through the session', () => {
+describe('the chat over the preview, in the Preview tab', () => {
+  it('says the URL shows the changes not sent, and goes through the chat', () => {
+    // Act
     const { container } = show();
 
+    // Assert
     expect(container.querySelector('.pvt a.url')?.getAttribute('href')).toBe('/api/live/s1/enter');
-    expect(container.querySelector('.pvt-live')?.textContent).toContain('Sesión en vivo de ana-dev · 2 archivos sin guardar');
-    expect(screen.queryByRole('button', { name: /Editar en vivo/ })).toBeNull();
+    expect(container.querySelector('.pvt-live')?.textContent).toContain(
+      'Chat abierto por ana-dev. Quien abra la URL ve la aplicación con los cambios sin enviar',
+    );
+    expect(screen.queryByRole('button', { name: /Pedir cambios en la preview/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Bajarla' })).toBeNull();
   });
 
-  it('shows what the session has so far and its requests', () => {
+  it("lets its owner close it, and says its changes are the companion's", async () => {
+    // Arrange
     const { container } = show();
 
-    expect([...container.querySelectorAll('.lv-stat span')].map((s) => s.textContent)).toEqual(['pedidos', 'sin guardar', 'líneas', 'del agente · US$0,09']);
-    expect(container.querySelector('.lv-stat')?.textContent).toContain('+3−1');
-    expect([...container.querySelectorAll('.pvt-tl .t')].map((t) => t.textContent)).toEqual(['El teléfono en negrita<span> «Teléfono»', 'Un ícono al lado']);
-  });
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el chat' }));
 
-  it('lets its owner finish it with a new commit, its message from the requests', async () => {
-    show();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Finalizar sesión' }));
-    const box = screen.getByRole('textbox', { name: 'Mensaje del commit' }) as HTMLTextAreaElement;
-    expect(box.value).toBe('Ajustes de la sesión en vivo\n\n- El teléfono en negrita\n- Un ícono al lado');
-    fireEvent.click(screen.getByRole('button', { name: 'Hacer commit y finalizar' }));
-
-    await waitFor(() => expect(posted).toEqual([['/api/live/s1/finish', { message: box.value, amend: false }]]));
-  });
-
-  it('lets its owner correct the last commit instead, starting from its title', async () => {
-    show();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Finalizar sesión' }));
-    fireEvent.click(screen.getByRole('radio', { name: /Corregir el último commit/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Corregir y finalizar' }));
-
-    await waitFor(() =>
-      expect(posted[0]![1]).toMatchObject({ amend: true, message: expect.stringMatching(/^Mostrar el teléfono del cliente\n\n- El teléfono/) }),
-    );
+    // Assert
+    expect(container.textContent).toContain('Lo que pides ahí lo hace el compañero');
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/live/s1/close']));
   });
 
   it('shows it read-only to anyone else', () => {
-    const { container } = show({ me: 'luis-qa' });
+    // Act
+    show({ me: 'luis-qa', admin: false });
 
-    expect(screen.queryByRole('button', { name: 'Finalizar sesión' })).toBeNull();
-    expect(container.querySelector('.pvt-acts')?.textContent).toContain('Solo ana-dev pide cambios, finaliza o descarta en esta sesión.');
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Cerrar el chat' })).toBeNull();
+    expect(document.body.textContent).toContain('Lo que ana-dev pide ahí');
   });
 });
 
@@ -176,18 +163,26 @@ describe("a live edit session's changes in Archivos", () => {
   });
 });
 
-describe('Editar en vivo from Acciones', () => {
+describe('Pedir cambios en la preview from Acciones', () => {
   it('opens the preview with the chat in a new tab, without asking anything', async () => {
     const tab = { location: { href: '' }, close: vi.fn() };
     vi.stubGlobal(
       'open',
       vi.fn(() => tab),
     );
-    const action = { id: 'live-edit', label: 'Editar en vivo', command: 'editar en vivo', help: '', target: 42, opens: 'live', preview: '' };
+    const action = {
+      id: 'live-edit',
+      label: 'Pedir cambios en la preview',
+      command: 'pedir cambios en la preview',
+      help: '',
+      target: 42,
+      opens: 'live',
+      preview: '',
+    };
     show({ preview: up, actions: [action] });
 
     fireEvent.click(screen.getByRole('button', { name: /Acciones/ }));
-    fireEvent.click(screen.getByText('Editar en vivo'));
+    fireEvent.click(screen.getByText('Pedir cambios en la preview'));
 
     await waitFor(() => expect(tab.location.href).toBe('/api/live/s9/enter'));
     expect(posted).toEqual([['/api/live', { item: 'acme/tienda#41' }]]);
@@ -212,24 +207,10 @@ describe('a session closed without finishing', () => {
     await waitFor(() => expect(posted).toEqual([['/api/live/s0/kept/apply', { message: 'Teléfono en negrita' }]]));
   });
 
-  it('takes them up again in a new session', async () => {
-    const tab = { location: { href: '' }, close: vi.fn() };
-    vi.stubGlobal(
-      'open',
-      vi.fn(() => tab),
-    );
-    show({ preview: { ...up, kept } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retomarlos en una sesión ↗' }));
-
-    await waitFor(() => expect(tab.location.href).toBe('/api/live/s9/enter'));
-    expect(posted).toEqual([['/api/live', { item: 'acme/tienda#41', resumeFrom: 's0' }]]);
-  });
-
   it('lets an administrator discard them, and nobody else decide', async () => {
     show({ preview: { ...up, kept }, me: 'luis-qa', admin: true });
 
-    expect(screen.queryByRole('button', { name: /Retomarlos/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aplicar al pull request' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Descartar los cambios' }));
 
@@ -237,14 +218,15 @@ describe('a session closed without finishing', () => {
   });
 });
 
-describe('an administrator and an open session of someone else', () => {
-  it('closes it, keeping what is pending', async () => {
+describe('an administrator and an open chat of someone else', () => {
+  it('closes it', async () => {
+    // Arrange
     show({ me: 'luis-qa', admin: true });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar la sesión' }));
-    expect(document.querySelector('.lv-close p')?.textContent).toContain('queda en la rama ronin/41/telefono-vivo');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar la sesión' }).at(-1)!);
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el chat' }));
 
+    // Assert
     await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/live/s1/close']));
   });
 });

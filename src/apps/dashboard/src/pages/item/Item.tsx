@@ -50,7 +50,7 @@ export function Item({ id }: { id: string }) {
 
   const pick = (action: Action) => {
     setMenu(false);
-    // Editar en vivo (#752) opens the preview with the chat, nothing to ask.
+    // Pedir cambios en la preview (#752, #898) opens the preview with the chat, nothing to ask.
     if (action.opens === 'live') {
       void startLive(id).catch((error: unknown) => shell.toast(error instanceof Error ? error.message : 'No se pudo abrir la sesión.'));
       return;

@@ -72,11 +72,10 @@ export const enterUrl = (id: string) => `/api/live/${encodeURIComponent(id)}/ent
 // Opens a session on the item's PR's preview, in a new tab: opened right
 // away (a browser allows it only on the click), and sent to the preview
 // once the session is open. Throws why it couldn't.
-// `resumeFrom`: a closed session whose kept changes the new one takes up again.
-export async function startLive(item: string, resumeFrom?: string): Promise<void> {
+export async function startLive(item: string): Promise<void> {
   const tab = window.open('about:blank', '_blank');
   try {
-    const { session } = await raw<{ session: { id: string } }>(ok(client.api.live.$post({ json: { item, ...(resumeFrom ? { resumeFrom } : {}) } })));
+    const { session } = await raw<{ session: { id: string } }>(ok(client.api.live.$post({ json: { item } })));
     if (tab) tab.location.href = enterUrl(session.id);
   } catch (error) {
     tab?.close();
@@ -93,15 +92,7 @@ export function useLiveActions(id: string | undefined) {
   };
 
   return {
-    finish: async (message: string, amend: boolean) => {
-      await ok(client.api.live[':id'][':action{finish|discard}'].$post({ param: { id: id!, action: 'finish' }, json: { message, amend } }));
-      after();
-    },
-    discard: async () => {
-      await ok(client.api.live[':id'][':action{finish|discard}'].$post({ param: { id: id!, action: 'discard' }, json: {} }));
-      after();
-    },
-    // An administrator closes someone else's, keeping what's pending.
+    // Its owner, or an administrator, closes it: its changes stay as they are.
     close: async () => {
       await ok(client.api.live[':id'].close.$post({ param: { id: id! } }));
       after();
@@ -112,13 +103,4 @@ export function useLiveActions(id: string | undefined) {
 // What a closed session kept on its branch apart: applied to the PR, or thrown away.
 export async function decideKept(id: string, action: 'apply' | 'discard', message = ''): Promise<void> {
   await ok(client.api.live[':id'].kept[':action{apply|discard}'].$post({ param: { id, action }, json: action === 'apply' ? { message } : {} }));
-}
-
-// One line per request still there: the commit's message to start from.
-export function defaultMessage(requests: LiveRequest[], amend: { subject: string } | null): string {
-  const list = requests
-    .filter((r) => r.status === 'done' || r.status === 'stopped')
-    .map((r) => `- ${r.text.split('\n')[0]}`)
-    .join('\n');
-  return amend ? `${amend.subject}\n\n${list}` : `Ajustes de la sesión en vivo\n\n${list}`;
 }

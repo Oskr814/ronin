@@ -1,7 +1,7 @@
 import type { LiveSession } from './types.js';
 
-// Asks the session's process (proxy.ts's /__ronin/control) to finish,
-// discard or close it, in the loopback the API and the runner share.
+// Asks the chat's process (proxy.ts's /__ronin/control) to send or discard
+// the changes, or to close it, in the loopback the API and the runner share.
 export async function toSession(
   session: LiveSession,
   action: 'finish' | 'discard' | 'close',

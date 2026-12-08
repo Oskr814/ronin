@@ -16,7 +16,7 @@ export const ALLOWED: Record<string, string[]> = {
   knowledge: ['runtime'],
   workspaces: ['model', 'access', 'runtime'],
   explorations: ['access', 'model', 'runtime', 'knowledge'],
-  previews: ['access', 'model', 'runtime', 'knowledge'],
+  previews: ['access', 'model', 'runtime', 'knowledge', 'review'],
   review: ['access', 'model', 'runtime', 'knowledge'],
   develop: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'review'],
   spec: ['access', 'model', 'workspaces', 'runtime', 'knowledge'],

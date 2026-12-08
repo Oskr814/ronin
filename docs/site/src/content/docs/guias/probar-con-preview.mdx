@@ -31,7 +31,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 En el tablero, la fila del issue lo dice: **preview…** mientras prepara los datos, **preview** en verde cuando está lista. La ficha tiene una pestaña **Preview**, la última, la pidas desde GitHub o desde el tablero:
 
-- **La URL**, que abre la preview, con un botón para copiarla, **Editar en vivo** (ver abajo) y cuánto le queda antes de bajarse.
+- **La URL**, que abre la preview, con un botón para copiarla, **Pedir cambios en la preview** (ver abajo) y cuánto le queda antes de bajarse.
 - **Cambios pedidos a ronin:** los cambios que le pides al compañero del pull request, que la preview muestra antes de subirlos ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Mientras ronin prepara los datos, la URL ya se abre, con los seeds base.
 - **Los usuarios de prueba** de cada rol, con la contraseña oculta hasta que tocas *mostrar*, y un botón para copiar cada uno.
 - **Los datos para probar el pull request:** lo que pediste al levantarla, lo que quedó listo y lo que no se pudo preparar.
@@ -50,42 +50,31 @@ Con la preview arriba, levantarla de cero o bajarla se hace desde el menú **Acc
 - **Lo que escriben:** se basa en la cabeza del pull request. Lo que el pull request cambió queda *a verificar* para los demás mientras no se mergee. Al mergearse, la rama base tiene los mismos archivos y la entrada vale para todos.
 - **Por defecto:** viene apagada en las previews.
 
-## Editar en vivo
+## Pedir cambios en la preview
 
-Para iterar sobre algo visual (un margen, un color, un orden) sin esperar el ciclo entero de cada pedido. **Editar en vivo**, en la pestaña Preview o en el menú **Acciones**, abre la preview con el chat de ronin flotando sobre la aplicación:
+Para iterar sobre algo visual (un margen, un color, un orden) mirando la aplicación. **Pedir cambios en la preview**, en la pestaña Preview o en el menú **Acciones**, abre la preview con el chat de ronin flotando sobre la aplicación. Lo que pides ahí lo hace el compañero del pull request, igual que lo que pides desde el tablero ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)):
 
 <Steps>
 
-1. **Pides un cambio** en el chat, describiéndolo o señalando el elemento de la página al que se refiere: el puntero del chat, o la tecla <kbd>E</kbd>, y tocas el elemento. Con el elemento van su texto, un selector y, si la aplicación corre en desarrollo con React, Vue o Svelte, su componente y su archivo.
+1. **Pides un cambio** en el chat, describiéndolo o señalando el elemento de la página al que se refiere: el puntero del chat, o la tecla <kbd>E</kbd>, y tocas el elemento. Con el elemento van su texto, un selector y, si la aplicación corre en desarrollo con React, Vue o Svelte, su componente y su archivo. También va la página abierta.
 
-2. **El agente edita los archivos de la preview** y el dev server los recarga: el cambio se ve en la página en segundos, sin commit, sin review y sin CI. Mientras trabaja, el chat muestra el paso en curso y cuánto lleva; **ver los pasos** los abre todos, y **Detener** corta el pedido sin cerrar la sesión. Si un pedido va largo, el chat sugiere detenerlo y pedirlo como una corrida normal.
+2. **El compañero edita el taller del pull request,** desde el que corre la preview, y el dev server recarga: el cambio se ve en la página en segundos. Queda como un commit **sin enviar**: sin push, sin review y sin CI.
 
-3. **Los cambios quedan sin guardar** hasta que cierras la sesión. **Deshacer**, en el último pedido, deja sus archivos como estaban antes de pedirlo. **Ver cambios** abre la pestaña Archivos del pull request en el tablero, en los cambios de la sesión.
+3. **Deshacer,** en el último pedido, quita su commit. **Ver cambios** abre la pestaña Archivos del pull request en el tablero.
 
-4. **Finalizar sesión** aplica los cambios al pull request y elige cómo: **un commit nuevo** encima del último (lo de siempre), o **corregir el último commit** (un amend, con push forzado). El mensaje del commit, que resume lo pedido, se puede editar. Después siguen la review, el CI y la actualización de la preview, como con cualquier commit. **Descartar** deja la preview como está el pull request.
+4. **Enviar…** sube los cambios al pull request en un commit, con un mensaje que resume lo pedido y se puede editar. Si alguien subió otro commit mientras tanto, van encima; si chocan, no se sube nada y se dice. Después siguen la review, el CI y la actualización de la preview, como con cualquier commit. **Descartar** deja la preview como está el pull request.
 
 </Steps>
 
-Mientras la sesión está abierta, el tablero la muestra:
-
-- **En la barra lateral,** la fila del ítem dice **en vivo** con cuántos archivos tiene sin guardar.
-- **En la pestaña Preview,** la URL pasa por la sesión (su dueño entra con el chat; el resto, a mirarla), un aviso de que la aplicación tiene cambios sin guardar, y la sección **Sesión en vivo**: los pedidos, los archivos y líneas sin guardar, cuánto lleva el agente y lo que costó, y la lista de pedidos con su respuesta. Su dueño puede **Finalizar sesión** o **Descartar** desde ahí también, con las mismas opciones que en el chat.
-- **En Archivos,** un selector entre los archivos del pull request y los de la sesión (**Sesión en vivo**, con lo que cambió sobre el último commit y qué pedido cambió cada archivo). Abre en los de la sesión cuando hay cambios sin guardar. Como todavía no son un commit, ahí no se comenta ni se marca nada como visto.
-
 Lo que conviene saber:
 
-- **Solo quien abrió la sesión pide cambios,** finaliza o descarta. Cualquier otra persona del equipo que abra la preview desde el tablero ve el chat en solo lectura; quien la abra con la URL a mano, la ve como siempre, sin el chat. Una preview tiene una sesión a la vez.
-- **Mientras dura,** la URL muestra la aplicación con los cambios sin guardar, no como está el pull request: la pestaña Preview lo avisa. La preview no se actualiza con commits nuevos ni se baja por su hora; el tiempo de la sesión no cuenta.
-- **Un commit nuevo durante la sesión** (de ronin o de cualquiera) se avisa en el chat. Al finalizar, los cambios van encima de ese commit, y si chocan con él, no se sube nada y se dice. Corregir el último commit solo se puede si nadie subió nada desde que empezó la sesión.
-- **El agente solo lee y edita archivos:** no corre comandos, no instala ni hace commits. Usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
-- **Una hora sin actividad** de quien la abrió la cierra: a los 50 minutos el chat avisa, con **Sigo aquí** para seguir. Un pedido en curso cuenta como actividad.
-- **Un administrador puede cerrar** la sesión de otra persona desde la pestaña Preview (**Cerrar la sesión**), si su dueño no está.
-- **Si la sesión se cierra sin finalizar** (por inactividad, por un administrador, porque alguien baja la preview, o porque se corta en un despliegue del runner), lo que tenía sin guardar no se pierde ni toca el pull request: queda en una rama aparte, la del pull request con `-vivo` al final. La pestaña Preview lo muestra en **Cambios que quedaron de una sesión**, con un enlace para verlos en GitHub, y su dueño decide:
-  - **Retomarlos en una sesión:** abre una sesión nueva con esos cambios sin guardar, encima de lo que tenga el pull request ahora. Si chocan con algo que cambió después, se avisa.
-  - **Aplicar al pull request:** van como un commit, con el mensaje que escribas, si el pull request no tiene commits nuevos desde que se guardaron. Si los tiene, conviene retomarlos en una sesión.
-  - **Descartar:** se borra la rama. Un administrador también puede descartarlos.
-
-  Una sesión nueva que se cierra igual guarda sus cambios en la misma rama, en lugar de los anteriores.
+- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en Archivos y en la pestaña Preview, y se envían o se descartan desde ahí. Cerrar el chat no los toca.
+- **Solo quien abrió el chat pide cambios** en él. Cualquier otra persona del equipo que abra la preview desde el tablero ve el chat en solo lectura; quien la abra con la URL a mano la ve como siempre, sin el chat. Una preview tiene un chat a la vez. Y como en el tablero, una persona a la vez tiene cambios sin enviar en un pull request: si es otra, el chat lo dice.
+- **Mientras haya cambios sin enviar,** la URL muestra la aplicación con ellos, no como está el pull request. Mientras el chat está abierto, la preview no se actualiza con commits nuevos ni se pausa por su hora; ese tiempo no cuenta.
+- **El agente solo lee y edita archivos:** no corre comandos ni instala nada; ronin hace el commit de cada pedido. Para editar usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
+- **Una hora sin actividad** de quien lo abrió cierra el chat: a los 50 minutos avisa, con **Sigo aquí** para seguir. Su dueño o un administrador también lo cierran desde la pestaña Preview (**Cerrar el chat**).
+- **Si nadie envía los cambios en una hora,** pasan a una rama aparte, la del pull request con `-vivo` al final, y el pull request queda libre para los trabajos de ronin.
+- **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en la pestaña Preview hasta que su dueño los aplica al pull request o los descarta.
 - **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
 
 ## Se actualiza sola

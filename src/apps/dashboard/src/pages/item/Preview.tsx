@@ -68,7 +68,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const [liveError, setLiveError] = useState('');
   const editLive = async () => {
     setLiveError('');
-    await startLive(item.id).catch((error: unknown) => setLiveError(error instanceof Error ? error.message : 'No se pudo abrir la sesión.'));
+    await startLive(item.id).catch((error: unknown) => setLiveError(error instanceof Error ? error.message : 'No se pudo abrir el chat.'));
   };
   // What ronin last said, when it failed: the error, and the log's tail.
   const failed = !up && last?.status === 'failed' ? (last.messages.at(-1)?.text ?? last.error) : null;
@@ -115,9 +115,9 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                   <button
                     className="btn-s primary pvt-open"
                     onClick={() => void editLive()}
-                    title="Pides cambios sobre la preview y los ves enseguida; se aplican juntos al finalizar"
+                    title="Pides cambios sobre la preview y los ves enseguida; quedan sin enviar hasta que los envíes"
                   >
-                    Editar en vivo ↗
+                    Pedir cambios en la preview ↗
                   </button>
                 )}
               </div>
@@ -127,9 +127,8 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
               <div className="pvt-live">
                 <Dot cls={live.status === 'open' ? 'run' : 'live'} />
                 <span>
-                  Sesión en vivo de {live.owner}
-                  {live.files > 0 ? ` · ${live.files} ${live.files === 1 ? 'archivo' : 'archivos'} sin guardar` : ''}. Quien abra la URL ve la aplicación con
-                  esos cambios, <b>no como está {w.change.the}</b>. Mientras dura, la preview no se actualiza ni se baja por su hora.
+                  Chat abierto por {live.owner}. Quien abra la URL ve la aplicación con los cambios sin enviar, <b>no como está {w.change.the}</b>. Mientras el
+                  chat está abierto, la preview no se actualiza ni se pausa por su hora.
                 </span>
               </div>
             )}

@@ -12,7 +12,7 @@
   const frame = document.createElement('iframe');
   frame.id = '__ronin-live';
   frame.src = '/__ronin/chat';
-  frame.title = 'ronin · sesión en vivo';
+  frame.title = 'ronin · cambios en la preview';
   frame.setAttribute('allow', 'clipboard-write');
   const state = { open: true, left: false };
 

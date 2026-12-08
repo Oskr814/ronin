@@ -83,8 +83,20 @@ export function changeText(c: StoredChange, file: PrFile | undefined, undone: st
     undone.length
       ? `Antes: la persona deshizo lo que hiciste para estos pedidos, y sus archivos volvieron a como estaban. No lo rehagas si no te lo piden.\n${undone.map((t) => `- ${t.split('\n')[0]}`).join('\n')}`
       : '',
-    `Cambio que pide ${c.askedBy}${where}.`,
+    `Usa la skill ronin:live-edit. Cambio que pide ${c.askedBy}${where}.`,
     c.quote ? `Lo seleccionado:\n\`\`\`\n${c.quote}\n\`\`\`` : '',
+    c.page ? `Lo pide desde la preview, en la página ${c.page}.` : '',
+    c.pick
+      ? [
+          'El elemento que señaló en la página:',
+          `- ${c.pick.label}`,
+          c.pick.selector ? `- selector: ${c.pick.selector}` : '',
+          c.pick.component ? `- componente: ${c.pick.component}` : '',
+          c.pick.file ? `- archivo: ${c.pick.file}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : '',
     file?.patch ? `El diff de ese archivo en el pull request:\n\`\`\`diff\n${clip(file.patch, MAX_PATCH)}\n\`\`\`` : '',
     `El pedido: ${c.request}`,
     [

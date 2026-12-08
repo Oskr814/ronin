@@ -99,6 +99,8 @@ const C: StoredChange = {
   error: null,
   askedBy: 'ana-dev',
   askedAt: '2026-12-08T00:00:00.000Z',
+  page: null,
+  pick: null,
 };
 
 describe('a change asked of the companion', () => {

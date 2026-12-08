@@ -532,7 +532,12 @@ export interface PrChangesTable {
   asked_by: string;
   asked_at: Stamp;
   done_at: MaybeStamp;
+  // From the chat over a preview (0067): the page, and the element pointed at.
+  page: string | null;
+  pick: ColumnType<ChangePickColumn | null, string | null | undefined, string | null>;
 }
+
+type ChangePickColumn = { label: string; selector?: string; component?: string; file?: string };
 
 // What's asked of a PR's pending changes: send, discard, undo the last, keep.
 export interface PrChangeActionsTable {
