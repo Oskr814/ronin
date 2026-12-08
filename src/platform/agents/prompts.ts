@@ -57,7 +57,12 @@ export const PR_BODY_RULE =
   '"## Qué cambió" (the changes, as a short list someone can follow without reading the diff); ' +
   '"## Cómo se verificó" (each check you actually ran and its result — tests, a build, the app opened in a preview — and, said plainly, what you did not verify; ' +
   `it ends with how to try the change, collapsed: a line "<details><summary>${TEST_STEPS_TITLE}</summary>", a blank line, "**Datos:**" and a list of what has to exist first — records, their states and how many, e.g. "un cliente con más de 12 catálogos, 3 vencidos" ("Los del seed base." if nothing else) —, "**Pasos:**" and a numbered list where each step says with which role, on which screen or path, what to do and what should be seen, and a last line "</details>"; ` +
-  'if there is nothing to try in the app (a refactor, a script, the CI), only "No hay nada que probar en la aplicación: <why>." inside it; invented data only, the preview prepares exactly these); ' +
+  'if there is nothing to try in the app (a refactor, a script, the CI), only "No hay nada que probar en la aplicación: <why>." inside it; invented data only, the preview prepares exactly these; ' +
+  // #898, part 5b: the preview runs it as is, without an agent (domains/previews/preview/script.ts).
+  'when "Datos" asks for more than the base seed and the app\'s ronin.app.json loads its seed with SQL (seed steps that run psql, mysql or sqlite3 in a compose service), add before "</details>" a line "**Script de datos:**" and an ```sql block that inserts exactly those Datos on top of the freshly seeded base, which the preview runs once, as is: ' +
+  'its first two lines "-- servicio: <the compose service of those seed steps>" and "-- comando: <the same client and arguments those steps use, without -f, with no shell, no quotes and no $>", ' +
+  'then one transaction (BEGIN; … COMMIT;) that looks up the seeded records it builds on by a natural key (a name, an email), never a hardcoded id, copies the shape of seed rows with INSERT … SELECT where it can, so required and computed columns stay right, and uses dates relative to now(); read the seed files and migrations for the tables and columns; ' +
+  'leave it out when the base seed is enough or the seed is not loaded with SQL); ' +
   '"## Decisiones propias" (every choice the request did not settle and you made on your own, each with the reason; "Ninguna." if there were none); ' +
   '"## Fuera de alcance" (what you noticed but left alone on purpose, e.g. the same problem somewhere else; "Nada." if nothing). ' +
   'No other sections, and no closing reference ("Closes #N", "Fixes #N"): ronin puts the line that ties the PR to its issue on top. Screenshots go under "## Qué cambió". ' +

@@ -29,7 +29,7 @@ Para «Preparar los datos» y «¿Hay que completar los datos?». Si la app la u
 
 ## Qué es «Cómo probar»
 
-La descripción de un PR de ronin trae un bloque «Cómo probar», con sus «Datos» y sus «Pasos». Lo que hay que preparar sale de ahí: las precondiciones que pide («un cliente con más de 12 catálogos, 3 vencidos»), para que cada paso funcione tal como está escrito. El diff solo cuando el PR no tiene ese bloque (un PR viejo, o uno que escribió una persona).
+La descripción de un PR de ronin trae un bloque «Cómo probar», con sus «Datos» y sus «Pasos». Lo que hay que preparar sale de ahí: las precondiciones que pide («un cliente con más de 12 catálogos, 3 vencidos»), para que cada paso funcione tal como está escrito. El diff solo cuando el PR no tiene ese bloque (un PR viejo, o uno que escribió una persona). Puede traer también un «Script de datos»: el SQL que el agente que escribió el código dejó para esos datos. ronin lo corre solo, sin ti; si te toca preparar los datos con uno, es porque falló o porque la persona pidió algo más, y la corrida te dice cuál: parte de él.
 
 ## Catálogo del seed base
 
