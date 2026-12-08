@@ -134,8 +134,9 @@ export function changeText(c: StoredChange, file: PrFile | undefined, undone: st
     [
       'Esta vez sí cambias archivos: haz el cambio en el clon, con Edit y Write, lo justo para lo que se pide y siguiendo cómo está escrito el resto del código.',
       'No corres comandos ni haces commits: ronin hace un commit con los archivos que escribas, sin subirlo, y la preview de la rama, si está arriba, lo muestra al recargarse.',
+      'Si es una pregunta, contéstala sin cambiar nada, directo: no digas que no cambiaste nada ni que es una pregunta.',
       'Si el pedido no se entiende, no conviene o ya está hecho, no cambies nada y explica por qué.',
-      'Responde en español, corto: qué cambiaste y dónde. Si cambiaste archivos, termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
+      'Responde en español, corto: si cambiaste algo, qué y dónde, y termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
     ].join(' '),
   ]
     .filter(Boolean)
