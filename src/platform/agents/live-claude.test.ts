@@ -10,6 +10,7 @@ describe("the live agent's steps", () => {
     expect(stepLine('Grep', { pattern: 'filtrar', path: cwd }, cwd)).toBe('Buscó «filtrar»');
     expect(stepLine('Grep', { pattern: 'filtrar', path: `${cwd}/src` }, cwd)).toBe('Buscó «filtrar» en src');
     expect(stepLine('Glob', { pattern: '**/*.tsx' }, cwd)).toBe('Buscó archivos «**/*.tsx»');
+    expect(stepLine('Bash', { command: "ronin-act app.exec --service db --command 'psql'" }, cwd)).toBe('Corrió un comando en la preview');
     expect(stepLine('TodoWrite', {}, cwd)).toBeNull();
   });
 
@@ -28,6 +29,14 @@ describe("the live agent's environment", () => {
     expect(env).toMatchObject({ PATH: '/bin', HOME: '/home/agent-3', RONIN_APP_PROCESS: '1' });
     expect(env.RONIN_GITHUB_TOKEN).toBeUndefined();
     expect(env.DATABASE_URL).toBeUndefined();
+  });
+
+  it('adds what it is given, like the actions URL', () => {
+    // Act
+    const env = liveEnv({ PATH: '/usr/bin' }, null, { RONIN_ACTIONS_URL: 'http://127.0.0.1:1' });
+
+    // Assert
+    expect(env.RONIN_ACTIONS_URL).toBe('http://127.0.0.1:1');
   });
 });
 
@@ -51,6 +60,17 @@ describe("the live agent's command line", () => {
     // Assert
     expect(args).not.toContain('--resume');
     expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill');
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('bypassPermissions');
+  });
+
+  it('runs only the commands it is given, refusing the rest', () => {
+    // Act
+    const args = liveArgs({ pluginDir: '/plugin', tools: ['Read', 'Edit'], commands: ['ronin-act'] });
+
+    // Assert
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Skill,Bash');
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Edit,Skill,Bash(ronin-act *)');
   });
 });
 

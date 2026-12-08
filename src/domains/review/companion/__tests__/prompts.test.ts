@@ -144,6 +144,7 @@ describe('a change asked of the companion', () => {
     expect(text).toMatch(/Esta vez sí cambias archivos/);
     expect(text).toMatch(/`Commit: <asunto del commit>`/);
     expect(text).toMatch(/Si es una pregunta, contéstala sin cambiar nada, directo/);
+    expect(text).toMatch(/`ronin-act app.exec`[^.]*tienes Bash, y es el único comando que corres/);
   });
 
   it('reads the subject off the reply, or takes its first line', () => {

@@ -9,7 +9,8 @@ import { claudeEnv, spawnClaudeStream, withClaudeConfig, type ClaudeStream } fro
 // starting it and reading the code again. Sealed, as the checkout's user,
 // with ronin's plugin and tools to read and edit, nothing else: no Bash, so
 // it runs no command, makes no commit and pushes nothing. What it changes is
-// the checkout's files. A live edit session on a preview uses it, and so
+// the checkout's files. Unless it's given `commands`: then Bash, for those
+// alone (the companion's `ronin-act`, for a preview's data). A live edit session on a preview uses it, and so
 // does a spec's conversation, which also picks up where an earlier process
 // left off (`resume`, with its config directory kept between them).
 
@@ -39,6 +40,14 @@ export interface LiveClaudeOptions {
   // agent keeps its sessions: without it, an empty one for the process,
   // deleted when it ends, and nothing to resume.
   configDir?: string;
+  // The only commands it may run, by their first word (`ronin-act`): with
+  // them it has Bash, and anything else is refused (--permission-mode
+  // dontAsk). Without them, no Bash.
+  commands?: string[];
+  // More of its environment, like the actions' URL and credential.
+  env?: Record<string, string>;
+  // Its pid, as soon as it starts: the actions server answers only it.
+  onSpawn?: (pid: number) => void;
 }
 
 export interface TurnResult {
@@ -54,8 +63,8 @@ export interface TurnResult {
 // session's own (worker.ts). The sealed environment would drop the mark,
 // and the runner's drain would wait for this claude, which lasts as long as
 // the session (it stopped a deploy of the runner until the session closed).
-export function liveEnv(base: NodeJS.ProcessEnv, user: Pick<AgentUser, 'home'> | null): NodeJS.ProcessEnv {
-  return claudeEnv(base, { [APP_PROCESS_ENV]: '1', ...(user ? { HOME: user.home } : {}) }, true);
+export function liveEnv(base: NodeJS.ProcessEnv, user: Pick<AgentUser, 'home'> | null, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return claudeEnv(base, { ...extra, [APP_PROCESS_ENV]: '1', ...(user ? { HOME: user.home } : {}) }, true);
 }
 
 // A step in the words the chat shows.
@@ -77,6 +86,8 @@ export function stepLine(name: string, input: Record<string, unknown>, cwd: stri
       return `Buscó archivos «${String(input.pattern ?? '')}»`;
     case 'Skill':
       return 'Leyó la skill de la sesión';
+    case 'Bash':
+      return String(input.command ?? '').includes('app.exec') ? 'Corrió un comando en la preview' : 'Corrió un comando';
     default:
       return null;
   }
@@ -107,7 +118,14 @@ export function editedPath(name: string, input: Record<string, unknown>, cwd: st
 
 // Its command line: stream-json both ways, the plugin's skills, the tools
 // it has and nothing else, and the agent's session to go on with.
-export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'tools' | 'resume' | 'fork'>): string[] {
+export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'tools' | 'resume' | 'fork' | 'commands'>): string[] {
+  const tools = [...(opts.tools ?? LIVE_TOOLS), 'Skill'];
+  const commands = opts.commands ?? [];
+  // With commands, Bash only for them: what isn't allowed is refused, not asked.
+  const permissions = commands.length
+    ? ['--permission-mode', 'dontAsk', '--allowedTools', [...tools, ...commands.map((c) => `Bash(${c} *)`)].join(',')]
+    : ['--permission-mode', 'bypassPermissions'];
+
   return [
     '-p',
     '--input-format',
@@ -115,10 +133,9 @@ export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | '
     '--output-format',
     'stream-json',
     '--verbose',
-    '--permission-mode',
-    'bypassPermissions',
+    ...permissions,
     '--tools',
-    [...(opts.tools ?? LIVE_TOOLS), 'Skill'].join(','),
+    [...tools, ...(commands.length ? ['Bash'] : [])].join(','),
     '--strict-mcp-config',
     '--plugin-dir',
     opts.pluginDir,
@@ -157,7 +174,7 @@ export class LiveClaude {
   start(): Promise<void> {
     const { opts } = this;
     const args = liveArgs(opts);
-    const env = liveEnv(process.env, opts.user);
+    const env = liveEnv(process.env, opts.user, opts.env);
 
     return new Promise((resolveStart, rejectStart) => {
       const keep = opts.configDir ? { dir: opts.configDir } : {};
@@ -180,6 +197,7 @@ export class LiveClaude {
               env: runEnv,
               label: opts.label,
               ...(opts.user ? { runAs: opts.user } : {}),
+              ...(opts.onSpawn ? { onSpawn: opts.onSpawn } : {}),
               onEvent: (event) => this.handle(event),
               onExit: (why) => {
                 this.stream = null;

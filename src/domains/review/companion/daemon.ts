@@ -7,7 +7,9 @@
 // reads: its tools are Read, Glob and Grep. It also makes the PR's light
 // presentation when someone asks for it (part 3), between questions. And it
 // makes the changes asked of it (part 6, changes.ts): for the first one it
-// comes back up able to edit (Edit, Write), on the same session.
+// comes back up able to edit (Edit, Write), on the same session, and to
+// adjust the data of the PR's preview with `ronin-act app.exec`
+// (preview-actions.ts), its only command.
 //
 // It goes once nobody has had the PR open for WATCH_MS, or nothing was asked
 // for IDLE_MS. The next question launches it again (launch.ts), and that one
@@ -34,6 +36,7 @@ import { opening, presentText, questionText, readProposed } from './prompts.js';
 import { claimNext, companionAges, failWaiting, finishPrQuestion, prThread, requeue, stampCompanion, type StoredQuestion } from './store.js';
 import type { CompanionRequest } from './types.js';
 import { changeHandlers } from './changes.js';
+import { startPreviewActions, type PreviewActions } from './preview-actions.js';
 import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
 
 const request = workerRequest<CompanionRequest>();
@@ -71,6 +74,7 @@ async function main(): Promise<void> {
     beat();
     let beating = setInterval(beat, BEAT_MS);
     let agent: LiveClaude | null = null;
+    let actions: PreviewActions | null = null;
     let stopping = false;
     const stop = () => {
       stopping = true;
@@ -91,7 +95,12 @@ async function main(): Promise<void> {
       const { account, claudeConfigDir } = repoAccount();
       let gone: string | null = null;
       // Answering, the tier of questions; editing, the quick one of changes (live-edit).
-      const startAgent = async (tools: string[], resume: { resume: string; fork: boolean } | null, task: 'pr-question' | 'live-edit' = 'pr-question') => {
+      const startAgent = async (
+        tools: string[],
+        resume: { resume: string; fork: boolean } | null,
+        task: 'pr-question' | 'live-edit' = 'pr-question',
+        acting: PreviewActions | null = null,
+      ) => {
         const made = new LiveClaude({
           command: config.claudeCommand,
           cwd: reading.dir,
@@ -105,6 +114,7 @@ async function main(): Promise<void> {
           tools,
           configDir: reading.claude,
           ...(resume ?? {}),
+          ...(acting ? { commands: ['ronin-act'], env: acting.env, onSpawn: acting.server.bind } : {}),
         });
         made.onExit((why) => {
           if (agent === made) gone = why;
@@ -124,7 +134,8 @@ async function main(): Promise<void> {
         const old = live;
         agent = null;
         await old.stop().catch(() => {});
-        live = await startAgent(LIVE_TOOLS, resume, 'live-edit');
+        actions ??= await startPreviewActions(pr, reading, `compañero #${pr}`);
+        live = await startAgent(LIVE_TOOLS, resume, 'live-edit', actions);
         editing = true;
         log.info(`compañero ${repo}#${pr}: puede editar el taller`);
 
@@ -291,6 +302,7 @@ async function main(): Promise<void> {
     } finally {
       clearInterval(beating);
       await (agent as LiveClaude | null)?.stop().catch(() => {});
+      await (actions as PreviewActions | null)?.server.close().catch(() => {});
       await stampCompanion(db, repo, pr, 'beat_at', null).catch(() => {});
       // Gone, not starting: what's asked from now on launches another (launch.ts).
       await stampCompanion(db, repo, pr, 'launched_at', null).catch(() => {});
