@@ -169,14 +169,14 @@ function baseActions(
         : {};
     actions.push({
       id: 'preview',
-      label: `${preview?.paused ? 'Reanudar la preview' : preview ? 'Actualizar la preview' : 'Levantar una preview'}${on}`,
+      label: `${preview?.paused ? 'Reanudar la preview' : preview ? 'Levantar de cero la preview' : 'Levantar una preview'}${on}`,
       command: '/preview',
       target: prNumber,
       ...(apps.length > 1 ? { apps, ...pick } : {}),
       help: preview?.paused
         ? 'Vuelve con sus datos, en el último commit. Con otro texto, se levanta de cero.'
         : preview
-          ? 'La vuelve a levantar con el código de ahora.'
+          ? 'Con una base y datos nuevos. Sigue los commits nuevos sola; esto es para cuando no pudo.'
           : 'Con los datos que piden los pasos de prueba del pull request.',
       text: {
         required: false,

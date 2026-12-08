@@ -106,7 +106,7 @@ async function main(): Promise<void> {
               return;
             }
             const main = now.published?.[0];
-            if (!main || now.updating) return;
+            if (!main) return;
             app = main.local;
             // Brought up again from scratch, its URL points at the app: back to the proxy.
             if (now.liveProxy !== port) await pointPreviewAt(prNumber, port);

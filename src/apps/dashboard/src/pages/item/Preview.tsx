@@ -24,7 +24,6 @@ const GOING = ['queued', 'running'];
 
 // What it's going through, in a chip: the only thing on the tab that moves.
 function stateOf(up: ItemView['item']['preview'], paused: boolean, last: ItemCommand | undefined): { cls: string; text: string; live?: boolean } {
-  if (up?.updating) return { cls: 'run', text: 'actualizándose', live: true };
   if (up?.preparing) return { cls: 'run', text: 'preparando los datos', live: true };
   if (up) return { cls: 'ok', text: 'lista' };
   if (last && GOING.includes(last.status))
@@ -109,13 +108,18 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                 <Copy text={up.url} label="Copiar la URL" />
               </div>
             )}
-            {live && up && !up.updating && (
+            {live && up && (
               <p className="pvt-note">
                 Desde aquí, la URL abre la aplicación con el chat de ronin: {can ? 'pides un cambio y lo ves en segundos.' : 'ves lo que se pide.'} Con cambios
                 sin enviar, muestra la aplicación con ellos, no como está {w.change.the}.
               </p>
             )}
-            {up?.updating && <p className="pvt-note">Pasando al commit nuevo {w.change.of}. Mientras tanto responde con el anterior, en la misma URL.</p>}
+            {up?.held && (
+              <p className="pvt-note">
+                No siguió al commit <span className="mono">{up.held.sha.slice(0, 7)}</span> {w.change.of} porque {up.held.reason}. Sigue arriba con sus datos;
+                para dejarla al día, se puede levantar de cero desde Acciones.
+              </p>
+            )}
             {left !== null && (
               <div className="pvt-ttl">
                 <span>Se pausa en</span>

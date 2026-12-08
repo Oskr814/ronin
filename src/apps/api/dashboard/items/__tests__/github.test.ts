@@ -110,9 +110,10 @@ describe('repoGithub', () => {
     // Its data got ready: the next poll says so, without asking GitHub again.
     listPreviewStates.mockResolvedValue([preview]);
     expect((await repoGithub(ENTRY, 0, now + 1000))?.previews).toEqual([{ prNumber: 881, appName: 'web', url: 'https://h:20001', sha: 'abc' }]);
-    // Moving to a new commit.
-    listPreviewStates.mockResolvedValue([{ ...preview, updating: true }]);
-    expect((await repoGithub(ENTRY, 0, now + 2000))?.previews?.[0]).toMatchObject({ sha: 'abc', updating: true });
+    // A commit it couldn't follow in place.
+    const held = { sha: 'def', reason: 'cambió el ronin.app.json' };
+    listPreviewStates.mockResolvedValue([{ ...preview, status: 'up', held }]);
+    expect((await repoGithub(ENTRY, 0, now + 2000))?.previews?.[0]).toMatchObject({ sha: 'abc', held });
     expect(listOpenIssues).toHaveBeenCalledTimes(1);
   });
 

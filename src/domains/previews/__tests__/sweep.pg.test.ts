@@ -99,6 +99,20 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
       expect(appDown).not.toHaveBeenCalled();
     });
 
+    it("doesn't try again a commit the preview couldn't follow, only a newer one", async () => {
+      await put(818, { held: { sha: 'bbbbbbb2222', reason: 'cambió el ronin.app.json' } });
+      await put(819, { held: { sha: 'bbbbbbb2222', reason: 'cambió el ronin.app.json' } });
+      listOpenPrHeads.mockResolvedValue([
+        { number: 818, headRefOid: 'bbbbbbb2222' },
+        { number: 819, headRefOid: 'ccccccc3333' },
+      ]);
+
+      await sweepPreviews();
+
+      const updates = launchWorker.mock.calls.filter(([name]) => name === 'domains/previews/worker');
+      expect(updates.map(([, req]) => (req as { prNumber: number }).prNumber)).toEqual([819]);
+    });
+
     it('leaves alone a preview on the PR head, one whose worker is busy, and one paused, but for their chats', async () => {
       await put(818, {});
       await put(819, { sha: 'ccccccc3333' });

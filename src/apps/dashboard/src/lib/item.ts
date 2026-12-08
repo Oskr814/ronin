@@ -69,12 +69,10 @@ export function hasPreviewTab(item: Item, runs: ItemRun[], commands: ItemCommand
 }
 
 // The Preview tab's dot (#656), like the other tabs' counters: the preview
-// up, on its way (asked, its data being prepared, moving to a new commit) or
-// down.
+// up, on its way (asked, its data being prepared) or down.
 export function previewDot(item: Item, commands: ItemCommand[]): { cls: 'ok' | 'run' | 'idle'; label: string } {
   const preview = item.preview;
   if (preview?.preparing) return { cls: 'run', label: 'preparando los datos' };
-  if (preview?.updating) return { cls: 'run', label: 'actualizándose' };
   if (preview && !preview.paused) return { cls: 'ok', label: 'arriba' };
   const asked = commands.some((c) => (c.kind === 'preview' || c.kind === 'preview-update') && (c.status === 'queued' || c.status === 'running'));
   if (asked) return { cls: 'run', label: preview?.paused ? 'reanudándose' : 'levantándose' };

@@ -23,12 +23,7 @@ export function Preview({ item, preview }: { item: Item; preview: NonNullable<It
           </>
         ) : null}
       </div>
-      {preview.updating ? (
-        <div className="pv-prep">
-          <Dot cls="run" />
-          <span>{`Actualizándose con el commit nuevo ${w.change.of}.`}</span>
-        </div>
-      ) : null}
+      {preview.held ? <div className="pv-prep">{`No siguió al último commit ${w.change.of}: ${preview.held.reason}.`}</div> : null}
       {preview.preparing ? (
         <div className="pv-prep">
           <Dot cls="run" />

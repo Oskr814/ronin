@@ -79,7 +79,10 @@ async function update(): Promise<void> {
       return;
     }
     if (!outcome || outcome.kind === 'current') return;
-    await reply(renderPreviewUpdated(outcome));
+    const said = renderPreviewUpdated(outcome);
+    if (said) await reply(said);
+    // Held, it stays where it is: another pass would only say it again.
+    if (outcome.kind === 'held') return;
   }
 }
 

@@ -41,7 +41,8 @@ export async function stopLeftoverPreviews(): Promise<void> {
 // whose worker is still running waits for the next tick.
 //
 // One up follows its PR: a new commit (ronin applying a requested change,
-// or anyone's push) launches its update, see updatePreview. The
+// or anyone's push) launches its update, which never brings it up from
+// scratch (see updatePreview). The
 // pull_request.synchronize event does it right away (launchPreviewUpdates);
 // the sweep catches whatever that missed. Nor does it hold a stack forever
 // on an open PR: previewTtlMinutes after it came up it's paused (#898, part
@@ -64,8 +65,9 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
     if (head === undefined) {
       log.info(`preview pull request #${pr}: el pull request ya no está abierto, bajando su preview`);
       await withLock(pr, () => stopPreview(pr));
-    } else if (state.status === 'up' && !(await pauseIfDue(state, now)) && state.sha !== head) {
-      log.info(`preview pull request #${pr}: quedó atrás de ${head.slice(0, 7)}, actualizándola`);
+    } else if (state.status === 'up' && !(await pauseIfDue(state, now)) && state.sha !== head && state.held?.sha !== head) {
+      // One that couldn't follow this commit already said why: only a newer one is tried.
+      log.info(`preview pull request #${pr}: quedó atrás de ${head.slice(0, 7)}, sigue al pull request`);
       launchUpdate(pr);
     }
   }
