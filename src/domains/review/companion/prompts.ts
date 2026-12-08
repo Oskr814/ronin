@@ -111,7 +111,9 @@ export function changeReply(reply: string): { text: string; subject: string } {
           .trim()
       : '';
   const text = (at >= 0 ? lines.filter((_, i) => i !== at) : lines).join('\n').trim();
-  const subject = (given || text.split('\n')[0] || 'Cambio pedido desde el tablero').replace(/^[#*\s-]+/, '').slice(0, 72);
+  const whole = (given || text.split('\n')[0] || 'Cambio pedido desde el tablero').replace(/^[#*\s-]+/, '');
+  // A long one, cut at the last word that fits.
+  const subject = whole.length <= 72 ? whole : `${whole.slice(0, 71).replace(/\s+\S*$/, '')}…`;
 
   return { text, subject };
 }

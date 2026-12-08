@@ -123,5 +123,8 @@ describe('a change asked of the companion', () => {
     // Assert
     expect(given).toEqual({ text: 'Cambié 40 por 50 en `src/a.ts`.', subject: 'Sube el límite a 50' });
     expect(none.subject).toBe('Nada que cambiar');
+    expect(changeReply('Commit: feat(tareas): /tasks/done envía la cantidad de completadas en la cabecera X-Total').subject).toBe(
+      'feat(tareas): /tasks/done envía la cantidad de completadas en la…',
+    );
   });
 });
