@@ -11752,6 +11752,15 @@ html.ws-change .bar-s {
   margin: var(--s-4) 0;
   max-width: none;
 }
+/* A question to ronin and what came after (#898): each turn, the question and its answers, one after the other. */
+.dthread.asked .turn + .turn > .tc:first-child {
+  border-top: 1px solid var(--rule);
+}
+.dthread .tacts {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
 /* ronin working on a message: where its time will go. */
 .dthread .tc header .dot.live {
   margin: 0;

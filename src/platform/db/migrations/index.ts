@@ -66,6 +66,7 @@ import * as m0064 from './0064_light_presentation.js';
 import * as m0065 from './0065_pr_previews.js';
 import * as m0066 from './0066_pr_changes.js';
 import * as m0067 from './0067_pr_change_context.js';
+import * as m0068 from './0068_pr_question_thread.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -139,4 +140,5 @@ export const migrations: Record<string, Migration> = {
   '0065_pr_previews': m0065,
   '0066_pr_changes': m0066,
   '0067_pr_change_context': m0067,
+  '0068_pr_question_thread': m0068,
 };

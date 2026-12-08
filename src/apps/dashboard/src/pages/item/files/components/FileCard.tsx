@@ -111,11 +111,15 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
   };
   // What was asked of the companion (#898): under its last line while the
   // diff shows it, else on top of the file.
-  const asked = (ctx.asked ?? []).filter((q) => q.path === file.path);
+  // A thread is its first question; what's asked after goes in it.
+  const asked = (ctx.asked ?? []).filter((q) => q.path === file.path && !q.parentId);
+  const replies = (id: string) => (ctx.asked ?? []).filter((q) => q.parentId === id);
   const shownLines = markdown && mode === 'view' ? new Set<number>() : diffLines(file.patch);
   const askedAt = (line: number) => asked.filter((q) => q.to === line && shownLines.has(line));
   const askedTop = asked.filter((q) => q.to === null || !shownLines.has(q.to));
-  const thread = (q: (typeof asked)[number]) => <AskedThread key={`q${q.id}`} q={q} repo={ctx.item.repo} headSha={ctx.data.headSha} />;
+  const thread = (q: (typeof asked)[number]) => (
+    <AskedThread key={`q${q.id}`} item={ctx.item.id} q={q} replies={replies(q.id)} repo={ctx.item.repo} headSha={ctx.data.headSha} />
+  );
   const cctx: FilesCtx =
     ctx.notesOn || asked.length
       ? {

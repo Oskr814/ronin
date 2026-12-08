@@ -5,7 +5,8 @@ import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middlewar
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { ensureCompanion, keepCompanion } from '@domains/review/companion/launch.js';
-import { askPrQuestion, listPrQuestions, MAX_PR_QUESTION, MAX_PR_QUOTE, stampCompanion } from '@domains/review/companion/store.js';
+import { askPrQuestion, listPrQuestions, MAX_PR_QUESTION, MAX_PR_QUOTE, prQuestion, stampCompanion, threadOpener } from '@domains/review/companion/store.js';
+import type { Asked, ChangeAsked } from '@domains/review/companion/types.js';
 import { askChange, askChangeAction, ChangeRefused, listChanges, MAX_CHANGE_REQUEST } from '@domains/review/companion/changes-store.js';
 import { prOfItem } from '../service.js';
 import { MAX_BODY, NO_PR } from './shared.js';
@@ -31,6 +32,7 @@ export function companionRoutes() {
         return c.json({ questions }, 200);
       })
       // { headSha, path, from?, to?, quote, question }: answered by the companion, which starts if it isn't up.
+      // { headSha, parentId, question }: one more in that question's thread, on its lines.
       .post('/:id/files/questions', onlyJson, jsonBody(MAX_BODY, 'falta la pregunta'), anyObject(), async (c) => {
         const given = c.req.valid('json');
         const ctx = await prOfItem(c.env.access, c.req.param('id'));
@@ -38,25 +40,34 @@ export function companionRoutes() {
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
 
-        const { headSha, path } = given;
-        const question = typeof given.question === 'string' ? given.question.trim() : '';
-        const quote = typeof given.quote === 'string' ? given.quote.slice(0, MAX_PR_QUOTE) : '';
-        if (typeof headSha !== 'string' || !/^[0-9a-f]{7,40}$/.test(headSha) || typeof path !== 'string' || !path || path.length > 500)
-          return c.json({ error: 'faltan el archivo o el commit de la pregunta' }, 400);
-        if (!question || question.length > MAX_PR_QUESTION) return c.json({ error: `la pregunta va vacía o pasa de ${MAX_PR_QUESTION} caracteres` }, 400);
-
         const db = getDb();
         const repo = ctx.entry.productRepo;
-        const from = line(given.from);
-        const to = line(given.to) ?? from;
-        const asked = await askPrQuestion(
-          db,
-          { repo, pr: ctx.prNumber, headSha, path, from: from && to ? Math.min(from, to) : null, to, quote, question },
-          c.env.session.login,
-        );
+        const { headSha } = given;
+        const question = typeof given.question === 'string' ? given.question.trim() : '';
+        if (typeof headSha !== 'string' || !/^[0-9a-f]{7,40}$/.test(headSha)) return c.json({ error: 'falta el commit de la pregunta' }, 400);
+        if (!question || question.length > MAX_PR_QUESTION) return c.json({ error: `la pregunta va vacía o pasa de ${MAX_PR_QUESTION} caracteres` }, 400);
+
+        let at: Omit<Asked, 'repo' | 'pr' | 'headSha' | 'question'>;
+        if (given.parentId !== undefined) {
+          const parent = typeof given.parentId === 'string' && /^\d+$/.test(given.parentId) ? given.parentId : null;
+          const opener = parent ? await threadOpener(db, repo, ctx.prNumber, parent) : null;
+          if (!opener) return c.json({ error: 'esa pregunta ya no está' }, 404);
+
+          at = { path: opener.path, from: opener.from, to: opener.to, quote: opener.quote, parentId: opener.id };
+        } else {
+          const { path } = given;
+          if (typeof path !== 'string' || !path || path.length > 500) return c.json({ error: 'faltan el archivo o el commit de la pregunta' }, 400);
+
+          const from = line(given.from);
+          const to = line(given.to) ?? from;
+          const quote = typeof given.quote === 'string' ? given.quote.slice(0, MAX_PR_QUOTE) : '';
+          at = { path, from: from && to ? Math.min(from, to) : null, to, quote };
+        }
+
+        const asked = await askPrQuestion(db, { repo, pr: ctx.prNumber, headSha, question, ...at }, c.env.session.login);
         await stampCompanion(db, repo, ctx.prNumber, 'watched_at');
         await ensureCompanion(db, { repo, pr: ctx.prNumber });
-        log.info(`tablero: ${c.env.session.login} preguntó sobre ${repo}#${ctx.prNumber} ${path}`);
+        log.info(`tablero: ${c.env.session.login} preguntó sobre ${repo}#${ctx.prNumber} ${at.path}${at.parentId ? ' (en un hilo)' : ''}`);
 
         return c.json({ question: asked }, 200);
       })
@@ -76,6 +87,7 @@ export function companionRoutes() {
         return c.json(view, 200);
       })
       // { headSha, request, path?, from?, to?, quote? }: a commit in the PR's workshop, not pushed.
+      // { headSha, questionId }: the change ronin offered in that question's thread.
       .post('/:id/changes', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const given = c.req.valid('json');
         const ctx = await prOfItem(c.env.access, c.req.param('id'));
@@ -83,22 +95,40 @@ export function companionRoutes() {
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
 
-        const request = typeof given.request === 'string' ? given.request.trim() : '';
-        const path = typeof given.path === 'string' && given.path && given.path.length <= 500 ? given.path : null;
         if (typeof given.headSha !== 'string' || !/^[0-9a-f]{7,40}$/.test(given.headSha)) return c.json({ error: 'falta el commit del pedido' }, 400);
-        if (!request || request.length > MAX_CHANGE_REQUEST) return c.json({ error: `el pedido va vacío o pasa de ${MAX_CHANGE_REQUEST} caracteres` }, 400);
 
         const db = getDb();
         const repo = ctx.entry.productRepo;
-        const from = path ? line(given.from) : null;
-        const to = path ? (line(given.to) ?? from) : null;
-        const quote = typeof given.quote === 'string' ? given.quote.slice(0, MAX_PR_QUOTE) : '';
+        let asked: ChangeAsked;
+        if (given.questionId !== undefined) {
+          // What ronin offered in a question's thread, on that thread's lines.
+          const id = typeof given.questionId === 'string' && /^\d+$/.test(given.questionId) ? given.questionId : null;
+          const q = id ? await prQuestion(db, repo, ctx.prNumber, id) : null;
+          if (!q?.proposedChange) return c.json({ error: 'ronin no ofreció un cambio ahí' }, 404);
+
+          asked = {
+            repo,
+            pr: ctx.prNumber,
+            headSha: given.headSha,
+            path: q.path,
+            from: q.from,
+            to: q.to,
+            quote: q.quote,
+            request: q.proposedChange,
+            questionId: q.id,
+          };
+        } else {
+          const request = typeof given.request === 'string' ? given.request.trim() : '';
+          const path = typeof given.path === 'string' && given.path && given.path.length <= 500 ? given.path : null;
+          if (!request || request.length > MAX_CHANGE_REQUEST) return c.json({ error: `el pedido va vacío o pasa de ${MAX_CHANGE_REQUEST} caracteres` }, 400);
+
+          const from = path ? line(given.from) : null;
+          const to = path ? (line(given.to) ?? from) : null;
+          const quote = typeof given.quote === 'string' ? given.quote.slice(0, MAX_PR_QUOTE) : '';
+          asked = { repo, pr: ctx.prNumber, headSha: given.headSha, path, from: from && to ? Math.min(from, to) : null, to, quote, request };
+        }
         try {
-          const change = await askChange(
-            db,
-            { repo, pr: ctx.prNumber, headSha: given.headSha, path, from: from && to ? Math.min(from, to) : null, to, quote, request },
-            c.env.session.login,
-          );
+          const change = await askChange(db, asked, c.env.session.login);
           await stampCompanion(db, repo, ctx.prNumber, 'watched_at');
           await ensureCompanion(db, { repo, pr: ctx.prNumber });
           log.info(`tablero: ${c.env.session.login} pidió un cambio en ${repo}#${ctx.prNumber}`);

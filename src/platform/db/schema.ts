@@ -496,6 +496,10 @@ export interface PrQuestionsTable {
   asked_by: string;
   asked_at: Stamp;
   answered_at: MaybeStamp;
+  // The question that opened the thread, on one asked after its answer.
+  parent_id: string | null;
+  // What ronin read as a change asked in it, offered to be made.
+  proposed_change: string | null;
 }
 
 // A PR's companion (#898): when someone last had it open, and when its
@@ -535,6 +539,8 @@ export interface PrChangesTable {
   // From the chat over a preview (0067): the page, and the element pointed at.
   page: string | null;
   pick: ColumnType<ChangePickColumn | null, string | null | undefined, string | null>;
+  // Made from what ronin offered in a question's thread.
+  question_id: string | null;
 }
 
 type ChangePickColumn = { label: string; selector?: string; component?: string; file?: string };

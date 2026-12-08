@@ -175,16 +175,27 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     ...(notesOn ? { notesOn } : {}),
     ...(asked?.length ? { asked } : {}),
   };
+  const sendAsk = async (at: Parameters<typeof askPr>[0], question: string) => {
+    try {
+      await askPr(at, question);
+      return true;
+    } catch (e) {
+      if (!api.failed(e)) shell.toast(`No se pudo preguntar: ${(e as Error).message}`);
+      return false;
+    }
+  };
   // On a PR the person can ask about, a «Pregunta» goes right away (#898).
   const asking: Asking | null =
     notesOn && data.headSha
       ? {
-          async ask(at, question) {
+          ask: (at, question) => sendAsk({ ...at, headSha: data.headSha }, question),
+          reply: (parentId, question) => sendAsk({ parentId, headSha: data.headSha }, question),
+          async make(questionId) {
             try {
-              await askPr({ ...at, headSha: data.headSha }, question);
+              await askChange({ headSha: data.headSha, questionId }, '');
               return true;
             } catch (e) {
-              if (!api.failed(e)) shell.toast(`No se pudo preguntar: ${(e as Error).message}`);
+              if (!api.failed(e)) shell.toast(`No se pudo pedir el cambio: ${(e as Error).message}`);
               return false;
             }
           },

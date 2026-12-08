@@ -41,6 +41,7 @@ const COLUMNS = [
   'asked_at',
   'page',
   'pick',
+  'question_id',
 ] as const;
 type Row = {
   id: string;
@@ -62,6 +63,7 @@ type Row = {
   asked_at: Date;
   page: string | null;
   pick: ChangePick | null;
+  question_id: string | null;
 };
 
 export type StoredChange = PrChange & { repo: string; pr: number };
@@ -89,6 +91,7 @@ function toChange(row: Row, now = Date.now()): StoredChange {
     askedAt: row.asked_at.toISOString(),
     page: row.page,
     pick: row.pick,
+    questionId: row.question_id === null ? null : String(row.question_id),
   };
 }
 
@@ -149,6 +152,10 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
   if (owner && owner !== by)
     throw new ChangeRefused(`${owner} tiene cambios sin enviar en este pull request: hasta que los envíe o los descarte, solo esa persona pide cambios`);
 
+  // What ronin offered in a thread is made once.
+  if (asked.questionId && (await db.selectFrom('pr_changes').select('id').where('question_id', '=', asked.questionId).executeTakeFirst()))
+    throw new ChangeRefused('ese cambio ya se pidió');
+
   const row = await db
     .insertInto('pr_changes')
     .values({
@@ -162,6 +169,7 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
       request: asked.request,
       page: asked.page ?? null,
       pick: asked.pick ? JSON.stringify(asked.pick) : null,
+      question_id: asked.questionId ?? null,
       status: 'pending',
       asked_by: by,
     })

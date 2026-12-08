@@ -5,8 +5,8 @@
 
 export { ensureCompanion, keepCompanion, keepIdleChanges } from './companion/launch.js';
 export { ChangeRefused, MAX_CHANGE_REQUEST, askChange, askChangeAction, listChanges } from './companion/changes-store.js';
-export { MAX_PR_QUESTION, MAX_PR_QUOTE, askPrQuestion, listPrQuestions, stampCompanion } from './companion/store.js';
-export type { ChangesView, PrChange, PrQuestion } from './companion/types.js';
+export { MAX_PR_QUESTION, MAX_PR_QUOTE, askPrQuestion, listPrQuestions, prQuestion, stampCompanion, threadOpener } from './companion/store.js';
+export type { Asked, ChangeAsked, ChangesView, PrChange, PrQuestion } from './companion/types.js';
 export { findPrsNeedingReview } from './external.js';
 export { runInternalReview } from './internal.js';
 export { latestPresentation, requestPresentation } from './present/store.js';
