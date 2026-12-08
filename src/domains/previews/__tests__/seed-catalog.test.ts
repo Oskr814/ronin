@@ -63,10 +63,22 @@ describe('parseSeedCatalog', () => {
     expect(parseSeedCatalog('\nclientes:\n  total: 8\n')).toBe('clientes:\n  total: 8');
   });
 
-  it('rejects an empty or scalar one, and invalid YAML', () => {
+  it('rejects an empty or scalar one', () => {
     expect(() => parseSeedCatalog('')).toThrow(/vacío/);
     expect(() => parseSeedCatalog('nada')).toThrow(/vacío/);
-    expect(() => parseSeedCatalog('a: [')).toThrow();
+    expect(() => parseSeedCatalog('no es: [ ni\n  nada')).not.toThrow();
+  });
+
+  // #898, part 5: only agents read it, and losing it meant writing it again on every preview.
+  it('keeps YAML that does not parse when it has entities at its top level', () => {
+    // Arrange
+    const raw = 'grupos:\n  tabla: catalogue_groups\n  nota: tipo: manual o dinámico\n';
+
+    // Act
+    const kept = parseSeedCatalog(raw);
+
+    // Assert
+    expect(kept).toBe(raw.trim());
   });
 
   it('rejects one too big to hand every prompt', () => {

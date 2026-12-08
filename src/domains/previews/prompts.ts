@@ -15,7 +15,9 @@ export type PreviewTask =
       appName: string;
       appPath: string;
       checkoutDir: string;
-      outputPath: string;
+      // Where it may write, sealed (its SQL script, the bitácora's detail):
+      // it answers with its last message.
+      outputDir: string;
       title: string;
       body: string;
       // What the person who asked for the preview wants in the data, if
@@ -77,8 +79,8 @@ function describeStack(task: { baseUrl: string; services: string; users: Array<{
 
 // A preview task that reaches the stack: sealed, with app.exec as its only
 // action.
-const withStack = (outputPath: string, app: RunApp): Pick<PreparedTask, 'sealed' | 'actions' | 'app'> => ({
-  sealed: { outputDir: dirname(outputPath) },
+const withStack = (outputDir: string, app: RunApp): Pick<PreparedTask, 'sealed' | 'actions' | 'app'> => ({
+  sealed: { outputDir },
   actions: { threads: [], triggers: [], allowed: ['app.exec'] },
   app,
 });
@@ -118,7 +120,7 @@ async function buildPreviewTask(task: PreviewTask): Promise<PreparedTask> {
       return {
         branch: `preview@pr-${task.prNumber}/data`,
         checkout: { kind: 'dir', dir: task.checkoutDir },
-        ...withStack(task.outputPath, task.app),
+        ...withStack(task.outputDir, task.app),
         prompt: [
           `Usa la skill ronin:preview-data, para preparar los datos. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}: la app "${task.appName}" (su código en ${task.appPath}/) corre desde este checkout, la cabeza del PR, con el seed base del repo.`,
           describePr(task),
@@ -132,7 +134,8 @@ async function buildPreviewTask(task: PreviewTask): Promise<PreparedTask> {
             : [describeDiff(task.diff)]),
           ...describeKnowledge(task.knowledge),
           describeStack(task),
-          `Tu salida, el JSON de la skill: ${task.outputPath}`,
+          `Tu carpeta para escribir (el script SQL): ${task.outputDir}`,
+          'Tu salida: el JSON de la skill, como tu último mensaje.',
         ].join('\n\n'),
       };
     }
@@ -140,7 +143,7 @@ async function buildPreviewTask(task: PreviewTask): Promise<PreparedTask> {
       return {
         branch: `preview@pr-${task.prNumber}/catalog`,
         checkout: { kind: 'dir', dir: task.checkoutDir },
-        ...withStack(task.outputPath, task.app),
+        ...withStack(dirname(task.outputPath), task.app),
         prompt: [
           `Usa la skill ronin:preview-data, para el catálogo del seed base. Eres ronin, en ${repoUrl()}: la app "${task.appName}" (su código en ${task.appPath}/) corre desde este checkout, recién cargada con el seed base del repo, para la preview del PR #${task.prNumber}.`,
           describeStack(task),

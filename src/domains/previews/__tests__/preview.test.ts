@@ -12,6 +12,7 @@ import {
   parsePreviewData,
   previewPorts,
   previewPrFromDirName,
+  renderPreviewData,
   renderPreviewFailed,
   renderPreviewReady,
   resolvePreviewArgs,
@@ -149,11 +150,55 @@ describe('renderPreviewReady with prepared data', () => {
   it('says nothing about data when it was not attempted', () => {
     expect(renderPreviewReady(base, 'r')).not.toMatch(/datos/i);
   });
+
+  // #898, part 5: the URL goes out as soon as the app is up.
+  it('says the data comes after when it is still to prepare', () => {
+    // Arrange
+    const pendingData = async () => undefined;
+
+    // Act
+    const fresh = renderPreviewReady({ ...base, pendingData }, 'r');
+    const resumed = renderPreviewReady({ ...base, pendingData, data: { preparado: ['Un cliente'], noPreparado: [] } }, 'r');
+
+    // Assert
+    expect(fresh).toContain('Ahora preparo los datos para probarlo; mientras tanto se abre con los seeds base.');
+    expect(resumed).not.toContain('Ahora preparo los datos');
+  });
+});
+
+describe('renderPreviewData', () => {
+  it('tells the data once prepared, or what was added for the new commits', () => {
+    // Arrange
+    const data = { preparado: ['3 catálogos vencidos'], noPreparado: [] };
+
+    // Act
+    const first = renderPreviewData(data);
+    const more = renderPreviewData(data, true);
+    const failed = renderPreviewData({ error: 'timed out' });
+
+    // Assert
+    expect(first).toBe('📋 Los datos para probar este pull request están listos.\n\n**Datos para probarlo**\n- 3 catálogos vencidos');
+    expect(more).toMatch(/^📋 Completé los datos para los commits nuevos\./);
+    expect(failed).toMatch(/^⚠️ No pude preparar los datos/);
+  });
 });
 
 describe('parsePreviewData', () => {
   it('keeps only non-empty strings and tolerates missing fields', () => {
     expect(parsePreviewData('{"preparado": ["a", "", 3, " b "]}')).toEqual({ preparado: ['a', 'b'], noPreparado: [] });
+  });
+
+  // #898, part 5: it's the agent's last message, maybe with words or a fence around it.
+  it('takes the JSON out of an answer', () => {
+    // Arrange
+    const answer = 'Listo.\n```json\n{"preparado": ["Un cliente con 3 pedidos"], "noPreparado": []}\n```';
+
+    // Act
+    const data = parsePreviewData(answer);
+
+    // Assert
+    expect(data).toEqual({ preparado: ['Un cliente con 3 pedidos'], noPreparado: [] });
+    expect(() => parsePreviewData('no pude')).toThrow(/no tiene el JSON/);
   });
 
   it('keeps the seeded records to try the PR with, when the base seed was enough', () => {

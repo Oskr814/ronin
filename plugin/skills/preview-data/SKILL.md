@@ -15,9 +15,9 @@ Valen para los tres trabajos.
 
 - **Solo el stack de esta app es tuyo:** el entorno es desechable, pero no toques nada más de esta máquina. No pares, reinicies ni reconstruyas la app ni sus contenedores.
 - **El código no se toca:** nunca edites, commitees ni subas código de este checkout. Si cambias un archivo para mirar algo, vuélvelo a dejar como estaba. Nunca escribas en GitHub.
-- **Sin Docker:** un comando en un servicio del stack (`psql` en el de la base de datos, por ejemplo) va por ronin, desde Bash: `ronin-act app.exec --service <servicio> --command '<comando>'`. Corre en el contenedor de ese servicio y devuelve el código de salida y el final de la salida. `ronin-act app.exec --help` dice el resto; un servicio que no existe se rechaza con la lista de los que hay.
+- **Sin Docker:** un comando en un servicio del stack (`psql` en el de la base de datos, por ejemplo) va por ronin, desde Bash: `ronin-act app.exec --service <servicio> --command '<comando>'`. Corre en el contenedor de ese servicio y devuelve el código de salida y el final de la salida. Un script largo va en un archivo, como entrada del comando, sin comillas que escapar: `ronin-act app.exec --service <servicio> --command 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' --stdin-file <ruta>`. `ronin-act app.exec --help` dice el resto; un servicio que no existe se rechaza con la lista de los que hay.
 - **Los usuarios del seed** te los da la corrida, con su rol, usuario y contraseña.
-- **Cada llamada es un turno, y los turnos son el tiempo.** Agrupa: varias consultas en un solo `app.exec` (un `psql` con varios `-c`, o un script corto), todo lo que creas por la API en un solo script de shell (el login y los `curl` juntos), y las lecturas de código que no dependen entre sí en paralelo. Una consulta suelta por llamada triplica lo que tarda la preview.
+- **Cada llamada es un turno, y los turnos son el tiempo.** Agrupa: varias consultas en un solo `app.exec` (un `psql` con varios `-c`, o un script con `--stdin-file`), todo lo que creas en un solo script, y las lecturas de código que no dependen entre sí en paralelo. Una consulta suelta por llamada triplica lo que tarda la preview.
 
 ## La bitácora de la app
 
@@ -35,7 +35,7 @@ La descripción de un PR de ronin trae un bloque «Cómo probar», con sus «Dat
 
 La app acaba de levantarse con el seed base del repo, y nada más tocó su base de datos todavía. Escribe un catálogo de esos datos: ronin lo guarda y se lo da a cada preview posterior con los mismos seeds, migraciones y pasos de arranque, así que quien prepare los datos de un PR parte de él en lugar de explorar la base otra vez, y sabe enseguida si el seed base ya alcanza para probar un PR.
 
-1. **Qué listar,** por cada entidad que muestran las pantallas de la app (usuarios, clientes, pedidos, productos…): cuántas hay, los casos que cubren —estados, roles, tipos, fechas vencidas o futuras, relaciones vacías y llenas, listas que pasan de una página— y lo que las encuentra en la app: el nombre de un cliente, el usuario para entrar, el número de un pedido. Anota la tabla detrás de cada entidad y, en corto, cómo crear más: el endpoint de la API, o que algo (fechas en el pasado, por ejemplo) solo entra por SQL. Conteos y unos pocos ejemplos por caso, nunca las filas enteras.
+1. **Qué listar,** por cada entidad que muestran las pantallas de la app (usuarios, clientes, pedidos, productos…): cuántas hay, los casos que cubren —estados, roles, tipos, fechas vencidas o futuras, relaciones vacías y llenas, listas que pasan de una página— y lo que las encuentra en la app: el nombre de un cliente, el usuario para entrar, el número de un pedido. Anota la tabla detrás de cada entidad y cómo crear más por SQL: las columnas obligatorias, las relaciones (a qué tabla apunta cada clave) y lo que la app calcula al guardar (un total, un hash de contraseña, un estado derivado), para que quien prepare los datos escriba el `INSERT` sin leer el código. Si algo solo queda coherente por la API, el endpoint. Conteos y unos pocos ejemplos por caso, nunca las filas enteras.
 
 2. **Cómo averiguarlo:** los archivos de seed y las migraciones de este checkout, después la base de datos por el stack (`app.exec`: contar filas, agrupar por estado, buscar casos borde), y la API como un usuario del seed donde la base sola no dice lo que muestra una pantalla.
 
@@ -53,7 +53,7 @@ La app acaba de levantarse con el seed base del repo, y nada más tocó su base 
    clientes:
      tabla: customers
      total: 8
-     crear: POST /api/customers
+     crear: "SQL: name, email y created_at obligatorias; seller_id → users.id"
      casos:
        - nombre: Cliente Ejemplo
          nota: 3 catálogos, uno vencido
@@ -68,31 +68,33 @@ La app acaba de levantarse con el seed base del repo, y nada más tocó su base 
 
 ## Preparar los datos
 
-Deja listos los datos para que la persona pruebe este PR enseguida, sin preparar nada a mano.
+Deja listos los datos para que la persona pruebe este PR enseguida. Ya tiene la URL y está abriendo la app: cada minuto que tardas lo espera. **El trabajo es insertar unos registros en la base de datos,** no estudiar la app: entre 4 y 6 llamadas en total, un minuto. Antes de la primera llamada, planea todo.
 
-1. **Qué dejar listo** está en «Cómo probar»: sus precondiciones, para que cada paso funcione tal como está escrito. No decidas por tu cuenta qué más podría necesitar el cambio; lee el diff solo para ver cómo crear esos datos. Solo cuando la descripción no tiene ese bloque, sácalo del diff: los estados que maneja y que el seed base no tiene (ninguno, muchos, vencidos, más de una página, valores en el borde). 
+1. **Qué dejar listo** está en «Cómo probar»: sus «Datos» y las precondiciones de sus «Pasos», y lo que pide la persona. Nada más: no decidas por tu cuenta qué más podría necesitar el cambio. Solo cuando la descripción no tiene ese bloque, sácalo del diff: los estados que maneja y que el seed base no tiene (ninguno, muchos, vencidos, más de una página).
 
-   **Primero, si el seed base ya alcanza:** con el catálogo, cuando tiene sin dudas cada precondición de «Cómo probar» y del pedido de la persona. Un cambio detrás de un feature flag que el catálogo no muestra encendido nunca alcanza. Si alcanza, no prepares nada: termina con la salida, con `preparado` vacío y en `usar` los registros del seed con que probarlo. Si dudas, no alcanza.
+2. **Si el seed base ya alcanza,** según el catálogo, para cada precondición sin dudas: no prepares nada y responde con `usar`. Un cambio detrás de un feature flag que el catálogo no muestra encendido nunca alcanza. Si dudas, no alcanza.
 
-2. **Si la corrida te da el catálogo, confía en él:** no explores el esquema ni vuelvas a listar tablas o contar registros. Lee solo el código que necesitas para crear lo que falta.
+3. **Lo que necesitas saber, de una vez.** El catálogo dice las tablas, las columnas obligatorias y las relaciones, y la bitácora dónde está cada cosa: confía en ellos, no explores el esquema ni vuelvas a contar registros. Lo que falte (una tabla nueva del PR, una columna que el catálogo no tiene), en **una sola** llamada: la migración o la entidad de esas tablas, y, si hace falta, una consulta con varios `-c` sobre los registros del seed que vas a usar o copiar.
 
-3. **Mira primero lo que hay,** y prefiere completar los registros que nombra el PR o que el seed ya tiene (el cliente de demo, los usuarios del seed) a inventar nuevos, así los pasos funcionan tal como están escritos.
+4. **Un solo script SQL,** escrito con Write en tu carpeta y corrido con `--stdin-file`, en una transacción (`BEGIN` … `COMMIT`):
+   - Completa los registros que nombra el PR o que el seed ya tiene (el cliente de demo, los usuarios del seed) antes que inventar nuevos, así los pasos funcionan tal como están escritos.
+   - Para un registro nuevo, copia la forma de uno del seed (`INSERT … SELECT` desde una fila parecida, cambiando lo que difiere): así quedan bien las columnas que no conoces, las claves y lo que la app calcula al guardar.
+   - Fechas relativas a hoy (`now() - interval '3 days'`), no fechas fijas.
+   - Termina con los `SELECT` que comprueban lo que la pantalla del PR va a mostrar (para una lista, cuenta lo que devuelve su consulta).
+   
+   Si falla, la transacción no deja nada a medias: corrige el script y córrelo entero otra vez.
 
-4. **Si la preview ya tenía sus datos** (la corrida te dice qué dejó una corrida anterior, y el diff es desde el commit en que estaba): el PR recibió commits nuevos. Léelos, y la descripción del PR, para ver qué cambian en lo que hay que probar. Agrega solo los datos que piden esos commits, sobre lo que ya hay: nunca borres ni rehagas lo que dejó la corrida anterior, y en tu salida lista solo lo que agregaste ahora (y, en «noPreparado», lo que todavía falta).
+5. **La API, solo si el SQL no puede dejarlo coherente:** una contraseña que la app guarda con hash, un efecto al guardar fuera de la base (un archivo, una cola, un correo), o una tabla que el catálogo marca así. Entonces un solo script de shell, escrito con Write: el login como un usuario del seed y todos los `curl` juntos.
 
-5. **Los feature flags.** Si el cambio está detrás de un feature flag o de cualquier otro interruptor guardado en los datos de la app (por tenant, por usuario, un ajuste), déjalo ENCENDIDO para el tenant y los usuarios que usan los logins del seed, aunque los pasos empiecen con él apagado: quien abre la preview quiere ver el cambio enseguida. Crea el flag si no existe, vuelve a leerlo como lo lee la app (el endpoint o la consulta que la app usa), y en «preparado» di que está encendido, para quién y cómo apagarlo (el SQL o la pantalla) para los pasos que lo necesitan apagado. Un interruptor que solo vive en el entorno o en los archivos de configuración (una variable de entorno, un `.env`) no es un dato: no lo toques, y di en «noPreparado» que hay que encenderlo ahí.
+6. **Los feature flags.** Si el cambio está detrás de un feature flag o de otro interruptor guardado en los datos de la app (por tenant, por usuario, un ajuste), déjalo ENCENDIDO para el tenant y los usuarios de los logins del seed, aunque los pasos empiecen con él apagado: quien abre la preview quiere ver el cambio enseguida. Va en el mismo script; en «preparado» di que está encendido, para quién y cómo apagarlo. Un interruptor que solo vive en el entorno o en la configuración (una variable de entorno, un `.env`) no es un dato: no lo toques, y dilo en «noPreparado».
 
-6. **Crea los datos como lo haría la app** siempre que puedas: por su API (entra como un usuario del seed para tener un token), así las validaciones y los campos derivados quedan coherentes. Por SQL a través del stack (`app.exec`) solo lo que la API no puede, como fechas en el pasado para registros vencidos. Los archivos de seed del repo y el código de la API te dicen el esquema y los endpoints.
+7. **Si la preview ya tenía sus datos** (la corrida te dice qué dejó una corrida anterior, y el diff es desde el commit en que estaba): el PR recibió commits nuevos. Agrega solo los datos que piden esos commits, sobre lo que ya hay: nunca borres ni rehagas lo que dejó la corrida anterior, y en tu salida lista solo lo que agregaste ahora.
 
-7. **Compruébalo:** vuelve a leerlo (API o SQL) y revisa que la pantalla que cambia el PR de verdad lo va a mostrar (para una lista, cuenta lo que devuelve su consulta).
+8. **Datos realistas.** Lo que creas termina en las capturas que lee el equipo: nombres, productos, teléfonos, direcciones y montos que encajan con el dominio, el país y el idioma de la app, como los del seed. Valores raros solo en el campo bajo prueba, cuando ese valor es lo que se prueba.
 
-8. **Datos realistas.** Todo lo que creas o escribes termina en las capturas que lee el equipo, así que haz que parezca lo que cargan los usuarios reales de esta app: nombres, productos, teléfonos, direcciones y montos que encajan con su dominio, su país y su idioma, siguiendo el estilo de los datos del seed. Valores raros (textos muy largos, símbolos, alfabetos que sus usuarios no escriben) solo cuando ese valor es lo que estás probando, solo en el campo bajo prueba, y cuando termina esa prueba edita o borra esos registros para que no salgan en ninguna otra captura.
+9. **La salida:** exactamente un objeto JSON, como tu último mensaje, y nada después: `{"usar": ["<solo si el seed base alcanzó y no preparaste nada: una línea por registro o usuario del seed con que probar el PR, en español, diciendo dónde encontrarlo — p. ej. \"Cliente Ejemplo: 14 catálogos, 3 vencidos\">"], "preparado": ["<una línea corta por cosa que dejaste lista, en español, con lo que quien prueba necesita: qué es y dónde encontrarla, sin consultas, ids internos ni cómo revertirlo — p. ej. \"Usuario de prueba (/usuarios/15) con 30 registros, 4 vencidos\">"], "noPreparado": ["<en español: datos que piden los pasos o el pedido y que no pudiste dejar listos, y por qué>"]}`. «noPreparado» es solo para datos que faltan, no para comprobaciones que no hiciste ni para casos que nadie pidió. Los arreglos vacíos valen.
 
-9. **Unos 15 minutos como mucho.**
-
-10. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"usar": ["<solo si el seed base alcanzó y no preparaste nada: una línea por registro o usuario del seed con que probar el PR, en español, diciendo dónde encontrarlo — p. ej. \"Cliente Ejemplo: 14 catálogos, 3 vencidos\">"], "preparado": ["<una línea corta por cosa que dejaste lista, en español, con lo que quien prueba necesita: qué es y dónde encontrarla, sin consultas, ids internos ni cómo revertirlo — p. ej. \"Usuario de prueba (/usuarios/15) con 30 registros, 4 vencidos\">"], "noPreparado": ["<en español: datos que piden los pasos o el pedido y que no pudiste dejar listos, y por qué>"]}`. «noPreparado» es solo para datos que faltan, no para comprobaciones que no hiciste ni para casos que nadie pidió. Los arreglos vacíos valen. Ese archivo es la única salida.
-
-    Si la corrida te dio la bitácora, aunque esté vacía, suma `"bitacora"` al mismo objeto: lo que aprendiste de la app para la próxima preview, solo lo que de verdad te costó encontrar (cómo crear un dato que el seed no trae, un flag, la pantalla y el endpoint de lo que cambia el PR):
+    Si la corrida te dio la bitácora, aunque esté vacía, suma `"bitacora"` al mismo objeto: lo que aprendiste de la app para la próxima preview, solo lo que de verdad te costó encontrar (cómo insertar un dato que el seed no trae, una columna que la app calcula, un flag, la pantalla de lo que cambia el PR):
 
     ```
     "bitacora": {"usadas": ["<id de cada entrada que te sirvió, p. ej. S2, T1>"],

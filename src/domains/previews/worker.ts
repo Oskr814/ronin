@@ -12,6 +12,7 @@ import { log } from '@platform/logger.js';
 import {
   acquirePreviewLock,
   releasePreviewLock,
+  renderPreviewData,
   renderPreviewFailed,
   renderPreviewReady,
   renderPreviewStarting,
@@ -23,6 +24,7 @@ import {
   startPreview,
   stopPreview,
   updatePreview,
+  type PreviewResult,
   type PreviewWorkerRequest,
 } from './preview.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
@@ -109,18 +111,23 @@ async function run(): Promise<void> {
     await reply(`⏳ Reanudando la preview con sus datos, en \`${pr.headRefOid.slice(0, 7)}\`. Te aviso aquí cuando esté.`);
     const resumed = await resumePreview(request.prNumber, pr);
     if (resumed) {
-      await reply(renderPreviewReady(resumed, config.githubLogin, config.previewTtlMinutes));
+      await handOver(resumed);
       return;
     }
   }
-  await reply(renderPreviewStarting(pr.headRefOid, config.previewPrepareData));
-  await reply(
-    renderPreviewReady(
-      await startPreview(request.prNumber, pr, request.args, command ? { origin: 'tablero' } : {}),
-      config.githubLogin,
-      config.previewTtlMinutes,
-    ),
-  );
+  await reply(renderPreviewStarting(pr.headRefOid));
+  await handOver(await startPreview(request.prNumber, pr, request.args, command ? { origin: 'tablero' } : {}));
+}
+
+// The URL first, as soon as the app is up (#898, part 5), and the data
+// after, in a second answer: what was prepared, or, for a resumed preview,
+// what was added for the new commits.
+async function handOver(result: PreviewResult): Promise<void> {
+  await reply(renderPreviewReady(result, config.githubLogin, config.previewTtlMinutes));
+  if (!result.pendingData) return;
+
+  const data = await result.pendingData();
+  if (data) await reply(renderPreviewData(data, Boolean(result.data)));
 }
 
 // A live edit session holds the preview's lock while it's open (#752).

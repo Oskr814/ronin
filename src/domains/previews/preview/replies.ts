@@ -15,9 +15,16 @@ export function renderPreviewPaused(why: 'ttl' | 'limit', ttlMinutes: number): s
   return `⏸️ Pausé la preview de este pull request: ${reason}. Sus datos se guardan; vuelve con \`/preview\` o desde el tablero, en el último commit.`;
 }
 
-export function renderPreviewStarting(sha: string, withData: boolean): string {
-  const data = withData ? ', y después preparo los datos para probar este pull request' : '';
-  return `⏳ Levantando la aplicación con el código de \`${sha.slice(0, 7)}\` (dependencias, base y seeds${data}). Te aviso aquí cuando esté.`;
+export function renderPreviewStarting(sha: string): string {
+  return `⏳ Levantando la aplicación con el código de \`${sha.slice(0, 7)}\` (dependencias, base y seeds). Te aviso aquí cuando esté.`;
+}
+
+// The data, once prepared after the URL went out (#898, part 5). `more`:
+// on top of the data a resumed preview already had.
+export function renderPreviewData(data: PreviewData, more = false): string {
+  const lead =
+    'error' in data ? [] : [more ? '📋 Completé los datos para los commits nuevos.' : '📋 Los datos para probar este pull request están listos.', ''];
+  return [...lead, ...renderData(data)].join('\n').trim();
 }
 
 function renderData(data: PreviewData | undefined): string[] {
@@ -57,6 +64,9 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
     '',
     ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
     ...renderData(result.data),
+    ...(!result.data && result.pendingData
+      ? ['⏳ Ahora preparo los datos para probarlo; mientras tanto se abre con los seeds base. Te aviso aquí cuando estén.', '']
+      : []),
     ...(users.length ? ['| Rol | Usuario | Contraseña |', '|---|---|---|', ...users] : []),
   ]
     .join('\n')

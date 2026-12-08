@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const exec = vi.fn();
@@ -90,18 +91,13 @@ describe('runServices', () => {
     const services = runServices({ checkoutDir: '/c', owner: { name: 'agent-cuenta', uid: 1500, gid: 1500, home: '/home/agent' } });
     exec.mockImplementation(async (file: string, args: string[]) => {
       if (file === 'docker' && args.includes('config')) return { stdout: JSON.stringify(compose), stderr: '' };
-      if (file === 'docker' && args.includes('run'))
+      if (file === 'sh' && args.includes('run'))
         throw Object.assign(new Error('fail'), { code: 1, stdout: 'Passed: 3\nFailed: 1\n', stderr: ' Container web-run Created\n' });
       return { stdout: '', stderr: '' };
     });
 
     expect(await services.run('web', 'dotnet test')).toEqual({ exitCode: 1, output: 'Passed: 3\nFailed: 1\n' });
-    expect(exec.mock.calls.find(([file, args]) => file === 'docker' && args.includes('run'))![1].slice(-4)).toEqual([
-      'web',
-      'sh',
-      '-c',
-      'exec 2>&1; dotnet test',
-    ]);
+    expect(exec.mock.calls.find(([file, args]) => file === 'sh' && args.includes('run'))![1].slice(-4)).toEqual(['web', 'sh', '-c', 'exec 2>&1; dotnet test']);
     expect(exec).toHaveBeenCalledWith('chown', ['-R', '1500:1500', '/c']);
   });
 
@@ -132,8 +128,13 @@ describe('appStack', () => {
 
     expect(await app.exec('db', 'psql -c "select count(*) from orders"', false)).toEqual({ exitCode: 0, output: ' count \n 3\n' });
     expect(exec).toHaveBeenCalledWith(
-      'docker',
+      'sh',
       [
+        '-c',
+        'f=$1; shift; exec "$@" < "$f"',
+        'sh',
+        '/dev/null',
+        'docker',
         'compose',
         '-p',
         'ronin-app-x',
@@ -152,6 +153,30 @@ describe('appStack', () => {
 
     await app.exec('web', 'dotnet test', true);
     expect(exec.mock.calls.find(([, args]) => args.includes('exec 2>&1; dotnet test'))![1]).toEqual(expect.arrayContaining(['run', '--rm', '-T', 'web']));
+  });
+
+  // #898, part 5: a SQL script goes as the command's input, from a file of
+  // ronin's that's gone once it ran; without one, the input is empty.
+  it('gives the command its stdin from a file, and removes the file after', async () => {
+    // Arrange
+    let input = '';
+    let path = '';
+    exec.mockImplementation(async (file: string, args: string[]) => {
+      if (file === 'sh') {
+        path = args[3];
+        input = readFileSync(path, 'utf8');
+      }
+      return { stdout: 'INSERT 0 3\n', stderr: '' };
+    });
+    const app = appStack('/wt/agent-x', null);
+
+    // Act
+    const result = await app.exec('db', 'psql -v ON_ERROR_STOP=1', false, 'begin;\ninsert into t values (1);\ncommit;\n');
+
+    // Assert
+    expect(result).toEqual({ exitCode: 0, output: 'INSERT 0 3\n' });
+    expect(input).toBe('begin;\ninsert into t values (1);\ncommit;\n');
+    expect(existsSync(path)).toBe(false);
   });
 
   it('refuses a service the stack does not have, or an app without a stack', async () => {

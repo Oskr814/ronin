@@ -76,12 +76,20 @@ export async function readSeedCatalog(path: string): Promise<string | null> {
 
 const MAX_CATALOG_BYTES = 64 * 1024;
 
-// What the agent wrote, if it's a catalog worth keeping: YAML with
-// something in it, and short enough to hand every later prompt.
+// What the agent wrote, if it's a catalog worth keeping: something in it,
+// short enough to hand every later prompt. Only agents read it, so YAML
+// that doesn't parse (a note with a colon in it) is kept all the same, as
+// long as it has entities at its top level: losing it meant writing it
+// again on every preview (#898, part 5).
 export function parseSeedCatalog(raw: string): string {
   const text = raw.trim();
   if (Buffer.byteLength(text) > MAX_CATALOG_BYTES) throw new Error(`el catálogo pesa más de ${MAX_CATALOG_BYTES / 1024} KB`);
-  const parsed: unknown = parseYaml(text);
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(text);
+  } catch {
+    parsed = /^[^\s#][^:\n]*:/m.test(text) ? { text } : null;
+  }
   if (typeof parsed !== 'object' || parsed === null || Object.keys(parsed).length === 0)
     throw new Error('el catálogo está vacío o no es un YAML con entidades');
   return text;

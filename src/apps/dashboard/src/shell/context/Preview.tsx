@@ -30,14 +30,12 @@ export function Preview({ item, preview }: { item: Item; preview: NonNullable<It
         </div>
       ) : null}
       {preview.preparing ? (
-        <>
-          <div className="pv-prep">
-            <Dot cls="run" />
-            <span>{`Preparando los datos para probar ${w.change.the}. La URL queda lista cuando termine.`}</span>
-          </div>
-          {safe ? <span className="url off">{host}</span> : null}
-        </>
-      ) : safe ? (
+        <div className="pv-prep">
+          <Dot cls="run" />
+          <span>{`Preparando los datos para probar ${w.change.the}. Mientras tanto se abre con los seeds base.`}</span>
+        </div>
+      ) : null}
+      {safe ? (
         <a className="url" href={preview.url} target="_blank" rel="noopener">
           {host}
         </a>

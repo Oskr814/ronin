@@ -198,6 +198,11 @@ export const ACTIONS = {
       service: z.string().min(1).describe('El servicio, como en el compose de la app'),
       command: z.string().min(1).max(4_000).describe('El comando, para sh -c'),
       oneOff: z.boolean().default(false).describe('En un contenedor nuevo del servicio en vez del que corre'),
+      stdin: z
+        .string()
+        .max(512 * 1024)
+        .optional()
+        .describe('Lo que el comando lee de su entrada, como un script SQL para psql: con --stdin-file <ruta>, sin comillas que escapar'),
     }),
   },
   'knowledge.show': {

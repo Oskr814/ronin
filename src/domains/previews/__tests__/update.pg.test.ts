@@ -271,10 +271,7 @@ describe('updatePreview — data', () => {
   it('prepares only what the new commits need, on their diff, and adds it to what was there', async () => {
     runAgentTask
       .mockResolvedValueOnce('Mirando el diff:\n{"completar": true, "motivo": "agrega un estado vencido"}')
-      .mockImplementationOnce(async (task: { outputPath: string }) => {
-        await writeFile(task.outputPath, JSON.stringify({ preparado: ['3 catálogos vencidos'], noPreparado: ['un cliente sin email'] }));
-        return '';
-      });
+      .mockResolvedValueOnce(`Listo.\n${JSON.stringify({ preparado: ['3 catálogos vencidos'], noPreparado: ['un cliente sin email'] })}`);
     const sha = await pushPr({ 'apps/web/page.tsx': 'b' });
 
     const update = await updatePreview(7, head(sha));

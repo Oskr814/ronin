@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { host } from '@platform/host/host.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -55,18 +57,27 @@ export function composeFilesOf(manifest: string): string[] {
 
 // A command in a container, `docker <args> sh -c <command>`: its exit code
 // and the end of what it printed.
+// Docker runs under sh, its input from a file: `stdin` (a SQL script for
+// psql), or nothing. Without it, docker's input would be the pipe ronin
+// opened and never closes, and a command that reads it (psql with no -c)
+// would wait until it's cut.
+const FROM_FILE = 'f=$1; shift; exec "$@" < "$f"';
+
 async function inContainer(
   args: string[],
   command: string,
-  opts: { cwd: string; checkoutDir: string; owner: AgentUser | null },
+  opts: { cwd: string; checkoutDir: string; owner: AgentUser | null; stdin?: string },
 ): Promise<{ exitCode: number; output: string }> {
   let exitCode = 0;
   let output: string;
+  const inputDir = opts.stdin === undefined ? null : await mkdtemp(join(tmpdir(), 'ronin-stdin-'));
+  const input = inputDir ? join(inputDir, 'stdin') : '/dev/null';
   try {
+    if (inputDir) await writeFile(input, opts.stdin!);
     // The command's stderr into its stdout, in order (`exec 2>&1`): what
     // comes back is what it printed. Compose's own progress goes to
     // docker's stderr, kept only when the command didn't run.
-    const done = await host().exec('docker', [...args, 'sh', '-c', `exec 2>&1; ${command}`], {
+    const done = await host().exec('sh', ['-c', FROM_FILE, 'sh', input, 'docker', ...args, 'sh', '-c', `exec 2>&1; ${command}`], {
       cwd: opts.cwd,
       env: appEnv(),
       timeout: RUN_TIMEOUT_MS,
@@ -79,6 +90,7 @@ async function inContainer(
     output = e.stdout || (e.stderr ?? '').slice(-2_000);
     if (e.killed) output += `\n(cortado a los ${RUN_TIMEOUT_MS / 60_000} minutos)`;
   } finally {
+    if (inputDir) await rm(inputDir, { recursive: true, force: true });
     // What the container wrote in the checkout is root's: back to the
     // agent, or it can't change or delete it.
     if (opts.owner)
@@ -95,11 +107,16 @@ async function inContainer(
 // agent's user, when `dir` is its checkout.
 export function appStack(dir: string, owner: AgentUser | null): RunApp {
   return {
-    async exec(service, command, oneOff) {
+    async exec(service, command, oneOff, stdin) {
       const stack = await appCompose(dir);
       if (!stack) throw new ActionRefused('la aplicación de esta corrida no tiene un stack de compose');
       if (!stack.services.includes(service)) throw new ActionRefused(`el compose de la aplicación no tiene ${service}; tiene: ${stack.services.join(', ')}`);
-      return inContainer([...stack.args, ...(oneOff ? ['run', '--rm', '-T'] : ['exec', '-T']), service], command, { cwd: dir, checkoutDir: dir, owner });
+      return inContainer([...stack.args, ...(oneOff ? ['run', '--rm', '-T'] : ['exec', '-T']), service], command, {
+        cwd: dir,
+        checkoutDir: dir,
+        owner,
+        ...(stdin !== undefined ? { stdin } : {}),
+      });
     },
   };
 }
