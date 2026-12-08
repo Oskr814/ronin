@@ -12,6 +12,13 @@ vi.mock('@platform/config/config.js', async (importOriginal) => {
   return { ...real, taskEnvModel: () => undefined, taskEnvEffort: () => undefined, taskDefaultModel: () => undefined, taskDefaultEffort: () => undefined };
 });
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+const workers = vi.hoisted(() => ({ launched: [] as Array<[string, unknown]> }));
+vi.mock('@platform/workers/worker-launch.js', () => ({
+  launchWorker: (name: string, request: unknown) => {
+    workers.launched.push([name, request]);
+    return undefined;
+  },
+}));
 const usage = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()),
@@ -22,7 +29,7 @@ const { config } = await import('@platform/config/config.js');
 const { readSettingsLog } = await import('../settings.js');
 const { readSettings, updateSettings } = await import('@platform/config/settings-store.js');
 const { seedWorkspace } = await import('@domains/workspaces/testing.js');
-const { accountsView, removeAccountToken, setAccountPlan, setAccountToken } = await import('../claude-accounts.js');
+const { accountsView, probeAccountQuota, removeAccountToken, setAccountPlan, setAccountToken } = await import('../claude-accounts.js');
 const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
 const { recordClaudeQuota } = await import('@platform/integrations/claude/quota.js');
 
@@ -40,6 +47,7 @@ beforeAll(() => seedWorkspace(db(), ENTRIES));
 
 beforeEach(async () => {
   usage.list = [];
+  workers.launched = [];
   await db().updateTable('connections').set({ credential_sealed: null }).execute();
 });
 
@@ -199,5 +207,32 @@ describe("an account's token", () => {
 
     expect((await view('contoso')).tokenSet).toBe(false);
     expect(await readSettingsLog()).toEqual([]);
+  });
+});
+
+// #906: its quota asked again, by the smallest run, in the runner.
+describe('probeAccountQuota', () => {
+  it("starts the probe on the account's config and says when it was asked", async () => {
+    const now = new Date('2026-12-08T03:30:00Z');
+
+    const out = await probeAccountQuota('jefa', 'northwind', ENTRIES, now);
+
+    expect(out).toEqual({ askedAt: now.toISOString() });
+    expect(workers.launched).toEqual([['domains/workspaces/quota-probe-worker', { account: 'northwind', claudeConfigDir: '/home/x/.claude-northwind' }]]);
+  });
+
+  it('refuses an unknown account and starts nothing', async () => {
+    await expect(probeAccountQuota('jefa', 'nadie', ENTRIES)).rejects.toThrow(/no es la de ningún repositorio/);
+
+    expect(workers.launched).toEqual([]);
+  });
+
+  it('hands the page what the last probe found', async () => {
+    const probe = { at: '2026-12-08T03:31:00Z', outcome: 'available' };
+    usage.list = [{ account: 'northwind', claudeConfigDir: '/home/x/.claude-northwind', measuredAt: '2026-12-08T03:31:00Z', probe }];
+
+    const { cuentas } = await accountsView(ENTRIES);
+
+    expect(cuentas.find((c) => c.account === 'northwind')!.usage?.probe).toEqual(probe);
   });
 });

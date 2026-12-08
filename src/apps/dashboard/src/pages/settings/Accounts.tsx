@@ -1,10 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
-import { pct, when } from '@apps/dashboard/src/lib/format.js';
-import { ago } from '@ui/time.js';
 import { onCommit, Row, useChange } from './parts.js';
-import type { Account, Accounts as AccountsData, UsageWindow } from './model.js';
+import { UsageRow } from './components/Accounts/Usage.js';
+import type { Account, Accounts as AccountsData } from './model.js';
 
 // The Claude accounts (#234), the agents of Integraciones (#501): the plan
 // each account pays, for Métricas → Suscripción; the token its runs go on,
@@ -118,32 +117,6 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
   ) : (
     <span className="bad">○ Sin token</span>
   );
-  const u = c.usage;
-  const fresh = (w: UsageWindow | undefined): w is UsageWindow => Boolean(w && Date.parse(w.resetsAt) > Date.now());
-  // Out of quota (#508): until when, and which window ran out.
-  const q = c.quota?.state === 'exhausted' && c.quota.resetAt ? c.quota : null;
-  const out = q ? (
-    <>
-      <b className="bad">Sin cuota hasta {when(q.resetAt)}</b>
-      {q.window ? ` (se agotó ${q.window === 'seven_day' ? 'la semana' : 'la ventana de 5 h'})` : ''}
-      {q.resetEstimated ? ', cuando ronin vuelve a probar' : ''} ·{' '}
-    </>
-  ) : null;
-  const now = !u ? (
-    <span className="m">Sin uso registrado</span>
-  ) : (
-    <>
-      {out}
-      {fresh(u.sevenDay) ? (
-        <>
-          <b>{pct(u.sevenDay.utilization)}</b> de la semana
-        </>
-      ) : (
-        'La semana se reinició'
-      )}{' '}
-      · {fresh(u.fiveHour) ? `${pct(u.fiveHour.utilization)} de la ventana de 5 h` : 'ventana de 5 h libre'}
-    </>
-  );
   return (
     <section className="aj-sec">
       <h3 className="aj-h3">Claude · {a}</h3>
@@ -215,15 +188,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
             src={tokenSrc}
           />
         ) : null}
-        <Row
-          label="Uso ahora"
-          desc={
-            u
-              ? `Lo que dijo la última corrida de ronin, ${ago(u.measuredAt)}. Cuenta todo lo que usa la cuenta, no solo ronin.`
-              : 'Aparece con la primera corrida de ronin en esta cuenta.'
-          }
-          ctl={<span>{now}</span>}
-        />
+        <UsageRow c={c} />
         {/* In a workspace, its account is only its token (#713). */}
         {tokens ? <Row label="Configuración" ctl={<span className="aj-ro">{c.claudeConfigDir || '~/.claude (la de Claude Code por defecto)'}</span>} /> : null}
       </div>

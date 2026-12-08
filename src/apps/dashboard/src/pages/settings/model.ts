@@ -161,12 +161,18 @@ export interface UsageWindow {
   utilization: number;
   resetsAt: string;
 }
+// The last time its quota was asked again from here (#906).
+export interface QuotaProbe {
+  at: string;
+  outcome: 'available' | 'exhausted' | 'failed';
+  error?: string;
+}
 export interface Account {
   account: string;
   claudeConfigDir: string;
   repos: string[];
   plan: { plan: string; name: string; priceUsd: number | null; source: string };
-  usage: { measuredAt: string; fiveHour?: UsageWindow; sevenDay?: UsageWindow } | null;
+  usage: { measuredAt: string; fiveHour?: UsageWindow; sevenDay?: UsageWindow; probe?: QuotaProbe } | null;
   // Its state in the quota registry (#508).
   quota: { state: 'available' | 'exhausted' | 'unknown'; resetAt?: string; resetEstimated?: boolean; window?: 'five_hour' | 'seven_day' } | null;
   // Whether it has the token of `claude setup-token`; its value never comes here.

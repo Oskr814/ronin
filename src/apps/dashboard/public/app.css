@@ -7999,6 +7999,11 @@ button.chip.goped:hover {
   justify-content: flex-end;
   min-width: 0;
 }
+.aj-row .wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .aj-row .src {
   grid-column: 1 / -1;
   display: flex;

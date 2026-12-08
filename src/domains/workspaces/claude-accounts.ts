@@ -1,5 +1,6 @@
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
+import { launchWorker } from '@platform/workers/worker-launch.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas } from '@platform/quotas/quotas.js';
@@ -14,6 +15,7 @@ import { SettingsError, record } from './settings.js';
 //   POST /api/settings/accounts/<cuenta>   { plan?, priceUsd? }: plan null goes back to the default (Max 5×)
 //   POST /api/settings/accounts/<cuenta>/token          { token }: the one `claude setup-token` gives
 //   POST /api/settings/accounts/<cuenta>/token/remove   takes it out
+//   POST /api/settings/accounts/<cuenta>/quota/probe    asks its quota again (#906)
 //
 // The accounts are the claudeConfigDir of each repo in repos.json, plus any
 // with usage on record (an account a repo stopped using still has its
@@ -27,7 +29,7 @@ export interface AccountView {
   claudeConfigDir: string;
   repos: string[];
   plan: AccountPlan;
-  usage: Pick<AccountUsage, 'measuredAt' | 'fiveHour' | 'sevenDay' | 'limitHitAt'> | null;
+  usage: Pick<AccountUsage, 'measuredAt' | 'fiveHour' | 'sevenDay' | 'limitHitAt' | 'probe'> | null;
   // Its state in the quota registry (#508): out until when, and which window.
   quota: Pick<ClaudeQuota, 'state' | 'resetAt' | 'resetEstimated' | 'window'> | null;
   // Whether it has a token the runs as an agent's user can go on.
@@ -67,9 +69,15 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
   // without repos has its card, and its token.
   for (const claudeConfigDir of await connectedDirs()) add(claudeConfigDir);
   for (const u of usage) {
-    const { measuredAt, fiveHour, sevenDay, limitHitAt } = u;
+    const { measuredAt, fiveHour, sevenDay, limitHitAt, probe } = u;
     const view = add(u.claudeConfigDir);
-    view.usage = { measuredAt, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), ...(limitHitAt ? { limitHitAt } : {}) };
+    view.usage = {
+      measuredAt,
+      ...(fiveHour ? { fiveHour } : {}),
+      ...(sevenDay ? { sevenDay } : {}),
+      ...(limitHitAt ? { limitHitAt } : {}),
+      ...(probe ? { probe } : {}),
+    };
     const quota = quotas.get(claudeQuotaKey(u.account));
     if (!quota) continue;
 
@@ -154,4 +162,17 @@ export async function removeAccountToken(login: string, account: string, entries
     log.info(`ajustes: ${login} quitó el token de la cuenta ${account}`);
   }
   return { cuenta: (await accountsView(entries)).cuentas.find((c) => c.account === account)! };
+}
+
+// POST /api/settings/accounts/<cuenta>/quota/probe: the smallest run on the
+// account, which measures it again (#906). In the runner, as its runs; the
+// page waits for `usage.probe` to come after `askedAt`.
+export async function probeAccountQuota(login: string, account: string, entries: RepoEntry[], now = new Date()): Promise<{ askedAt: string }> {
+  const view = (await accountsView(entries)).cuentas.find((c) => c.account === account);
+  if (!view) throw new SettingsError('Esa cuenta de Claude no es la de ningún repositorio ni tiene uso registrado.', { status: 404 });
+
+  launchWorker('domains/workspaces/quota-probe-worker', { account, claudeConfigDir: view.claudeConfigDir });
+  log.info(`ajustes: ${login} pidió volver a probar la cuota de la cuenta ${account}`);
+
+  return { askedAt: now.toISOString() };
 }
