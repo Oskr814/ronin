@@ -160,7 +160,8 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   return (
     <div className="dc-card" data-comment={c.id}>
       {head}
-      {c.quote && <blockquote>{c.quote}</blockquote>}
+      {/* On code lines the card sits right under the selection: «líneas 42–56» is enough. */}
+      {c.quote && c.at.mode !== 'code' && <blockquote>{c.quote}</blockquote>}
       {c.editing ? (
         <>
           <textarea
@@ -182,7 +183,7 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
               {now
                 ? changing
                   ? 'ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes'
-                  : 'ronin responde aquí, sin cambiar nada'
+                  : null
                 : 'Queda pendiente hasta que lo envíes con los demás'}
             </span>
             <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
