@@ -212,6 +212,26 @@ describe('updatePreview', () => {
     expect(await stateOf()).toMatchObject({ sha: first });
     expect((await stateOf()).updating).toBeUndefined();
   });
+
+  it("stays as it is while the workshop holds the companion's changes, a commit only it has", async () => {
+    git(join(root, 'repo'), 'worktree', 'remove', '--force', previewDir());
+    git(root, 'clone', '-q', join(root, 'origin.git'), previewDir());
+    await writeFile(join(previewDir(), 'docs.md'), 'pendiente');
+    git(previewDir(), 'add', '-A');
+    git(previewDir(), 'commit', '-qm', 'cambio del compañero');
+    const pending = git(previewDir(), 'rev-parse', 'HEAD');
+    await mkdir(join(previewDir(), '.ronin-app'), { recursive: true });
+    await writeFile(join(previewDir(), '.ronin-app', 'preview-manifest.json'), MANIFEST);
+    await writePreview({ ...(await stateOf()), sha: pending });
+    runWorking = true;
+
+    const update = await updatePreview(7, head(first));
+
+    expect(update).toEqual({ kind: 'current' });
+    expect(appRerun).not.toHaveBeenCalled();
+    expect(await stateOf()).toMatchObject({ sha: pending });
+    expect((await stateOf()).updating).toBeUndefined();
+  });
 });
 
 describe('resumePreview', () => {

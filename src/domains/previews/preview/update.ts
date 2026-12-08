@@ -40,11 +40,15 @@ export async function planInPlaceUpdate(
       return { reason: `no pude comparar \`${state.sha.slice(0, 7)}\` con \`${sha.slice(0, 7)}\`` };
     }
 
-  const manifest = await previewManifest({ ...pr, headRefOid: sha });
   const used = await host()
     .fs.readFile(await previewManifestPath(state.dir), 'utf8')
     .catch(() => null);
   if (used === null) return { reason: `no sé con qué ${APP_MANIFEST_FILE} se levantó` };
+
+  // Still where it came up (a run works in the workshop, or the companion
+  // holds changes not pushed yet): the manifest is the one it used. Its
+  // commit may live only in the workshop, so the shared repo can't read it.
+  const manifest = sha === state.sha ? used : await previewManifest({ ...pr, headRefOid: sha });
   if (manifest !== used) return { reason: `cambió el ${APP_MANIFEST_FILE}` };
 
   const app = parseAppManifest(manifest).apps[state.appName];
@@ -81,8 +85,8 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   const from = state.sha;
   if (from === pr.headRefOid) return { kind: 'current' };
 
-  await patchPreview(prNumber, { updating: true });
   const rebuild = async (reason: string): Promise<PreviewUpdate> => {
+    await patchPreview(prNumber, { updating: true });
     log.info(`preview pull request #${prNumber}: reconstruyéndola de cero en ${pr.headRefOid.slice(0, 7)} (${reason})`);
     const result = await startPreview(prNumber, pr, state.args, {
       ...(state.startedAt ? { startedAt: state.startedAt } : {}),
@@ -98,13 +102,15 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
   }
   if ('reason' in plan) return rebuild(plan.reason);
 
-  // A run is working in the workshop: once it pushes, the next update moves it.
+  // A run is working in the workshop, or the companion holds changes in it
+  // that the dev servers already show: once they're pushed, the next update
+  // moves it. Nothing changes meanwhile, nor says it's updating.
   if (plan.sha === from) {
-    await patchPreview(prNumber, {}, ['updating']);
-    log.info(`preview pull request #${prNumber}: un trabajo usa el taller, se actualiza cuando termine`);
+    log.info(`preview pull request #${prNumber}: el taller está ocupado o tiene cambios sin subir, se actualiza después`);
     return { kind: 'current' };
   }
 
+  await patchPreview(prNumber, { updating: true });
   let session: AppSession;
   try {
     session = await appRerun(state.dir, plan.app, plan.steps);
