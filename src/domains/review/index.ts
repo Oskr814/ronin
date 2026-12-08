@@ -10,6 +10,7 @@ export type { Asked, ChangeAsked, ChangesView, PrChange, PrQuestion } from './co
 export { findPrsNeedingReview } from './external.js';
 export { runInternalReview } from './internal.js';
 export { latestPresentation, requestPresentation } from './present/store.js';
+export { presentOwnPr } from './present/own.js';
 export type { Category, Finding, FindingKind, Presentation, PresentationRow, PresentedFile, Suggested } from './present/types.js';
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';
