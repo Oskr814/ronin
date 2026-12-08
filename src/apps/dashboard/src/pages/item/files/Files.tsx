@@ -263,7 +263,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               />
             ))}
           </div>
-          {companionOn && <ChangesPanel item={key} repo={v.item.repo} headSha={data?.headSha ?? null} can />}
+          {companionOn && <ChangesPanel item={key} repo={v.item.repo} can />}
           {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
           {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>

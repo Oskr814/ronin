@@ -62,6 +62,18 @@ Prettier no separa el código en pasos, y eso lo pones tú. Va una línea en bla
 
 Un `.tsx` llega hasta 400 líneas y un `.ts` hasta 500: lo que crece se parte en una carpeta con su mismo nombre. Las partes de una página del tablero o del portal van junto a ella, en `pages/<dominio>/components/<Página>/`, una por archivo, y la página solo compone. `test/style/size.test.ts` lo prueba; los archivos que ya se pasaban están en `test/style/size-baseline.json`, no pueden crecer y salen de la lista al partirse. Ver [Ordenar el código](https://oskr814.github.io/ronin/contribuir/codigo/).
 
+## Un solo formato en la UI
+
+Lo que ya tiene un formato en el tablero o el portal se reusa; no se inventa otro para algo parecido:
+
+- **Una conversación** (comentarios, preguntas a ronin, respuestas) es un hilo como los de review (`.dthread`): cada mensaje con su autor, y **Responder…** al pie.
+- **Una caja para escribir** es la de un comentario (`.dcomp`): el texto, y sus botones abajo a la derecha.
+- **Un botón** es `btn-s`, y el principal de una caja lleva `primary`.
+
+Antes de dibujar algo nuevo, busca dónde el tablero ya muestra algo parecido y usa ese componente. Si ninguno sirve, se propone uno en un prototipo antes de programarlo.
+
+Lo mínimo: un texto no repite lo que ya dicen el título o la acción (un placeholder dice lo que falta, no lo que hace el botón), y lo que se le pide a ronin se pide donde está su contexto (las líneas de un archivo, el chat de la preview), no en una caja suelta.
+
 ## La documentación va en el mismo pull request
 
 Si un pull request cambia algo que se ve (un comando, una acción del tablero, la UI, el portal, la configuración, la instalación), actualiza en ese mismo pull request la página que lo cuenta en `docs/site/src/content/docs/`. Si cambia el diseño, actualiza `docs/DESIGN.md`. Si cambia cuándo se bloquea, actualiza `docs/BLOCKING.md`. No dejes la documentación para un pull request aparte: quien hace el cambio es quien mejor sabe qué cambió.

@@ -298,18 +298,24 @@ function footer(v: View): string {
   </div>`;
 }
 
+// Minimized: only ronin's seal, with what's going on as a mark on it (a
+// spinner while it works, how many files aren't sent) and said in its title.
 function pill(v: View | null): string {
   const n = v?.files.length ?? 0;
-  const what = !v
-    ? '<span class="m">Cambios con ronin</span>'
+  const say = !v
+    ? 'Cambios con ronin'
     : v.working
-      ? '<span class="dot live"></span><span class="m">trabajando</span>'
+      ? 'ronin está trabajando'
       : v.status === 'closed'
-        ? '<span class="m">chat cerrado</span>'
+        ? 'Chat cerrado'
         : n
-          ? `<span class="n">${n} sin enviar</span>`
-          : `<span class="m">${owner() ? 'Pedir un cambio' : 'Cambios con ronin'}</span>`;
-  return `<button class="pill" data-a="max"><span class="seal">浪人</span>${what}</button>`;
+          ? plural(n, 'archivo sin enviar', 'archivos sin enviar')
+          : owner()
+            ? 'Pedir un cambio a ronin'
+            : 'Cambios con ronin';
+  const mark = v?.working ? '<span class="dot live"></span>' : n && v?.status !== 'closed' ? `<span class="bd">${n}</span>` : '';
+
+  return `<button class="pill" data-a="max" title="${say}" aria-label="${say}"><span class="seal">浪人</span>${mark}</button>`;
 }
 
 function render(opts: { focus?: boolean } = {}): void {

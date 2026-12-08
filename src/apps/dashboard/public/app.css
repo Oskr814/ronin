@@ -11747,63 +11747,42 @@ html.ws-change .bar-s {
   }
 }
 
-/* The changes asked of a PR's companion (#898, part 6), in Archivos and Preview. */
-.chg-panel {
+/* The changes asked of a PR's companion (#898, part 6), in Archivos and Preview: a thread (.dthread), its own width. */
+.dthread.chg-panel {
   margin: var(--s-4) 0;
-  padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--panel);
-  font-size: 13px;
+  max-width: none;
 }
-.chg-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  align-items: baseline;
-  margin-bottom: var(--s-2);
+/* ronin working on a message: where its time will go. */
+.dthread .tc header .dot.live {
+  margin: 0;
+  align-self: center;
 }
-.chg-list {
-  list-style: none;
-  margin: 0 0 var(--s-3);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
+.dthread .tc header .m {
+  color: var(--muted);
+  font-size: 12px;
 }
-.chg {
-  border-left: 3px solid var(--rule);
-  padding: var(--s-1) var(--s-3);
+.dthread .tc p {
+  margin: var(--s-1) 0 0;
 }
-.chg-done {
-  border-left-color: var(--ok);
+.dthread .tnote {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--rule);
+  font-size: 12.5px;
 }
-.chg-failed {
-  border-left-color: var(--crit);
-}
-.chg-undone,
-.chg-nothing {
-  opacity: 0.7;
-}
-.chg p {
-  margin: var(--s-1) 0;
-}
-.chg-ask textarea,
-.chg-send textarea {
-  width: 100%;
-  min-height: 64px;
-  box-sizing: border-box;
-}
-.chg-ask .row,
-.chg-send .row {
-  display: flex;
-  gap: var(--s-2);
+.dthread .tfoot:has(> .btn-s:first-child) {
   justify-content: flex-end;
-  margin-top: var(--s-2);
 }
-.chg-send label {
+/* Sending: a comment's box (.dcomp), with «Un solo commit» on the left of its buttons. */
+.chg-send .dfoot label {
   display: flex;
-  gap: var(--s-2);
+  gap: var(--s-1);
   align-items: center;
-  margin-bottom: var(--s-2);
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.chg-send > .m {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
 }

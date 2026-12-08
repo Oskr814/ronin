@@ -149,7 +149,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
         )}
       </div>
       {up?.kept && <KeptChanges v={v} kept={up.kept} />}
-      {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} headSha={up?.sha ?? null} can={can} />}
+      {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} can={can} />}
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       <Story v={v} asked={asked} />

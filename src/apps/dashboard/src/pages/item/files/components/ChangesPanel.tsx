@@ -2,62 +2,62 @@ import { useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { hhmm } from '@apps/dashboard/src/lib/format.js';
 import { useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { ThreadMsg } from './ThreadMsg.js';
 import { ApiError } from '@apps/dashboard/src/api.js';
-import { changeGoing, currentRound, proposedMessage, useAskChange, useChangeAction, usePrChanges, type ChangeAction, type PrChange } from '../changes.js';
+import { changeGoing, currentRound, proposedMessage, useChangeAction, usePrChanges, type ChangeAction, type PrChange } from '../changes.js';
 
 // The changes asked of a PR's companion (#898, part 6), in Archivos and in
 // the Preview tab: what was asked and what ronin did, each one a commit in
-// the PR's workshop that the preview shows; and, for their owner, asking
-// for another, undoing the last, discarding them or sending them.
+// the PR's workshop that the preview shows; and, for their owner, undoing
+// the last, discarding them or sending them. They're asked on lines of a
+// file (a «Cambio») or from the chat over the preview, not here: without
+// changes, the panel isn't shown.
+
+// What became of the last ones (sent, kept apart) shows for a while after.
+const TOLD_MS = 30 * 60 * 1000;
 
 const STATUS: Partial<Record<PrChange['status'], string>> = {
   nothing: 'Sin cambios',
   undone: 'Deshecho',
 };
 
-function ChangeRow({ c, repo }: { c: PrChange; repo: string }) {
+// A change: what was asked, as a message of its own, and what ronin did.
+function ChangeMsgs({ c, repo }: { c: PrChange; repo: string }) {
   const lines = c.path ? `${c.path}${c.from && c.to ? (c.from === c.to ? `:${c.to}` : `:${c.from}–${c.to}`) : ''}` : null;
+  const made = [c.commitSha && `${c.commitSha.slice(0, 7)} · ${c.files.length} ${c.files.length === 1 ? 'archivo' : 'archivos'}`, STATUS[c.status]]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <li className={`chg chg-${c.status}`} data-change={c.id}>
-      <p className="txt">
-        <b>{c.askedBy}:</b> {c.request}
-        {lines && <span className="m mono"> · {lines}</span>}
-      </p>
+    <>
+      <ThreadMsg login={c.askedBy} at={c.askedAt}>
+        <div className="md">
+          <p>{c.request}</p>
+        </div>
+        {lines && <p className="m mono">{lines}</p>}
+      </ThreadMsg>
       {changeGoing(c) ? (
-        <p className="m">
-          <span className="dot live" aria-hidden="true" />
-          {c.status === 'pending' ? 'En cola…' : 'ronin está haciendo el cambio…'}
-        </p>
-      ) : c.status === 'failed' ? (
-        <p className="bad">No se pudo hacer{c.error ? `: ${c.error}` : ''}.</p>
+        <ThreadMsg login={null} busy={c.status === 'pending' ? 'en cola…' : 'haciendo el cambio…'} />
       ) : (
-        <>
-          {c.reply && <Md text={c.reply} repo={repo} />}
-          {(c.commitSha || STATUS[c.status]) && (
+        <ThreadMsg login={null}>
+          {c.status === 'failed' ? <p className="bad">No se pudo hacer{c.error ? `: ${c.error}` : ''}.</p> : c.reply && <Md text={c.reply} repo={repo} />}
+          {made && (
             <p className="m">
-              {c.commitSha && (
-                <>
-                  <span className="mono">{c.commitSha.slice(0, 7)}</span> · {c.files.length} {c.files.length === 1 ? 'archivo' : 'archivos'}
-                </>
-              )}
-              {STATUS[c.status] && ` · ${STATUS[c.status]}`}
+              <span className="mono">{made}</span>
             </p>
           )}
-        </>
+        </ThreadMsg>
       )}
-    </li>
+    </>
   );
 }
 
-export function ChangesPanel({ item, repo, headSha, can }: { item: string; repo: string; headSha: string | null; can: boolean }) {
+export function ChangesPanel({ item, repo, can }: { item: string; repo: string; can: boolean }) {
   const shell = useShell();
   const me = useSession().me;
   const w = useWords()(repo);
   const { data } = usePrChanges(item, true);
-  const ask = useAskChange(item);
   const act = useChangeAction(item);
-  const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [squash, setSquash] = useState(true);
@@ -84,116 +84,96 @@ export function ChangesPanel({ item, repo, headSha, can }: { item: string; repo:
       setSending(false);
     }
   };
-  const request = () =>
-    run(async () => {
-      if (!headSha || !text.trim()) return;
-
-      await ask({ headSha }, text.trim());
-      setText('');
-    }, 'No se pudo pedir el cambio');
   const action = (a: ChangeAction) =>
     run(async () => {
       await act(a);
       setMessage(null);
     }, 'No se pudo');
 
-  if (!can && !round.length) return null;
+  const told = lastAction?.status === 'done' && Date.now() - Date.parse(lastAction.askedAt) < TOLD_MS ? lastAction : null;
+  if (!round.length && !acting && !told && lastAction?.status !== 'failed') return null;
 
   return (
-    <section className="chg-panel" aria-label="Cambios pedidos a ronin">
-      <div className="chg-head">
-        <b>Cambios pedidos a ronin</b>
+    <details className="dthread chg-panel" open aria-label="Cambios pedidos a ronin">
+      <summary>
+        <span>Cambios pedidos a ronin</span>
         {done.length > 0 && (
-          <span className="m">
+          <span className="n">
             {done.length} sin enviar {w.change.to}, ya en la preview
             {data?.keepsAt ? ` · si nadie los envía, a las ${hhmm(data.keepsAt)} pasan a una rama aparte` : ''}
           </span>
         )}
-      </div>
-      {round.length > 0 && (
-        <ul className="chg-list">
-          {round.map((c) => (
-            <ChangeRow key={c.id} c={c} repo={repo} />
-          ))}
-        </ul>
-      )}
-      {lastAction?.status === 'failed' && <p className="bad">{lastAction.error ?? 'No se pudo.'}</p>}
+      </summary>
+      {round.map((c) => (
+        <ChangeMsgs key={c.id} c={c} repo={repo} />
+      ))}
       {acting && (
-        <p className="m">
-          <span className="dot live" aria-hidden="true" />
-          {lastAction.action === 'send'
-            ? 'Enviando…'
-            : lastAction.action === 'discard'
-              ? 'Descartando…'
-              : lastAction.action === 'undo'
-                ? 'Deshaciendo…'
-                : 'Guardando aparte…'}
-        </p>
+        <ThreadMsg
+          login={null}
+          busy={
+            lastAction.action === 'send'
+              ? 'enviando…'
+              : lastAction.action === 'discard'
+                ? 'descartando…'
+                : lastAction.action === 'undo'
+                  ? 'deshaciendo…'
+                  : 'guardando aparte…'
+          }
+        />
       )}
-      {!round.length && lastAction?.status === 'done' && lastAction.action === 'send' && lastAction.result && (
-        <p className="m">
-          Enviados {w.change.to}: <span className="mono">{lastAction.result.slice(0, 7)}</span>.
-        </p>
+      {lastAction?.status === 'failed' && (
+        <ThreadMsg login={null} at={lastAction.askedAt}>
+          <p className="bad">{lastAction.error ?? 'No se pudo.'}</p>
+        </ThreadMsg>
       )}
-      {!round.length && lastAction?.status === 'done' && lastAction.action === 'keep' && (
-        <p className="m">Nadie los envió en una hora: quedaron en la rama {lastAction.result}.</p>
+      {!round.length && told?.action === 'send' && told.result && (
+        <ThreadMsg login={null} at={told.askedAt}>
+          <p>
+            Enviados {w.change.to}: <span className="mono">{told.result.slice(0, 7)}</span>.
+          </p>
+        </ThreadMsg>
       )}
-      {can && !mine && <p className="m">Los cambios sin enviar son de {owner}: hasta que los envíe o los descarte, solo esa persona pide cambios.</p>}
-      {can && mine && message === null && (
-        <div className="chg-ask">
-          <textarea
-            value={text}
-            aria-label="Cambio para ronin"
-            placeholder="Qué cambiar. ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes."
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                void request();
-              }
-            }}
-          />
-          <div className="row">
-            {done.length > 0 && owner === me && (
-              <>
-                {lastDone?.askedBy === me && (
-                  <button type="button" className="btn-s" disabled={sending || going || Boolean(acting)} onClick={() => void action({ action: 'undo' })}>
-                    Deshacer el último
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-s"
-                  disabled={sending || going || Boolean(acting)}
-                  onClick={() => {
-                    if (window.confirm(`¿Descartar ${done.length === 1 ? 'el cambio' : `los ${done.length} cambios`} sin enviar?`))
-                      void action({ action: 'discard' });
-                  }}
-                >
-                  Descartar
-                </button>
-                <button type="button" className="btn-s" disabled={sending || going || Boolean(acting)} onClick={() => setMessage(proposedMessage(done))}>
-                  Enviar…
-                </button>
-              </>
-            )}
-            <button type="button" className="btn-s primary" disabled={!text.trim() || !headSha || sending} onClick={() => void request()}>
-              Pedir a ronin
+      {!round.length && told?.action === 'keep' && (
+        <ThreadMsg login={null} at={told.askedAt}>
+          <p>Nadie los envió en una hora: quedaron en la rama {told.result}.</p>
+        </ThreadMsg>
+      )}
+      {can && !mine && <p className="tnote m">Los cambios sin enviar son de {owner}: hasta que los envíe o los descarte, solo esa persona pide cambios.</p>}
+      {can && owner === me && done.length > 0 && message === null && (
+        <div className="tfoot">
+          {lastDone?.askedBy === me && (
+            <button type="button" className="btn-s" disabled={sending || going || Boolean(acting)} onClick={() => void action({ action: 'undo' })}>
+              Deshacer el último
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            className="btn-s"
+            disabled={sending || going || Boolean(acting)}
+            onClick={() => {
+              if (window.confirm(`¿Descartar ${done.length === 1 ? 'el cambio' : `los ${done.length} cambios`} sin enviar?`))
+                void action({ action: 'discard' });
+            }}
+          >
+            Descartar
+          </button>
+          <button type="button" className="btn-s primary" disabled={sending || going || Boolean(acting)} onClick={() => setMessage(proposedMessage(done))}>
+            Enviar…
+          </button>
         </div>
       )}
       {message !== null && (
-        <div className="chg-send">
-          <label>
-            <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} /> Un solo commit
-          </label>
+        // The same box as a comment's: its text, and its buttons below.
+        <div className="dcomp chg-send">
           {squash ? (
-            <textarea value={message} aria-label="Mensaje del commit" onChange={(e) => setMessage(e.target.value)} />
+            <textarea value={message} rows={3} aria-label="Mensaje del commit" placeholder="Mensaje del commit" onChange={(e) => setMessage(e.target.value)} />
           ) : (
             <p className="m">Van los {done.length} commits como están, uno por pedido.</p>
           )}
-          <div className="row">
+          <div className="dfoot">
+            <label>
+              <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} /> Un solo commit
+            </label>
             <button type="button" className="btn-s" onClick={() => setMessage(null)}>
               Cancelar
             </button>
@@ -208,6 +188,6 @@ export function ChangesPanel({ item, repo, headSha, can }: { item: string; repo:
           </div>
         </div>
       )}
-    </section>
+    </details>
   );
 }

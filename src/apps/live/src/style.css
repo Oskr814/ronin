@@ -159,29 +159,42 @@ svg.i {
   flex: none;
 }
 
-/* minimized */
+/* minimized: the seal alone, filling the round frame; its shadow is the frame's (loader.js), so the iframe's edge doesn't cut it */
 .pill {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 999px;
-  padding: 6px var(--s-3) 6px 6px;
-  margin: 4px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  white-space: nowrap;
 }
 .pill:hover {
   background: var(--raise);
 }
-.pill .n {
-  color: var(--warn);
-  font-size: 12px;
+.pill .bd {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: var(--panel);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
 }
-.pill .m {
-  color: var(--muted);
-  font-size: 12px;
+/* Inside the circle: the frame is round and cuts what goes past it. */
+.pill .dot.live {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  margin: 0;
 }
 
 /* the panel */
