@@ -13,6 +13,7 @@ import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
 import type { StackedPr } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
+import { presentOwnPr } from '@domains/review/present/own.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
@@ -165,6 +166,10 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       } else {
         await sweepOwnApproved().catch((error) => log.error(`aprobado en ronin: no se pudo revisar después de la review interna de #${pr.number}`, error));
       }
+      // Still open, it waits for a person: its presentation, ready for them.
+      const now = await getPullRequestStatus(pr.number).catch(() => null);
+      if (now?.state === 'OPEN')
+        await presentOwnPr(now.number, now.headRefOid).catch((error) => log.error(`presentación del pull request #${pr.number}: no se pudo pedir`, error));
     },
     fixChecks: async (change) => {
       const number = numberOf(change);

@@ -163,6 +163,9 @@ vi.mock('@domains/review/internal.js', () => ({
   internalReviewDue: (...args: unknown[]) => internalReviewDue(...(args as [])),
   runInternalReview: (...args: unknown[]) => runInternalReview(...args),
 }));
+// ronin's PR still open after its internal review: its presentation is asked for.
+const presentOwnPr = vi.fn(async () => {});
+vi.mock('@domains/review/present/own.js', () => ({ presentOwnPr: (...args: unknown[]) => presentOwnPr(...(args as [])) }));
 
 const changesRequestedOnHead = vi.fn();
 const runAgentTask = vi.fn();
@@ -1415,6 +1418,23 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(team).toBe(1);
     expect(sweepAutoMerge).toHaveBeenCalledTimes(1);
     expect(runInternalReview).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for the presentation of the PR after its internal review, only while it stays open', async () => {
+    // Arrange
+    planWork.mockResolvedValue(planned([{ kind: 'internal_review', change: KEY }]));
+    const prs = [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })];
+    presentOwnPr.mockClear();
+    getPullRequestStatus.mockResolvedValueOnce(pr({ number: 230, state: 'OPEN', headRefOid: 'abc1234' }));
+    getPullRequestStatus.mockResolvedValueOnce(pr({ number: 230, state: 'MERGED', headRefOid: 'abc1234' }));
+
+    // Act
+    await planIssue(issue(), prs);
+    await planIssue(issue(), prs);
+
+    // Assert
+    expect(presentOwnPr).toHaveBeenCalledTimes(1);
+    expect(presentOwnPr).toHaveBeenCalledWith(230, 'abc1234');
   });
 
   it('blocks a fix-issue that asks for more, the notice first so the block has its reason', async () => {
