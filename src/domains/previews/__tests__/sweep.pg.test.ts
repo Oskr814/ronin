@@ -80,6 +80,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
     commentOnSpecPr.mockResolvedValue(undefined);
     config.previewTtlMinutes = 60;
     await db!.deleteFrom('pr_previews').execute();
+    await db!.deleteFrom('live_sessions').execute();
   });
 
   afterEach(async () => {
@@ -98,7 +99,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
       expect(appDown).not.toHaveBeenCalled();
     });
 
-    it('leaves alone a preview on the PR head, one whose worker is busy, and one paused', async () => {
+    it('leaves alone a preview on the PR head, one whose worker is busy, and one paused, but for their chats', async () => {
       await put(818, {});
       await put(819, { sha: 'ccccccc3333' });
       await put(820, { status: 'paused' });
@@ -110,9 +111,36 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
       busy.add(819);
 
       await sweepPreviews();
+      await sweepPreviews();
 
-      expect(launchWorker).not.toHaveBeenCalled();
+      expect(launchWorker.mock.calls.map(([name, req]) => [name, (req as { prNumber: number }).prNumber])).toEqual([
+        ['domains/previews/live-edit/worker', 818],
+        ['domains/previews/live-edit/worker', 819],
+      ]);
       expect(commentOnSpecPr).not.toHaveBeenCalled();
+    });
+
+    it("starts again the chat of a preview whose chat's process went", async () => {
+      // Arrange
+      await put(818, {});
+      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);
+      await sweepPreviews();
+      await db!
+        .updateTable('live_sessions')
+        .set({ status: 'open', active_at: new Date(Date.now() - 10 * 60_000).toISOString() })
+        .execute();
+      launchWorker.mockClear();
+
+      // Act
+      await sweepPreviews();
+
+      // Assert
+      const sessions = await db!.selectFrom('live_sessions').select(['status', 'outcome']).orderBy('started_at').execute();
+      expect(sessions).toEqual([
+        { status: 'closed', outcome: 'lost' },
+        { status: 'starting', outcome: null },
+      ]);
+      expect(launchWorker).toHaveBeenCalledTimes(1);
     });
 
     it('takes down the preview of a PR that is no longer open, its data too, and lets its workshop go', async () => {

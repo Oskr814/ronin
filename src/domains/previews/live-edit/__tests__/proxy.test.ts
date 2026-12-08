@@ -37,15 +37,12 @@ describe('the proxy in front of the app', () => {
   let base: string;
   let seen: Array<{ url: string; cookie?: string }>;
   const session = {
-    view: vi.fn((role: string) => ({ owner: 'ana-dev', role })),
+    view: vi.fn((viewer: Viewer) => ({ owner: viewer.login, role: viewer.role })),
     onChange: vi.fn(() => () => {}),
     ask: vi.fn(async () => {}),
-    stop: vi.fn(),
     undo: vi.fn(async () => {}),
     finish: vi.fn(async () => {}),
     discard: vi.fn(async () => {}),
-    keep: vi.fn(async () => {}),
-    touch: vi.fn(),
   };
   let tokens: Map<string, Viewer>;
 
@@ -77,7 +74,6 @@ describe('the proxy in front of the app', () => {
         return viewer;
       },
       webRoot: web,
-      control: 'secreto-de-control',
     });
     base = `http://127.0.0.1:${await listen(proxy)}`;
   });
@@ -123,7 +119,7 @@ describe('the proxy in front of the app', () => {
     expect(await (await fetch(`${base}/__ronin/loader.js`, { headers: { cookie } })).text()).toBe('/* loader */');
   });
 
-  it('takes requests from the owner, with the session header only', async () => {
+  it('takes requests from who can write, with the chat header only, as theirs', async () => {
     const { cookie } = await enter('own');
     const ask = (headers: Record<string, string>) =>
       fetch(`${base}/__ronin/api/ask`, {
@@ -134,35 +130,29 @@ describe('the proxy in front of the app', () => {
 
     expect((await ask({})).status).toBe(403);
     expect((await ask({ 'x-ronin-live': '1' })).status).toBe(200);
-    expect(session.ask).toHaveBeenCalledWith({ text: 'Más aire', pick: { label: '<div>' }, page: '/pedidos' });
+    expect(session.ask).toHaveBeenCalledWith({ text: 'Más aire', pick: { label: '<div>' }, page: '/pedidos' }, 'ana-dev');
   });
 
-  it('shows the session to anyone else, read-only', async () => {
+  it('shows the chat to anyone else, read-only', async () => {
     const { cookie } = await enter('see');
 
     const state = await (await fetch(`${base}/__ronin/api/state`, { headers: { cookie } })).json();
     const post = await fetch(`${base}/__ronin/api/undo`, { method: 'POST', headers: { cookie, 'x-ronin-live': '1' } });
 
-    expect(state).toEqual({ owner: 'ana-dev', role: 'viewer' });
+    expect(state).toEqual({ owner: 'luis-qa', role: 'viewer' });
     expect(post.status).toBe(403);
-    expect(await post.json()).toEqual({ error: 'solo ana-dev pide cambios en esta sesión' });
+    expect(await post.json()).toEqual({ error: 'pedir cambios es de quien puede escribir en el repositorio' });
   });
 
-  it('lets the API finish or discard the session with the control token, and nothing else', async () => {
-    const call = (action: string, token?: string) =>
-      fetch(`${base}/__ronin/control/${action}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(token ? { 'x-ronin-control': token } : {}) },
-        body: JSON.stringify({ message: 'Ajustes', amend: true }),
-      });
+  it('has no way in for anyone without the chat, not even the old control channel', async () => {
+    // Act
+    const control = await fetch(`${base}/__ronin/control/discard`, { method: 'POST', headers: { 'x-ronin-control': 'algo' } });
+    const chat = await fetch(`${base}/__ronin/chat`);
 
-    expect((await call('finish')).status).toBe(403);
-    expect((await call('finish', 'otro-secreto-de-cont')).status).toBe(403);
-    expect((await call('finish', 'secreto-de-control')).status).toBe(200);
-    expect((await call('discard', 'secreto-de-control')).status).toBe(200);
-    expect(session.finish).toHaveBeenCalledWith({ message: 'Ajustes' });
-    expect(session.discard).toHaveBeenCalled();
-    expect((await call('close', 'secreto-de-control')).status).toBe(200);
+    // Assert
+    expect(control.status).toBe(403);
+    expect(chat.status).toBe(403);
+    expect(session.discard).not.toHaveBeenCalled();
   });
 
   it('passes a websocket through to the app', async () => {

@@ -6,13 +6,14 @@ import type { ChangesView, PrChange } from '@domains/review/companion/types.js';
 import type { LiveFile } from '@platform/git/live-checkout.js';
 import type { LivePick, LiveRequest, LiveRole } from './types.js';
 
-// The chat over a preview (#752), on the PR's companion (#898, part 6b):
-// it has no agent of its own any more. What its owner asks goes to the
-// companion as a change (pr_changes), made in the PR's workshop, which the
-// preview runs from; undoing, sending and discarding are the companion's
-// actions on those changes. The chat shows the changes of the round, read
-// from the database every POLL_MS. Closing the chat leaves them as they
-// are: they're the PR's, in the tablero too, until they're sent,
+// The chat over a preview (#752), on the PR's companion (#898, part 6b),
+// there whenever the preview is up (part 6c). It has no agent of its own:
+// what someone who can write to the repository asks goes to the companion
+// as a change (pr_changes), made in the PR's workshop, which the preview
+// runs from; undoing, sending and discarding are the companion's actions on
+// those changes, with its rules (one person at a time with changes not
+// sent). The chat shows the changes of the round, read from the database
+// every POLL_MS. They're the PR's, in the tablero too, until they're sent,
 // discarded, or kept apart after an hour.
 
 const POLL_MS = 2000;
@@ -22,26 +23,33 @@ const WATCH_MS = 60_000;
 export class LiveRefused extends Error {}
 
 // A line of the conversation that isn't a request: changes sent, discarded
-// or kept apart, an action that failed, the chat about to close.
+// or kept apart, an action that failed.
 export interface LiveNotice {
   at: string;
   kind: 'commit' | 'info';
   text: string;
 }
 
+// Who looks at the chat: whoever entered from the dashboard. 'owner' can
+// ask for changes (writes to the repository); 'viewer' only watches.
+export interface ChatViewer {
+  login: string;
+  role: LiveRole;
+}
+
 export interface LiveView {
   id: string;
   prNumber: number;
+  // Who looks: the chat speaks to them.
   owner: string;
   role: LiveRole;
   branch: string;
   base: string;
   head: string;
   lastCommit: { subject: string; author: string };
-  status: 'open' | 'finishing' | 'closed';
-  ended: { outcome: string; reason?: 'idle' | 'closed' | 'lost'; by?: string; message?: string } | null;
-  // Without activity for a while: when it closes on its own, unless its owner is still there.
-  closingAt: string | null;
+  status: 'open' | 'closed';
+  // The preview went (paused, taken down) or the chat's process stopped.
+  ended: { outcome: string; message?: string } | null;
   working: { n: number; step: string | null; steps: number; startedAt: string } | null;
   requests: LiveRequest[];
   notices: LiveNotice[];
@@ -52,6 +60,7 @@ export interface LiveView {
   // What the code integration calls a change (#611): «pull request», «merge request».
   change: { one: string; the: string };
   // Someone else has changes not sent on the PR: only they ask for more.
+  // The tablero writes them too: the chat follows whoever has them.
   heldBy: string | null;
 }
 
@@ -66,7 +75,6 @@ export interface ChatInit {
   id: string;
   repo: string;
   prNumber: number;
-  owner: string;
   branch: string;
   head: string;
   lastCommit: { subject: string; author: string };
@@ -110,9 +118,6 @@ export class ChatRelay {
   private status: LiveView['status'] = 'open';
   private ended: LiveView['ended'] = null;
   private readonly listeners = new Set<() => void>();
-  private endListeners: Array<(outcome: string) => void> = [];
-  private lastActive = Date.now();
-  private closingAt: number | null = null;
   private timers: NodeJS.Timeout[] = [];
 
   constructor(private readonly init: ChatInit) {}
@@ -134,27 +139,7 @@ export class ChatRelay {
     this.emit();
   }
 
-  touch(now = Date.now()): void {
-    this.lastActive = now;
-    if (this.closingAt === null) return;
-
-    this.closingAt = null;
-    this.emit();
-  }
-
-  // Without a sign of life from its owner: a warning, and then it closes.
-  checkIdle(now: number, warnMs: number, closeMs: number): void {
-    if (this.status !== 'open') return;
-
-    const idle = now - this.lastActive;
-    if (idle >= closeMs) return this.close('idle');
-    if (idle >= warnMs && this.closingAt === null) {
-      this.closingAt = this.lastActive + closeMs;
-      this.emit();
-    }
-  }
-
-  view(role: LiveRole): LiveView {
+  view(viewer: ChatViewer): LiveView {
     const changes = round(this.changes);
     const requests: LiveRequest[] = changes.map((c, i) => ({
       n: i + 1,
@@ -176,15 +161,14 @@ export class ChatRelay {
     return {
       id: this.init.id,
       prNumber: this.init.prNumber,
-      owner: this.init.owner,
-      role,
+      owner: viewer.login,
+      role: viewer.role,
       branch: this.init.branch,
       base: this.init.head,
       head: this.init.head,
       lastCommit: this.init.lastCommit,
       status: this.status,
       ended: this.ended,
-      closingAt: this.closingAt === null ? null : new Date(this.closingAt).toISOString(),
       working:
         going >= 0 ? { n: going + 1, step: changes[going]!.status === 'pending' ? 'en cola' : null, steps: 0, startedAt: changes[going]!.askedAt } : null,
       requests,
@@ -193,7 +177,7 @@ export class ChatRelay {
       costUsd: 0,
       filesUrl: this.init.filesUrl,
       change: this.init.change,
-      heldBy: owner && owner !== this.init.owner ? owner : null,
+      heldBy: owner && owner.toLowerCase() !== viewer.login.toLowerCase() ? owner : null,
     };
   }
 
@@ -217,15 +201,11 @@ export class ChatRelay {
     return () => this.listeners.delete(listener);
   }
 
-  onEnd(listener: (outcome: string) => void): void {
-    this.endListeners.push(listener);
-  }
-
   get open(): boolean {
     return this.status === 'open';
   }
 
-  async ask(input: AskInput): Promise<void> {
+  async ask(input: AskInput, by: string): Promise<void> {
     const text = input.text.trim();
     if (!this.open) throw new LiveRefused('el chat ya se cerró');
     if (!text) throw new LiveRefused('falta el pedido');
@@ -246,66 +226,48 @@ export class ChatRelay {
           page: input.page ?? null,
           pick: input.pick ?? null,
         },
-        this.init.owner,
+        by,
       );
       await ensureCompanion(this.init.db, { repo: this.init.repo, pr: this.init.prNumber });
     });
     await this.refresh();
   }
 
-  // A change can't be stopped halfway from here: the companion makes it whole.
-  stop(): void {}
-
-  undo(): Promise<void> {
-    return this.act('undo');
+  undo(by: string): Promise<void> {
+    return this.act('undo', by);
   }
 
-  finish(opts: { message: string }): Promise<void> {
+  finish(opts: { message: string }, by: string): Promise<void> {
     const done = round(this.changes).filter((c) => c.status === 'done');
     const message = opts.message.trim() || (done.length === 1 ? (done[0]!.subject ?? done[0]!.request) : 'Cambios pedidos desde la preview');
 
-    return this.act('send', message);
+    return this.act('send', by, message);
   }
 
-  discard(): Promise<void> {
-    return this.act('discard');
+  discard(by: string): Promise<void> {
+    return this.act('discard', by);
   }
 
-  // The chat closes; the changes stay as they are, the PR's.
-  async keep(reason: 'idle' | 'closed' | 'lost', by?: string): Promise<void> {
-    this.close(reason, by);
-  }
-
-  lost(why: string): void {
+  // The preview went, or the process stops: the chat says so and takes
+  // nothing more. The changes stay as they are, the PR's.
+  end(message: string): void {
     if (this.status === 'closed') return;
 
-    this.ended = { outcome: 'lost', reason: 'lost', message: why };
-    this.end();
+    this.ended = { outcome: 'closed', message };
+    this.status = 'closed';
+    this.stopTimers();
+    this.emit();
   }
 
   stopTimers(): void {
     for (const timer of this.timers) clearInterval(timer);
   }
 
-  private close(reason: 'idle' | 'closed' | 'lost', by?: string): void {
-    if (this.status === 'closed') return;
-
-    this.ended = { outcome: 'empty', reason, ...(by ? { by } : {}) };
-    this.end();
-  }
-
-  private end(): void {
-    this.status = 'closed';
-    this.stopTimers();
-    this.emit();
-    for (const listener of this.endListeners) listener(this.ended?.outcome ?? 'lost');
-  }
-
-  private async act(action: 'send' | 'discard' | 'undo', message?: string): Promise<void> {
+  private async act(action: 'send' | 'discard' | 'undo', by: string, message?: string): Promise<void> {
     if (!this.open) throw new LiveRefused('el chat ya se cerró');
 
     await this.refused(async () => {
-      await askChangeAction(this.init.db, this.init.repo, this.init.prNumber, action, this.init.owner, { ...(message ? { message } : {}), squash: true });
+      await askChangeAction(this.init.db, this.init.repo, this.init.prNumber, action, by, { ...(message ? { message } : {}), squash: true });
       await ensureCompanion(this.init.db, { repo: this.init.repo, pr: this.init.prNumber });
     });
     await this.refresh();

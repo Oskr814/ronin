@@ -97,7 +97,7 @@ src/
 │   │                  dashboard/ (lo que lee el tablero: items/, follows/, runs.ts, events.ts con el SSE, y las rutas que lo cruzan con un dominio)
 │   ├── dashboard/     el tablero, en React: src/shell/ (el marco), src/pages/<dominio>/, y public/ (index.html, app.css, fuentes)
 │   ├── portal/        el portal de pedidos: src/pages/, src/components/
-│   └── live/          el chat de una sesión en vivo sobre una preview (#752), sin React: src/main.ts y public/loader.js
+│   └── live/          el chat sobre una preview (#752, #898), sin React: src/main.ts y public/loader.js
 ├── domains/           la lógica de ronin, una carpeta por dominio, con sus rutas (routes.ts), su lógica y su almacenamiento
 │                      portal, meetings, deploys, explorations, metrics, workspaces, access, model, knowledge,
 │                      review, develop, previews, runtime

@@ -9,8 +9,6 @@ export interface LiveDaemonRequest {
   repo: string;
   prNumber: number;
   session: string;
-  // A closed session whose kept changes this one takes up again.
-  resumeFrom?: string;
 }
 
 export type LiveStatus = 'starting' | 'open' | 'finishing' | 'closed';

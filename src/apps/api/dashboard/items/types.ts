@@ -61,10 +61,9 @@ export interface ActionView {
   preview: string;
   // Asked straight to ronin, without a comment on GitHub (#446).
   direct?: boolean;
-  // Opens a page instead of asking ronin anything: a live edit session
-  // (#752), which the dashboard opens itself (POST /api/live).
-  // A spec's conversation (#772): asked for (POST /api/spec) or stopped.
-  opens?: 'live' | 'spec' | 'spec-stop' | 'spec-pr';
+  // Opens a page instead of asking ronin anything: a spec's conversation
+  // (#772), asked for (POST /api/spec) or stopped.
+  opens?: 'spec' | 'spec-stop' | 'spec-pr';
 }
 
 // Whether a PR's page offers the decisions: open and not a draft, whoever opened it —

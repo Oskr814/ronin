@@ -26,7 +26,7 @@ export {
   unservePort,
   waitForLocalPublish,
 } from './preview/publish.js';
-export { listPreviewStates, pausePreviewTtl, pointPreviewAt, previewOrigin, publishedPreviewPorts, readPreviewOf } from './preview/state.js';
+export { keepPreviewUp, listPreviewStates, pausePreviewTtl, pointPreviewAt, previewOrigin, publishedPreviewPorts, readPreviewOf } from './preview/state.js';
 export type { PreviewData, PreviewPublication, PreviewResult, PreviewState, PreviewUser } from './types.js';
 export { chooseManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './preview/manifest.js';
 export { parseDataDecision, parsePreviewData } from './preview/data.js';

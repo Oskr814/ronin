@@ -108,8 +108,8 @@ export async function publishedPreviewPorts(): Promise<PreviewPublication[]> {
   return all;
 }
 
-// A live session (#752) puts its proxy in front of the preview's app, and
-// takes it away when it ends (null): the first public port, the app's own
+// The preview's chat (#752, #898) puts its proxy in front of the preview's
+// app, and takes it away when it ends (null): the first public port, the app's own
 // URL, points at the proxy; the rest stay as they are. On the tailnet,
 // `tailscale serve` is pointed again; in personal mode the local publisher
 // follows the state.
@@ -131,6 +131,15 @@ export async function pausePreviewTtl(prNumber: number, ms: number): Promise<voi
   if (!state?.startedAt || !(ms > 0)) return;
 
   await patchPreview(prNumber, { startedAt: new Date(Date.parse(state.startedAt) + ms).toISOString() });
+}
+
+// Someone is using the preview, asking for changes in its chat (#898, part
+// 6c): its TTL counts again from now.
+export async function keepPreviewUp(prNumber: number, now = new Date()): Promise<void> {
+  const state = await readPreviewOf(prNumber);
+  if (state?.status !== 'up' || (state.startedAt && Date.parse(state.startedAt) >= now.getTime())) return;
+
+  await patchPreview(prNumber, { startedAt: now.toISOString() });
 }
 
 // Whether `dir` still exists: a workshop the disk's limit took goes with its preview.

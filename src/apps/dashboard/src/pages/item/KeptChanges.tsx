@@ -1,70 +1,15 @@
 import { useState } from 'react';
 import { useSession, useSnapshot, useWords, type ItemView } from '@apps/dashboard/src/shell/hooks.js';
-import { decideKept, useLive, useLiveActions } from '@apps/dashboard/src/lib/live.js';
+import { decideKept } from '@apps/dashboard/src/lib/live.js';
 import { reread } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
 import { sameLogin } from './model.js';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// The chat over the PR's preview (#752), in its Preview tab: who has it
-// open, and closing it. Since #898, part 6b, what's asked there goes to the
-// PR's companion, and its changes are in «Cambios pedidos a ronin», above.
-
-export function LiveSession({ v, id }: { v: ItemView; id: string }) {
-  const session = useSession();
-  const { data } = useLive(id);
-  const actions = useLiveActions(id);
-  const admin = Boolean(useSnapshot().access?.admin);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  if (!data) return null;
-
-  const s = data.session;
-  const mine = sameLogin(s.owner, session.me);
-  const close = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await actions.close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo. Se puede volver a intentar.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section>
-      <h2>
-        Chat en la preview{' '}
-        <span className="m">
-          · de {s.owner}
-          {mine ? ' (tú)' : ''} · última actividad hace {short(Date.now() - Date.parse(s.activeAt))}
-        </span>
-      </h2>
-      <div className="pvt-card">
-        <div className="pvt-acts">
-          {s.status === 'starting' && <span className="pvt-note">El chat se está abriendo.</span>}
-          {s.status === 'open' && (mine || admin) && (
-            <button className="btn-s" disabled={busy} onClick={() => void close()}>
-              {busy ? 'Cerrando…' : 'Cerrar el chat'}
-            </button>
-          )}
-          <span className="pvt-note">
-            {mine ? 'Lo que pides ahí' : `Lo que ${s.owner} pide ahí`} lo hace el compañero {useWords()(v.item.repo).change.of}, y queda en «Cambios pedidos a
-            ronin». Cerrar el chat no toca esos cambios.
-          </span>
-          {error && <span className="pvt-note bad">{error}</span>}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// What a session that closed without finishing kept on a branch apart
-// (#752), until its owner takes it up again, applies it to the PR or
-// discards it. An administrator may discard it too.
+// What a live session of before #898 (part 6b) kept on a branch apart when
+// it closed without finishing (#752), until its owner applies it to the PR
+// or discards it. An administrator may discard it too.
 type Kept = NonNullable<NonNullable<ItemView['item']['preview']>['kept']>;
 
 export function KeptChanges({ v, kept }: { v: ItemView; kept: Kept }) {
