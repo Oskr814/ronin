@@ -15,8 +15,24 @@ export function Sec({ title, lead, children }: { title: ReactNode; lead?: ReactN
   );
 }
 
-// `sub`: a setting of the row above it, indented under it.
-export function Row({ label, desc, ctl, src, sub }: { label: ReactNode; desc?: ReactNode; ctl: ReactNode; src?: ReactNode; sub?: boolean }) {
+// `sub`: a setting of the row above it, indented under it. `wide`: what the
+// row says on a line of its own, the whole width, under the label: a
+// sentence too long for the control's column (#906).
+export function Row({
+  label,
+  desc,
+  ctl,
+  wide,
+  src,
+  sub,
+}: {
+  label: ReactNode;
+  desc?: ReactNode;
+  ctl: ReactNode;
+  wide?: ReactNode;
+  src?: ReactNode;
+  sub?: boolean;
+}) {
   return (
     <div className={sub ? 'aj-row sub' : 'aj-row'}>
       <div className="l">
@@ -24,6 +40,7 @@ export function Row({ label, desc, ctl, src, sub }: { label: ReactNode; desc?: R
         {desc ? <small>{desc}</small> : null}
       </div>
       <div className="ctl">{ctl}</div>
+      {wide ? <div className="wide">{wide}</div> : null}
       {src ? <div className="src">{src}</div> : null}
     </div>
   );

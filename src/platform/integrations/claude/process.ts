@@ -341,6 +341,9 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
     let usageLimitHit = false;
     // What the run knows of the limit it hit, and of the account's windows.
     let limitHint: LimitHint = {};
+    // The usage it measured, still being written: the run ends after it,
+    // so a process that exits right then (a probe, #906) doesn't lose it.
+    const writes: Promise<void>[] = [];
     const noteLimit = (hint: LimitHint) => {
       usageLimitHit = true;
       limitHint = { ...limitHint, ...hint };
@@ -370,7 +373,7 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
         sink?.result(resultStats(event));
         if (event.is_error && USAGE_LIMIT_PATTERN.test(finalResult)) noteLimit(limitHintOfNotice(finalResult));
       } else if (event.type === 'rate_limit_event') {
-        void recordRateLimit(claudeConfigDir, event.rate_limit_info);
+        writes.push(recordRateLimit(claudeConfigDir, event.rate_limit_info));
         // Its windows, for when the run hits the limit later on.
         const windows = event.rate_limit_info?.unifiedWindows ?? {};
         const fiveHour = usageWindowOf(windows.five_hour);
@@ -403,8 +406,9 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       clearTimeout(timer);
       reject(error);
     });
-    child.on('close', (code) => {
+    child.on('close', async (code) => {
       clearTimeout(timer);
+      await Promise.all(writes);
       const output = finalResult;
       if (code === 0) resolve({ kind: 'succeeded', output });
       else if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });

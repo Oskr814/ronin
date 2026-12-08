@@ -29,7 +29,7 @@ import {
   workspaceRef,
   workspaceRefs,
 } from './manage.js';
-import { accountsView, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
+import { accountsView, probeAccountQuota, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
@@ -190,6 +190,9 @@ export function settingsRoutes() {
       )
       .post('/accounts/:account/token/remove', accounts, onlyJson, async (c) =>
         c.json(await removeAccountToken(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
+      )
+      .post('/accounts/:account/quota/probe', accounts, onlyJson, async (c) =>
+        c.json(await probeAccountQuota(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
       )
 
       .post('/tasks', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setTask(c.env.session.login, c.req.valid('json')), 200))

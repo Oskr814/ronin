@@ -216,6 +216,7 @@ afterEach(() => {
   cleanup();
   resetShell();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const show = (view: Partial<SettingsView>) => {
@@ -331,6 +332,39 @@ describe('Ajustes, in React', () => {
 
     expect(await screen.findByText(/^Sin cuota hasta/)).toBeTruthy();
     expect(screen.getByText(/se agotó la semana/)).toBeTruthy();
+  });
+
+  // #906: a limit reset outside ronin, seen by the smallest run on the account.
+  it('asks the quota of an account out of it again, and says what the probe found', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    who = 'admin';
+    const askedAt = '2026-12-08T03:30:00.000Z';
+    const out = { ...ACCOUNTS.cuentas[0], usage: { measuredAt: '2026-12-08T01:00:00Z' }, quota: { state: 'exhausted', resetAt: '2099-10-27T10:00:00Z' } };
+    const back = { ...out, usage: { measuredAt: '2026-12-08T03:30:05Z', probe: { at: '2026-12-08T03:30:05.000Z', outcome: 'available' } }, quota: null };
+    let probed = false;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (init?.method === 'POST') calls.push({ path, body: undefined });
+      if (path === '/api/settings/accounts/acme/quota/probe') {
+        probed = true;
+        return json({ askedAt });
+      }
+      if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+      if (path === '/api/settings/workspaces') return json(WORKSPACES);
+      if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [probed ? back : out] } : PAGE.admin);
+    });
+    const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a probar' }));
+    expect(await screen.findByRole('button', { name: 'Probando…' })).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('acme tiene cuota otra vez.'));
+    expect(calls).toEqual([{ path: '/api/settings/accounts/acme/quota/probe', body: undefined }]);
+    expect(screen.queryByRole('button', { name: 'Volver a probar' })).toBeNull();
+    expect(screen.queryByText(/^Sin cuota hasta/)).toBeNull();
   });
 
   // #713: a workspace's Claude is its token: paste it, or take the account out.

@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { log } from '../logger.js';
 import { getDb, type Db } from '../db/db.js';
 import { recordClaudeQuota } from '../integrations/claude/quota.js';
+import type { QuotaProbe } from '../integrations/claude/probe.js';
 
 // Each Claude account's last known usage, for the dashboard's status bar
 // (#65). The source is the rate_limit_event every
@@ -44,6 +45,9 @@ export interface AccountUsage {
   limitWindow?: ClaudeWindow;
   // Nothing said when it comes back: limitResetAt is when to try again.
   limitResetEstimated?: true;
+  // The last time it was asked again from Ajustes (#906), until the next
+  // run writes a new measurement.
+  probe?: QuotaProbe;
 }
 
 // What the run that hit the limit knew of it: the window its notice named
