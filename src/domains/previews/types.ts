@@ -81,6 +81,9 @@ export interface PreviewResult {
   // Why this app, when the PR doesn't change it — see untouchedAppNote.
   note?: string;
   data?: PreviewData;
+  // The data still to prepare, when the URL goes first (#898, part 5):
+  // the caller awaits it after handing the URL over.
+  pendingData?: () => Promise<PreviewData | undefined>;
 }
 
 // A port of the preview range published to one the app listens on.

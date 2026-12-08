@@ -84,7 +84,7 @@ describe('runAgentTask — prepare-preview-data', () => {
     appName: 'backoffice',
     appPath: 'apps/backoffice',
     checkoutDir: '/tmp/worktrees/preview-pr-818',
-    outputPath: '/tmp/worktrees/preview-pr-818/.ronin-app/preview-data.json',
+    outputDir: '/tmp/worktrees/preview-pr-818/.ronin-app',
     title: 'fix: mostrar todos los catálogos',
     body: '## Cómo se verificó\nTests.\n\n<details><summary>Cómo probar</summary>\n\n**Datos:**\n- un cliente con más de 12 catálogos\n\n**Pasos:**\n1. Como Admin, en /clientes, abrir el cliente: se ven todos\n</details>',
     instruction: 'que algunos estén vencidos',
@@ -113,14 +113,15 @@ describe('runAgentTask — prepare-preview-data', () => {
     expect(prompt).toContain('- web:80 → http://127.0.0.1:41234');
     expect(prompt).toContain("ronin-act app.exec --service <servicio> --command '<comando>'");
     expect(prompt).toContain('Admin: admin@x.com / password');
-    expect(prompt).toContain(task.outputPath);
+    expect(prompt).toContain(task.outputDir);
+    expect(prompt).toContain('como tu último mensaje');
   });
 
   // #193: what to prepare comes from the PR's «Cómo probar»; the diff only
   // says how to create it, or what's needed when the PR has no such block.
   it("prepares what the PR's «Cómo probar» asks for, not what it works out from the diff", () => {
     expect(skill).toMatch(/\*\*Qué dejar listo\*\* está en «Cómo probar»/);
-    expect(skill).toMatch(/No decidas por tu cuenta qué más podría necesitar el cambio/);
+    expect(skill).toMatch(/no decidas por tu cuenta qué más podría necesitar el cambio/);
     expect(skill).toMatch(/Solo cuando la descripción no tiene ese bloque, sácalo del diff/);
   });
 
@@ -128,11 +129,20 @@ describe('runAgentTask — prepare-preview-data', () => {
   // on anyway, and says how to turn it off.
   it("leaves the change's feature flags on for the seeded logins", () => {
     expect(skill).toMatch(
-      /detrás de un feature flag .* déjalo ENCENDIDO para el tenant y los usuarios que usan los logins del seed, aunque los pasos empiecen con él apagado/,
+      /detrás de un feature flag .* déjalo ENCENDIDO para el tenant y los usuarios de los logins del seed, aunque los pasos empiecen con él apagado/,
     );
     expect(skill).toMatch(/cómo apagarlo/);
     // The agent can't change the app's environment: it says so instead.
-    expect(skill).toMatch(/solo vive en el entorno .* no lo toques, y di en «noPreparado»/);
+    expect(skill).toMatch(/solo vive en el entorno .* no lo toques, y dilo en «noPreparado»/);
+  });
+
+  // #898, part 5: inserting records is the job, in one script; the API only
+  // for what SQL can't leave coherent.
+  it('inserts the data with one SQL script, the API only when SQL cannot', () => {
+    expect(skill).toMatch(/El trabajo es insertar unos registros en la base de datos/);
+    expect(skill).toMatch(/\*\*Un solo script SQL,\*\* escrito con Write en tu carpeta y corrido con `--stdin-file`, en una transacción/);
+    expect(skill).toMatch(/\*\*La API, solo si el SQL no puede dejarlo coherente:\*\*/);
+    expect(skill).toMatch(/como tu último mensaje, y nada después/);
   });
 
   it('forbids touching code, the stack or GitHub', () => {
@@ -167,7 +177,7 @@ describe('runAgentTask — prepare-preview-data with a catalog', () => {
     appName: 'backoffice',
     appPath: 'apps/backoffice',
     checkoutDir: '/tmp/worktrees/preview-pr-818',
-    outputPath: '/tmp/out.json',
+    outputDir: '/tmp/out',
     title: 't',
     body: 'b',
     diff: { mergeBase: 'abc123', stat: '' },
@@ -181,7 +191,7 @@ describe('runAgentTask — prepare-preview-data with a catalog', () => {
     const { prompt } = await buildTask({ ...task, catalog: 'clientes:\n  total: 8' });
 
     expect(prompt).toContain('<<<CATALOG_START>>>\nclientes:\n  total: 8\n<<<CATALOG_END>>>');
-    expect(skill).toMatch(/confía en él:\*\* no explores el esquema/);
+    expect(skill).toMatch(/confía en ellos, no explores el esquema/);
   });
 
   it('says nothing about a catalog without one', async () => {

@@ -12,7 +12,7 @@ import { completeData } from './data.js';
 import { changedFiles, previewManifest } from './manifest.js';
 import { servePort } from './publish.js';
 import { makeRoom } from './room.js';
-import { pausePreview, startPreview } from './start.js';
+import { pausePreview, startPreview, withData } from './start.js';
 import { patchPreview, previewManifestPath, readPreviewOf } from './state.js';
 import type { PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
 
@@ -88,7 +88,7 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
       ...(state.startedAt ? { startedAt: state.startedAt } : {}),
       ...(state.origin ? { origin: state.origin } : {}),
     });
-    return { kind: 'rebuilt', from, reason, result };
+    return { kind: 'rebuilt', from, reason, result: await withData(result) };
   };
   let plan: Plan;
   try {
@@ -124,8 +124,9 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
 
 // A paused preview back up (#898, part 4), at the PR's head: its stack
 // starts again with the data it had, the steps the commits since touched
-// run again, and the data is completed for them. When it can't be done in
-// place, it's brought up from scratch. Null when it wasn't paused.
+// run again, and the data is completed for them, after the URL is handed
+// over (`pendingData`, #898 part 5). When it can't be done in place, it's
+// brought up from scratch. Null when it wasn't paused.
 export async function resumePreview(prNumber: number, pr: PrHead): Promise<PreviewResult | null> {
   const state = await readPreviewOf(prNumber);
   if (state?.status !== 'paused') return null;
@@ -164,8 +165,11 @@ export async function resumePreview(prNumber: number, pr: PrHead): Promise<Previ
   const result: PreviewResult = { appName: state.appName, sha: plan.sha, url: state.url, users: state.users ?? [] };
   if (plan.sha === state.sha) return { ...result, ...(state.data ? { data: state.data } : {}) };
 
-  const completed = await dataSince(prNumber, pr, session, state, state.sha);
-  const data: PreviewData | undefined = completed && 'data' in completed ? completed.data : state.data;
+  const pendingData = async (): Promise<PreviewData | undefined> => {
+    const completed = await dataSince(prNumber, pr, session, state, state.sha);
 
-  return { ...result, ...(data ? { data } : {}) };
+    return completed && 'data' in completed ? completed.data : undefined;
+  };
+
+  return { ...result, ...(state.data ? { data: state.data } : {}), ...(config.previewPrepareData ? { pendingData } : {}) };
 }

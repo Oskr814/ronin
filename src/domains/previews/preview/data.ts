@@ -26,12 +26,17 @@ export function parseDataDecision(raw: string): { completar: boolean; motivo: st
 }
 
 // `usar`: when the base seed was already enough, the records to try the PR
-// with — nothing was prepared.
+// with — nothing was prepared. The agent answers with it as its last
+// message, maybe in a code fence.
 export function parsePreviewData(raw: string): { preparado: string[]; noPreparado: string[]; base?: string[] } {
-  const parsed = JSON.parse(raw) as { preparado?: unknown; noPreparado?: unknown; usar?: unknown };
+  const parsed = answerObject(raw) as { preparado?: unknown; noPreparado?: unknown; usar?: unknown } | undefined;
+  if (!parsed) throw new Error(`la respuesta no tiene el JSON de los datos: ${raw.trim().slice(0, 120)}`);
   const base = stringLines(parsed.usar);
   return { preparado: stringLines(parsed.preparado), noPreparado: stringLines(parsed.noPreparado), ...(base.length ? { base } : {}) };
 }
+
+// The JSON object of an answer: all of it, or from its first { to its last }.
+const answerObject = (raw: string) => parseJsonObject(raw) ?? parseJsonObject(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
 
 const parseJsonObject = (raw: string): Record<string, unknown> | undefined => {
   try {
@@ -170,15 +175,14 @@ export async function prepareData(opts: {
     // the agent that prepares the data says so itself, and prepares nothing.
     const catalog = since ? null : await seedCatalog(prNumber, pr.headRefOid, session);
     const app = await previewStack(dir);
-    const raw = await withOutputDir(prNumber, 'data', async (out) => {
-      const outputPath = join(out, 'preview-data.json');
-      await runAgentTask(
+    const raw = await withOutputDir(prNumber, 'data', async (out) =>
+      runAgentTask(
         previewTask({
           type: 'prepare-preview-data',
           ...about,
           appName: session.appName,
           appPath: session.app.path,
-          outputPath,
+          outputDir: out,
           ...(catalog ? { catalog } : {}),
           ...(since ? { previous: since.previous } : {}),
           ...(await knowledgeForPreview(session.appName, out)),
@@ -187,12 +191,11 @@ export async function prepareData(opts: {
           app,
           users: session.app.users,
         }),
-      );
-      return host().fs.readFile(outputPath, 'utf8');
-    });
+      ),
+    );
     const data = parsePreviewData(raw);
     // What it learned of the app, on the PR's head (#437).
-    await saveLearned(session.appName, parseLearned(parseJsonObject(raw)?.bitacora), { commit: pr.headRefOid, use: 'previews' });
+    await saveLearned(session.appName, parseLearned(answerObject(raw)?.bitacora), { commit: pr.headRefOid, use: 'previews' });
     // What a later update builds on (completeData): the first preparation's
     // as it came; an update's, merged there.
     if (!since) await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));

@@ -36,6 +36,7 @@ export type { PreviewUpdate } from './types.js';
 export { launchPreviewUpdates, stopLeftoverPreviews, sweepPreviews } from './preview/sweep.js';
 export {
   describeTtl,
+  renderPreviewData,
   renderPreviewPaused,
   renderPreviewFailed,
   renderPreviewReady,

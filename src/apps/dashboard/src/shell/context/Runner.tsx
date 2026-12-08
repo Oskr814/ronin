@@ -100,13 +100,9 @@ export function Runner() {
                 </span>
               </div>
               {/^https?:\/\//.test(p.url) ? (
-                p.preparing ? (
-                  <span className="url off">{p.url.replace(/^https?:\/\//, '')}</span>
-                ) : (
-                  <a className="url" href={p.url} target="_blank" rel="noopener">
-                    {p.url.replace(/^https?:\/\//, '')}
-                  </a>
-                )
+                <a className="url" href={p.url} target="_blank" rel="noopener">
+                  {p.url.replace(/^https?:\/\//, '')}
+                </a>
               ) : null}
             </div>
           ))

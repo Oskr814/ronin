@@ -50,7 +50,9 @@ export async function takeDownLegacy(prNumber: number): Promise<boolean> {
 }
 
 // `startedAt`: when the preview came up, for a rebuild that an update fell
-// back to: the TTL keeps counting from there.
+// back to: the TTL keeps counting from there. The result is handed over as
+// soon as the app is up (#898, part 5): the data comes after, in
+// `pendingData`, which the caller awaits once it has given the URL.
 export async function startPreview(prNumber: number, pr: PrHead, args?: string, opts: { startedAt?: string; origin?: 'tablero' } = {}): Promise<PreviewResult> {
   const { publicHost, publicScheme } = await previewHost();
   const existing = await readPreviewOf(prNumber);
@@ -125,10 +127,23 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
   if (!config.previewPrepareData) return result;
 
   // Its agents are one run on the dashboard: the preview (run-group.ts).
-  const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr: at, session, ...(instruction ? { instruction } : {}) }));
-  await markPrepared(prNumber, data);
+  const pendingData = async () => {
+    const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr: at, session, ...(instruction ? { instruction } : {}) }));
+    await markPrepared(prNumber, data);
 
-  return { ...result, data };
+    return data;
+  };
+
+  return { ...result, pendingData };
+}
+
+// The result with its data in it, for a caller that hands both over at
+// once (an update that had to rebuild).
+export async function withData(result: PreviewResult): Promise<PreviewResult> {
+  if (!result.pendingData) return result;
+
+  const { pendingData, ...rest } = result;
+  return { ...rest, data: await pendingData() };
 }
 
 // Stops the PR's preview and keeps its data (#898, part 4): its time ran

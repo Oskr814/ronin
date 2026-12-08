@@ -106,27 +106,18 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             {head}
             {up && safe && (
               <div className="pvt-url">
-                {up.preparing ? (
-                  <>
-                    <span className="url off">{host}</span>
-                    <span className="m">la URL queda lista cuando estén los datos</span>
-                  </>
-                ) : (
-                  <>
-                    <a className="url" href={href} target="_blank" rel="noopener">
-                      {host}
-                    </a>
-                    <Copy text={up.url} label="Copiar la URL" />
-                    {can && !live && !up.updating && (
-                      <button
-                        className="btn-s primary pvt-open"
-                        onClick={() => void editLive()}
-                        title="Pides cambios sobre la preview y los ves enseguida; se aplican juntos al finalizar"
-                      >
-                        Editar en vivo ↗
-                      </button>
-                    )}
-                  </>
+                <a className="url" href={href} target="_blank" rel="noopener">
+                  {host}
+                </a>
+                <Copy text={up.url} label="Copiar la URL" />
+                {can && !live && !up.updating && !up.preparing && (
+                  <button
+                    className="btn-s primary pvt-open"
+                    onClick={() => void editLive()}
+                    title="Pides cambios sobre la preview y los ves enseguida; se aplican juntos al finalizar"
+                  >
+                    Editar en vivo ↗
+                  </button>
                 )}
               </div>
             )}
@@ -176,7 +167,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
       </div>
       {live && <LiveSession v={v} id={live.id} />}
       {!live && up?.kept && <KeptChanges v={v} kept={up.kept} />}
-      {up && !up.preparing && <Users users={d?.preview?.users} />}
+      {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       <Story v={v} asked={asked} />
     </div>
@@ -267,7 +258,12 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
     </p>
   ) : null;
   let body;
-  if (preparing) body = <p className="m">ronin está preparando los datos que piden los pasos de prueba {w.change.of}.</p>;
+  if (preparing)
+    body = (
+      <p className="m">
+        ronin está preparando los datos que piden los pasos de prueba {w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.
+      </p>
+    );
   else if (!data) return null;
   else if ('error' in data) body = <p className="warnl">No se pudieron preparar los datos ({data.error}): la aplicación tiene solo los seeds base.</p>;
   else if (!data.preparado.length && !data.noPreparado.length) {
