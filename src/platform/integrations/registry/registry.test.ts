@@ -75,6 +75,7 @@ async function setup(rows: ConnectionRow[], opts: Partial<RegistryOptions> & { r
     repos: async () => opts.repos ?? [],
     person: async (_integration, _site, as) => people.get(as.login ?? '') ?? null,
     linearTeams: async () => opts.teams ?? [],
+    jiraProjects: async () => [],
   };
   const personTokens: PersonTokens = { tokenOf: async (person) => sessions.get(person.userId) ?? null };
   people.set('ana', { userId: 'u-ana', login: 'ana' });
@@ -212,7 +213,7 @@ describe('the connection registry', () => {
   it('says what it cannot build yet', async () => {
     const s = await setup([
       rowOf({ id: '1', credential_kind: 'app', actor_profile: 'app' }),
-      rowOf({ id: '2', integration: 'jira', roles: ['issues'] }),
+      rowOf({ id: '2', integration: 'gitlab', roles: ['issues'] }),
       rowOf({ id: '3', roles: ['code'] }),
       rowOf({ id: '4', disabled_at: new Date('2026-11-01T00:00:00Z') }),
       rowOf({ id: '5', credential_kind: 'api_key' }),

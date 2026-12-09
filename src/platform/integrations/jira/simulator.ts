@@ -183,6 +183,8 @@ export class JiraSimulator {
     let m: RegExpExecArray | null;
 
     if (method === 'GET' && p === '/rest/api/3/myself') return reply(200, { ...this.users.get(this.viewer), timeZone: 'UTC' });
+    if (method === 'GET' && p === '/rest/api/3/project/search')
+      return reply(200, { values: [...this.projects].sort().map((key) => ({ key, name: `Proyecto ${key}` })), isLast: true });
     if (method === 'GET' && (m = /^\/rest\/api\/3\/issue\/createmeta\/([^/]+)\/issuetypes$/.exec(p))) {
       if (!this.projects.has(decodeURIComponent(m[1]!))) return reply(404, { errorMessages: ['No project could be found'] });
       return reply(200, {

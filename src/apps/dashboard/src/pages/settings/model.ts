@@ -106,6 +106,8 @@ export interface Integrations {
   issues: { name: string; integration: string; sameAsCode: boolean; repos: string[] } | null;
   // Linear (#501): its connections, whether each answers, and the workspace's team.
   linear?: LinearIntegration;
+  // JIRA (#501): its connection, whether it answers, and the workspace's project.
+  jira?: JiraIntegration;
   options: { github: boolean };
   mail: { user: string; password: boolean };
 }
@@ -150,6 +152,17 @@ export interface LinearIntegration {
   scope: { connectionId: string; teamId: string; teamKey: string; teamName: string } | null;
   // The connection the workspace's repos already use in their configuration.
   suggested: string | null;
+}
+
+export interface JiraCheck {
+  ok: boolean;
+  error?: string;
+  account?: { id: string; name: string };
+  projects?: Array<{ key: string; name: string }>;
+}
+export interface JiraIntegration {
+  connections: Array<{ id: string; name: string; site: string | null; credential: boolean; check: JiraCheck | null }>;
+  scope: { connectionId: string; projectKey: string; projectName: string } | null;
 }
 
 export interface Plan {

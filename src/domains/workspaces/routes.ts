@@ -10,6 +10,10 @@ import {
   linearKey,
   linearRemove,
   linearTeam,
+  jiraKey,
+  jiraProject,
+  jiraRemove,
+  chooseJiraIssues,
   removeCodeCredential,
   removeIssues,
   setCodeToken,
@@ -65,6 +69,10 @@ const inWorkspace = zValidator(
 //   POST /integrations/linear/key      { key }: the workspace's Linear key, checked and sealed (workspaces/linear.ts)
 //   POST /integrations/linear/remove   the workspace's Linear out (#713)
 //   POST /integrations/linear/team     { connection, team }: the workspace's Linear team
+//   POST /integrations/issues/jira     "Usar JIRA": the workspace's issues on its JIRA project
+//   POST /integrations/jira/key        { site, email, token }: the workspace's JIRA, checked and sealed (workspaces/jira.ts)
+//   POST /integrations/jira/remove     the workspace's JIRA out
+//   POST /integrations/jira/project    { connection, project }: the workspace's JIRA project
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
 //   GET  /workspaces              the workspaces, their repos and agents (#501, workspaces/manage.ts)
 //   POST /workspaces              { name, slug }: a new one
@@ -111,6 +119,18 @@ export function settingsRoutes() {
       )
       .post('/integrations/issues/linear', integrations, onlyJson, inWorkspace, async (c) =>
         c.json(await chooseLinearIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/issues/jira', integrations, onlyJson, inWorkspace, async (c) =>
+        c.json(await chooseJiraIssues(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/jira/key', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await jiraKey(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/jira/remove', integrations, onlyJson, inWorkspace, async (c) =>
+        c.json(await jiraRemove(c.env.session.login, c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/jira/project', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await jiraProject(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
       )
       .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
         c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),

@@ -24,7 +24,7 @@ const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: stri
     cards: [
       { id: 'github', name: 'GitHub Issues', logo: 'github', page: 'github' },
       { id: 'linear', name: 'Linear', logo: 'linear', page: 'linear' },
-      { id: 'jira', name: 'JIRA', logo: 'jira' },
+      { id: 'jira', name: 'JIRA', logo: 'jira', page: 'jira' },
     ],
   },
   {
@@ -80,6 +80,12 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
       if (x.issues?.integration === 'linear') return [true, `● En uso · ${scope?.teamKey ?? ''}`];
       if (scope) return [true, `● Conectado · ${scope.teamKey}`];
       return x.linear?.connections.some((c) => c.check?.ok) ? [null, 'Falta el equipo'] : [null, 'Disponible'];
+    }
+    if (r === 'issues' && id === 'jira') {
+      const scope = x.jira?.scope;
+      if (x.issues?.integration === 'jira') return [true, `● En uso · ${scope?.projectKey ?? ''}`];
+      if (scope) return [true, `● Conectado · ${scope.projectKey}`];
+      return x.jira?.connections.some((c) => c.check?.ok) ? [null, 'Falta el proyecto'] : [null, 'Disponible'];
     }
     return [null, 'Próximamente'];
   };

@@ -34,6 +34,9 @@ export interface ConnectionStore {
   // The Linear teams of the workspaces that use this connection for their
   // issues (issues_scope.linear), each once (#501, B6c).
   linearTeams(connectionId: string): Promise<string[]>;
+  // The JIRA projects of the workspaces that use this connection for their
+  // issues (issues_scope.jira), each once (#501).
+  jiraProjects(connectionId: string): Promise<string[]>;
 }
 
 export interface PersonTokens {
@@ -65,6 +68,16 @@ export function dbConnectionStore(db: Db): ConnectionStore {
         .execute();
 
       return rows.map((r) => r.repo);
+    },
+
+    async jiraProjects(connectionId) {
+      const rows = await db.selectFrom('workspaces').select('issues_scope').where('issues_connection_id', '=', connectionId).execute();
+      const projects = rows.flatMap((r) => {
+        const jira = (r.issues_scope as { jira?: { connectionId?: unknown; projectKey?: unknown } } | null)?.jira;
+        return jira?.connectionId === connectionId && typeof jira.projectKey === 'string' ? [jira.projectKey] : [];
+      });
+
+      return [...new Set(projects)].sort();
     },
 
     async linearTeams(connectionId) {

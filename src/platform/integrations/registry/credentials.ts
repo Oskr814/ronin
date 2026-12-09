@@ -126,7 +126,7 @@ export async function connectionRow(db: Querier, id: string | null) {
 // What a workspace still needs before ronin works in it. Its code and its
 // agents count once their credential opens with the key; issues, once
 // chosen, and Linear's also with its key opening and a team of its
-// (#501, B6c).
+// (#501, B6c); JIRA's with its credential and a project of its.
 // A repo without a workspace yet (the import hasn't run) needs everything.
 export async function readiness(db: Querier, key: string, repo?: string): Promise<Readiness> {
   return readinessOf(db, key, await workspaceOf(db, repo));
@@ -148,7 +148,12 @@ async function readinessOf(
   const code = await connectionRow(db, workspace?.code_connection_id ?? null);
   if (!code || !openCredential(code.credential_sealed, key)) missing.push('code');
   const issues = await connectionRow(db, workspace?.issues_connection_id ?? null);
-  if (!issues || (issues.integration === 'linear' && !linearReady(issues, key, workspace?.issues_scope))) missing.push('issues');
+  if (
+    !issues ||
+    (issues.integration === 'linear' && !linearReady(issues, key, workspace?.issues_scope)) ||
+    (issues.integration === 'jira' && !jiraReady(issues, key, workspace?.issues_scope))
+  )
+    missing.push('issues');
 
   const agents = workspace
     ? await db
@@ -171,6 +176,13 @@ async function readinessOf(
 function linearReady(row: { id: string; credential_sealed: string | null }, key: string, scope: unknown): boolean {
   const linear = (scope as { linear?: { connectionId?: unknown; teamId?: unknown } } | null)?.linear;
   return Boolean(openCredential(row.credential_sealed, key)) && linear?.connectionId === row.id && typeof linear.teamId === 'string';
+}
+
+// A JIRA connection, the same: its credential opens and the workspace chose
+// one of its projects.
+function jiraReady(row: { id: string; credential_sealed: string | null }, key: string, scope: unknown): boolean {
+  const jira = (scope as { jira?: { connectionId?: unknown; projectKey?: unknown } } | null)?.jira;
+  return Boolean(openCredential(row.credential_sealed, key)) && jira?.connectionId === row.id && typeof jira.projectKey === 'string';
 }
 
 export interface WorkspaceReadiness extends Readiness {

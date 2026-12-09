@@ -113,8 +113,7 @@ async function readQueues(repos: RepoEntry[]): Promise<Array<TrackerQueue & { co
   const bySlug = new Map<string, { name: string; connectionId: string; label: string; repos: string[] }>();
   for (const row of rows) {
     if (!mine.has(row.repo)) continue;
-    const team = (row.issues_scope as { linear?: { teamKey?: string } } | null)?.linear?.teamKey;
-    const queue = bySlug.get(row.slug) ?? { name: row.name, connectionId: row.connectionId, label: team ? `Linear · ${team}` : row.integration, repos: [] };
+    const queue = bySlug.get(row.slug) ?? { name: row.name, connectionId: row.connectionId, label: queueLabel(row.integration, row.issues_scope), repos: [] };
     queue.repos.push(row.repo);
     bySlug.set(row.slug, queue);
   }
@@ -221,4 +220,13 @@ export async function trackerIssue(entry: RepoEntry, workspace: string, issueId:
   forgetOpen(row.issues_connection_id);
 
   return ext;
+}
+
+// The tracker and its scope: «Linear · ENG», «JIRA · APP».
+function queueLabel(integration: string, scope: unknown): string {
+  const s = scope as { linear?: { teamKey?: string }; jira?: { projectKey?: string } } | null;
+  if (integration === 'linear' && s?.linear?.teamKey) return `Linear · ${s.linear.teamKey}`;
+  if (integration === 'jira' && s?.jira?.projectKey) return `JIRA · ${s.jira.projectKey}`;
+
+  return integration;
 }

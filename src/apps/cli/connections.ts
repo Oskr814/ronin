@@ -5,6 +5,7 @@
 //   pnpm connections                     what's connected, and what ronin still needs to work
 //   pnpm connections use-github-issues   the workspace's issues on GitHub Issues, by hand
 //   pnpm connections use-linear          the workspace's issues on the Linear team it chose
+//   pnpm connections use-jira            the workspace's issues on the JIRA project it chose
 //   pnpm connections set-github-token    the code connection's token, from stdin, sealed
 //   pnpm connections set-github-app      ronin's GitHub App as the code connection (#610):
 //                                        --app-id, --slug, --installation, --key-file
@@ -42,7 +43,7 @@ import {
   workspaceBySlug,
   workspacesReadiness,
 } from '@platform/integrations/registry/credentials.js';
-import { useClaudeAgent, useCodexAgent, useGithubIssues, useLinearIssues } from '@domains/workspaces/connections.js';
+import { useClaudeAgent, useCodexAgent, useGithubIssues, useJiraIssues, useLinearIssues } from '@domains/workspaces/connections.js';
 import { nextSteps } from './next-steps.js';
 import { install } from '@platform/config/reach.js';
 
@@ -145,6 +146,12 @@ switch (positionals[0]) {
     console.log(`Listo: los issues del workspace ${workspace?.name ?? ''} son los de su equipo de Linear.`);
     break;
   }
+  case 'use-jira': {
+    await useJiraIssues(db, by, slug);
+    const workspace = await workspaceBySlug(db, slug);
+    console.log(`Listo: los issues del workspace ${workspace?.name ?? ''} son los de su proyecto de JIRA.`);
+    break;
+  }
   case 'use-codex': {
     if (!values.account) throw new Error('Falta la cuenta: pnpm connections use-codex --account <nombre> [--codex-home <carpeta>]');
     await useCodexAgent(db, by, slug, { account: values.account, codexHome: values['codex-home'] ?? '' });
@@ -193,7 +200,7 @@ switch (positionals[0]) {
     break;
   }
   default:
-    console.error('Uso: pnpm connections [status | use-github-issues | use-linear | set-github-token | set-github-app | next]');
+    console.error('Uso: pnpm connections [status | use-github-issues | use-linear | use-jira | set-github-token | set-github-app | next]');
     process.exit(2);
 }
 

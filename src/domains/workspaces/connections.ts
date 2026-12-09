@@ -55,6 +55,27 @@ export async function useLinearIssues(db: Querier, by: string, slug?: string | n
   });
 }
 
+// "Usar JIRA" (#501): the workspace's issues on the JIRA project it chose
+// (issues_scope.jira), by someone's explicit choice. In the events, with who.
+export async function useJiraIssues(db: Querier, by: string, slug?: string | null): Promise<void> {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new Error(missingWorkspace(slug));
+
+  const jira = (workspace.issues_scope as { jira?: { connectionId?: string; projectKey?: string } } | null)?.jira;
+  if (!jira?.connectionId || !jira.projectKey) throw new Error('el workspace todavía no eligió un proyecto de JIRA');
+  const row = await connectionRow(db, jira.connectionId);
+  if (!row || row.integration !== 'jira') throw new Error('la conexión de JIRA del proyecto ya no está');
+
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('workspaces').set({ issues_connection_id: row.id }).where('id', '=', workspace.id).execute();
+    await recordEvent(
+      trx,
+      { source: SOURCE, connectionId: row.id },
+      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.issues_chosen', payload: { by, integration: 'jira', project: jira.projectKey } },
+    );
+  });
+}
+
 // "Dejar de usar" (#501): the workspace without its issues connection, so
 // ronin takes no work until someone chooses one again. In the events, with who.
 export async function stopUsingIssues(db: Querier, by: string, slug?: string | null): Promise<void> {

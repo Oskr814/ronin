@@ -29,6 +29,8 @@ import {
 } from '@platform/integrations/github/app.js';
 import { fetchTransport, LinearClient, type LinearTransport } from '@platform/integrations/linear/client.js';
 import { LinearIssues } from '@platform/integrations/linear/issues.js';
+import type { JiraTransport } from '@platform/integrations/jira/client.js';
+import { jiraRole } from './jira.js';
 import { dashboardTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
 
 // The connection registry (#501, S3 step 1, docs/INTEGRATIONS.md §4, §7):
@@ -103,6 +105,8 @@ export interface RegistryOptions {
   timeoutMs?: number;
   // How a Linear key reaches Linear: its API, unless a test's simulator.
   linearTransport?: (key: string) => LinearTransport;
+  // How a JIRA credential reaches its site: its API, unless a test's simulator.
+  jiraTransport?: (credential: { site: string; email: string; token: string }) => JiraTransport;
   // Where a GitHub App's installation tokens are minted and kept (#610).
   installations?: InstallationTokens;
 }
@@ -127,6 +131,8 @@ interface Built {
   github: GithubParts | null;
   // A Linear connection's key (#501, B6c).
   linear?: { key: string };
+  // A JIRA connection's credential, opened: JSON with its site, e-mail and token.
+  jira?: { credential: string };
   roles: Map<RegistryRole, Promise<unknown>>;
 }
 
@@ -175,6 +181,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     if (row.disabled_at) throw new IntegrationError('unauthorized', `la conexión ${row.name} está desactivada`);
     if (row.integration === 'claude' || row.integration === 'codex') return { row, github: null, roles: new Map() };
     if (row.integration === 'linear') return { row, github: null, linear: { key: credentialOf(row) }, roles: new Map() };
+    if (row.integration === 'jira') return { row, github: null, jira: { credential: credentialOf(row) }, roles: new Map() };
     if (row.integration !== 'github')
       throw new IntegrationError('unsupported', `la conexión ${row.name} es de ${row.integration}, que todavía no tiene adaptador`);
     if (!row.actor_profile) throw new IntegrationError('invalid', `la conexión ${row.name} no tiene perfil de actor (actor_profile)`);
@@ -225,6 +232,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     }
 
     if (row.integration === 'linear') throw new IntegrationError('unauthorized', `${row.name}: falta la key de Linear; hay que guardarla en sus ajustes`);
+    if (row.integration === 'jira') throw new IntegrationError('unauthorized', `${row.name}: falta el token de JIRA; hay que guardarlo en sus ajustes`);
     if (row.credential_kind !== 'token')
       throw new IntegrationError('unsupported', `${row.name}: una credencial ${row.credential_kind ?? 'sin tipo'} no sirve para GitHub`);
 
@@ -271,6 +279,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     const { row, github } = built;
     if (!row.roles.includes(role as IntegrationRole)) throw new IntegrationError('unsupported', `la conexión ${row.name} no tiene el rol ${role}`);
     if (built.linear) return linearRole(row, built.linear.key, role);
+    if (built.jira) return jiraRole(row, built.jira.credential, role, opts.store, opts.jiraTransport);
     if (!github) return row.integration === 'codex' ? codexRole(row, role) : claudeRole(row, role);
 
     const base = { connectionId: row.id, client: github.client, profile: github.profile, identity: github.identity };
