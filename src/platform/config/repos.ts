@@ -65,6 +65,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     productRepo,
     productRepoPath,
     claudeConfigDir,
+    codex,
     worktreeBaseRef,
     explore,
     exploreNightlyOff,
@@ -91,6 +92,12 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   }
   if (claudeConfigDir !== undefined && typeof claudeConfigDir !== 'string') {
     throw new Error(`${where}.claudeConfigDir debe ser un string si está presente`);
+  }
+  if (
+    codex !== undefined &&
+    (typeof codex !== 'object' || codex === null || typeof (codex as any).account !== 'string' || typeof (codex as any).home !== 'string')
+  ) {
+    throw new Error(`${where}.codex debe ser { "account": "…", "home": "…" }`);
   }
   if (worktreeBaseRef !== undefined && typeof worktreeBaseRef !== 'string') {
     throw new Error(`${where}.worktreeBaseRef debe ser un string si está presente`);
@@ -130,6 +137,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     productRepo,
     productRepoPath,
     claudeConfigDir,
+    ...(codex !== undefined ? { codex: codex as NonNullable<RepoEntry['codex']> } : {}),
     worktreeBaseRef,
     ...(explore !== undefined ? { explore: explore as string[] } : {}),
     ...(exploreNightlyOff !== undefined ? { exploreNightlyOff: exploreNightlyOff as string[] } : {}),

@@ -28,7 +28,7 @@ Antes de cada una, prueba en contra: ¿habría frenado pedidos que el equipo apr
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write. Como mucho diez propuestas, la más útil primero:
+Exactamente un objeto JSON en el archivo que dice la corrida. Como mucho diez propuestas, la más útil primero:
 
 ```
 {"proposals": [{"kind": "guideline" | "instruction" | "ronin",

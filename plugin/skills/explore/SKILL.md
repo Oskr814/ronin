@@ -27,7 +27,7 @@ Armas el inventario de las funciones de una app que ve el usuario. Una exploraci
 
 4. **Las que ya están:** la corrida te da las funciones que ya están en el inventario. Mantén el mismo id para la misma función, aunque sus rutas o sus archivos se hayan movido; usa un id nuevo solo para una función de verdad nueva.
 
-5. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"functions": [{"id": "<módulo>.<función>", "nombre": "<nombre en español, como lo diría un usuario>", "rutas": ["/ruta/:param"], "roles": ["Sales"], "archivos": ["<ruta del código de la app>/src/..."]}]}`. Los ids van en minúsculas, `<módulo>.<función>`, con guiones (`pedidos.confirmar`, por ejemplo). `"archivos"` son las rutas, relativas al repo, de la página y los componentes que implementan el comportamiento de esa función (como mucho 8, los más importantes primero): sirven para notar cuándo cambió la función. Lista todas las que encuentres: el inventario no tiene límite. Ese archivo es la única salida.
+5. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida: `{"functions": [{"id": "<módulo>.<función>", "nombre": "<nombre en español, como lo diría un usuario>", "rutas": ["/ruta/:param"], "roles": ["Sales"], "archivos": ["<ruta del código de la app>/src/..."]}]}`. Los ids van en minúsculas, `<módulo>.<función>`, con guiones (`pedidos.confirmar`, por ejemplo). `"archivos"` son las rutas, relativas al repo, de la página y los componentes que implementan el comportamiento de esa función (como mucho 8, los más importantes primero): sirven para notar cuándo cambió la función. Lista todas las que encuentres: el inventario no tiene límite. Ese archivo es la única salida.
 
 ## Elegir dónde, con un foco
 
@@ -45,7 +45,7 @@ El equipo pidió mirar algo concreto de la app (un issue, o un texto del tablero
 
 6. **Si nada encaja** (el pedido es de otra app, o no se puede ubicar), deja `"funciones"` vacío y explica por qué en `"motivo"`, en una oración en español.
 
-7. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"funciones": [{"id": "<id de la lista>", "charter": "<charter>", "rol": "<rol>", "encargo": "<qué mirar>"}], "motivo": "<solo si no elegiste ninguna>"}`. Para una función nueva, agrega `"nombre"`, `"rutas"`, `"roles"` y `"archivos"`. Ese archivo es la única salida.
+7. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida: `{"funciones": [{"id": "<id de la lista>", "charter": "<charter>", "rol": "<rol>", "encargo": "<qué mirar>"}], "motivo": "<solo si no elegiste ninguna>"}`. Para una función nueva, agrega `"nombre"`, `"rutas"`, `"roles"` y `"archivos"`. Ese archivo es la única salida.
 
 ## Explorar una función
 
@@ -90,7 +90,7 @@ Actúas como un desarrollador senior y QA que explora la app como lo haría un u
 
 9. **Unos 20 minutos.** Para antes si la función ya está cubierta para tu charter.
 
-10. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write, con la forma que te da la corrida. Lista en `"tareas"` cada tarea que intentaste en cada viewport, completada o no. `"candidatos"` vacío es un resultado válido cuando nada merece un cambio. Ese archivo, las capturas, las imágenes del después y los parches son la única salida.
+10. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la forma que te da la corrida. Lista en `"tareas"` cada tarea que intentaste en cada viewport, completada o no. `"candidatos"` vacío es un resultado válido cuando nada merece un cambio. Ese archivo, las capturas, las imágenes del después y los parches son la única salida.
 
 ## Evaluar los candidatos
 
@@ -104,7 +104,7 @@ Eres el evaluador de una corrida de exploración. Los candidatos que te da la co
 
 4. **El entorno:** la app corre en un entorno de desarrollo con datos de seed y stubs. Cuando un candidato que mantienes es un problema de ese entorno y no de la app (faltan datos de seed, un stub al que le falta una tabla, un servicio que el entorno de desarrollo no corre), márcalo `"entorno": true`: le sigue sirviendo al equipo, pero no se puede archivar como un bug de la app.
 
-5. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write, con la forma que te da la corrida. Un veredicto por candidato; un candidato sin veredicto se descarta. Por lo demás, solo leer: no edites código, no corras la app.
+5. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la forma que te da la corrida. Un veredicto por candidato; un candidato sin veredicto se descarta. Por lo demás, solo leer: no edites código, no corras la app.
 
 ## Los comentarios del PR
 
@@ -125,7 +125,7 @@ Además:
   - Da en `"conocimiento"` lo que el equipo decidió para adelante, una entrada por app: `{"app", "texto": una oración en español, en los términos de la persona, que evite que las exploraciones futuras lo propongan}` («Mientras la app no tenga soporte móvil, no proponer arreglos de mobile: se fija el viewport de escritorio (F-0003)»).
   - Pide un issue con `"issue"` solo cuando el comentario lo pide. Da `"respuesta"`: una respuesta corta en español que diga qué hiciste con cada hallazgo y qué anotaste para adelante.
 
-**La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"acciones": [{"commentId": <id>, "accion": "rechazar" | "editar" | "crear-issue" | "responder", "motivo": "<rechazar>", "titulo": "<editar, opcional>", "propuesta": "<editar, opcional>", "rehacerDespues": "<editar, opcional>", "issue": {"titulo": "...", "cuerpo": "..."}, "respuesta": "<respuesta>"}]}`, una entrada por comentario; para un comentario general, `{"commentId": <id>, "fichas": [...], "conocimiento": [...], "issue": {...}, "respuesta": "<respuesta>"}`. Por lo demás, solo leer: no edites archivos.
+**La salida:** exactamente un objeto JSON en el archivo que dice la corrida: `{"acciones": [{"commentId": <id>, "accion": "rechazar" | "editar" | "crear-issue" | "responder", "motivo": "<rechazar>", "titulo": "<editar, opcional>", "propuesta": "<editar, opcional>", "rehacerDespues": "<editar, opcional>", "issue": {"titulo": "...", "cuerpo": "..."}, "respuesta": "<respuesta>"}]}`, una entrada por comentario; para un comentario general, `{"commentId": <id>, "fichas": [...], "conocimiento": [...], "issue": {...}, "respuesta": "<respuesta>"}`. Por lo demás, solo leer: no edites archivos.
 
 ## Rehacer el después de un hallazgo
 
@@ -135,4 +135,4 @@ Quien revisa te pidió rehacer la imagen del después de un hallazgo: cómo se v
 
 2. **El después, en la app real** con un cambio en borrador: edita el código de este checkout (el servidor de desarrollo lo recarga), con el diseño y el sistema de diseño que la app ya tiene, comprueba el resultado con `browser_snapshot` y saca la captura con `browser_take_screenshot`, con un nombre de archivo sin ruta («despues.png»): queda en la carpeta del viewport, dentro de tu carpeta de salida. Guarda el cambio con `git diff > <carpeta de salida>/despues.patch` y después revértelo entero con `git checkout -- . && git clean -fd -- <ruta del código de la app>`. Solo si un cambio real no es práctico, escribe en cambio un archivo HTML/CSS autocontenido, `<carpeta de salida>/despues.html`, que imite la pantalla (sin recursos externos).
 
-3. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"imagen": "<ruta del después, relativa a la carpeta de salida, p. ej. desktop/despues.png>", "nota": "<una línea de leyenda, en español>"}`.
+3. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida: `{"imagen": "<ruta del después, relativa a la carpeta de salida, p. ej. desktop/despues.png>", "nota": "<una línea de leyenda, en español>"}`.

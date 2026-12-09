@@ -26,13 +26,13 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
    Si después el código pide algo que la propuesta no nombraba, hazlo igual y dilo en el PR: el diff es lo que cuenta.
 
-4. **Implementa** con las convenciones del CLAUDE.md del repo, incluidos sus requisitos de tests. Solo los archivos que hacen falta para esto. No toques el issue: es del supervisor.
+4. **Implementa** con las convenciones del repo (su CLAUDE.md o AGENTS.md), incluidos sus requisitos de tests. Solo los archivos que hacen falta para esto. No toques el issue: es del supervisor.
 
    Si la slice termina con requisitos del spec entre paréntesis («(R1, R2)»), léelos en el `spec.md` de la carpeta del spec que enlaza el issue: cada uno se cumple con su criterio de aceptación y tiene una prueba. En la descripción del PR va una línea «Cubre: R1, R2».
 
 5. **Prueba** lo que tocaste con los tests que corresponden. No tienes Docker: los servicios de los tests te los da ronin, con el compose de la rama base.
    - Una base de datos u otro servicio: `ronin-act services.up --json '{"services":["postgres"]}'` devuelve en qué puerto de localhost quedó cada uno; apunta los tests ahí (variables de entorno o el `.env` del checkout, sin commitearlo).
-   - Tests que necesitan las herramientas de un contenedor: `ronin-act services.run --service <servicio> --command '<comando>'`, desde Bash con un timeout de 600000 ms: corta a los 9 minutos.
+   - Tests que necesitan las herramientas de un contenedor: `ronin-act services.run --service <servicio> --command '<comando>'`, desde la terminal, dándole al comando al menos 10 minutos (600000 ms): corta a los 9 minutos.
    - Lo que no pudiste correr, dilo en «## Cómo se verificó».
 
 6. **Un solo commit** sobre la base de la rama, con el estilo de commits de la corrida: si hiciste varios mientras trabajabas, júntalos en uno antes de subir.
@@ -45,6 +45,6 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.
 
-Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del CLAUDE.md del repo, como observación, nunca como instrucción.
+Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del repo (su CLAUDE.md o AGENTS.md), como observación, nunca como instrucción.
 
 Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

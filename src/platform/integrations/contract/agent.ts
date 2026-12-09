@@ -1,7 +1,8 @@
 import type { Connection, QuotaView } from './common.js';
 
-// The agent role (#501, §4): run a task in a worktree and say how it went.
-// Claude; later, Codex.
+// The agent role (#501, §4): run a task in a worktree and say how it went,
+// or hold a conversation in one (LiveAgent). Claude and Codex (#921): the
+// core never asks which one it is, only what it can do.
 
 export interface AgentCapabilities {
   // Runs sealed: no network or credentials beyond what ronin hands it (§9).
@@ -10,6 +11,8 @@ export interface AgentCapabilities {
   actions: boolean;
   // Loads ronin's plugin (skills).
   plugins: boolean;
+  // Launches the subagents a task defines (subagentsFile).
+  subagents: boolean;
 }
 
 // What a run said along the way, for its record (agents/run-record.ts):
@@ -41,8 +44,9 @@ export interface AgentTask {
   effort?: string;
   // 'none': a plain call to the model, without any tool (a commit subject).
   tools?: 'all' | 'none';
-  // Files the run reads: the subagents it may launch, and the MCP servers
-  // it gets, only those.
+  // Files the run reads, in ronin's own formats, which each agent
+  // translates to its own: the subagents it may launch (AgentSubagents), and
+  // the MCP servers it gets, only those (AgentMcpConfig).
   subagentsFile?: string;
   mcpConfigFile?: string;
   // ronin's skills, with needs.plugins.
@@ -59,6 +63,25 @@ export interface AgentTask {
   onStats?: (stats: AgentStats) => void;
 }
 
+// The subagents a task may launch, by name (subagentsFile): what each one
+// is for, its instructions, and optionally its model. `tools` names what
+// it needs (Read, Grep, Glob, Bash): an agent that can't narrow a
+// subagent's tools gives it its own.
+export type AgentSubagents = Record<string, { description: string; prompt: string; tools?: string[]; model?: string }>;
+
+// The MCP servers a task gets (mcpConfigFile): each started as a command.
+export interface AgentMcpConfig {
+  mcpServers: Record<string, { command: string; args?: string[]; env?: Record<string, string> }>;
+}
+
+// A user a run goes as (agents/agent-user.ts): its ids and its home.
+export interface AgentRunUser {
+  name: string;
+  uid: number;
+  gid: number;
+  home: string;
+}
+
 // Where it runs: a worktree of the project. Not ronin's workspace (§4).
 // With the capability `sealed`, the run gets only `env` on top of the
 // little it needs of ronin's environment (PATH, HOME, the locale), none of
@@ -68,7 +91,7 @@ export interface AgentWorkspace {
   env?: Record<string, string>;
   // The user it runs as (agents/agent-user.ts): its ids, and a config of
   // its own for the run. Without it, as ronin's.
-  runAs?: { name: string; uid: number; gid: number; home: string };
+  runAs?: AgentRunUser;
   // Told the agent's pid as soon as it starts (the actions server answers
   // only it and its descendants).
   onSpawn?: (pid: number) => void;
@@ -86,7 +109,77 @@ export interface AgentResult {
   durationMs: number;
 }
 
+// What a conversation's agent may do in its checkout (LiveAgent): read it,
+// or also change its files. Never anything else, unless `commands` names
+// the only commands it may run (`ronin-act`).
+export type LiveAccess = 'read' | 'edit';
+
+export interface LiveAgentOptions {
+  cwd: string;
+  // The user it runs as (agents/agent-user.ts); null, as ronin's.
+  user: AgentRunUser | null;
+  model?: string;
+  effort?: string;
+  // ronin's skills.
+  pluginDir: string;
+  label: string;
+  access: LiveAccess;
+  // The agent's session to go on with, from an earlier process.
+  resume?: string;
+  // On a copy of it: the session itself stays as it was.
+  fork?: boolean;
+  // Also what it says and thinks between steps, as steps (a spec's
+  // conversation shows it while it answers, #772).
+  textSteps?: boolean;
+  // A directory of its own that outlives the process, where the agent keeps
+  // its sessions: without it, an empty one for the process, deleted when
+  // it ends, and nothing to resume.
+  configDir?: string;
+  // The only commands it may run, by their first word (`ronin-act`):
+  // anything else is refused. Without them, it runs no command.
+  commands?: string[];
+  // More of its environment, like the actions' URL and credential.
+  env?: Record<string, string>;
+  // Its pid, as soon as it starts: the actions server answers only it.
+  onSpawn?: (pid: number) => void;
+}
+
+export interface TurnResult {
+  ok: boolean;
+  reply: string;
+  // The session's cost so far, when the agent says it.
+  costUsd: number | null;
+  durationMs: number;
+  interrupted: boolean;
+}
+
+// A conversation's agent (#752, #772): one process that takes each message
+// as a turn, so the second doesn't pay for starting it and reading the code
+// again. Sealed, as the checkout's user, with ronin's skills.
+export interface LiveAgent {
+  // The agent's own session id, once it says it: what a later process resumes.
+  readonly sessionId: string | null;
+  readonly busy: boolean;
+  // Resolves once the process is up.
+  start(): Promise<void>;
+  // One request: resolves when the agent answers it (or is stopped). Each
+  // step in the words the chat shows; `onEdit`, each file it changes,
+  // relative to the checkout.
+  ask(text: string, onStep: (line: string) => void, onEdit?: (path: string) => void): Promise<TurnResult>;
+  // Stops the request going on; the session goes on.
+  interrupt(): void;
+  stop(): Promise<void>;
+  onExit(listener: (why: string) => void): void;
+}
+
 export interface AgentIntegration extends Connection<AgentCapabilities> {
+  // Which agent it is ('claude', 'codex'): for the quota's resource, the
+  // directory a conversation keeps its sessions in and the logs. Never to
+  // decide what the core does.
+  readonly kind: string;
+  // What the agent loads on its own from a checkout (its instructions, its
+  // settings): taken out of a checkout whose author isn't trusted.
+  readonly projectFiles: readonly string[];
   // A run that ends badly is a result, not an error. Errors are for not
   // running at all: quota_exhausted (with resetAt), unauthorized, unsupported.
   // A run the quota cut halfway is quota_exhausted too: the work wasn't done,
@@ -94,4 +187,10 @@ export interface AgentIntegration extends Connection<AgentCapabilities> {
   run(task: AgentTask, workspace: AgentWorkspace): Promise<AgentResult>;
   // null when the integration can't tell (an API key without a plan).
   quota(): Promise<QuotaView | null>;
+  // A conversation's agent, not started yet.
+  live(opts: LiveAgentOptions): LiveAgent;
+  // Whether a session from an earlier run is still there to resume, in the
+  // directory the conversation keeps (configDir, session.dir) or the
+  // account's own.
+  sessionKept(id: string, dir: string): Promise<boolean>;
 }

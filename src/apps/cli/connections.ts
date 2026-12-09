@@ -10,6 +10,11 @@
 //                                        --app-id, --slug, --installation, --key-file
 //                                        (its private key) and, from stdin, the secret its
 //                                        webhooks are signed with (may be empty)
+//   pnpm connections use-codex           a Codex account as the workspace's agent (#921):
+//                                        --account <name> and, optionally, --codex-home
+//                                        <dir>, where its `codex login` is (CODEX_HOME's
+//                                        or ~/.codex without it)
+//   pnpm connections use-claude          back to a Claude account as its agent: --account <name>
 //   pnpm connections next                the steps left, one per line (exit 3 before
 //                                        the first import: there's no workspace yet)
 //
@@ -33,7 +38,7 @@ import {
   workspaceBySlug,
   workspacesReadiness,
 } from '@platform/integrations/registry/credentials.js';
-import { useGithubIssues, useLinearIssues } from '@domains/workspaces/connections.js';
+import { useClaudeAgent, useCodexAgent, useGithubIssues, useLinearIssues } from '@domains/workspaces/connections.js';
 import { nextSteps } from './next-steps.js';
 import { install } from '@platform/config/reach.js';
 
@@ -47,6 +52,8 @@ const { positionals, values } = parseArgs({
     installation: { type: 'string' },
     'key-file': { type: 'string' },
     'bot-id': { type: 'string' },
+    account: { type: 'string' },
+    'codex-home': { type: 'string' },
   },
 });
 const db = getDb();
@@ -131,6 +138,20 @@ switch (positionals[0]) {
     await useLinearIssues(db, by, slug);
     const workspace = await workspaceBySlug(db, slug);
     console.log(`Listo: los issues del workspace ${workspace?.name ?? ''} son los de su equipo de Linear.`);
+    break;
+  }
+  case 'use-codex': {
+    if (!values.account) throw new Error('Falta la cuenta: pnpm connections use-codex --account <nombre> [--codex-home <carpeta>]');
+    await useCodexAgent(db, by, slug, { account: values.account, codexHome: values['codex-home'] ?? '' });
+    const workspace = await workspaceBySlug(db, slug);
+    console.log(`Listo: el agente del workspace ${workspace?.name ?? ''} es la cuenta de Codex ${values.account}.`);
+    break;
+  }
+  case 'use-claude': {
+    if (!values.account) throw new Error('Falta la cuenta: pnpm connections use-claude --account <nombre>');
+    await useClaudeAgent(db, by, slug, values.account);
+    const workspace = await workspaceBySlug(db, slug);
+    console.log(`Listo: el agente del workspace ${workspace?.name ?? ''} es la cuenta de Claude ${values.account}.`);
     break;
   }
   case 'set-github-token': {

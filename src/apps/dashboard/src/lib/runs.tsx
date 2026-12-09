@@ -13,7 +13,7 @@ export const RUN_STATE: Record<string, [string, string, string]> = {
   ok: ['ok', 'ok', 'terminó bien'],
   error: ['crit', 'crit', 'falló'],
   timeout: ['crit', 'crit', 'se pasó del tiempo'],
-  usage_limit: ['warn', 'warn', 'sin cuota de Claude'],
+  usage_limit: ['warn', 'warn', 'sin cuota del agente'],
   cut: ['crit', 'crit', 'se cortó'],
   blocked: ['crit', 'crit', 'bloqueado'],
   waiting: ['warn', 'warn', 'esperando a alguien'],
@@ -218,7 +218,7 @@ export function Ending({ summary }: { summary: { state: string; durationMs?: num
     case 'usage_limit':
       return (
         <div className="end warn">
-          <b>Se quedó sin cuota de Claude.</b> Se retoma cuando vuelva la cuota, sin gastar un intento.
+          <b>Se quedó sin cuota del agente.</b> Se retoma cuando vuelva la cuota, sin gastar un intento.
         </div>
       );
     case 'cut':

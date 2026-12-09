@@ -26,9 +26,9 @@ La corrida te da la bitácora de la app, si ya tiene: un índice de lo que apren
 
 2. **Encuentra la causa en el código.** Si no logras que pase, prueba las variaciones que el aviso permite (otro rol, el teléfono, otros datos), pero no inventes un error que la persona no describió.
 
-3. **El test, antes de cualquier arreglo:** escribe un test que falle por este error, con las convenciones de tests del CLAUDE.md del repo. Si sabes en qué capa está el error (la API, por ejemplo, o una función), escribe un test directo sobre esa capa sola. Si no, escribe un test e2e que siga los pasos de la persona, como el repo escribe sus e2e. Córrelo y comprueba que falla por el motivo que vio la persona (rojo), no por un error de tipeo o de preparación.
+3. **El test, antes de cualquier arreglo:** escribe un test que falle por este error, con las convenciones de tests del repo (su CLAUDE.md o AGENTS.md). Si sabes en qué capa está el error (la API, por ejemplo, o una función), escribe un test directo sobre esa capa sola. Si no, escribe un test e2e que siga los pasos de la persona, como el repo escribe sus e2e. Córrelo y comprueba que falla por el motivo que vio la persona (rojo), no por un error de tipeo o de preparación.
 
-   Para correr tests, usa los comandos del propio repo (CLAUDE.md). No tienes Docker: el stack de la app ya está arriba, y un comando que su documentación corre dentro de un servicio del compose va por ronin, desde Bash con un timeout de 600000 ms (corta a los 9 minutos): `ronin-act app.exec --service <servicio> --command '<comando>' --one-off true` lo corre en un contenedor nuevo de ese servicio (como `docker compose run --rm`), junto a esta app en lugar de levantar otro stack; sin `--one-off` corre en el contenedor del servicio que ya está corriendo. Devuelve el código de salida y el final de la salida.
+   Para correr tests, usa los comandos del propio repo (su CLAUDE.md o AGENTS.md). No tienes Docker: el stack de la app ya está arriba, y un comando que su documentación corre dentro de un servicio del compose va por ronin, desde la terminal, dándole al comando al menos 10 minutos (600000 ms; corta a los 9): `ronin-act app.exec --service <servicio> --command '<comando>' --one-off true` lo corre en un contenedor nuevo de ese servicio (como `docker compose run --rm`), junto a esta app en lugar de levantar otro stack; sin `--one-off` corre en el contenedor del servicio que ya está corriendo. Devuelve el código de salida y el final de la salida.
 
 4. **El arreglo, solo cuando la causa está clara y es chico** —un desarrollador lo terminaría en unas horas—: nada de cambios al esquema de la base de datos ni migraciones de datos, ninguna dependencia nueva, nada de configuración, infraestructura, permisos o seguridad, nada en otra app. Hazlo en este checkout, vuelve a correr el test (tiene que pasar: verde) y corre los tests de alrededor para comprobar que nada más se rompió. Si la pantalla puede mostrar el arreglo (el servidor de desarrollo recarga), saca la misma pantalla otra vez («arreglo-1.png»…). Si el arreglo no es chico, no lo hagas: di por qué en `"motivo"`.
 
@@ -44,7 +44,7 @@ Las leyendas, `"mensaje"` y `"pregunta"` son para la persona: en español, de «
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write:
+Exactamente un objeto JSON en el archivo que dice la corrida:
 
 ```
 {"reproducido": true | false,

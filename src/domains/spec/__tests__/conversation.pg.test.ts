@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
-import type { TurnResult } from '@platform/agents/live-claude.js';
+import type { TurnResult } from '@platform/integrations/contract/agent.js';
 import { CHECK_STEP, SpecConversation, type SpecAgent } from '../conversation.js';
 import type { SpecOps, SpecPrototype } from '../types.js';
 import {
@@ -393,7 +393,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
       ['ana-dev', 'queued'],
       ['ronin', 'notice'],
     ]);
-    expect(messages[1]!.text).toBe('Sin cuota de Claude: el mensaje espera y ronin responde hoy a las 15:00.');
+    expect(messages[1]!.text).toBe('Sin cuota del agente: el mensaje espera y ronin responde hoy a las 15:00.');
   });
 
   it("resumes the agent's session in a new process: no intro, and what was left taken goes again", async () => {

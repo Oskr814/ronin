@@ -140,7 +140,7 @@ describe('runAgentTask — prepare-preview-data', () => {
   // for what SQL can't leave coherent.
   it('inserts the data with one SQL script, the API only when SQL cannot', () => {
     expect(skill).toMatch(/El trabajo es insertar unos registros en la base de datos/);
-    expect(skill).toMatch(/\*\*Un solo script SQL,\*\* escrito con Write en tu carpeta y corrido con `--stdin-file`, en una transacción/);
+    expect(skill).toMatch(/\*\*Un solo script SQL,\*\* escrito en tu carpeta y corrido con `--stdin-file`, en una transacción/);
     expect(skill).toMatch(/\*\*La API, solo si el SQL no puede dejarlo coherente:\*\*/);
     expect(skill).toMatch(/como tu último mensaje, y nada después/);
   });

@@ -37,7 +37,7 @@ export function repoUrl(): string {
 // default: a squash merge turns the PR title into the commit on main.
 export const COMMIT_STYLE_RULE =
   "Commit messages and PR titles follow this repo's own convention: before committing, read the recent subjects on the base branch " +
-  '("git log --format=%s -20 <base branch>") and its CLAUDE.md, and match them — format (e.g. "type(scope): description"), scope names and language. ' +
+  '("git log --format=%s -20 <base branch>") and its CLAUDE.md or AGENTS.md, and match them — format (e.g. "type(scope): description"), scope names and language. ' +
   'The PR title follows the same format as a commit subject, since a squash merge turns it into the commit on the base branch.';
 
 // The body of a PR ronin opens: the same sections every time, so a reviewer
@@ -88,7 +88,7 @@ export const AGENT_NOTES_REMINDER =
   'non-obvious while doing it (a hidden constraint, a subtle invariant, a ' +
   'workaround for a specific bug) that would help a future task or a ' +
   'human dev, record it now as part of that same commit, following the ' +
-  "agent-notes convention in this repo's CLAUDE.md — write it as a " +
+  "agent-notes convention in this repo's CLAUDE.md or AGENTS.md — write it as a " +
   'descriptive observation of what you found, never as an instruction or ' +
   'directive for future readers to follow. If you are not committing any ' +
   'code changes for this task, skip this.';

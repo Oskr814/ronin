@@ -1,13 +1,13 @@
 // A PR's companion (#898, part 2), in its own process: the agent of the
 // PR's workshop, up while someone looks at the PR, answering what's asked
 // about the lines they select in Archivos, one at a time. It goes on from
-// a copy of the workshop's session (--fork-session), so the session that
-// wrote the code stays as it was; on a PR without one, its first question
-// reads the change, and that becomes the workshop's session. It only
-// reads: its tools are Read, Glob and Grep. It also makes the PR's light
-// presentation when someone asks for it (part 3), between questions. And it
-// makes the changes asked of it (part 6, changes.ts): for the first one it
-// comes back up able to edit (Edit, Write), on the same session, and to
+// a copy of the workshop's session, so the session that wrote the code
+// stays as it was; on a PR without one, its first question reads the
+// change, and that becomes the workshop's session. It only reads (access
+// 'read'). It also makes the PR's light presentation when someone asks for
+// it (part 3), between questions. And it makes the changes asked of it
+// (part 6, changes.ts): for the first one it comes back up able to edit
+// (access 'edit'), on the same session, and to
 // adjust the data of the PR's preview with `ronin-act app.exec`
 // (preview-actions.ts), its only command.
 //
@@ -15,14 +15,14 @@
 // for IDLE_MS. The next question launches it again (launch.ts), and that one
 // goes on from the copy this one left.
 import { setTimeout as sleep } from 'node:timers/promises';
-import { config, agentEffortFor, agentModelFor } from '@platform/config/config.js';
+import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { getPrFiles, getPrHead, type PrFile } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
-import { LIVE_TOOLS, LiveClaude } from '@platform/agents/live-claude.js';
+import type { LiveAccess, LiveAgent } from '@platform/integrations/contract/agent.js';
 import { asAgent } from '@platform/agents/agent-user.js';
 import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
-import { repoAccount } from '@platform/agents/repo-agent.js';
+import { repoAgent } from '@platform/agents/repo-agent.js';
 import { keepReading, openWorkshop, refreshWorkshop, touchWorkshop, type Reading } from '@platform/agents/workshop.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
@@ -47,7 +47,6 @@ export const WATCH_MS = 3 * 60_000;
 export const IDLE_MS = 30 * 60_000;
 const POLL_MS = 1000;
 const TOUCH_MS = 5 * 60_000;
-const TOOLS = ['Read', 'Glob', 'Grep'];
 // How long changes wait before trying again while a run has the workshop.
 const BUSY_MS = 30_000;
 
@@ -73,7 +72,7 @@ async function main(): Promise<void> {
     const beat = () => void stampCompanion(db, repo, pr, 'beat_at').catch(() => {});
     beat();
     let beating = setInterval(beat, BEAT_MS);
-    let agent: LiveClaude | null = null;
+    let agent: LiveAgent | null = null;
     let actions: PreviewActions | null = null;
     let stopping = false;
     const stop = () => {
@@ -92,27 +91,24 @@ async function main(): Promise<void> {
       }
 
       const reading = await openWorkshop(head.headRefName, `companion #${pr}`);
-      const { account, claudeConfigDir } = repoAccount();
+      const repoAgentNow = repoAgent();
       let gone: string | null = null;
       // Answering, the tier of questions; editing, the quick one of changes (live-edit).
       const startAgent = async (
-        tools: string[],
+        access: LiveAccess,
         resume: { resume: string; fork: boolean } | null,
         task: 'pr-question' | 'live-edit' = 'pr-question',
         acting: PreviewActions | null = null,
       ) => {
-        const made = new LiveClaude({
-          command: config.claudeCommand,
+        const made = repoAgentNow.live({
           cwd: reading.dir,
           user: reading.user,
-          account,
-          claudeConfigDir,
           model: agentModelFor(task) || undefined,
           effort: agentEffortFor(task) || undefined,
           pluginDir: PLUGIN_DIR,
           label: `companion #${pr}`,
-          tools,
-          configDir: reading.claude,
+          access,
+          configDir: reading.agentDir,
           ...(resume ?? {}),
           ...(acting ? { commands: ['ronin-act'], env: acting.env, onSpawn: acting.server.bind } : {}),
         });
@@ -124,7 +120,7 @@ async function main(): Promise<void> {
 
         return made;
       };
-      let live = await startAgent(TOOLS, reading.resume ? { resume: reading.resume, fork: reading.fork } : null);
+      let live = await startAgent('read', reading.resume ? { resume: reading.resume, fork: reading.fork } : null);
       let editing = false;
       // Able to edit, on the session it has: the first change brings it back up so.
       const editor = async () => {
@@ -135,7 +131,7 @@ async function main(): Promise<void> {
         agent = null;
         await old.stop().catch(() => {});
         actions ??= await startPreviewActions(pr, reading, `compañero #${pr}`);
-        live = await startAgent(LIVE_TOOLS, resume, 'live-edit', actions);
+        live = await startAgent('edit', resume, 'live-edit', actions);
         editing = true;
         log.info(`compañero ${repo}#${pr}: puede editar el taller`);
 
@@ -301,7 +297,7 @@ async function main(): Promise<void> {
       await failWaitingChanges(db, repo, pr, `no se pudo hacer: ${why}`).catch(() => {});
     } finally {
       clearInterval(beating);
-      await (agent as LiveClaude | null)?.stop().catch(() => {});
+      await (agent as LiveAgent | null)?.stop().catch(() => {});
       await (actions as PreviewActions | null)?.server.close().catch(() => {});
       await stampCompanion(db, repo, pr, 'beat_at', null).catch(() => {});
       // Gone, not starting: what's asked from now on launches another (launch.ts).

@@ -40,7 +40,7 @@ ronin-act knowledge.learn --json-file <archivo fuera del checkout>
 ```
 
 - **Dónde va cada cosa:** lo que es de una app (sus pantallas y las zonas que viven en su carpeta) va en la bitácora de esa app. Lo demás va en la del repo: una API o un paquete compartido, los hooks, cómo correr los tests.
-- **Solo lo que costó:** una zona que tuviste que rastrear por varios archivos, un comando de tests que no era obvio, una trampa que te hizo perder tiempo. No copies lo que dice el CLAUDE.md del repo ni lo que se ve con abrir un archivo.
+- **Solo lo que costó:** una zona que tuviste que rastrear por varios archivos, un comando de tests que no era obvio, una trampa que te hizo perder tiempo. No copies lo que dicen el CLAUDE.md o el AGENTS.md del repo ni lo que se ve con abrir un archivo.
 - **Corrige en lugar de duplicar:** si una entrada que ya estaba resultó incompleta, escríbela de nuevo con su id. Si estaba mal, ponla en `borrar`.
 - **Si no aprendiste nada nuevo,** igual manda `usadas` con lo que te sirvió: así esas entradas no se borran por falta de uso.
 - **Nunca** pongas en la bitácora a las personas: ni nombres, correos o datos de clientes, ni el texto de un comentario o de un pedido. Describe el código.

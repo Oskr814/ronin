@@ -10,7 +10,7 @@ export function QuotaWait({ item }: { item: Item }) {
   const window = wait.window === 'seven_day' ? 'Se agotó la cuota semanal' : wait.window === 'five_hour' ? 'Se agotó la ventana de 5 h' : 'Se agotó la cuota';
   return (
     <section>
-      <h3>Espera cuota de Claude</h3>
+      <h3>Espera cuota del agente</h3>
       <div className="why">
         <b>Hasta {when(wait.resetAt)}.</b> {window} de la cuenta del repositorio: ronin no lanza agentes hasta entonces, y esperar no gasta intentos.
         {wait.resetEstimated ? ' La hora es estimada: ronin vuelve a probar entonces.' : ''}

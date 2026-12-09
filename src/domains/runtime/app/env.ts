@@ -1,5 +1,5 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { AGENT_ENV_KEYS } from '@platform/integrations/claude/process.js';
+import { AGENT_ENV_KEYS } from '@platform/agents/sealed-env.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 
 // The env the app's own commands run with, docker's CLI included — which

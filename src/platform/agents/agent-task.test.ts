@@ -31,9 +31,14 @@ vi.mock('../git/worktree.js', () => ({
 }));
 
 const runAgent = vi.fn();
+// Which agent the repo's is: Claude's, unless a test says (#921).
+const agentKind = vi.hoisted(() => ({ as: undefined as { kind: string; projectFiles: readonly string[] } | undefined }));
 vi.mock('./repo-agent.js', async (importOriginal) => {
   const { agentOf } = await import('./testing.js');
-  return { ...(await importOriginal<typeof import('./repo-agent.js')>()), repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)) };
+  return {
+    ...(await importOriginal<typeof import('./repo-agent.js')>()),
+    repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace), agentKind.as),
+  };
 });
 
 const rm = vi.fn();
@@ -230,6 +235,18 @@ describe('runAgentTask — an untrusted PR head', () => {
     const worktreeRms = rm.mock.invocationCallOrder.filter((_, i) => String(rm.mock.calls[i][0]).startsWith('/tmp/worktree/'));
     const lastRmOrder = Math.max(...worktreeRms);
     expect(lastRmOrder).toBeLessThan(runAgent.mock.invocationCallOrder[0]);
+  });
+
+  it("removes what a Codex agent loads by itself instead, when it's the repo's agent (#921)", async () => {
+    // Arrange
+    agentKind.as = { kind: 'codex', projectFiles: ['AGENTS.md', 'AGENTS.override.md', '.codex', '.agents'] };
+
+    // Act
+    await runAgentTask(review()).finally(() => (agentKind.as = undefined));
+
+    // Assert
+    const removed = rm.mock.calls.map((c) => String(c[0])).filter((p) => p.startsWith('/tmp/worktree/'));
+    expect(removed).toEqual(['/tmp/worktree/AGENTS.md', '/tmp/worktree/AGENTS.override.md', '/tmp/worktree/.codex', '/tmp/worktree/.agents']);
   });
 
   it('writes the workers to the --agents file, and removes it after the run', async () => {
@@ -480,7 +497,19 @@ describe('runAgentTask without quota', () => {
 
 describe('runOn', () => {
   function agentEnding(run: () => Promise<AgentResult>): AgentIntegration {
-    return { connectionId: 'c', actor: actorOf('service_account'), capabilities: { sealed: true, actions: true, plugins: true }, run, quota: async () => null };
+    return {
+      connectionId: 'c',
+      kind: 'claude',
+      projectFiles: [],
+      actor: actorOf('service_account'),
+      capabilities: { sealed: true, actions: true, plugins: true, subagents: true },
+      run,
+      quota: async () => null,
+      live: () => {
+        throw new Error('sin agente en vivo');
+      },
+      sessionKept: async () => false,
+    };
   }
   const ended = (status: AgentResult['status'], error?: string): AgentResult => ({
     status,

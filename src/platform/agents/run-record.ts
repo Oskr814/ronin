@@ -41,13 +41,15 @@ export interface RunContext {
   model?: string;
   effort?: string;
   account: string;
+  // Which agent ran it ('codex', #921); without it, Claude's.
+  agent?: string;
   // 'api': the run went on its repo's API key, not the subscription. Only
   // runs from before the API fallback (#421) was removed (#508) carry it.
   billing?: 'api';
   worktree: string;
 }
 
-// What a run (integrations/claude/process.ts) makes of a stream-json event, already truncated the
+// What a run (integrations/claude/process.ts, integrations/codex/process.ts) makes of a stream-json event, already truncated the
 // way the log truncates it.
 export type RunStep = { kind: 'text'; text: string } | { kind: 'tool'; name: string; summary: string } | { kind: 'tool_error'; text: string };
 

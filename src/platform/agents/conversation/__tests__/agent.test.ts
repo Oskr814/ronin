@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { LiveClaudeOptions, TurnResult } from '@platform/agents/live-claude.js';
+import type { LiveAgentOptions, TurnResult } from '@platform/integrations/contract/agent.js';
 import { TurnAgent, type TurnAgentOptions, type TurnProcess } from '../agent.js';
 
 const OPTS: TurnAgentOptions = {
-  command: 'claude',
   cwd: '/tmp/spec',
   user: null,
-  account: 'tienda',
-  claudeConfigDir: '',
+  access: 'edit',
   pluginDir: '/plugin',
   label: 'spec',
   configDir: '/tmp/spec-home/claude',
@@ -16,8 +14,8 @@ const answered = (reply: string): TurnResult => ({ ok: true, reply, costUsd: 0.1
 
 // A process per turn, as the fake sees them: what it was started with, and whether it ended.
 function fakes(sessions: string[], opts: { failStart?: boolean } = {}) {
-  const made: Array<{ opts: LiveClaudeOptions; stopped: boolean }> = [];
-  const make = (o: LiveClaudeOptions): TurnProcess => {
+  const made: Array<{ opts: LiveAgentOptions; stopped: boolean }> = [];
+  const make = (o: LiveAgentOptions): TurnProcess => {
     const entry = { opts: o, stopped: false };
     made.push(entry);
     const session = sessions[made.length - 1] ?? null;

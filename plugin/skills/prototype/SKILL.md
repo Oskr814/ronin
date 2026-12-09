@@ -58,7 +58,7 @@ Las capturas las saca un guion, no el navegador paso a paso: así el antes y el 
 
 5. **Datos realistas.** Todo lo que creas o escribes termina en las capturas, así que haz que parezca lo que cargan los usuarios reales de esta app: nombres, productos, teléfonos, direcciones y montos que encajan con su dominio, su país y su idioma, siguiendo el estilo de los datos del seed. Valores raros (textos muy largos, símbolos, alfabetos que sus usuarios no escriben) solo cuando ese valor es lo que estás probando, solo en el campo bajo prueba, y cuando termina esa prueba edita o borra esos registros para que no salgan en ninguna otra captura.
 
-6. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write:
+6. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida:
 
    ```json
    {"mensaje": "<para quien lo pidió: de una a tres oraciones cortas sobre qué cambia en el después y dónde mirar>",

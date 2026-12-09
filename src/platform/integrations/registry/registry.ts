@@ -13,6 +13,7 @@ import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { NotifyIntegration } from '@platform/integrations/contract/notify.js';
 import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
+import { CodexAgent } from '@platform/integrations/codex/agent.js';
 import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/client.js';
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
 import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubStateMapping, type GithubStateReflection } from '@platform/integrations/github/issues.js';
@@ -61,7 +62,9 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 // agent is a ClaudeAgent, a workspace's service account unless the row
 // says `personal`. Its token is the account's own, sealed per account
 // (platform/claude/claude-tokens.ts): nothing of it is in the row. There's
-// no API key fallback (§4).
+// no API key fallback (§4). A Codex connection is the same for a Codex
+// account (#921): `config.account` and `config.codexHome`, where its
+// `codex login` is.
 //
 // The notify role comes with its adapter (mail): for now it says
 // unsupported.
@@ -170,7 +173,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     const row = /^\d+$/.test(connectionId) ? await opts.store.connection(connectionId) : null;
     if (!row) throw new IntegrationError('not_found', `no hay una conexión ${connectionId}`);
     if (row.disabled_at) throw new IntegrationError('unauthorized', `la conexión ${row.name} está desactivada`);
-    if (row.integration === 'claude') return { row, github: null, roles: new Map() };
+    if (row.integration === 'claude' || row.integration === 'codex') return { row, github: null, roles: new Map() };
     if (row.integration === 'linear') return { row, github: null, linear: { key: credentialOf(row) }, roles: new Map() };
     if (row.integration !== 'github')
       throw new IntegrationError('unsupported', `la conexión ${row.name} es de ${row.integration}, que todavía no tiene adaptador`);
@@ -268,7 +271,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     const { row, github } = built;
     if (!row.roles.includes(role as IntegrationRole)) throw new IntegrationError('unsupported', `la conexión ${row.name} no tiene el rol ${role}`);
     if (built.linear) return linearRole(row, built.linear.key, role);
-    if (!github) return claudeRole(row, role);
+    if (!github) return row.integration === 'codex' ? codexRole(row, role) : claudeRole(row, role);
 
     const base = { connectionId: row.id, client: github.client, profile: github.profile, identity: github.identity };
 
@@ -348,6 +351,23 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     const claudeConfigDir = typeof row.config.claudeConfigDir === 'string' ? row.config.claudeConfigDir : '';
 
     return new ClaudeAgent({ connectionId: row.id, account, claudeConfigDir, profile: row.actor_profile ?? 'service_account' });
+  }
+
+  // A Codex account (#921): its `codex login` in its CODEX_HOME
+  // (`config.codexHome`), and what it runs for ronin's model names
+  // (`config.models`).
+  function codexRole(row: ConnectionRow, role: RegistryRole): CodexAgent {
+    if (role !== 'agent') throw new IntegrationError('unsupported', `${row.name}: Codex no tiene el rol ${role}`);
+    if (row.credential_kind !== 'subscription')
+      throw new IntegrationError('unsupported', `${row.name}: Codex corre con una suscripción, no con una credencial ${row.credential_kind ?? 'sin tipo'}`);
+
+    const account = stringOf(row.config.account);
+    if (!account) throw new IntegrationError('invalid', `${row.name}: falta config.account, la cuenta de Codex`);
+
+    const codexHome = typeof row.config.codexHome === 'string' ? row.config.codexHome : '';
+    const models = Object.fromEntries(Object.entries(objectOf(row.config.models)).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+
+    return new CodexAgent({ connectionId: row.id, account, codexHome, models, profile: row.actor_profile ?? 'service_account' });
   }
 
   return {

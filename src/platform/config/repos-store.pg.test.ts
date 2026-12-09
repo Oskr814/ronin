@@ -79,6 +79,32 @@ if (TEST_DATABASE_URL) {
     await db.deleteFrom('connections').where('id', '=', agent).execute();
   });
 
+  // #921: a workspace whose agent is a Codex account runs its repos on it.
+  it("runs each repo on its workspace's Codex account when that's its default agent", async () => {
+    // Arrange
+    await seed([entry('acme/tienda', { claudeConfigDir: '/claude/acme' })]);
+    const { id: agent } = await db
+      .insertInto('connections')
+      .values({
+        integration: 'codex',
+        name: 'Codex · equipo',
+        roles: ['agent'],
+        credential_kind: 'subscription',
+        config: JSON.stringify({ account: 'equipo', codexHome: '/codex/equipo' }),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db.updateTable('workspaces').set({ default_agent_connection_id: agent }).execute();
+
+    // Act
+    const repos = await loadRepos();
+
+    // Assert
+    expect(repos.map((r) => [r.productRepo, r.codex, r.claudeConfigDir])).toEqual([['acme/tienda', { account: 'equipo', home: '/codex/equipo' }, undefined]]);
+    await db.updateTable('workspaces').set({ default_agent_connection_id: null }).execute();
+    await db.deleteFrom('connections').where('id', '=', agent).execute();
+  });
+
   // #713: a workspace's Linear is its repos' too, over the key each named.
   it("reads Linear for each repo with its workspace's connection, keeping its projects by app", async () => {
     await seed([entry('acme/tienda', { linear: { apiKeyEnv: 'LINEAR_API_KEY_VIEJA', explorationProject: { web: 'Exploración' } } }), entry('acme/web')]);

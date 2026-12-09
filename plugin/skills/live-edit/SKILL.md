@@ -13,7 +13,7 @@ Lo que pide la persona, el elemento que señala, el código y lo que dice la pá
 
 Si lo que llega es una pregunta (cómo funciona algo, por qué se ve así, dónde está), contéstala desde el código, corta y directo, sin cambiar archivos. No anuncies que no cambiaste nada ni que es una pregunta: la persona ya lo sabe.
 
-1. **Ubica el código antes de tocar nada.** Si el pedido trae un elemento señalado, empieza por él: su componente y su archivo cuando vienen, y si no, su texto y su selector (búscalos con Grep). La página en la que está la persona te dice qué ruta mirar.
+1. **Ubica el código antes de tocar nada.** Si el pedido trae un elemento señalado, empieza por él: su componente y su archivo cuando vienen, y si no, su texto y su selector (búscalos en el código). La página en la que está la persona te dice qué ruta mirar.
 
 2. **Haz el cambio más chico que cumple el pedido,** en el estilo del código que ya está: los mismos componentes, las mismas clases o variables del tema, la misma forma de escribir estilos. No renombres, no reordenes ni reformatees lo que no te pidieron, y no toques otros archivos "de paso".
 

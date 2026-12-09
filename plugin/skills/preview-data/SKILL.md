@@ -15,7 +15,7 @@ Valen para los tres trabajos.
 
 - **Solo el stack de esta app es tuyo:** el entorno es desechable, pero no toques nada más de esta máquina. No pares, reinicies ni reconstruyas la app ni sus contenedores.
 - **El código no se toca:** nunca edites, commitees ni subas código de este checkout. Si cambias un archivo para mirar algo, vuélvelo a dejar como estaba. Nunca escribas en GitHub.
-- **Sin Docker:** un comando en un servicio del stack (`psql` en el de la base de datos, por ejemplo) va por ronin, desde Bash: `ronin-act app.exec --service <servicio> --command '<comando>'`. Corre en el contenedor de ese servicio y devuelve el código de salida y el final de la salida. Un script largo va en un archivo, como entrada del comando, sin comillas que escapar: `ronin-act app.exec --service <servicio> --command 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' --stdin-file <ruta>`. `ronin-act app.exec --help` dice el resto; un servicio que no existe se rechaza con la lista de los que hay.
+- **Sin Docker:** un comando en un servicio del stack (`psql` en el de la base de datos, por ejemplo) va por ronin, desde la terminal: `ronin-act app.exec --service <servicio> --command '<comando>'`. Corre en el contenedor de ese servicio y devuelve el código de salida y el final de la salida. Un script largo va en un archivo, como entrada del comando, sin comillas que escapar: `ronin-act app.exec --service <servicio> --command 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' --stdin-file <ruta>`. `ronin-act app.exec --help` dice el resto; un servicio que no existe se rechaza con la lista de los que hay.
 - **Los usuarios del seed** te los da la corrida, con su rol, usuario y contraseña.
 - **Cada llamada es un turno, y los turnos son el tiempo.** Agrupa: varias consultas en un solo `app.exec` (un `psql` con varios `-c`, o un script con `--stdin-file`), todo lo que creas en un solo script, y las lecturas de código que no dependen entre sí en paralelo. Una consulta suelta por llamada triplica lo que tarda la preview.
 
@@ -41,7 +41,7 @@ La app acaba de levantarse con el seed base del repo, y nada más tocó su base 
 
 3. **Solo leer:** no crees, cambies ni borres datos. El catálogo tiene que describir el seed base tal cual, y otro agente prepara los datos de un PR sobre esta misma base justo después de ti. Unos 10 minutos como mucho.
 
-4. **La salida:** el catálogo en YAML, en el archivo que dice la corrida, con la herramienta Write. Claves y notas en español, una clave de primer nivel por entidad. Por ejemplo (datos inventados):
+4. **La salida:** el catálogo en YAML, en el archivo que dice la corrida. Claves y notas en español, una clave de primer nivel por entidad. Por ejemplo (datos inventados):
 
    ```yaml
    usuarios:
@@ -76,7 +76,7 @@ Deja listos los datos para que la persona pruebe este PR enseguida. Ya tiene la 
 
 3. **Lo que necesitas saber, de una vez.** El catálogo dice las tablas, las columnas obligatorias y las relaciones, y la bitácora dónde está cada cosa: confía en ellos, no explores el esquema ni vuelvas a contar registros. Lo que falte (una tabla nueva del PR, una columna que el catálogo no tiene), en **una sola** llamada: la migración o la entidad de esas tablas, y, si hace falta, una consulta con varios `-c` sobre los registros del seed que vas a usar o copiar.
 
-4. **Un solo script SQL,** escrito con Write en tu carpeta y corrido con `--stdin-file`, en una transacción (`BEGIN` … `COMMIT`):
+4. **Un solo script SQL,** escrito en tu carpeta y corrido con `--stdin-file`, en una transacción (`BEGIN` … `COMMIT`):
    - Completa los registros que nombra el PR o que el seed ya tiene (el cliente de demo, los usuarios del seed) antes que inventar nuevos, así los pasos funcionan tal como están escritos.
    - Para un registro nuevo, copia la forma de uno del seed (`INSERT … SELECT` desde una fila parecida, cambiando lo que difiere): así quedan bien las columnas que no conoces, las claves y lo que la app calcula al guardar.
    - Fechas relativas a hoy (`now() - interval '3 days'`), no fechas fijas.
@@ -84,7 +84,7 @@ Deja listos los datos para que la persona pruebe este PR enseguida. Ya tiene la 
    
    Si falla, la transacción no deja nada a medias: corrige el script y córrelo entero otra vez.
 
-5. **La API, solo si el SQL no puede dejarlo coherente:** una contraseña que la app guarda con hash, un efecto al guardar fuera de la base (un archivo, una cola, un correo), o una tabla que el catálogo marca así. Entonces un solo script de shell, escrito con Write: el login como un usuario del seed y todos los `curl` juntos.
+5. **La API, solo si el SQL no puede dejarlo coherente:** una contraseña que la app guarda con hash, un efecto al guardar fuera de la base (un archivo, una cola, un correo), o una tabla que el catálogo marca así. Entonces un solo script de shell, escrito en tu carpeta: el login como un usuario del seed y todos los `curl` juntos.
 
 6. **Los feature flags.** Si el cambio está detrás de un feature flag o de otro interruptor guardado en los datos de la app (por tenant, por usuario, un ajuste), déjalo ENCENDIDO para el tenant y los usuarios de los logins del seed, aunque los pasos empiecen con él apagado: quien abre la preview quiere ver el cambio enseguida. Va en el mismo script; en «preparado» di que está encendido, para quién y cómo apagarlo. Un interruptor que solo vive en el entorno o en la configuración (una variable de entorno, un `.env`) no es un dato: no lo toques, y dilo en «noPreparado».
 

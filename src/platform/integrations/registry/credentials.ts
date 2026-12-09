@@ -154,12 +154,14 @@ async function readinessOf(
     ? await db
         .selectFrom('workspace_agents')
         .innerJoin('connections', 'connections.id', 'workspace_agents.connection_id')
-        .select('connections.credential_sealed')
+        .select(['connections.credential_sealed', 'connections.integration'])
         .where('workspace_agents.workspace_id', '=', workspace.id)
         .where('connections.disabled_at', 'is', null)
         .execute()
     : [];
-  if (!agents.some((a) => openCredential(a.credential_sealed, key))) missing.push('agent');
+  // A Codex account's login is its CODEX_HOME's (#921), not a sealed
+  // credential: a run without it says so (unauthorized).
+  if (!agents.some((a) => a.integration === 'codex' || openCredential(a.credential_sealed, key))) missing.push('agent');
 
   return { ready: missing.length === 0, missing };
 }

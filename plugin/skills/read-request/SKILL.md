@@ -80,7 +80,7 @@ Este checkout es la rama base, la app como está hoy. La app es una de las clave
 
 8. **`"entendido"`,** cuando lo escribes: cada decisión como `"tema"` (de dos a cuatro palabras) y `"decision"` (una oración simple, en sus términos), sacadas de su pedido y sus respuestas, sin agregar decisiones que no tomó; lo que queda fuera (`"fuera"`); y lo que dejó al equipo (`"equipo"`, cada «No sé», por ejemplo).
 
-9. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write:
+9. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida:
 
    ```
    {"accion": "preguntar" | "responder" | "menor" | "error" | "grande" | "entrevistar",
@@ -127,14 +127,14 @@ Este checkout es la rama base, la app como está hoy. La app es una de las clave
 
 El pedido es demasiado grande para un ajuste chico. Antes leíste el pedido y el código, decidiste que es para el equipo y le dejaste un formulario con preguntas para que el equipo lo reciba con sus decisiones tomadas. Está en la página esperándote: responde rápido. La corrida te da lo que encontraste en el código entonces (tu análisis), por qué es para el equipo, y la conversación con tus formularios, sus respuestas y, si se lo mostraste, tu resumen. «No sé, que lo decida el equipo» significa que deja esa decisión al equipo: no la vuelvas a preguntar.
 
-1. **No leas, busques ni corras nada en el código:** decide con el análisis y la conversación. Abre una imagen solo si su último mensaje adjuntó una. La única herramienta que usas es Write, una vez, para la salida.
+1. **No leas, busques ni corras nada en el código:** decide con el análisis y la conversación. Abre una imagen solo si su último mensaje adjuntó una. Lo único que haces es escribir la salida, una vez.
 
 2. **Decide una de tres cosas:**
    - **`"grande"`** (casi siempre): escribe `"entendido"`, lo que entendiste, que la persona confirma antes de que pase al equipo, como en el paso 8 de arriba, solo con su pedido, sus respuestas y sus correcciones. Si su último mensaje corrige el resumen que le mostraste, aplica la corrección y escribe el resumen entero otra vez. Pon al día el `"resumen"` para el equipo con lo que decidió. `"mensaje"` es una oración corta antes del resumen (que esto es lo que entendiste, por ejemplo).
    - **`"entrevistar"`:** solo si sus respuestas abren una decisión nueva que solo ella puede tomar y sin la que el equipo no puede empezar, y la corrida dice que te quedan rondas. Como mucho tres preguntas, como antes: opciones antes que texto libre, `"otra": true` cuando puede que ninguna encaje, nunca «No sé» como opción (el portal la agrega). `"mensaje"` es una oración corta antes del formulario. Si no te quedan rondas, elige «grande».
    - **`"revisar"`:** sus respuestas cambian lo que es el pedido —resulta ser un cambio chico a algo que ya existe, o es sobre otra pantalla u otra app que la que analizaste— y necesitas leer el código otra vez. `"mensaje"` es una oración corta (que lo vas a mirar otra vez con sus respuestas, por ejemplo).
 
-3. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write:
+3. **La salida:** exactamente un objeto JSON en el archivo que dice la corrida:
 
    ```
    {"accion": "grande" | "entrevistar" | "revisar",

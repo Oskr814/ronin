@@ -221,7 +221,9 @@ export async function connectWorkspaceClaude(login: string, slug: string, body: 
   if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
   const w = (await listWorkspaces(db)).find((x) => x.slug === slug);
   if (!w) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
-  const current = w.agents.find((a) => a.default) ?? w.agents[0];
+  // Its Claude accounts only: a Codex one (#921) isn't this page's.
+  const claude = w.agents.filter((a) => a.integration === 'claude');
+  const current = claude.find((a) => a.default) ?? claude[0];
   if (current?.account && (await claudeAccountToken(current.account)))
     throw new SettingsError(`${w.name} ya tiene su cuenta de Claude (${current.account}) con su token: quítala antes de conectar otra`, { status: 409 });
   let account = current?.account ?? null;
@@ -262,7 +264,8 @@ export async function removeWorkspaceClaude(login: string, slug: string): Promis
   const all = await listWorkspaces(db);
   const w = all.find((x) => x.slug === slug);
   if (!w) throw new SettingsError(`no hay un workspace ${slug}`, { status: 404 });
-  const current = w.agents.find((a) => a.default) ?? w.agents[0];
+  const claude = w.agents.filter((a) => a.integration === 'claude');
+  const current = claude.find((a) => a.default) ?? claude[0];
   if (!current) throw new SettingsError(`${w.name} no tiene una cuenta de Claude`, { status: 404 });
   const shared = all.some((x) => x.slug !== slug && x.agents.some((a) => a.id === current.id));
   if (!shared && current.account) await removeClaudeAccountToken(current.account, login);

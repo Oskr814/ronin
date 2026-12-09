@@ -197,13 +197,13 @@ export function ExploreNow({ repo, app, onClose }: { repo: string; app: string; 
             Cuenta como la de esta noche
             <small id="xn-why">
               {tonight
-                ? 'Esta noche no corre otra de esta aplicación: el límite semanal de Claude es el mismo que usa el trabajo de día.'
+                ? 'Esta noche no corre otra de esta aplicación: el límite semanal del agente es el mismo que usa el trabajo de día.'
                 : 'Esta noche corre otra igual, con otras funciones.'}
             </small>
           </span>
         </label>
         <p className="help">
-          Usa la cuenta de Claude de {repoShort(repo)}, la misma del trabajo de día. Corre aparte, como de noche, y queda en <i>Corridas</i> a tu nombre.
+          Usa la cuenta del agente de {repoShort(repo)}, la misma del trabajo de día. Corre aparte, como de noche, y queda en <i>Corridas</i> a tu nombre.
         </p>
         <p className="bad" id="xn-err" hidden={!error}>
           {error ?? ''}

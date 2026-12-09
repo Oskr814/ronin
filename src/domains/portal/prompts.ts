@@ -142,8 +142,8 @@ function portalConversation(messages: ConversationMessage[]): string {
   return messages
     .map((m) =>
       m.from === 'ronin'
-        ? `ronin (tú, antes): ${fenceBlock('RONIN', m.text)}${m.images.length ? `\nLas imágenes del prototipo que mostraste (abre cada una con la herramienta Read): ${m.images.join(', ')}` : ''}`
-        : `${m.from === 'team' ? 'El equipo de desarrollo' : 'La persona'}: ${fenceBlock('PERSON', m.text || '(sin texto)')}${m.images.length ? `\nLas imágenes que adjuntó (abre cada una con la herramienta Read): ${m.images.join(', ')}` : ''}`,
+        ? `ronin (tú, antes): ${fenceBlock('RONIN', m.text)}${m.images.length ? `\nLas imágenes del prototipo que mostraste (abre cada una para verla): ${m.images.join(', ')}` : ''}`
+        : `${m.from === 'team' ? 'El equipo de desarrollo' : 'La persona'}: ${fenceBlock('PERSON', m.text || '(sin texto)')}${m.images.length ? `\nLas imágenes que adjuntó (abre cada una para verla): ${m.images.join(', ')}` : ''}`,
     )
     .join('\n\n');
 }

@@ -6,6 +6,7 @@ import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { expectIntegrationError } from '@platform/integrations/contract-tests/common.js';
 import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
+import { CodexAgent } from '@platform/integrations/codex/agent.js';
 import { LinearSimulator } from '@platform/integrations/linear/simulator.js';
 import { startGithubSimulator, type RunningSimulator } from '@platform/integrations/github/simulator/server.js';
 import { InstallationTokens } from '@platform/integrations/github/app.js';
@@ -434,6 +435,49 @@ describe('Claude connections', () => {
     await expectIntegrationError(s.registry.resolve('7', 'code'), 'unsupported');
     await expectIntegrationError(s.registry.resolve('8', 'agent'), 'unsupported');
     await expectIntegrationError(s.registry.resolve('9', 'agent'), 'invalid');
+  });
+});
+
+describe('Codex connections (#921)', () => {
+  function codexRow(patch: Partial<ConnectionRow> = {}): ConnectionRow {
+    return rowOf({
+      id: '11',
+      integration: 'codex',
+      name: 'Codex · equipo',
+      roles: ['agent'],
+      actor_profile: null,
+      credential_kind: 'subscription',
+      config: { account: 'equipo', codexHome: '/codex/equipo', models: { opus: 'gpt-inventado' } },
+      ...patch,
+    });
+  }
+
+  it('builds a CodexAgent for the account, as a service account, without calling GitHub', async () => {
+    // Arrange
+    const s = await setup([codexRow()]);
+
+    // Act
+    const agent = await s.registry.resolve('11', 'agent');
+
+    // Assert
+    expect(agent).toBeInstanceOf(CodexAgent);
+    expect(agent.kind).toBe('codex');
+    expect(agent.actor).toEqual({ profile: 'service_account', distinctActor: true, identity: { id: 'equipo', login: 'equipo' } });
+    expect(s.gh.sim.requests).toHaveLength(0);
+  });
+
+  it('says what it cannot build: another role, an API key, no account', async () => {
+    // Arrange
+    const s = await setup([
+      codexRow({ id: '11', roles: ['agent', 'issues'] }),
+      codexRow({ id: '12', credential_kind: 'api_key' }),
+      codexRow({ id: '13', config: {} }),
+    ]);
+
+    // Act and assert
+    await expectIntegrationError(s.registry.resolve('11', 'issues'), 'unsupported');
+    await expectIntegrationError(s.registry.resolve('12', 'agent'), 'unsupported');
+    await expectIntegrationError(s.registry.resolve('13', 'agent'), 'invalid');
   });
 });
 

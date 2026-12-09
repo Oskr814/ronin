@@ -442,7 +442,7 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(page()).toBe('item'));
 
     const ctx = container.querySelector('#ctx')!.textContent;
-    expect(ctx).toContain('Espera cuota de Claude');
+    expect(ctx).toContain('Espera cuota del agente');
     expect(ctx).toContain('Se agotó la ventana de 5 h');
     expect(ctx).toContain('no gasta intentos');
   });

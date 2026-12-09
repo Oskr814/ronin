@@ -1,5 +1,5 @@
 import type { Actor, QuotaView } from '../contract/common.js';
-import type { AgentCapabilities, AgentIntegration, AgentResult, AgentTask, AgentWorkspace } from '../contract/agent.js';
+import type { AgentCapabilities, AgentIntegration, AgentResult, AgentTask, AgentWorkspace, LiveAgent } from '../contract/agent.js';
 import { IntegrationError } from '../contract/errors.js';
 import { Failures, FakeClock, fakeActor, type FakeOptions } from './common.js';
 
@@ -14,9 +14,11 @@ export interface FakeAgentOptions extends FakeOptions<AgentCapabilities> {
 
 export type ScriptedRun = Partial<AgentResult> | ((task: AgentTask, workspace: AgentWorkspace) => Partial<AgentResult>);
 
-const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true };
+const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true, subagents: true };
 
 export class FakeAgent implements AgentIntegration {
+  readonly kind = 'fake';
+  readonly projectFiles = [] as const;
   readonly connectionId: string;
   readonly actor: Actor;
   readonly capabilities: Readonly<AgentCapabilities>;
@@ -71,6 +73,15 @@ export class FakeAgent implements AgentIntegration {
     this.refreshQuota();
 
     return { exhausted: this.exhaustedUntil !== null, used: this.exhaustedUntil ? 1 : this.used, resetAt: this.exhaustedUntil };
+  }
+
+  // A conversation isn't scripted here: the tests of one script its turns (conversation/__tests__).
+  live(): LiveAgent {
+    throw new IntegrationError('unsupported', 'el agente falso no conversa');
+  }
+
+  async sessionKept(): Promise<boolean> {
+    return false;
   }
 
   private refreshQuota(): void {

@@ -1,9 +1,10 @@
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { readiness, setConnectionCredential, workspaceBySlug, workspacesReadiness } from '@platform/integrations/registry/credentials.js';
-import { useGithubIssues, useLinearIssues } from '../connections.js';
+import { useClaudeAgent, useCodexAgent, useGithubIssues, useLinearIssues } from '../connections.js';
 import {
   addRepo,
   changeWorkspaceSlug,
@@ -171,6 +172,48 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     ]);
     expect(await readiness(db, KEY, 'contoso/contoso')).toEqual({ ready: true, missing: [] });
     expect((await readiness(db, KEY, 'northwind/tienda')).ready).toBe(false);
+  });
+
+  // #921: a Codex account as the agent, by hand; its login is its CODEX_HOME's.
+  it('takes a Codex account as its agent and default, which counts as its agent without a sealed credential', async () => {
+    // Arrange
+    const [github] = await db.selectFrom('connections').select('id').where('integration', '=', 'github').execute();
+    await setConnectionCredential(db, github.id, 'ghp_token', KEY, 'test');
+    await useGithubIssues(db, 'carla', 'default');
+    await db.deleteFrom('workspace_agents').execute();
+
+    // Act
+    const id = await useCodexAgent(db, 'carla', 'default', { account: 'equipo', codexHome: '/codex/equipo' });
+    const again = await useCodexAgent(db, 'carla', 'default', { account: 'equipo', codexHome: '/codex/otra' });
+
+    // Assert
+    expect(again).toBe(id);
+    const workspace = await db.selectFrom('workspaces').select('default_agent_connection_id').where('slug', '=', 'default').executeTakeFirstOrThrow();
+    expect(workspace.default_agent_connection_id).toBe(id);
+    expect(await db.selectFrom('connections').select(['integration', 'config']).where('id', '=', id).executeTakeFirstOrThrow()).toEqual({
+      integration: 'codex',
+      config: { account: 'equipo', codexHome: '/codex/otra' },
+    });
+    expect((await readiness(db, KEY, 'northwind/tienda')).missing).not.toContain('agent');
+  });
+
+  it('goes back to a Claude account of the installation as its agent', async () => {
+    // Arrange
+    const claude = await db
+      .selectFrom('connections')
+      .select(['id', sql<string>`config->>'account'`.as('account')])
+      .where('integration', '=', 'claude')
+      .executeTakeFirstOrThrow();
+    await useCodexAgent(db, 'carla', 'default', { account: 'equipo' });
+
+    // Act
+    const id = await useClaudeAgent(db, 'carla', 'default', claude.account);
+
+    // Assert
+    expect(id).toBe(claude.id);
+    const workspace = await db.selectFrom('workspaces').select('default_agent_connection_id').where('slug', '=', 'default').executeTakeFirstOrThrow();
+    expect(workspace.default_agent_connection_id).toBe(claude.id);
+    await expect(useClaudeAgent(db, 'carla', 'default', 'nadie')).rejects.toThrow('no hay una cuenta de Claude nadie');
   });
 
   // #501, B6c: Linear's issues, once its key opens and the workspace chose its team.

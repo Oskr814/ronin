@@ -1,70 +1,34 @@
 import { relative } from 'node:path';
-import type { AgentUser } from './agent-user.js';
-import { APP_PROCESS_ENV } from '../workers/process.js';
-import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '../claude/claude-usage.js';
-import { claudeEnv, eventLimit, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from '../integrations/claude/process.js';
+import { APP_PROCESS_ENV } from '@platform/workers/process.js';
+import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnResult } from '../contract/agent.js';
+import { textStep } from '@platform/agents/live-steps.js';
+import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '@platform/claude/claude-usage.js';
+import { claudeEnv, eventLimit, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
 
-// The agent of a conversation that lasts (#752, #772): one `claude -p` that
-// stays up for the whole session and takes each message as a new turn
-// (platform's spawnClaudeStream), so the second one doesn't pay for
-// starting it and reading the code again. Sealed, as the checkout's user,
-// with ronin's plugin and tools to read and edit, nothing else: no Bash, so
-// it runs no command, makes no commit and pushes nothing. What it changes is
-// the checkout's files. Unless it's given `commands`: then Bash, for those
-// alone (the companion's `ronin-act`, for a preview's data). A live edit session on a preview uses it, and so
-// does a spec's conversation, which also picks up where an earlier process
-// left off (`resume`, with its config directory kept between them).
+// Claude's LiveAgent (#752, #772, #921): one `claude -p` that stays up for
+// the whole session and takes each message as a new turn (spawnClaudeStream).
+// Its access is its tools, and nothing else: no Bash, so it runs no command,
+// makes no commit and pushes nothing, unless it's given `commands`: then
+// Bash, for those alone (the companion's `ronin-act`).
 
-export const LIVE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
+// The tools of each access, besides the skill.
+export const ACCESS_TOOLS: Record<LiveAccess, string[]> = {
+  read: ['Read', 'Glob', 'Grep'],
+  edit: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
+};
 
-export interface LiveClaudeOptions {
+// What the agent needs of its connection on top of what any live agent gets.
+export interface LiveClaudeOptions extends LiveAgentOptions {
   command: string;
-  cwd: string;
-  user: AgentUser | null;
   account: string;
   claudeConfigDir: string;
-  model?: string;
-  effort?: string;
-  // ronin's plugin, where its skills are.
-  pluginDir: string;
-  label: string;
-  // Its tools besides the skill: LIVE_TOOLS by default.
-  tools?: string[];
-  // The agent's session to go on with (--resume), from an earlier process.
-  resume?: string;
-  // On a copy of it (--fork-session): the session itself stays as it was.
-  fork?: boolean;
-  // Also what it says and thinks between steps, as steps: a spec's
-  // conversation shows it while it answers (#772).
-  textSteps?: boolean;
-  // A config directory of its own that outlives the process, where the
-  // agent keeps its sessions: without it, an empty one for the process,
-  // deleted when it ends, and nothing to resume.
-  configDir?: string;
-  // The only commands it may run, by their first word (`ronin-act`): with
-  // them it has Bash, and anything else is refused (--permission-mode
-  // dontAsk). Without them, no Bash.
-  commands?: string[];
-  // More of its environment, like the actions' URL and credential.
-  env?: Record<string, string>;
-  // Its pid, as soon as it starts: the actions server answers only it.
-  onSpawn?: (pid: number) => void;
-}
-
-export interface TurnResult {
-  ok: boolean;
-  reply: string;
-  // The session's cost so far: stream-json's total is the session's.
-  costUsd: number | null;
-  durationMs: number;
-  interrupted: boolean;
 }
 
 // The agent's environment: sealed, and marked as an app's process, like the
 // session's own (worker.ts). The sealed environment would drop the mark,
 // and the runner's drain would wait for this claude, which lasts as long as
 // the session (it stopped a deploy of the runner until the session closed).
-export function liveEnv(base: NodeJS.ProcessEnv, user: Pick<AgentUser, 'home'> | null, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+export function liveEnv(base: NodeJS.ProcessEnv, user: Pick<AgentRunUser, 'home'> | null, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return claudeEnv(base, { ...extra, [APP_PROCESS_ENV]: '1', ...(user ? { HOME: user.home } : {}) }, true);
 }
 
@@ -94,18 +58,6 @@ export function stepLine(name: string, input: Record<string, unknown>, cwd: stri
   }
 }
 
-// What the agent says between steps, as a step: its first line, short.
-export function textStep(text: string): string | null {
-  const line = text
-    .trim()
-    .split('\n')[0]!
-    .replace(/[*_`#>]/g, '')
-    .trim();
-  if (!line) return null;
-
-  return line.length > 140 ? `${line.slice(0, 139)}…` : line;
-}
-
 // The file a tool call writes, relative to the checkout; null for one that
 // only reads, or writes outside it.
 export function editedPath(name: string, input: Record<string, unknown>, cwd: string): string | null {
@@ -119,8 +71,8 @@ export function editedPath(name: string, input: Record<string, unknown>, cwd: st
 
 // Its command line: stream-json both ways, the plugin's skills, the tools
 // it has and nothing else, and the agent's session to go on with.
-export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'tools' | 'resume' | 'fork' | 'commands'>): string[] {
-  const tools = [...(opts.tools ?? LIVE_TOOLS), 'Skill'];
+export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'access' | 'resume' | 'fork' | 'commands'>): string[] {
+  const tools = [...ACCESS_TOOLS[opts.access], 'Skill'];
   const commands = opts.commands ?? [];
   // With commands, Bash only for them: what isn't allowed is refused, not asked.
   const permissions = commands.length
@@ -150,7 +102,7 @@ export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | '
 
 type Turn = { resolve: (r: TurnResult) => void; onStep: (line: string) => void; onEdit: (path: string) => void; started: number; interrupted: boolean };
 
-export class LiveClaude {
+export class LiveClaude implements LiveAgent {
   private stream: ClaudeStream | null = null;
   private ended: Promise<void> | null = null;
   private turn: Turn | null = null;

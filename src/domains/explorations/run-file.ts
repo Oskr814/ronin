@@ -45,7 +45,7 @@ export function renderRunFile(appName: string, s: RunSummary, inventory: Invento
     lines.push(
       '## Esperan a la próxima corrida',
       '',
-      `El evaluador no los vio: la cuenta de Claude se quedó sin cuota. La próxima corrida de ${appName} los evalúa con los suyos.`,
+      `El evaluador no los vio: la cuenta del agente se quedó sin cuota. La próxima corrida de ${appName} los evalúa con los suyos.`,
       '',
     );
     for (const d of s.deferred) lines.push(`- ${d.titulo} (\`${d.funcion}\`)`);

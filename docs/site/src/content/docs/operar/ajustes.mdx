@@ -114,7 +114,7 @@ Cada sección dice si su rol está *Configurado* o *Pendiente*, y muestra las in
 |---|---|---|
 | **Issues** | Una, obligatoria | GitHub Issues. Linear, por ahora para conectarlo (ver abajo). JIRA, próximamente. |
 | **Código** | Una, obligatoria | GitHub. GitLab, próximamente. |
-| **Agentes** | Al menos uno | Claude. Codex, próximamente. |
+| **Agentes** | Al menos uno | Claude. Codex, por ahora desde la terminal (ver abajo). |
 
 Las credenciales son de la instalación: el token de GitHub o el de una cuenta de Claude es el mismo en todos los workspaces que lo usan, y cambiarlo en uno lo cambia en todos.
 
@@ -138,6 +138,18 @@ Las credenciales son de la instalación: el token de GitHub o el de una cuenta d
 
   Se elige el modelo y el esfuerzo de cada nivel, y vacío es *Por defecto (opus)*, con esfuerzo alto, para el profundo y, para los otros dos, lo que ronin trae para cada tarea: el rápido, con poco esfuerzo. La elección del workspace gana sobre lo que trae ronin. Los agentes que revisan cada dimensión de una review usan sonnet.
 - **Avanzado: por tipo de tarea,** plegado: una tarea puede tener su propio modelo y esfuerzo, que ganan sobre su nivel. Se guardan en la base, y la tabla dice de qué nivel es cada una.
+
+**Codex** corre las tareas de un workspace igual que Claude: las corridas, las reviews, el chat del spec y el compañero de un pull request. Todavía no tiene su página aquí (su tarjeta dice *Próximamente*): una cuenta de Codex se conecta desde la terminal, con la carpeta donde está su `codex login`, y queda como el agente del workspace:
+
+```sh
+pnpm connections use-codex --account equipo --codex-home /ruta/a/.codex --workspace <slug>
+```
+
+Sin `--codex-home`, es la de `CODEX_HOME` o `~/.codex`. Para volver a Claude: `pnpm connections use-claude --account <cuenta> --workspace <slug>`. La página de Claude sigue mostrando solo las cuentas de Claude. Con Codex:
+
+- **El modelo:** los niveles nombran modelos de Claude (opus, sonnet, haiku). Codex corre con el suyo, salvo que la conexión diga cuál usar por cada uno (`config.models`, por ejemplo `{"opus": "<un modelo de Codex>"}`). El esfuerzo sí vale.
+- **La cuota:** Codex no dice cuánto queda. Cuando una corrida topa el límite, la cuenta queda sin cuota hasta la hora que dice el aviso de Codex o, si no la dice, una hora después.
+- **El costo:** Codex no lo informa, así que sus corridas no lo muestran.
 
 GitHub Issues se elige a mano también en una instalación que ya existía: al actualizar, ronin deja de tomar trabajo hasta que un administrador lo elige. Cada elección queda en el Registro y en los eventos del modelo, con quién y cuándo.
 

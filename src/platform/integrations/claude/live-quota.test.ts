@@ -6,15 +6,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const recordRateLimit = vi.fn(async (..._args: unknown[]) => {});
 const recordUsageLimitHit = vi.fn(async (..._args: unknown[]) => ({ resetAt: '2100-01-01T00:00:00.000Z' }));
-vi.mock('../claude/claude-usage.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../claude/claude-usage.js')>()),
+vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/claude/claude-usage.js')>()),
   recordRateLimit: (...args: unknown[]) => recordRateLimit(...args),
   recordUsageLimitHit: (...args: unknown[]) => recordUsageLimitHit(...args),
 }));
 
 let emit: (event: unknown) => void = () => {};
-vi.mock('../integrations/claude/process.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../integrations/claude/process.js')>()),
+vi.mock('./process.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./process.js')>()),
   withClaudeConfig: async (_a: unknown, _d: unknown, _u: unknown, env: unknown, _l: unknown, fn: (env: unknown) => Promise<void>) => fn(env),
   spawnClaudeStream: async (opts: { onEvent: (event: unknown) => void; onExit: (why: string) => void }) => {
     emit = opts.onEvent;
@@ -22,7 +22,7 @@ vi.mock('../integrations/claude/process.js', async (importOriginal) => ({
   },
 }));
 
-const { LiveClaude } = await import('./live-claude.js');
+const { LiveClaude } = await import('./live.js');
 
 const OPTS = {
   command: 'claude',
@@ -31,6 +31,7 @@ const OPTS = {
   account: 'bmedical',
   claudeConfigDir: '/claude/equipo',
   pluginDir: '/plugin',
+  access: 'read' as const,
   label: 'spec DEV-1',
 };
 const LIMIT = "You've hit your session limit · resets 6:30pm (UTC)";

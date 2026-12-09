@@ -128,7 +128,7 @@ const WORKSPACES = {
       slug: 'default',
       name: 'Northwind',
       repos: ['acme/tienda'],
-      agents: [{ id: '7', name: 'Claude · acme', account: 'acme', default: true }],
+      agents: [{ id: '7', name: 'Claude · acme', integration: 'claude', account: 'acme', default: true }],
       issues: 'GitHub',
       code: 'GitHub',
       ready: true,

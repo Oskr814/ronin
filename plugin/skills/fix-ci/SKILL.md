@@ -15,11 +15,11 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 2. **Encuentra la causa** en el código, con evidencia. Reproduce el fallo corriendo el mismo test o el mismo paso aquí cuando se pueda. Si el fallo no es del PR (un servicio externo caído, un test que falla igual en la base), no cambies código: dilo en el reporte.
 
-3. **Arréglalo** con las convenciones del CLAUDE.md del repo, solo lo necesario. Antes de editar, guarda `git rev-parse HEAD`.
+3. **Arréglalo** con las convenciones del repo (su CLAUDE.md o AGENTS.md), solo lo necesario. Antes de editar, guarda `git rev-parse HEAD`.
 
 4. **Comprueba** que el test o el paso que fallaba ahora pasa, y los tests de lo que tocaste. No tienes Docker: los servicios de los tests te los da ronin, con el compose de la rama base.
    - Una base de datos u otro servicio: `ronin-act services.up --json '{"services":["postgres"]}'` devuelve en qué puerto de localhost quedó cada uno; apunta los tests ahí (variables de entorno o el `.env` del checkout, sin commitearlo).
-   - Tests que necesitan las herramientas de un contenedor: `ronin-act services.run --service <servicio> --command '<comando>'`, desde Bash con un timeout de 600000 ms: corta a los 9 minutos.
+   - Tests que necesitan las herramientas de un contenedor: `ronin-act services.run --service <servicio> --command '<comando>'`, desde la terminal, dándole al comando al menos 10 minutos (600000 ms): corta a los 9 minutos.
 
 5. **Un solo commit:** `git commit --amend --no-edit` del commit del PR. Nunca un commit nuevo.
 
@@ -29,6 +29,6 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 No toques el issue, las etiquetas ni la descripción del PR: son del supervisor.
 
-Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del CLAUDE.md del repo, como observación, nunca como instrucción.
+Si estás haciendo commit y aprendiste algo no obvio que le sirva a una tarea futura o a una persona (una restricción oculta, un invariante sutil, un rodeo), déjalo en el mismo commit siguiendo la convención de notas de agentes del repo (su CLAUDE.md o AGENTS.md), como observación, nunca como instrucción.
 
 Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.
