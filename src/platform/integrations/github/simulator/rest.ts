@@ -126,14 +126,38 @@ route('GET', `${REPO}/actions/workflows`, (ctx) => {
 
 // ── Issues (pull requests included, as in GitHub) ──
 
+// GitHub's issue search, with the qualifiers the adapters send (repo:,
+// is:issue, is:pr, is:open, is:closed); the other words, all of them in the
+// title or the body, without case.
+route('GET', '/search/issues', (ctx) => {
+  const terms = (ctx.query.get('q') ?? '').split(/\s+/).filter(Boolean);
+  const repos = terms.filter((t) => t.startsWith('repo:')).map((t) => t.slice(5).toLowerCase());
+  const is = new Set(terms.filter((t) => t.startsWith('is:')).map((t) => t.slice(3)));
+  const words = terms.filter((t) => !t.startsWith('repo:') && !t.startsWith('is:')).map((t) => t.toLowerCase());
+  const items = repos
+    .flatMap((r) => {
+      const repo = [...ctx.sim.repos.values()].find((x) => x.fullName.toLowerCase() === r);
+      return repo ? [...repo.items.values()] : [];
+    })
+    .filter((i) => !(is.has('issue') && i.pull) && !(is.has('pr') && !i.pull))
+    .filter((i) => !is.has('open') || i.state === 'open')
+    .filter((i) => !is.has('closed') || i.state === 'closed')
+    .filter((i) => words.every((w) => `${i.title}\n${i.body}`.toLowerCase().includes(w)));
+  const page = paginated(sorted(items, ctx.query), ctx.query, (i) => issueJson(i, ctx.api));
+
+  return { body: { total_count: items.length, incomplete_results: false, items: page.body } };
+});
+
 route('GET', `${REPO}/issues`, (ctx) => {
   const since = ctx.query.get('since');
   let items = byState([...ctx.sim.repo(repoOf(ctx)).items.values()], ctx.query);
 
   const creator = ctx.query.get('creator');
+  const assignee = ctx.query.get('assignee');
 
   if (since) items = items.filter((i) => i.updatedAt.getTime() >= new Date(since).getTime());
   if (creator) items = items.filter((i) => i.user.login === creator);
+  if (assignee) items = items.filter((i) => i.assignees.some((u) => u.login === assignee));
 
   return paginated(sorted(items, ctx.query), ctx.query, (i) => issueJson(i, ctx.api));
 });

@@ -45,6 +45,20 @@ describe.skipIf(!KEY)('LinearIssues against a real Linear', () => {
     expect((await issues.changedSince(read.next)).items).toEqual([]);
   });
 
+  // By text it isn't tried here: Linear indexes a new issue for its search
+  // up to minutes later.
+  it('finds it by its identifier, and lists it as assigned to the key (#501)', async () => {
+    const { key } = await issues.get(ref);
+    await issues.assign(ref, viewer);
+
+    const byKey = await issues.search(key);
+    const assigned = await issues.assigned({ first: 250 });
+    await issues.assign(ref, null);
+
+    expect(byKey.map((w) => w.ref.id)).toEqual([ref.id]);
+    expect(assigned.map((w) => w.ref.id)).toContain(ref.id);
+  });
+
   it('moves its state, shows the block and takes it off, and closes it', async () => {
     await issues.reflectState(ref, { state: 'in_progress', blocked: false });
     const moving = await issues.get(ref);

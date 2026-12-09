@@ -166,6 +166,16 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // repo's), the last changed first, up to `first` (#501, B6d, B7f): what
   // the dashboard offers to delegate, what a meeting is read against.
   openWorks(opts?: { first?: number; project?: ProjectRef }): Promise<ExternalWork[]>;
+  // The open works of the scope (or of `project`) assigned to the
+  // connection's own account: ronin's, or the token owner's in a local
+  // install. The last changed first, up to `first`. It's what the dashboard
+  // lists by default (#501): the rest of the tracker is found by searching.
+  assigned(opts?: { first?: number; project?: ProjectRef }): Promise<ExternalWork[]>;
+  // The works of the scope (or of `project`), open or closed, that the
+  // tracker's own search finds for `query` with the connection's
+  // permissions: by their key (ENG-12, #12) or their text. The last changed
+  // first, up to `first`.
+  search(query: string, opts?: { first?: number; project?: ProjectRef }): Promise<ExternalWork[]>;
   // Shows the work's change in the tracker as a link to it (Linear's
   // attachment), when the tracker doesn't see it on its own as GitHub
   // Issues does. Linking the same change again writes nothing new.

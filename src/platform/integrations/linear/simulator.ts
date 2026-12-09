@@ -62,6 +62,8 @@ export class LinearSimulator {
     { id: 'ps-backlog', name: 'Backlog', type: 'backlog', position: 0 },
   ];
   readonly users = new Map<string, { id: string; name: string }>();
+  // The person whose API key the adapter uses: Linear's isMe.
+  viewerId: string | null = null;
   readonly issues = new Map<string, SimIssue>();
   // By issue, the oldest first. `user`: who wrote it; null for the adapter's
   // own, as the simulator doesn't name the key's owner.
@@ -202,6 +204,7 @@ export class LinearSimulator {
       assignee: i.assigneeId ? this.users.get(i.assigneeId)! : null,
       labels: { nodes: team.labels.filter((l) => i.labelIds.includes(l.id)) },
       cycle: i.cycleId ? { id: i.cycleId } : null,
+      team: { id: i.teamId },
     };
   }
 
@@ -255,6 +258,27 @@ export class LinearSimulator {
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
           .slice(0, vars.first as number);
         return reply(200, { data: { issues: { nodes: open.map((i) => this.node(i)) } } });
+      }
+      case 'RoninAssigned': {
+        const mine = [...this.issues.values()]
+          .filter((i) => i.teamId === vars.team && i.assigneeId !== null && i.assigneeId === this.viewerId)
+          .filter((i) => !['completed', 'canceled', 'duplicate'].includes(this.stateOf(i.id).type))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+          .slice(0, vars.first as number);
+        return reply(200, { data: { issues: { nodes: mine.map((i) => this.node(i)) } } });
+      }
+      // Linear's search, by relevance: here, the order they were created in.
+      case 'RoninSearch': {
+        const words = (vars.term as string).toLowerCase().split(/\s+/).filter(Boolean);
+        const found = [...this.issues.values()]
+          .filter((i) => i.teamId === vars.team)
+          .filter((i) => words.every((w) => `${i.identifier}\n${i.title}\n${i.description ?? ''}`.toLowerCase().includes(w)))
+          .slice(0, vars.first as number);
+        return reply(200, { data: { searchIssues: { nodes: found.map((i) => this.node(i)) } } });
+      }
+      case 'RoninByKey': {
+        const issue = [...this.issues.values()].find((i) => i.identifier === id || i.id === id);
+        return issue ? reply(200, { data: { issue: this.node(issue) } }) : notFound('Issue');
       }
       case 'RoninActivity':
         return reply(

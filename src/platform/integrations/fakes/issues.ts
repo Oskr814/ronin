@@ -197,12 +197,33 @@ export class FakeIssues implements IssuesIntegration {
   async openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
     this.failures.check('openWorks');
 
+    return this.openViews(opts.project).slice(0, opts.first ?? this.pageSize);
+  }
+
+  async assigned(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    this.failures.check('assigned');
+
+    const me = this.actor.identity?.id;
+    if (!me) return [];
+
+    return this.openViews(opts.project)
+      .filter((w) => w.assignee?.id === me)
+      .slice(0, opts.first ?? this.pageSize);
+  }
+
+  // Finds by its key, or by words of its title or description.
+  async search(query: string, opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    this.failures.check('search');
+
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+
     return [...this.works.values()]
-      .map((w) => ({ w, view: this.view(w) }))
-      .filter(({ w, view }) => view.status === 'open' && (!opts.project || !w.project || w.project === opts.project.repo))
-      .sort((a, b) => b.w.updatedAt.getTime() - a.w.updatedAt.getTime() || b.w.seq - a.w.seq)
+      .filter((w) => !opts.project || !w.project || w.project === opts.project.repo)
+      .filter((w) => w.key.toLowerCase() === q || `${w.title}\n${w.body}`.toLowerCase().includes(q))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.seq - a.seq)
       .slice(0, opts.first ?? this.pageSize)
-      .map(({ view }) => view);
+      .map((w) => this.view(w));
   }
 
   async updateBody(ref: ExternalRef, body: string): Promise<void> {
@@ -350,6 +371,15 @@ export class FakeIssues implements IssuesIntegration {
 
   /** @internal */ nextCommentId(): string {
     return String(this.nextId++);
+  }
+
+  // The open ones of `project` (all of them without it), the last changed first.
+  private openViews(project?: ProjectRef): ExternalWork[] {
+    return [...this.works.values()]
+      .map((w) => ({ w, view: this.view(w) }))
+      .filter(({ w, view }) => view.status === 'open' && (!project || !w.project || w.project === project.repo))
+      .sort((a, b) => b.w.updatedAt.getTime() - a.w.updatedAt.getTime() || b.w.seq - a.w.seq)
+      .map(({ view }) => view);
   }
 
   private view(work: StoredWork): ExternalWork {
