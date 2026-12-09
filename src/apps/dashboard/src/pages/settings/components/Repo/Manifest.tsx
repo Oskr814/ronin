@@ -12,23 +12,27 @@ import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 const DOCS = 'https://oskr814.github.io/ronin/referencia/app-json/';
 
 // What «Escribir uno» starts from: the smallest manifest that brings an app up.
-const TEMPLATE = `{
-  "apps": {
-    "web": {
-      "path": "web",
-      "steps": [
-        { "run": "npm ci", "name": "install" },
-        { "start": "npm run dev -- --port {{port.web}}", "name": "web" },
-        { "wait": "http://127.0.0.1:{{port.web}}" }
-      ],
-      "baseUrl": "http://127.0.0.1:{{port.web}}",
-      "homePath": "/",
-      "users": [{ "role": "admin", "username": "admin@example.com", "password": "seed-admin" }],
-      "login": [{ "goto": "/login" }]
-    }
-  }
-}
-`;
+const TEMPLATE = [
+  '{',
+  // tone: keep (a key of the manifest)
+  '  "apps": {',
+  '    "web": {',
+  '      "path": "web",',
+  '      "steps": [',
+  '        { "run": "npm ci", "name": "install" },',
+  '        { "start": "npm run dev -- --port {{port.web}}", "name": "web" },',
+  '        { "wait": "http://127.0.0.1:{{port.web}}" }',
+  '      ],',
+  '      "baseUrl": "http://127.0.0.1:{{port.web}}",',
+  '      "homePath": "/",',
+  // tone: keep (a seed user's role, as the product names it)
+  '      "users": [{ "role": "admin", "username": "admin@example.com", "password": "seed-admin" }],',
+  '      "login": [{ "goto": "/login" }]',
+  '    }',
+  '  }',
+  '}',
+  '',
+].join('\n');
 
 type View = { kind: 'edit'; text: string; error: string | null; saving: boolean } | { kind: 'read'; which: 'own' | 'stored' } | null;
 
