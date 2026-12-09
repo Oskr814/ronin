@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import type { RunApp } from '@platform/actions/executors.js';
 import type { Findings } from './requests.js';
@@ -9,8 +9,7 @@ import type { PrototypeBrowser } from '@domains/runtime/types.js';
 import { runningApp } from '@domains/runtime/app-run.js';
 import { knowledgeLine } from '@domains/knowledge/knowledge.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import { host } from '@platform/host/host.js';
-import { APP_MANIFEST_FILE, parseAppManifest } from '../runtime/manifest.js';
+import { manifestIn, parseAppManifest } from '../runtime/manifest.js';
 
 // What the agent is told for each task of a request from the portal (#114);
 // platform/agents/agent-task.ts runs it.
@@ -167,12 +166,13 @@ export function portalTask(task: PortalTask): AgentTask & PortalTask {
   return { ...task, prepare: async () => withAppPath(task.appName, await buildPortalTask(task)) };
 }
 
-// The app's folder, from the checkout's ronin.app.json: its guidelines go
-// first (#739). A manifest that doesn't read leaves the run as it was.
+// The app's folder, from the checkout's ronin.app.json (or ronin's, #925):
+// its guidelines go first (#739). A manifest that doesn't read leaves the run as it was.
 async function withAppPath(appName: string, prepared: PreparedTask): Promise<PreparedTask> {
   if (prepared.checkout.kind !== 'dir' || typeof prepared.checkout.dir !== 'string') return prepared;
   try {
-    const path = parseAppManifest(await host().fs.readFile(join(prepared.checkout.dir, APP_MANIFEST_FILE), 'utf8')).apps[appName]?.path;
+    const manifest = await manifestIn(prepared.checkout.dir);
+    const path = manifest ? parseAppManifest(manifest.raw).apps[appName]?.path : undefined;
 
     return path ? { ...prepared, appPath: path } : prepared;
   } catch {

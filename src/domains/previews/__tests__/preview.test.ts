@@ -322,4 +322,10 @@ describe('chooseManifest', () => {
     expect(chooseManifest(true, 'base', null)).toEqual({ raw: 'base', from: 'base' });
     expect(chooseManifest(false, null, null)).toBeNull();
   });
+
+  it('takes the one ronin keeps only when neither the PR nor its base has one (#925)', () => {
+    expect(chooseManifest(false, null, null, 'ronin')).toEqual({ raw: 'ronin', from: 'ronin' });
+    expect(chooseManifest(false, 'base', null, 'ronin')).toEqual({ raw: 'base', from: 'base' });
+    expect(chooseManifest(true, null, 'pr', 'ronin')).toEqual({ raw: 'pr', from: 'pr' });
+  });
 });

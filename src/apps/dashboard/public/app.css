@@ -8604,6 +8604,46 @@ select.aj-in {
 .aj-apphead small {
   font-size: 12px;
 }
+/* Ajustes → repositorio: where its apps come from (#925), and the box to
+   edit the manifest ronin keeps, a comment's box (.dcomp) at the card's foot. */
+.aj-manifest {
+  margin-bottom: var(--s-4);
+}
+.aj-manifest .ctl {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.aj-manifest .dcomp {
+  margin: 0;
+  max-width: none;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 8px 8px;
+}
+.aj-manifest .dcomp textarea {
+  min-height: 320px;
+  font:
+    12px/1.5 'JetBrains Mono',
+    monospace;
+  tab-size: 2;
+}
+.aj-manifest .dcomp textarea[readonly] {
+  color: var(--ink-2);
+}
+.aj-manifest > .aj-note {
+  margin: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--rule);
+}
+.aj-manifest > .aj-note:last-child {
+  border-radius: 0 0 8px 8px;
+}
+.aj-manifest .aj-note .acts {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
 .aj-in.aj-wide {
   width: 360px;
 }

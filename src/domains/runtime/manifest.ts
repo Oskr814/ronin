@@ -1,7 +1,7 @@
 import { join, matchesGlob } from 'node:path';
 import { host } from '@platform/host/host.js';
 import { config } from '@platform/config/config.js';
-import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { currentRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { AppDefinition, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
 
 // ronin.app.json, at the root of the product repo: how to bring each of its
@@ -9,7 +9,53 @@ import type { AppDefinition, AppStep, LoginStep, Viewport, TemplateContext } fro
 // read from the checkout being run, so a branch can change how its own app
 // starts. Written by the repo's own team, so its commands get the same trust
 // as the repo's CLAUDE.md: they run on this host.
+//
+// A repo that can't have one uses the one ronin keeps for it (#925, the
+// repo's `appManifest`, written by an admin in Ajustes): the same for
+// every branch, and only while the repo has none of its own. The repo's,
+// when there is one, is used whole: the two are never mixed.
 export const APP_MANIFEST_FILE = 'ronin.app.json';
+
+const MANIFEST_MAX_BUFFER = 10 * 1024 * 1024;
+
+// A manifest's text and where it came from: the repo's file, or ronin's.
+export interface ManifestText {
+  raw: string;
+  from: 'repo' | 'ronin';
+}
+
+// The one ronin keeps for the repo (#925): the entry's, or the active repo's.
+export function storedManifest(entry?: RepoEntry | null): ManifestText | null {
+  const text = (entry === undefined ? currentRepo() : entry)?.appManifest?.text;
+
+  return text ? { raw: text, from: 'ronin' } : null;
+}
+
+// The repo's at `ref`, from its shared checkout by commit (never the
+// agent's): ronin's when the repo has none there.
+export async function manifestAt(ref: string, given?: RepoEntry | null): Promise<ManifestText | null> {
+  const entry = given === undefined ? currentRepo() : given;
+  if (!entry) return null;
+
+  const raw = await host()
+    .exec('git', ['show', `${ref}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: MANIFEST_MAX_BUFFER })
+    .then(
+      ({ stdout }) => stdout,
+      () => null,
+    );
+
+  return raw !== null ? { raw, from: 'repo' } : storedManifest(entry);
+}
+
+// The one in a checkout (a worktree, the root's clone): ronin's when the
+// checkout has none.
+export async function manifestIn(dir: string, entry?: RepoEntry | null): Promise<ManifestText | null> {
+  const raw = await host()
+    .fs.readFile(join(dir, APP_MANIFEST_FILE), 'utf8')
+    .catch(() => null);
+
+  return raw !== null ? { raw, from: 'repo' } : storedManifest(entry);
+}
 
 export interface AppManifest {
   apps: Record<string, AppDefinition>;
@@ -215,12 +261,9 @@ export function stepsToRerun(app: Pick<AppDefinition, 'steps'>, changedFiles: st
 // `manifest`: the manifest's text, when the caller read it from somewhere
 // other than the checkout (a preview, from the PR's base — see preview.ts).
 export async function loadAppDefinition(checkoutDir: string, appName: string, manifest?: string): Promise<AppDefinition> {
-  let raw: string;
-  try {
-    raw = manifest ?? (await host().fs.readFile(join(checkoutDir, APP_MANIFEST_FILE), 'utf8'));
-  } catch {
-    throw new Error(`no hay ${APP_MANIFEST_FILE} en ${checkoutDir} — ver docs/DESIGN.md §11.2`);
-  }
+  const raw = manifest ?? (await manifestIn(checkoutDir))?.raw;
+  if (raw === undefined) throw new Error(`no hay ${APP_MANIFEST_FILE} en ${checkoutDir}, ni uno guardado en ronin — ver docs/DESIGN.md §11.2`);
+
   const app = parseAppManifest(raw).apps[appName];
   if (!app) throw new Error(`${APP_MANIFEST_FILE} no define la aplicación "${appName}"`);
   return app;
@@ -301,21 +344,36 @@ export function renderTemplate(template: string, ctx: TemplateContext): string {
   });
 }
 
-// The apps of the repo's ronin.app.json, each with its folder: the one on
-// the base branch ronin works from (the checkout can be on any branch), or
-// the checkout's if git can't say. None if there's no manifest.
-export async function repoAppPaths(entry: RepoEntry): Promise<Record<string, string>> {
+// The repo's own ronin.app.json: the one on the base branch ronin works
+// from (the checkout can be on any branch), or the checkout's if git can't
+// say. Null if the repo has none.
+export async function repoOwnManifest(entry: RepoEntry): Promise<string | null> {
   const base = entry.worktreeBaseRef ?? config.worktreeBaseRef;
-  const raw = await host()
-    .exec('git', ['show', `${base}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: 10 * 1024 * 1024 })
+
+  return host()
+    .exec('git', ['show', `${base}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: MANIFEST_MAX_BUFFER })
     .then(
       ({ stdout }) => stdout,
       () => host().fs.readFile(join(entry.productRepoPath, APP_MANIFEST_FILE), 'utf8'),
     )
     .catch(() => null);
-  if (raw === null) return {};
+}
+
+// The manifest the repo's apps come from: its own, or ronin's (#925).
+export async function repoManifest(entry: RepoEntry): Promise<ManifestText | null> {
+  const own = await repoOwnManifest(entry);
+
+  return own !== null ? { raw: own, from: 'repo' } : storedManifest(entry);
+}
+
+// The apps of the repo's manifest, each with its folder. None if there's
+// no manifest.
+export async function repoAppPaths(entry: RepoEntry): Promise<Record<string, string>> {
+  const manifest = await repoManifest(entry);
+  if (!manifest) return {};
+
   try {
-    return Object.fromEntries(Object.entries(parseAppManifest(raw).apps).map(([name, app]) => [name, app.path]));
+    return Object.fromEntries(Object.entries(parseAppManifest(manifest.raw).apps).map(([name, app]) => [name, app.path]));
   } catch {
     return {};
   }

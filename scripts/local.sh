@@ -14,6 +14,10 @@
 #                                signs a Codex account in (default: default),
 #                                and the first time makes it the agent of the
 #                                workspace (#921); again when its login is lost
+#   scripts/local.sh manifest <owner/name> [archivo | --quitar]
+#                                the ronin.app.json ronin keeps for a repo that
+#                                can't have its own (#925): saves the file,
+#                                takes it out, or without either prints it
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
 # RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
@@ -163,6 +167,19 @@ case "${1:-up}" in
   logs) compose logs -f ronin ;;
   connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;
   codex-login) codex_login "${2:-}" ;;
+  manifest)
+    [ -n "${2:-}" ] || {
+      echo "ronin: falta el repositorio: scripts/local.sh manifest <owner/name> [archivo | --quitar]" >&2
+      exit 2
+    }
+    if [ "${3:-}" = "--quitar" ]; then
+      compose exec -T ronin node dist/apps/cli/manifest.js "$2" --remove
+    elif [ -n "${3:-}" ]; then
+      compose exec -T ronin node dist/apps/cli/manifest.js "$2" <"$3"
+    else
+      compose exec ronin node dist/apps/cli/manifest.js "$2"
+    fi
+    ;;
   stop)
     echo "ronin: espera a que terminen las corridas en curso (hasta 30 minutos). Lo que esté en cola sigue cuando lo levantes."
     compose stop

@@ -26,13 +26,17 @@ export {
   APP_MANIFEST_FILE,
   appsTouched,
   loadAppDefinition,
+  manifestAt,
+  manifestIn,
   parseAppManifest,
   publicPortsIn,
   publicUrl,
   publicizeTemplate,
   repoAppPaths,
   repoApps,
+  repoOwnManifest,
   stepsToRerun,
+  storedManifest,
 } from './manifest.js';
 export { PrototypeDeclined, distinctPairs, makePrototype } from './prototype.js';
 export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';

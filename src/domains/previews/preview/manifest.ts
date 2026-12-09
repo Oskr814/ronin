@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import type { PrHead } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { APP_MANIFEST_FILE, publicizeTemplate, publicPortsIn } from '@domains/runtime/manifest.js';
+import { APP_MANIFEST_FILE, publicizeTemplate, publicPortsIn, storedManifest } from '@domains/runtime/manifest.js';
 import type { AppSession, AppStep } from '@domains/runtime/types.js';
 
 // Read the way appUp renders them: a `start` step's env goes through
@@ -30,11 +30,19 @@ export function previewPorts(session: Pick<AppSession, 'app' | 'ctx' | 'baseUrl'
 // changes it, and otherwise its base's. A PR branched before a fix to the
 // manifest (Contoso/contoso#367, from before ALLOWED_DEV_ORIGINS) would
 // otherwise bring the app up broken, and ronin never brings its own PRs up
-// to date with their base.
-export function chooseManifest(changedByPr: boolean, base: string | null, head: string | null): { raw: string; from: 'pr' | 'base' } | null {
+// to date with their base. Neither has one: the one ronin keeps for the
+// repo (#925).
+export function chooseManifest(
+  changedByPr: boolean,
+  base: string | null,
+  head: string | null,
+  stored: string | null = null,
+): { raw: string; from: 'pr' | 'base' | 'ronin' } | null {
   if (changedByPr && head !== null) return { raw: head, from: 'pr' };
   if (base !== null) return { raw: base, from: 'base' };
-  return head !== null ? { raw: head, from: 'pr' } : null;
+  if (head !== null) return { raw: head, from: 'pr' };
+
+  return stored !== null ? { raw: stored, from: 'ronin' } : null;
 }
 
 // From the shared repo, by commit, like every git ronin runs about the PR:
@@ -60,9 +68,12 @@ export async function previewManifest(pr: Pick<PrHead, 'baseRefName' | 'headRefO
       );
   const base = await show(baseRef);
   const head = await show(pr.headRefOid);
-  const chosen = chooseManifest(changedByPr, base, head);
-  if (!chosen) throw new Error(`ni este pull request ni \`${pr.baseRefName}\` tienen un ${APP_MANIFEST_FILE}: no sé cómo levantar la aplicación`);
-  log.info(`preview: ${APP_MANIFEST_FILE} ${chosen.from === 'pr' ? 'del pull request' : `de ${pr.baseRefName}`}`);
+  const chosen = chooseManifest(changedByPr, base, head, base === null && head === null ? (storedManifest(activeRepo())?.raw ?? null) : null);
+  if (!chosen)
+    throw new Error(`ni este pull request ni \`${pr.baseRefName}\` tienen un ${APP_MANIFEST_FILE}, y ronin no guarda uno: no sé cómo levantar la aplicación`);
+  log.info(
+    `preview: ${APP_MANIFEST_FILE} ${chosen.from === 'pr' ? 'del pull request' : chosen.from === 'base' ? `de ${pr.baseRefName}` : 'guardado en ronin'}`,
+  );
   return chosen.raw;
 }
 

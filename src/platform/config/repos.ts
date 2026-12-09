@@ -79,6 +79,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     concurrency,
     apiFallback,
     model,
+    appManifest,
   } = entry as Record<string, unknown>;
   if (apiFallback !== undefined) warnApiFallback(productRepo);
   // Where a message points: the repo, once it has a name.
@@ -115,6 +116,16 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (autoMerge !== undefined && typeof autoMerge !== 'boolean') {
     throw new Error(`${where}.autoMerge debe ser true o false si está presente`);
   }
+  // Its text is checked as a manifest where it's written (Ajustes, the CLI):
+  // here, only its shape.
+  if (
+    appManifest !== undefined &&
+    (typeof appManifest !== 'object' ||
+      appManifest === null ||
+      ['text', 'by', 'at'].some((k) => typeof (appManifest as Record<string, unknown>)[k] !== 'string' || !(appManifest as Record<string, string>)[k]))
+  ) {
+    throw new Error(`${where}.appManifest debe ser { "text": "…", "by": "…", "at": "…" }`);
+  }
   if (mergeAsAdmin !== undefined && typeof mergeAsAdmin !== 'boolean') {
     throw new Error(`${where}.mergeAsAdmin debe ser true o false si está presente`);
   }
@@ -150,6 +161,7 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     ...(mergeAsAdmin !== undefined ? { mergeAsAdmin } : {}),
     ...(concurrency !== undefined ? { concurrency: concurrency as number } : {}),
     ...(model !== undefined ? { model: model as NonNullable<RepoEntry['model']> } : {}),
+    ...(appManifest !== undefined ? { appManifest: appManifest as NonNullable<RepoEntry['appManifest']> } : {}),
   };
 }
 

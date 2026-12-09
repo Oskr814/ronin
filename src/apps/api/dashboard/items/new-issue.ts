@@ -91,7 +91,7 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
     throw new NewIssueError(
       apps.length
         ? `/${after} necesita una de las aplicaciones del repositorio: ${apps.join(', ')}.`
-        : `El repositorio no tiene ${APP_MANIFEST_FILE}: no hay aplicaciones para /${after}.`,
+        : `Ni el repositorio ni ronin tienen un ${APP_MANIFEST_FILE}: no hay aplicaciones para /${after}.`,
     );
   const instruction = typeof raw.instruction === 'string' ? raw.instruction.trim().replace(/\s+/g, ' ') : '';
   return { title, body, after, app, ...(instruction ? { instruction } : {}) };
