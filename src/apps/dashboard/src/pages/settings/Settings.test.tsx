@@ -575,8 +575,9 @@ describe('Ajustes, in React', () => {
       expect(document.querySelector('[data-role="Avisos"]')).toBeNull();
       expect(card('issues:github').textContent).toContain('Disponible');
       expect(card('code:github').textContent).toContain('● Conectado');
-      expect(card('issues:jira').textContent).toContain('Próximamente');
-      expect(card('issues:jira').tagName).toBe('DIV');
+      expect(card('issues:jira').textContent).toContain('Disponible');
+      expect(card('code:gitlab').textContent).toContain('Próximamente');
+      expect(card('code:gitlab').tagName).toBe('DIV');
 
       fireEvent.click(card('issues:github'));
 
@@ -729,6 +730,51 @@ describe('Ajustes, in React', () => {
       show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
       fireEvent.click(await screen.findByText('Usar Linear'));
       await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/integrations/issues/linear?workspace=contoso', body: {} }]));
+    });
+
+    it('connects JIRA with its site, e-mail and token, chooses the project, and then uses it for the issues', async () => {
+      who = 'admin';
+      const connection = {
+        id: '11',
+        name: 'JIRA · northwind',
+        site: 'https://northwind.atlassian.net',
+        credential: true,
+        check: { ok: true, account: { id: 'acc-ana', name: 'Ana' }, projects: [{ key: 'APP', name: 'Aplicación' }] },
+      };
+      const jira = { connections: [] as unknown[], scope: null as unknown };
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input), 'http://x');
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
+        if (url.pathname.endsWith('/jira/key')) jira.connections = [connection];
+        if (url.pathname.endsWith('/jira/project')) jira.scope = { connectionId: '11', projectKey: 'APP', projectName: 'Aplicación' };
+        if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...INTEGRATIONS, jira });
+        if (url.pathname === '/api/settings/workspaces') return json(WORKSPACES);
+        return json(url.pathname === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+      });
+
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'jira' });
+      fireEvent.change(await screen.findByLabelText('Sitio de JIRA'), { target: { value: 'https://northwind.atlassian.net' } });
+      fireEvent.change(screen.getByLabelText('Correo de la cuenta de Atlassian'), { target: { value: 'persona@gmail.com' } });
+      fireEvent.change(screen.getByLabelText('API token de JIRA'), { target: { value: 'ATATT-inventado' } });
+      fireEvent.click(screen.getByText('Conectar'));
+      await waitFor(() => expect(calls).toHaveLength(1));
+      // Connected: its site and Quitar, never the fields again.
+      expect(await screen.findByText('https://northwind.atlassian.net')).toBeTruthy();
+      expect(screen.queryByLabelText('API token de JIRA')).toBeNull();
+      fireEvent.change(screen.getByLabelText('Proyecto de JIRA'), { target: { value: 'APP' } });
+      await waitFor(() => expect(calls).toHaveLength(2));
+      fireEvent.click(await screen.findByText('Usar JIRA'));
+
+      await waitFor(() => expect(calls).toHaveLength(3));
+      expect(calls).toEqual([
+        {
+          path: '/api/settings/integrations/jira/key?workspace=contoso',
+          body: { site: 'https://northwind.atlassian.net', email: 'persona@gmail.com', token: 'ATATT-inventado' },
+        },
+        { path: '/api/settings/integrations/jira/project?workspace=contoso', body: { connection: '11', project: 'APP' } },
+        { path: '/api/settings/integrations/issues/jira?workspace=contoso', body: {} },
+      ]);
     });
 
     it("on another workspace's GitHub page, chooses that one's issues", async () => {

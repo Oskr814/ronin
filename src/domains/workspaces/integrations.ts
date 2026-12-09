@@ -14,10 +14,11 @@ import {
   type Querier,
 } from '@platform/integrations/registry/credentials.js';
 import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
-import { ownCodeConnection, stopUsingIssues, useGithubIssues, useLinearIssues } from '@domains/workspaces/connections.js';
+import { ownCodeConnection, stopUsingIssues, useGithubIssues, useJiraIssues, useLinearIssues } from '@domains/workspaces/connections.js';
 import { loadIdentities } from '@platform/integrations/registry/identities.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
+import { jiraView, removeJira, setJiraCredential, setJiraProject } from './jira.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
 import { readTeam } from '../access/team.js';
@@ -176,10 +177,12 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     },
     issues: issues && { name: issues.name, integration: issues.integration, sameAsCode: issues.id === code?.id, repos },
     // What can be chosen for issues now: GitHub Issues, on the code
-    // connection when it's GitHub. Linear and JIRA, when they come.
+    // connection when it's GitHub. Linear and JIRA have their own pages.
     options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
     // Linear (#501): its connections and the workspace's team.
     linear: await linearView(db, slug),
+    // JIRA (#501): its connection and the workspace's project.
+    jira: await jiraView(db, slug),
     // Where a GitHub App's webhooks reach ronin, by default (#610).
     publicUrl: config.portal.url,
     mail,
@@ -203,6 +206,36 @@ export async function linearRemove(login: string, slug?: string | null): Promise
 
 export async function linearTeam(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   await setLinearTeam(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function jiraKey(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setJiraCredential(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function jiraRemove(login: string, slug?: string | null): Promise<unknown> {
+  await removeJira(login, slug);
+  notifyChange({ type: 'workspaces' });
+  return integrationsView(slug);
+}
+
+export async function jiraProject(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setJiraProject(login, body, slug);
+  return integrationsView(slug);
+}
+
+// "Usar JIRA" (#501): the workspace's issues on its JIRA project.
+export async function chooseJiraIssues(login: string, slug?: string | null): Promise<unknown> {
+  const db = needDb();
+  const before = await workspaceBySlug(db, slug);
+  try {
+    await useJiraIssues(db, login, slug);
+  } catch (error) {
+    throw new SettingsError((error as Error).message, { status: 409 });
+  }
+  notifyChange({ type: 'workspaces' });
+  await record({ login, what: await about(db, before, 'issues'), from: before?.issues_connection_id ? 'otra' : 'sin elegir', to: 'JIRA' });
   return integrationsView(slug);
 }
 

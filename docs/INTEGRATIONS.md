@@ -407,7 +407,7 @@ Elegir Linear para los issues de un workspace, y que el registro arme este adapt
 - **`JiraSimulator`**, un JIRA en memoria con el workflow de un proyecto team-managed en español y el JQL que escribe el adaptador. Contra él corre la batería de issues.
 - **`issues.live.test.ts`** corre contra un JIRA de verdad, solo con `JIRA_TOY_SITE`, `JIRA_TOY_EMAIL`, `JIRA_TOY_API_TOKEN` y `JIRA_TOY_PROJECT`, un sitio de prueba (nunca el de un producto). El CI no los tiene, así que lo salta.
 
-Sin subtareas, webhooks ni propuestas, por ahora. Conectar JIRA a un workspace y que el registro arme este adaptador llega en el PR siguiente.
+Sin subtareas, webhooks ni propuestas, por ahora. **JIRA se conecta por workspace** (PR 4 del plan): una conexión por sitio y persona, con el sitio, el correo y el token sellados juntos como JSON (`jira/credential.ts`), el sitio también en su `config`, y el proyecto del workspace en `issues_scope.jira`. Se elige con *Usar JIRA* o `pnpm connections use-jira`, y toma trabajo cuando la credencial abre y el workspace eligió un proyecto suyo (`readiness`). El registro arma `JiraIssues` con ese proyecto (`registry/jira.ts`): una conexión sirve a un proyecto.
 
 **Claude, el adaptador del agente** (S3, paso 2), vive en [`src/platform/integrations/claude/`](../src/platform/integrations/claude/):
 
