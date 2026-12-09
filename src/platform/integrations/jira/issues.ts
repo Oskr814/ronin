@@ -1,0 +1,339 @@
+import type { ActorProfile, WorkState } from '@platform/db/schema.js';
+import type { ProjectRef } from '../contract/code.js';
+import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
+import { IntegrationError } from '../contract/errors.js';
+import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
+import { adfToMarkdown, markdownToAdf } from './adf.js';
+import { siteOf, type JiraClient } from './client.js';
+import { decodeCursor, encodeCursor, jqlMinute, nextPage, quoted, searchIssues, searchWords } from './search.js';
+import { fits, isCanceled, isReview, transitionFor } from './states.js';
+import { FIELDS, PROPERTY, type JiraCommentNode, type JiraIssueNode, type JiraTransition, type JiraUser } from './types.js';
+
+// The issues role on JIRA Cloud (#501). A connection covers the issues of
+// one project (the workspace's scope, `issues_scope.jira`), with a person's
+// e-mail and API token: it writes as them.
+//
+// Refs: a work is the issue's id (it keeps it if it moves to another
+// project), its key is the issue's key (APP-482); a comment is its id.
+// ronin's idempotency key rides in an issue property and a comment
+// property (`ronin`), which JIRA keeps and doesn't show.
+//
+// The states move through the workflow's transitions (states.ts). A block
+// is a label (ronin:blocked by default), and so is a work discarded where
+// the project has no canceled status (ronin:discarded): labels don't move
+// the state.
+
+export interface JiraIssuesOptions {
+  connectionId: string;
+  client: JiraClient;
+  // https://<site>.atlassian.net, for the links.
+  site: string;
+  // The project it covers, by its key.
+  project: string;
+  // An API token writes as its person: `personal`.
+  profile: ActorProfile;
+  identity: IdentityRef | null;
+  // The account's, for the dates of the JQL (GET /myself).
+  timeZone?: string;
+  blockedLabel?: string;
+  discardedLabel?: string;
+  pageSize?: number;
+}
+
+const ISSUE_KEY = /^[a-z][a-z0-9_]*-\d+$/i;
+// How far back create looks for one it made with the key.
+const CREATED_LOOKBACK = 100;
+
+export class JiraIssues implements IssuesIntegration {
+  readonly connectionId: string;
+  readonly actor: Actor;
+  readonly capabilities: Readonly<IssuesCapabilities> = {
+    tasks: 'none',
+    customStates: true,
+    transitions: true,
+    webhooks: false,
+    proposals: false,
+    planning: false,
+  };
+  private readonly client: JiraClient;
+  private readonly site: string;
+  private readonly project: string;
+  private readonly timeZone: string;
+  private readonly blockedLabel: string;
+  private readonly discardedLabel: string;
+  private readonly pageSize: number;
+  private issueType: Promise<string> | null = null;
+
+  // With the account the token is of: who it is and its time zone.
+  static async connect(opts: Omit<JiraIssuesOptions, 'identity' | 'timeZone'>): Promise<JiraIssues> {
+    const me = await opts.client.request<JiraUser & { timeZone?: string }>('GET', '/rest/api/3/myself');
+
+    return new JiraIssues({
+      ...opts,
+      identity: { id: me.accountId, ...(me.displayName ? { login: me.displayName } : {}) },
+      ...(me.timeZone ? { timeZone: me.timeZone } : {}),
+    });
+  }
+
+  constructor(opts: JiraIssuesOptions) {
+    this.connectionId = opts.connectionId;
+    this.actor = actorOf(opts.profile, opts.identity);
+    this.client = opts.client;
+    this.site = siteOf(opts.site);
+    this.project = opts.project;
+    this.timeZone = opts.timeZone ?? 'UTC';
+    this.blockedLabel = opts.blockedLabel ?? 'ronin:blocked';
+    this.discardedLabel = opts.discardedLabel ?? 'ronin:discarded';
+    this.pageSize = opts.pageSize ?? 50;
+  }
+
+  async get(ref: ExternalRef): Promise<ExternalWork> {
+    return this.toWork(await this.node(ref.id));
+  }
+
+  // In the connection's project, as its first standard issue type (a task,
+  // if it has one). The key rides in the issue's property, and is looked
+  // for among the last issues the account created there.
+  async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
+    const mine = await searchIssues(this.client, `project = ${quoted(this.project)} AND reporter = currentUser() ORDER BY created DESC`, {
+      max: CREATED_LOOKBACK,
+      withKey: true,
+    });
+    const made = mine.issues.find((n) => n.properties?.ronin?.key === key);
+    if (made) return this.get({ connectionId: this.connectionId, kind: 'work', id: made.id });
+
+    const created = await this.client.request<{ id: string }>('POST', '/rest/api/3/issue', {
+      fields: {
+        project: { key: this.project },
+        issuetype: { id: await this.issueTypeId() },
+        summary: work.title,
+        description: markdownToAdf(work.body),
+        ...(work.labels?.length ? { labels: work.labels.map(labelOf) } : {}),
+        ...(work.assignee ? { assignee: { accountId: work.assignee.id } } : {}),
+      },
+      properties: [{ key: PROPERTY, value: { key } }],
+    });
+
+    return this.get({ connectionId: this.connectionId, kind: 'work', id: created.id });
+  }
+
+  async updateBody(ref: ExternalRef, body: string): Promise<void> {
+    const node = await this.node(ref.id);
+    if (adfToMarkdown(node.fields.description) === body) return;
+
+    await this.client.request('PUT', `/rest/api/3/issue/${node.id}`, { fields: { description: markdownToAdf(body) } });
+  }
+
+  async changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>> {
+    const c = decodeCursor(cursor);
+    const since = c.since ? ` AND updated >= ${quoted(jqlMinute(c.since, this.timeZone))}` : '';
+    const page = await searchIssues(this.client, `project = ${quoted(this.project)}${since} ORDER BY updated ASC`, {
+      max: this.pageSize,
+      ...(c.token ? { token: c.token } : {}),
+    });
+    const { issues, next, hasMore } = nextPage(c, page);
+
+    return { items: issues.map((n) => this.toWork(n)), next: encodeCursor(next), hasMore };
+  }
+
+  async reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void> {
+    const node = await this.node(ref.id);
+    const target = await this.moveTo(node, reflection.state);
+
+    const labels = new Set(node.fields.labels);
+    const add: string[] = [];
+    const remove: string[] = [];
+    const want = (label: string, on: boolean) => {
+      if (on && !labels.has(label)) add.push(label);
+      if (!on && labels.has(label)) remove.push(label);
+    };
+    want(this.blockedLabel, reflection.blocked);
+    want(this.discardedLabel, reflection.state === 'discarded' && !isCanceled(target ?? node.fields.status));
+    if (!add.length && !remove.length) return;
+
+    await this.client.request('PUT', `/rest/api/3/issue/${node.id}`, {
+      update: { labels: [...add.map((l) => ({ add: l })), ...remove.map((l) => ({ remove: l }))] },
+    });
+  }
+
+  // The oldest first; read whole, by pages of 100.
+  async comments(ref: ExternalRef, opts: { last?: number } = {}): Promise<WorkComment[]> {
+    const node = await this.node(ref.id);
+    const all = (await this.commentNodes(node.id)).map((c) => ({
+      ref: this.commentRef(node, c),
+      author: c.author?.displayName ?? null,
+      body: adfToMarkdown(c.body),
+      createdAt: new Date(c.created),
+    }));
+
+    return opts.last !== undefined ? all.slice(-opts.last) : all;
+  }
+
+  async comment(ref: ExternalRef, body: string, key: IdempotencyKey, attempt: WriteAttempt = {}): Promise<ExternalRef> {
+    const node = await this.node(ref.id);
+    if (!attempt.firstTry) {
+      const done = (await this.commentNodes(node.id)).find((c) => c.properties?.some((p) => p.key === PROPERTY && p.value?.key === key));
+      if (done) return this.commentRef(node, done);
+    }
+
+    const made = await this.client.request<JiraCommentNode>('POST', `/rest/api/3/issue/${node.id}/comment`, {
+      body: markdownToAdf(body),
+      properties: [{ key: PROPERTY, value: { key } }],
+    });
+
+    return this.commentRef(node, made);
+  }
+
+  async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {
+    const node = await this.node(ref.id);
+    if ((node.fields.assignee?.accountId ?? null) === (who?.id ?? null)) return;
+
+    await this.client.request('PUT', `/rest/api/3/issue/${node.id}/assignee`, { accountId: who?.id ?? null });
+  }
+
+  // JIRA's GitHub integration links a change to the issue its branch, title
+  // or description names; ronin itself closes it when the change merges.
+  async changeReference(ref: ExternalRef, { closes }: { closes: boolean; project: ProjectRef }): Promise<string> {
+    const { key } = await this.node(ref.id);
+
+    return `${closes ? 'Resuelve' : 'Parte de'} ${key}`;
+  }
+
+  async openWorks(opts: { first?: number } = {}): Promise<ExternalWork[]> {
+    return this.list(`project = ${quoted(this.project)} AND statusCategory != Done ORDER BY updated DESC`, opts.first);
+  }
+
+  // An API token is a person's: its assigned are the token owner's.
+  async assigned(opts: { first?: number } = {}): Promise<ExternalWork[]> {
+    return this.list(`project = ${quoted(this.project)} AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC`, opts.first);
+  }
+
+  // A key (APP-12) is read as is, if it's the project's; other text goes to
+  // JIRA's text search, in the project.
+  async search(query: string, opts: { first?: number } = {}): Promise<ExternalWork[]> {
+    const q = query.trim();
+    if (ISSUE_KEY.test(q)) {
+      const node = await this.node(q.toUpperCase()).catch((error: unknown) => {
+        if (error instanceof IntegrationError && error.code === 'not_found') return null;
+        throw error;
+      });
+      return node && node.fields.project.key === this.project ? [this.toWork(node)] : [];
+    }
+
+    const words = searchWords(q);
+    if (!words) return [];
+
+    return this.list(`project = ${quoted(this.project)} AND text ~ ${quoted(words)} ORDER BY updated DESC`, opts.first);
+  }
+
+  // A remote link per URL: linking it again updates the one there is.
+  async linkChange(ref: ExternalRef, change: { url: string; title: string }): Promise<void> {
+    await this.client.request('POST', `/rest/api/3/issue/${ref.id}/remotelink`, { globalId: change.url, object: { url: change.url, title: change.title } });
+  }
+
+  private async list(jql: string, first = this.pageSize): Promise<ExternalWork[]> {
+    const page = await searchIssues(this.client, jql, { max: Math.min(first, 100) });
+
+    return page.issues.slice(0, first).map((n) => this.toWork(n));
+  }
+
+  // Moves it to `state` through a transition, unless it's already there;
+  // returns the status it went to, or null if it didn't move.
+  private async moveTo(node: JiraIssueNode, state: WorkState): Promise<JiraIssueNode['fields']['status'] | null> {
+    const status = node.fields.status;
+    if (fits(state, status)) return null;
+
+    const { transitions } = await this.client.request<{ transitions: JiraTransition[] }>('GET', `/rest/api/3/issue/${node.id}/transitions`);
+    if (
+      state === 'in_review' &&
+      fits(
+        state,
+        status,
+        transitions.some((t) => isReview(t.to)),
+      )
+    )
+      return null;
+
+    const transition = transitionFor(state, transitions);
+    if (!transition) throw new IntegrationError('no_transition', `JIRA: ${node.key} no tiene cómo pasar de «${status.name}» a ${state}`);
+
+    await this.client.request('POST', `/rest/api/3/issue/${node.id}/transitions`, { transition: { id: transition.id } });
+
+    return transition.to;
+  }
+
+  private async node(idOrKey: string): Promise<JiraIssueNode> {
+    const params = new URLSearchParams({ fields: FIELDS });
+
+    return this.client.request<JiraIssueNode>('GET', `/rest/api/3/issue/${encodeURIComponent(idOrKey)}?${params}`);
+  }
+
+  private async commentNodes(issueId: string): Promise<JiraCommentNode[]> {
+    const all: JiraCommentNode[] = [];
+    for (let startAt = 0; ;) {
+      const page = await this.client.request<{ comments: JiraCommentNode[]; total: number }>(
+        'GET',
+        `/rest/api/3/issue/${issueId}/comment?orderBy=created&expand=properties&maxResults=100&startAt=${startAt}`,
+      );
+      all.push(...page.comments);
+      startAt += page.comments.length;
+      if (!page.comments.length || startAt >= page.total) break;
+    }
+
+    return all.sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
+  }
+
+  private commentRef(node: JiraIssueNode, c: JiraCommentNode): ExternalRef {
+    return { connectionId: this.connectionId, kind: 'comment', id: c.id, url: `${this.site}/browse/${node.key}?focusedCommentId=${c.id}` };
+  }
+
+  // The project's first standard type, a task if it has one; read once.
+  private issueTypeId(): Promise<string> {
+    this.issueType ??= this.client
+      .request<{ issueTypes?: IssueType[]; values?: IssueType[] }>('GET', `/rest/api/3/issue/createmeta/${encodeURIComponent(this.project)}/issuetypes`)
+      .then((data) => {
+        const standard = (data.issueTypes ?? data.values ?? []).filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0);
+        const type = standard.find((t) => /^(task|tarea)$/i.test(t.name)) ?? standard[0];
+        if (!type) throw new IntegrationError('invalid', `JIRA: el proyecto ${this.project} no tiene un tipo de incidencia en el que crear`);
+        return type.id;
+      })
+      .catch((error: unknown) => {
+        this.issueType = null;
+        throw error;
+      });
+
+    return this.issueType;
+  }
+
+  private toWork(n: JiraIssueNode): ExternalWork {
+    const { status, labels } = n.fields;
+    const closed = status.statusCategory.key === 'done';
+    const url = `${this.site}/browse/${n.key}`;
+
+    return {
+      ref: { connectionId: this.connectionId, kind: 'work', id: n.id, url },
+      key: n.key,
+      title: n.fields.summary,
+      body: adfToMarkdown(n.fields.description),
+      status: closed ? 'closed' : 'open',
+      stateName: status.name,
+      closedReason: closed ? (isCanceled(status) || labels.includes(this.discardedLabel) ? 'not_planned' : 'completed') : null,
+      assignee: n.fields.assignee
+        ? { id: n.fields.assignee.accountId, ...(n.fields.assignee.displayName ? { login: n.fields.assignee.displayName } : {}) }
+        : null,
+      blocked: labels.includes(this.blockedLabel),
+      url,
+      updatedAt: new Date(n.fields.updated),
+    };
+  }
+}
+
+interface IssueType {
+  id: string;
+  name: string;
+  subtask?: boolean;
+  hierarchyLevel?: number;
+}
+
+// JIRA's labels have no spaces.
+const labelOf = (name: string) => name.trim().replace(/\s+/g, '-');
