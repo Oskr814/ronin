@@ -29,7 +29,7 @@ import { Toolbar } from './components/Toolbar.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
-import { useAskChange } from './changes.js';
+import { currentRound, useAskChange, usePrChanges } from './changes.js';
 import { ChangesPanel } from './components/ChangesPanel.js';
 
 // A PR's Archivos (#111): the files on the left, their diffs on the right,
@@ -75,6 +75,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   useWatch(key, companionOn);
   const askPr = useAskPr(key);
   const askChange = useAskChange(key);
+  // The changes asked of it that aren't sent yet: the toolbar counts them and takes to them.
+  const changes = currentRound(usePrChanges(key, companionOn).data).length;
   // ronin's presentation of the PR (#898, part 3), above the diffs.
   const present = usePresent(key, data, api.failed);
   const isFolded = (file: PrFile) => fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES);
@@ -202,7 +204,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           async change(at, request) {
             try {
               await askChange({ ...at, headSha: data.headSha }, request);
-              shell.toast('ronin hace el cambio en el taller: lo ves abajo, en «Cambios pedidos a ronin», y en la preview.');
+              shell.toast('ronin hace el cambio en el taller: lo ves arriba, en «Cambios pedidos a ronin», y en la preview.');
               return true;
             } catch (e) {
               if (!api.failed(e)) shell.toast(`No se pudo pedir el cambio: ${(e as Error).message}`);
@@ -241,6 +243,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             tree={tree}
             setTree={setTree}
             present={present}
+            presentAfterReview={Boolean(v.detail?.data?.internalReviewPending)}
+            changes={companionOn ? changes : 0}
             canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             redraw={redraw}
@@ -259,6 +263,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               close={() => present.setOpen(false)}
             />
           )}
+          {companionOn && <ChangesPanel item={key} repo={v.item.repo} can />}
           <div className="fcards">
             {files.map((f) => (
               <FileCard
@@ -274,7 +279,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               />
             ))}
           </div>
-          {companionOn && <ChangesPanel item={key} repo={v.item.repo} can />}
           {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
           {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>

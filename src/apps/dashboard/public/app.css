@@ -11752,6 +11752,11 @@ html.ws-change .bar-s {
   margin: var(--s-4) 0;
   max-width: none;
 }
+/* In Archivos, above the files: with the presentation's margins. */
+.fdiffs > .dthread.chg-panel {
+  margin: var(--s-3) var(--s-4) 0;
+  scroll-margin-top: var(--s-7);
+}
 /* A question to ronin and what came after (#898): each turn, the question and its answers, one after the other. */
 .dthread.asked .turn + .turn > .tc:first-child {
   border-top: 1px solid var(--rule);

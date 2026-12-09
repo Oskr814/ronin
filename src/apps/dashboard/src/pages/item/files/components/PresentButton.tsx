@@ -7,6 +7,7 @@ export function PresentButton({
   open,
   canAsk,
   asking,
+  afterReview,
   ask,
   toggle,
 }: {
@@ -14,6 +15,8 @@ export function PresentButton({
   open: boolean;
   canAsk: boolean;
   asking: boolean;
+  // ronin's PR, its internal review still to come: the presentation is asked for when it ends (#917).
+  afterReview: boolean;
   ask(): void;
   toggle(): void;
 }) {
@@ -44,6 +47,11 @@ export function PresentButton({
       >
         {failed ? 'Volver a presentar' : 'Presentar'}
       </button>
+      {!row && afterReview && (
+        <span className="m" title="ronin la pide sola cuando termina la review interna, que corre con los checks en verde">
+          Llega sola al terminar la review interna
+        </span>
+      )}
       {failed && (
         <span className="bad tour-fail" title={row.error ?? ''}>
           No se pudo presentar{row.error ? `: ${row.error}` : ''}

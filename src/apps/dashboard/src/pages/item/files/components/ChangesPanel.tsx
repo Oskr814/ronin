@@ -13,6 +13,9 @@ import { changeGoing, currentRound, proposedMessage, useChangeAction, usePrChang
 // file (a «Cambio») or from the chat over the preview, not here: without
 // changes, the panel isn't shown.
 
+// The panel's id: the toolbar of Archivos takes to it.
+export const CHANGES_PANEL = 'chg-panel';
+
 // What became of the last ones (sent, kept apart) shows for a while after.
 const TOLD_MS = 30 * 60 * 1000;
 
@@ -94,7 +97,7 @@ export function ChangesPanel({ item, repo, can }: { item: string; repo: string; 
   if (!round.length && !acting && !told && lastAction?.status !== 'failed') return null;
 
   return (
-    <details className="dthread chg-panel" open aria-label="Cambios pedidos a ronin">
+    <details className="dthread chg-panel" id={CHANGES_PANEL} open aria-label="Cambios pedidos a ronin">
       <summary>
         <span>Cambios pedidos a ronin</span>
         {done.length > 0 && (
