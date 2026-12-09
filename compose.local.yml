@@ -28,6 +28,9 @@ x-ronin-env: &ronin-env
   SETTINGS_DATA_DIR: /data/settings-data
   KNOWLEDGE_DATA_DIR: /data/knowledge
   CLAUDE_CONFIG_DIR: /claude/default
+  # The default Codex account's login (#921), one folder per account in
+  # /codex: `codex login --device-auth` with its CODEX_HOME.
+  CODEX_HOME: /codex/default
   WORKTREE_BASE_PATH: ""
   # The dashboard listens on every interface of the container, and the host
   # publishes it on its own 127.0.0.1 (net below), never the LAN.
@@ -73,6 +76,7 @@ services:
       - ronin-files:/data
       - ronin-repos:/repos
       - ronin-claude:/claude
+      - ronin-codex:/codex
       - docker-certs-client:/certs/client:ro
     depends_on:
       postgres:
@@ -119,6 +123,7 @@ volumes:
   ronin-files:
   ronin-repos:
   ronin-claude:
+  ronin-codex:
   docker-data:
   docker-certs-ca:
   docker-certs-client:

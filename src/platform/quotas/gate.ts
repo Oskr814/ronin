@@ -50,6 +50,17 @@ export async function quotaWait(now = new Date()): Promise<AgentQuotaError | nul
   const who = agentAccountText(quota.kind, quota.name);
 
   const resetAt = quota.resetAt!;
+  // Its login, lost (#921): agent-login.ts already said it, once.
+  if (quota.reason === 'login') {
+    const hint = typeof quota.hint === 'string' ? quota.hint : '';
+    return new AgentQuotaError(`${who} no tiene sesión: se vuelve a probar ${resumeText(resetAt, now)}. ${hint}`.trim(), {
+      resetAt,
+      estimated: true,
+      gated: true,
+      reason: 'login',
+      ...(hint ? { hint } : {}),
+    });
+  }
   if (await noticeOnce(quota.resource, resetAt, now)) {
     log.info(`${who} no tiene cuota hasta ${resetAt}${quota.window ? ` (${quota.window})` : ''}: ronin no lanza sus agentes hasta entonces`);
   }
@@ -110,13 +121,18 @@ export function resumeText(iso: string | undefined, now = new Date()): string {
 
 // For a status on GitHub or a line in a log: what the work waits on.
 export function quotaWaitText(error: AgentQuotaError, now = new Date()): string {
+  if (error.reason === 'login') return `Espera que se vuelva a iniciar sesión en el agente: se vuelve a probar ${resumeText(error.resetAt, now)}`;
+
   return `Espera cuota del agente: se retoma ${resumeText(error.resetAt, now)}`;
 }
 
 // A caller's own line about the work that waits: only for a run the limit
 // cut, since the gate already said it once for the ones it stopped.
 export function logQuotaWait(what: string, error: AgentQuotaError): void {
-  if (!error.gated) log.info(`${what}: se agotó la cuota del agente; se retoma ${resumeText(error.resetAt)}`);
+  if (error.gated) return;
+
+  if (error.reason === 'login') log.info(`${what}: el agente no tiene sesión; se vuelve a probar ${resumeText(error.resetAt)}`);
+  else log.info(`${what}: se agotó la cuota del agente; se retoma ${resumeText(error.resetAt)}`);
 }
 
 // A PR's status says its work waits on the quota, and until when: pending,

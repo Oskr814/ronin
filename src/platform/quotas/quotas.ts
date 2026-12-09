@@ -111,6 +111,12 @@ export async function recordQuota(record: QuotaRecord): Promise<void> {
   }
 }
 
+// What was last written of a resource, as it was written: with the details
+// of an exhaustion whose reset already passed. null if nothing was.
+export async function quotaRecord(resource: string): Promise<QuotaRecord | null> {
+  return readRecord(resource);
+}
+
 // One resource's quota now. A resource nobody measured is 'unknown'.
 export async function quotaFor(resource: string, now = new Date()): Promise<Quota> {
   const record = await readRecord(resource);

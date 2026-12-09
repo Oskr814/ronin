@@ -1,4 +1,5 @@
 import { listUsage } from '@platform/claude/claude-usage.js';
+import { loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { quotaFor } from '@platform/quotas/quotas.js';
 import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
 import { readdir } from 'node:fs/promises';
@@ -106,6 +107,8 @@ export class ClaudeAgent implements AgentIntegration {
     if (outcome.kind === 'limit') {
       throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} se quedó sin cuota`, { resetAt: new Date(outcome.reset.resetAt) });
     }
+    if (outcome.kind === 'login') throw loginLostError('claude', this.account, await this.loginLost());
+    if (outcome.kind === 'succeeded') await loginBack('claude', this.account, this.now());
 
     return {
       status: outcome.kind,
@@ -132,7 +135,13 @@ export class ClaudeAgent implements AgentIntegration {
   }
 
   live(opts: LiveAgentOptions): LiveAgent {
-    return new LiveClaude({ ...opts, command: this.command, account: this.account, claudeConfigDir: this.claudeConfigDir });
+    return new LiveClaude({
+      ...opts,
+      command: this.command,
+      account: this.account,
+      claudeConfigDir: this.claudeConfigDir,
+      onLoginLost: () => void this.loginLost(),
+    });
   }
 
   // claude keeps each session under projects/<the folder it ran in>/, in
@@ -148,9 +157,19 @@ export class ClaudeAgent implements AgentIntegration {
     return false;
   }
 
+  // How this account signs in again (agent-login.ts): its token, in Ajustes.
+  loginHint(): string {
+    return `Saca un token nuevo con \`claude setup-token\` (con Docker, \`docker compose exec ronin claude setup-token\`) y pégalo en Ajustes → Workspaces → Claude, en la cuenta ${this.account}: se quita el anterior y se pega el nuevo.`;
+  }
+
+  private loginLost() {
+    return recordLoginLost('claude', this.account, this.loginHint(), this.now());
+  }
+
   private async requireQuota(): Promise<void> {
     const quota = await quotaFor(claudeQuotaKey(this.account), this.now());
     if (quota.state !== 'exhausted') return;
+    if (quota.reason === 'login') throw loginLostError('claude', this.account, { resetAt: quota.resetAt!, hint: this.loginHint() });
 
     throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} no tiene cuota`, {
       resetAt: quota.resetAt ? new Date(quota.resetAt) : null,
@@ -198,7 +217,7 @@ export class ClaudeAgent implements AgentIntegration {
         keep,
       );
     } catch (error) {
-      if (error instanceof ClaudeTokenMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });
+      if (error instanceof ClaudeTokenMissingError) throw loginLostError('claude', this.account, await this.loginLost(), error);
       // claude itself can't start here (not installed, not executable).
       throw new IntegrationError('unsupported', `no se pudo arrancar ${this.command}: ${(error as Error).message}`, { cause: error });
     }

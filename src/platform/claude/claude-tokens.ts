@@ -1,4 +1,5 @@
 import { config } from '../config/config.js';
+import { loginBack } from '../agents/agent-login.js';
 import { getDb } from '../db/db.js';
 import { claudeConnectionOf, openCredential, removeConnectionCredential, setConnectionCredential } from '../integrations/registry/credentials.js';
 
@@ -38,6 +39,8 @@ export async function setClaudeAccountToken(account: string, token: string, by: 
   if (!connection) throw new Error(`${account} todavía no tiene su conexión: ronin la arma al arrancar`);
 
   await setConnectionCredential(db, connection.id, token, config.connectionsKey, by);
+  // A new token is its login back (#921): what waited on it goes on now.
+  await loginBack('claude', account);
 }
 
 // Out of the connection, and out of where it lived before, so it isn't

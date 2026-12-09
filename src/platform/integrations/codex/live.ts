@@ -3,8 +3,8 @@ import { log } from '@platform/logger.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { textStep } from '@platform/agents/live-steps.js';
 import type { LiveAgent, LiveAgentOptions, TurnResult } from '../contract/agent.js';
-import { withCodexHome } from './home.js';
-import { CODEX_LIMIT_PATTERN, codexEnv, codexLimitReset, spawnCodexProcess, type CodexChild } from './process.js';
+import { withCodexHome, CodexLoginMissingError } from './home.js';
+import { CODEX_LIMIT_PATTERN, CODEX_LOGIN_PATTERN, codexEnv, codexLimitReset, spawnCodexProcess, type CodexChild } from './process.js';
 import { recordCodexLimit } from './quota.js';
 
 // Codex's LiveAgent (#921): one `codex app-server` that stays up for the
@@ -22,6 +22,8 @@ export interface LiveCodexOptions extends LiveAgentOptions {
   command: string;
   account: string;
   codexHome: string;
+  // A turn that found the account without a login (agent-login.ts).
+  onLoginLost?: () => void;
 }
 
 const CLIENT = { name: 'ronin', title: 'ronin', version: '1' };
@@ -139,6 +141,7 @@ export class LiveCodex implements LiveAgent {
             // Up but without a thread: it goes. One that never started has nothing to wait for.
             const child = this.child;
             child?.kill('SIGTERM');
+            if (error instanceof CodexLoginMissingError) this.opts.onLoginLost?.();
             rejectStart(error);
             if (child) await gone;
             return;
@@ -333,7 +336,7 @@ export class LiveCodex implements LiveAgent {
       const ok = done.status === 'completed';
       if (!ok && (done.error?.codexErrorInfo === 'usageLimitExceeded' || CODEX_LIMIT_PATTERN.test(error))) {
         void recordCodexLimit(this.opts.account, codexLimitReset(error));
-      }
+      } else if (!ok && (done.error?.codexErrorInfo === 'unauthorized' || CODEX_LOGIN_PATTERN.test(error))) this.opts.onLoginLost?.();
       this.finishTurn({ ok, reply: ok ? turn.reply.trim() : turn.interrupted ? '' : error || turn.reply.trim() });
     }
   }

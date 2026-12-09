@@ -21,6 +21,12 @@ const MAX_LOG_LINE = 2000;
 // agent's own words.
 export const CODEX_LIMIT_PATTERN = /usage limit|hit your [\w ]{0,20}limit|usage_limit_reached|usageLimitExceeded/i;
 
+// What codex says when its login no longer works (#921): a token that
+// expired and couldn't be refreshed, one revoked, no login at all. Read in
+// the same places as the limit; never the agent's words.
+export const CODEX_LOGIN_PATTERN =
+  /\b401\b[^\n]{0,40}unauthori[sz]ed|unauthori[sz]ed[^\n]{0,40}\b401\b|refresh[_ ]token[_ ](expired|reused|invalidated)|token could not be refreshed|log ?in again|not logged in|token_expired/i;
+
 // When the notice says the quota comes back, if it says it as a span
 // ("in 2 days 3 hours 10 minutes"); undefined otherwise.
 export function codexLimitReset(text: string, now = new Date()): string | undefined {
@@ -144,6 +150,8 @@ export type CodexOutcome =
   | { kind: 'succeeded'; output: string }
   | { kind: 'timed_out'; output: string; message: string }
   | { kind: 'limit'; output: string; resetAt?: string; message: string }
+  // Its login doesn't work: agent-login.ts.
+  | { kind: 'login'; output: string; message: string }
   | { kind: 'failed'; output: string; message: string };
 
 function makeLineBuffer(onLine: (line: string) => void): (chunk: Buffer) => void {
@@ -176,6 +184,7 @@ export function spawnCodex(run: CodexProcess): Promise<CodexOutcome> {
     let stderr = '';
     let timedOut = false;
     let limit: string | null = null;
+    let login: string | null = null;
     const stats: AgentStats = {};
     const timer = setTimeout(() => {
       timedOut = true;
@@ -183,6 +192,7 @@ export function spawnCodex(run: CodexProcess): Promise<CodexOutcome> {
     }, run.timeoutMs);
     const noteLimit = (text: string) => {
       if (CODEX_LIMIT_PATTERN.test(text)) limit = text;
+      else if (CODEX_LOGIN_PATTERN.test(text)) login = text;
     };
 
     const onLine = (line: string) => {
@@ -238,6 +248,7 @@ export function spawnCodex(run: CodexProcess): Promise<CodexOutcome> {
         const resetAt = codexLimitReset(limit);
         resolve({ kind: 'limit', output, ...(resetAt ? { resetAt } : {}), message: `${command} hit its usage limit` });
       } else if (code === 0 && !failure) resolve({ kind: 'succeeded', output });
+      else if (login !== null) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${truncate(login)}` });
       else resolve({ kind: 'failed', output, message: `${command} exited with code ${code}: ${(failure || stderr.trim() || output).slice(-2000)}` });
     });
   });

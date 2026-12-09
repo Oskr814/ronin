@@ -37,7 +37,10 @@ export async function blockOnQuota(trx: Querier, ctx: EventContext, on: BlockedT
   await openBlock(trx, ctx, {
     on,
     reason: BLOCK_QUOTA,
-    detail: `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
+    detail:
+      error.reason === 'login'
+        ? `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} perdió su sesión`
+        : `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
     unblock: { resolveAt, resource: wait.resource, ...(error.window ? { window: error.window } : {}), ...(estimated ? { estimated: true } : {}) },
     payload: { ...(wait.change ? { change: wait.change } : {}), cut: !error.gated },
   });

@@ -33,7 +33,7 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
 3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*) y suma ahí tus repositorios (`owner/nombre`): ronin los clona al sumarlos. El primer workspace usa tu token de `gh` para el código.
 
-4. Suma tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`.
+4. Suma tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`. Con Codex en vez de Claude: `scripts/local.sh codex-login`.
 
 5. Elige GitHub Issues como la integración de issues: en el tablero, **Ajustes → Workspaces**, en tu workspace → **GitHub → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
 
@@ -49,6 +49,7 @@ Los demás comandos del asistente:
 | `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
 | `scripts/local.sh logs` | Sigue su log. |
 | `scripts/local.sh connections` | Sus integraciones y qué le falta para trabajar; con `use-github-issues`, elige GitHub Issues. |
+| `scripts/local.sh codex-login [cuenta]` | Inicia sesión en una cuenta de Codex (sin nombre, `default`) con un código en el navegador. La primera vez, la elige como el agente del workspace, en vez de Claude. Si después pierde su sesión, el mismo comando la vuelve a iniciar y lo que esperaba sigue. |
 | `scripts/local.sh stop` | Lo para. Antes espera a que terminen las corridas en curso, hasta 30 minutos: no las corta. Lo que sabe queda en sus volúmenes, y lo que esté en cola sigue cuando lo levantes. |
 
 ## Qué levanta
