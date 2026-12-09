@@ -15,6 +15,8 @@
 //                                        <dir>, where its `codex login` is (CODEX_HOME's
 //                                        or ~/.codex without it)
 //   pnpm connections use-claude          back to a Claude account as its agent: --account <name>
+//   pnpm connections signed-in           an agent account signed in again (#921): what waited
+//                                        on its login goes on now: --agent codex --account <name>
 //   pnpm connections next                the steps left, one per line (exit 3 before
 //                                        the first import: there's no workspace yet)
 //
@@ -25,6 +27,8 @@
 // Never prints a credential: whether there's one, and whether it opens.
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { loginBack } from '@platform/agents/agent-login.js';
+import { agentAccountText } from '@platform/agents/agent-names.js';
 import { botLogin, mintInstallationToken } from '@platform/integrations/github/app.js';
 import { config } from '@platform/config/config.js';
 import { closeDb, getDb } from '@platform/db/db.js';
@@ -53,6 +57,7 @@ const { positionals, values } = parseArgs({
     'key-file': { type: 'string' },
     'bot-id': { type: 'string' },
     account: { type: 'string' },
+    agent: { type: 'string' },
     'codex-home': { type: 'string' },
   },
 });
@@ -145,6 +150,12 @@ switch (positionals[0]) {
     await useCodexAgent(db, by, slug, { account: values.account, codexHome: values['codex-home'] ?? '' });
     const workspace = await workspaceBySlug(db, slug);
     console.log(`Listo: el agente del workspace ${workspace?.name ?? ''} es la cuenta de Codex ${values.account}.`);
+    break;
+  }
+  case 'signed-in': {
+    if (!values.agent || !values.account) throw new Error('Faltan el agente y la cuenta: pnpm connections signed-in --agent codex --account <nombre>');
+    await loginBack(values.agent, values.account);
+    console.log(`Listo: lo que esperaba la sesión de ${agentAccountText(values.agent, values.account)} sigue ahora.`);
     break;
   }
   case 'use-claude': {

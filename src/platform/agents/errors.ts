@@ -17,9 +17,15 @@ export class AgentQuotaError extends Error {
   readonly window?: ClaudeWindow;
   readonly estimated?: true;
   readonly gated?: true;
+  // Not the quota but the account's login, lost (#921, agent-login.ts):
+  // it waits the same way, until someone signs it in again.
+  readonly reason?: 'login';
+  readonly hint?: string;
 
-  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean } = {}) {
+  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean; reason?: 'login'; hint?: string } = {}) {
     super(message);
+    if (reset.reason) this.reason = reset.reason;
+    if (reset.hint) this.hint = reset.hint;
     if (reset.resetAt) this.resetAt = reset.resetAt;
     if (reset.window) this.window = reset.window;
     if (reset.estimated) this.estimated = true;

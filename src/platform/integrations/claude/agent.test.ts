@@ -286,6 +286,30 @@ describe('the quota', () => {
     expect(await quotaFor(claudeQuotaKey('northwind'))).toMatchObject({ state: 'exhausted', window: 'five_hour' });
   });
 
+  it('without a working login (#921): unauthorized, and the account waits for a new token', async () => {
+    scriptRun(worktree, {
+      stdout: [fx.init('s'), fx.result({ text: 'Invalid API key · Please run /login', sessionId: 's', isError: true })],
+      exitCode: 1,
+    });
+    const agent = agentFor();
+
+    const error = await expectIntegrationError(agent.run({ runId: 'run-1', prompt: 'do it' }, { path: worktree }), 'unauthorized');
+
+    expect(error.message).toContain('claude setup-token');
+    expect(error.resetAt).not.toBeNull();
+    expect(await quotaFor(claudeQuotaKey('northwind'))).toMatchObject({ state: 'exhausted', reason: 'login' });
+    await expectIntegrationError(agent.run({ runId: 'run-2', prompt: 'do it' }, { path: worktree }), 'unauthorized');
+    expect(callsIn(worktree)).toHaveLength(1);
+  });
+
+  it("isn't a login lost when the agent itself wrote about an invalid API key", async () => {
+    scriptRun(worktree, { stdout: [fx.init('s'), fx.says('The client sends an invalid API key here.')], exitCode: 1 });
+
+    const result = await agentFor().run({ runId: 'run-1', prompt: 'do it' }, { path: worktree });
+
+    expect(result.status).toBe('failed');
+  });
+
   it("isn't a quota hit when the agent itself wrote about a usage limit", async () => {
     scriptRun(worktree, { stdout: [fx.init('s'), fx.says('The usage limit of the API is documented here.')], exitCode: 1 });
 

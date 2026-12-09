@@ -34,6 +34,23 @@ const outUntil = async (iso: string) => {
   await recordRateLimit('/x/.claude-acme', { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Date.parse(iso) / 1000 }, now);
 };
 
+describe('the gate of an account that lost its login (#921)', () => {
+  it('closes with a wait marked as the login, with how to renew it, and the status says so', async () => {
+    // Arrange
+    const { recordLoginLost } = await import('../agents/agent-login.js');
+    await recordLoginLost('claude', 'acme', 'Saca un token nuevo con `claude setup-token`.', now);
+
+    // Act
+    const wait = await inRepo(() => quotaWait(now));
+
+    // Assert
+    expect(wait).toMatchObject({ gated: true, reason: 'login', estimated: true, hint: 'Saca un token nuevo con `claude setup-token`.' });
+    expect(wait!.message).toContain('la cuenta de Claude acme no tiene sesión');
+    const { quotaWaitText } = await import('./gate.js');
+    expect(quotaWaitText(wait!, now)).toMatch(/^Espera que se vuelva a iniciar sesión en el agente/);
+  });
+});
+
 describe('the gate of a Claude account', () => {
   it("is open while the repo's account has quota, or was never measured", async () => {
     const never = await inRepo(() => quotaWait(now));

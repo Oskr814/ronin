@@ -10,6 +10,10 @@
 #   scripts/local.sh connections [status | use-github-issues | next]
 #                                its integrations, choosing GitHub Issues, and
 #                                the steps left for it to take work
+#   scripts/local.sh codex-login [cuenta]
+#                                signs a Codex account in (default: default),
+#                                and the first time makes it the agent of the
+#                                workspace (#921); again when its login is lost
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
 # RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
@@ -132,11 +136,33 @@ up() {
   print_next
 }
 
+# A Codex account's login (#921), in the /codex volume: the device code
+# goes in the browser. Its file store, not a keyring the container lacks.
+codex_login() {
+  local account="${1:-default}"
+  case "$account" in
+    *[!a-z0-9-]* | '')
+      echo "ronin: la cuenta va en minúsculas, números y guiones." >&2
+      exit 2
+      ;;
+  esac
+  local home="/codex/$account" first=0
+  compose exec -T ronin test -f "$home/auth.json" || first=1
+  compose exec -e CODEX_HOME="$home" ronin sh -c \
+    'mkdir -p "$CODEX_HOME" && chmod 700 "$CODEX_HOME" && { [ -f "$CODEX_HOME/config.toml" ] || echo "cli_auth_credentials_store = \"file\"" > "$CODEX_HOME/config.toml"; } && codex login --device-auth'
+  if [ "$first" = 1 ]; then
+    compose exec -T ronin node dist/apps/cli/connections.js use-codex --account "$account" --codex-home "$home"
+  else
+    compose exec -T ronin node dist/apps/cli/connections.js signed-in --agent codex --account "$account"
+  fi
+}
+
 case "${1:-up}" in
   up) up ;;
   open) compose exec ronin node dist/apps/cli/open.js ;;
   logs) compose logs -f ronin ;;
   connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;
+  codex-login) codex_login "${2:-}" ;;
   stop)
     echo "ronin: espera a que terminen las corridas en curso (hasta 30 minutos). Lo que esté en cola sigue cuando lo levantes."
     compose stop

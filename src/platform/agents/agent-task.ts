@@ -409,7 +409,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
 
 // A run on the agent, as the tasks' callers know it: its answer, or the
 // error they already react to. Out of quota, before or halfway, is
-// AgentQuotaError; past its time, AgentTimeoutError; a run that went badly
+// AgentQuotaError, and so is an account that lost its login (#921, with a
+// time to try again); past its time, AgentTimeoutError; a run that went badly
 // (or an agent that can't run here), an Error with why.
 export async function runOn(agent: AgentIntegration, task: ContractTask, workspace: AgentWorkspace): Promise<string> {
   try {
@@ -419,6 +420,8 @@ export async function runOn(agent: AgentIntegration, task: ContractTask, workspa
 
     throw new Error(result.error ?? `${task.label ?? task.runId} falló`);
   } catch (error) {
+    if (isIntegrationError(error, 'unauthorized') && error.resetAt)
+      throw new AgentQuotaError(error.message, { resetAt: error.resetAt.toISOString(), estimated: true, reason: 'login' });
     if (!isIntegrationError(error, 'quota_exhausted')) throw error;
 
     throw new AgentQuotaError(error.message, error.resetAt ? { resetAt: error.resetAt.toISOString() } : {});

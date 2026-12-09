@@ -7,6 +7,8 @@
 #   node and pnpm   ronin itself, and the product repos' scripts an agent runs
 #   git and gh      worktrees, pushes and the GitHub CLI the agents use
 #   claude          Claude Code, for every agent run (`claude -p`)
+#   codex           Codex CLI, for a workspace whose agent is a Codex account
+#                   (#921): `codex exec` and `codex app-server`
 #   docker          the CLI and its compose and buildx plugins, talking to the
 #                   DinD service over TLS: previews, prototypes, reproductions
 #   tailscale       only the CLI, for `tailscale serve` through the sidecar's
@@ -42,6 +44,7 @@ FROM docker:29-cli AS docker-cli
 
 FROM base
 ARG CLAUDE_CODE_VERSION=2.1.304
+ARG CODEX_VERSION=0.175.0
 
 # git talks to GitHub over HTTPS with gh's credentials: no ssh. The key of
 # gh's repository comes already binary: no gnupg.
@@ -62,6 +65,10 @@ RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && npm cache
 # Claude Code goes with the image: updating itself inside the container
 # half-replaces the global install and leaves `claude` out of the PATH.
 ENV DISABLE_AUTOUPDATER=1
+
+# Codex too goes with the image (each run's config.toml turns its update
+# check off). Its login lives in the /codex volume, one folder per account.
+RUN npm install -g @openai/codex@${CODEX_VERSION} && npm cache clean --force
 
 # The browsers in the image, not in a volume: they go with ronin's version.
 # One Chromium (#311): the browser MCP uses ronin's Playwright (the override

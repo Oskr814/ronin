@@ -10,8 +10,14 @@ type Usage = NonNullable<typeof S.snap>['usage'][number];
 type Quota = NonNullable<typeof S.snap>['quotas'][number];
 type HostLoad = NonNullable<NonNullable<typeof S.snap>['runner']['host']>;
 
+// An agent account that lost its login (#921): it waits like a quota, but
+// for someone to sign it in again.
+const loginLost = (quota: Quota | null | undefined) => quota?.reason === 'login';
+
 // Why a quota is out and until when, for a tooltip (#508).
 function outTitle(quota: Quota): string {
+  if (loginLost(quota)) return `Perdió su sesión. ${typeof quota.hint === 'string' ? quota.hint : ''} ronin vuelve a probar a las ${hhmm(quota.resetAt!)}.`;
+
   const window = quota.window === 'seven_day' ? ': se agotó la semanal' : quota.window === 'five_hour' ? ': se agotó la ventana de 5 h' : '';
   return `Sin cuota hasta ${when(quota.resetAt)}${window}.${quota.resetEstimated ? ' No dijo cuándo vuelve: es cuando ronin vuelve a probar.' : ''}`;
 }
@@ -28,7 +34,7 @@ function UsageMeter({ usage, quota }: { usage: Usage; quota: Quota | undefined }
     (usage.fiveHour ? `. La ventana de 5 h se reinicia a las ${hhmm(usage.fiveHour.resetsAt)}` : '') +
     (usage.sevenDay ? `, la semanal el ${new Date(usage.sevenDay.resetsAt).toLocaleDateString('es', { weekday: 'long' })}` : '') +
     (out ? `. ${outTitle(out)}` : '');
-  const value = out ? `sin cuota hasta ${untilShort(out.resetAt!)}` : five === null ? 'se reinició' : `${pct(five)} 5h`;
+  const value = out ? (loginLost(out) ? 'sin sesión' : `sin cuota hasta ${untilShort(out.resetAt!)}`) : five === null ? 'se reinició' : `${pct(five)} 5h`;
   return (
     <span className={`meter${out ? ' out' : ''}`} title={title}>
       {usage.account}
@@ -41,8 +47,17 @@ function UsageMeter({ usage, quota }: { usage: Usage; quota: Quota | undefined }
   );
 }
 
-// The GitHub API or a repo's Actions minutes, only while they're out (#508).
+// A Codex account (#921), the GitHub API or a repo's Actions minutes, only while they're out (#508).
 function QuotaOut({ quota }: { quota: Quota }) {
+  if (quota.kind === 'codex') {
+    const label = `Codex ${quota.name} ${loginLost(quota) ? 'sin sesión' : `sin cuota hasta ${untilShort(quota.resetAt!)}`}`;
+    return (
+      <span className="hide-m bad" title={outTitle(quota)}>
+        {label}
+      </span>
+    );
+  }
+
   const actions = quota.kind === 'actions';
   const label = actions
     ? `Actions de ${repoShort(quota.name)} sin minutos hasta ${untilShort(quota.resetAt!)}`

@@ -160,6 +160,8 @@ export async function snapshot(access: Access, login: string) {
               resetAt: quota.resetAt,
               ...(quota.window ? { window: quota.window } : {}),
               ...(quota.resetEstimated ? { resetEstimated: true } : {}),
+              // Its login, lost (#921): and how it's renewed.
+              ...(quota.reason === 'login' ? { login: true, hint: typeof quota.hint === 'string' ? quota.hint : '' } : {}),
             },
           ]
         : [];
@@ -211,9 +213,11 @@ export function visibleQuotas(quotas: Quota[], entries: RepoEntry[]): Quota[] {
   return quotas.filter((q) =>
     q.kind === 'claude'
       ? entries.some((entry) => accountName(entry.claudeConfigDir ?? '') === q.name)
-      : q.kind === 'actions'
-        ? entries.some((entry) => entry.productRepo.toLowerCase() === q.name)
-        : true,
+      : q.kind === 'codex'
+        ? entries.some((entry) => entry.codex?.account === q.name)
+        : q.kind === 'actions'
+          ? entries.some((entry) => entry.productRepo.toLowerCase() === q.name)
+          : true,
   );
 }
 

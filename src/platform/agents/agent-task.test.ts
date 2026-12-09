@@ -548,6 +548,19 @@ describe('runOn', () => {
     await expect(run).rejects.toMatchObject({ resetAt: resetAt.toISOString() });
   });
 
+  it('turns an account that lost its login into the same wait, marked as the login, until it tries again (#921)', async () => {
+    const resetAt = new Date('2099-01-01T05:30:00Z');
+
+    const run = go(
+      agentEnding(async () => {
+        throw new IntegrationError('unauthorized', 'la cuenta de Codex equipo no tiene sesión', { resetAt });
+      }),
+    );
+
+    await expect(run).rejects.toBeInstanceOf(AgentQuotaError);
+    await expect(run).rejects.toMatchObject({ reason: 'login', estimated: true, resetAt: resetAt.toISOString() });
+  });
+
   it('lets any other error of the agent through as it is', async () => {
     const unauthorized = new IntegrationError('unauthorized', 'la cuenta no tiene token');
 

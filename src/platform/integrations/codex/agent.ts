@@ -17,6 +17,7 @@ import type {
 import { IntegrationError } from '../contract/errors.js';
 import type { ActorProfile } from '@platform/db/schema.js';
 import { accountHome, CodexLoginMissingError, withCodexHome } from './home.js';
+import { loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
 import { codexQuotaKey, recordCodexLimit } from './quota.js';
 import { LiveCodex } from './live.js';
@@ -153,7 +154,7 @@ export class CodexAgent implements AgentIntegration {
           }),
       );
     } catch (error) {
-      if (error instanceof CodexLoginMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });
+      if (error instanceof CodexLoginMissingError) throw loginLostError('codex', this.account, await this.loginLost(), error);
       throw new IntegrationError('unsupported', `no se pudo arrancar ${this.command}: ${(error as Error).message}`, { cause: error });
     }
     const durationMs = Math.max(0, this.now().getTime() - started);
@@ -162,6 +163,8 @@ export class CodexAgent implements AgentIntegration {
       const reset = await recordCodexLimit(this.account, outcome.resetAt, this.now());
       throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} se quedó sin cuota`, { resetAt: new Date(reset.resetAt) });
     }
+    if (outcome.kind === 'login') throw loginLostError('codex', this.account, await this.loginLost());
+    if (outcome.kind === 'succeeded') await loginBack('codex', this.account, this.now());
 
     return {
       status: outcome.kind,
@@ -182,7 +185,14 @@ export class CodexAgent implements AgentIntegration {
   }
 
   live(opts: LiveAgentOptions): LiveAgent {
-    return new LiveCodex({ ...opts, model: codexModel(opts.model, this.models), command: this.command, account: this.account, codexHome: this.codexHome });
+    return new LiveCodex({
+      ...opts,
+      model: codexModel(opts.model, this.models),
+      command: this.command,
+      account: this.account,
+      codexHome: this.codexHome,
+      onLoginLost: () => void this.loginLost(),
+    });
   }
 
   async sessionKept(id: string, dir: string): Promise<boolean> {
@@ -191,9 +201,20 @@ export class CodexAgent implements AgentIntegration {
     return false;
   }
 
+  // How this account signs in again (agent-login.ts), where it keeps its login.
+  loginHint(): string {
+    const home = accountHome(this.codexHome);
+    return `Vuelve a iniciar sesión con \`codex login --device-auth\` y CODEX_HOME=${home}: con Docker, \`docker compose exec -e CODEX_HOME=${home} ronin codex login --device-auth\`; en modo personal, \`scripts/local.sh codex-login ${this.account}\`.`;
+  }
+
+  private loginLost() {
+    return recordLoginLost('codex', this.account, this.loginHint(), this.now());
+  }
+
   private async requireQuota(): Promise<void> {
     const quota = await quotaFor(codexQuotaKey(this.account), this.now());
     if (quota.state !== 'exhausted') return;
+    if (quota.reason === 'login') throw loginLostError('codex', this.account, { resetAt: quota.resetAt!, hint: this.loginHint() });
 
     throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} no tiene cuota`, {
       resetAt: quota.resetAt ? new Date(quota.resetAt) : null,

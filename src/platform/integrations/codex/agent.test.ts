@@ -234,6 +234,7 @@ describe("a Codex run's CODEX_HOME", () => {
     // Assert
     const error = await expectIntegrationError(run, 'unauthorized');
     expect(error.message).toContain('codex login');
+    expect(error.resetAt).not.toBeNull();
   });
 });
 
@@ -275,6 +276,30 @@ describe('a Codex run that ends badly', () => {
     expect((await quotaFor(codexQuotaKey('equipo'))).state).toBe('exhausted');
     await expectIntegrationError(agent.run({ runId: 'r2', prompt: 'x' }, { path: worktree }), 'quota_exhausted');
     expect(codexCallsIn(worktree)).toHaveLength(1);
+  });
+
+  it('without a working login (#921): unauthorized, the account waits for a new one, and a run that works clears it', async () => {
+    // Arrange
+    scriptCodex(worktree, {
+      stdout: [ev.thread('t'), ev.turnFailed('unexpected status 401 Unauthorized: Your access token could not be refreshed.')],
+      exitCode: 1,
+    });
+    const agent = agentFor();
+
+    // Act
+    const error = await expectIntegrationError(agent.run({ runId: 'r', prompt: 'x' }, { path: worktree }), 'unauthorized');
+
+    // Assert
+    expect(error.message).toContain('codex login --device-auth');
+    const lost = await quotaFor(codexQuotaKey('equipo'));
+    expect(lost).toMatchObject({ state: 'exhausted', reason: 'login', resetEstimated: true });
+    expect(String(lost.hint)).toContain(`CODEX_HOME=${accountHome}`);
+    await expectIntegrationError(agent.run({ runId: 'r2', prompt: 'x' }, { path: worktree }), 'unauthorized');
+    expect(codexCallsIn(worktree)).toHaveLength(1);
+    await recordQuota({ ...lost, resource: codexQuotaKey('equipo'), state: 'exhausted', resetAt: new Date(Date.now() - 1000).toISOString() } as never);
+    scriptCodex(worktree, { stdout: succeeding() });
+    await agent.run({ runId: 'r3', prompt: 'x' }, { path: worktree });
+    expect((await quotaFor(codexQuotaKey('equipo'))).state).toBe('available');
   });
 
   it("isn't a quota hit when the agent itself wrote about a usage limit", async () => {

@@ -3,7 +3,7 @@ import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnResult } from '../contract/agent.js';
 import { textStep } from '@platform/agents/live-steps.js';
 import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '@platform/claude/claude-usage.js';
-import { claudeEnv, eventLimit, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
+import { claudeEnv, eventLimit, LOGIN_LOST_PATTERN, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
 
 // Claude's LiveAgent (#752, #772, #921): one `claude -p` that stays up for
 // the whole session and takes each message as a new turn (spawnClaudeStream).
@@ -22,6 +22,8 @@ export interface LiveClaudeOptions extends LiveAgentOptions {
   command: string;
   account: string;
   claudeConfigDir: string;
+  // A turn that found the account without a login (agent-login.ts).
+  onLoginLost?: () => void;
 }
 
 // The agent's environment: sealed, and marked as an app's process, like the
@@ -226,6 +228,7 @@ export class LiveClaude implements LiveAgent {
       }
     } else if (event.type === 'result') {
       const reply = String(event.result ?? '').trim();
+      if (event.is_error && LOGIN_LOST_PATTERN.test(reply)) this.opts.onLoginLost?.();
       const result = {
         ok: !event.is_error,
         reply: event.is_error && this.turn.interrupted ? '' : reply,

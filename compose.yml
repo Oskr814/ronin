@@ -44,6 +44,9 @@ x-ronin-env: &ronin-env
   # The default Claude account; each repo can name its own in Ajustes → Repos
   # (its folder, /claude/<cuenta>).
   CLAUDE_CONFIG_DIR: /claude/default
+  # The default Codex account's login (#921), one folder per account in
+  # /codex: `codex login --device-auth` with its CODEX_HOME.
+  CODEX_HOME: /codex/default
   # Its worktrees next to each repo's clone (repo-context.ts), in the volume
   # that the DinD service also mounts.
   WORKTREE_BASE_PATH: ""
@@ -147,6 +150,7 @@ services:
       - ronin-files:/data
       - ronin-repos:/repos
       - ronin-claude:/claude
+      - ronin-codex:/codex
       - docker-certs-client:/certs/client:ro
       - tailscale-socket:/var/run/tailscale
       - tailscale-previews-socket:/var/run/tailscale-previews
@@ -245,6 +249,7 @@ volumes:
   ronin-files:
   ronin-repos:
   ronin-claude:
+  ronin-codex:
   tailscale-state:
   tailscale-socket:
   tailscale-previews-state:

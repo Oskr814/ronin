@@ -40,6 +40,11 @@ const MAX_LOG_LINE = 2000;
 // rate_limit_event whose status is 'rejected' says it too, with the window.
 export const USAGE_LIMIT_PATTERN = /usage limit|spend limit|hit your [\w ]{0,20}limit/i;
 
+// What claude says when the account's login no longer works (#921): "Invalid
+// API key · Please run /login", "OAuth token has expired", "OAuth token
+// revoked", "Failed to authenticate". Read in the same places as the limit.
+export const LOGIN_LOST_PATTERN = /invalid api key|please run \/login|oauth token (has expired|revoked|expired)|failed to authenticate|authentication_error/i;
+
 // The window a notice names, and the reset it gives when it gives one as a
 // timestamp (the older "…limit reached|1760000000").
 export function limitHintOfNotice(text: string): LimitHint {
@@ -305,6 +310,8 @@ export type ClaudeOutcome =
   | { kind: 'succeeded'; output: string }
   | { kind: 'timed_out'; output: string; message: string }
   | { kind: 'limit'; output: string; reset: LimitReset; message: string }
+  // Its login doesn't work (platform/agents/agent-login.ts).
+  | { kind: 'login'; output: string; message: string }
   | { kind: 'failed'; output: string; message: string };
 
 // Streamed line by line into the logger (instead of buffering the whole run
@@ -332,6 +339,10 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
     let stderr = '';
     let timedOut = false;
     let usageLimitHit = false;
+    let loginLost = '';
+    const noteLogin = (text: string) => {
+      if (LOGIN_LOST_PATTERN.test(text)) loginLost = text;
+    };
     // What the run knows of the limit it hit, and of the account's windows.
     let limitHint: LimitHint = {};
     // The usage it measured, still being written: the run ends after it,
@@ -353,15 +364,22 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       } catch {
         // claude's own notice, printed bare.
         if (USAGE_LIMIT_PATTERN.test(line)) noteLimit(limitHintOfNotice(line));
+        noteLogin(line);
         log.info(`[${label}] ${line}`); // non-JSON stray output — surface it as-is rather than drop it
         return;
       }
       const said = eventLimit(event);
       if (said) noteLimit(said);
+      if (event.type === 'assistant' && claudeSaid(event)) {
+        const text = textOf(event);
+        if (event.error === 'authentication_failed') loginLost = text || 'authentication_failed';
+        else noteLogin(text);
+      }
 
       if (event.type === 'result') {
         finalResult = String(event.result ?? '');
         sink?.result(resultStats(event));
+        if (event.is_error) noteLogin(finalResult);
       } else if (event.type === 'rate_limit_event') {
         writes.push(recordRateLimit(claudeConfigDir, event.rate_limit_info));
         // Its windows, for when the run hits the limit later on.
@@ -385,6 +403,7 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
     };
     const handleStderrLine = (line: string) => {
       if (USAGE_LIMIT_PATTERN.test(line)) noteLimit(limitHintOfNotice(line));
+      noteLogin(line);
       stderr += `${line}\n`;
       log.info(`[${label}] ${line}`);
     };
@@ -405,7 +424,8 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       else if (usageLimitHit) {
         const message = `${command} hit its usage/spend limit`;
         void recordUsageLimitHit(claudeConfigDir, limitHint).then((reset) => resolve({ kind: 'limit', output, reset, message }));
-      } else
+      } else if (loginLost) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${loginLost.slice(0, 500)}` });
+      else
         resolve({ kind: 'failed', output, message: `${command} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}` });
     });
   });
