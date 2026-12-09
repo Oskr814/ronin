@@ -55,6 +55,21 @@ function claudeSaid(event: any): boolean {
   return event.message?.model === '<synthetic>' || ['rate_limit', 'billing_error'].includes(event.error);
 }
 
+// The limit a stream event says the account hit: claude's own message, or
+// a result that failed on it. Null for any other event.
+export function eventLimit(event: any): LimitHint | null {
+  if (event?.type === 'assistant' && claudeSaid(event)) {
+    const text = textOf(event);
+    return event.error === 'rate_limit' || USAGE_LIMIT_PATTERN.test(text) ? limitHintOfNotice(text) : null;
+  }
+  if (event?.type === 'result' && event.is_error) {
+    const text = String(event.result ?? '');
+    return USAGE_LIMIT_PATTERN.test(text) ? limitHintOfNotice(text) : null;
+  }
+
+  return null;
+}
+
 function textOf(event: any): string {
   return (event.message?.content ?? []).map((block: any) => (block.type === 'text' ? (block.text ?? '') : '')).join(' ');
 }
@@ -363,15 +378,12 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
         log.info(`[${label}] ${line}`); // non-JSON stray output — surface it as-is rather than drop it
         return;
       }
-      if (event.type === 'assistant' && claudeSaid(event)) {
-        const text = textOf(event);
-        if (event.error === 'rate_limit' || USAGE_LIMIT_PATTERN.test(text)) noteLimit(limitHintOfNotice(text));
-      }
+      const said = eventLimit(event);
+      if (said) noteLimit(said);
 
       if (event.type === 'result') {
         finalResult = String(event.result ?? '');
         sink?.result(resultStats(event));
-        if (event.is_error && USAGE_LIMIT_PATTERN.test(finalResult)) noteLimit(limitHintOfNotice(finalResult));
       } else if (event.type === 'rate_limit_event') {
         writes.push(recordRateLimit(claudeConfigDir, event.rate_limit_info));
         // Its windows, for when the run hits the limit later on.

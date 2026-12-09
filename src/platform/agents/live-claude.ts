@@ -1,7 +1,8 @@
 import { relative } from 'node:path';
 import type { AgentUser } from './agent-user.js';
 import { APP_PROCESS_ENV } from '../workers/process.js';
-import { claudeEnv, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from '../integrations/claude/process.js';
+import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '../claude/claude-usage.js';
+import { claudeEnv, eventLimit, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from '../integrations/claude/process.js';
 
 // The agent of a conversation that lasts (#752, #772): one `claude -p` that
 // stays up for the whole session and takes each message as a new turn
@@ -155,6 +156,12 @@ export class LiveClaude {
   private turn: Turn | null = null;
   private exitListeners: Array<(why: string) => void> = [];
   private agentSession: string | null;
+  // What it learns of the account's quota, into the registry (#508) as a
+  // run's would: without it the tick sees the account with quota and
+  // wakes the conversation again on every pass.
+  private quotaWrites: Promise<void>[] = [];
+  private limitHint: LimitHint = {};
+  private limit: LimitHint | null = null;
 
   constructor(private readonly opts: LiveClaudeOptions) {
     this.agentSession = opts.resume ?? null;
@@ -250,6 +257,7 @@ export class LiveClaude {
 
   private handle(event: any): void {
     if (typeof event.session_id === 'string' && event.session_id) this.agentSession = event.session_id;
+    this.watchQuota(event);
     if (!this.turn) return;
     if (event.type === 'assistant') {
       for (const block of event.message?.content ?? []) {
@@ -266,12 +274,42 @@ export class LiveClaude {
       }
     } else if (event.type === 'result') {
       const reply = String(event.result ?? '').trim();
-      this.finishTurn({
+      const result = {
         ok: !event.is_error,
         reply: event.is_error && this.turn.interrupted ? '' : reply,
         ...(typeof event.total_cost_usd === 'number' ? { costUsd: event.total_cost_usd } : {}),
-      });
+      };
+      // Out of quota: the turn ends once the registry knows, so whoever reads it next finds the account out.
+      if (event.is_error && this.limit) {
+        void this.recordLimit().then(() => this.finishTurn(result));
+        return;
+      }
+
+      this.quotaWrites = [];
+      this.finishTurn(result);
     }
+  }
+
+  private watchQuota(event: any): void {
+    if (event.type === 'rate_limit_event') {
+      this.quotaWrites.push(recordRateLimit(this.opts.claudeConfigDir, event.rate_limit_info));
+      const windows = event.rate_limit_info?.unifiedWindows ?? {};
+      const fiveHour = usageWindowOf(windows.five_hour);
+      const sevenDay = usageWindowOf(windows.seven_day);
+      this.limitHint = { ...this.limitHint, ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}) };
+    }
+    const hit = event.type === 'rate_limit_event' ? rateLimitHint(event.rate_limit_info) : eventLimit(event);
+    if (hit) this.limit = { ...this.limit, ...hit };
+  }
+
+  // The limit it hit, after what it measured before: never throws.
+  private async recordLimit(): Promise<void> {
+    const writes = this.quotaWrites;
+    const limit = this.limit;
+    this.quotaWrites = [];
+    this.limit = null;
+    await Promise.all(writes);
+    if (limit) await recordUsageLimitHit(this.opts.claudeConfigDir, { ...this.limitHint, ...limit });
   }
 
   private finishTurn(r: { ok: boolean; reply: string; costUsd?: number }): void {
