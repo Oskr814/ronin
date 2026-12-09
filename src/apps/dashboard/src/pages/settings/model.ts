@@ -269,6 +269,9 @@ export interface Repo {
   mergeAsAdmin: boolean;
   knowledgeCode: boolean;
   concurrency: number | null;
+  // Where its apps come from (#925): the repo's own ronin.app.json, which
+  // wins, and the one ronin keeps for it.
+  manifest: { own: string | null; stored: { text: string; by: string; at: string } | null };
 }
 export interface Repos {
   linearKeys: string[];

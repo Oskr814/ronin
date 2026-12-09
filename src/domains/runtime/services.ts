@@ -10,13 +10,13 @@ import { log } from '@platform/logger.js';
 import { ActionRefused } from '@platform/actions/catalog.js';
 import type { RunApp, RunServices } from '@platform/actions/executors.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
-import { APP_MANIFEST_FILE } from './manifest.js';
+import { APP_MANIFEST_FILE, manifestIn } from './manifest.js';
 import { appCompose, appEnv, rewriteComposeConfig } from './app.js';
 
 // The services an agent's tests need, for a run that has no Docker of its
 // own (#257, the services.* actions): ronin runs the repo's compose — the
-// one in ronin.app.json, taken from the base branch, never the run's
-// checkout, which the agent can edit — with its published ports moved to
+// one in ronin.app.json, taken from the base branch (or ronin's, #925),
+// never the run's checkout, which the agent can edit — with its published ports moved to
 // free ones on localhost, and the repo's bind mounts pointed at the run's
 // checkout. A project of its own per run, taken down when the run ends.
 
@@ -47,7 +47,7 @@ export function composeFilesOf(manifest: string): string[] {
   try {
     apps = (JSON.parse(manifest) as { apps?: unknown }).apps;
   } catch {
-    throw new ActionRefused(`el ${APP_MANIFEST_FILE} de la rama base no es JSON válido`);
+    throw new ActionRefused(`el ${APP_MANIFEST_FILE} no es JSON válido`);
   }
   const files = Object.values(apps && typeof apps === 'object' ? apps : {})
     .flatMap((app: any) => (Array.isArray(app?.compose?.files) ? app.compose.files : []))
@@ -138,12 +138,10 @@ export function runServices(opts: { checkoutDir: string; owner: AgentUser | null
   const prepare = async (): Promise<Stack> => {
     await host().exec('git', ['fetch', 'origin'], { cwd: repo.productRepoPath });
     await host().exec('git', ['worktree', 'add', '--detach', baseDir, baseRef], { cwd: repo.productRepoPath });
-    const raw = await host()
-      .fs.readFile(join(baseDir, APP_MANIFEST_FILE), 'utf8')
-      .catch(() => null);
-    if (!raw) throw new ActionRefused(`la rama base no tiene ${APP_MANIFEST_FILE}: no hay servicios que levantar`);
+    const raw = (await manifestIn(baseDir, repo))?.raw;
+    if (!raw) throw new ActionRefused(`ni la rama base ni ronin tienen un ${APP_MANIFEST_FILE}: no hay servicios que levantar`);
     const files = composeFilesOf(raw);
-    if (files.length === 0) throw new ActionRefused(`el ${APP_MANIFEST_FILE} de la rama base no nombra ningún compose`);
+    if (files.length === 0) throw new ActionRefused(`el ${APP_MANIFEST_FILE} no nombra ningún compose`);
     const { stdout } = await host().exec('docker', ['compose', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], {
       cwd: baseDir,
       env: appEnv(),

@@ -9,7 +9,7 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { listRequestRecords } from '@domains/model/requests/read.js';
-import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
+import { manifestAt } from '@domains/runtime/manifest.js';
 import { recordFoundReleases } from '../deploy.js';
 import { getDeploy, listDeploys } from '../store.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
@@ -32,13 +32,12 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, '');
 
 // The portal's apps of the repo, with their folder from ronin.app.json at the
-// release's commit.
+// release's commit (or ronin's, #925).
 async function portalApps(sha: string): Promise<UpdateApp[]> {
   const repo = activeRepo();
   let paths: Record<string, string> = {};
   try {
-    const { stdout } = await host().exec('git', ['show', `${sha}:${APP_MANIFEST_FILE}`], { cwd: repo.productRepoPath });
-    const manifest = JSON.parse(stdout) as { apps?: Record<string, { path?: unknown }> };
+    const manifest = JSON.parse((await manifestAt(sha, repo))?.raw ?? '{}') as { apps?: Record<string, { path?: unknown }> };
     paths = Object.fromEntries(Object.entries(manifest.apps ?? {}).flatMap(([id, app]) => (typeof app?.path === 'string' ? [[id, app.path]] : [])));
   } catch {
     // Without the manifest, the agent tells the apps by their names.

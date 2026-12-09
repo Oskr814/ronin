@@ -5,13 +5,14 @@ import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
 import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
-import { repoApps } from '@domains/runtime/manifest.js';
+import { parseAppManifest, repoApps, repoOwnManifest } from '@domains/runtime/manifest.js';
 import { patternProblem } from '@platform/git/tag-pattern.js';
 
 // Ajustes → Repos (#174, stage 5), admins only:
 //   GET  /api/settings/repos                  each repo, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
 //                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { mergeAsAdmin } | { knowledgeCode } | { concurrency } | { notifyTo }
+//                                            | { appManifest: text | null }   the ronin.app.json ronin keeps for the repo (#925)
 //
 // Each repo's entry lives in the database (#662), in its project: what
 // changes here is written there, checked with the same rules that read it
@@ -56,7 +57,7 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
     maxConcurrency: MAX_REPO_CONCURRENCY,
     repos: await Promise.all(
       entries.map(async (entry) => {
-        const manifest = await repoApps(entry);
+        const [manifest, own] = await Promise.all([repoApps(entry), repoOwnManifest(entry)]);
         const ids = [...new Set([...manifest, ...Object.keys(entry.portal?.apps ?? {}), ...(entry.explore ?? [])])];
         return {
           repo: entry.productRepo,
@@ -86,6 +87,9 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
           mergeAsAdmin: entry.mergeAsAdmin === true,
           knowledgeCode: entry.knowledge?.code === true,
           concurrency: entry.concurrency ?? null,
+          // Where its apps come from (#925): the repo's own file, which
+          // wins, and the one ronin keeps for it.
+          manifest: { own, stored: entry.appManifest ?? null },
         };
       }),
     ),
@@ -111,12 +115,23 @@ function setKnowledgeList(raw: Raw, key: 'portalOff' | 'previews', id: string, i
   else delete raw.knowledge;
 }
 
+// A manifest in Ajustes' log: its apps, not its text.
+function manifestLabel(text: string | null): string {
+  if (text === null) return 'ninguno';
+
+  try {
+    return `con ${Object.keys(parseAppManifest(text).apps).join(', ')}`;
+  } catch {
+    return 'uno que no se lee';
+  }
+}
+
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : undefined);
 const yesNo = (value: unknown) => (value ? 'sí' : 'no');
 
 // Applies one change to the repo's raw entry, as it is stored (so what
 // the page doesn't touch stays as it was), and says what changed.
-function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Array<{ what: string; from: string; to: string }> {
+function apply(raw: Raw, body: Record<string, unknown>, manifest: string[], admin: string): Array<{ what: string; from: string; to: string }> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
   const portal = raw.portal as { name: string; apps: Record<string, { name: string; description?: string }>; notifyTo?: string[] } | undefined;
 
@@ -146,6 +161,26 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[]): Arr
     if (dir) raw.claudeConfigDir = dir;
     else delete raw.claudeConfigDir;
     if (before !== dir) changes.push({ what: 'cuenta de Claude', from: before || 'la global', to: dir || 'la global' });
+  }
+
+  // The ronin.app.json ronin keeps for the repo (#925): checked as the
+  // repo's would be, so one that wouldn't bring an app up is never saved.
+  if (body.appManifest !== undefined) {
+    if (body.appManifest !== null && typeof body.appManifest !== 'string') throw new SettingsError('El manifiesto es el texto de un ronin.app.json.');
+    const text = typeof body.appManifest === 'string' && body.appManifest.trim() ? body.appManifest : null;
+    if (text !== null) {
+      try {
+        parseAppManifest(text);
+      } catch (error) {
+        throw new SettingsError((error as Error).message);
+      }
+    }
+    const before = (raw.appManifest as { text: string } | undefined)?.text ?? null;
+    if (before !== text) {
+      if (text === null) delete raw.appManifest;
+      else raw.appManifest = { text, by: admin, at: new Date().toISOString() };
+      changes.push({ what: 'manifiesto guardado en ronin', from: manifestLabel(before), to: manifestLabel(text) });
+    }
   }
 
   if (body.portalName !== undefined) {
@@ -373,7 +408,7 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
   const entry = entries.find((e) => e.productRepo === repo);
   if (!entry) throw new SettingsError('Ese repositorio no está en ronin.', { status: 404 });
   const manifest = await repoApps(entry);
-  const changes = await editInDb(repo, body, manifest);
+  const changes = await editInDb(repo, body, manifest, admin);
   for (const change of changes) await record({ login: admin, what: `Repositorios · ${repo} · ${change.what}`, from: change.from, to: change.to });
   if (changes.length) log.info(`repositorios: ${admin} cambió ${repo}: ${changes.map((c) => c.what).join(', ')}`);
   return { changed: changes.length };
@@ -383,7 +418,7 @@ type Change = { what: string; from: string; to: string };
 
 // Its project's entry, locked while it changes, and checked with the
 // others as loadRepos would read them.
-async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[]): Promise<Change[]> {
+async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[], admin: string): Promise<Change[]> {
   return getDb()
     .transaction()
     .execute(async (trx) => {
@@ -391,7 +426,7 @@ async function editInDb(repo: string, body: Record<string, unknown>, manifest: s
       const list = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => ({ ...r.config }) as Raw);
       const raw = list.find((e) => e.productRepo === repo);
       if (!raw) throw new SettingsError('Ese repositorio no está en la base.', { status: 404 });
-      const found = apply(raw, body, manifest);
+      const found = apply(raw, body, manifest, admin);
       if (!found.length) return found;
       try {
         validateRepos(list);

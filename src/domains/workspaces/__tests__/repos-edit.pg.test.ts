@@ -177,6 +177,40 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
     expect(await file()).toEqual(before);
   });
 
+  it('keeps a manifest in ronin for the repo, checked like its own, and takes it out (#925)', async () => {
+    const text = JSON.stringify({
+      apps: {
+        tienda: {
+          path: 'web',
+          steps: [{ start: 'npm run dev', name: 'web' }],
+          baseUrl: 'http://127.0.0.1:3000',
+          users: [{ role: 'admin', username: 'admin@example.com', password: 'seed' }],
+          login: [{ goto: '/login' }],
+        },
+      },
+    });
+
+    await edit({ appManifest: text });
+    const saved = (await file())[0].appManifest;
+    await expect(edit({ appManifest: '{"apps": {}}' })).rejects.toThrow(/al menos una aplicación/);
+    await expect(edit({ appManifest: '{"apps": {"tienda": {"steps": [{"start": "x", "name": "x"}]}}}' })).rejects.toThrow(
+      /tienda.users debe ser una lista no vacía/,
+    );
+    const unchanged = await edit({ appManifest: text });
+    await edit({ appManifest: null });
+
+    expect(saved).toMatchObject({ text, by: 'jefa' });
+    expect(Number.isNaN(Date.parse(saved.at))).toBe(false);
+    expect(unchanged).toEqual({ changed: 0 });
+    expect((await file())[0].appManifest).toBeUndefined();
+    expect((await readSettingsLog()).map((e) => [e.what, e.from, e.to])).toEqual(
+      expect.arrayContaining([
+        [`Repositorios · ${SC} · manifiesto guardado en ronin`, 'ninguno', 'con tienda'],
+        [`Repositorios · ${SC} · manifiesto guardado en ronin`, 'con tienda', 'ninguno'],
+      ]),
+    );
+  });
+
   it('only takes addresses off portal.notifyTo', async () => {
     await edit({ notifyTo: ['luis@x.com'] });
     expect((await file())[0].portal.notifyTo).toEqual(['luis@x.com']);
@@ -200,5 +234,25 @@ describe.runIf(TEST_DATABASE_URL)('reposView', () => {
       ['backoffice', true],
       ['tienda', false],
     ]);
+  });
+
+  it("says where the repo's apps come from: its own file and the one ronin keeps (#925)", async () => {
+    const text = JSON.stringify({
+      apps: {
+        tienda: {
+          path: 'web',
+          steps: [{ start: 'npm run dev', name: 'web' }],
+          baseUrl: 'http://127.0.0.1:3000',
+          users: [{ role: 'admin', username: 'admin@example.com', password: 'seed' }],
+          login: [{ goto: '/login' }],
+        },
+      },
+    });
+    await editRepo('jefa', SC, { appManifest: text }, await loadRepos());
+
+    const view = (await reposView(await loadRepos())) as { repos: Array<{ manifest: { own: string | null; stored: { text: string; by: string } | null } }> };
+
+    expect(view.repos[0].manifest).toMatchObject({ own: null, stored: { text, by: 'jefa' } });
+    expect(view.repos[1].manifest).toEqual({ own: null, stored: null });
   });
 });

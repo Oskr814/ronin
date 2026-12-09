@@ -31,6 +31,7 @@ import { postIssueComment } from '../github/github.js';
 import { mintReadToken } from '../github/read-token.js';
 import { install } from '@platform/config/reach.js';
 import { findGuidelines, guidelinesRule, guidelinesUse } from './guidelines.js';
+import { storedManifestLine } from './stored-manifest.js';
 import { currentInstructions, instructionsFor } from './skills.js';
 import { getDb } from '../db/db.js';
 import { workspaceOf } from '../integrations/registry/credentials.js';
@@ -213,8 +214,10 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const guides = await guidelinesLine(task.type, checkout, worktreeDir, appPath);
   // What the repo's workspace adds to the task's skill (#739), and which versions.
   const instructions = await workspaceInstructions(task.type);
+  // The manifest ronin keeps for a repo that can't have one (#925).
+  const manifest = await storedManifestLine(worktreeDir);
   const prompt =
-    asked + (await tableroContext(task, actions?.triggers ?? [])) + (guides ? `\n\n${guides}` : '') + (instructions.line ? `\n\n${instructions.line}` : '');
+    asked + (await tableroContext(task, actions?.triggers ?? [])) + [guides, manifest, instructions.line].map((line) => (line ? `\n\n${line}` : '')).join('');
 
   // The repo's agent (#921), Claude's or Codex's.
   const agent = repoAgent();

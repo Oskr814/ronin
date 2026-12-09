@@ -5,6 +5,7 @@ import { Agents } from './components/Repo/Agents.js';
 import { AppCard } from './components/Repo/AppCard.js';
 import { Crumbs } from './components/Repo/Crumbs.js';
 import { Deploys } from './components/Repo/Deploys.js';
+import { ManifestCard } from './components/Repo/Manifest.js';
 import { options } from './components/Repo/options.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import { repoShort, type Repos } from './model.js';
@@ -201,18 +202,11 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       </Sec>
       <section className="aj-sec">
         <h2>Aplicaciones</h2>
-        <p className="aj-d">
-          Las de <code>ronin.app.json</code> del repositorio, una por tarjeta.
-        </p>
-        {r.apps.length ? (
-          r.apps.map((a) => <AppCard key={a.id} a={a} r={r} w={w} save={save} />)
-        ) : (
-          <div className="aj-card">
-            <div className="aj-row">
-              <span className="m">No se pudo leer ronin.app.json del repositorio.</span>
-            </div>
-          </div>
-        )}
+        <p className="aj-d">Las que declara el manifiesto, cada una con sus ajustes.</p>
+        <ManifestCard r={r} />
+        {r.apps.map((a) => (
+          <AppCard key={a.id} a={a} r={r} w={w} save={save} />
+        ))}
       </section>
       {r.portal?.notifyTo.length ? (
         <Sec

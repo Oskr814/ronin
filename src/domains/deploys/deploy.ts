@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { APP_MANIFEST_FILE } from '../runtime/manifest.js';
+import { manifestAt } from '../runtime/manifest.js';
 import { config } from '@platform/config/config.js';
 import { createRelease, listMergedPrs, listReleases, type Release } from '@platform/github/github.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
@@ -64,11 +64,11 @@ export async function readRepo(): Promise<RepoRead> {
   return { releases, merged, requests };
 }
 
-// app → its directory, from ronin.app.json at `ref`. Read loosely: a deploy
-// only uses it to say which apps a change touches.
+// app → its directory, from ronin.app.json at `ref` (or ronin's, #925).
+// Read loosely: a deploy only uses it to say which apps a change touches.
 async function appPaths(ref: string): Promise<Record<string, string>> {
   try {
-    const manifest = JSON.parse(await git(['show', `${ref}:${APP_MANIFEST_FILE}`])) as { apps?: Record<string, { path?: unknown }> };
+    const manifest = JSON.parse((await manifestAt(ref))?.raw ?? '{}') as { apps?: Record<string, { path?: unknown }> };
     return Object.fromEntries(
       Object.entries(manifest.apps ?? {}).flatMap(([name, app]) => (typeof app?.path === 'string' ? [[name, app.path.replace(/^\.\/|\/$/g, '')]] : [])),
     );

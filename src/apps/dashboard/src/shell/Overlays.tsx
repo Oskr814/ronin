@@ -322,7 +322,7 @@ export function NewIssue() {
                   <input type="radio" name="ni-after" value={id} disabled={off} checked={n.after === id} onChange={() => set({ after: id })} />
                   <span>
                     {label}
-                    <small>{off ? 'El repositorio no tiene ronin.app.json: no hay aplicaciones para pedirlo.' : help}</small>
+                    <small>{off ? 'Ni el repositorio ni ronin tienen un ronin.app.json: no hay aplicaciones para pedirlo.' : help}</small>
                   </span>
                 </label>
               );

@@ -5,6 +5,7 @@
 
 export { accountsView } from './claude-accounts.js';
 export { useClaudeAgent, useCodexAgent, useGithubIssues, useLinearIssues } from './connections.js';
+export { editRepo } from './repos.js';
 export { GITHUB_WEB } from './github-app.js';
 export { workspaceRef, workspaceRefs } from './manage.js';
 export { settingsRoutes } from './routes.js';
