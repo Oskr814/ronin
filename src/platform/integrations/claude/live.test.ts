@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { editedPath, liveArgs, liveEnv, stepLine, textStep } from './live-claude.js';
+import { textStep } from '@platform/agents/live-steps.js';
+import { editedPath, liveArgs, liveEnv, stepLine } from './live.js';
 
 describe("the live agent's steps", () => {
   const cwd = '/work/preview-pr-128';
@@ -41,21 +42,31 @@ describe("the live agent's environment", () => {
 });
 
 describe("the live agent's command line", () => {
-  it('has the tools it is given, and goes on with the session it resumes', () => {
+  it('reads only, with access to read, and goes on with the session it resumes', () => {
     // Arrange
-    const opts = { pluginDir: '/plugin', tools: ['Read', 'Write'], resume: 'a1b2' };
+    const opts = { pluginDir: '/plugin', access: 'read' as const, resume: 'a1b2' };
 
     // Act
     const args = liveArgs(opts);
 
     // Assert
-    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Write,Skill');
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep,Skill');
     expect(args.slice(-2)).toEqual(['--resume', 'a1b2']);
   });
 
-  it('starts a new session without one to resume, with the live tools', () => {
+  it('runs on a copy of the session it goes on from', () => {
     // Act
-    const args = liveArgs({ pluginDir: '/plugin' });
+    const forked = liveArgs({ pluginDir: '/p', access: 'read', resume: 'ses-1', fork: true });
+    const resumed = liveArgs({ pluginDir: '/p', access: 'read', resume: 'ses-1' });
+
+    // Assert
+    expect(forked.join(' ')).toContain('--resume ses-1 --fork-session');
+    expect(resumed).not.toContain('--fork-session');
+  });
+
+  it('starts a new session without one to resume, able to edit', () => {
+    // Act
+    const args = liveArgs({ pluginDir: '/plugin', access: 'edit' });
 
     // Assert
     expect(args).not.toContain('--resume');
@@ -65,12 +76,12 @@ describe("the live agent's command line", () => {
 
   it('runs only the commands it is given, refusing the rest', () => {
     // Act
-    const args = liveArgs({ pluginDir: '/plugin', tools: ['Read', 'Edit'], commands: ['ronin-act'] });
+    const args = liveArgs({ pluginDir: '/plugin', access: 'edit', commands: ['ronin-act'] });
 
     // Assert
-    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Skill,Bash');
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill,Bash');
     expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
-    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Edit,Skill,Bash(ronin-act *)');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill,Bash(ronin-act *)');
   });
 });
 

@@ -1,22 +1,18 @@
-import { LiveClaude, type LiveClaudeOptions, type TurnResult } from '../live-claude.js';
+import type { LiveAgent, LiveAgentOptions, TurnResult } from '@platform/integrations/contract/agent.js';
+import { repoAgent } from '../repo-agent.js';
 
 // The agent of a conversation (#841): a process for each turn, which
 // resumes the agent's session where the last one left it (--resume), and
 // ends with the turn. Nothing waits between messages: the next one starts
-// another process, also after ronin restarts. A live edit session on a
-// preview keeps its LiveClaude up instead, because it serves the proxy.
+// another process, also after ronin restarts. The process is the repo's
+// agent's (LiveAgent, #921), whichever it is.
 
 // The agent's options; its session to resume goes on the agent, not here.
 // Its config directory has to outlive each process: the session is kept there.
-export type TurnAgentOptions = Omit<LiveClaudeOptions, 'resume' | 'configDir'> & { configDir: string };
+export type TurnAgentOptions = Omit<LiveAgentOptions, 'resume' | 'configDir'> & { configDir: string };
 
 // What a turn's process is, for a test to stand in for it.
-export interface TurnProcess {
-  readonly sessionId: string | null;
-  start(): Promise<void>;
-  ask(text: string, onStep: (line: string) => void): Promise<TurnResult>;
-  stop(): Promise<void>;
-}
+export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'>;
 
 export class TurnAgent {
   private current: TurnProcess | null = null;
@@ -26,7 +22,7 @@ export class TurnAgent {
     private readonly opts: TurnAgentOptions,
     // The agent's session from an earlier turn: null to start a new one.
     resume: string | null,
-    private readonly make: (opts: LiveClaudeOptions) => TurnProcess = (o) => new LiveClaude(o),
+    private readonly make: (opts: LiveAgentOptions) => TurnProcess = (o) => repoAgent().live(o),
   ) {
     this.session = resume;
   }

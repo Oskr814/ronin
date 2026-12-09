@@ -30,7 +30,7 @@ En español, simple y preciso, para el equipo de desarrollo, primero en imperson
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write. Un issue tiene esta forma (`<R-n>` es el número de la reunión, que te da la corrida):
+Exactamente un objeto JSON en el archivo que dice la corrida. Un issue tiene esta forma (`<R-n>` es el número de la reunión, que te da la corrida):
 
 ```
 {"titulo": "<en español, qué está mal o qué hace falta, como mucho 90 caracteres>",

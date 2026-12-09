@@ -26,8 +26,8 @@ export interface WorkspaceView {
   aliases: string[];
   name: string;
   repos: string[];
-  // `account`: the Claude account it is, for the dashboard to match its card.
-  agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
+  // `account`: the account it is (Claude's or Codex's, `integration`), for the dashboard to match its card.
+  agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
   // The model and effort of its runs (#713), the deep level's, and its fast
   // and normal levels' (#739); none: the general ones.
   agent: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
@@ -42,7 +42,13 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     db
       .selectFrom('workspace_agents')
       .innerJoin('connections', 'connections.id', 'workspace_agents.connection_id')
-      .select(['workspace_agents.workspace_id', 'connections.id', 'connections.name', sql<string | null>`connections.config->>'account'`.as('account')])
+      .select([
+        'workspace_agents.workspace_id',
+        'connections.id',
+        'connections.name',
+        'connections.integration',
+        sql<string | null>`connections.config->>'account'`.as('account'),
+      ])
       .orderBy('connections.name')
       .execute(),
     db.selectFrom('connections').select(['id', 'name']).execute(),
@@ -57,7 +63,7 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
     agents: agents
       .filter((a) => a.workspace_id === w.id)
-      .map((a) => ({ id: a.id, name: a.name, account: a.account, default: a.id === w.default_agent_connection_id })),
+      .map((a) => ({ id: a.id, name: a.name, integration: a.integration, account: a.account, default: a.id === w.default_agent_connection_id })),
     agent: w.agent ?? {},
     issues: nameOf(w.issues_connection_id),
     code: nameOf(w.code_connection_id),

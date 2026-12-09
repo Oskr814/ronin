@@ -22,7 +22,7 @@ export function quotaReply(error: Pick<AgentQuotaError, 'resetAt'>, now = new Da
 export async function waitForQuota(n: number, error: AgentQuotaError, now = new Date()): Promise<void> {
   const until = error.resetAt ?? new Date(now.getTime() + UNKNOWN_LIMIT_RETRY_MS).toISOString();
   const tell = await noticeOnce(`portal:${activeRepo().productRepo}:P-${n}`, until, now);
-  log.info(`portal: el pedido P-${n} espera cuota de Claude hasta ${until}`);
+  log.info(`portal: el pedido P-${n} espera cuota del agente hasta ${until}`);
   const updated = await updateUnlessClosed(n, (r) => {
     if (tell) addRoninMessage(r, quotaReply(error, now));
     delete r.worker;

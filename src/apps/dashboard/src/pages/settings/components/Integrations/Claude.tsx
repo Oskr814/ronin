@@ -18,7 +18,9 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
   const queryClient = useQueryClient();
   const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
   // Its account is its token (#713): the one that runs its tasks.
-  const mine = w?.agents.find((a) => a.default) ?? w?.agents[0];
+  // Its Claude accounts only: a Codex one (#921) isn't this page's.
+  const claude = w?.agents.filter((a) => a.integration === 'claude') ?? [];
+  const mine = claude.find((a) => a.default) ?? claude[0];
   const card = data.accounts?.cuentas.find((c) => c.account === mine?.account);
   const connected = Boolean(mine && card?.tokenSet);
   // The page reads three answers; written one by one, it's drawn in between

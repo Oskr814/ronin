@@ -12,12 +12,15 @@ import {
 import { claudeAccountToken } from '@platform/claude/claude-tokens.js';
 import { keptConfigDir, makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-config.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
+import { sealedAgentEnv } from '@platform/agents/sealed-env.js';
 import type { RunResult, RunSink, RunStep } from '@platform/agents/run-record.js';
 
 // One `claude -p` run, start to end (#501, S3), for the Claude agent (agent.ts).
 // Everything comes in explicit — the command, the account, the environment,
 // the timeout —, nothing from ronin's config or the active repo, and the run
 // ends in an outcome instead of an error: each caller says it its own way.
+
+export { AGENT_ENV_KEYS, sealedAgentEnv } from '@platform/agents/sealed-env.js';
 
 const MAX_LOG_LINE = 2000;
 
@@ -169,31 +172,6 @@ function makeLineBuffer(onLine: (line: string) => void): (chunk: Buffer) => void
     buffer = lines.pop() ?? '';
     for (const line of lines) if (line.trim()) onLine(line);
   };
-}
-
-// What a sealed run keeps of ronin's environment: what the tools an agent
-// runs need (git, gh, pnpm, playwright), none of ronin's secrets. Not
-// Docker's: the services its tests need go through ronin's actions.
-export const AGENT_ENV_KEYS = [
-  'PATH',
-  'HOME',
-  'USER',
-  'LOGNAME',
-  'SHELL',
-  'LANG',
-  'LC_ALL',
-  'TERM',
-  'TMPDIR',
-  'TZ',
-  'IS_SANDBOX',
-  'DISABLE_AUTOUPDATER',
-  'PLAYWRIGHT_BROWSERS_PATH',
-];
-
-export function sealedAgentEnv(base: NodeJS.ProcessEnv, vars: Record<string, string>): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of AGENT_ENV_KEYS) if (base[key] !== undefined) env[key] = base[key];
-  return { ...env, ...vars };
 }
 
 // Tools that schedule work for later. In `claude -p` a pending wakeup keeps

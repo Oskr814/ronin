@@ -17,7 +17,7 @@ Alguien pidió resolver los conflictos de merge de un PR. Este checkout es la ca
 
 2. **Resuelve cada conflicto para que sobrevivan las dos intenciones:** el cambio del PR aplicado sobre lo que la base tiene ahora. Nunca tomes un solo lado para que el conflicto se vaya, salvo que el otro lado de verdad quede reemplazado (di por qué). Cuando la base renombró, movió o rehízo algo que el PR usa, adapta el código del PR a eso. Revisa también los archivos que git mezcló solo por el mismo tipo de rotura (un import de algo que la base renombró, una llamada con la firma vieja).
 
-3. **Comprueba el resultado como lo hace este repo** —su CLAUDE.md dice cómo—: typecheck, lint y los tests del código que tocaron los conflictos. No levantes la app, docker ni otros servicios. Si algo falla por el merge, arréglalo; si ya fallaba antes del merge, déjalo y dilo.
+3. **Comprueba el resultado como lo hace este repo** —su CLAUDE.md o AGENTS.md dice cómo—: typecheck, lint y los tests del código que tocaron los conflictos. No levantes la app, docker ni otros servicios. Si algo falla por el merge, arréglalo; si ya fallaba antes del merge, déjalo y dilo.
 
 4. **Cuando cada archivo esté resuelto,** haz `git add` de cada uno. No commitees, no abortes el merge, nunca hagas push, nunca escribas en GitHub: ronin comprueba que no quedó nada sin resolver, hace el commit del merge y lo sube.
 
@@ -25,7 +25,7 @@ Alguien pidió resolver los conflictos de merge de un PR. Este checkout es la ca
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write: `{"resuelto": true | false, "archivos": ["<una línea por archivo en conflicto>"], "revisar": ["<lo que quien revisa debería mirar antes de mergear; vacío si no hay nada>"], "verificacion": "<una línea>", "error": "<solo cuando resuelto es false: por qué>"}`. Ese archivo es la única salida.
+Exactamente un objeto JSON en el archivo que dice la corrida: `{"resuelto": true | false, "archivos": ["<una línea por archivo en conflicto>"], "revisar": ["<lo que quien revisa debería mirar antes de mergear; vacío si no hay nada>"], "verificacion": "<una línea>", "error": "<solo cuando resuelto es false: por qué>"}`. Ese archivo es la única salida.
 
 ronin lo publica en el PR tal cual, y quien lo lee quiere saber si quedó bien y si tiene que mirar algo; el detalle está en el diff del merge. Todo en español, corto:
 

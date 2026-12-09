@@ -96,7 +96,7 @@ async function saveDeferred(appName: string, list: PendingCandidate[]): Promise<
   else await host().fs.writeFile(deferredFile(appName), JSON.stringify(list, null, 1));
 }
 
-const NO_QUOTA = 'sin cuota de Claude';
+const NO_QUOTA = 'sin cuota del agente';
 
 function summarizeExisting(memory: ExplorationMemory): ExistingFindingSummary[] {
   return memory.findings.map((f) => ({
@@ -241,7 +241,7 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
           outcomes.push({ planned, status: 'explorada', tareas: result.tareas });
         } catch (error) {
           limited = error instanceof AgentQuotaError;
-          log.error(`exploración ${appName}: ${fn.id} falló${limited ? ', sin cuota de Claude: no arranco más funciones' : ''}`, error);
+          log.error(`exploración ${appName}: ${fn.id} falló${limited ? ', sin cuota del agente: no arranco más funciones' : ''}`, error);
           outcomes.push({ planned, status: 'fallo', tareas: [], error: limited ? NO_QUOTA : (error as Error).message.slice(0, 300) });
         } finally {
           await ensureCleanCheckout(codeDir, app.path).catch((error) => log.error('exploración: no se pudo limpiar el checkout', error));
@@ -311,7 +311,7 @@ export async function runExploration(opts: RunOptions): Promise<RunSummary> {
       // Without the evaluator nothing is published: it is the gate. For
       // lack of quota, what it didn't see waits for the next run.
       if (error instanceof AgentQuotaError) {
-        log.error(`exploración ${appName}: el evaluador se quedó sin cuota de Claude, los candidatos esperan a la próxima corrida`, error);
+        log.error(`exploración ${appName}: el evaluador se quedó sin cuota del agente, los candidatos esperan a la próxima corrida`, error);
         deferred = fresh;
       } else {
         log.error(`exploración ${appName}: el evaluador falló, no se publica nada de esta corrida`, error);

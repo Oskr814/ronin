@@ -33,7 +33,7 @@ Cada ítem lleva las capturas que muestra su PR, en su descripción o en un come
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida, con la herramienta Write. Ese archivo es la única salida:
+Exactamente un objeto JSON en el archivo que dice la corrida. Ese archivo es la única salida:
 
 ```
 {"titulo": "<lo más importante del release, en infinitivo>",

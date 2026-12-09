@@ -25,7 +25,11 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: base }),
   withActiveRepo: (_e: unknown, fn: () => unknown) => fn(),
 }));
-vi.mock('@platform/agents/repo-agent.js', () => ({ repoAccount: () => ({ account: 'tienda', claudeConfigDir: join(base, 'account') }) }));
+vi.mock('@platform/agents/repo-agent.js', async () => {
+  const { ClaudeAgent } = await import('@platform/integrations/claude/agent.js');
+  const account = () => ({ kind: 'claude', account: 'tienda', claudeConfigDir: join(base, 'account') });
+  return { repoAccount: account, repoAgent: () => new ClaudeAgent({ connectionId: 'c', ...account() }) };
+});
 vi.mock('@platform/git/worktree.js', () => ({ removeWorktreeDir: vi.fn(async () => {}) }));
 vi.mock('@platform/host/host.js', async () => {
   const fs = await import('node:fs/promises');

@@ -7,6 +7,7 @@ import { AgentQuotaError } from '../agents/errors.js';
 import { log } from '../logger.js';
 import { setReviewStatus } from '../github/github.js';
 import { type ClaudeQuota } from '../integrations/claude/quota.js';
+import { agentAccountText } from '../agents/agent-names.js';
 import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { noticeOnce, quotaFor, type Quota } from './quotas.js';
 
@@ -16,7 +17,7 @@ import { noticeOnce, quotaFor, type Quota } from './quotas.js';
 // registry (quotas.ts): only 'exhausted' closes it — what was never
 // measured doesn't wait.
 //
-// runAgentTask asks it for every agent run (requireClaudeQuota), before
+// runAgentTask asks it for every agent run (requireAgentQuota), before
 // preparing anything: a run it stops leaves no worktree and no run record,
 // and throws the same AgentQuotaError a run the limit cut throws
 // (`gated`), so each caller reacts to both the same way.
@@ -46,14 +47,13 @@ export async function quotaWait(now = new Date()): Promise<AgentQuotaError | nul
   if (ok) return null;
 
   const quota = found as ClaudeQuota;
+  const who = agentAccountText(quota.kind, quota.name);
 
   const resetAt = quota.resetAt!;
   if (await noticeOnce(quota.resource, resetAt, now)) {
-    log.info(
-      `la cuenta de Claude ${quota.name} no tiene cuota hasta ${resetAt}${quota.window ? ` (${quota.window})` : ''}: ronin no lanza sus agentes hasta entonces`,
-    );
+    log.info(`${who} no tiene cuota hasta ${resetAt}${quota.window ? ` (${quota.window})` : ''}: ronin no lanza sus agentes hasta entonces`);
   }
-  return new AgentQuotaError(`la cuenta de Claude ${quota.name} no tiene cuota: se retoma ${resumeText(resetAt, now)}`, {
+  return new AgentQuotaError(`${who} no tiene cuota: se retoma ${resumeText(resetAt, now)}`, {
     resetAt,
     ...(quota.window ? { window: quota.window } : {}),
     ...(quota.resetEstimated ? { estimated: true } : {}),
@@ -61,7 +61,7 @@ export async function quotaWait(now = new Date()): Promise<AgentQuotaError | nul
   });
 }
 
-// Whether a repo's Claude account is out now, for what launches workers
+// Whether a repo's agent account is out now, for what launches workers
 // for many repos at once (the tick's sweeps).
 export async function repoQuotaOut(repo: string, now = new Date()): Promise<boolean> {
   const entry = (await loadRepos()).find((e) => e.productRepo.toLowerCase() === repo.toLowerCase());
@@ -83,7 +83,7 @@ export async function githubWait(now = new Date()): Promise<Quota | null> {
 }
 
 // Throws it: what runAgentTask asks before every run.
-export async function requireClaudeQuota(now = new Date()): Promise<void> {
+export async function requireAgentQuota(now = new Date()): Promise<void> {
   const waiting = await quotaWait(now);
   if (waiting) throw waiting;
 }
@@ -110,13 +110,13 @@ export function resumeText(iso: string | undefined, now = new Date()): string {
 
 // For a status on GitHub or a line in a log: what the work waits on.
 export function quotaWaitText(error: AgentQuotaError, now = new Date()): string {
-  return `Espera cuota de Claude: se retoma ${resumeText(error.resetAt, now)}`;
+  return `Espera cuota del agente: se retoma ${resumeText(error.resetAt, now)}`;
 }
 
 // A caller's own line about the work that waits: only for a run the limit
 // cut, since the gate already said it once for the ones it stopped.
 export function logQuotaWait(what: string, error: AgentQuotaError): void {
-  if (!error.gated) log.info(`${what}: se agotó la cuota de Claude; se retoma ${resumeText(error.resetAt)}`);
+  if (!error.gated) log.info(`${what}: se agotó la cuota del agente; se retoma ${resumeText(error.resetAt)}`);
 }
 
 // A PR's status says its work waits on the quota, and until when: pending,

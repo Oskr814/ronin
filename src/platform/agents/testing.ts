@@ -4,11 +4,15 @@ import { actorOf } from '../integrations/contract/common.js';
 // For the tests of what runs an agent: an agent whose runs are `run`'s, to
 // read what each task asked of it (repo-agent.ts's repoAgent, mocked). What
 // `run` returns is the run's answer, and what it throws, the run's error.
-export function agentOf(run: (task: AgentTask, workspace: AgentWorkspace) => Promise<string | undefined>): AgentIntegration {
+export function agentOf(
+  run: (task: AgentTask, workspace: AgentWorkspace) => Promise<string | undefined>,
+  as: { kind: string; projectFiles: readonly string[] } = { kind: 'claude', projectFiles: ['.claude', 'CLAUDE.md'] },
+): AgentIntegration {
   return {
     connectionId: 'claude:test',
     actor: actorOf('service_account'),
-    capabilities: { sealed: true, actions: true, plugins: true },
+    ...as,
+    capabilities: { sealed: true, actions: true, plugins: true, subagents: true },
     async run(task, workspace) {
       const output = await run(task, workspace);
 
@@ -16,6 +20,12 @@ export function agentOf(run: (task: AgentTask, workspace: AgentWorkspace) => Pro
     },
     async quota() {
       return null;
+    },
+    live() {
+      throw new Error('agentOf: sin agente en vivo');
+    },
+    async sessionKept() {
+      return false;
     },
   };
 }

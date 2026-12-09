@@ -55,7 +55,10 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   const words = useCommonWords(x.code?.repos);
   // The workspace's own agents with their token, not every account of the
   // installation: another workspace's isn't connected here.
-  const mine = new Set(data.workspaces?.workspaces.find((w) => w.slug === slug)?.agents.map((a) => a.account) ?? []);
+  const own = data.workspaces?.workspaces.find((w) => w.slug === slug)?.agents ?? [];
+  const mine = new Set(own.filter((a) => a.integration === 'claude').map((a) => a.account));
+  // A Codex account, connected from the terminal while it has no page (#921).
+  const codex = own.find((a) => a.integration === 'codex');
   const agents = data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0;
   const github = x.code?.github ?? null;
 
@@ -71,6 +74,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
       return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
     }
     if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
+    if (r === 'agent' && id === 'codex' && codex) return [true, codex.default ? '● En uso' : '● Conectada'];
     if (r === 'issues' && id === 'linear') {
       const scope = x.linear?.scope;
       if (x.issues?.integration === 'linear') return [true, `● En uso · ${scope?.teamKey ?? ''}`];

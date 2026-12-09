@@ -27,7 +27,11 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   withActiveRepo: (_entry: unknown, fn: () => unknown) => fn(),
 }));
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [entry] }));
-vi.mock('@platform/agents/repo-agent.js', () => ({ repoAccount: () => ({ claudeConfigDir: join(root, 'account') }) }));
+vi.mock('@platform/agents/repo-agent.js', async () => {
+  const { ClaudeAgent } = await import('@platform/integrations/claude/agent.js');
+  const account = () => ({ kind: 'claude', account: 'default', claudeConfigDir: join(root, 'account') });
+  return { repoAccount: account, repoAgent: () => new ClaudeAgent({ connectionId: 'c', ...account() }) };
+});
 
 // A user per clone, as agent-user.ts leases them, without real uids.
 const leases = new Map<string, { name: string }>();
@@ -220,8 +224,8 @@ describe("a branch's workshop", () => {
     commitOnOrigin(BRANCH, 'a.txt', 'subido');
 
     const first = await openWorkshop(BRANCH, 'companion');
-    mkdirSync(join(first.claude, 'projects', 'w'), { recursive: true });
-    writeFileSync(join(first.claude, 'projects', 'w', 'copia-1.jsonl'), '{}');
+    mkdirSync(join(first.agentDir, 'projects', 'w'), { recursive: true });
+    writeFileSync(join(first.agentDir, 'projects', 'w', 'copia-1.jsonl'), '{}');
     await keepReading(first, 'copia-1');
     const second = await openWorkshop(BRANCH, 'companion');
 
@@ -233,8 +237,8 @@ describe("a branch's workshop", () => {
     await run();
     commitOnOrigin(BRANCH, 'a.txt', 'subido');
     const first = await openWorkshop(BRANCH, 'companion');
-    mkdirSync(join(first.claude, 'projects', 'w'), { recursive: true });
-    writeFileSync(join(first.claude, 'projects', 'w', 'copia-1.jsonl'), '{}');
+    mkdirSync(join(first.agentDir, 'projects', 'w'), { recursive: true });
+    writeFileSync(join(first.agentDir, 'projects', 'w', 'copia-1.jsonl'), '{}');
     await keepReading(first, 'copia-1');
     await run(undefined, 'sesion-2');
 

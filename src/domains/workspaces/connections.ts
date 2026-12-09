@@ -1,6 +1,8 @@
+import { sql } from 'kysely';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { Querier } from '@domains/model/work/types.js';
 import { connectionRow, missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
+import { setDefaultAgent, setWorkspaceAgent } from './workspaces.js';
 
 // The workspace's integrations that are its decision (#501, the plan of 15
 // Nov): which one holds its issues. Never the import: someone chooses it.
@@ -108,4 +110,69 @@ export async function ownCodeConnection(db: Querier, by: string, slug?: string |
     );
     return id;
   });
+}
+
+// A Codex account as the workspace's agent (#921), by hand: its connection
+// (one per account, made the first time) in the workspace, and its default.
+// `codexHome`: where its `codex login` is; empty, CODEX_HOME's or ~/.codex.
+export async function useCodexAgent(db: Querier, by: string, slug: string | null | undefined, opts: { account: string; codexHome?: string }): Promise<string> {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new Error(missingWorkspace(slug));
+  if (!/^[\w.-]+$/.test(opts.account)) throw new Error('el nombre de la cuenta de Codex lleva letras, números, puntos o guiones');
+
+  const config = { account: opts.account, codexHome: opts.codexHome ?? '' };
+  const existing = await db
+    .selectFrom('connections')
+    .select('id')
+    .where('integration', '=', 'codex')
+    .where(sql`config->>'account'`, '=', opts.account)
+    .executeTakeFirst();
+  const id = existing
+    ? (
+        await db
+          .updateTable('connections')
+          .set({ config: JSON.stringify(config), disabled_at: null })
+          .where('id', '=', existing.id)
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id
+    : (
+        await db
+          .insertInto('connections')
+          .values({
+            integration: 'codex',
+            name: `Codex · ${opts.account}`,
+            roles: ['agent'],
+            actor_profile: 'service_account',
+            credential_kind: 'subscription',
+            config: JSON.stringify(config),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+  await setWorkspaceAgent(db, workspace.slug, id, true, by);
+  await setDefaultAgent(db, workspace.slug, id, by);
+
+  return id;
+}
+
+// Back to a Claude account (#921): one the installation already has, as the
+// workspace's agent and its default.
+export async function useClaudeAgent(db: Querier, by: string, slug: string | null | undefined, account: string): Promise<string> {
+  const workspace = await workspaceBySlug(db, slug);
+  if (!workspace) throw new Error(missingWorkspace(slug));
+
+  const row = await db
+    .selectFrom('connections')
+    .select('id')
+    .where('integration', '=', 'claude')
+    .where(sql`config->>'account'`, '=', account)
+    .where('disabled_at', 'is', null)
+    .executeTakeFirst();
+  if (!row) throw new Error(`no hay una cuenta de Claude ${account}`);
+
+  await setWorkspaceAgent(db, workspace.slug, row.id, true, by);
+  await setDefaultAgent(db, workspace.slug, row.id, by);
+
+  return row.id;
 }

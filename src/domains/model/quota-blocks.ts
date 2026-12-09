@@ -3,6 +3,7 @@ import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { UNKNOWN_LIMIT_RETRY_MS } from '@platform/claude/claude-usage.js';
 import { openBlock, openBlocksOf, resolveBlock, resolveDueBlocks } from '@domains/model/work/blocks.js';
 import type { BlockedThing, EventContext, Querier } from '@domains/model/work/types.js';
+import { agentName } from '@platform/agents/agent-names.js';
 import { BLOCK_QUOTA } from './keys.js';
 
 // A work whose agent ran out of quota (#501, S3, #508) is blocked in the
@@ -36,7 +37,7 @@ export async function blockOnQuota(trx: Querier, ctx: EventContext, on: BlockedT
   await openBlock(trx, ctx, {
     on,
     reason: BLOCK_QUOTA,
-    detail: `La cuenta de Claude ${wait.account} se quedó sin cuota`,
+    detail: `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
     unblock: { resolveAt, resource: wait.resource, ...(error.window ? { window: error.window } : {}), ...(estimated ? { estimated: true } : {}) },
     payload: { ...(wait.change ? { change: wait.change } : {}), cut: !error.gated },
   });

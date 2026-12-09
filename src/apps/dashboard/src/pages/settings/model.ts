@@ -118,7 +118,7 @@ export interface WorkspaceRow {
   aliases?: string[];
   name: string;
   repos: string[];
-  agents: Array<{ id: string; name: string; account: string | null; default: boolean }>;
+  agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
   // The model and effort of its runs (#713); none: the general ones.
   agent?: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
   issues: string | null;

@@ -8,11 +8,10 @@
 // down. Nothing imports this file: it runs as soon as it loads
 // (lifecycle.ts names it by SPEC_WORKER, in constants.ts).
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { config, agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { repoAccount } from '@platform/agents/repo-agent.js';
+import { agentDirOf } from '@platform/agents/conversation/session.js';
 import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
 import { TurnAgent } from '@platform/agents/conversation/agent.js';
 import { serveTurns } from '@platform/agents/conversation/serve.js';
@@ -26,7 +25,7 @@ import type { SpecDaemonRequest } from './types.js';
 import { issueTextOf } from './issue.js';
 import { claimStart, getSession, hasQueued, SPEC_EVENT, updateSession, type SpecSession } from './store.js';
 import { introOf, readerPrompt } from './turn.js';
-import { homeDirFor, SPEC_TOOLS } from './paths.js';
+import { homeDirFor } from './paths.js';
 import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
 import { readyCheckout } from './checkout.js';
@@ -61,29 +60,21 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
   const home = homeDirFor(row.id);
   // Root's, and only crossed by the rest (711): its user reaches its own directories in it.
   await mkdir(home, { recursive: true, mode: 0o711 });
-  const { account, claudeConfigDir } = repoAccount();
   const agent = new TurnAgent(
     {
-      command: config.claudeCommand,
       cwd: checkout.dir,
       user: checkout.user,
-      account,
-      claudeConfigDir,
       model: agentModelFor('write-spec') || undefined,
       effort: agentEffortFor('write-spec') || undefined,
       pluginDir: PLUGIN_DIR,
       label: `spec ${row.issueKey}`,
-      tools: SPEC_TOOLS,
+      access: 'edit',
       textSteps: true,
-      configDir: join(home, 'claude'),
+      configDir: agentDirOf(home),
     },
     row.agentSession,
   );
-  const reader = (prompt: string) =>
-    readOnce(
-      { command: config.claudeCommand, cwd: checkout.dir, user: checkout.user, account, claudeConfigDir, label: `spec ${row.issueKey} (lectura)` },
-      prompt,
-    );
+  const reader = (prompt: string) => readOnce({ cwd: checkout.dir, user: checkout.user, label: `spec ${row.issueKey} (lectura)` }, prompt);
   const conversation = new SpecConversation({
     db,
     session: row,

@@ -159,7 +159,7 @@ describe('runExploration out of Claude quota (#382)', () => {
     });
     expect(first.outcomes.map((o) => [o.status, o.error])).toEqual([
       ['explorada', undefined],
-      ['fallo', 'sin cuota de Claude'],
+      ['fallo', 'sin cuota del agente'],
       ['omitida', undefined],
     ]);
     expect(runAgentTask.mock.calls.map(([t]: any) => t.type)).toEqual(['explore-function', 'explore-function']);

@@ -82,7 +82,7 @@ Al final de cada respuesta, en un bloque que el tablero lee y no muestra, las re
 
 ## Lo que no haces
 
-- **No corres comandos:** no tienes Bash. No haces commits ni abres el pull request: lo hace ronin cuando el equipo lo pide.
+- **No corres comandos:** no tienes una terminal. No haces commits ni abres el pull request: lo hace ronin cuando el equipo lo pide.
 - **No escribes fuera de la carpeta del spec.** Lo que escribas fuera se descarta, y el siguiente mensaje te lo dice.
 - **No publicas nada:** la conversación queda en ronin; lo que llega a GitHub es el spec y la descripción del pull request.
 

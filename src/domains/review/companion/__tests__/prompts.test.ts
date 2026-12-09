@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { liveArgs } from '@platform/agents/live-claude.js';
 import type { PrFile } from '@platform/github/github.js';
 import { changeReply, changeText, opening, presentText, questionText, readProposed } from '../prompts.js';
 import type { StoredChange } from '../changes-store.js';
@@ -70,13 +69,6 @@ describe("the companion's messages", () => {
 
     expect(opening({ ...base, resumed: false })).toContain('+const x = 40;');
     expect(opening({ ...base, resumed: true })).not.toContain('+const x = 40;');
-  });
-
-  it('runs on a copy of the session it goes on from', () => {
-    const args = liveArgs({ pluginDir: '/p', tools: ['Read'], resume: 'ses-1', fork: true });
-
-    expect(args.join(' ')).toContain('--resume ses-1 --fork-session');
-    expect(liveArgs({ pluginDir: '/p', resume: 'ses-1' })).not.toContain('--fork-session');
   });
 });
 

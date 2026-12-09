@@ -1,32 +1,55 @@
 import { accountName } from '../claude/claude-usage.js';
 import { config } from '../config/config.js';
 import { ClaudeAgent } from '../integrations/claude/agent.js';
+import { CodexAgent } from '../integrations/codex/agent.js';
 import type { AgentIntegration } from '../integrations/contract/agent.js';
-import { claudeQuotaKey } from '../integrations/claude/quota.js';
+import { agentQuotaKey } from './agent-names.js';
 import { activeRepo, type RepoEntry } from './repo-context.js';
 
-// The agent a repo's tasks run on (#501, S3): the Claude account of its
-// entry (claudeConfigDir), or ronin's default one, behind the agent role's
-// contract. With a database the entry already carries its workspace's
-// default agent and its model (#713, reposInDb), so this stays synchronous
-// and doesn't ask the registry.
+// The agent a repo's tasks run on (#501, S3; #921): its workspace's
+// default agent, Claude's or Codex's account, behind the agent role's
+// contract. With a database the entry already carries that agent and its
+// model (#713, reposInDb), so this stays synchronous and doesn't ask the
+// registry. Without one, ronin's default Claude account.
 
-type AccountOf = Pick<RepoEntry, 'claudeConfigDir'> | null;
+type AccountOf = Pick<RepoEntry, 'claudeConfigDir' | 'codex'> | null;
 
-// The account: its name in the registry, and the directory of its `claude
-// login`. Outside a repo, the default account.
-export function repoAccount(entry: AccountOf = repoOrNone()): { account: string; claudeConfigDir: string } {
+export interface RepoAccount {
+  // Which agent: 'claude' or 'codex'.
+  kind: string;
+  // Its name in the registry.
+  account: string;
+  // A Claude account's `claude login`; '' for a Codex one.
+  claudeConfigDir: string;
+}
+
+// The account. Outside a repo, the default one.
+export function repoAccount(entry: AccountOf = repoOrNone()): RepoAccount {
+  if (entry?.codex) return { kind: 'codex', account: entry.codex.account, claudeConfigDir: '' };
+
   const claudeConfigDir = entry?.claudeConfigDir ?? config.claudeConfigDir ?? '';
 
-  return { account: accountName(claudeConfigDir), claudeConfigDir };
+  return { kind: 'claude', account: accountName(claudeConfigDir), claudeConfigDir };
 }
 
 // Its quota in the registry (platform/quotas/quotas.ts).
 export function repoAgentResource(entry: AccountOf = repoOrNone()): string {
-  return claudeQuotaKey(repoAccount(entry).account);
+  const { kind, account } = repoAccount(entry);
+
+  return agentQuotaKey(kind, account);
 }
 
 export function repoAgent(entry: AccountOf = repoOrNone()): AgentIntegration {
+  if (entry?.codex) {
+    return new CodexAgent({
+      connectionId: `codex:${entry.codex.account}`,
+      account: entry.codex.account,
+      codexHome: entry.codex.home,
+      command: config.codexCommand,
+      timeoutMs: config.agentTaskTimeoutMs,
+    });
+  }
+
   const { account, claudeConfigDir } = repoAccount(entry);
 
   return new ClaudeAgent({

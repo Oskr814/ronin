@@ -1,6 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
-import type { TurnResult } from '@platform/agents/live-claude.js';
+import type { TurnResult } from '@platform/integrations/contract/agent.js';
 import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
 import {
   addMessage,
@@ -214,7 +214,7 @@ export class SpecConversation {
     const { db, session, ops } = this.init;
     const waiting = await this.init.quotaWait();
     if (waiting) {
-      await this.notice(`Sin cuota de Claude: el ${this.change} se abre ${waiting}.`);
+      await this.notice(`Sin cuota del agente: el ${this.change} se abre ${waiting}.`);
       return 'quota';
     }
 
@@ -424,7 +424,7 @@ export class SpecConversation {
       session.id,
       taken.map((m) => m.n),
     );
-    const text = `Sin cuota de Claude: el mensaje espera y ronin responde ${until}.`;
+    const text = `Sin cuota del agente: el mensaje espera y ronin responde ${until}.`;
     const last = (await listMessages(db, session.id)).filter((m) => m.author === RONIN).at(-1);
     if (last?.status !== 'notice' || last.text !== text) await addMessage(db, session, { author: RONIN, text, status: 'notice' });
   }

@@ -11,7 +11,7 @@ import {
   ensureAgentPrClone,
   removeAgentPrClone,
 } from '../git/worktree.js';
-import { requireClaudeQuota } from '../quotas/gate.js';
+import { requireAgentQuota } from '../quotas/gate.js';
 import { AgentTimeoutError, AgentQuotaError } from './errors.js';
 import { repoAccount, repoAgent } from './repo-agent.js';
 import type { AgentIntegration, AgentTask as ContractTask, AgentWorkspace } from '../integrations/contract/agent.js';
@@ -37,7 +37,7 @@ import { workspaceOf } from '../integrations/registry/credentials.js';
 import type { AgentTask, PreparedTask, TaskCheckout } from './agent-task-types.js';
 import { inWorkshop, isWorkshopCheckout } from './workshop.js';
 
-// ronin's skills (`claude --plugin-dir`) and the agent's client for its
+// ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
 export const PLUGIN_DIR = resolve('plugin');
 const ACTIONS_BIN_DIR = resolve('bin');
@@ -131,10 +131,10 @@ export async function reclaimOutput(dir: string): Promise<void> {
 // released when it ends, success or not — its clone, HOME and processes
 // with it.
 //
-// Nothing starts while the repo's Claude account is out of quota (#508):
+// Nothing starts while the repo's agent account is out of quota (#508):
 // asked before preparing, so a task that waits leaves nothing behind.
 export async function runAgentTask(task: AgentTask): Promise<string> {
-  await requireClaudeQuota();
+  await requireAgentQuota();
 
   const prepared = await task.prepare();
   const { checkout } = prepared;
@@ -216,24 +216,24 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const prompt =
     asked + (await tableroContext(task, actions?.triggers ?? [])) + (guides ? `\n\n${guides}` : '') + (instructions.line ? `\n\n${instructions.line}` : '');
 
-  // An untrusted PR head is the only checkout that points `claude -p
-  // --permission-mode bypassPermissions` at a tree an arbitrary external
-  // contributor controls. Claude Code auto-loads project config from its cwd
-  // (CLAUDE.md, .claude/settings.json hooks, skills), so a malicious PR could
-  // otherwise get code execution on this host before the model reads a single
-  // line of the diff. Removing both surfaces is blunt but effective.
-  // Known follow-up, deliberately NOT attempted here: running this task type
-  // under a restricted permission mode / explicit tool allowlist instead of
-  // bypassPermissions, which needs a new parameter plumbed through
-  // the agent's run (shared by every other task type).
+  // The repo's agent (#921), Claude's or Codex's.
+  const agent = repoAgent();
+  // An untrusted PR head is the only checkout that points an agent running
+  // without permission prompts at a tree an arbitrary external contributor
+  // controls. Each agent auto-loads project config from its cwd (Claude:
+  // CLAUDE.md and .claude/ with its hooks and skills; Codex: AGENTS.md,
+  // .codex/ and .agents/), so a malicious PR could otherwise get code
+  // execution on this host before the model reads a single line of the
+  // diff. Removing what the agent loads (its projectFiles) is blunt but
+  // effective. Known follow-up, deliberately NOT attempted here: running
+  // this task type under a restricted permission mode / explicit tool
+  // allowlist instead, which needs a new parameter plumbed through the
+  // agent's run (shared by every other task type).
   if (checkout.kind === 'untrusted-pr-head') {
     // In the agent's own clone, as its user: root never touches what the
     // PR's author controls.
-    if (as) await host().exec('rm', ['-rf', '.claude', 'CLAUDE.md'], asAgent(as, { cwd: worktreeDir }));
-    else {
-      await host().fs.rm(join(worktreeDir, '.claude'), { recursive: true, force: true });
-      await host().fs.rm(join(worktreeDir, 'CLAUDE.md'), { recursive: true, force: true });
-    }
+    if (as) await host().exec('rm', ['-rf', ...agent.projectFiles], asAgent(as, { cwd: worktreeDir }));
+    else for (const file of agent.projectFiles) await host().fs.rm(join(worktreeDir, file), { recursive: true, force: true });
   }
 
   // A file rather than inline JSON: with every worker's criteria it's tens of
@@ -267,6 +267,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     account: repoAccount().account,
+    ...(repoAccount().kind !== 'claude' ? { agent: repoAccount().kind } : {}),
     worktree: worktreeDir,
   };
   const record = RunRecord.start(context);
@@ -323,7 +324,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       ...(server ? { onSpawn: server.bind } : {}),
     };
     const result = await runOn(
-      repoAgent(),
+      agent,
       {
         runId: record.runId,
         // What it publishes follows one norm (#678); a run without actions publishes nothing.

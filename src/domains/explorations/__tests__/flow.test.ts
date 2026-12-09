@@ -89,7 +89,7 @@ describe('renderRunReply', () => {
       { titulo: 'a', funcion: 'f' },
       { titulo: 'b', funcion: 'f' },
     ];
-    expect(renderRunReply('backoffice', waiting)).toContain('Encontré 2 candidato(s), pero la cuenta de Claude se quedó sin cuota antes de evaluarlos.');
+    expect(renderRunReply('backoffice', waiting)).toContain('Encontré 2 candidato(s), pero la cuenta del agente se quedó sin cuota antes de evaluarlos.');
     const some = run([{ id: 'F-0001', titulo: 'Doble toque', gravedad: 'bug' }]);
     some.summary.deferred = [{ titulo: 'a', funcion: 'f' }];
     expect(renderRunReply('backoffice', some)).toContain('Otros 1 candidato(s) esperan a la próxima corrida');

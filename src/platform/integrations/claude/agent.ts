@@ -1,11 +1,25 @@
 import { listUsage } from '@platform/claude/claude-usage.js';
 import { quotaFor } from '@platform/quotas/quotas.js';
 import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
-import type { AgentCapabilities, AgentIntegration, AgentResult, AgentStats, AgentTask, AgentWorkspace } from '../contract/agent.js';
+import { readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { host } from '@platform/host/host.js';
+import type {
+  AgentCapabilities,
+  AgentIntegration,
+  AgentResult,
+  AgentStats,
+  AgentTask,
+  AgentWorkspace,
+  LiveAgent,
+  LiveAgentOptions,
+} from '../contract/agent.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ActorProfile } from '@platform/db/schema.js';
 import { claudeArgs, claudeEnv, ClaudeTokenMissingError, spawnClaude, withClaudeConfig, type ClaudeOutcome } from './process.js';
 import { claudeQuotaKey } from './quota.js';
+import { LiveClaude } from './live.js';
 
 // The Claude agent behind the agent role's contract (#501, §4): a Claude
 // account, a subscription, running `claude -p` (process.ts). Everything
@@ -35,10 +49,15 @@ export interface ClaudeAgentOptions {
   now?: () => Date;
 }
 
-const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true };
+const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true, subagents: true };
+
+// What claude loads on its own from the folder it runs in.
+export const CLAUDE_PROJECT_FILES = ['.claude', 'CLAUDE.md'] as const;
 const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 
 export class ClaudeAgent implements AgentIntegration {
+  readonly kind = 'claude';
+  readonly projectFiles = CLAUDE_PROJECT_FILES;
   readonly connectionId: string;
   readonly actor: Actor;
   readonly capabilities: Readonly<AgentCapabilities>;
@@ -110,6 +129,23 @@ export class ClaudeAgent implements AgentIntegration {
     const used = windows.length > 0 ? Math.max(...windows.map((w) => w!.utilization)) : null;
 
     return { exhausted: false, used, resetAt: null };
+  }
+
+  live(opts: LiveAgentOptions): LiveAgent {
+    return new LiveClaude({ ...opts, command: this.command, account: this.account, claudeConfigDir: this.claudeConfigDir });
+  }
+
+  // claude keeps each session under projects/<the folder it ran in>/, in
+  // the directory the conversation keeps, when it went as an agent's user,
+  // or in the account's own config, when it went as ronin's.
+  async sessionKept(id: string, dir: string): Promise<boolean> {
+    for (const config of [dir, this.claudeConfigDir || join(homedir(), '.claude')]) {
+      const projects = join(config, 'projects');
+      const folders = await readdir(projects).catch(() => [] as string[]);
+      for (const folder of folders) if (await host().fs.exists(join(projects, folder, `${id}.jsonl`))) return true;
+    }
+
+    return false;
   }
 
   private async requireQuota(): Promise<void> {

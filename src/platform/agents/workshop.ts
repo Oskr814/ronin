@@ -10,9 +10,8 @@ import { withResourceLock } from '../locks/locks.js';
 import { log } from '../logger.js';
 import { asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, releaseCheckout, type AgentLease } from './agent-user.js';
 import type { PreparedTask, TaskCheckout } from './agent-task-types.js';
-import { sessionKept } from './conversation/session.js';
+import { agentDirOf, sessionKept } from './conversation/session.js';
 import { activeRepo, withActiveRepo } from './repo-context.js';
-import { repoAccount } from './repo-agent.js';
 
 // The workshop of a branch (#898): the clone where ronin works on a PR, and
 // the agent's session, kept from one run to the next until the PR is merged
@@ -27,7 +26,7 @@ import { repoAccount } from './repo-agent.js';
 // node_modules, its builds).
 //
 // What it keeps, next to the clone, in `<clone>.agent/`: the agent's config
-// (`claude/`, where its sessions are) and `workshop.json`, with the branch,
+// (`claude/` or `codex/`, where its sessions are) and `workshop.json`, with the branch,
 // its last session and when it was last used. The tick takes the workshop of
 // a branch without an open PR (sweepWorkshops); past the disk limit
 // (WORKSHOP_DISK_GB), the clones least used go, and their sessions stay
@@ -167,10 +166,10 @@ export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, 
   await withResourceLock(lockOf(dir), 'wait', async () => {
     const user = await ready(dir, branch, checkout, purpose);
     const state = (await readState(dir)) ?? { branch, at: new Date().toISOString() };
-    const claude = join(homeOf(dir), 'claude');
+    const agentDir = agentDirOf(homeOf(dir));
     await host().fs.mkdir(homeOf(dir), { recursive: true, mode: 0o711 });
-    await host().fs.mkdir(claude, { recursive: true });
-    const kept = state.session && (await sessionKept(state.session, { kept: claude, account: repoAccount().claudeConfigDir })) ? state.session : null;
+    await host().fs.mkdir(agentDir, { recursive: true });
+    const kept = state.session && (await sessionKept(state.session, agentDir)) ? state.session : null;
     await writeState(dir, { ...state, branch, at: new Date().toISOString() });
 
     result = await fn({
@@ -178,7 +177,7 @@ export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, 
       user,
       conversation: {
         resume: kept,
-        dir: claude,
+        dir: agentDir,
         onSession: async (session) => writeState(dir, { branch, session, at: new Date().toISOString() }),
       },
     });
@@ -194,7 +193,7 @@ export interface Reading {
   dir: string;
   user: AgentLease;
   // The agent's config, where its sessions are.
-  claude: string;
+  agentDir: string;
   // The questions' copy, as it was left; or the branch's session, to fork.
   // Null for a branch without one: the first question reads the PR, and its
   // session becomes the branch's.
@@ -252,14 +251,14 @@ export async function markWorkshopApp(dir: string, on: boolean): Promise<void> {
 export async function openWorkshop(branch: string, purpose: string): Promise<Reading> {
   const { dir, user } = await workshopClone(branch, purpose);
 
-  const claude = join(homeOf(dir), 'claude');
+  const agentDir = agentDirOf(homeOf(dir));
   await host().fs.mkdir(homeOf(dir), { recursive: true, mode: 0o711 });
-  await host().fs.mkdir(claude, { recursive: true });
+  await host().fs.mkdir(agentDir, { recursive: true });
   const state = (await readState(dir)) ?? { branch, at: new Date().toISOString() };
-  const kept = (id: string | undefined) => (id ? sessionKept(id, { kept: claude, account: repoAccount().claudeConfigDir }) : Promise.resolve(false));
+  const kept = (id: string | undefined) => (id ? sessionKept(id, agentDir) : Promise.resolve(false));
   const from = (await kept(state.session)) ? state.session! : null;
   await writeState(dir, { ...state, branch, at: new Date().toISOString() });
-  const base = { dir, user, claude, from };
+  const base = { dir, user, agentDir, from };
   if (from && state.questions?.from === from && (await kept(state.questions.session))) return { ...base, resume: state.questions.session, fork: false };
 
   return { ...base, resume: from, fork: Boolean(from) };

@@ -5,6 +5,10 @@ export interface RepoEntry {
   productRepo: string;
   productRepoPath: string;
   claudeConfigDir?: string;
+  // The Codex account its workspace's agent is (#921), when it's one: its
+  // name and its CODEX_HOME, where its login is. Without it, Claude's
+  // (claudeConfigDir).
+  codex?: { account: string; home: string };
   // Per-repo override for config.worktreeBaseRef (e.g. "origin/develop"
   // for a repo whose default/active branch isn't "main") — same override
   // pattern as claudeConfigDir. Consumers read

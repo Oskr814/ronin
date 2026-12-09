@@ -19,7 +19,7 @@ const { config } = await import('../config/config.js');
 const { recordQuota } = await import('./quotas.js');
 const { githubApiQuotaKey } = await import('../integrations/github/quota.js');
 const { repoAgentResource } = await import('../agents/repo-agent.js');
-const { githubWait, postQuotaWait, quotaWait, requireClaudeQuota, resumeText } = await import('./gate.js');
+const { githubWait, postQuotaWait, quotaWait, requireAgentQuota, resumeText } = await import('./gate.js');
 
 // The quota gate (#508), on the files.
 beforeEach(() => {
@@ -56,7 +56,7 @@ describe('the gate of a Claude account', () => {
     expect(first).toMatchObject({ gated: true, resetAt: '2026-10-16T05:00:00.000Z', window: 'five_hour' });
     expect(second).toMatchObject({ gated: true });
     expect(info.mock.calls.filter(([line]) => String(line).includes('no tiene cuota hasta'))).toHaveLength(1);
-    await expect(inRepo(() => requireClaudeQuota(now))).rejects.toBeInstanceOf(AgentQuotaError);
+    await expect(inRepo(() => requireAgentQuota(now))).rejects.toBeInstanceOf(AgentQuotaError);
   });
 
   it('opens again on its own once the reset passes', async () => {
@@ -97,7 +97,7 @@ describe('postQuotaWait', () => {
     await inRepo(() => postQuotaWait(7, error, { sha: 'def' }, now));
 
     expect(setReviewStatus).toHaveBeenCalledTimes(2);
-    expect(setReviewStatus).toHaveBeenCalledWith(7, 'pending', expect.stringContaining('Espera cuota de Claude: se retoma'), { sha: 'abc' });
+    expect(setReviewStatus).toHaveBeenCalledWith(7, 'pending', expect.stringContaining('Espera cuota del agente: se retoma'), { sha: 'abc' });
   });
 });
 

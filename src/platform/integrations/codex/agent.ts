@@ -1,0 +1,202 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { quotaFor } from '@platform/quotas/quotas.js';
+import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
+import type {
+  AgentCapabilities,
+  AgentIntegration,
+  AgentMcpConfig,
+  AgentResult,
+  AgentStats,
+  AgentSubagents,
+  AgentTask,
+  AgentWorkspace,
+  LiveAgent,
+  LiveAgentOptions,
+} from '../contract/agent.js';
+import { IntegrationError } from '../contract/errors.js';
+import type { ActorProfile } from '@platform/db/schema.js';
+import { accountHome, CodexLoginMissingError, withCodexHome } from './home.js';
+import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
+import { codexQuotaKey, recordCodexLimit } from './quota.js';
+import { LiveCodex } from './live.js';
+
+// The Codex agent behind the agent role's contract (#921): a Codex account
+// (its `codex login`, in its CODEX_HOME), running `codex exec --json`
+// (process.ts) in a CODEX_HOME made for each run (home.ts), with ronin's
+// skills, the task's subagents and MCP servers. Everything comes from its
+// connection (connections.config: account, codexHome, models), like
+// Claude's.
+//
+// Its quota is the account's in the registry (quota.ts): while it's out,
+// run() doesn't start, and a run the limit cuts says the same.
+
+export interface CodexAgentOptions {
+  connectionId: string;
+  account: string;
+  // Where its `codex login` is: '' is CODEX_HOME's, or ~/.codex.
+  codexHome?: string;
+  // ronin's model names (opus, sonnet, haiku) → codex's (process.ts's codexModel).
+  models?: Record<string, string>;
+  profile?: ActorProfile;
+  capabilities?: Partial<AgentCapabilities>;
+  command?: string;
+  timeoutMs?: number;
+  baseEnv?: NodeJS.ProcessEnv;
+  now?: () => Date;
+}
+
+const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true, subagents: true };
+const DEFAULT_TIMEOUT_MS = 30 * 60_000;
+
+// What codex loads on its own from the folder it runs in and up to its
+// repo's root: its instructions, its project config, its skills.
+export const CODEX_PROJECT_FILES = ['AGENTS.md', 'AGENTS.override.md', '.codex', '.agents'] as const;
+
+async function readJson<T>(file: string | undefined): Promise<T | undefined> {
+  if (!file) return undefined;
+
+  return JSON.parse(await readFile(file, 'utf8')) as T;
+}
+
+// Whether a session's file is somewhere under `dir` (codex keeps them as
+// sessions/<year>/<month>/<day>/rollout-<when>-<id>.jsonl).
+async function hasSession(dir: string, id: string, depth = 0): Promise<boolean> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.endsWith(`${id}.jsonl`)) return true;
+    if (entry.isDirectory() && depth < 4 && (await hasSession(join(dir, entry.name), id, depth + 1))) return true;
+  }
+
+  return false;
+}
+
+export class CodexAgent implements AgentIntegration {
+  readonly kind = 'codex';
+  readonly projectFiles = CODEX_PROJECT_FILES;
+  readonly connectionId: string;
+  readonly actor: Actor;
+  readonly capabilities: Readonly<AgentCapabilities>;
+  private readonly account: string;
+  private readonly codexHome: string;
+  private readonly models: Record<string, string>;
+  private readonly command: string;
+  private readonly timeoutMs: number;
+  private readonly baseEnv: NodeJS.ProcessEnv;
+  private readonly now: () => Date;
+
+  constructor(opts: CodexAgentOptions) {
+    this.connectionId = opts.connectionId;
+    this.account = opts.account;
+    this.codexHome = opts.codexHome ?? '';
+    this.models = opts.models ?? {};
+    this.actor = actorOf(opts.profile ?? 'service_account', { id: opts.account, login: opts.account });
+    this.capabilities = { ...DEFAULT_CAPS, ...opts.capabilities };
+    this.command = opts.command ?? 'codex';
+    this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.baseEnv = opts.baseEnv ?? process.env;
+    this.now = opts.now ?? (() => new Date());
+  }
+
+  async run(task: AgentTask, workspace: AgentWorkspace): Promise<AgentResult> {
+    const missing = Object.entries(task.needs ?? {}).filter(([cap, needed]) => needed && !this.capabilities[cap as keyof AgentCapabilities]);
+    if (missing.length > 0) throw new IntegrationError('unsupported', `Codex · ${this.account} no tiene ${missing.map(([cap]) => cap).join(', ')}`);
+
+    await this.requireQuota();
+
+    const label = task.label ?? `run ${task.runId}`;
+    const stats: AgentStats = {};
+    const noTools = task.tools === 'none';
+    const setup = {
+      // A plain call to the model reads at most; any other run, as Claude's.
+      sandbox: noTools ? ('read-only' as const) : ('danger-full-access' as const),
+      ...(task.effort ? { effort: task.effort } : {}),
+      ...(task.pluginDir && !noTools ? { pluginDir: task.pluginDir } : {}),
+      ...(noTools ? {} : { subagents: await readJson<AgentSubagents>(task.subagentsFile), mcp: await readJson<AgentMcpConfig>(task.mcpConfigFile) }),
+    };
+    const model = codexModel(task.model, this.models);
+    const args = codexExecArgs({
+      ...(model ? { model } : {}),
+      ...(task.session?.resume ? { resume: task.session.resume, ...(task.session.fork ? { fork: true } : {}) } : {}),
+      bypass: !noTools,
+    });
+    const started = this.now().getTime();
+
+    let outcome: CodexOutcome;
+    try {
+      outcome = await withCodexHome(
+        {
+          account: this.account,
+          home: this.codexHome,
+          ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
+          label,
+          setup,
+          mapModel: (m) => codexModel(m, this.models),
+          ...(task.session ? { keep: { dir: task.session.dir } } : {}),
+        },
+        (codexHome) =>
+          spawnCodex({
+            command: this.command,
+            cwd: workspace.path,
+            args,
+            prompt: task.prompt,
+            env: codexEnv(this.baseEnv, { ...(workspace.env ?? {}), CODEX_HOME: codexHome }, this.capabilities.sealed),
+            label,
+            timeoutMs: task.maxDurationMs ?? this.timeoutMs,
+            ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
+            ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
+            onStep: (step) => task.onStep?.(step),
+            onStats: (s) => {
+              Object.assign(stats, s);
+              task.onStats?.(s);
+            },
+          }),
+      );
+    } catch (error) {
+      if (error instanceof CodexLoginMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });
+      throw new IntegrationError('unsupported', `no se pudo arrancar ${this.command}: ${(error as Error).message}`, { cause: error });
+    }
+    const durationMs = Math.max(0, this.now().getTime() - started);
+
+    if (outcome.kind === 'limit') {
+      const reset = await recordCodexLimit(this.account, outcome.resetAt, this.now());
+      throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} se quedó sin cuota`, { resetAt: new Date(reset.resetAt) });
+    }
+
+    return {
+      status: outcome.kind,
+      output: outcome.output,
+      ...(outcome.kind === 'succeeded' ? {} : { error: outcome.message }),
+      transcriptRef: stats.sessionId ?? null,
+      // codex doesn't say what a run costs.
+      costUsd: null,
+      durationMs,
+    };
+  }
+
+  async quota(): Promise<QuotaView | null> {
+    const quota = await quotaFor(codexQuotaKey(this.account), this.now());
+    if (quota.state === 'exhausted') return { exhausted: true, used: 1, resetAt: quota.resetAt ? new Date(quota.resetAt) : null };
+
+    return { exhausted: false, used: null, resetAt: null };
+  }
+
+  live(opts: LiveAgentOptions): LiveAgent {
+    return new LiveCodex({ ...opts, model: codexModel(opts.model, this.models), command: this.command, account: this.account, codexHome: this.codexHome });
+  }
+
+  async sessionKept(id: string, dir: string): Promise<boolean> {
+    for (const home of [dir, accountHome(this.codexHome)]) if (await hasSession(join(home, 'sessions'), id)) return true;
+
+    return false;
+  }
+
+  private async requireQuota(): Promise<void> {
+    const quota = await quotaFor(codexQuotaKey(this.account), this.now());
+    if (quota.state !== 'exhausted') return;
+
+    throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} no tiene cuota`, {
+      resetAt: quota.resetAt ? new Date(quota.resetAt) : null,
+    });
+  }
+}

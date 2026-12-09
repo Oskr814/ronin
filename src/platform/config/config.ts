@@ -109,6 +109,8 @@ export const config = {
   // Binario invocado para las corridas headless. Defaults to plain `claude`;
   // only change this if a genuinely different binary/wrapper script is used.
   claudeCommand: process.env.CLAUDE_COMMAND ?? 'claude',
+  // The same for Codex (#921), when a workspace's agent is a Codex account.
+  codexCommand: process.env.CODEX_COMMAND ?? 'codex',
   // Model and effort of every headless run, passed as --model/--effort. Set
   // here, not left to CLAUDE_CONFIG_DIR's settings.json: that file is shared
   // with interactive sessions, and a /model there saves itself as the
