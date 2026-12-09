@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest';
+import type { ExternalRef } from '../contract/common.js';
+import { expectIntegrationError, readAll } from '../contract-tests/common.js';
+import { describeIssuesContract } from '../contract-tests/issues.js';
+import { JiraClient } from './client.js';
+import { JiraIssues } from './issues.js';
+import { JiraSimulator } from './simulator.js';
+
+// The issues contract against JiraIssues and the simulated JIRA; then
+// what's JIRA's own: the workflow's statuses by category, a discarded work
+// where the project has no canceled status, a read of several pages, the
+// key as a hidden property, and searching by key.
+
+const PROJECT = 'APP';
+
+async function setup(opts: { review?: boolean; canceled?: boolean; pageSize?: number } = {}) {
+  const sim = new JiraSimulator(opts);
+  sim.addProject(PROJECT);
+  sim.addProject('OTRO');
+  const issues = await JiraIssues.connect({
+    connectionId: 'conn-jira',
+    client: new JiraClient(sim.transport),
+    site: sim.site,
+    project: PROJECT,
+    profile: 'personal',
+    ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
+  });
+  const ref = (id: string): ExternalRef => ({ connectionId: 'conn-jira', kind: 'work', id });
+  const open = (summary: string, project = PROJECT) => ref(sim.createIssue(project, { summary }).id);
+
+  return { sim, issues, ref, open };
+}
+
+describeIssuesContract('JIRA (simulado)', async () => {
+  const { sim, issues, ref } = await setup();
+  const beto = sim.addUser('Beto');
+
+  return {
+    integration: issues,
+    person: beto,
+    missingRef: ref('99999999'),
+    project: { repo: 'northwind/shoppingcart' },
+    world: {
+      createWork: async ({ title, body }) => ref(sim.createIssue(PROJECT, { summary: title, description: body, by: beto.id }).id),
+      assignToConnection: async (r) => sim.edit(r.id, { assignee: sim.viewer }),
+      closeWork: async (r) => sim.edit(r.id, { statusId: sim.statusNamed('Finalizada').id }),
+      editWork: async (r, patch) => sim.edit(r.id, { summary: patch.title }),
+      commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
+      labels: async (r) => sim.issues.get(r.id)!.labels,
+      commentAsPerson: async (r, body) => {
+        sim.addComment(r.id, beto.id, body);
+        return 'Beto';
+      },
+      noTransition: async () => {
+        const made = ref(sim.createIssue(PROJECT, { summary: 'Sin atajo' }).id);
+        sim.forbidden.add('Tareas por hacer → Finalizada');
+        return { ref: made, state: 'done' };
+      },
+      rateLimitNext: async () => sim.rateLimitNext(),
+    },
+  };
+});
+
+describe('JiraIssues', () => {
+  it('is a person: their account, their time zone, and transitions without tasks or planning', async () => {
+    const { sim, issues } = await setup();
+
+    expect(issues.actor).toEqual({ profile: 'personal', distinctActor: false, identity: { id: sim.viewer, login: 'ronin' } });
+    expect(issues.capabilities).toEqual({ tasks: 'none', customStates: true, transitions: true, webhooks: false, proposals: false, planning: false });
+  });
+
+  it("moves the workflow's statuses by category, and in review to its review status", async () => {
+    const { sim, issues, open } = await setup();
+    const ref = open('Exportar');
+    const names: string[] = [];
+
+    for (const state of ['in_progress', 'in_review', 'done', 'ready'] as const) {
+      await issues.reflectState(ref, { state, blocked: false });
+      names.push(sim.statusOf(ref.id).name);
+    }
+
+    expect(names).toEqual(['En curso', 'En revisión', 'Finalizada', 'Tareas por hacer']);
+  });
+
+  it('without a review status, in review stays in progress and writes nothing', async () => {
+    const { sim, issues, open } = await setup({ review: false });
+    const ref = open('Exportar');
+    await issues.reflectState(ref, { state: 'in_progress', blocked: false });
+    const before = sim.requests.length;
+
+    await issues.reflectState(ref, { state: 'in_review', blocked: false });
+
+    expect(sim.statusOf(ref.id).name).toBe('En curso');
+    expect(sim.requests.slice(before).filter((r) => !r.startsWith('GET'))).toEqual([]);
+  });
+
+  it('discards to a canceled status if there is one, if not to done with a label that reopening takes off', async () => {
+    const withCanceled = await setup({ canceled: true });
+    const plain = await setup();
+    const a = withCanceled.open('Descartar');
+    const b = plain.open('Descartar');
+
+    await withCanceled.issues.reflectState(a, { state: 'discarded', blocked: false });
+    await plain.issues.reflectState(b, { state: 'discarded', blocked: false });
+    const discarded = await plain.issues.get(b);
+    await plain.issues.reflectState(b, { state: 'in_progress', blocked: false });
+
+    expect(withCanceled.sim.statusOf(a.id).name).toBe('Cancelada');
+    expect(withCanceled.sim.issues.get(a.id)!.labels).toEqual([]);
+    expect(discarded).toMatchObject({ status: 'closed', closedReason: 'not_planned', stateName: 'Finalizada' });
+    expect(await plain.issues.get(b)).toMatchObject({ status: 'open', closedReason: null });
+    expect(plain.sim.issues.get(b.id)!.labels).toEqual([]);
+  });
+
+  it('keeps the key in a property, not in the description, and the body as Markdown', async () => {
+    const { sim, issues } = await setup();
+
+    const work = await issues.create(
+      { title: 'Pedido', body: '## Qué\n\n- **CSV**\n- `PDF`', project: { repo: 'northwind/shoppingcart' }, labels: ['ronin:portal pedido'] },
+      'k-1',
+    );
+
+    const stored = sim.issues.get(work.ref.id)!;
+    expect(stored.property).toEqual({ key: 'k-1' });
+    expect(JSON.stringify(stored.description)).not.toContain('k-1');
+    expect(stored.labels).toEqual(['ronin:portal-pedido']);
+    expect(work.body).toBe('## Qué\n\n- **CSV**\n- `PDF`');
+    expect(work.url).toBe(`${sim.site}/browse/${work.key}`);
+  });
+
+  it('reads what changed over several pages, and the same minute again without repeating', async () => {
+    const { issues, open } = await setup({ pageSize: 2 });
+    const refs = ['A', 'B', 'C'].map((t) => open(t));
+
+    const read = await readAll((c) => issues.changedSince(c), null);
+    const again = await issues.changedSince(read.next);
+
+    expect(read.items.map((w) => w.ref.id)).toEqual(refs.map((r) => r.id));
+    expect(again.items).toEqual([]);
+  });
+
+  it("searches by key only in its project, and by text in its project's issues", async () => {
+    const { sim, issues, open } = await setup();
+    const mine = open('Exportar pedidos');
+    open('Exportar facturas', 'OTRO');
+
+    const byKey = await issues.search(sim.issues.get(mine.id)!.key.toLowerCase());
+    const otherKey = await issues.search('OTRO-1');
+    const missing = await issues.search('APP-999');
+    const byText = await issues.search('exportar');
+    const operators = await issues.search('"exportar" -(pedidos)');
+
+    expect(byKey.map((w) => w.ref.id)).toEqual([mine.id]);
+    expect(otherKey).toEqual([]);
+    expect(missing).toEqual([]);
+    expect(byText.map((w) => w.ref.id)).toEqual([mine.id]);
+    expect(operators.map((w) => w.ref.id)).toEqual([mine.id]);
+  });
+
+  it('links a change once per URL', async () => {
+    const { sim, issues, open } = await setup();
+    const ref = open('Con PR');
+
+    await issues.linkChange(ref, { url: 'https://github.com/northwind/shoppingcart/pull/7', title: 'PR #7' });
+    await issues.linkChange(ref, { url: 'https://github.com/northwind/shoppingcart/pull/7', title: 'PR #7: exportar' });
+
+    expect([...sim.remoteLinks.get(ref.id)!]).toEqual([['https://github.com/northwind/shoppingcart/pull/7', 'PR #7: exportar']]);
+  });
+
+  it('says the line that ties a change by its key', async () => {
+    const { sim, issues, open } = await setup();
+    const ref = open('Con un cambio');
+    const { key } = sim.issues.get(ref.id)!;
+
+    expect(await issues.changeReference(ref, { closes: true, project: { repo: 'northwind/shoppingcart' } })).toBe(`Resuelve ${key}`);
+    expect(await issues.changeReference(ref, { closes: false, project: { repo: 'northwind/shoppingcart' } })).toBe(`Parte de ${key}`);
+  });
+
+  it('says unauthorized when JIRA does not take the token, and invalid for a project it does not have', async () => {
+    const { sim, issues } = await setup();
+    const wrong = new JiraIssues({
+      connectionId: 'conn-jira',
+      client: new JiraClient(async () => ({ status: 401, headers: { get: () => null }, body: { errorMessages: ['Client must be authenticated'] } })),
+      site: sim.site,
+      project: PROJECT,
+      profile: 'personal',
+      identity: null,
+    });
+    const elsewhere = new JiraIssues({
+      connectionId: 'conn-jira',
+      client: new JiraClient(sim.transport),
+      site: sim.site,
+      project: 'NADA',
+      profile: 'personal',
+      identity: null,
+    });
+
+    await expectIntegrationError(wrong.openWorks(), 'unauthorized');
+    await expectIntegrationError(elsewhere.create({ title: 'X', body: '', project: { repo: 'northwind/shoppingcart' } }, 'k'), 'not_found');
+    expect(issues.connectionId).toBe('conn-jira');
+  });
+});
