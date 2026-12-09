@@ -103,6 +103,7 @@ const numberOf = (ref: ExternalRef) => Number(ref.id.split('#')[1]);
 function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
   return async () => {
     const { sim, issues, beto, open } = await setup(opts);
+    const login = issues.actor.identity?.login;
 
     return {
       integration: issues,
@@ -117,6 +118,10 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
           return ref;
         },
         editWork: async (ref, patch) => sim.edit(sim.item(REPO, numberOf(ref)), patch),
+        ...(issues.actor.profile !== 'app' && login
+          ? { assignToConnection: async (ref: ExternalRef) => sim.setAssignees(sim.item(REPO, numberOf(ref)), [login]) }
+          : {}),
+        closeWork: async (ref) => sim.close(sim.item(REPO, numberOf(ref)), 'completed'),
         commentCount: async (ref) => sim.item(REPO, numberOf(ref)).comments.length,
         labels: async (ref) => [...sim.item(REPO, numberOf(ref)).labels],
         commentAsPerson: async (ref, body) => {
@@ -160,6 +165,35 @@ describe('GithubIssues', () => {
 
     expect(read.items.map((w) => w.key)).toEqual([plain.id, labeled.id]);
     expect(read.items[0]).toMatchObject({ stateName: 'open', assignee: s.beto, url: `https://github.com/${plain.id.replace('#', '/issues/')}` });
+  });
+
+  it('searches by number in each repo or in the one named, and by text, without PRs', async () => {
+    const s = await setup({ repos: [REPO, OTHER] });
+    const here = s.open('Exportar pedidos');
+    const there = s.open('Exportar cupones', { repo: OTHER });
+    s.sim.push(REPO, 'feature/a');
+    const pr = s.sim.createPull(REPO, s.sim.user('ana'), { title: 'Exportar en un PR', head: 'feature/a', base: 'main' });
+
+    const byNumber = await s.issues.search(`#${numberOf(here)}`);
+    const named = await s.issues.search(`${OTHER}#${numberOf(there)}`);
+    const ofPr = await s.issues.search(String(pr.number));
+    const byText = await s.issues.search('exportar');
+    const inProject = await s.issues.search('exportar', { project: { repo: OTHER } });
+
+    expect(byNumber.map((w) => w.key)).toContain(here.id);
+    expect(named.map((w) => w.key)).toEqual([there.id]);
+    expect(ofPr.map((w) => w.key)).not.toContain(`${REPO}#${pr.number}`);
+    expect(byText.map((w) => w.key).sort()).toEqual([here.id, there.id].sort());
+    expect(inProject.map((w) => w.key)).toEqual([there.id]);
+  });
+
+  it('lists nothing assigned to an app, which GitHub never assigns', async () => {
+    const s = await setup();
+    s.open('De beto', { assignees: ['beto'] });
+    const before = s.sim.requests.length;
+
+    expect(await s.issues.assigned()).toEqual([]);
+    expect(s.sim.requests.length).toBe(before);
   });
 
   it('leaves PRs out, but they still advance the cursor', async () => {

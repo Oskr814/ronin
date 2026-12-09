@@ -221,6 +221,47 @@ export class LinearIssues implements IssuesIntegration {
     return data.issues.nodes.map((n) => this.toWork(n));
   }
 
+  // A Linear key is a person's: its assigned are the key's owner's.
+  async assigned(opts: { first?: number } = {}): Promise<ExternalWork[]> {
+    const data = await this.client.request<{ issues: { nodes: LinearIssueNode[] } }>('RoninAssigned', Q.assigned, {
+      team: this.teamId,
+      first: opts.first ?? this.pageSize,
+    });
+    return data.issues.nodes.map((n) => this.toWork(n));
+  }
+
+  // An identifier (ENG-12) is read as is; other text goes to Linear's
+  // search, in the team. Linear orders by relevance: here, the last changed first.
+  async search(query: string, opts: { first?: number } = {}): Promise<ExternalWork[]> {
+    const term = query.trim();
+    if (!term) return [];
+
+    const first = opts.first ?? this.pageSize;
+    let nodes: Array<LinearIssueNode & { team: { id: string } }>;
+    if (/^[a-z][a-z0-9]*-\d+$/i.test(term)) {
+      const data = await this.client
+        .request<{ issue: (LinearIssueNode & { team: { id: string } }) | null }>('RoninByKey', Q.byKey, { id: term.toUpperCase() })
+        .catch((error: unknown) => {
+          if (error instanceof IntegrationError && error.code === 'not_found') return { issue: null };
+          throw error;
+        });
+      nodes = data.issue ? [data.issue] : [];
+    } else {
+      const data = await this.client.request<{ searchIssues: { nodes: Array<LinearIssueNode & { team: { id: string } }> } }>('RoninSearch', Q.search, {
+        team: this.teamId,
+        term,
+        first,
+      });
+      nodes = data.searchIssues.nodes;
+    }
+
+    return nodes
+      .filter((n) => n.team.id === this.teamId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, first)
+      .map((n) => this.toWork(n));
+  }
+
   // Linear keeps one attachment per URL on an issue: linking it again updates
   // it. Except when Linear's GitHub integration made it: it links a PR by
   // itself as soon as the branch names the issue (ronin/red-575/…), usually

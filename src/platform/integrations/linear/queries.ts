@@ -63,6 +63,12 @@ export const Q = {
   open: `query RoninOpen($team: ID!, $first: Int!) {
     issues(filter: { team: { id: { eq: $team } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, orderBy: updatedAt, first: $first, includeArchived: false) {
       nodes { ${ISSUE_FIELDS} } } }`,
+  assigned: `query RoninAssigned($team: ID!, $first: Int!) {
+    issues(filter: { team: { id: { eq: $team } }, assignee: { isMe: { eq: true } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, orderBy: updatedAt, first: $first, includeArchived: false) {
+      nodes { ${ISSUE_FIELDS} } } }`,
+  search: `query RoninSearch($team: String!, $term: String!, $first: Int!) {
+    searchIssues(term: $term, teamId: $team, first: $first, includeArchived: false) { nodes { ${ISSUE_FIELDS} team { id } } } }`,
+  byKey: `query RoninByKey($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} team { id } } }`,
   find: `query RoninFind($team: ID!, $marker: String!) {
     issues(filter: { team: { id: { eq: $team } }, description: { contains: $marker } }, first: 1, includeArchived: true) { nodes { ${ISSUE_FIELDS} } } }`,
   create: `mutation RoninCreate($input: IssueCreateInput!) { issueCreate(input: $input) { issue { ${ISSUE_FIELDS} } } }`,

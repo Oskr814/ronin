@@ -14,6 +14,7 @@ function setup(opts: { review?: boolean; pageSize?: number } = {}) {
   const sim = new LinearSimulator();
   const team = sim.addTeam('ENG', { review: opts.review });
   const ana = sim.addUser('Ana');
+  sim.viewerId = ana.id;
   const issues = new LinearIssues({
     connectionId: 'conn-linear',
     client: new LinearClient(sim.transport, sim.upload),
@@ -40,6 +41,8 @@ describeIssuesContract('Linear (simulado)', async () => {
     world: {
       createWork: async ({ title, body }) => ref(sim.createIssue(team, { title, description: body }).id),
       editWork: async (r, patch) => sim.editIssue(r.id, patch),
+      assignToConnection: async (r) => sim.editIssue(r.id, { assigneeId: sim.viewerId }),
+      closeWork: async (r) => sim.editIssue(r.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'completed')!.id }),
       commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
       labels: async (r) => {
         const labels = sim.teams.get(team)!.labels;

@@ -300,12 +300,8 @@ export class GithubIssues implements IssuesIntegration {
 
   async openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
     const first = opts.first ?? 50;
-    const repos = opts.project ? this.repos.filter((r) => r.fullName.toLowerCase() === opts.project!.repo.toLowerCase()) : this.repos;
-    if (opts.project && !repos.length)
-      throw new IntegrationError('invalid', `GitHub: ${opts.project.repo} no es un repositorio de la conexión ${this.connectionId}`);
-
     const works: ExternalWork[] = [];
-    for (const repo of repos) {
+    for (const repo of this.reposFor(opts.project)) {
       const { data } = await this.client.rest<RestIssue[]>(
         'GET',
         `/repos/${repo.fullName}/issues?state=open&sort=updated&direction=desc&per_page=${Math.min(100, first)}`,
@@ -313,6 +309,59 @@ export class GithubIssues implements IssuesIntegration {
       works.push(...data.filter((issue) => !issue.pull_request).map((issue) => this.view(repo, issue)));
     }
     return works.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, first);
+  }
+
+  // GitHub assigns people by login, never an app's bot: with an app, none.
+  async assigned(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    const login = this.actor.profile === 'app' ? null : this.actor.identity?.login;
+    if (!login) return [];
+
+    const first = opts.first ?? 50;
+    const works: ExternalWork[] = [];
+    for (const repo of this.reposFor(opts.project)) {
+      const { data } = await this.client.rest<RestIssue[]>(
+        'GET',
+        `/repos/${repo.fullName}/issues?state=open&assignee=${encodeURIComponent(login)}&sort=updated&direction=desc&per_page=${Math.min(100, first)}`,
+      );
+      works.push(...data.filter((issue) => !issue.pull_request).map((issue) => this.view(repo, issue)));
+    }
+
+    return works.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, first);
+  }
+
+  // A number (#12, or owner/repo#12) is read in each repo; other text goes
+  // to GitHub's issue search, in the connection's repos. Pull requests left out.
+  async search(query: string, opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    const q = query.trim();
+    if (!q) return [];
+
+    const first = opts.first ?? 50;
+    const repos = this.reposFor(opts.project);
+    const byNumber = /^(?:([\w.-]+\/[\w.-]+))?#?(\d+)$/.exec(q);
+    if (byNumber) {
+      const [, named, number] = byNumber;
+      const found: ExternalWork[] = [];
+      for (const repo of repos.filter((r) => !named || r.fullName.toLowerCase() === named.toLowerCase())) {
+        const issue = await this.readIssue(repo, Number(number)).catch((error: unknown) => {
+          if (error instanceof IntegrationError && error.code === 'not_found') return null;
+          throw error;
+        });
+        if (issue) found.push(this.view(repo, issue));
+      }
+
+      return found.slice(0, first);
+    }
+
+    const scope = repos.map((r) => `repo:${r.fullName}`).join(' ');
+    const { data } = await this.client.rest<{ items: RestIssue[] }>(
+      'GET',
+      `/search/issues?q=${encodeURIComponent(`${q} ${scope} is:issue`)}&sort=updated&order=desc&per_page=${Math.min(100, first)}`,
+    );
+
+    return data.items.flatMap((issue) => {
+      const repo = repos.find((r) => issue.html_url.toLowerCase().includes(`/${r.fullName.toLowerCase()}/issues/`));
+      return repo && !issue.pull_request ? [this.view(repo, issue)] : [];
+    });
   }
 
   async changeReference(ref: ExternalRef, { closes, project }: { closes: boolean; project: ProjectRef }): Promise<string> {
@@ -345,6 +394,16 @@ export class GithubIssues implements IssuesIntegration {
   }
 
   // A pull request's number is not_found: it isn't a work.
+  // The project's repo, or every repo of the connection's without one.
+  private reposFor(project?: ProjectRef): Repo[] {
+    if (!project) return this.repos;
+
+    const repos = this.repos.filter((r) => r.fullName.toLowerCase() === project.repo.toLowerCase());
+    if (!repos.length) throw new IntegrationError('invalid', `GitHub: ${project.repo} no es un repositorio de la conexión ${this.connectionId}`);
+
+    return repos;
+  }
+
   private async readIssue(repo: Repo, number: number): Promise<RestIssue> {
     const { data } = await this.client.rest<RestIssue>('GET', `/repos/${repo.fullName}/issues/${number}`);
     if (data.pull_request) throw new IntegrationError('not_found', `GitHub: ${repo.fullName}#${number} es un pull request, no un issue`);

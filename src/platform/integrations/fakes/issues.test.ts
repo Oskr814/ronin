@@ -23,6 +23,8 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
       world: {
         createWork: async (input) => fake.world.createWork(input),
         editWork: async (ref, patch) => fake.world.edit(ref, patch),
+        assignToConnection: async (ref) => fake.world.assign(ref, fake.actor.identity),
+        closeWork: async (ref) => fake.world.close(ref, 'completed'),
         commentCount: async (ref) => fake.world.comments(ref).length,
         labels: async (ref) => fake.world.created(ref).labels,
         commentAsPerson: async (ref, body) => {

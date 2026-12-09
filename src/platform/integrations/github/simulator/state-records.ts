@@ -303,8 +303,9 @@ export class SimRecords {
   }
 
   setAssignees(item: SimItem, logins: string[]): void {
-    // Like GitHub: logins that can't be assigned are left out without an error.
-    const next = [...new Set(logins)].map((l) => this.findUser(l)).filter((u): u is SimUser => u !== null);
+    // Like GitHub: logins that can't be assigned (nobody's, an app's bot)
+    // are left out without an error.
+    const next = [...new Set(logins)].map((l) => this.findUser(l)).filter((u): u is SimUser => u !== null && u.type !== 'Bot');
     if (next.map((u) => u.login).join('\n') === item.assignees.map((u) => u.login).join('\n')) return;
 
     item.assignees = next;

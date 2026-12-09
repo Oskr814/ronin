@@ -14,6 +14,11 @@ import { expectActorConsistent, expectIntegrationError, expectOptional, readAll 
 export interface IssuesWorld {
   // A work created by a person in the tracker, open and unassigned.
   createWork(input: { title: string; body?: string }): Promise<ExternalRef>;
+  // A person assigns it, in the tracker, to the connection's own account.
+  // Not where that account can't be assigned (a GitHub App's bot).
+  assignToConnection?(ref: ExternalRef): Promise<void>;
+  // A person closes it in the tracker, as done.
+  closeWork(ref: ExternalRef): Promise<void>;
   // A person edits it in the tracker.
   editWork(ref: ExternalRef, patch: { title: string }): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
@@ -91,6 +96,47 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect(ids.indexOf(made.ref.id)).toBeLessThan(ids.indexOf(older.id));
       expect(open.every((w) => w.status === 'open')).toBe(true);
       expect(await issues.openWorks({ project: h.project, first: 1 })).toHaveLength(1);
+    });
+
+    it('lista los abiertos asignados a la cuenta de la conexión, el último que cambió primero', async (ctx) => {
+      const assignToConnection = h.world.assignToConnection;
+      if (!assignToConnection) {
+        expect(await issues.assigned({ project: h.project })).toEqual([]);
+        return ctx.skip();
+      }
+      const mine = await h.world.createWork({ title: 'Mío' });
+      const later = await h.world.createWork({ title: 'Mío, después' });
+      const closed = await h.world.createWork({ title: 'Mío, cerrado' });
+      const theirs = await h.world.createWork({ title: 'De otra persona' });
+      const nobody = await h.world.createWork({ title: 'Sin asignar' });
+      for (const ref of [mine, later, closed]) await assignToConnection(ref);
+      // The harness's person may be the connection's own account (a dev's token).
+      if (h.person.id !== issues.actor.identity?.id) await issues.assign(theirs, h.person);
+      await h.world.closeWork(closed);
+
+      const assigned = await issues.assigned({ project: h.project });
+
+      expect(assigned.map((w) => w.ref.id)).toEqual([later.id, mine.id]);
+      expect(assigned.map((w) => w.ref.id)).not.toContain(nobody.id);
+      expect(assigned.map((w) => w.ref.id)).not.toContain(theirs.id);
+      expect(await issues.assigned({ project: h.project, first: 1 })).toHaveLength(1);
+    });
+
+    it('busca por texto y por clave, abiertos y cerrados, con la conexión en su referencia', async () => {
+      const csv = await h.world.createWork({ title: 'Exportar pedidos en CSV', body: 'Para contabilidad' });
+      const coupons = await h.world.createWork({ title: 'Cupones de descuento' });
+      await h.world.closeWork(coupons);
+      const key = (await issues.get(coupons)).key;
+
+      const byText = await issues.search('exportar', { project: h.project });
+      const byKey = await issues.search(key, { project: h.project });
+      const nothing = await issues.search('zzzz-nada-coincide', { project: h.project });
+
+      expect(byText.map((w) => w.ref.id)).toContain(csv.id);
+      expect(byText.map((w) => w.ref.id)).not.toContain(coupons.id);
+      expect(byKey.map((w) => w.ref.id)).toContain(coupons.id);
+      expect(byKey.find((w) => w.ref.id === coupons.id)).toMatchObject({ status: 'closed', ref: { connectionId: issues.connectionId, kind: 'work' } });
+      expect(nothing).toEqual([]);
     });
 
     it('con planificación, crea un proyecto una vez por clave, y un trabajo en él y en un ciclo, que se mueve a otro', async (ctx) => {
