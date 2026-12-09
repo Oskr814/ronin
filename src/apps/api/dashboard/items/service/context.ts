@@ -104,9 +104,9 @@ async function pendingWorkRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internalReviewFailed, preview, stuckWrites, own] = await Promise.all([
+  const [read, internal, preview, stuckWrites, own] = await Promise.all([
     itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
-    internalReviewFailedOn(ctx),
+    internalReviewOn(ctx),
     previewOn(ctx),
     stuckWritesOn(ctx),
     ownApprovalOn(ctx),
@@ -116,7 +116,8 @@ export async function itemContext(access: Access, id: string) {
     detail: {
       ...read,
       ...(own && read.pr ? { pr: approvedIn(read.pr, own) } : {}),
-      ...(internalReviewFailed ? { internalReviewFailed } : {}),
+      ...(internal === 'failed' ? { internalReviewFailed: true } : {}),
+      ...(internal === 'pending' ? { internalReviewPending: true } : {}),
       ...(preview ? { preview } : {}),
       ...(stuckWrites.length ? { stuckWrites } : {}),
     },
@@ -217,16 +218,25 @@ function approvedIn(pr: Discussion, own: OwnApproval): Discussion {
   return { ...pr, reviewDecision: 'APPROVED', decisions: [...decisions, { author: own.by, state: 'APPROVED' }] };
 }
 
-// Whether ronin's internal review failed on the head of the item's PR
-// (#491): the page says so, and offers asking for it again.
-async function internalReviewFailedOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<boolean> {
+// How ronin's internal review stands on the head of the item's PR: failed
+// (#491), the page says so and offers asking for it again; still to come
+// on one of ronin's PRs, Archivos says its presentation waits for it.
+async function internalReviewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub }): Promise<'failed' | 'pending' | null> {
   const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
-  const head = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber)?.headRefOid : undefined;
-  if (prNumber === undefined || !head) return false;
+  const pr = prNumber !== undefined ? ctx.gh?.prs.find((p) => p.number === prNumber) : undefined;
+  if (prNumber === undefined || !pr?.headRefOid) return null;
+
   try {
-    return (await withActiveRepo(ctx.entry, () => getInternalReviews())).failed[prNumber] === head;
+    const { reviewed, failed, seeded } = await withActiveRepo(ctx.entry, () => getInternalReviews());
+    if (failed[prNumber] === pr.headRefOid) return 'failed';
+
+    return seeded && reviewed[prNumber] !== pr.headRefOid && reviewedBranch(pr.headRefName) ? 'pending' : null;
   } catch (error) {
     log.error(`tablero: no se pudo leer la review interna de ${ctx.entry.productRepo}#${prNumber}`, error);
-    return false;
+    return null;
   }
 }
+
+// The branches of ronin's PRs that get an internal review: the code of an
+// issue, not its spec, its spike or its plan.
+const reviewedBranch = (branch: string) => branch.startsWith('ronin/') && !/\/(spec|spike|plan)$/.test(branch);

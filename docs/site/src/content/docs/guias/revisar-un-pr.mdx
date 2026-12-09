@@ -16,7 +16,7 @@ La pestaña **Archivos** de la ficha de un pull request es el *Files changed* de
 
 ## Que ronin presente el pull request
 
-**Presentar**, en la barra de Archivos, le pide a ronin que te cuente el cambio como lo contaría su autor a quien lo va a revisar: de qué se trata, qué toca cada archivo, lo que merece tu atención y las preguntas que conviene hacerse. Lo arma el compañero del pull request ([Preguntar sobre unas líneas](#preguntar-sobre-unas-líneas)), y queda arriba del diff. En un pull request de ronin no hace falta pedirla: ronin la arma al terminar su review interna, y ya está cuando abres *Archivos*. Si después llegan commits, se arma otra vez al terminar la review interna del commit nuevo.
+**Presentar**, en la barra de Archivos, le pide a ronin que te cuente el cambio como lo contaría su autor a quien lo va a revisar: de qué se trata, qué toca cada archivo, lo que merece tu atención y las preguntas que conviene hacerse. Lo arma el compañero del pull request ([Preguntar sobre unas líneas](#preguntar-sobre-unas-líneas)), y queda arriba del diff. En un pull request de ronin no hace falta pedirla: ronin la arma al terminar su review interna, y ya está cuando abres *Archivos*. Como la review interna corre con los checks en verde, mientras falta, junto a **Presentar** se lee «Llega sola al terminar la review interna». Si después llegan commits, se arma otra vez al terminar la review interna del commit nuevo.
 
 ![La presentación arriba del diff: el resumen, los archivos por categoría, lo que merece atención y las preguntas para ronin](../../../assets/capturas/presentar.png)
 
@@ -62,7 +62,7 @@ Mientras alguien tiene *Archivos* abierto, el compañero sigue listo, y la pregu
 
 ### Pedir cambios al compañero
 
-El mismo compañero hace cambios. Selecciona las líneas, elige **Pedir un cambio**, escribe y presiona **Pedir el cambio**, o pídelo desde el chat de la preview. Los cambios aparecen abajo, en **Cambios pedidos a ronin**, en *Archivos* y en la pestaña Preview, desde donde se envían o se descartan. ronin edita el taller del pull request y deja cada cambio como un commit, **sin subirlo**: la preview, que corre desde ese taller, lo muestra al recargarse. Así iteras varios cambios sin que cada uno dispare el CI, la review y la actualización de la preview.
+El mismo compañero hace cambios. Selecciona las líneas, elige **Pedir un cambio**, escribe y presiona **Pedir el cambio**, o pídelo desde el chat de la preview. Los cambios aparecen en **Cambios pedidos a ronin**, en *Archivos* arriba de los archivos (el botón **Cambios pedidos** de la barra lleva ahí) y en la pestaña Preview, desde donde se envían o se descartan. ronin edita el taller del pull request y deja cada cambio como un commit, **sin subirlo**: la preview, que corre desde ese taller, lo muestra al recargarse. Así iteras varios cambios sin que cada uno dispare el CI, la review y la actualización de la preview.
 
 - **Cada cambio** queda en la lista con lo que pediste, lo que ronin respondió, su commit y cuántos archivos tocó. Si ronin no cambió nada (el pedido ya estaba hecho o no convenía), lo dice.
 - **Deshacer el último** quita el commit del último cambio, si es tuyo. El siguiente pedido le dice a ronin qué se deshizo.

@@ -128,6 +128,9 @@ export interface ItemDetail {
   // ronin's internal review didn't run on the PR's head (#491): the page
   // says so and offers asking for it again. Read apart (service.ts), not cached.
   internalReviewFailed?: boolean;
+  // ronin's PR waits for its internal review on its head: its presentation
+  // comes after it (#917), and Archivos says so. Read apart, like the above.
+  internalReviewPending?: boolean;
   // The preview of its PR (#518): who to log in as and what was prepared to
   // try it. Read apart (service.ts), with the item, to whoever can see it:
   // never in the snapshot everyone gets.

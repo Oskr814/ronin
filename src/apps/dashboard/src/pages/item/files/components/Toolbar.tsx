@@ -6,6 +6,7 @@ import type { PrFiles } from '../model.js';
 import { prefs, saveDiffMode } from '../prefs.js';
 import type { Present } from '../usePresent.js';
 import { PresentButton } from './PresentButton.js';
+import { CHANGES_PANEL } from './ChangesPanel.js';
 
 interface Props {
   item: SnapshotItem;
@@ -14,6 +15,10 @@ interface Props {
   tree: boolean;
   setTree(on: boolean): void;
   present: Present;
+  // ronin's PR whose internal review is still to come: its presentation comes after it (#917).
+  presentAfterReview: boolean;
+  // The changes asked of ronin that aren't sent yet (#898, part 6).
+  changes: number;
   canAsk: boolean;
   // What the person's review carries, or how to start one.
   review: ReactNode;
@@ -22,7 +27,7 @@ interface Props {
 
 // Above the diffs: the tree's button on a phone, where the files come from,
 // unified or side by side, the presentation, the count, and the review.
-export function Toolbar({ item, data, files, tree, setTree, present, canAsk, review, redraw }: Props) {
+export function Toolbar({ item, data, files, tree, setTree, present, presentAfterReview, changes, canAsk, review, redraw }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? `https://github.com/${item.repo}/pull/${data.pr}` : null;
@@ -50,9 +55,15 @@ export function Toolbar({ item, data, files, tree, setTree, present, canAsk, rev
         open={present.shown}
         canAsk={canAsk}
         asking={present.asking}
+        afterReview={presentAfterReview}
         ask={() => void present.ask()}
         toggle={() => present.setOpen(!present.shown)}
       />
+      {changes > 0 && (
+        <button className="btn-s" onClick={() => document.getElementById(CHANGES_PANEL)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
+          Cambios pedidos · {changes}
+        </button>
+      )}
       <span>
         {files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
         <span className="addel">
