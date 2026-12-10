@@ -5,6 +5,7 @@ import { useCommonWords, useSettingsView, useShell } from '@apps/dashboard/src/s
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
+import { JiraProject } from './JiraProject.js';
 import { keyOf, queryOf } from './query.js';
 
 // JIRA Cloud in the workspace (#501): the connection (a site, with a
@@ -174,22 +175,7 @@ export function Jira({ x }: { x: IntegrationsData }) {
           <Row
             label="Proyecto"
             desc={current.site ? `De ${current.site}.` : undefined}
-            ctl={
-              <select
-                className="aj-in"
-                aria-label="Proyecto de JIRA"
-                data-intjiraproject
-                value={jira.scope?.projectKey ?? ''}
-                onChange={(event) => void setProject(event.target.value)}
-              >
-                {jira.scope ? null : <option value="">Elegir…</option>}
-                {current.check.projects.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.name} ({p.key})
-                  </option>
-                ))}
-              </select>
-            }
+            ctl={<JiraProject projects={current.check.projects} value={jira.scope?.projectKey ?? null} onChoose={(key) => void setProject(key)} />}
           />
         </Sec>
       ) : null}
