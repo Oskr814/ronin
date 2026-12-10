@@ -224,6 +224,10 @@ export interface IssueView {
   // to be taken.
   status: 'in-progress' | 'blocked' | 'other';
   slices: Slice[];
+  // Its open PRs outside its slices, the newest first: its spec's (#772).
+  // A GitHub issue finds them by «Closes #N» or its branch (linkPrs); a
+  // work of another tracker, only here.
+  prs?: number[];
   // Its issue in the tracker, to read it and write to it by the contract.
   tracker?: ExternalRef;
   // Its id in the model: what its runs record (#501, B6b).

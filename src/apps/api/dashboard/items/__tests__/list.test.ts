@@ -191,6 +191,26 @@ describe('buildItems', () => {
     expect(itemRunKeys('tienda/ENG-12', github({ issues: [work] }))).toEqual(['tienda/ENG-12', 'work:77']);
   });
 
+  it("shows a work of another tracker with its spec's PR before it has slices (#772)", () => {
+    const work = {
+      id: 'tienda/ENG-12',
+      key: 'ENG-12',
+      workId: '77',
+      title: 'El total',
+      url: 'https://linear.app/northwind/issue/ENG-12',
+      status: 'other' as const,
+      slices: [],
+      prs: [40],
+    };
+    const gh = github({ issues: [work], prs: [pr({ number: 40, isDraft: true, headRefName: 'ronin/eng-12/spec' })] });
+
+    const items = buildItems([REPO], [], [gh]);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: 'tienda/ENG-12', pr: { number: 40 }, prs: [40] });
+    expect(itemRunKeys('tienda/ENG-12', gh)).toEqual(['tienda/ENG-12', 'work:77', `${REPO}#40`]);
+  });
+
   it("counts a run on a slice's PR alone as the issue's, not as an item of its own", () => {
     const items = buildItems(
       [REPO],
