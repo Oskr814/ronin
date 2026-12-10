@@ -218,6 +218,16 @@ export class ModelWrites {
     });
   }
 
+  // The work's own change (a spec's PR, openWorkChange) merged or closed
+  // without merging: so the model doesn't keep it open for good (#772).
+  async workChangeEnded(target: WorkTarget, prNumber: number, merged: boolean): Promise<void> {
+    await this.on(target, `pull request #${prNumber} ${merged ? 'mergeado' : 'cerrado'}`, async (trx) => {
+      if (!merged) return closeChange(trx, this.ctx, this.deps.repo, prNumber);
+      const changeId = await changeIdOf(trx, this.deps.repo, prNumber);
+      if (changeId) await moveChange(trx, this.ctx, changeId, 'merged');
+    });
+  }
+
   // A slice's PR closed without merging: its change, for whoever follows the work (a portal request, #838).
   async sliceClosed(target: WorkTarget, prNumber: number): Promise<void> {
     await this.on(target, `pull request #${prNumber} cerrado`, (trx) => closeChange(trx, this.ctx, this.deps.repo, prNumber));
