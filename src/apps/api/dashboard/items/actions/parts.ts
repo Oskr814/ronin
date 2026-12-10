@@ -139,3 +139,43 @@ export function pendingActions(repos: string[], tracker: string, apps: string[])
   }
   return actions;
 }
+
+// Linking a pull request that already exists to an issue of JIRA (#945):
+// offered while it has none, among the repo's open ones that aren't any
+// issue's; unlinking, once it has the one a person linked. Only JIRA moves
+// its issue on when it merges (issues.advance).
+export function linkActions(
+  work: { linkedPr?: number } | undefined,
+  pr: number | undefined,
+  detail: ItemDetail | undefined,
+  open: Array<{ number: number; title: string; headRefName: string; author: string; isDraft: boolean }>,
+  taken: ReadonlySet<number>,
+): Array<Omit<ActionView, 'preview'>> {
+  if (detail?.work?.tracker !== 'Jira' || detail.work.status !== 'open') return [];
+
+  if (pr !== undefined)
+    return work?.linkedPr === pr
+      ? [
+          {
+            id: 'unlink-pr',
+            label: 'Desvincular el pull request',
+            command: 'desvincular',
+            help: `#${pr} deja de estar en este issue, y su enlace sale de Jira. El pull request queda como está.`,
+          },
+        ]
+      : [];
+
+  const prs = open
+    .filter((p) => !taken.has(p.number))
+    .map((p) => ({ number: p.number, title: p.title, branch: p.headRefName, author: p.author, draft: p.isDraft }));
+
+  return [
+    {
+      id: 'link-pr',
+      label: 'Vincular un pull request',
+      command: 'vincular',
+      prs,
+      help: `Uno que ya existe: ronin lo muestra en este issue y deja su enlace en Jira. Cuando se mergea, el issue pasa a la siguiente transición de su workflow. ronin no lo trabaja: para eso, Delegar a ronin.`,
+    },
+  ];
+}

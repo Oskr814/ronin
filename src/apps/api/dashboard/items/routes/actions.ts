@@ -16,6 +16,7 @@ import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
 import { repoApps } from '@domains/runtime/manifest.js';
 import { runPendingAction } from '../tracker.js';
+import { runLinkAction } from '../actions/link.js';
 import { closingRef, itemContext } from '../service.js';
 import { MAX_BODY, NO_ITEM, numbersOf } from './shared.js';
 
@@ -62,7 +63,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
-      // { action, text?, app?, repo? }
+      // { action, text?, app?, repo?, pr? }
       .post(
         '/:id/actions',
         onlyJson,
@@ -73,14 +74,24 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             text: z.unknown().optional(),
             app: z.unknown().optional(),
             repo: z.string().max(200).optional(),
+            // The pull request to link (#945).
+            pr: z.number().int().positive().optional(),
           }),
         ),
         async (c) => {
-          const { action, text, app, repo } = c.req.valid('json');
+          const { action, text, app, repo, pr } = c.req.valid('json');
           const ctx = await itemContext(c.env.access, c.req.param('id'));
           if (!ctx) return c.json(NO_ITEM, 404);
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
+          // A pull request linked to the issue, or unlinked (#945): it moves to ronin's works, or its PR leaves the page.
+          if (ctx.ref.kind === 'work' && (action === 'link-pr' || action === 'unlink-pr')) {
+            const done = await runLinkAction(ctx.entry, ctx.ref, ctx.gh, ctx.detail, c.env.session.login, action, pr);
+            expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });
+            expireDetails(ctx.entry.productRepo);
+            expireGithub(ctx.entry.productRepo);
+            return c.json(done, 200);
+          }
           if (ctx.ref.kind === 'work' && ctx.ref.pending) return c.json(await askPending(c.env, ctx, { action, text, app, repo }, wake), 200);
           // One the model has that nobody delegated: delegated, a spec or an exploration asked, the same way, in its repo.
           if (

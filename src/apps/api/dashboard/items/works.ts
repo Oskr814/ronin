@@ -59,7 +59,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         join.onRef('ref.entity_id', '=', 'changes.id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
       )
       .leftJoin('tasks', 'tasks.change_id', 'changes.id')
-      .select(['changes.work_id', 'ref.external_id'])
+      .select(['changes.work_id', 'changes.linked_by', 'ref.external_id'])
       .where('changes.work_id', 'in', ids)
       .where('changes.state', 'in', ['open', 'merged'])
       .where('tasks.id', 'is', null)
@@ -82,6 +82,8 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       // A slice counts from 0; a task's position, from 1.
       .map((t) => ({ index: t.position - 1, title: t.title, checked: t.state === 'merged', prNumber: prNumberIn(repo, t.external_id) }));
     const prs = loose.filter((c) => c.work_id === work.id).flatMap((c) => prNumberIn(repo, c.external_id) ?? []);
+    const linked = loose.find((c) => c.work_id === work.id && c.linked_by !== null);
+    const linkedPr = linked ? (prNumberIn(repo, linked.external_id) ?? undefined) : undefined;
 
     return [
       {
@@ -94,6 +96,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         slices,
         ...(prs.length ? { prs } : {}),
+        ...(linkedPr !== undefined ? { linkedPr } : {}),
         ...(work.state === 'new' ? { undelegated: true as const } : {}),
         ...(ref ? { tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) } } : {}),
       },

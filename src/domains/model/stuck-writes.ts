@@ -26,6 +26,8 @@ const WHAT: Record<string, string> = {
   'issues.assign': 'el asignado del issue',
   'issues.reflectTasks': 'las tareas del issue',
   'issues.linkChange': 'el enlace del pull request en el issue',
+  'issues.unlinkChange': 'quitar el enlace del pull request del issue',
+  'issues.advance': 'avanzar el issue en su workflow',
   'code.openChange': 'abrir el pull request',
   'code.updateChange': 'poner al día el pull request',
   'code.comment': 'un comentario en el pull request',
