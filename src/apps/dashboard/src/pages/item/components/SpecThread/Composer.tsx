@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { queryClient } from '@apps/dashboard/src/shell/state.js';
-import { ACCEPT, attachRefusal, MAX_FILES, requestSpecPr, specKey, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
+import { ACCEPT, attachRefusal, interruptSpec, MAX_FILES, requestSpecPr, specKey, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { Composer as Chat } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { send } from './send.js';
@@ -10,8 +10,22 @@ import { send } from './send.js';
 const drafts = new Map<string, string>();
 
 // The box under the spec's conversation, with its attachments: the
-// conversation's chat box (#841).
-export function Composer({ item, session, busy }: { item: SnapshotItem; session: SpecSession; busy: boolean }) {
+// conversation's chat box (#841). It writes also while ronin answers: the
+// message reaches that answer, and Detener stops it (#931). It waits only
+// while the pull request is being opened (`held`).
+export function Composer({
+  item,
+  session,
+  answering,
+  working,
+  held,
+}: {
+  item: SnapshotItem;
+  session: SpecSession;
+  answering: boolean;
+  working: boolean;
+  held: boolean;
+}) {
   const me = useSession();
   const w = useWords()(item.repo);
   const shell = useShell();
@@ -31,8 +45,15 @@ export function Composer({ item, session, busy }: { item: SnapshotItem; session:
       shell.toast(`No se pudo pedir el ${w.change.one}: ${(e as Error).message}`);
     }
   };
+  const stop = async () => {
+    try {
+      await interruptSpec(session.id);
+    } catch (e) {
+      shell.toast(`No se pudo detener la respuesta: ${(e as Error).message}`);
+    }
+  };
   const submit = async () => {
-    if (busy || empty) return;
+    if (held || empty) return;
     const sent = { text: text.trim(), files };
     setText('');
     setFiles([]);
@@ -59,9 +80,15 @@ export function Composer({ item, session, busy }: { item: SnapshotItem; session:
       }}
       onSend={() => void submit()}
       sendKey="ctrl-enter"
-      placeholder={busy ? 'Puedes escribirle cuando termine de responder' : 'Escríbele a ronin sobre el spec'}
+      placeholder={
+        held
+          ? `Puedes escribirle cuando abra el ${w.change.one}`
+          : answering
+            ? 'Escríbele a ronin: lo lee mientras responde'
+            : 'Escríbele a ronin sobre el spec'
+      }
       label="Mensaje para ronin sobre el spec"
-      disabled={busy}
+      disabled={held}
       canSend={!empty}
       onFiles={attach}
       accept={ACCEPT}
@@ -94,12 +121,18 @@ export function Composer({ item, session, busy }: { item: SnapshotItem; session:
         </span>
       }
       actions={
-        !session.prNumber &&
-        !session.prState &&
-        session.files.length > 0 && (
-          <button className="btn-s" disabled={busy} onClick={() => void openPr()}>
-            Abrir el {w.change.one}
+        working ? (
+          <button className="btn-s" title="Detiene esta respuesta: lo que lleva escrito queda, y el spec sigue" onClick={() => void stop()}>
+            Detener
           </button>
+        ) : (
+          !session.prNumber &&
+          !session.prState &&
+          session.files.length > 0 && (
+            <button className="btn-s" disabled={answering} onClick={() => void openPr()}>
+              Abrir el {w.change.one}
+            </button>
+          )
         )
       }
     />

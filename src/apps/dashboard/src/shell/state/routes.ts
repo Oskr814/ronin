@@ -14,6 +14,7 @@ import {
   select,
 } from './navigation.js';
 import { loadDetail, loadRuns, refresh } from './reading.js';
+import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
 
 // ---------- routes
 // /pedidos, /pedidos/<n> (#132), /portal (the accounts, admins only),
@@ -186,6 +187,10 @@ function listenLive() {
       specRefresh = 0;
       void refresh();
     }, 3_000);
+  });
+  // The text of a spec's answer as it's written (#931).
+  stream.addEventListener('spec-text', (event) => {
+    liveTextArrived(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof liveTextArrived>[0]);
   });
   // A PR's presentation asked, being made or done (#479): Archivos reads it again.
   stream.addEventListener('presentation', () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { specKey } from '@apps/dashboard/src/lib/spec.js';
+import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
 import { Item } from './Item.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
@@ -187,24 +188,48 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(document.querySelector('.chat-composer .att')).toBeNull();
   });
 
-  it('shows one indicator while ronin answers, with its last step, and holds the box', () => {
+  it('shows one line while ronin answers, with its step and not the ones done, and lets the person write and stop it (#931)', async () => {
     // Arrange
     const working = [
       ...answered,
       message({ n: 3, author: 'ana-dev', text: 'Y en la lista', status: 'taken' }),
-      message({ n: 4, status: 'working', steps: ['Leyó web/src/Lista.tsx'] }),
+      message({ n: 4, status: 'working', steps: ['Leyó web/src/Ficha.tsx', 'Leyó web/src/Lista.tsx'] }),
+      message({ n: 5, author: 'luis-qa', text: 'Y el correo', status: 'told' }),
     ];
+    const { container } = show(working);
 
     // Act
-    const { container } = show(working);
+    fireEvent.click(screen.getByRole('button', { name: 'Detener' }));
 
     // Assert
     expect(container.querySelectorAll('.typing')).toHaveLength(1);
     expect(container.querySelector('.sw-now')?.textContent).toBe('Leyendo web/src/Lista.tsx…');
+    expect(container.textContent).not.toContain('Leyó web/src/Ficha.tsx');
     expect(container.querySelector('.sw-time')?.textContent).toMatch(/\d+ (s|min)/);
-    expect(screen.getByRole('button', { name: 'Enviar' })).toHaveProperty('disabled', true);
+    expect(container.textContent).toContain('le llega mientras responde');
+    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin sobre el spec' }).getAttribute('placeholder')).toBe(
+      'Escríbele a ronin: lo lee mientras responde',
+    );
     expect(screen.queryByRole('button', { name: /Sí, en las dos/ })).toBeNull();
     expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin ronin responde');
+    await waitFor(() => expect(posted.map(([url]) => url)).toContain('/api/spec/sp1/interrupt'));
+  });
+
+  it('shows the text of the answer as it comes, in place of the indicator (#931)', async () => {
+    // Arrange
+    const working = [...answered, message({ n: 3, status: 'working', steps: ['Leyó web/src/Lista.tsx'] })];
+    const { container } = show(working);
+
+    // Act
+    act(() => {
+      liveTextArrived({ session: 'sp1', n: 3, from: 0, add: 'La lista ya tiene una columna para el correo, ' });
+      liveTextArrived({ session: 'sp1', n: 3, from: 46, add: 'así que el teléfono va al lado.' });
+    });
+
+    // Assert
+    expect(container.querySelector('.typing')).toBeNull();
+    expect(container.querySelector('.msg[data-n="3"]')?.textContent).toContain('La lista ya tiene una columna para el correo, así que el teléfono va al lado.');
   });
 
   it('shows each prototype after the answer that asked for it: while it is made, and then its pairs and its draft change (#801)', () => {

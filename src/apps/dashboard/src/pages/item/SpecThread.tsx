@@ -15,7 +15,8 @@ import { lastAnswer, status } from './components/SpecThread/model.js';
 // A spec's conversation in the issue's tab (#772): ronin on the left, the
 // team on the right, like a chat; the answers ronin suggests as buttons and
 // the sections of the spec it changed under each answer; one indicator
-// while it reads or answers. The box below writes to it, with attachments.
+// while it reads or answers, and its text as it comes. The box below writes
+// to it, with attachments, also while ronin answers (#931).
 // It goes on until the spec's pull request is merged, or someone stops it.
 
 export function SpecThread({ item }: { item: SnapshotItem }) {
@@ -82,7 +83,13 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
             <PrototypeCard key={`p${p.n}`} p={p} session={session} />
           ))}
         <End session={session} />
-        <Composer item={item} session={session} busy={answering(messages) || session.prState === 'requested' || session.prState === 'opening'} />
+        <Composer
+          item={item}
+          session={session}
+          answering={answering(messages)}
+          working={messages.some((m) => m.author === 'ronin' && m.status === 'working')}
+          held={session.prState === 'requested' || session.prState === 'opening'}
+        />
       </Thread>
     </section>
   );
