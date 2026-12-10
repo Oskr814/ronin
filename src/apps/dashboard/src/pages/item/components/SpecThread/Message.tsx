@@ -5,6 +5,7 @@ import type { SpecMessage, SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { fileAnchor } from '@apps/dashboard/src/pages/item/files/diff.js';
 import { Avatar } from '@apps/dashboard/src/pages/item/model.js';
 import { SpecWorking } from '@apps/dashboard/src/pages/item/SpecWorking.js';
+import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import type { Message as ChatMessage } from '@ui/components/conversation/types.js';
 import { RONIN } from './model.js';
@@ -21,8 +22,8 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
     avatar: (c) => (c.fromAgent ? <span className="av ronin">浪</span> : <Avatar login={c.author} />),
     when,
     text: (c) => (c.text ? <Md text={c.text} repo={item.repo} /> : null),
-    working: (c) => <SpecWorking steps={c.steps ?? []} since={c.at} />,
-    note: (c) => (c.status === 'queued' ? 'en cola' : c.status === 'taken' ? 'ronin lo está leyendo' : null),
+    working: (c) => <Working m={m} session={session} item={item} since={c.at} />,
+    note: (c) => NOTES[c.status] ?? null,
     below: () => (
       <>
         {m.changed.length > 0 && (
@@ -41,6 +42,17 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
   };
 
   return <MessageView m={chatMessage(m, session)} parts={parts} />;
+}
+
+// Where a message of the team is (#931): one written while ronin answers reaches that answer.
+const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'ronin lo está leyendo' };
+
+// An answer under way: what it's doing until its text starts, and then the text as it comes (#931).
+function Working({ m, session, item, since }: { m: SpecMessage; session: SpecSession; item: SnapshotItem; since: string }) {
+  const text = useLiveText(session.id, m.n, m.text);
+  if (!text) return <SpecWorking steps={m.steps} since={since} />;
+
+  return <Md text={text} repo={item.repo} />;
 }
 
 // The spec's message as the chat shows any.

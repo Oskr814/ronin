@@ -83,6 +83,11 @@ export async function requestSpecPr(id: string): Promise<void> {
   await post(`/api/spec/${encodeURIComponent(id)}/pr`, '{}');
 }
 
+// Stops the answer under way (#931): what it wrote stays, and the spec goes on.
+export async function interruptSpec(id: string): Promise<void> {
+  await post(`/api/spec/${encodeURIComponent(id)}/interrupt`, '{}');
+}
+
 export async function stopSpec(id: string): Promise<void> {
   await ok(client.api.spec[':id'].stop.$post({ param: { id } }));
 }

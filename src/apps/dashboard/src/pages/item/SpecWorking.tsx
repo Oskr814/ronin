@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 // What ronin is doing while it answers a spec's message (#772), the way an
-// agent's terminal shows it: the step going on as an action in progress
-// («Leyendo …»), the last few done under it, and the time it's been at it.
+// agent's terminal shows it: one line with the step going on as an action
+// in progress («Leyendo …») and the time it's been at it, without piling
+// up the steps done (#931).
 // Before the first step and between steps (it thinks, it writes), a phrase that changes every few
 // seconds, so it never looks stuck.
 
-const SHOWN_DONE = 3;
 // A step older than this is no longer what it's doing: it's thinking.
 const STEP_FRESH_MS = 8_000;
 const PHRASE_MS = 3_500;
@@ -47,19 +47,9 @@ export function SpecWorking({ steps, since }: { steps: string[]; since: string }
   const last = steps.at(-1);
   const fresh = last !== undefined && now - changed.current.at < STEP_FRESH_MS;
   const doing = fresh ? going(last) : phraseAt(now);
-  const done = (fresh ? steps.slice(0, -1) : steps).slice(-SHOWN_DONE);
 
   return (
     <div className="spec-working" aria-live="polite">
-      {done.length > 0 && (
-        <ul className="sw-done">
-          {done.map((s, i) => (
-            <li key={`${steps.length}-${i}`} title={s}>
-              {s}
-            </li>
-          ))}
-        </ul>
-      )}
       <span className="typing">
         <span className="dot live" />
         <span key={doing} className="sw-now" title={`${doing}…`}>
