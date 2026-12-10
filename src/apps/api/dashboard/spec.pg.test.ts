@@ -152,10 +152,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
   it('serve a prototype in HTML isolated, its last version, and nothing for one without a page (#931)', async () => {
     // Arrange
     const started = (await (await call('/', json({ item: `${REPO}#47` }))).json()) as { session: { id: string } };
-    const session = (await getSession(db, started.session.id))!;
-    const made = await createPrototype(db, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
+    const session = (await getSession(db!, started.session.id))!;
+    const made = await createPrototype(db!, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
     const empty = await call(`/${session.id}/prototypes/${made.n}/html`, { method: 'GET' });
-    await savePrototypeVersion(db, session, made.n, { html: '<main>La lista</main>', message: null });
+    await savePrototypeVersion(db!, session, made.n, { html: '<main>La lista</main>', message: null });
 
     // Act
     const page = await call(`/${session.id}/prototypes/${made.n}/html`, { method: 'GET' });
