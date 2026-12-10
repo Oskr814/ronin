@@ -584,6 +584,18 @@ a {
   font-size: 12.5px;
   color: var(--faint);
 }
+/* What a tracker's search found (#501): one not ronin's, and one closed. */
+.trk-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.trk-wait .dot {
+  margin: 0;
+}
+.item.trk.closed .t {
+  color: var(--muted);
+}
 .item {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;

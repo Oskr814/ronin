@@ -23,6 +23,7 @@ import { Following } from './Following.js';
 import { itemRef } from './itemText.js';
 import { ItemRow } from './ItemRow.js';
 import { XplRow } from './XplRow.js';
+import { TrackerResults, useTrackerSearch } from './TrackerSearch.js';
 
 export function Tree() {
   const words = useWords();
@@ -31,6 +32,8 @@ export function Tree() {
   // yet (#501, B6d; #699): in their workspace's first repo, after ronin's,
   // as more of its issues. Read every minute.
   const { data: tracker } = useQuery({ queryKey: TRACKER_KEY, queryFn: readTracker, refetchInterval: 60_000 });
+  // Searching, the trackers' own search too (#501, step 3).
+  const remote = useTrackerSearch(S.page === 'ajustes' || S.filter ? '' : S.q.trim());
   if (S.page === 'ajustes') return <div className="tree" id="tree" />;
   if (S.filter === 'queue') {
     const queue = snap.runner.queue;
@@ -100,6 +103,11 @@ export function Tree() {
   const xpls = xplRows().filter(
     (r) => (S.filter !== 'running' || r.running) && (!q || r.app.toLowerCase().includes(q) || (num && r.pr?.number === Number(num))),
   );
+  // What the sidebar lists already: the trackers' search doesn't repeat it.
+  const listedIds = new Set([
+    ...snap.items.filter(shown).map((item) => item.id),
+    ...(tracker?.queues ?? []).flatMap((queue) => queue.issues.map((issue) => trackerItemId(queue, issue))),
+  ]);
   return (
     <div className="tree" id="tree">
       {S.filter !== 'running' && <Following q={q} />}
@@ -114,7 +122,7 @@ export function Tree() {
           ))}
         </>
       ) : null}
-      {snap.repos.map((repo) => {
+      {snap.repos.map((repo, index) => {
         // A blocked one in its place, with its red dot: no group of its own.
         const items = [...snap.items.filter((item) => item.repo === repo && shown(item)), ...undelegated(repo)];
         return (
@@ -155,6 +163,9 @@ export function Tree() {
                 <span className="t">Abrir #{num}</span>
                 <span className="sub">{repoShort(repo)}, aunque esté cerrado o no tenga issue</span>
               </button>
+            ) : null}
+            {q ? (
+              <TrackerResults repo={repo} first={index === 0} groups={remote.groups} waiting={remote.waiting} retry={remote.retry} shown={listedIds} />
             ) : null}
           </Fragment>
         );

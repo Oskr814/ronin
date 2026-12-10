@@ -242,7 +242,7 @@ export async function trackerIssue(entry: RepoEntry, workspace: string, issueId:
 }
 
 // The tracker and its scope: «Linear · ENG», «JIRA · APP».
-function queueLabel(integration: string, scope: unknown): string {
+export function queueLabel(integration: string, scope: unknown): string {
   const s = scope as { linear?: { teamKey?: string }; jira?: { projectKey?: string } } | null;
   if (integration === 'linear' && s?.linear?.teamKey) return `Linear · ${s.linear.teamKey}`;
   if (integration === 'jira' && s?.jira?.projectKey) return `JIRA · ${s.jira.projectKey}`;
