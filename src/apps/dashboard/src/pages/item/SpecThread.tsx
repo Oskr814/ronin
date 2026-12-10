@@ -37,7 +37,7 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
   }, [session]);
   // While the person is at the end, the end stays in view as the conversation grows:
   // a message, or the text of an answer as it comes (#931). Scrolled up, it doesn't move.
-  const open = session !== undefined && session.status !== 'closed';
+  const open = session != null && session.status !== 'closed';
   useEffect(() => followEnd(thread.current, open), [open]);
   // The earlier ones come in above: what was being read stays where it was.
   const [loading, setLoading] = useState(false);
