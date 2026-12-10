@@ -72,3 +72,86 @@ describe('the agent of a conversation', () => {
     expect(agent.busy).toBe(false);
   });
 });
+
+describe('the agent of a conversation that stays up (#931)', () => {
+  // A process that takes a message during its turn, and the turn it opens for one it didn't read.
+  function live() {
+    const made: Array<{ opts: LiveAgentOptions; stopped: boolean; told: string[] }> = [];
+    let release: (r: TurnResult) => void = () => {};
+    const make = (o: LiveAgentOptions): TurnProcess => {
+      const entry = { opts: o, stopped: false, told: [] as string[] };
+      made.push(entry);
+
+      return {
+        sessionId: `s-${made.length}`,
+        start: async () => {},
+        ask: (text) => (text === 'espera' ? new Promise((resolve) => (release = resolve)) : Promise.resolve(answered(`a ${text}`))),
+        tell: (text) => (entry.told.push(text), true),
+        follow: async () => answered('lo que faltaba'),
+        stop: async () => {
+          entry.stopped = true;
+        },
+      };
+    };
+
+    return { made, make, release: (r: TurnResult) => release(r) };
+  }
+
+  it('answers the next turn in the same process, and ends it after a while without turns', async () => {
+    // Arrange
+    const { made, make } = live();
+    const agent = new TurnAgent(OPTS, null, make, { idleMs: 20 });
+
+    // Act
+    await agent.ask('hola', () => {});
+    const started = agent.starting;
+    await agent.ask('sigue', () => {});
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Assert
+    expect(started).toBe(false);
+    expect(made).toHaveLength(1);
+    expect(made[0]!.stopped).toBe(true);
+    expect(agent.starting).toBe(true);
+  });
+
+  it('tells the turn under way a message, and refuses one with no turn going on', async () => {
+    // Arrange
+    const { made, make, release } = live();
+    const agent = new TurnAgent(OPTS, null, make, { idleMs: 1000 });
+    const before = agent.tell('antes');
+
+    // Act
+    const answer = agent.ask('espera', () => {});
+    await new Promise((r) => setTimeout(r, 0));
+    const during = agent.tell('y esto');
+    release({ ...answered('listo'), unheard: 1 });
+    const result = await answer;
+    const followed = await agent.follow(() => {});
+    await agent.stop();
+
+    // Assert
+    expect(before).toBe(false);
+    expect(during).toBe(true);
+    expect(made[0]!.told).toEqual(['y esto']);
+    expect(result.unheard).toBe(1);
+    expect(followed.reply).toBe('lo que faltaba');
+  });
+
+  it('ends the process of a turn someone stopped with a message it did not read, so nothing answers it later', async () => {
+    // Arrange
+    const { made, make, release } = live();
+    const agent = new TurnAgent(OPTS, null, make, { idleMs: 1000 });
+
+    // Act
+    const answer = agent.ask('espera', () => {});
+    await new Promise((r) => setTimeout(r, 0));
+    agent.tell('y esto');
+    release({ ...answered(''), ok: false, interrupted: true, unheard: 1 });
+    await answer;
+
+    // Assert
+    expect(made[0]!.stopped).toBe(true);
+    expect(agent.starting).toBe(true);
+  });
+});

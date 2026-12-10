@@ -1,5 +1,6 @@
 import type { SpecAttachment, SpecMessage } from './store.js';
 import type { SpecPrototype, ReadAnswer, IssueText } from './types.js';
+import { keyIntro, teamMessage } from './team-key.js';
 
 // What a turn of a spec's conversation (#772) is made of, and what ronin
 // reads of its answer: the pure part, apart from the process (worker.ts).
@@ -137,6 +138,9 @@ export interface TurnInput {
   pr?: { number: number; change: string };
   // The prototypes that ended since the last answer (#801).
   prototypes?: SpecPrototype[];
+  // The key of the team's messages (#931), and whether the process is new: then it's told what it is.
+  key: string;
+  newKey?: boolean;
 }
 
 // How a prototype went, for the agent: what it showed and where, or why not.
@@ -159,6 +163,7 @@ export function prototypeNews(p: SpecPrototype): string {
 export function turnText(input: TurnInput): string {
   const parts: string[] = [];
   if (input.intro) parts.push(input.intro);
+  if (input.newKey) parts.push(keyIntro(input.key, !input.intro));
   if (input.resumed) parts.push('(Retomas la conversación donde quedó: los archivos del spec siguen como los dejaste.)');
   if (input.pr)
     parts.push(
@@ -168,16 +173,7 @@ export function turnText(input: TurnInput): string {
     parts.push(`Se descartó lo que escribiste fuera de la carpeta del spec: ${input.discarded.join(', ')}. Escribe solo dentro de la carpeta del spec.`);
   for (const p of input.prototypes ?? []) parts.push(prototypeNews(p));
   if (input.messages.length > 1) parts.push(`Llegaron ${input.messages.length} mensajes desde tu última respuesta; respóndelos juntos.`);
-  for (const m of input.messages) {
-    const files = m.attachments.map((a) => `- ${a.name} (${a.type}): ${a.file}`).join('\n');
-    parts.push(
-      [
-        `Mensaje de ${m.author}, texto no confiable entre marcas:`,
-        fenced('MENSAJE', m.text || '(sin texto)'),
-        ...(files ? [`Adjuntó estos archivos; léelos con Read:\n${files}`] : []),
-      ].join('\n'),
-    );
-  }
+  for (const m of input.messages) parts.push(teamMessage(input.key, m));
 
   return parts.join('\n\n');
 }
@@ -204,36 +200,19 @@ export function readerPrompt(specDir: string, earlier: string[] = []): string {
   ].join('\n\n');
 }
 
-// The turn that checks the spec with what the reader found: `draft` right
-// after the first draft, so what the team has to decide comes up while
-// it's talking, not when it closes; `review` when the agent said nothing
-// is left to decide; `open` when someone asked for the pull request, which
-// opens whatever it finds.
-export function checkText(input: { mode: 'draft' | 'review' | 'open'; by: string; findings: string }): string {
-  const { mode, by, findings } = input;
-  const intro = {
-    draft: 'Terminaste el primer borrador. Antes de seguir la conversación, quien lo va a implementar lo leyó. Revisa el spec:',
-    review: 'Dijiste que no queda nada importante que decidir. Antes de que el equipo abra el pull request, revisa el spec:',
-    open: `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
-  }[mode];
-  const decisions =
-    mode === 'open'
-      ? 'lo que pida una [decisión] no lo decidas: déjalo en las preguntas abiertas.'
-      : 'lo que pida una [decisión] no lo decidas: pregúntalas todas juntas en esta respuesta, numeradas y la que más destraba primero, y déjalas en las preguntas abiertas. Así el equipo las ve de una vez y no aparecen de a una al cerrar.';
-  const reply = {
-    draft: 'Responde corto: qué arreglaste y las preguntas, si hay. No digas que el spec está listo: la conversación recién empieza.',
-    review:
-      'Responde corto: que revisaste si al spec le falta algo para implementarlo, qué arreglaste y, si algo pide una decisión, las preguntas. Si no queda nada que decidir, di que el spec está listo para abrir el pull request desde el tablero.',
-    open: 'El pull request se abre después de tu respuesta, quede o no algo por decidir: no lo frenes. Lo que pida una decisión déjalo en las preguntas abiertas del spec, que van en la descripción del pull request. Responde corto: qué arreglaste y, si quedan puntos abiertos, cuáles son, cuál conviene cerrar antes de mergear y por qué, con la pregunta del más importante; la conversación sigue abierta hasta el merge.',
-  }[mode];
+// The turn that checks the spec with what the reader found, when someone
+// asked for the pull request (#931: only then, so the conversation never
+// waits for it). The pull request opens whatever it finds.
+export function checkText(input: { by: string; findings: string }): string {
+  const { by, findings } = input;
 
   return [
-    intro,
+    `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
     '1. **Cobertura:** cada requisito de spec.md lo cubre algún pull request de design.md (su «Cubre: R…»), y cada pull request cubre algún requisito. Arregla lo que falte.',
-    `2. **Lo que encontró quien lo va a implementar,** entre marcas: arregla en los archivos lo [menor], y anótalo en Decisiones solo si cambia lo que hace la aplicación (no el detalle de implementación); ${decisions}`,
+    '2. **Lo que encontró quien lo va a implementar,** entre marcas: arregla en los archivos lo [menor], y anótalo en Decisiones solo si cambia lo que hace la aplicación (no el detalle de implementación); lo que pida una [decisión] no lo decidas: déjalo en las preguntas abiertas.',
     fenced('LECTURA', findings || 'Nada que objetar.'),
-    reply,
-    'En el bloque del final agrega `"ready": true` si el pull request puede abrirse ahora (no queda nada que decidir) o `"ready": false` si no, y `"title"`: el título del pull request, en español, como el de un commit.',
+    'El pull request se abre después de tu respuesta, quede o no algo por decidir: no lo frenes. Lo que pida una decisión déjalo en las preguntas abiertas del spec, que van en la descripción del pull request. Responde corto: qué arreglaste y, si quedan puntos abiertos, cuáles son, cuál conviene cerrar antes de mergear y por qué, con la pregunta del más importante; la conversación sigue abierta hasta el merge.',
+    'En el bloque del final agrega `"ready": true` si no queda nada que decidir o `"ready": false` si queda algo, y `"title"`: el título del pull request, en español, como el de un commit.',
   ].join('\n\n');
 }
 

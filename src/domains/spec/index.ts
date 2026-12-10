@@ -5,7 +5,7 @@
 
 export { AttachmentRefused, MAX_BYTES, MAX_FILES, keepAttachments, refusalOf } from './attachments.js';
 export { launchPrototypeWorker } from './issue-prototype.js';
-export { start, stop, sweepSpecs, wake } from './lifecycle.js';
+export { interruptAnswer, start, stop, sweepSpecs, wake } from './lifecycle.js';
 export { announce, conversationUrl } from './milestones.js';
 export { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';

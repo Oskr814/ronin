@@ -1,6 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
-import type { TurnResult } from '@platform/integrations/contract/agent.js';
+import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
 import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
 import {
   addMessage,
@@ -15,9 +15,11 @@ import {
   type SpecMessage,
   type SpecSession,
 } from './store.js';
-import { checkText, prBody, readAnswer, sectionOf, splitWrites, turnText } from './turn.js';
+import { readAnswer, splitWrites, turnText } from './turn.js';
 import type { ReadAnswer, SpecPrototype, SpecOps } from './types.js';
-import { PR_NOTE } from './pr.js';
+import { CHECK_STEP, SpecPullRequest, type TurnOutcome } from './conversation/pull-request.js';
+import { newKey, teamMessage } from './team-key.js';
+import { LiveText } from './live-text.js';
 
 // A spec's conversation while its process runs (#772): it takes the team's
 // messages, all those queued since the last answer as one turn, gives them
@@ -25,17 +27,25 @@ import { PR_NOTE } from './pr.js';
 // away the rest, and writes ronin's answer. When someone asks for the pull
 // request, it checks the spec first (coverage, and what a reader who'll
 // implement it found) and opens it, with what's left to decide as open
-// questions; the
-// same check runs as soon as the agent says nothing is left, so «ready»
-// comes after it, and a request with the spec unchanged opens at once; from
-// then on each answer that changes the spec is a commit on it. worker.ts
-// wires it to the agent (a process for each turn, #841), the checkout and
-// the bus; this is the part a test drives.
+// questions; from then on each answer that changes the spec is a commit on
+// it. worker.ts wires it to the agent (a process that stays up while the
+// conversation goes on, #841, #931), the checkout and the bus; this is the
+// part a test drives.
+//
+// While ronin answers (#931), what the team writes reaches the answer under
+// way (relay), its text goes out as it comes (LiveText), and whoever wrote
+// can stop it (interrupt) without stopping the spec.
 
 export interface SpecAgent {
   readonly busy: boolean;
   readonly sessionId: string | null;
-  ask(text: string, onStep: (line: string) => void): Promise<TurnResult>;
+  // Whether the next turn starts the agent's process: then it's told the key again (#931).
+  readonly starting?: boolean;
+  ask(text: string, onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
+  // A message for the answer under way, and the answer to what it didn't read (#931).
+  tell?(text: string): boolean;
+  follow?(onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
+  interrupt?(): void;
 }
 
 export interface ConversationInit {
@@ -51,11 +61,9 @@ export interface ConversationInit {
   change?: { one: string };
 }
 
-export type TurnOutcome = 'answered' | 'nothing' | 'quota' | 'failed';
+export { CHECK_STEP, type TurnOutcome };
 
 const STEP_PERSIST_MS = 1000;
-// The first step of a check's answer: what tells it apart from a turn's.
-export const CHECK_STEP = 'Buscó decisiones pendientes';
 
 export class SpecConversation {
   private discarded: string[] = [];
@@ -65,14 +73,31 @@ export class SpecConversation {
   private readonly changedIn = new Map<string, number>();
   // The process is going (stopped, or the runner): the turn under way isn't an answer.
   private abandoned: 'stopped' | 'cut' | null = null;
-  // The last turn's agent said nothing is left to decide.
-  private saidReady = false;
-  // The last check that passed: the spec as it was then, and the pull request's title.
-  private reviewed: { tree: string; title: string } | null = null;
-  // A check an earlier process left cut, to run again.
-  private reviewDue = false;
+  // The key of the team's messages (#931): a new one with each process of the agent.
+  private key = newKey();
+  // A turn that answers the team is under way: what they write reaches it (#931).
+  private listening = false;
+  // What was told to the answer under way, and whether it reached it.
+  private told: Array<{ m: SpecMessage; heard: boolean }> = [];
+  private relaying: Promise<void> = Promise.resolve();
+  // Who stopped the answer under way.
+  private stoppedBy: string | null = null;
+  // A new key the agent hasn't heard yet: the next turn tells it.
+  private keyPending = false;
+  private readonly live: LiveText;
+  private readonly pr: SpecPullRequest;
 
   constructor(private readonly init: ConversationInit) {
+    this.live = new LiveText(init.db, init.session);
+    this.pr = new SpecPullRequest({
+      db: init.db,
+      session: init.session,
+      ops: init.ops,
+      change: this.change,
+      quotaWait: init.quotaWait,
+      answer: (taken, prompt, firstSteps) => this.answer(taken, prompt, firstSteps),
+      notice: (text) => this.notice(text),
+    });
     this.costBase = init.session.costUsd;
     this.agentMs = init.session.agentMs;
     for (const f of init.session.files) if (f.changedIn !== null) this.changedIn.set(f.path, f.changedIn);
@@ -98,7 +123,41 @@ export class SpecConversation {
     await failWorking(db, session.id);
     const now = await getSession(db, session.id);
     if (now?.prState === 'opening') await updateSession(db, now.id, { prState: 'requested' });
-    else if (!now?.prState && cut.some((m) => m.steps[0] === CHECK_STEP)) this.reviewDue = true;
+  }
+
+  // A notice of the conversation while an answer is under way (#931): a
+  // request to stop it, or messages of the team, told to it.
+  relay(event: Record<string, unknown>): Promise<void> {
+    if (typeof event.interrupt === 'string') {
+      this.interrupt(event.interrupt);
+      return Promise.resolve();
+    }
+    this.relaying = this.relaying
+      .then(() => this.tellQueued())
+      .catch((error: unknown) => log.error(`spec ${this.init.session.issueKey}: no se pudo pasar un mensaje`, error));
+
+    return this.relaying;
+  }
+
+  // Stops the answer under way; the conversation goes on.
+  interrupt(by: string): void {
+    if (!this.init.agent.busy || !this.init.agent.interrupt) return;
+    this.stoppedBy = by;
+    this.init.agent.interrupt();
+  }
+
+  private async tellQueued(): Promise<void> {
+    const { db, session, agent, ops } = this.init;
+    if (!this.listening || !agent.tell) return;
+    const queued = await takeQueued(db, session.id);
+    for (const m of queued) {
+      const files = await ops.hand([m]);
+      const attachments = m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path }));
+      if (this.listening && agent.tell(teamMessage(this.key, { ...m, attachments }))) {
+        this.told.push({ m, heard: false });
+        await updateMessage(db, session, m.n, { status: 'told' });
+      } else await requeue(db, session.id, [m.n]);
+    }
   }
 
   // Before stopping the agent: the turn under way, if any, ends as `why` says.
@@ -112,27 +171,23 @@ export class SpecConversation {
     const now = (await getSession(db, session.id)) ?? session;
     const first = this.turns === 0;
     const taken = await takeQueued(db, session.id, { retake: first });
-    if (!taken.length) {
-      if (now.prState === 'requested') return this.openPr(now);
-      if (!this.reviewDue || now.prState) return 'nothing';
-      this.reviewDue = false;
-
-      return (await this.check('review', '')).outcome;
-    }
-    this.reviewDue = false;
+    if (!taken.length) return now.prState === 'requested' ? this.pr.open(now) : 'nothing';
 
     const waiting = await this.init.quotaWait();
     if (waiting) {
       await this.waitForQuota(taken, waiting);
       return 'quota';
     }
-    let wrote = false;
 
-    return ops
-      .exclusive(async () => {
-        if (now.prState === 'open') await ops.sync();
-        const turn = await this.answer(taken, async (files) => {
+    return ops.exclusive(async () => {
+      if (now.prState === 'open') await ops.sync();
+      let turn = await this.answer(
+        taken,
+        async (files) => {
           const resumed = first && session.agentSession !== null;
+
+          const newKey = this.keyPending;
+          this.keyPending = false;
 
           return turnText({
             messages: taken.map((m) => ({
@@ -145,116 +200,22 @@ export class SpecConversation {
             resumed,
             ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
             prototypes: await ops.untold(),
+            key: this.key,
+            newKey,
           });
-        });
-        if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.push(now, turn.answer!);
-        if (turn.outcome === 'answered' && turn.answer?.prototype) await this.prototype(turn.answer.prototype.instruction, taken.at(-1)!.author);
-        this.saidReady = turn.outcome === 'answered' && turn.answer?.ready === true && !now.prState;
-        wrote = turn.outcome === 'answered' && turn.wrote === true;
-
-        return turn.outcome;
-      })
-      .then(async (outcome) => {
-        if (outcome !== 'answered') return outcome;
-        const ready = this.saidReady;
-        this.saidReady = false;
-        const later = await getSession(db, session.id);
-        if (later?.prState) return outcome;
-        // It thinks nothing is left to decide: before the team hears it's
-        // ready, the reader who'll implement it reads it, in an answer of its own.
-        if (ready) {
-          if (this.reviewed?.tree !== (await ops.snapshot())) await this.check('review', '');
-          return outcome;
-        }
-        // Its first draft: the reader reads it right away, so what the team
-        // has to decide comes up while it's talking, not when it closes.
-        if (wrote && (await this.earlierChecks()).length === 0) await this.check('draft', '');
-
-        return outcome;
-      });
-  }
-
-  // The spec read by whoever will implement it, and checked by the agent
-  // with what that reader found: `review`, after the agent said nothing is
-  // left to decide; `open`, when someone asked for the pull request and the
-  // spec changed since the last check that passed. Whether nothing is left.
-  private async check(mode: 'draft' | 'review' | 'open', by: string): Promise<{ outcome: TurnOutcome; ready: boolean; title: string }> {
-    const { session, ops } = this.init;
-    const earlier = await this.earlierChecks();
-    let findings = '';
-    const turn = await this.answer(
-      [],
-      async () => {
-        findings = await ops.review(earlier).catch((error: unknown) => {
-          log.error(`spec ${session.issueKey}: la lectura de quien lo implementa falló`, error);
-          return '';
-        });
-
-        return checkText({ mode, by, findings });
-      },
-      [CHECK_STEP],
-    );
-    const ready = turn.outcome === 'answered' && turn.answer?.ready === true;
-    this.reviewed = ready ? { tree: await ops.snapshot(), title: turn.answer?.title ?? '' } : null;
-
-    return { outcome: turn.outcome, ready, title: turn.answer?.title ?? '' };
-  }
-
-  // What the earlier checks answered, oldest first: the reader doesn't open
-  // again what they settled. From the messages, so a new process has them too.
-  private async earlierChecks(): Promise<string[]> {
-    const { db, session } = this.init;
-
-    return (await listMessages(db, session.id)).filter((m) => m.author === RONIN && m.status === 'done' && m.steps[0] === CHECK_STEP).map((m) => m.text);
-  }
-
-  // The pull request someone asked for: the spec checked, then opened if
-  // nothing is left to decide; otherwise the conversation asks.
-  private async openPr(now: SpecSession): Promise<TurnOutcome> {
-    const { db, session, ops } = this.init;
-    const waiting = await this.init.quotaWait();
-    if (waiting) {
-      await this.notice(`Sin cuota del agente: el ${this.change} se abre ${waiting}.`);
-      return 'quota';
-    }
-
-    await updateSession(db, session.id, { prState: 'opening' });
-    const by = now.prRequestedBy ?? 'Alguien del equipo';
-    // Checked already, and nothing changed since: it opens right away.
-    // Otherwise it's checked, and opens all the same: what's left to decide
-    // goes as open questions, and the conversation goes on until the merge.
-    let named = this.reviewed?.title ?? '';
-    if (this.reviewed?.tree !== (await ops.snapshot())) {
-      const checked = await this.check('open', by);
-      if (checked.outcome !== 'answered') {
-        await updateSession(db, session.id, { prState: null, prRequestedBy: null });
-        return checked.outcome;
+        },
+        [],
+        { listen: true },
+      );
+      for (let by = taken.at(-1)!.author; ;) {
+        if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.pr.push(now, turn.answer!);
+        if (turn.outcome === 'answered' && turn.answer?.prototype) await this.prototype(turn.answer.prototype.instruction, by);
+        if (!turn.follow?.length) return turn.outcome;
+        // What it didn't read while it answered, it answers now (#931).
+        by = turn.follow.at(-1)!.author;
+        turn = await this.answer(turn.follow, null, [], { listen: true });
       }
-      named = checked.title;
-    }
-
-    try {
-      const spec = await ops.read('spec.md');
-      const title = named || firstHeading(spec) || `Spec de ${session.issueKey}`;
-      const sha = await ops.publish(CONVENTIONAL.test(title) ? title : `docs(spec): ${title}`, null);
-      const prototype = await ops.lastPrototype().catch((error: unknown) => {
-        log.error(`spec ${session.issueKey}: no se pudo leer su último prototipo`, error);
-        return null;
-      });
-      const summary = firstParagraph(sectionOf(spec, /^(el )?problema|^contexto/i)) || `El spec de ${session.issueKey}.`;
-      const opened = await ops.openPr({ title, body: prBody({ summary, specDir: session.specDir, spec, prototype, note: PR_NOTE }) });
-      await updateSession(db, session.id, { prNumber: opened.number, prState: 'open', ...(sha ? { headSha: sha } : {}) });
-      await ops.announce?.({ number: opened.number, url: opened.url, decisions: sectionOf(spec, /^decisiones/i) });
-      await this.notice(`${by} abrió el ${this.change} #${opened.number} (draft). Lo que cambie desde ahora va en un commit nuevo; termina al mergearlo.`);
-      log.info(`spec ${session.issueKey}: abrió el ${this.change} #${opened.number}`);
-    } catch (error) {
-      log.error(`spec ${session.issueKey}: no se pudo abrir el ${this.change}`, error);
-      await updateSession(db, session.id, { prState: null, prRequestedBy: null });
-      await this.notice(`No se pudo abrir el ${this.change}: ${(error as Error).message.split('\n')[0]}. Se puede volver a pedir.`);
-      return 'failed';
-    }
-
-    return 'answered';
+    });
   }
 
   // The prototype the agent asked for, on its way: the conversation shows it
@@ -272,36 +233,23 @@ export class SpecConversation {
     }
   }
 
-  // An answer that changed the spec, on the pull request.
-  private async push(now: SpecSession, answer: ReadAnswer): Promise<void> {
-    const { db, session, ops } = this.init;
-    const what = answer.changed
-      .map((c) => c.section || c.file)
-      .slice(0, 3)
-      .join(', ');
-    try {
-      const sha = await ops.publish(`docs(spec): ${what || 'cambios de la conversación'}`, now.headSha);
-      if (!sha) return;
-      await updateSession(db, session.id, { headSha: sha });
-      await this.notice(`Commit ${sha.slice(0, 7)} en el ${this.change} #${now.prNumber}.`);
-    } catch (error) {
-      log.error(`spec ${session.issueKey}: no se pudo subir el commit`, error);
-      await this.notice(
-        `No se pudo subir el cambio al ${this.change}: ${(error as Error).message.split('\n')[0]}. Queda en el borrador y va con la próxima respuesta.`,
-      );
-    }
-  }
-
   // One answer of the agent's: to `taken` (none for the check before the
-  // pull request), with the text `prompt` makes. Its writes outside the
-  // folder go; the rest is the draft.
+  // pull request), with the text `prompt` makes, or the one the agent opened
+  // on its own for what it didn't read (no prompt, #931). Its writes
+  // outside the folder go; the rest is the draft. `listen`: what the team
+  // writes meanwhile reaches it; what it didn't read comes back in `follow`.
   private async answer(
     taken: SpecMessage[],
-    prompt: (files: Map<string, string>) => Promise<string>,
+    prompt: ((files: Map<string, string>) => Promise<string>) | null,
     firstSteps: string[] = [],
-  ): Promise<{ outcome: TurnOutcome; answer?: ReadAnswer; wrote?: boolean }> {
+    opts: { listen?: boolean } = {},
+  ): Promise<{ outcome: TurnOutcome; answer?: ReadAnswer; wrote?: boolean; follow?: SpecMessage[] }> {
     const { db, session, agent, ops } = this.init;
     this.turns++;
+    if (prompt && (agent.starting ?? this.turns === 1)) {
+      this.key = newKey();
+      this.keyPending = true;
+    }
     const n = await addMessage(db, session, { author: RONIN, text: '', status: 'working' });
     const steps: string[] = [...firstSteps];
     if (steps.length) await updateMessage(db, session, n, { steps });
@@ -321,31 +269,59 @@ export class SpecConversation {
       if (wait <= 0) save();
       else pending = setTimeout(save, wait);
     };
+    const hooks: TurnHooks = {
+      onText: (text) => this.live.update(text),
+      // What was told so far reached it: those messages are read, and this answer answers them.
+      onHeard: () => {
+        for (const t of this.told.filter((x) => !x.heard)) {
+          t.heard = true;
+          void updateMessage(db, session, t.m.n, { status: 'taken' }).catch(() => {});
+        }
+      },
+    };
 
     let result: TurnResult;
     let before: string;
+    this.stoppedBy = null;
+    this.live.start(n);
     try {
       const files = await ops.hand(taken);
       before = await ops.snapshot();
-      result = await agent.ask(await prompt(files), onStep);
+      const text = prompt ? await prompt(files) : null;
+      this.listening = opts.listen === true && agent.tell !== undefined;
+      result = text === null ? await agent.follow!(onStep, hooks) : await agent.ask(text, onStep, hooks);
     } catch (error) {
       log.error(`spec ${session.issueKey}: el turno falló`, error);
       await this.fail(taken, n, steps, (error as Error).message.split('\n')[0]!);
       return { outcome: 'failed' };
+    } finally {
+      this.listening = false;
+      this.live.end();
     }
+
+    // What was told meanwhile: read, it was answered here; not read, the agent answers it next.
+    await this.relaying;
+    const told = this.told.splice(0);
+    const answered = [...taken, ...told.filter((t) => t.heard || !result.unheard).map((t) => t.m)];
+    const unheard = result.unheard ? told.filter((t) => !t.heard).map((t) => t.m) : [];
 
     if (pending) clearTimeout(pending);
     if (this.abandoned) {
-      await this.cut(taken, n, steps);
+      await this.cut([...answered, ...unheard], n, steps);
       return { outcome: 'failed' };
     }
     if (!result.ok && USAGE_LIMIT_PATTERN.test(result.reply)) {
       await updateMessage(db, session, n, { status: 'failed', steps });
-      await this.waitForQuota(taken, 'cuando vuelva la cuota');
+      await this.waitForQuota([...answered, ...unheard], 'cuando vuelva la cuota');
       return { outcome: 'quota' };
     }
     if (!result.ok && !result.interrupted) {
-      await this.fail(taken, n, steps, result.reply || 'el agente no respondió');
+      await this.fail(answered, n, steps, result.reply || 'el agente no respondió');
+      await requeue(
+        db,
+        session.id,
+        unheard.map((m) => m.n),
+      );
       return { outcome: 'failed' };
     }
 
@@ -358,7 +334,9 @@ export class SpecConversation {
     for (const path of inside) this.changedIn.set(path, n);
     const files = await ops.draft(outside.length ? await ops.snapshot() : after, this.changedIn);
 
-    const answer = readAnswer(result.reply);
+    // Stopped by someone: what it had written stays, said so.
+    const stoppedBy = result.interrupted ? this.stoppedBy : null;
+    const answer = stoppedBy ? { text: this.live.text, suggestions: [], changed: [] } : readAnswer(result.reply);
     await updateMessage(db, session, n, {
       text: answer.text,
       status: 'done',
@@ -366,7 +344,8 @@ export class SpecConversation {
       suggestions: answer.suggestions,
       changed: inside.length ? answer.changed : [],
     });
-    await this.settle(taken);
+    await this.settle(answered);
+    if (stoppedBy) await this.notice(`${stoppedBy} detuvo la respuesta.`);
     this.agentMs += result.durationMs;
     await updateSession(db, session.id, {
       files,
@@ -376,8 +355,16 @@ export class SpecConversation {
       ...(agent.sessionId ? { agentSession: agent.sessionId } : {}),
       active: true,
     });
+    // The agent answers what it didn't read on its own; one that can't, or that was stopped, in the next turn.
+    const follows = unheard.length > 0 && agent.follow !== undefined && !result.interrupted;
+    if (unheard.length && !follows)
+      await requeue(
+        db,
+        session.id,
+        unheard.map((m) => m.n),
+      );
 
-    return { outcome: 'answered', answer, wrote: inside.length > 0 };
+    return { outcome: 'answered', answer, wrote: inside.length > 0, ...(follows ? { follow: unheard } : {}) };
   }
 
   private async notice(text: string): Promise<void> {
@@ -429,8 +416,3 @@ export class SpecConversation {
     if (last?.status !== 'notice' || last.text !== text) await addMessage(db, session, { author: RONIN, text, status: 'notice' });
   }
 }
-
-const firstHeading = (markdown: string) => /^#\s+(.+)$/m.exec(markdown)?.[1]?.trim().slice(0, 120) ?? '';
-// A title that already reads as a commit's («docs(spec): …»).
-const CONVENTIONAL = /^[a-z]+(\([^)]*\))?!?:\s/;
-const firstParagraph = (text: string) => text.split(/\n\s*\n/)[0]?.trim() ?? '';

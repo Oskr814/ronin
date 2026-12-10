@@ -87,7 +87,7 @@ export async function updateMessage(db: Db, session: Pick<SpecSession, 'id' | 'r
   const set: Record<string, unknown> = {};
   if (patch.text !== undefined) set.text = patch.text;
   if (patch.status) set.status = patch.status;
-  if (patch.status && patch.status !== 'working' && patch.status !== 'queued' && patch.status !== 'taken') set.ended_at = sql`now()`;
+  if (patch.status && patch.status !== 'working' && patch.status !== 'queued' && patch.status !== 'taken' && patch.status !== 'told') set.ended_at = sql`now()`;
   if (patch.steps) set.steps = JSON.stringify(patch.steps);
   if (patch.suggestions) set.suggestions = JSON.stringify(patch.suggestions);
   if (patch.changed) set.changed = JSON.stringify(patch.changed);
@@ -104,10 +104,10 @@ export async function listMessages(db: Db, sessionId: string): Promise<SpecMessa
 }
 
 // The team's messages for the next turn, taken: every one queued, in order.
-// What a process that was cut left taken and unanswered goes back first
-// (`retake`, when a process starts).
+// What a process that was cut left taken (or told, #931) and unanswered
+// goes back first (`retake`, when a process starts).
 export async function takeQueued(db: Db, sessionId: string, opts: { retake?: boolean } = {}): Promise<SpecMessage[]> {
-  const from = opts.retake ? ['queued', 'taken'] : ['queued'];
+  const from = opts.retake ? ['queued', 'taken', 'told'] : ['queued'];
   const rows = await db
     .updateTable('spec_messages')
     .set({ status: 'taken' })
@@ -143,7 +143,7 @@ export async function hasQueued(db: Db, sessionId: string): Promise<boolean> {
     .select('n')
     .where('session_id', '=', sessionId)
     .where('author', '<>', RONIN)
-    .where('status', 'in', ['queued', 'taken'])
+    .where('status', 'in', ['queued', 'taken', 'told'])
     .executeTakeFirst();
 
   return row !== undefined;

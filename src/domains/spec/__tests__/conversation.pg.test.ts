@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { TurnResult } from '@platform/integrations/contract/agent.js';
-import { CHECK_STEP, SpecConversation, type SpecAgent } from '../conversation.js';
-import type { SpecOps, SpecPrototype } from '../types.js';
+import { CHECK_STEP, SpecConversation } from '../conversation.js';
+import { DIR, FakeAgent, fakeOps, newSession, PROTOTYPE, REPO } from './conversation-helpers.js';
 import {
   addMessage,
   claimStart,
@@ -15,140 +15,7 @@ import {
   SpecTaken,
   updateMessage,
   updateSession,
-  type NewSession,
 } from '../store.js';
-
-const REPO = 'northwind/shoppingcart';
-const DIR = 'docs/ronin/specs/2026-11-24-descuentos';
-
-let next = 1;
-const newSession = (over: Partial<NewSession> = {}): NewSession => {
-  const n = next++;
-  return {
-    repo: REPO,
-    issue: String(n),
-    issueNumber: n,
-    issueKey: `${REPO}#${n}`,
-    workId: null,
-    item: `${REPO}#${n}`,
-    appName: 'webapp',
-    requestedBy: 'ana-dev',
-    branch: `ronin/${n}/spec`,
-    specDir: DIR,
-    ...over,
-  };
-};
-
-// An agent that answers what it's told to, and writes what it's told to
-// into a checkout of paths.
-class FakeAgent implements SpecAgent {
-  busy = false;
-  sessionId: string | null = 'agent-session-1';
-  asked: string[] = [];
-  constructor(
-    private readonly answers: Array<{ reply: string; ok?: boolean; writes?: string[] }>,
-    private readonly files: Set<string>,
-  ) {}
-
-  async ask(text: string, onStep: (line: string) => void): Promise<TurnResult> {
-    this.asked.push(text);
-    const a = this.answers.shift() ?? { reply: 'Listo.' };
-    onStep('Leyó src/cart.ts');
-    for (const path of a.writes ?? []) this.files.add(path);
-
-    return { ok: a.ok ?? true, reply: a.reply, costUsd: 0.25, durationMs: 1000, interrupted: false };
-  }
-}
-
-// The checkout as a set of paths: a photo is the list of them. What it
-// pushed and opened, kept to look at.
-type FakeOps = SpecOps & {
-  restored: string[];
-  pushed: string[];
-  opened: Array<{ title: string; body: string }>;
-  synced: number;
-  // The prototypes asked for, what asking answers, the ones to tell and the last one out (#801).
-  asked: Array<{ instruction: string; by: string }>;
-  launch: { n: number } | { busy: number } | { noApp: true };
-  ended: SpecPrototype[];
-  last: SpecPrototype | null;
-};
-
-function fakeOps(files: Set<string>): FakeOps {
-  const restored: string[] = [];
-  const pushed: string[] = [];
-  const opened: Array<{ title: string; body: string }> = [];
-  const ops = {
-    restored,
-    pushed,
-    opened,
-    synced: 0,
-    asked: [] as Array<{ instruction: string; by: string }>,
-    launch: { n: 1 } as FakeOps['launch'],
-    ended: [] as SpecPrototype[],
-    last: null as SpecPrototype | null,
-    prototype: async (input: { instruction: string; by: string }) => {
-      ops.asked.push(input);
-      return ops.launch;
-    },
-    untold: async () => ops.ended.splice(0),
-    lastPrototype: async () => ops.last,
-    read: async (file: string) =>
-      file === 'spec.md'
-        ? '# Descuentos por volumen\n\n## El problema\n\nHoy no hay descuentos.\n\nMás texto.\n\n## Decisiones\n\n- ¿Por cliente? → Sí. — ana-dev\n\n## Preguntas abiertas\n\nNinguna.'
-        : '',
-    exclusive: <T>(fn: () => Promise<T>) => fn(),
-    sync: async () => {
-      ops.synced++;
-    },
-    publish: async (message: string) => {
-      pushed.push(message);
-      return `sha${pushed.length}`;
-    },
-    review: async () => '[menor] R2 no dice el redondeo.',
-    openPr: async (input: { title: string; body: string }) => {
-      opened.push(input);
-      return { number: 212, url: 'https://github.com/northwind/shoppingcart/pull/212' };
-    },
-    snapshot: async () => [...files].sort().join('|'),
-    changedPaths: async (from: string, to: string) => {
-      const a = new Set(from.split('|').filter(Boolean));
-      return to.split('|').filter((p) => p && !a.has(p));
-    },
-    restore: async (_tree: string, paths: string[]) => {
-      for (const p of paths) files.delete(p);
-      restored.push(...paths);
-    },
-    draft: async (_tree: string, changedIn: Map<string, number>) =>
-      [...files]
-        .filter((p) => p.startsWith(`${DIR}/`))
-        .map((path) => ({ path, status: 'added', additions: 1, deletions: 0, patch: '', changedIn: changedIn.get(path) ?? null })),
-    hand: async (messages: Array<{ attachments: Array<{ path: string; name: string }> }>) =>
-      new Map(messages.flatMap((m) => m.attachments.map((a) => [a.path, `/home/spec/${a.name}`] as const))),
-  };
-
-  return ops as FakeOps;
-}
-
-const PROTOTYPE: SpecPrototype = {
-  n: 1,
-  fromN: null,
-  instruction: 'La pestaña Por cliente con el total de catálogos',
-  requestedBy: 'ana-dev',
-  status: 'done',
-  message: 'El total va junto al filtro.',
-  summary: 'Agrega el total en CustomersTab.tsx.',
-  shots: [
-    { kind: 'antes', url: 'https://github.com/northwind/shoppingcart/blob/abc/specs/1/antes-1.png?raw=true', viewport: 'desktop' },
-    { kind: 'despues', url: 'https://github.com/northwind/shoppingcart/blob/abc/specs/1/despues-1.png?raw=true', note: 'El total', viewport: 'desktop' },
-  ],
-  patch: 'diff --git a/x b/x',
-  patchUrl: 'https://github.com/northwind/shoppingcart/blob/abc/specs/1/cambio.patch',
-  error: null,
-  told: false,
-  createdAt: new Date().toISOString(),
-  endedAt: new Date().toISOString(),
-};
 
 describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
   let db: Db;
@@ -259,11 +126,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(agent.asked[0]).toContain('Llegaron 2 mensajes');
     expect(agent.asked[0]).toContain('/home/spec/carrito.png');
     const messages = await listMessages(db, session.id);
-    // The answer, and the read of its first draft.
+    // The answer alone: nobody reads the draft while the conversation goes on (#931).
     expect(messages.map((m) => [m.author, m.status])).toEqual([
       ['ana-dev', 'done'],
       ['luis-qa', 'done'],
-      ['ronin', 'done'],
       ['ronin', 'done'],
     ]);
     expect(messages[2]).toMatchObject({
@@ -274,8 +140,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     });
     const now = (await getSession(db, session.id))!;
     expect(now.files).toEqual([expect.objectContaining({ path: `${DIR}/spec.md`, changedIn: 3 })]);
-    // Each answer is a process of its own (#841): the session's cost is the sum of theirs.
-    expect(now).toMatchObject({ agentSession: 'agent-session-1', costUsd: 0.5, agentMs: 2000 });
+    expect(now).toMatchObject({ agentSession: 'agent-session-1', costUsd: 0.25, agentMs: 1000 });
   });
 
   it('throws away what the agent writes outside the spec folder, and tells it with the next turn', async () => {
@@ -295,12 +160,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     // Assert
     expect(ops.restored).toEqual(['src/cart.ts']);
     expect([...files]).toEqual([`${DIR}/spec.md`]);
-    // asked[1] is the read of the first draft: the next turn is the one told.
-    expect(agent.asked[1]).toMatch(/^Terminaste el primer borrador/);
-    expect(agent.asked[2]).toContain('Se descartó lo que escribiste fuera de la carpeta del spec: src/cart.ts.');
+    expect(agent.asked[1]).toContain('Se descartó lo que escribiste fuera de la carpeta del spec: src/cart.ts.');
   });
 
-  it('has the first draft read right away, and the decisions asked all together, once', async () => {
+  it('asks the reader only when the pull request is asked for, never while it talks (#931)', async () => {
     // Arrange
     const session = await createSession(db, newSession());
     const files = new Set<string>();
@@ -308,14 +171,11 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     const reads: string[][] = [];
     ops.review = async (earlier: string[]) => {
       reads.push(earlier);
-      return '[decisión] ¿El descuento se acumula con los cupones?';
+      return 'Nada que objetar.';
     };
+    const ready = (text: string) => `${text}\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true, "title": "Descuentos"} -->`;
     const agent = new FakeAgent(
-      [
-        { reply: 'Dejé el primer borrador.', writes: [`${DIR}/spec.md`] },
-        { reply: 'Revisé el borrador. 1. ¿El descuento se acumula con los cupones?\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": false} -->' },
-        { reply: 'Anotado.', writes: [`${DIR}/design.md`] },
-      ],
+      [{ reply: 'Dejé el primer borrador.', writes: [`${DIR}/spec.md`] }, { reply: ready('No queda nada que decidir.') }, { reply: ready('Revisado.') }],
       files,
     );
     const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
@@ -325,18 +185,23 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     await conversation.turn();
     await addMessage(db, session, { author: 'ana-dev', text: 'No se acumula', status: 'queued' });
     await conversation.turn();
+    const talking = reads.length;
+    await requestPr(db, session.id, 'luis-qa');
+    await conversation.turn();
 
     // Assert
-    expect(agent.asked).toHaveLength(3);
-    expect(agent.asked[1]).toMatch(/^Terminaste el primer borrador/);
-    expect(agent.asked[1]).toContain('pregúntalas todas juntas');
-    expect(agent.asked[1]).toContain('[decisión] ¿El descuento se acumula con los cupones?');
+    expect(talking).toBe(0);
     expect(reads).toEqual([[]]);
+    expect(agent.asked[2]).toMatch(/^luis-qa pidió abrir el pull request del spec/);
+    expect(ops.opened).toHaveLength(1);
   });
 
   it('gives the reader what the earlier checks answered, so it only says what is new', async () => {
     // Arrange
     const session = await createSession(db, newSession());
+    const n = await addMessage(db, session, { author: 'ronin', text: 'Arreglé el redondeo de R2.', status: 'done' });
+    await updateMessage(db, session, n, { steps: [CHECK_STEP] });
+    await requestPr(db, session.id, 'luis-qa');
     const files = new Set<string>([`${DIR}/spec.md`]);
     const ops = fakeOps(files);
     const reads: string[][] = [];
@@ -344,26 +209,14 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
       reads.push(earlier);
       return 'Nada que objetar.';
     };
-    const ready = (text: string) => `${text}\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->`;
-    const agent = new FakeAgent(
-      [
-        { reply: ready('Listo.') },
-        { reply: ready('Revisé el spec: arreglé el redondeo de R2.') },
-        { reply: ready('Agregué el tope.'), writes: [`${DIR}/design.md`] },
-        { reply: ready('Revisé el spec: nada nuevo.') },
-      ],
-      files,
-    );
+    const agent = new FakeAgent([{ reply: 'Revisado.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' }], files);
     const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
 
     // Act
-    await addMessage(db, session, { author: 'ana-dev', text: 'Por cliente.', status: 'queued' });
-    await conversation.turn();
-    await addMessage(db, session, { author: 'ana-dev', text: 'Con tope.', status: 'queued' });
     await conversation.turn();
 
     // Assert
-    expect(reads).toEqual([[], ['Revisé el spec: arreglé el redondeo de R2.']]);
+    expect(reads).toEqual([['Arreglé el redondeo de R2.']]);
   });
 
   it('keeps the messages queued without quota, and says until when once', async () => {
@@ -418,14 +271,17 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect((await listMessages(db, session.id)).map((m) => m.status)).toEqual(['done', 'failed', 'done']);
   });
 
-  it('runs again a check an earlier process left cut, and says the cut one was cut', async () => {
+  it('says a check an earlier process left cut was cut, and asks for the pull request again', async () => {
     // Arrange
     const session = await createSession(db, newSession());
+    await requestPr(db, session.id, 'luis-qa');
+    await updateSession(db, session.id, { prState: 'opening' });
     const n = await addMessage(db, session, { author: 'ronin', text: '', status: 'working' });
     await updateMessage(db, session, n, { steps: [CHECK_STEP] });
-    const files = new Set<string>();
+    const files = new Set<string>([`${DIR}/spec.md`]);
     const agent = new FakeAgent([{ reply: 'Revisado.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' }], files);
-    const conversation = new SpecConversation({ db, session, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null });
+    const ops = fakeOps(files);
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
 
     // Act
     await conversation.recover();
@@ -433,11 +289,12 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
 
     // Assert
     expect(outcome).toBe('answered');
-    expect(agent.asked[0]).toContain('Dijiste que no queda nada importante que decidir');
-    expect((await listMessages(db, session.id)).map((m) => [m.status, m.text])).toEqual([
-      ['failed', 'La revisión se cortó porque ronin se reinició: vuelve a empezar.'],
-      ['done', 'Revisado.'],
-    ]);
+    expect(agent.asked[0]).toContain('luis-qa pidió abrir el pull request del spec');
+    expect((await listMessages(db, session.id))[0]).toMatchObject({
+      status: 'failed',
+      text: 'La revisión se cortó porque ronin se reinició: vuelve a empezar.',
+    });
+    expect(ops.opened).toHaveLength(1);
   });
 
   it('gives an answer that fails as failed, and leaves the messages answered', async () => {
@@ -490,72 +347,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(ops.opened[0]!.body).not.toContain('## Prototipo');
     expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open', headSha: 'sha1' });
     expect((await listMessages(db, session.id)).at(-1)?.text).toContain('luis-qa abrió el pull request #212 (draft)');
-  });
-
-  it('checks the spec as soon as the agent says nothing is left, and opens the pull request asked after it without checking again', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    await addMessage(db, session, { author: 'ana-dev', text: 'Por cliente.', status: 'queued' });
-    const files = new Set<string>([`${DIR}/spec.md`]);
-    const ops = fakeOps(files);
-    const agent = new FakeAgent(
-      [
-        { reply: 'Listo: por cliente. No queda nada importante que decidir.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' },
-        {
-          reply:
-            'Revisé que no falte nada para implementarlo: agregué el redondeo a R2. El spec está listo para abrir el pull request.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true, "title": "Descuentos por cliente"} -->',
-        },
-      ],
-      files,
-    );
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-
-    // Act
-    await conversation.turn();
-    await requestPr(db, session.id, 'luis-qa');
-    await conversation.turn();
-
-    // Assert
-    expect(agent.asked).toHaveLength(2);
-    expect(agent.asked[1]).toContain('Dijiste que no queda nada importante que decidir');
-    expect(agent.asked[1]).toContain('[menor] R2 no dice el redondeo.');
-    expect(ops.opened[0]!.title).toBe('Descuentos por cliente');
-    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open' });
-  });
-
-  it('checks again a spec that changed since its last check, when the pull request is asked for', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    await addMessage(db, session, { author: 'ana-dev', text: 'Por cliente.', status: 'queued' });
-    const files = new Set<string>([`${DIR}/spec.md`]);
-    const ops = fakeOps(files);
-    const ready = '\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->';
-    const agent = new FakeAgent(
-      [
-        { reply: `Listo.${ready}` },
-        { reply: `Revisé que no falte nada para implementarlo.${ready}` },
-        { reply: 'Agregué el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "spec.md", "section": "R3"}]} -->', writes: [`${DIR}/design.md`] },
-        {
-          reply: 'Queda un punto abierto: el tope.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": false, "title": "Descuentos por cliente"} -->',
-        },
-      ],
-      files,
-    );
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-    await conversation.turn();
-    await addMessage(db, session, { author: 'ana-dev', text: 'Con un tope del 20 %.', status: 'queued' });
-    await conversation.turn();
-
-    // Act
-    await requestPr(db, session.id, 'luis-qa');
-    await conversation.turn();
-
-    // Assert
-    expect(agent.asked).toHaveLength(4);
-    expect(agent.asked[3]).toContain('luis-qa pidió abrir el pull request del spec');
-    expect(agent.asked[3]).toContain('quede o no algo por decidir');
-    expect(ops.opened[0]!.title).toBe('Descuentos por cliente');
-    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open' });
   });
 
   it('opens the pull request all the same when the check leaves something to decide, and asks it', async () => {

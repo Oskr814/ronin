@@ -1,4 +1,4 @@
-import type { LiveAgent, LiveAgentOptions, TurnResult } from '@platform/integrations/contract/agent.js';
+import type { LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
 import { repoAgent } from '../repo-agent.js';
 
 // The agent of a conversation (#841): a process for each turn, which
@@ -6,16 +6,25 @@ import { repoAgent } from '../repo-agent.js';
 // ends with the turn. Nothing waits between messages: the next one starts
 // another process, also after ronin restarts. The process is the repo's
 // agent's (LiveAgent, #921), whichever it is.
+//
+// With `idleMs` (#931), the process stays up between turns, so the next
+// message doesn't pay for starting it: it ends after that long without a
+// turn, and the next one starts another that resumes the session. While
+// it's up, a message can reach the turn under way (tell).
 
 // The agent's options; its session to resume goes on the agent, not here.
 // Its config directory has to outlive each process: the session is kept there.
 export type TurnAgentOptions = Omit<LiveAgentOptions, 'resume' | 'configDir'> & { configDir: string };
 
 // What a turn's process is, for a test to stand in for it.
-export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'>;
+export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'> & Partial<Pick<LiveAgent, 'tell' | 'follow' | 'interrupt' | 'onExit'>>;
+
+const refused = (reply: string): TurnResult => ({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
 
 export class TurnAgent {
   private current: TurnProcess | null = null;
+  private turning = false;
+  private idle: ReturnType<typeof setTimeout> | null = null;
   private session: string | null;
 
   constructor(
@@ -23,6 +32,7 @@ export class TurnAgent {
     // The agent's session from an earlier turn: null to start a new one.
     resume: string | null,
     private readonly make: (opts: LiveAgentOptions) => TurnProcess = (o) => repoAgent().live(o),
+    private readonly keep: { idleMs?: number } = {},
   ) {
     this.session = resume;
   }
@@ -33,30 +43,88 @@ export class TurnAgent {
   }
 
   get busy(): boolean {
-    return this.current !== null;
+    return this.turning;
   }
 
-  // One turn: starts the process, asks, and ends it. A process that
-  // doesn't start throws; one that goes half-way answers not ok.
-  async ask(text: string, onStep: (line: string) => void): Promise<TurnResult> {
-    if (this.current) return { ok: false, reply: 'el agente todavía está con el turno anterior', costUsd: null, durationMs: 0, interrupted: false };
+  // Whether the next turn starts a process: what was said to the last one, it doesn't keep (#931).
+  get starting(): boolean {
+    return this.current === null;
+  }
 
-    const agent = this.make({ ...this.opts, ...(this.session ? { resume: this.session } : {}) });
-    this.current = agent;
+  // One turn: in the process that's up, or one started for it. A process
+  // that doesn't start throws; one that goes half-way answers not ok.
+  async ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+    if (this.turning) return refused('el agente todavía está con el turno anterior');
+
+    return this.turn((agent) => agent.ask(text, onStep, undefined, hooks));
+  }
+
+  // A message for the turn under way (#931): false when there's none, or
+  // the agent can't take it now; then it goes with the next turn.
+  tell(text: string): boolean {
+    return this.turning && this.current?.tell ? this.current.tell(text) : false;
+  }
+
+  // The turn the agent opened on its own for what the last one didn't read (TurnResult.unheard).
+  async follow(onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+    if (this.turning) return refused('el agente todavía está con el turno anterior');
+    const follow = this.current?.follow;
+    if (!follow) return refused('no hay un turno que seguir');
+
+    return this.turn((agent) => follow.call(agent, onStep, undefined, hooks));
+  }
+
+  // Stops the turn under way; the process, if it stays up, goes on (#931).
+  interrupt(): void {
+    if (this.turning) this.current?.interrupt?.();
+  }
+
+  // Ends the process, and the turn under way: it answers not ok.
+  async stop(): Promise<void> {
+    this.clearIdle();
+    const agent = this.current;
+    this.current = null;
+    await agent?.stop().catch(() => {});
+  }
+
+  private async turn(run: (agent: TurnProcess) => Promise<TurnResult>): Promise<TurnResult> {
+    this.clearIdle();
+    this.turning = true;
+    let result: TurnResult | null = null;
     try {
-      await agent.start();
-      const result = await agent.ask(text, onStep);
+      const agent = this.current ?? (await this.started());
+      result = await run(agent);
       if (agent.sessionId) this.session = agent.sessionId;
 
       return result;
     } finally {
-      this.current = null;
-      await agent.stop().catch(() => {});
+      this.turning = false;
+      // Stopped with something it didn't read, the process goes: nothing of it answers it by surprise later.
+      if (!this.keep.idleMs || (result?.interrupted && result.unheard)) await this.stop();
+      // What it didn't read comes in a turn of its own, right away: no waiting to end it.
+      else if (!result?.unheard) this.idle = setTimeout(() => void this.stop(), this.keep.idleMs);
     }
   }
 
-  // Ends the turn under way, if any: it answers not ok.
-  async stop(): Promise<void> {
-    await this.current?.stop();
+  private async started(): Promise<TurnProcess> {
+    const agent = this.make({ ...this.opts, ...(this.session ? { resume: this.session } : {}) });
+    this.current = agent;
+    agent.onExit?.(() => {
+      if (this.current === agent) this.current = null;
+    });
+    try {
+      await agent.start();
+    } catch (error) {
+      this.current = null;
+      await agent.stop().catch(() => {});
+      throw error;
+    }
+
+    return agent;
+  }
+
+  private clearIdle(): void {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = null;
   }
 }

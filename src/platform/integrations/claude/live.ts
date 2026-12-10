@@ -1,6 +1,6 @@
 import { relative } from 'node:path';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnResult } from '../contract/agent.js';
+import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
 import { textStep } from '@platform/agents/live-steps.js';
 import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '@platform/claude/claude-usage.js';
 import { claudeEnv, eventLimit, LOGIN_LOST_PATTERN, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
@@ -73,7 +73,9 @@ export function editedPath(name: string, input: Record<string, unknown>, cwd: st
 
 // Its command line: stream-json both ways, the plugin's skills, the tools
 // it has and nothing else, and the agent's session to go on with.
-export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'access' | 'resume' | 'fork' | 'commands'>): string[] {
+export function liveArgs(
+  opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'access' | 'resume' | 'fork' | 'commands' | 'partialText'>,
+): string[] {
   const tools = [...ACCESS_TOOLS[opts.access], 'Skill'];
   const commands = opts.commands ?? [];
   // With commands, Bash only for them: what isn't allowed is refused, not asked.
@@ -88,6 +90,7 @@ export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | '
     '--output-format',
     'stream-json',
     '--verbose',
+    ...(opts.partialText ? ['--include-partial-messages'] : []),
     ...permissions,
     '--tools',
     [...tools, ...(commands.length ? ['Bash'] : [])].join(','),
@@ -102,12 +105,27 @@ export function liveArgs(opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | '
   ];
 }
 
-type Turn = { resolve: (r: TurnResult) => void; onStep: (line: string) => void; onEdit: (path: string) => void; started: number; interrupted: boolean };
+type Turn = {
+  resolve: (r: TurnResult) => void;
+  onStep: (line: string) => void;
+  onEdit: (path: string) => void;
+  hooks: TurnHooks;
+  started: number;
+  interrupted: boolean;
+  // The text of its message under way, and the messages told it hasn't read yet (#931).
+  text: string;
+  told: number;
+};
+
+// The turn claude opens on its own for messages the last one didn't read
+// (#931): what it does is kept until follow() takes it.
+type Carried = { steps: string[]; edits: string[]; result: TurnResult | null; take: ((r: TurnResult) => void) | null };
 
 export class LiveClaude implements LiveAgent {
   private stream: ClaudeStream | null = null;
   private ended: Promise<void> | null = null;
   private turn: Turn | null = null;
+  private carried: Carried | null = null;
   private exitListeners: Array<(why: string) => void> = [];
   private agentSession: string | null;
   // What it learns of the account's quota, into the registry (#508) as a
@@ -185,16 +203,43 @@ export class LiveClaude implements LiveAgent {
 
   // One request: resolves when the agent answers it (or is stopped).
   // `onEdit`: each file it writes, relative to the checkout.
-  ask(text: string, onStep: (line: string) => void, onEdit: (path: string) => void = () => {}): Promise<TurnResult> {
+  ask(text: string, onStep: (line: string) => void, onEdit: (path: string) => void = () => {}, hooks: TurnHooks = {}): Promise<TurnResult> {
     const refused = (reply: string) => Promise.resolve({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
     if (!this.stream) return refused('el agente de la sesión no está corriendo');
     if (this.turn) return refused('el agente todavía está con el pedido anterior');
 
     const stream = this.stream;
     return new Promise((resolve) => {
-      this.turn = { resolve, onStep, onEdit, started: Date.now(), interrupted: false };
+      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', told: 0 };
       stream.send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
     });
+  }
+
+  // A message for the turn under way: claude reads it with the next tool's
+  // result; if the turn ends before, it opens another for it (follow).
+  tell(text: string): boolean {
+    if (!this.turn || !this.stream) return false;
+    this.turn.told++;
+    this.stream.send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
+
+    return true;
+  }
+
+  // The turn for what the last one didn't read: what it did so far, then the rest as it comes.
+  follow(onStep: (line: string) => void, onEdit: (path: string) => void = () => {}, hooks: TurnHooks = {}): Promise<TurnResult> {
+    const carried = this.carried;
+    if (!carried) return Promise.resolve({ ok: false, reply: 'no hay un turno que seguir', costUsd: null, durationMs: 0, interrupted: false });
+    this.carried = null;
+    for (const step of carried.steps) onStep(step);
+    for (const path of carried.edits) onEdit(path);
+    if (carried.result) return Promise.resolve(carried.result);
+    const turn = this.turn;
+    if (turn) {
+      Object.assign(turn, { onStep, onEdit, hooks });
+      if (turn.text) hooks.onText?.(turn.text);
+    }
+
+    return new Promise((resolve) => (carried.take = resolve));
   }
 
   // Stops the request going on; the session goes on.
@@ -213,7 +258,21 @@ export class LiveClaude implements LiveAgent {
     if (typeof event.session_id === 'string' && event.session_id) this.agentSession = event.session_id;
     this.watchQuota(event);
     if (!this.turn) return;
-    if (event.type === 'assistant') {
+    if (event.type === 'stream_event') {
+      const e = event.event;
+      if (e?.type === 'message_start') this.turn.text = '';
+      if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
+        this.turn.text += String(e.delta.text ?? '');
+        this.turn.hooks.onText?.(this.turn.text);
+      }
+    } else if (event.type === 'user') {
+      // A tool's result: what was told before it goes with it, and the agent reads it now.
+      const toolResult = Array.isArray(event.message?.content) && event.message.content.some((c: { type?: string }) => c?.type === 'tool_result');
+      if (toolResult && this.turn.told > 0) {
+        this.turn.told = 0;
+        this.turn.hooks.onHeard?.();
+      }
+    } else if (event.type === 'assistant') {
       for (const block of event.message?.content ?? []) {
         if (this.opts.textSteps && block.type === 'thinking') this.turn.onStep('Pensando');
         if (this.opts.textSteps && block.type === 'text') {
@@ -271,6 +330,32 @@ export class LiveClaude implements LiveAgent {
     const turn = this.turn;
     if (!turn) return;
     this.turn = null;
-    turn.resolve({ ok: r.ok, reply: r.reply, costUsd: r.costUsd ?? null, durationMs: Date.now() - turn.started, interrupted: turn.interrupted });
+    const result = {
+      ok: r.ok,
+      reply: r.reply,
+      costUsd: r.costUsd ?? null,
+      durationMs: Date.now() - turn.started,
+      interrupted: turn.interrupted,
+      ...(turn.told > 0 ? { unheard: turn.told } : {}),
+    };
+    // What it didn't read, claude answers in a turn of its own, right after: kept for follow().
+    // Not after an interrupt: whether claude goes on then isn't sure, and the process goes (TurnAgent).
+    if (turn.told > 0 && this.stream && !turn.interrupted) this.carry();
+    turn.resolve(result);
+  }
+
+  private carry(): void {
+    const carried: Carried = { steps: [], edits: [], result: null, take: null };
+    this.carried = carried;
+    this.turn = {
+      resolve: (r) => (carried.take ? carried.take(r) : (carried.result = r)),
+      onStep: (line) => carried.steps.push(line),
+      onEdit: (path) => carried.edits.push(path),
+      hooks: {},
+      started: Date.now(),
+      interrupted: false,
+      text: '',
+      told: 0,
+    };
   }
 }
