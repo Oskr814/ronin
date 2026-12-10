@@ -66,6 +66,7 @@ Cuando alguien pide ver cómo quedaría (un prototipo, un mockup, «muéstramelo
 - **En tu respuesta,** di en una frase que lo pediste.
 - **Cuando sale,** te llega en el turno siguiente. Actualiza el spec si lo que muestra cambia algo. Si sirve para quien lo implemente, enlázalo en una sección «Prototipo» de `spec.md`.
 - **Uno a la vez:** si hay uno armándose, ronin lo dice y el siguiente se pide cuando termine.
+- **El equipo también lo ajusta en vivo,** sin pasar por ti: cada ajuste es una versión nueva, y te llega en el turno siguiente, con lo que pidieron. Lee el archivo; si cambia algo del spec (una regla, un campo, un texto), actualízalo y dilo en una línea. Si no cambia nada, no lo menciones.
 - **Solo si lo piden:** no lo propongas por tu cuenta en cada turno.
 
 ## Cómo termina cada respuesta
