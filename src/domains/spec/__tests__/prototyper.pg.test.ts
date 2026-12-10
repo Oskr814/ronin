@@ -6,7 +6,8 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { TurnResult } from '@platform/integrations/contract/agent.js';
 import { createSession, getSession } from '../store.js';
-import { createPrototype, getPrototype } from '../prototypes.js';
+import { createPrototype, getPrototype, savePrototypeVersion } from '../prototypes.js';
+import { addAsk, listAsks, takeUntoldAsks } from '../prototype-asks.js';
 import { SpecPrototyper, type PrototypeAgent } from '../prototyper.js';
 import { newSession } from './conversation-helpers.js';
 
@@ -56,6 +57,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
     const session = await createSession(db, newSession());
     dir = await mkdtemp(join(root, 'checkout-'));
     const notices: string[] = [];
+    const marks: Array<{ text: string; n: number | null }> = [];
     const restored: string[][] = [];
     if (opts.design) await writeFile(join(dir, 'DESIGN.md'), '# Diseño');
     const made = new SpecPrototyper({
@@ -70,9 +72,13 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
       },
       appPath: 'web',
       notice: async (text) => void notices.push(text),
+      mark: async (text, n) => {
+        marks.push({ text, n });
+        return n ?? marks.length;
+      },
     });
 
-    return { session, made, notices, restored };
+    return { session, made, notices, restored, marks };
   }
 
   it('writes a new one after the design guide, keeps it as its first version, and puts back what it wrote outside the spec', async () => {
@@ -153,5 +159,40 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
       version: 0,
       error: `no escribió ${session.specDir}/assets/prototipo-${p.n}.html`,
     });
+  });
+
+  it('makes the changes asked live in order, each a version, marked in one line of the conversation for the spec agent', async () => {
+    // Arrange
+    const { agent } = agentWriting([]);
+    const { session, made, marks } = await prototyper(agent, { design: true });
+    const file = `${session.specDir}/assets/prototipo-1.html`;
+    const turns = agentWriting([
+      { write: { [file]: '<main><b class="azul">Total</b></main>' }, reply: 'El total en azul.' },
+      { write: { [file]: '<main><b class="azul grande">Total</b></main>' }, reply: 'Más grande.' },
+    ]);
+    Object.assign(agent, turns.agent);
+    const p = await createPrototype(db, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
+    await savePrototypeVersion(db, session, p.n, { html: '<main><b>Total</b></main>', message: null });
+    await addAsk(db, session, { n: p.n, author: 'ana-dev', text: 'El total en azul', pick: { label: '<b> «Total»', selector: 'main > b' } });
+    await addAsk(db, session, { n: p.n, author: 'ana-dev', text: 'Más grande', pick: null });
+
+    // Act
+    made.takeAsks();
+    await made.idle();
+
+    // Assert
+    expect(turns.asked[0]).toContain('Cambia el prototipo 1');
+    expect(turns.asked[0]).toContain('El total en azul\n\nSeñaló en la página: <b> «Total» (main > b).');
+    expect(await getPrototype(db, session.id, p.n)).toMatchObject({ version: 3, html: '<main><b class="azul grande">Total</b></main>' });
+    expect((await listAsks(db, session.id, p.n)).map((a) => [a.status, a.version, a.reply])).toEqual([
+      ['done', 2, 'El total en azul.'],
+      ['done', 3, 'Más grande.'],
+    ]);
+    expect(marks).toEqual([
+      { text: 'ana-dev ajustó en vivo el prototipo 1 (v2): «El total en azul». ronin lo lleva al spec con el próximo mensaje.', n: null },
+      { text: 'ana-dev ajustó en vivo el prototipo 1 (v3): «El total en azul», «Más grande». ronin lo lleva al spec con el próximo mensaje.', n: 1 },
+    ]);
+    expect(await takeUntoldAsks(db, session.id)).toEqual([{ n: p.n, asks: ['El total en azul', 'Más grande'] }]);
+    expect(await takeUntoldAsks(db, session.id)).toEqual([]);
   });
 });

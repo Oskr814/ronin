@@ -79,6 +79,7 @@ export function fakeOps(files: Set<string>): FakeOps {
       return ops.launch;
     },
     untold: async () => ops.ended.splice(0),
+    untoldAsks: async () => [],
     lastPrototype: async () => ops.last,
     read: async (file: string) =>
       file === 'spec.md'

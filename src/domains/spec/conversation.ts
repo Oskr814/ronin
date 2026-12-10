@@ -200,6 +200,7 @@ export class SpecConversation {
             resumed,
             ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
             prototypes: await ops.untold(),
+            live: await ops.untoldAsks(),
             specDir: session.specDir,
             key: this.key,
             newKey,

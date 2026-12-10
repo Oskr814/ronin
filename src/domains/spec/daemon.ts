@@ -34,7 +34,7 @@ import { readyCheckout } from './checkout.js';
 import { opsOf } from './ops.js';
 import { SpecPrototyper } from './prototyper.js';
 import { pendingPrototypes } from './prototypes.js';
-import { addMessage, RONIN } from './store.js';
+import { addMessage, noticeAtEnd, RONIN } from './store.js';
 import { manifestIn, parseAppManifest } from '@domains/runtime/manifest.js';
 
 const request = workerRequest<SpecDaemonRequest>();
@@ -112,9 +112,11 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
     ops,
     appPath: await appPathOf(checkout.dir, row.appName),
     notice: async (text) => void (await addMessage(db, row, { author: RONIN, text, status: 'notice' })),
+    mark: (text, n) => noticeAtEnd(db, row, text, n),
   });
   // What a process before this one left on its way.
   for (const p of await pendingPrototypes(db, row.id)) prototyper.request(p.n);
+  prototyper.takeAsks();
   const conversation = new SpecConversation({
     db,
     session: row,
@@ -144,7 +146,13 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
           conversation.abandon(why === 'stopped' ? 'stopped' : 'cut');
           await agent.stop();
         },
-        hears: (event) => event.type === SPEC_EVENT && event.session === row.id,
+        // A change asked live to a prototype (#931) goes to its agent, not to the conversation.
+        hears: (event) => {
+          if (event.type !== SPEC_EVENT || event.session !== row.id) return false;
+          if (typeof event.prototype !== 'number') return true;
+          prototyper.takeAsks();
+          return false;
+        },
         relay: (event) => conversation.relay(event),
       },
       { lingerMs: IDLE_MS },

@@ -107,6 +107,11 @@ export interface Upload {
 
 // The checkout, as the conversation works on it (live-edit's checkout.ts
 // and branch.ts, as its user), and the pull request.
+export interface LiveAsks {
+  n: number;
+  asks: string[];
+}
+
 export interface SpecOps {
   snapshot(): Promise<string>;
   changedPaths(from: string, to: string): Promise<string[]>;
@@ -131,6 +136,8 @@ export interface SpecOps {
   prototype(input: { instruction: string; by: string; of?: number }): Promise<{ n: number } | { busy: number } | { unknown: number }>;
   // The prototypes that ended since the agent last heard, now told.
   untold(): Promise<SpecPrototype[]>;
+  // The changes asked live to each prototype since the last answer (#931).
+  untoldAsks(): Promise<LiveAsks[]>;
   // The last prototype that came out, for the pull request's description.
   lastPrototype(): Promise<SpecPrototype | null>;
   openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;

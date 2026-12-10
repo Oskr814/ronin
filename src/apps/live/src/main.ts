@@ -1,4 +1,5 @@
 import './style.css';
+import { esc, fmt, ICON, md, ofThe, plural, toThe } from './text.js';
 
 // The chat of a live session (#752), in an iframe over the preview: it reads
 // the session as it changes (/__ronin/api/events) and asks it for things
@@ -17,7 +18,8 @@ interface Request {
   n: number;
   text: string;
   pick: Pick | null;
-  status: 'working' | 'done' | 'stopped' | 'failed' | 'undone';
+  // queued: a spec's prototype makes one change at a time (#931).
+  status: 'queued' | 'working' | 'done' | 'stopped' | 'failed' | 'undone';
   steps: string[];
   reply: string | null;
   startedAt: string;
@@ -45,19 +47,12 @@ interface View {
   change: { one: string; the: string };
   // Someone else has changes not sent on the PR: only they ask for more.
   heldBy: string | null;
+  // «Ajustar en vivo» a spec's prototype (#931): no PR, each change a version.
+  proto?: { n: number; issue: string; version: number };
 }
 
 // A request this long is worth stopping and asking as a normal run.
 const LONG_STEPS = 10;
-
-const ICON = {
-  min: '<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
-  side: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>',
-  pick: '<svg class="i" viewBox="0 0 24 24"><path d="M4 4l7 17 2.5-7.5L21 11z"/></svg>',
-  send: '<svg class="i" viewBox="0 0 24 24" style="stroke-width:2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
-  lock: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
-  ok: '<svg class="i" viewBox="0 0 24 24" style="stroke-width:2.2"><path d="M5 12l5 5 9-10"/></svg>',
-};
 
 const ui = {
   view: null as View | null,
@@ -76,17 +71,28 @@ const ui = {
 };
 
 const root = document.getElementById('root')!;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const md = (s: string) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+// The chat's API: a live preview's, or a spec's prototype's (#931), said by the page around.
+const API = (() => {
+  const asked = new URLSearchParams(location.search).get('api') ?? '';
+  return /^\/api\/spec\/[\w-]+\/prototypes\/\d+\/live$/.test(asked) ? asked : '/__ronin/api';
+})();
+const proto = () => ui.view?.proto ?? null;
+// The prototype's version the page around shows: a newer one, and it loads again, the chat as it was.
+const shownVersion = Number(new URLSearchParams(location.search).get('v') ?? '0');
+const KEPT = `ronin-live:${API}`;
+
+function newVersion(view: View): void {
+  if (!view.proto || !shownVersion || view.proto.version <= shownVersion) return;
+  sessionStorage.setItem(KEPT, JSON.stringify({ draft: ui.draft, open: ui.open, left: ui.left, picked: ui.picked }));
+  toParent({ type: 'reload' });
+}
+
+function restore(): void {
+  const kept = JSON.parse(sessionStorage.getItem(KEPT) ?? 'null') as { draft: string; open: boolean; left: boolean; picked: Pick | null } | null;
+  sessionStorage.removeItem(KEPT);
+  if (kept) Object.assign(ui, kept);
+}
 const owner = () => ui.view?.role === 'owner';
-const fmt = (ms: number) => {
-  const t = Math.max(0, Math.round(ms / 1000));
-  return t >= 60 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${t} s`;
-};
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-// «a» + «el …» is «al …».
-const toThe = (the: string) => (the.startsWith('el ') ? `al ${the.slice(3)}` : `a ${the}`);
-const ofThe = (the: string) => (the.startsWith('el ') ? `del ${the.slice(3)}` : `de ${the}`);
 
 // --- talking to the page around ---
 
@@ -130,7 +136,7 @@ async function post(path: string, body: Record<string, unknown> = {}): Promise<b
   ui.sending = true;
   render();
   try {
-    const res = await fetch(`/__ronin/api/${path}`, {
+    const res = await fetch(`${API}/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Ronin-Live': '1' },
       body: JSON.stringify(body),
@@ -152,10 +158,11 @@ async function post(path: string, body: Record<string, unknown> = {}): Promise<b
 }
 
 function listen(): void {
-  const source = new EventSource('/__ronin/api/events');
+  const source = new EventSource(`${API}/events`);
   source.onmessage = (event) => {
     ui.view = JSON.parse(event.data) as View;
     ui.lost = false;
+    newVersion(ui.view);
     render();
   };
   source.onerror = () => {
@@ -180,6 +187,7 @@ async function ask(text: string, pick: Pick | null): Promise<void> {
 // --- drawing ---
 
 function header(v: View): string {
+  if (v.proto) return protoHeader(v, v.proto);
   const sub =
     v.status === 'closed'
       ? `#${v.prNumber} · ${esc(v.branch)}`
@@ -190,15 +198,25 @@ function header(v: View): string {
     <button class="ib" data-a="side" title="Pasar al otro lado">${ICON.side}</button><button class="ib" data-a="min" title="Minimizar">${ICON.min}</button></div>`;
 }
 
+function protoHeader(v: View, p: NonNullable<View['proto']>): string {
+  const sub = `spec de ${esc(p.issue)} · v${p.version}${owner() || v.status === 'closed' ? '' : ' · solo lectura'}`;
+
+  return `<div class="hd"><span class="seal">浪人</span><div class="tt"><b>Prototipo ${p.n}</b><span>${sub}</span></div>
+    <button class="ib" data-a="side" title="Pasar al otro lado">${ICON.side}</button><button class="ib" data-a="min" title="Minimizar">${ICON.min}</button></div>`;
+}
+
 function chat(v: View): string {
   const out: string[] = [];
   const shown = v.requests.length > 0 || v.notices.length > 0;
   if (!shown) {
     out.push(
-      owner()
-        ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. ronin lo hace en el taller ${esc(ofThe(v.change.the))} y queda sin enviar hasta que lo envíes: entonces va ${esc(toThe(v.change.the))}.</p>
+      owner() && v.proto
+        ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. Cada cambio es una versión nueva del prototipo, y la conversación del spec la ve.</p>
             <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>.</p></div>`
-        : `<div class="empty">Todavía nadie pidió cambios en esta preview.</div>`,
+        : owner()
+          ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. ronin lo hace en el taller ${esc(ofThe(v.change.the))} y queda sin enviar hasta que lo envíes: entonces va ${esc(toThe(v.change.the))}.</p>
+            <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>.</p></div>`
+          : `<div class="empty">Todavía nadie pidió cambios en ${v.proto ? 'este prototipo' : 'esta preview'}.</div>`,
     );
   }
   // Requests and notices, in the order they happened.
@@ -218,6 +236,7 @@ function request(v: View, r: Request): string {
   const list = (steps: string[]) =>
     steps.length ? `<div class="steps">${steps.map((s) => `<div><span class="dot sm"></span>${esc(s)}</div>`).join('')}</div>` : '';
 
+  if (r.status === 'queued') return `${me}<div class="msg ai"><div class="meta"><span class="dot sm"></span>en cola: va cuando termine el anterior</div></div>`;
   if (r.status === 'working') {
     const now = r.steps[r.steps.length - 1] ?? 'Leyendo el pedido';
     const before = r.steps.slice(0, -1);
@@ -229,7 +248,7 @@ function request(v: View, r: Request): string {
       ${long && owner() ? '<div class="sys">Va largo para un ajuste en vivo. Si es un cambio grande, puede convenir pedirlo como una corrida normal, con su review.</div>' : ''}</div>`;
   }
 
-  const lastUndoable = owner() && !v.heldBy && v.status === 'open' && !v.working && r.n === lastDone(v);
+  const lastUndoable = !v.proto && owner() && !v.heldBy && v.status === 'open' && !v.working && r.n === lastDone(v);
   const steps = r.steps.length ? `<button class="lk" data-steps="${r.n}">${plural(r.steps.length, 'paso', 'pasos')} ${open ? '▾' : '▸'}</button>` : '';
   const took = r.endedAt ? fmt(Date.parse(r.endedAt) - Date.parse(r.startedAt)) : '';
   const [dot, status, reply] =
@@ -290,11 +309,21 @@ function footer(v: View): string {
   if (v.heldBy) {
     return `<div class="ft"><div class="ro">${ICON.lock}<span>${esc(v.heldBy)} tiene cambios sin enviar en ${esc(v.change.the)}: hasta que los envíe o los descarte, solo esa persona pide cambios.${see}</span></div></div>`;
   }
+  if (v.proto) return protoFooter(v, err);
   const busy = v.working !== null || v.status !== 'open';
   return `<div class="ft">${err}
     ${ui.picked ? `<div class="att">${ICON.pick}<span class="mono">${esc(ui.picked.label)}</span><button class="x" data-a="unpick" title="Quitar">×</button></div>` : ''}
     <div class="box"><button class="ib" data-a="pick" aria-pressed="${ui.picking}" title="Elegir un elemento de la página (E)">${ICON.pick}</button><textarea id="in" rows="1" placeholder="${busy ? 'Puedes escribir el siguiente mientras trabaja' : 'Pide un cambio…'}">${esc(ui.draft)}</textarea><button class="send" data-a="send" title="Enviar (Enter)" ${busy || ui.sending || !ui.draft.trim() ? 'disabled' : ''}>${ICON.send}</button></div>
     <div class="row"><span class="st">${v.working ? '<span style="color:var(--run)">Trabajando…</span>' : n ? `<b>${plural(n, 'archivo sin enviar', 'archivos sin enviar')}</b>${see}` : 'Nada sin enviar'}</span><button class="bt dan" data-a="discard" ${n && !busy ? '' : 'disabled'}>Descartar</button><button class="bt pri" data-a="finish" ${n && !busy ? '' : 'disabled'}>Enviar…</button></div>
+  </div>`;
+}
+
+// A prototype's: a change while another is on its way waits its turn, and each one is saved as it comes.
+function protoFooter(v: View, err: string): string {
+  return `<div class="ft">${err}
+    ${ui.picked ? `<div class="att">${ICON.pick}<span class="mono">${esc(ui.picked.label)}</span><button class="x" data-a="unpick" title="Quitar">×</button></div>` : ''}
+    <div class="box"><button class="ib" data-a="pick" aria-pressed="${ui.picking}" title="Elegir un elemento de la página (E)">${ICON.pick}</button><textarea id="in" rows="1" placeholder="${v.working ? 'Escribe el siguiente: va cuando termine este' : 'Pide un cambio…'}">${esc(ui.draft)}</textarea><button class="send" data-a="send" title="Enviar (Enter)" ${ui.sending || !ui.draft.trim() ? 'disabled' : ''}>${ICON.send}</button></div>
+    <div class="row"><span class="st">${v.working ? '<span style="color:var(--run)">Trabajando…</span>' : 'Cada cambio se guarda solo'}</span><button class="bt" data-a="back-spec">Volver al spec</button></div>
   </div>`;
 }
 
@@ -357,7 +386,7 @@ document.addEventListener('input', (event) => {
     ui.draft = el.value;
     grow(el);
     const send = document.querySelector<HTMLButtonElement>('.send');
-    if (send) send.disabled = ui.view?.working !== null || !ui.draft.trim();
+    if (send) send.disabled = (!proto() && ui.view?.working !== null) || !ui.draft.trim();
   } else if (el.id === 'msg') ui.message = el.value;
 });
 
@@ -365,7 +394,7 @@ document.addEventListener('keydown', (event) => {
   const el = event.target as HTMLElement;
   if (el.id === 'in' && event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
-    if (ui.draft.trim() && !ui.view?.working && !ui.sending) void ask(ui.draft.trim(), ui.picked);
+    if (ui.draft.trim() && (proto() || !ui.view?.working) && !ui.sending) void ask(ui.draft.trim(), ui.picked);
     return;
   }
   if (event.key === 'Escape' && ui.picking) togglePick();
@@ -404,6 +433,9 @@ document.addEventListener('click', (event) => {
       break;
     case 'send':
       if (ui.draft.trim()) void ask(ui.draft.trim(), ui.picked);
+      return;
+    case 'back-spec':
+      toParent({ type: 'back-spec' });
       return;
     case 'undo':
       void post('undo');
@@ -453,10 +485,11 @@ setInterval(() => {
   for (const el of document.querySelectorAll<HTMLElement>('[data-until]')) el.textContent = fmt(Number(el.dataset.until) - Date.now());
 }, 1000);
 
-fetch('/__ronin/api/state')
+fetch(`${API}/state`)
   .then((res) => (res.ok ? (res.json() as Promise<View>) : null))
   .then((view) => {
     if (view) ui.view = view;
+    restore();
     render();
     layout();
     listen();

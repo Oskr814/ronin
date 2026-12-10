@@ -29,6 +29,7 @@ vi.mock('@apps/api/dashboard/items/service.js', () => ({
 }));
 
 const { specRoutes } = await import('./spec.js');
+const { specLiveRoutes } = await import('./spec-live.js');
 
 const member = (acciones: boolean): Access => ({
   admin: false,
@@ -38,6 +39,10 @@ const env = (login: string, access: Access) => ({ session: { login, token: 't' }
 
 function call(path: string, init: RequestInit, login = 'ana-dev', access = member(true)) {
   return specRoutes().request(path, init, env(login, access) as never);
+}
+
+function live(path: string, init: RequestInit, login = 'ana-dev', access = member(true)) {
+  return specLiveRoutes(() => null).request(path, init, env(login, access) as never);
 }
 
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -147,6 +152,38 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(read.messages[1]!.attachments).toEqual([{ name: 'carrito.png', type: 'image/png', size: 3 }]);
     expect(file.headers.get('content-type')).toBe('image/png');
     expect(await file.text()).toBe('png');
+  });
+
+  it('adjust a prototype live: its page with the chat, what the chat shows, and a change for the spec process (#931)', async () => {
+    // Arrange
+    const started = (await (await call('/', json({ item: `${REPO}#48` }))).json()) as { session: { id: string } };
+    const session = (await getSession(db!, started.session.id))!;
+    const made = await createPrototype(db!, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
+    await savePrototypeVersion(db!, session, made.n, { html: '<html><body><main>La lista</main></body></html>', message: null });
+    const base = `/${session.id}/prototypes/${made.n}/live`;
+
+    // Act
+    const page = await live(base, { method: 'GET' });
+    const refused = await live(`${base}/ask`, json({ text: 'En azul' }), 'luis-qa', member(false));
+    const asked = await live(`${base}/ask`, json({ text: 'El total en azul', pick: { label: '<b> «Total»', selector: 'main > b' } }));
+    const seen = (await (await live(`${base}/state`, { method: 'GET' }, 'luis-qa', member(false))).json()) as Record<string, unknown>;
+
+    // Assert
+    const html = await page.text();
+    const nonce = /script-src 'nonce-([^']+)'/.exec(page.headers.get('content-security-policy') ?? '')?.[1];
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(html).toBe(
+      `<html><body><main>La lista</main><script nonce="${nonce}" src="/__ronin/loader.js" data-api="/api/spec${base}" data-version="1" defer></script></body></html>`,
+    );
+    expect(refused.status).toBe(403);
+    expect(asked.status).toBe(200);
+    expect(seen).toMatchObject({
+      role: 'viewer',
+      status: 'open',
+      proto: { n: made.n, issue: session.issueKey, version: 1 },
+      requests: [{ text: 'El total en azul', pick: { label: '<b> «Total»', selector: 'main > b' }, status: 'queued' }],
+    });
   });
 
   it('serve a prototype in HTML isolated, its last version, and nothing for one without a page (#931)', async () => {

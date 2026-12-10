@@ -279,6 +279,9 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(page.textContent).toContain('ronin lo cambia');
     fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Teléfono' }));
     expect(page.querySelector('iframe')?.className).toBe('phone');
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Ajustar en vivo ↗' }));
+    expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/3/live', '_blank');
   });
 
   it('closes the box once stopped, and says who stopped it', () => {

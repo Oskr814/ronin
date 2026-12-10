@@ -6,6 +6,7 @@ import { SpecWorking } from '@apps/dashboard/src/pages/item/SpecWorking.js';
 // A prototype of the spec in HTML and CSS (#931): its page in an isolated
 // frame, on a desk or a phone; while its first version is written, what
 // ronin is doing; while it changes, the last version and that it changes.
+// «Ajustar en vivo» opens it whole in a tab, with the chat over it.
 
 export function PrototypePage({ p, session }: { p: SpecPrototype; session: SpecSession }) {
   const [phone, setPhone] = useState(false);
@@ -34,6 +35,11 @@ export function PrototypePage({ p, session }: { p: SpecPrototype; session: SpecS
           <span className="typing">
             <span className="dot live" /> ronin lo cambia…
           </span>
+        )}
+        {session.status !== 'closed' && (
+          <button type="button" className="btn-s" onClick={() => window.open(`/api/spec/${encodeURIComponent(session.id)}/prototypes/${p.n}/live`, '_blank')}>
+            Ajustar en vivo ↗
+          </button>
         )}
       </div>
       <div className="pv-frame">
