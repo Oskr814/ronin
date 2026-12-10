@@ -31,6 +31,9 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
     jumped.current = true;
     if (session.status === 'closed') return;
     [...(thread.current?.querySelectorAll('.msg') ?? [])].at(-1)?.scrollIntoView({ block: 'end' });
+    // Above the box, which sticks to the bottom of the panel.
+    const doc = document.getElementById('doc');
+    if (doc && thread.current) doc.scrollTop += Math.max(0, pastEnd(doc, thread.current)) + 8;
   }, [session]);
   // While the person is at the end, the end stays in view as the conversation grows:
   // a message, or the text of an answer as it comes (#931). Scrolled up, it doesn't move.
@@ -158,20 +161,21 @@ function End({ session }: { session: SpecSession }) {
   return <div className="spec-closed">{text}</div>;
 }
 
-// Keeps the box under the conversation in view while it grows, if it was:
-// one who scrolled up to read stays where they are.
+// Keeps the end of the conversation in view while it grows, if it was:
+// its last message, just above the box, which sticks to the bottom of the
+// panel. One who scrolled up to read stays where they are.
 function followEnd(chat: HTMLDivElement | null, open: boolean): (() => void) | undefined {
   const doc = document.getElementById('doc');
   if (!chat || !doc || !open || typeof ResizeObserver === 'undefined') return;
 
-  const end = () => chat.querySelector('.chat-composer') ?? chat;
-  const atEnd = () => end().getBoundingClientRect().bottom <= doc.getBoundingClientRect().bottom + 48;
-  let pinned = atEnd();
+  const past = () => pastEnd(doc, chat);
+  let pinned = past() <= 48;
   const onScroll = () => {
-    pinned = atEnd();
+    pinned = past() <= 48;
   };
   const grew = new ResizeObserver(() => {
-    if (pinned) end().scrollIntoView({ block: 'end' });
+    const by = past();
+    if (pinned && by > 0) doc.scrollTop += by + 8;
   });
   doc.addEventListener('scroll', onScroll, { passive: true });
   grew.observe(chat);
@@ -180,4 +184,14 @@ function followEnd(chat: HTMLDivElement | null, open: boolean): (() => void) | u
     doc.removeEventListener('scroll', onScroll);
     grew.disconnect();
   };
+}
+
+// How far the conversation's last message goes past what's in view, above the box.
+function pastEnd(doc: HTMLElement, chat: HTMLElement): number {
+  const box = chat.querySelector('.chat-composer');
+  const last = box?.previousElementSibling ?? chat.lastElementChild;
+  if (!last) return 0;
+  const limit = Math.min(box?.getBoundingClientRect().top ?? Infinity, doc.getBoundingClientRect().bottom);
+
+  return last.getBoundingClientRect().bottom - limit;
 }
