@@ -138,7 +138,7 @@ Las credenciales son de la instalación: el token de GitHub o el de una cuenta d
 **La página de Claude** tiene la **cuenta** que corre las tareas de todos sus repositorios, y se configura solo con su token: el que da `docker compose exec ronin claude setup-token`. Sin cuenta, se pega el token y se crea la del workspace. Con una cuenta sin token (al actualizar una instalación), se pega el suyo. Conectada, tiene *Quitar*, que la saca del workspace y borra su token si ningún otro workspace la usa: para cambiar el token, se quita y se pega el nuevo. Debajo, **Modelo en** el workspace: el modelo y el esfuerzo de cada nivel de tarea. Después, su plan y su uso (ver abajo).
 
 - **Los niveles:** cada tarea de ronin es de uno de tres.
-  - **Rápido:** un sí o no, clasificar unas líneas, alguien esperando en la página.
+  - **Rápido:** un sí o no, clasificar unas líneas, alguien esperando en la página, como el prototipo de un spec y sus ajustes en vivo.
   - **Normal:** leer y escribir lo que ya está decidido, como un resumen, los datos de una preview o las novedades.
   - **Profundo:** leer código para decidir o cambiarlo, y revisarlo: leer un pedido, el plan, implementar, la review.
 
