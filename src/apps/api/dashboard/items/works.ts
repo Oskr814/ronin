@@ -27,7 +27,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
   if (!works.length) return [];
   const ids = works.map((w) => w.id);
 
-  const [refs, blocks, tasks] = await Promise.all([
+  const [refs, blocks, tasks, loose] = await Promise.all([
     db
       .selectFrom('external_refs')
       .select(['entity_id', 'connection_id', 'external_id', 'url'])
@@ -52,6 +52,19 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .where('tasks.work_id', 'in', ids)
       .orderBy('tasks.position')
       .execute(),
+    // Its open PRs no task has: its spec's (#772), opened before the slices.
+    db
+      .selectFrom('changes')
+      .innerJoin('external_refs as ref', (join) =>
+        join.onRef('ref.entity_id', '=', 'changes.id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+      )
+      .leftJoin('tasks', 'tasks.change_id', 'changes.id')
+      .select(['changes.work_id', 'ref.external_id'])
+      .where('changes.work_id', 'in', ids)
+      .where('changes.state', '=', 'open')
+      .where('tasks.id', 'is', null)
+      .orderBy('changes.created_at', 'desc')
+      .execute(),
   ]);
   const blocked = new Set(blocks.map((b) => b.entity_id));
 
@@ -68,6 +81,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .filter((t) => t.work_id === work.id)
       // A slice counts from 0; a task's position, from 1.
       .map((t) => ({ index: t.position - 1, title: t.title, checked: t.state === 'merged', prNumber: prNumberIn(repo, t.external_id) }));
+    const prs = loose.filter((c) => c.work_id === work.id).flatMap((c) => prNumberIn(repo, c.external_id) ?? []);
 
     return [
       {
@@ -79,6 +93,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         url: ref?.url ?? '',
         status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         slices,
+        ...(prs.length ? { prs } : {}),
         ...(work.state === 'new' ? { undelegated: true as const } : {}),
         ...(ref ? { tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) } } : {}),
       },

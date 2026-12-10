@@ -47,7 +47,8 @@ export async function workRef(access: Access, id: string) {
     const work = gh?.issues.find((w) => w.id === id);
     if (!gh || !work?.tracker) continue;
     const open = new Set(gh.prs.map((p) => p.number));
-    const pr = work.slices.map((s) => s.prNumber).find((n): n is number => n !== null && open.has(n));
+    // Its lowest open slice's; before the slices, its spec's (#772).
+    const pr = [...work.slices.map((s) => s.prNumber), ...(work.prs ?? [])].find((n): n is number => n !== null && open.has(n));
     // Its runs record its work (B6b).
     const keys = [...itemRunKeys(id, gh), ...(pr !== undefined ? [`${entry.productRepo}#${pr}`] : [])];
     const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));

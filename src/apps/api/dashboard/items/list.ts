@@ -137,7 +137,10 @@ function linkedPrs(gh: RepoGithub, issue: number): number[] {
 export function itemRunKeys(id: string, gh: RepoGithub | undefined): string[] {
   // A work of another tracker (`<workspace>/ENG-12`): its own, by its work (B6b), and its PRs'.
   const work = gh?.issues.find((i) => i.id === id && i.number === undefined);
-  if (work) return issueRunKeys(gh!.repo, { id, ...(work.workId ? { workId: work.workId } : {}), slices: work.slices });
+  if (work) {
+    const own = issueRunKeys(gh!.repo, { id, ...(work.workId ? { workId: work.workId } : {}), slices: work.slices });
+    return [...new Set([...own, ...(work.prs ?? []).map((pr) => `${gh!.repo}#${pr}`)])];
+  }
   const number = Number(/#(\d+)$/.exec(id)?.[1] ?? NaN);
   if (!gh || `${gh.repo}#${number}` !== id) return [id];
   const own = gh.issues.find((i) => i.number === number);
@@ -175,7 +178,8 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
     for (const issue of issues) {
       const { own, id } = issue;
       const tracked = own !== undefined && own.status !== 'other';
-      const linked = issue.number !== undefined ? linkedPrs(gh, issue.number) : [];
+      // Its PRs: by GitHub's links (an issue there), and the work's outside its slices (its spec's).
+      const linked = [...new Set([...(issue.number !== undefined ? linkedPrs(gh, issue.number) : []), ...(own?.prs ?? [])])];
       const keys = [
         ...new Set([
           ...issueRunKeys(repo, { id, ...(own?.workId ? { workId: own.workId } : {}), slices: own?.slices ?? [] }),
