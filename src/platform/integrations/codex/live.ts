@@ -6,6 +6,9 @@ import type { LiveAgent, LiveAgentOptions, TurnResult } from '../contract/agent.
 import { withCodexHome, CodexLoginMissingError } from './home.js';
 import { CODEX_LIMIT_PATTERN, CODEX_LOGIN_PATTERN, codexEnv, codexLimitReset, spawnCodexProcess, type CodexChild } from './process.js';
 import { recordCodexLimit } from './quota.js';
+import { commandDecision } from './commands.js';
+
+export { allowedCommand, commandDecision, innerCommand } from './commands.js';
 
 // Codex's LiveAgent (#921): one `codex app-server` that stays up for the
 // whole session, spoken to in JSON-RPC over stdio: a thread (started,
@@ -27,32 +30,6 @@ export interface LiveCodexOptions extends LiveAgentOptions {
 }
 
 const CLIENT = { name: 'ronin', title: 'ronin', version: '1' };
-
-// A command as codex runs it, without its shell wrapper (`bash -lc '…'`).
-export function innerCommand(command: string): string {
-  const wrapped = /^(?:\/\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1\s*$/.exec(command.trim());
-
-  return (wrapped ? wrapped[2]! : command).trim();
-}
-
-// Whether a command is one of `allowed`, alone: no other command chained,
-// piped or substituted into it.
-export function allowedCommand(command: string, allowed: string[]): boolean {
-  const inner = innerCommand(command);
-  if (/[;&|`\n<>]|\$\(/.test(inner)) return false;
-
-  return allowed.some((c) => inner === c || inner.startsWith(`${c} `));
-}
-
-// What codex asks to run, answered: its parsed actions are all reads and
-// searches, or it's an allowed command.
-export function commandDecision(params: any, allowed: string[]): 'accept' | 'decline' {
-  const actions: any[] = params?.commandActions ?? [];
-  if (actions.length && actions.every((a) => ['read', 'listFiles', 'search'].includes(a?.type))) return 'accept';
-  if (typeof params?.command === 'string' && allowedCommand(params.command, allowed)) return 'accept';
-
-  return 'decline';
-}
 
 // A step in the words the chat shows, for a command codex runs.
 export function commandStep(item: any, cwd: string): string | null {

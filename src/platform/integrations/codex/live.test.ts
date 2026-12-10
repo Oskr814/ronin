@@ -234,6 +234,19 @@ describe("what Codex's live agent may run", () => {
     expect(commandDecision({ command: 'rg x', commandActions: [] }, [])).toBe('decline');
   });
 
+  it('accepts the compound reads a companion makes when commandActions does not say so', () => {
+    // Arrange: the command declined in the workshop of a PR, which left the
+    // change undone because the agent could not read the skill or the files.
+    const command =
+      "cat ../workshop-feat-PROJ-1-asignar-partes.agent/codex/skills/live-edit/SKILL.md .agents/skills/testing-conventions/SKILL.md; cat apps/api/src/billing/{split-amounts,has-split-plan}.ts; rg -n 'splitAmounts|toCents' apps/api/src/billing";
+
+    // Act
+    const decision = commandDecision({ command, commandActions: [{ type: 'unknown' }] }, []);
+
+    // Assert
+    expect(decision).toBe('accept');
+  });
+
   it('says each command in the words the chat shows', () => {
     expect(commandStep({ commandActions: [{ type: 'search', query: 'filtrar', path: '/w/src' }] }, '/w')).toBe('Buscó «filtrar» en src');
     expect(commandStep({ command: "ronin-act app.exec --service db --command 'psql'", commandActions: [{ type: 'unknown' }] }, '/w')).toBe(
