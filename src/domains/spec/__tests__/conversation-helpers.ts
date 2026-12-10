@@ -120,6 +120,8 @@ export function fakeOps(files: Set<string>): FakeOps {
 export const PROTOTYPE: SpecPrototype = {
   n: 1,
   fromN: null,
+  version: 0,
+  html: null,
   instruction: 'La pestaña Por cliente con el total de catálogos',
   requestedBy: 'ana-dev',
   status: 'done',

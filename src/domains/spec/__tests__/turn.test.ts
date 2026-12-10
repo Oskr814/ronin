@@ -179,6 +179,8 @@ describe('a prototype in a spec (#801)', () => {
   const prototype: SpecPrototype = {
     n: 2,
     fromN: 1,
+    version: 0,
+    html: null,
     instruction: 'x',
     requestedBy: 'ana-dev',
     status: 'done',
@@ -223,5 +225,31 @@ describe('a prototype in a spec (#801)', () => {
     expect(body).toContain('<img src="https://img/despues-1.png" alt="Con el total" width="320">');
     expect(body).toContain('[El cambio en borrador](https://img/cambio.patch)');
     expect(body).not.toContain('Mockup');
+  });
+
+  it('reads a change to a prototype by its number (#931)', () => {
+    // Act
+    const asked = readAnswer('Lo pido.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": "En verde", "of": 2}} -->');
+    const wrong = readAnswer('Lo pido.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": "En verde", "of": "2"}} -->');
+
+    // Assert
+    expect(asked.prototype).toEqual({ instruction: 'En verde', of: 2 });
+    expect(wrong.prototype).toEqual({ instruction: 'En verde' });
+  });
+
+  it('tells the agent where a prototype in HTML is and its version, and the description of the pull request names its file (#931)', () => {
+    // Arrange
+    const page = { ...prototype, fromN: null, shots: [], patch: null, patchUrl: null, version: 3, html: '<main></main>' };
+
+    // Act
+    const done = turnText({ messages: [], discarded: [], key: 'k1', specDir: 'docs/ronin/specs/x', prototypes: [page] });
+    const failed = turnText({ messages: [], discarded: [], key: 'k1', specDir: 'docs/ronin/specs/x', prototypes: [{ ...page, error: 'no respondió' }] });
+    const body = prBody({ summary: 'Resumen.', specDir: 'docs/ronin/specs/x', spec: '', prototype: page });
+
+    // Assert
+    expect(done).toContain('El prototipo 2 quedó en su versión 3, en docs/ronin/specs/x/assets/prototipo-2.html');
+    expect(done).toContain('pídelo con "of"');
+    expect(failed).toContain('El último cambio al prototipo 2 no salió (no respondió): sigue en la versión 3.');
+    expect(body).toContain('En HTML, en `docs/ronin/specs/x/assets/prototipo-2.html`.');
   });
 });

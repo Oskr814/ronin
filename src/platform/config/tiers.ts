@@ -21,6 +21,8 @@ export const TASK_TIER: Record<string, Tier> = {
   'explore-redo-after': 'fast',
   // Someone waiting on the page for each change (#752).
   'live-edit': 'fast',
+  // A spec's prototype in HTML (#931): each change in seconds.
+  'spec-prototype': 'fast',
   'explore-inventory': 'normal',
   'prepare-preview-data': 'normal',
   'preview-seed-catalog': 'normal',

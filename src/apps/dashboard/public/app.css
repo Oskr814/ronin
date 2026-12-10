@@ -11761,6 +11761,46 @@ html.ws-change .bar-s {
 .spec-proto.failed {
   border-left-color: var(--crit);
 }
+/* A prototype in HTML (#931): its page in a frame, on a desk or a phone. */
+.spec-proto .pv-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.spec-proto .pv-bar .sp {
+  flex: 1;
+}
+.spec-proto .pv-bar .btn-s.on {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+.spec-proto .pv-frame {
+  display: flex;
+  justify-content: center;
+  padding: var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.spec-proto iframe {
+  width: 100%;
+  height: 420px;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  transition: width 0.2s;
+}
+.spec-proto iframe.phone {
+  width: 390px;
+  max-width: 100%;
+  height: 640px;
+}
+.spec-proto .pv-file {
+  font-size: 12px;
+  color: var(--muted);
+}
 @media (max-width: 720px) {
   .spec-proto {
     margin-left: 0;

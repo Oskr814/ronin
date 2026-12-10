@@ -5,21 +5,29 @@ import type { AgentUser } from '@platform/agents/agent-user.js';
 import { host } from '@platform/host/host.js';
 import { issueResource, unlockResource, waitLockResource } from '@platform/locks/locks.js';
 import { changedPaths, pendingFiles, restore, snapshot, type LiveCheckout } from '@platform/git/live-checkout.js';
-import { launchWorker } from '@platform/workers/worker-launch.js';
-import type { SpecOps, SpecPrototypeRequest } from './types.js';
+import type { SpecOps } from './types.js';
 import { getSession, type SpecFile, type SpecSession } from './store.js';
 import { readerPrompt } from './turn.js';
 import { publish, remoteHead, takeRemote } from './branch.js';
 import { openSpecPr } from './pr.js';
 import { announce } from './milestones.js';
-import { createPrototype, listPrototypes, PROTOTYPE_WORKER, PrototypeBusy, takeUntold } from './prototypes.js';
+import { createPrototype, listPrototypes, PrototypeBusy, PrototypeUnknown, takeUntold } from './prototypes.js';
 
 // A Markdown file of the draft goes whole to Archivos up to this size.
 const MAX_CONTENT_CHARS = 200_000;
 
 // What a spec's conversation does outside the agent (conversation.ts's
-// SpecOps): on its checkout, its branch, its pull request and its prototypes.
-export function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSession, home: string, reader: (prompt: string) => Promise<string>): SpecOps {
+// SpecOps): on its checkout, its branch, its pull request and its
+// prototypes, which `makePrototype` hands to the process's prototyper.
+export function opsOf(
+  db: Db,
+  checkout: LiveCheckout,
+  base: string,
+  row: SpecSession,
+  home: string,
+  reader: (prompt: string) => Promise<string>,
+  makePrototype: (n: number) => void,
+): SpecOps {
   const lock = issueResource(row.issue);
 
   return {
@@ -40,20 +48,20 @@ export function opsOf(db: Db, checkout: LiveCheckout, base: string, row: SpecSes
     publish: async (message, expected) =>
       publish(checkout, { branch: row.branch, folder: row.specDir, message, expected: expected ?? (await remoteHead(checkout, row.branch)), base }),
     review: (earlier) => reader(readerPrompt(row.specDir, earlier)),
-    prototype: async ({ instruction, by }) => {
-      if (!row.appName) return { noApp: true as const };
+    prototype: async ({ instruction, by, of }) => {
       try {
-        const made = await createPrototype(db, row, { instruction, requestedBy: by });
-        launchWorker(PROTOTYPE_WORKER, { repo: row.repo, session: row.id, n: made.n } satisfies SpecPrototypeRequest);
+        const made = await createPrototype(db, row, { instruction, requestedBy: by, ...(of !== undefined ? { of } : {}) });
+        makePrototype(made.n);
 
         return { n: made.n };
       } catch (error) {
         if (error instanceof PrototypeBusy) return { busy: error.n };
+        if (error instanceof PrototypeUnknown) return { unknown: error.n };
         throw error;
       }
     },
     untold: () => takeUntold(db, row.id),
-    lastPrototype: async () => (await listPrototypes(db, row.id)).filter((p) => p.status === 'done').at(-1) ?? null,
+    lastPrototype: async () => (await listPrototypes(db, row.id)).filter((p) => p.status === 'done' && (p.html || p.shots.length)).at(-1) ?? null,
     openPr: async (input) => openSpecPr(db, (await getSession(db, row.id)) ?? row, input),
     announce: async (pr) => announce(db, (await getSession(db, row.id)) ?? row, { kind: 'pr', ...pr }),
     snapshot: () => snapshot(checkout),

@@ -126,9 +126,9 @@ export interface SpecOps {
   // What a reader who'll implement the spec finds in it; `earlier`, the
   // answers to the earlier reads.
   review(earlier: string[]): Promise<string>;
-  // A prototype the agent asked for (#801): launched, or why not — another
-  // is still being made, or the spec has no app to make it in.
-  prototype(input: { instruction: string; by: string }): Promise<{ n: number } | { busy: number } | { noApp: true }>;
+  // A prototype the agent asked for (#931), or a new version of prototype
+  // `of`: on its way, or why not — another is still being made.
+  prototype(input: { instruction: string; by: string; of?: number }): Promise<{ n: number } | { busy: number } | { unknown: number }>;
   // The prototypes that ended since the agent last heard, now told.
   untold(): Promise<SpecPrototype[]>;
   // The last prototype that came out, for the pull request's description.
@@ -143,12 +143,6 @@ export interface SpecDaemonRequest {
   session: string;
 }
 
-export interface SpecPrototypeRequest {
-  repo: string;
-  session: string;
-  n: number;
-}
-
 export type PrototypeStatus = 'queued' | 'running' | 'done' | 'failed';
 
 export interface PrototypeShot {
@@ -158,8 +152,12 @@ export interface PrototypeShot {
   viewport: 'desktop' | 'mobile';
 }
 
+// A prototype of the conversation: HTML and CSS since #931 (`html`, its
+// last version); the earlier ones (#801), the app's images and its diff.
 export interface SpecPrototype {
   n: number;
+  version: number;
+  html: string | null;
   fromN: number | null;
   instruction: string;
   requestedBy: string;
@@ -217,7 +215,7 @@ export interface ReadAnswer {
   ready?: boolean;
   title?: string;
   // A prototype someone asked for (#801): what it has to show.
-  prototype?: { instruction: string };
+  prototype?: { instruction: string; of?: number };
 }
 
 export interface IssueText {
