@@ -32,6 +32,10 @@ import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
 import { readyCheckout } from './checkout.js';
 import { opsOf } from './ops.js';
+import { SpecPrototyper } from './prototyper.js';
+import { pendingPrototypes } from './prototypes.js';
+import { addMessage, RONIN } from './store.js';
+import { manifestIn, parseAppManifest } from '@domains/runtime/manifest.js';
 
 const request = workerRequest<SpecDaemonRequest>();
 
@@ -83,12 +87,40 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
     { idleMs: IDLE_MS },
   );
   const reader = (prompt: string) => readOnce({ cwd: checkout.dir, user: checkout.user, label: `spec ${row.issueKey} (lectura)` }, prompt);
+  // The prototypes, in HTML, by an agent of their own (#931).
+  let prototyper: SpecPrototyper | null = null;
+  const ops = opsOf(db, checkout, base, row, home, reader, (n) => prototyper?.request(n));
+  prototyper = new SpecPrototyper({
+    db,
+    session: row,
+    dir: checkout.dir,
+    agent: new TurnAgent(
+      {
+        cwd: checkout.dir,
+        user: checkout.user,
+        model: agentModelFor('spec-prototype') || undefined,
+        effort: agentEffortFor('spec-prototype') || undefined,
+        pluginDir: PLUGIN_DIR,
+        label: `spec ${row.issueKey} (prototipo)`,
+        access: 'edit',
+        configDir: agentDirOf(home),
+      },
+      null,
+      undefined,
+      { idleMs: IDLE_MS },
+    ),
+    ops,
+    appPath: await appPathOf(checkout.dir, row.appName),
+    notice: async (text) => void (await addMessage(db, row, { author: RONIN, text, status: 'notice' })),
+  });
+  // What a process before this one left on its way.
+  for (const p of await pendingPrototypes(db, row.id)) prototyper.request(p.n);
   const conversation = new SpecConversation({
     db,
     session: row,
     agent,
     change: await changeWord(db, request.repo),
-    ops: opsOf(db, checkout, base, row, home, reader),
+    ops,
     intro: () => introFor(db, row),
     quotaWait: async () => {
       const waiting = await quotaWait();
@@ -121,6 +153,9 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
 
     // Closed (stopped, merged): its checkout and the rest go.
     const now = await getSession(db, row.id);
+    // A prototype on its way ends first, unless the spec did.
+    if (now && now.status !== 'closed') await prototyper.idle();
+    await prototyper.stop();
     if (!now || now.status === 'closed') {
       await cleanUp(row.id);
       log.info(`spec ${row.issueKey}: terminó`);
@@ -148,4 +183,15 @@ async function changeWord(db: Db, repo: string): Promise<{ one: string }> {
   const words = await repoVocabularies(db, [repo]).catch(() => null);
 
   return { one: words?.[repo]?.change?.one ?? 'pull request' };
+}
+
+// The app's folder in the repo, from its manifest: where its DESIGN.md and its CSS are.
+async function appPathOf(dir: string, appName: string | null): Promise<string | null> {
+  if (!appName) return null;
+  try {
+    const manifest = await manifestIn(dir, activeRepo());
+    return manifest ? (parseAppManifest(manifest.raw).apps[appName]?.path ?? null) : null;
+  } catch {
+    return null;
+  }
 }

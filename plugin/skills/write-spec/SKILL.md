@@ -53,18 +53,18 @@ Todo va en la carpeta que te da el primer mensaje (`docs/ronin/specs/<fecha>-<te
   - un diagrama Mermaid cuando hay un flujo o una arquitectura que vale la pena ver;
   - riesgos;
   - **los pull requests** en que se parte, chicos y revisables, cada uno con lo que hace, `Cubre: R1, R3` y sus pruebas. Cada requisito lo cubre algún pull request y cada pull request cubre algún requisito.
-- **`assets/`, solo si hace falta:** los adjuntos de la conversación que el spec cita. Nada que el spec no cite, y nunca un mockup: la UI no se dibuja en HTML (ver «Prototipos»).
+- **`assets/`, solo si hace falta:** los adjuntos de la conversación que el spec cita, y los prototipos (`prototipo-N.html`), que escribe otro agente. Nada que el spec no cite, y no dibujes la UI tú (ver «Prototipos»).
 
 Sin frontmatter y sin código de producción: un contrato o un esquema van dentro de `design.md`. En español, en el estilo de los specs anteriores de la carpeta.
 
 ## Prototipos
 
-Cuando alguien pide ver cómo quedaría (un prototipo, un mockup, «muéstramelo», o un ajuste a un prototipo anterior), **no lo dibujas**: ronin lo arma sobre la aplicación, con el cambio hecho en el código, y lo muestra en la conversación con el antes y el después.
+Cuando alguien pide ver cómo quedaría (un prototipo, un mockup, «muéstramelo»), **no lo dibujas tú**: otro agente lo escribe enseguida en HTML y CSS, siguiendo la guía de diseño de la aplicación, en `assets/prototipo-N.html` de la carpeta del spec, sin levantar la aplicación. El equipo lo ve en la conversación en segundos.
 
 - **Pídelo en el bloque del final** con `"prototype": {"instruction": "…"}`: lo que el prototipo tiene que mostrar, sacado del spec y de lo que pidió la persona: las pantallas, qué cambia en cada una y con qué datos. Escríbelo para alguien que no leyó la conversación.
-- **Un ajuste parte del anterior:** el prototipo nuevo arranca con el cambio del último que salió ya aplicado. En la instrucción, di solo lo que cambia respecto de ese.
-- **En tu respuesta,** di en una frase que lo pediste: tarda unos minutos, y la conversación sigue mientras tanto.
-- **Cuando sale,** te llega en el turno siguiente con sus capturas y el cambio en borrador, todo por enlace. Actualiza el spec si lo que muestra cambia algo. Si sirve para quien lo implemente, enlázalo en una sección «Prototipo» de `spec.md`; nunca copies las imágenes a la carpeta.
+- **Un cambio a uno que ya existe** se pide igual, con su número: `"prototype": {"instruction": "…", "of": 1}`, y en la instrucción, solo lo que cambia. Sale como una versión nueva del mismo prototipo. No edites tú el archivo del prototipo.
+- **En tu respuesta,** di en una frase que lo pediste.
+- **Cuando sale,** te llega en el turno siguiente. Actualiza el spec si lo que muestra cambia algo. Si sirve para quien lo implemente, enlázalo en una sección «Prototipo» de `spec.md`.
 - **Uno a la vez:** si hay uno armándose, ronin lo dice y el siguiente se pide cuando termine.
 - **Solo si lo piden:** no lo propongas por tu cuenta en cada turno.
 
@@ -79,7 +79,7 @@ Al final de cada respuesta, en un bloque que el tablero lee y no muestra, las re
 - `suggestions`: de dos a cuatro respuestas cortas que una persona podría elegir tal cual, la recomendada marcada; vacío si no preguntas nada.
 - `changed`: cada archivo que cambiaste, relativo a la carpeta del spec, con la sección (el requisito o el título); vacío si no cambiaste nada.
 - `ready`: `true` solo cuando crees que ya no queda nada importante que decidir; si no, omítelo.
-- `prototype`: solo cuando alguien pidió un prototipo o un ajuste en este turno, con su `"instruction"`; si no, omítelo.
+- `prototype`: solo cuando alguien pidió un prototipo o un cambio a uno en este turno, con su `"instruction"` (y `"of"`, para un cambio); si no, omítelo.
 - JSON válido, en una sola línea, y siempre presente, aunque esté vacío.
 
 ## Lo que no haces

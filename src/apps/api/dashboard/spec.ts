@@ -36,6 +36,7 @@ import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.j
 //   POST /api/spec/<id>/interrupt  stops the answer under way; the spec goes on (#931)
 //   POST /api/spec/<id>/stop     stops it
 //   GET  /api/spec/<id>/prototypes/<n>/patch  a prototype's draft change (#801)
+//   GET  /api/spec/<id>/prototypes/<n>/html   a prototype's page, its last version (#931)
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
 // are multipart when they carry files, JSON otherwise.
 
@@ -235,6 +236,21 @@ export function specRoutes() {
           'Content-Type': 'text/plain; charset=utf-8',
           'Content-Disposition': `inline; filename="prototipo-${prototype.n}.patch"`,
           'X-Content-Type-Options': 'nosniff',
+        });
+      })
+      // A prototype in HTML (#931), its last version: for the conversation's
+      // frame, isolated (no scripts, nothing from outside, only framed here).
+      .get('/:id/prototypes/:n/html', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const prototype = await getPrototype(got.db, got.session.id, Number(c.req.param('n')));
+        if (!prototype?.html) return c.json({ error: 'ese prototipo no tiene una página' }, 404);
+
+        return c.body(prototype.html, 200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'",
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
         });
       })
       .get('/:id/attachments/:n/:i', async (c) => {

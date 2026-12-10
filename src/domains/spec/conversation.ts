@@ -200,6 +200,7 @@ export class SpecConversation {
             resumed,
             ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
             prototypes: await ops.untold(),
+            specDir: session.specDir,
             key: this.key,
             newKey,
           });
@@ -209,7 +210,7 @@ export class SpecConversation {
       );
       for (let by = taken.at(-1)!.author; ;) {
         if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.pr.push(now, turn.answer!);
-        if (turn.outcome === 'answered' && turn.answer?.prototype) await this.prototype(turn.answer.prototype.instruction, by);
+        if (turn.outcome === 'answered' && turn.answer?.prototype) await this.prototype(turn.answer.prototype, by);
         if (!turn.follow?.length) return turn.outcome;
         // What it didn't read while it answered, it answers now (#931).
         by = turn.follow.at(-1)!.author;
@@ -220,12 +221,12 @@ export class SpecConversation {
 
   // The prototype the agent asked for, on its way: the conversation shows it
   // while it's made. When it can't start, the conversation says why.
-  private async prototype(instruction: string, by: string): Promise<void> {
+  private async prototype(asked: { instruction: string; of?: number }, by: string): Promise<void> {
     const { session, ops } = this.init;
     try {
-      const launched = await ops.prototype({ instruction, by });
+      const launched = await ops.prototype({ ...asked, by });
       if ('busy' in launched) await this.notice(`El prototipo ${launched.busy} todavía se está armando: el siguiente se puede pedir cuando termine.`);
-      else if ('noApp' in launched) await this.notice('Este spec no tiene una aplicación en la que armar un prototipo.');
+      else if ('unknown' in launched) await this.notice(`No hay un prototipo ${launched.unknown} que cambiar.`);
       else log.info(`spec ${session.issueKey}: pidió el prototipo ${launched.n}`);
     } catch (error) {
       log.error(`spec ${session.issueKey}: no se pudo pedir el prototipo`, error);

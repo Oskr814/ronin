@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { specKey } from '@apps/dashboard/src/lib/spec.js';
@@ -232,10 +232,11 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(container.querySelector('.msg[data-n="3"]')?.textContent).toContain('La lista ya tiene una columna para el correo, así que el teléfono va al lado.');
   });
 
-  it('shows each prototype after the answer that asked for it: while it is made, and then its pairs and its draft change (#801)', () => {
+  it('shows each prototype after the answer that asked for it: one made on the app with its pairs (#801), one in HTML while it is written and then its page (#931)', () => {
     // Arrange
     const prototype = (over: Record<string, unknown>) => ({
       n: 1,
+      version: 0,
       fromN: null,
       instruction: 'La lista con el teléfono',
       requestedBy: 'ana-dev',
@@ -255,19 +256,29 @@ describe("a spec's conversation in the Issue tab", () => {
     const later = [...answered, message({ n: 3, author: 'ana-dev', text: 'Se ve bien', createdAt: iso(1) })];
 
     // Act
-    const { container } = show(later, {}, 'issue', [prototype({}), prototype({ n: 2, fromN: 1, status: 'running', createdAt: iso(0) })]);
+    const { container } = show(later, {}, 'issue', [
+      prototype({}),
+      prototype({ n: 2, status: 'running', shots: [], patchUrl: null, message: null, createdAt: iso(0) }),
+      prototype({ n: 3, version: 2, status: 'running', shots: [], patchUrl: null, message: 'La lista con la columna Teléfono.', createdAt: iso(0) }),
+    ]);
 
     // Assert
     const order = [...container.querySelectorAll('.chat .msg, .chat .spec-proto')].map(
       (e) => e.getAttribute('data-n') ?? `p${e.getAttribute('data-prototype')}`,
     );
-    expect(order).toEqual(['1', '2', 'p1', '3', 'p2']);
+    expect(order).toEqual(['1', '2', 'p1', '3', 'p2', 'p3']);
     const done = container.querySelector('[data-prototype="1"]')!;
     expect(done.textContent).toContain('El teléfono va en una columna nueva.');
     expect(done.querySelectorAll('.pd-pair img')).toHaveLength(2);
     expect(done.querySelector('a.link')?.getAttribute('href')).toBe('/api/spec/sp1/prototypes/1/patch');
-    expect(container.querySelector('[data-prototype="2"]')?.textContent).toContain('ajusta el 1');
-    expect(container.querySelector('[data-prototype="2"]')?.textContent).toContain('arma el prototipo');
+    expect(container.querySelector('[data-prototype="2"] .spec-working')).not.toBeNull();
+    const page = container.querySelector('[data-prototype="3"]')!;
+    expect(page.querySelector('.who')?.textContent).toContain('v2');
+    expect(page.querySelector('iframe')?.getAttribute('src')).toBe('/api/spec/sp1/prototypes/3/html?v=2');
+    expect(page.querySelector('iframe')?.getAttribute('sandbox')).toBe('');
+    expect(page.textContent).toContain('ronin lo cambia');
+    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Teléfono' }));
+    expect(page.querySelector('iframe')?.className).toBe('phone');
   });
 
   it('closes the box once stopped, and says who stopped it', () => {

@@ -2,7 +2,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { createSession, type NewSession } from '../store.js';
-import { createPrototype, listPrototypes, PrototypeBusy, STALE_MS, takeUntold, updatePrototype } from '../prototypes.js';
+import {
+  createPrototype,
+  listPrototypes,
+  PrototypeBusy,
+  PrototypeUnknown,
+  savePrototypeVersion,
+  STALE_MS,
+  takeUntold,
+  updatePrototype,
+} from '../prototypes.js';
 
 let next = 1;
 const newSession = (): NewSession => {
@@ -29,23 +38,29 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes", () => {
   beforeAll(async () => ({ db, drop } = await testDb()));
   afterAll(async () => drop());
 
-  it('makes one at a time, each adjusting the last that came out', async () => {
+  it('makes one at a time, and a change to one is its next version (#931)', async () => {
+    // Arrange
     const session = await createSession(db, newSession());
     const first = await createPrototype(db, session, { instruction: 'La pestaña', requestedBy: 'ana-dev' });
 
+    // Act
     const busy = createPrototype(db, session, { instruction: 'Otra', requestedBy: 'luis-qa' });
     await expect(busy).rejects.toEqual(new PrototypeBusy(1));
-    await updatePrototype(db, session, first.n, { status: 'failed', error: 'no salió' });
-    const second = await createPrototype(db, session, { instruction: 'Otra vez', requestedBy: 'ana-dev' });
-    await updatePrototype(db, session, second.n, { status: 'done', patch: 'diff' });
-    const third = await createPrototype(db, session, { instruction: 'Con el total', requestedBy: 'ana-dev' });
+    const v1 = await savePrototypeVersion(db, session, first.n, { html: '<p>uno</p>', message: 'La pestaña.' });
+    const unknown = createPrototype(db, session, { instruction: 'En verde', requestedBy: 'ana-dev', of: 5 });
+    await expect(unknown).rejects.toEqual(new PrototypeUnknown(5));
+    const again = await createPrototype(db, session, { instruction: 'En verde', requestedBy: 'luis-qa', of: 1 });
+    const v2 = await savePrototypeVersion(db, session, first.n, { html: '<p>dos</p>', message: 'En verde.' });
+    const second = await createPrototype(db, session, { instruction: 'Otra pantalla', requestedBy: 'ana-dev' });
 
-    expect([first.fromN, second.fromN, third.fromN]).toEqual([null, null, 2]);
-    expect((await listPrototypes(db, session.id)).map((p) => [p.n, p.status])).toEqual([
-      [1, 'failed'],
-      [2, 'done'],
-      [3, 'queued'],
+    // Assert
+    expect([v1, v2]).toEqual([1, 2]);
+    expect(again).toMatchObject({ n: 1, status: 'queued', instruction: 'En verde', requestedBy: 'luis-qa', version: 1 });
+    expect((await listPrototypes(db, session.id)).map((p) => [p.n, p.status, p.version, p.html])).toEqual([
+      [1, 'done', 2, '<p>dos</p>'],
+      [2, 'queued', 0, null],
     ]);
+    expect(second.n).toBe(2);
   });
 
   it('lets a new one through when the one going lost its worker long ago', async () => {

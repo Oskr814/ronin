@@ -11,6 +11,7 @@ import { Thread } from '@ui/components/conversation/Thread.js';
 import { Composer } from './components/SpecThread/Composer.js';
 import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
+import { PrototypePage } from './components/SpecThread/PrototypePage.js';
 
 // A spec's conversation in the issue's tab (#772): ronin on the left, the
 // team on the right, like a chat; the answers ronin suggests as buttons and
@@ -102,10 +103,32 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
   );
 }
 
-// A prototype asked for in the conversation (#801): while it's made, that
-// it is; then its pairs, to compare, and its draft change; or why it didn't
-// come out.
+// A prototype asked for in the conversation: its page in HTML (#931), or,
+// one made on the app before (#801), its pairs to compare and its draft
+// change, or why it didn't come out.
 function PrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSession }) {
+  const now = useNow();
+  // One made on the app (#801) is done with its pairs; the rest, a page or on its way to being one.
+  if (p.version > 0 || p.status !== 'done') {
+    return (
+      <div className={`spec-proto ${p.status}`} data-prototype={p.n}>
+        <div className="who">
+          <b>Prototipo {p.n}</b>
+          {p.version > 0 && <span>· v{p.version}</span>}
+          <span>
+            · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
+          </span>
+        </div>
+        <PrototypePage p={p} session={session} />
+      </div>
+    );
+  }
+
+  return <AppPrototypeCard p={p} session={session} />;
+}
+
+// One made on the app (#801), before #931: its pairs and its draft change.
+function AppPrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSession }) {
   const me = useSession();
   const now = useNow();
   const src = (url: string) => evidenceSrc(me.repos, url) ?? url;
@@ -115,7 +138,6 @@ function PrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSession 
     ...(before[i] ? { before: { src: src(before[i]!.url), caption: before[i]!.note ?? '' } } : {}),
     ...(after[i] ? { after: { src: src(after[i]!.url), caption: after[i]!.note ?? '' } } : {}),
   }));
-  const going = p.status === 'queued' || p.status === 'running';
 
   return (
     <div className={`spec-proto ${p.status}`} data-prototype={p.n}>
@@ -126,24 +148,12 @@ function PrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSession 
           · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
         </span>
       </div>
-      {going ? (
-        <p className="m">
-          <span className="dot live" aria-hidden="true" />{' '}
-          {p.status === 'queued' ? 'Espera su turno para levantar la aplicación…' : 'ronin levanta la aplicación y arma el prototipo…'} Tarda unos minutos; la
-          conversación sigue mientras tanto.
-        </p>
-      ) : p.status === 'failed' ? (
-        <p className="bad">No salió: {p.error ?? 'no se pudo armar'}. Se puede volver a pedir en la conversación.</p>
-      ) : (
-        <>
-          {p.message && <Md text={p.message} repo={session.repo} />}
-          {pairs.length > 0 && <Pairs pairs={pairs} />}
-          {p.patchUrl && (
-            <a className="link" href={`/api/spec/${encodeURIComponent(session.id)}/prototypes/${p.n}/patch`} target="_blank" rel="noopener">
-              Ver el cambio en borrador ↗
-            </a>
-          )}
-        </>
+      {p.message && <Md text={p.message} repo={session.repo} />}
+      {pairs.length > 0 && <Pairs pairs={pairs} />}
+      {p.patchUrl && (
+        <a className="link" href={`/api/spec/${encodeURIComponent(session.id)}/prototypes/${p.n}/patch`} target="_blank" rel="noopener">
+          Ver el cambio en borrador ↗
+        </a>
       )}
     </div>
   );

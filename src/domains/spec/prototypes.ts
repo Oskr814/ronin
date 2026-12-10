@@ -3,15 +3,13 @@ import { publishQuietly } from '@platform/events/bus.js';
 import { SPEC_EVENT, type SpecSession } from './store.js';
 import type { SpecPrototype, PrototypeStatus, PrototypeShot } from './types.js';
 
-// The prototypes of a spec's conversation (#801): asked for in the
-// conversation, each made by a worker of its own (prototype-worker.ts) with
-// the portal's engine. An adjustment starts from the diff of the one before.
+// The prototypes of a spec's conversation: since #931, HTML and CSS that an
+// agent of the spec's process writes (prototyper.ts), each change a new
+// version of the same one. The earlier ones (#801) were made on the app,
+// with the portal's engine: they stay, with their images and their diff.
 
-// What the dashboard reads of one: the diff is read from where it was published.
-export type SpecPrototypeView = Omit<SpecPrototype, 'patch' | 'told'>;
-
-// The worker that makes one, by its name for launchWorker.
-export const PROTOTYPE_WORKER = 'domains/spec/prototype-worker';
+// What the dashboard reads of one: the HTML and the diff, each by its route.
+export type SpecPrototypeView = Omit<SpecPrototype, 'patch' | 'told' | 'html'>;
 
 type Row = {
   n: number;
@@ -28,11 +26,15 @@ type Row = {
   told: boolean;
   created_at: Date;
   ended_at: Date | null;
+  version: number;
+  html: string | null;
 };
 
 function toPrototype(row: Row): SpecPrototype {
   return {
     n: row.n,
+    version: row.version,
+    html: row.html,
     fromN: row.from_n,
     instruction: row.instruction,
     requestedBy: row.requested_by,
@@ -49,7 +51,7 @@ function toPrototype(row: Row): SpecPrototype {
   };
 }
 
-export const viewOf = ({ patch: _patch, told: _told, ...view }: SpecPrototype): SpecPrototypeView => view;
+export const viewOf = ({ patch: _patch, told: _told, html: _html, ...view }: SpecPrototype): SpecPrototypeView => view;
 
 const changed = (db: Db, session: Pick<SpecSession, 'id' | 'repo' | 'issue'>) =>
   publishQuietly(db, { type: SPEC_EVENT, repo: session.repo, issue: session.issue, session: session.id });
@@ -76,12 +78,18 @@ export class PrototypeBusy extends Error {
 // runner went): it no longer holds the spec's turn.
 export const STALE_MS = 3 * 60 * 60_000;
 
-// A new one, adjusting the last that came out, if any. One at a time per
-// spec: while another is queued or running, PrototypeBusy.
+export class PrototypeUnknown extends Error {
+  constructor(readonly n: number) {
+    super(`no hay un prototipo ${n} en HTML`);
+  }
+}
+
+// A new one, or the next version of `of`, queued. One at a time per spec:
+// while another is queued or running, PrototypeBusy.
 export async function createPrototype(
   db: Db,
   session: Pick<SpecSession, 'id' | 'repo' | 'issue'>,
-  input: { instruction: string; requestedBy: string },
+  input: { instruction: string; requestedBy: string; of?: number },
 ): Promise<SpecPrototype> {
   const made = await db.transaction().execute(async (trx) => {
     const rows = await trx
@@ -103,13 +111,26 @@ export async function createPrototype(
     const going = rows.find((r) => r.status === 'queued' || r.status === 'running');
     if (going) throw new PrototypeBusy(going.n);
 
-    const from = rows.filter((r) => r.status === 'done').at(-1)?.n ?? null;
+    if (input.of !== undefined) {
+      const again = await trx
+        .updateTable('spec_prototypes')
+        .set({ status: 'queued', instruction: input.instruction, requested_by: input.requestedBy, error: null, ended_at: null, told: false })
+        .where('session_id', '=', session.id)
+        .where('n', '=', input.of)
+        .where('html', 'is not', null)
+        .returningAll()
+        .executeTakeFirst();
+      if (!again) throw new PrototypeUnknown(input.of);
+
+      return toPrototype(again as Row);
+    }
+
     const row = await trx
       .insertInto('spec_prototypes')
       .values({
         session_id: session.id,
         n: (rows.at(-1)?.n ?? 0) + 1,
-        from_n: from,
+        from_n: null,
         instruction: input.instruction,
         requested_by: input.requestedBy,
       })
@@ -146,6 +167,37 @@ export async function updatePrototype(
     .where('n', '=', n)
     .execute();
   changed(db, session);
+}
+
+// A version of one, written: the next number, and its HTML.
+export async function savePrototypeVersion(
+  db: Db,
+  session: Pick<SpecSession, 'id' | 'repo' | 'issue'>,
+  n: number,
+  saved: { html: string; message: string | null },
+): Promise<number> {
+  const row = await db
+    .updateTable('spec_prototypes')
+    .set((eb) => ({
+      version: eb('version', '+', 1),
+      html: saved.html,
+      message: saved.message,
+      status: 'done',
+      error: null,
+      ended_at: new Date().toISOString(),
+    }))
+    .where('session_id', '=', session.id)
+    .where('n', '=', n)
+    .returning('version')
+    .executeTakeFirstOrThrow();
+  changed(db, session);
+
+  return row.version;
+}
+
+// The ones queued or running, in order: a process that starts again takes them up.
+export async function pendingPrototypes(db: Db, sessionId: string): Promise<SpecPrototype[]> {
+  return (await listPrototypes(db, sessionId)).filter((p) => p.status === 'queued' || p.status === 'running');
 }
 
 // The ones that ended and the spec's agent hasn't heard of, marked heard.

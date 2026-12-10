@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
+import { createPrototype, savePrototypeVersion } from '@domains/spec/prototypes.js';
+import { getSession } from '@domains/spec/store.js';
 
 const REPO = 'northwind/shoppingcart';
 let db: Db | null = null;
@@ -145,6 +147,26 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(read.messages[1]!.attachments).toEqual([{ name: 'carrito.png', type: 'image/png', size: 3 }]);
     expect(file.headers.get('content-type')).toBe('image/png');
     expect(await file.text()).toBe('png');
+  });
+
+  it('serve a prototype in HTML isolated, its last version, and nothing for one without a page (#931)', async () => {
+    // Arrange
+    const started = (await (await call('/', json({ item: `${REPO}#47` }))).json()) as { session: { id: string } };
+    const session = (await getSession(db!, started.session.id))!;
+    const made = await createPrototype(db!, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
+    const empty = await call(`/${session.id}/prototypes/${made.n}/html`, { method: 'GET' });
+    await savePrototypeVersion(db!, session, made.n, { html: '<main>La lista</main>', message: null });
+
+    // Act
+    const page = await call(`/${session.id}/prototypes/${made.n}/html`, { method: 'GET' });
+
+    // Assert
+    expect(empty.status).toBe(404);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(page.headers.get('content-security-policy')).toMatch(/^sandbox; default-src 'none'; style-src 'unsafe-inline'/);
+    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+    expect(await page.text()).toBe('<main>La lista</main>');
   });
 
   it('ask for the pull request once there is a draft, and only once', async () => {

@@ -452,6 +452,8 @@ export interface SpecPrototypesTable {
   told: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;
+  version: ColumnType<number, number | undefined, number>;
+  html: string | null;
 }
 
 export interface LiveTokensTable {
