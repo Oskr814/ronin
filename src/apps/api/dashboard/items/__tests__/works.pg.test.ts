@@ -158,10 +158,10 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     expect(found.number).toBeUndefined();
   });
 
-  it("gives a work its open PRs outside its slices, its spec's, so its page opens on it (#772)", async () => {
+  it("gives a work its PRs outside its slices, open or merged, its spec's, so its page opens on it (#772)", async () => {
     await db.updateTable('workspaces').set({ issues_connection_id: linear }).where('id', '=', workspace).execute();
     const work = await addWork('ENG-15', 'new', { connection: linear });
-    const change = async (pr: string, state: 'open' | 'closed') => {
+    const change = async (pr: string, state: 'open' | 'merged' | 'closed') => {
       const { id } = await db
         .insertInto('changes')
         .values({ project_id: project, work_id: work, branch: 'ronin/eng-15/spec', state })
@@ -169,13 +169,14 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
         .executeTakeFirstOrThrow();
       await db.insertInto('external_refs').values({ entity_type: 'change', entity_id: id, connection_id: github, kind: 'change', external_id: pr }).execute();
     };
+    await change(`${REPO}#49`, 'merged');
     await change(`${REPO}#50`, 'closed');
     await change(`${REPO}#51`, 'open');
     await addTask(work, 1, 'in_review', `${REPO}#52`);
 
     const [found] = await modelWorks(db, REPO);
 
-    expect(found.prs).toEqual([51]);
+    expect(found.prs).toEqual([51, 49]);
     expect(found.slices.map((s) => s.prNumber)).toEqual([52]);
   });
 

@@ -7,7 +7,7 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
-import type { RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail } from './types.js';
+import type { RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView } from './types.js';
 
 // An item's page in the dashboard (#85): the issue's and the PR's bodies,
 // each with its conversation (comments; a PR's reviews and review threads too), so the center has something to show whether or
@@ -61,6 +61,16 @@ export function previewPrOf(ref: ItemRef, gh: RepoGithub | undefined): number | 
   return gh.previews.find((p) => prs.includes(p.prNumber))?.prNumber;
 }
 
+// The PR a work's page opens on: its lowest open slice's, or its spec's
+// while open (#772). Before any slice has a PR, its spec's even merged, so
+// the page doesn't fall back to the spec's draft while it plans.
+export function movingPr(work: Pick<IssueView, 'slices' | 'prs'>, open: Set<number>): number | undefined {
+  const slices = work.slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : []));
+  const own = work.prs ?? [];
+
+  return [...slices, ...own].find((n) => open.has(n)) ?? (slices.length ? undefined : own[0]);
+}
+
 // What `number` is in this repo, from the cached repo read: an open issue
 // brings its moving PR (a ronin issue's lowest open slice, otherwise, as
 // anyone else's, its first open PR); an open PR, the issue it belongs to (#100). `runKind`: what
@@ -73,7 +83,9 @@ export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?
     // comes after the run; without webhooks, minutes later): the open PR
     // that closes it or is on its branch.
     const linked = gh!.prs.find((pr) => gh!.prIssue[pr.number] === number)?.number;
-    const moving = own ? (own.slices.find((s) => !s.checked && s.prNumber !== null && open.has(s.prNumber))?.prNumber ?? linked) : linked;
+    const moving = own
+      ? (own.slices.find((s) => !s.checked && s.prNumber !== null && open.has(s.prNumber))?.prNumber ?? linked ?? movingPr(own, open))
+      : linked;
     return { kind: 'issue', number, ...(moving ? { pr: moving } : {}) };
   }
   const pr = gh?.prs.find((p) => p.number === number);

@@ -52,7 +52,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .where('tasks.work_id', 'in', ids)
       .orderBy('tasks.position')
       .execute(),
-    // Its open PRs no task has: its spec's (#772), opened before the slices.
+    // Its PRs no task has, open or merged: its spec's (#772), from before the slices.
     db
       .selectFrom('changes')
       .innerJoin('external_refs as ref', (join) =>
@@ -61,7 +61,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .leftJoin('tasks', 'tasks.change_id', 'changes.id')
       .select(['changes.work_id', 'ref.external_id'])
       .where('changes.work_id', 'in', ids)
-      .where('changes.state', '=', 'open')
+      .where('changes.state', 'in', ['open', 'merged'])
       .where('tasks.id', 'is', null)
       .orderBy('changes.created_at', 'desc')
       .execute(),
