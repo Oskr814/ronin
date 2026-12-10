@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readOnlyCommand } from './commands.js';
+import { commandDecision, innerCommand, readOnlyCommand } from './commands.js';
 
 describe('a compound command the live Codex asks to run', () => {
   it('is made only of reads', () => {
@@ -29,7 +29,34 @@ describe('a compound command the live Codex asks to run', () => {
       'xargs rm < files',
       'FOO=bar cat a.ts',
       'cat "unclosed',
+      'sort --output=out.txt in.txt',
+      'sort -ro out.txt in.txt',
+      'find . -fprint0 out',
+      'uniq in.txt out.txt',
+      'tail -f app.log',
+      'tail -n 5 --follow app.log',
+      'printenv',
+      'ps aux',
     ])
       expect(readOnlyCommand(command), command).toBe(false);
+  });
+});
+
+describe('a command in its shell wrapper', () => {
+  it('is read as the shell runs it', () => {
+    expect(innerCommand(`bash -lc 'ronin-act app.exec --command '"'"'psql'"'"''`)).toBe("ronin-act app.exec --command 'psql'");
+    expect(innerCommand(`bash -lc 'cat a.ts; rg x b.ts'`)).toBe('cat a.ts; rg x b.ts');
+  });
+
+  it('is not taken out of it when the wrapper runs something else after it', () => {
+    // Arrange
+    const command = `bash -lc 'cat a'; rm -rf x; echo 'y'`;
+
+    // Act
+    const decision = commandDecision({ command, commandActions: [{ type: 'unknown' }] }, []);
+
+    // Assert
+    expect(innerCommand(command)).toBe(command);
+    expect(decision).toBe('decline');
   });
 });

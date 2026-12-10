@@ -231,14 +231,14 @@ describe("what Codex's live agent may run", () => {
   it('accepts what only reads and searches, and declines the rest', () => {
     expect(commandDecision({ command: 'rg x', commandActions: [{ type: 'search' }, { type: 'read' }] }, [])).toBe('accept');
     expect(commandDecision({ command: 'npm i', commandActions: [{ type: 'unknown' }] }, [])).toBe('decline');
-    expect(commandDecision({ command: 'rg x', commandActions: [] }, [])).toBe('decline');
+    expect(commandDecision({ command: 'npm test', commandActions: [] }, [])).toBe('decline');
   });
 
   it('accepts the compound reads a companion makes when commandActions does not say so', () => {
     // Arrange: the command declined in the workshop of a PR, which left the
     // change undone because the agent could not read the skill or the files.
     const command =
-      "cat ../workshop-feat-PROJ-1-asignar-partes.agent/codex/skills/live-edit/SKILL.md .agents/skills/testing-conventions/SKILL.md; cat apps/api/src/billing/{split-amounts,has-split-plan}.ts; rg -n 'splitAmounts|toCents' apps/api/src/billing";
+      "cat ../workshop-feat-PROJ-1-carrito.agent/codex/skills/live-edit/SKILL.md .agents/skills/testing/SKILL.md; cat src/cart/{totals,discounts}.ts; rg -n 'applyDiscount|subtotal' src/cart";
 
     // Act
     const decision = commandDecision({ command, commandActions: [{ type: 'unknown' }] }, []);
