@@ -8,6 +8,7 @@ import type { PullRequestStatus } from '../github/github.js';
 import { host } from '../host/host.js';
 import { withResourceLock } from '../locks/locks.js';
 import { log } from '../logger.js';
+import { AgentQuotaError, AgentTimeoutError } from './errors.js';
 import { asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, releaseCheckout, type AgentLease } from './agent-user.js';
 import type { PreparedTask, TaskCheckout } from './agent-task-types.js';
 import { agentDirOf, sessionKept } from './conversation/session.js';
@@ -37,6 +38,9 @@ const PREFIX = 'workshop-';
 // A branch without a PR yet is one that is being worked on: its workshop
 // waits this long after its last use before the tick takes it.
 const GRACE_MS = 60 * 60 * 1000;
+// One whose last run was cut (out of quota, past its time, #950) waits for
+// the next one, which may come only when the week's quota does.
+const INTERRUPTED_GRACE_MS = 7 * 24 * GRACE_MS;
 
 interface WorkshopState {
   branch: string;
@@ -52,7 +56,16 @@ interface WorkshopState {
   // clone and not pushed yet: nothing brings it back to origin while there
   // are, and a run waits for them to be sent, discarded or kept apart.
   changes?: { owner: string; base: string };
+  // The last run was cut before it finished (#950): the next one starts in
+  // the tree it left, unpushed changes and all, and goes on with its session.
+  interrupted?: boolean;
 }
+
+const graceOf = (state: WorkshopState | null) => (state?.interrupted ? INTERRUPTED_GRACE_MS : GRACE_MS);
+
+// A run cut by the agent's limits, not one that went wrong: its work stays
+// for the next. A run the quota didn't let start left nothing new.
+const interruption = (error: unknown) => error instanceof AgentTimeoutError || (error instanceof AgentQuotaError && !error.gated);
 
 export type WorkshopCheckout = Extract<TaskCheckout, { kind: 'branch' } | { kind: 'pr-branch' }>;
 
@@ -109,14 +122,18 @@ async function ready(dir: string, branch: string, checkout: WorkshopCheckout, pu
   const ref = await startRef(branch, checkout);
   const held = (await host().fs.exists(join(dir, '.git'))) ? await checkoutLease(dir) : null;
   // Its pending changes stay as they are: whoever reads it reads them.
-  if (held && (await readState(dir))?.changes) return held;
+  const state = held ? await readState(dir) : null;
+  if (held && state?.changes) return held;
 
   if (held) {
     // What an app's containers wrote in it is root's (a preview, part 4):
     // back to its user, or its git can't move or clean it.
-    if ((await readState(dir))?.app) await host().exec('chown', ['-R', `${held.uid}:${held.gid}`, dir]);
+    if (state?.app) await host().exec('chown', ['-R', `${held.uid}:${held.gid}`, dir]);
     const git = (args: string[]) => host().exec('git', args, asAgent(held, { cwd: dir }));
     await git(['fetch', '--quiet', '--no-tags', repo, '+refs/remotes/origin/*:refs/remotes/origin/*']);
+    // A run that was cut left its work here, unpushed: the next goes on with it.
+    if (state?.interrupted) return held;
+
     await git(['reset', '--quiet', '--hard']);
     await git(['clean', '--quiet', '-fd']);
     await git(checkout.kind === 'branch' ? ['checkout', '--quiet', '--force', '-B', branch, ref] : ['checkout', '--quiet', '--force', '--detach', ref]);
@@ -145,7 +162,8 @@ async function ready(dir: string, branch: string, checkout: WorkshopCheckout, pu
 export interface Workshop {
   dir: string;
   user: AgentLease;
-  // The run's conversation: the session of the run before, while it's kept.
+  // The run's conversation: the session of the run before, while it's kept;
+  // `interrupted` when that run was cut and its tree is the one it left.
   conversation: NonNullable<PreparedTask['conversation']>;
 }
 
@@ -164,6 +182,8 @@ export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, 
 
   let result: T | undefined;
   await withResourceLock(lockOf(dir), 'wait', async () => {
+    // Only a clone that stays keeps the tree a cut run left (ready()).
+    const stays = (await host().fs.exists(join(dir, '.git'))) && (await checkoutLease(dir)) !== null;
     const user = await ready(dir, branch, checkout, purpose);
     const state = (await readState(dir)) ?? { branch, at: new Date().toISOString() };
     const agentDir = agentDirOf(homeOf(dir));
@@ -172,15 +192,26 @@ export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, 
     const kept = state.session && (await sessionKept(state.session, agentDir)) ? state.session : null;
     await writeState(dir, { ...state, branch, at: new Date().toISOString() });
 
-    result = await fn({
-      dir,
-      user,
-      conversation: {
-        resume: kept,
-        dir: agentDir,
-        onSession: async (session) => writeState(dir, { branch, session, at: new Date().toISOString() }),
-      },
-    });
+    let cut = false;
+    try {
+      result = await fn({
+        dir,
+        user,
+        conversation: {
+          resume: kept,
+          ...(state.interrupted && stays ? { interrupted: true } : {}),
+          dir: agentDir,
+          onSession: async (session) => writeState(dir, { branch, session, at: new Date().toISOString() }),
+        },
+      });
+    } catch (error) {
+      cut = interruption(error);
+      throw error;
+    } finally {
+      // Cut, the next run goes on from here; otherwise it starts from origin.
+      const { interrupted: _, ...after } = (await readState(dir)) ?? { branch, at: new Date().toISOString() };
+      await writeState(dir, cut ? { ...after, interrupted: true, at: new Date().toISOString() } : after);
+    }
   });
 
   return result as T;
@@ -309,7 +340,7 @@ export async function sweepWorkshops(open: Pick<PullRequestStatus, 'headRefName'
   const swept: string[] = [];
   for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
     const state = await readState(dir);
-    const idle = !state || now - Date.parse(state.at) > GRACE_MS;
+    const idle = !state || now - Date.parse(state.at) > graceOf(state);
     if ((state && branches.has(state.branch)) || !idle || state?.app) continue;
 
     if (await removeWorkshop(dir)) swept.push(state?.branch ?? dir);
@@ -322,7 +353,7 @@ export async function sweepWorkshops(open: Pick<PullRequestStatus, 'headRefName'
     if (await host().fs.exists(dir)) continue;
 
     const state = await readState(dir);
-    if (state && (branches.has(state.branch) || now - Date.parse(state.at) <= GRACE_MS)) continue;
+    if (state && (branches.has(state.branch) || now - Date.parse(state.at) <= graceOf(state))) continue;
 
     await host().fs.rm(homeOf(dir), { recursive: true, force: true });
   }

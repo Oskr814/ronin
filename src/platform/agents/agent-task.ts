@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { tableroConversation } from '../commands/mentions.js';
 import { currentCommands, linkRun } from '../commands/run-link.js';
-import { fenceBlock, REPLY_STYLE_RULE } from './prompts.js';
+import { fenceBlock, INTERRUPTED_RULE, REPLY_STYLE_RULE } from './prompts.js';
 import {
   ensureWorktree,
   ensureExternalReviewWorktree,
@@ -217,7 +217,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   // The manifest ronin keeps for a repo that can't have one (#925).
   const manifest = await storedManifestLine(worktreeDir);
   const prompt =
-    asked + (await tableroContext(task, actions?.triggers ?? [])) + [guides, manifest, instructions.line].map((line) => (line ? `\n\n${line}` : '')).join('');
+    asked +
+    (await tableroContext(task, actions?.triggers ?? [])) +
+    [guides, manifest, instructions.line, conversation?.interrupted ? INTERRUPTED_RULE : ''].map((line) => (line ? `\n\n${line}` : '')).join('');
 
   // The repo's agent (#921), Claude's or Codex's.
   const agent = repoAgent();
@@ -374,6 +376,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     log.info(`finished ${task.type} for ${label}`);
     return status ? `${result}\nRONIN_STATUS: ${status}` : result;
   } catch (error) {
+    // A run cut by the quota or its time goes on, in the next, from its session (#950).
+    if (conversation && sessionId && (error instanceof AgentQuotaError || error instanceof AgentTimeoutError))
+      await conversation.onSession(sessionId).catch((e) => log.error(`${task.type} for ${label}: no se pudo guardar la sesión del agente`, e));
     const durationMs = Date.now() - start;
     recordAgentRun(durationMs);
     log.metric('agent_run', { taskType: task.type, issueNumber, prNumber, durationMs, success: false });

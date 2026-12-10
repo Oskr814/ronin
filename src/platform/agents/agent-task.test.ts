@@ -110,6 +110,39 @@ describe("runAgentTask — a conversation's run (#841)", () => {
     expect(onSession).toHaveBeenCalledWith('s-2');
   });
 
+  it('keeps the session of a run cut by the quota or its time, not of one that failed (#950)', async () => {
+    const onSession = vi.fn(async () => {});
+    const cut = (error: Error) => async (t: { onStats?: (s: { sessionId: string }) => void }) => {
+      t.onStats?.({ sessionId: 's-cut' });
+      throw error;
+    };
+    runAgent
+      .mockImplementationOnce(cut(new IntegrationError('quota_exhausted', 'sin cuota', { resetAt: new Date() })))
+      .mockImplementationOnce(cut(new AgentTimeoutError('pasó su tiempo')))
+      .mockImplementationOnce(cut(new Error('boom')));
+    const run = () =>
+      runAgentTask(
+        task({ type: 'portal-request' }, { checkout: { kind: 'dir', dir: '/tmp/p' }, conversation: { resume: null, dir: '/tmp/p.agent/claude', onSession } }),
+      );
+
+    await expect(run()).rejects.toBeInstanceOf(AgentQuotaError);
+    await expect(run()).rejects.toBeInstanceOf(AgentTimeoutError);
+    await expect(run()).rejects.toThrow('boom');
+
+    expect(onSession.mock.calls).toEqual([['s-cut'], ['s-cut']]);
+  });
+
+  it('tells a run that the one before was cut, and that its work is still there', async () => {
+    await runAgentTask(
+      task(
+        { type: 'implement-slice' },
+        { checkout: { kind: 'dir', dir: '/tmp/p' }, conversation: { resume: 's-1', interrupted: true, dir: '/tmp/p.agent/claude', onSession: async () => {} } },
+      ),
+    );
+
+    expect(runAgent.mock.calls[0][0].prompt).toMatch(/^the prompt[\s\S]*La corrida anterior de esta tarea se cortó/);
+  });
+
   it('starts a new session when there is none to resume, and a run without a conversation keeps none', async () => {
     await runAgentTask(
       task(

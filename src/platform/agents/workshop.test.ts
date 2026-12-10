@@ -57,6 +57,7 @@ vi.mock('@platform/git/agent-clones.js', () => ({
   },
 }));
 
+const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
 const { inWorkshop, keepReading, markWorkshopApp, markWorkshopChanges, openWorkshop, pruneWorkshops, sweepWorkshops, workshopClone, workshopDirFor } =
   await import('./workshop.js');
 
@@ -131,6 +132,46 @@ describe("a branch's workshop", () => {
     expect(seen.resume).toBeNull();
   });
 
+  // #950: a run the quota or its time cut leaves its work for the next.
+  it('after a run that was cut, starts in the tree it left, with its session, and says so; after one that ended, from origin again', async () => {
+    const cut = (error: Error) =>
+      inWorkshop(BRANCH, { kind: 'branch' }, 'implement-slice', async (w) => {
+        writeFileSync(join(w.dir, 'a.txt'), 'a medias');
+        mkdirSync(join(w.conversation.dir, 'projects', 'w'), { recursive: true });
+        writeFileSync(join(w.conversation.dir, 'projects', 'w', 'sesion-cortada.jsonl'), '{}');
+        await w.conversation.onSession('sesion-cortada');
+        throw error;
+      });
+    const seenBy = () =>
+      inWorkshop(BRANCH, { kind: 'branch' }, 'implement-slice', async (w) => ({
+        file: readFileSync(join(w.dir, 'a.txt'), 'utf8'),
+        resume: w.conversation.resume,
+        interrupted: w.conversation.interrupted,
+      }));
+
+    await expect(cut(new AgentQuotaError('sin cuota'))).rejects.toThrow('sin cuota');
+    const afterQuota = await seenBy();
+    await expect(cut(new AgentTimeoutError('pasó su tiempo'))).rejects.toThrow('pasó su tiempo');
+    await expect(cut(new Error('falló'))).rejects.toThrow('falló');
+    const afterFailure = await seenBy();
+
+    expect(afterQuota).toEqual({ file: 'a medias', resume: 'sesion-cortada', interrupted: true });
+    expect(afterFailure).toEqual({ file: 'base', resume: 'sesion-cortada', interrupted: undefined });
+  });
+
+  it('starts from origin after a run the quota did not let start', async () => {
+    await run((dir) => writeFileSync(join(dir, 'a.txt'), 'sin subir'));
+    await expect(
+      inWorkshop(BRANCH, { kind: 'branch' }, 'implement-slice', async () => {
+        throw new AgentQuotaError('sin cuota', { gated: true });
+      }),
+    ).rejects.toThrow('sin cuota');
+
+    const seen = await run();
+
+    expect(seen.file).toBe('base');
+  });
+
   // #898, part 6: the commits of changes asked of the companion, not pushed yet.
   it('keeps its pending changes from whoever reads it, and makes a run wait until they go', async () => {
     // Arrange
@@ -187,6 +228,21 @@ describe("a branch's workshop", () => {
     expect(existsSync(dir)).toBe(false);
     expect(existsSync(`${dir}.agent`)).toBe(false);
     expect(leases.has(dir)).toBe(false);
+  });
+
+  it('waits a week, not an hour, to sweep the workshop of a run that was cut', async () => {
+    const dir = workshopDirFor(BRANCH);
+    await expect(
+      inWorkshop(BRANCH, { kind: 'branch' }, 'implement-slice', async () => {
+        throw new AgentQuotaError('sin cuota');
+      }),
+    ).rejects.toThrow();
+
+    const hours = await sweepWorkshops([], Date.now() + 2 * HOUR);
+    const week = await sweepWorkshops([], Date.now() + 8 * 24 * HOUR);
+
+    expect([hours, week]).toEqual([[], [BRANCH]]);
+    expect(existsSync(dir)).toBe(false);
   });
 
   it('past the disk limit, loses the clones least used, and keeps their sessions', async () => {

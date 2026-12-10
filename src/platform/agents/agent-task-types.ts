@@ -93,7 +93,10 @@ export interface PreparedTask {
   // ends with, for the next run to resume. Its checkout has to be the same
   // path every time: the agent keeps its sessions by the folder it ran in.
   // `fork`: it goes on from a copy of the session, which stays as it was.
-  conversation?: { resume: string | null; fork?: boolean; dir: string; onSession: (id: string) => Promise<void> };
+  // `interrupted`: the run before was cut (quota, time, #950) and left its
+  // work in the checkout; this one is told to go on with it. A run that is
+  // cut tells `onSession` its session too.
+  conversation?: { resume: string | null; fork?: boolean; interrupted?: boolean; dir: string; onSession: (id: string) => Promise<void> };
 }
 
 export interface AgentTask {

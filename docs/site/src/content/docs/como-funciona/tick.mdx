@@ -51,7 +51,7 @@ Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la 
 - **Un pedido del portal** queda donde estaba, y la persona lee cuándo se retoma, sin tener que escribir de nuevo.
 - **La exploración nocturna** no arranca y no gasta la noche.
 
-Si la cuota se acaba a mitad de una corrida, pasa lo mismo. Si un spec quedó sin slices porque la cuota cortó su plan, ronin vuelve a correr el plan.
+Si la cuota se acaba a mitad de una corrida, pasa lo mismo. Una corrida que implementa una slice o un issue no pierde lo que hizo: cuando vuelve la cuota, la siguiente sigue desde donde quedó, con la conversación del agente y los cambios que no había subido. Lo mismo si la corta su límite de tiempo. Si un spec quedó sin slices porque la cuota cortó su plan, ronin vuelve a correr el plan.
 
 ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agotada o sin datos) y cuándo vuelve:
 
