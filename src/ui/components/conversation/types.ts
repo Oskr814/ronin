@@ -3,8 +3,9 @@
 // questions. Each conversation maps its own messages to this one.
 
 export type MessageStatus =
-  // A person's: waiting for ronin to take it, or taken.
+  // A person's: waiting for ronin to take it, told to it in the middle of an answer (#931), or taken.
   | 'queued'
+  | 'told'
   | 'taken'
   // ronin's: answering, answered, or it couldn't.
   | 'working'

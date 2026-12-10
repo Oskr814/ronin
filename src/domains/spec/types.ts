@@ -37,7 +37,8 @@ export interface SpecChange {
   section: string;
 }
 
-export type MessageStatus = 'queued' | 'taken' | 'done' | 'working' | 'failed' | 'notice';
+// A message of the team: queued; told to the agent in the middle of an answer (#931); taken by the answer; done.
+export type MessageStatus = 'queued' | 'told' | 'taken' | 'done' | 'working' | 'failed' | 'notice';
 
 export interface SpecMessage {
   n: number;

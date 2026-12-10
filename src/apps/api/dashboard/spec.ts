@@ -15,7 +15,7 @@ import { refKey } from '@domains/model/keys.js';
 import { branchIdOf, specBranch } from '@domains/model/stack.js';
 import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from '@domains/spec/attachments.js';
 import type { Upload } from '@domains/spec/types.js';
-import { start, stop, wake } from '@domains/spec/lifecycle.js';
+import { interruptAnswer, start, stop, wake } from '@domains/spec/lifecycle.js';
 import { announce } from '@domains/spec/milestones.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { withProductRepo } from '@platform/workers/run.js';
@@ -33,6 +33,7 @@ import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.j
 //   GET  /api/spec/<id>/files    the draft, with its patches (Archivos)
 //   GET  /api/spec/<id>/attachments/<n>/<i>  a file attached to a message
 //   POST /api/spec/<id>/pr       asks for its pull request: the process checks the spec first
+//   POST /api/spec/<id>/interrupt  stops the answer under way; the spec goes on (#931)
 //   POST /api/spec/<id>/stop     stops it
 //   GET  /api/spec/<id>/prototypes/<n>/patch  a prototype's draft change (#801)
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
@@ -263,6 +264,19 @@ export function specRoutes() {
         if (!(await requestPr(db, session.id, c.env.session.login))) return c.json({ error: 'ya se pidió' }, 409);
         await wake(db, session);
         log.info(`tablero: ${c.env.session.login} pidió abrir el pull request del spec de ${session.issueKey}`);
+
+        return c.json({ ok: true }, 200);
+      })
+      .post('/:id/interrupt', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+        const { db, session } = got;
+        const refused = refusal(c, c.env.access, session.repo, 'acciones');
+        if (refused) return refused;
+        const working = (await listMessages(db, session.id)).some((m) => m.author === 'ronin' && m.status === 'working');
+        if (session.status === 'closed' || !working) return c.json({ error: 'ronin no está respondiendo' }, 409);
+        interruptAnswer(db, session, c.env.session.login);
+        log.info(`tablero: ${c.env.session.login} detuvo la respuesta del spec de ${session.issueKey}`);
 
         return c.json({ ok: true }, 200);
       })

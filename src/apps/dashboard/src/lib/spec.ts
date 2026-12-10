@@ -47,7 +47,7 @@ export function useSpec(item: string, enabled = true) {
 
 // Whether ronin is on it: answering, or with messages to answer.
 export function answering(messages: SpecMessage[]): boolean {
-  return messages.some((m) => (m.author === 'ronin' ? m.status === 'working' : m.status === 'queued' || m.status === 'taken'));
+  return messages.some((m) => (m.author === 'ronin' ? m.status === 'working' : m.status === 'queued' || m.status === 'told' || m.status === 'taken'));
 }
 
 export async function startSpec(item: string, ask: { app?: string; text?: string }): Promise<SpecConversation> {

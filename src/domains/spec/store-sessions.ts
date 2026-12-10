@@ -206,7 +206,7 @@ export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
             .where((w) =>
               w.or([
                 w.and([w('m.author', '=', RONIN), w('m.status', '=', 'working')]),
-                w.and([w('m.author', '<>', RONIN), w('m.status', 'in', ['queued', 'taken'])]),
+                w.and([w('m.author', '<>', RONIN), w('m.status', 'in', ['queued', 'told', 'taken'])]),
               ]),
             ),
         )

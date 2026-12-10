@@ -77,3 +77,30 @@ describe('the turns of a conversation', () => {
     expect(cuts).toEqual(['stopped']);
   });
 });
+
+describe('the turns of a conversation that waits for the next message (#931)', () => {
+  it('takes a message that comes while it waits, and ends after a while without one', async () => {
+    // Arrange
+    const { s, turns } = served(['answered', 'nothing', 'nothing', 'answered']);
+    const started = Date.now();
+
+    // Act
+    const end = await serveTurns(s, { pollMs: 5, lingerMs: 30 });
+
+    // Assert
+    expect(end).toBe('done');
+    expect(turns()).toBeGreaterThanOrEqual(5);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(30);
+  });
+
+  it('ends without quota while it waits, for the messages to wait', async () => {
+    // Arrange
+    const { s } = served(['answered', 'nothing', 'quota']);
+
+    // Act
+    const end = await serveTurns(s, { pollMs: 5, lingerMs: 1000 });
+
+    // Assert
+    expect(end).toBe('quota');
+  });
+});

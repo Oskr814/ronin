@@ -4,8 +4,9 @@ import { log } from '@platform/logger.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
+import { publishQuietly } from '@platform/events/bus.js';
 import { getPrHead, handMergedSpecPr } from '@platform/github/github.js';
-import { claimStart, getSession, hasQueued, openSessions, sessionsWithPr, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
+import { claimStart, getSession, hasQueued, openSessions, sessionsWithPr, SPEC_EVENT, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
 
 // When a spec's conversation (#772) needs a job for its turns (worker.ts,
 // #841) and when its things go: the API after a message or a stop, the tick for what was left
@@ -29,6 +30,12 @@ export async function wake(db: Db, session: SpecSession): Promise<boolean> {
   if (claimed) launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
 
   return claimed;
+}
+
+// The answer under way, stopped by someone of the team (#931): its process
+// hears it on the bus and stops the agent; the spec goes on.
+export function interruptAnswer(db: Db, session: Pick<SpecSession, 'repo' | 'issue' | 'id'>, by: string): void {
+  publishQuietly(db, { type: SPEC_EVENT, repo: session.repo, issue: session.issue, session: session.id, interrupt: by });
 }
 
 // Stopped by someone of the team: closed, and its job (it hears the bus)

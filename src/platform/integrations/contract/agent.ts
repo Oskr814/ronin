@@ -131,6 +131,8 @@ export interface LiveAgentOptions {
   // Also what it says and thinks between steps, as steps (a spec's
   // conversation shows it while it answers, #772).
   textSteps?: boolean;
+  // Its text as it comes, to TurnHooks.onText (#931).
+  partialText?: boolean;
   // A directory of its own that outlives the process, where the agent keeps
   // its sessions: without it, an empty one for the process, deleted when
   // it ends, and nothing to resume.
@@ -151,6 +153,18 @@ export interface TurnResult {
   costUsd: number | null;
   durationMs: number;
   interrupted: boolean;
+  // Messages told during the turn (tell) that it ended without reading: the
+  // agent answers them in a turn of its own, which follow() waits for (#931).
+  unheard?: number;
+}
+
+// What else a turn says as it goes (#931).
+export interface TurnHooks {
+  // The text of its message under way, all of it so far: a new message
+  // (after a step) starts it again.
+  onText?: (text: string) => void;
+  // The messages told so far reached it, between two steps.
+  onHeard?: () => void;
 }
 
 // A conversation's agent (#752, #772): one process that takes each message
@@ -165,7 +179,13 @@ export interface LiveAgent {
   // One request: resolves when the agent answers it (or is stopped). Each
   // step in the words the chat shows; `onEdit`, each file it changes,
   // relative to the checkout.
-  ask(text: string, onStep: (line: string) => void, onEdit?: (path: string) => void): Promise<TurnResult>;
+  ask(text: string, onStep: (line: string) => void, onEdit?: (path: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
+  // A message for the turn under way, which reaches it between two steps:
+  // false when no turn is going on, or the agent can't (#931).
+  tell?(text: string): boolean;
+  // The turn the agent opens on its own for what it didn't read in the last
+  // one (TurnResult.unheard): resolves when it ends.
+  follow?(onStep: (line: string) => void, onEdit?: (path: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
   // Stops the request going on; the session goes on.
   interrupt(): void;
   stop(): Promise<void>;
