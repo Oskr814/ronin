@@ -6,6 +6,8 @@ import { pidAlive } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { getPrHead, handMergedSpecPr } from '@platform/github/github.js';
+import { modelWrites } from '../model/writes.js';
+import { workTargetOf } from './milestones.js';
 import { claimStart, getSession, hasQueued, openSessions, sessionsWithPr, SPEC_EVENT, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
 
 // When a spec's conversation (#772) needs a job for its turns (worker.ts,
@@ -56,6 +58,13 @@ export async function endWithPr(db: Db, session: SpecSession, merged: boolean): 
     ...(merged ? {} : { error: 'se cerró su pull request sin mergearlo' }),
   });
   if (!pidAlive(session.pid)) launchWorker(SPEC_WORKER, { repo: session.repo, session: session.id });
+  // Its change in the model, too: open, the work's page would keep it as its PR.
+  const target = session.prNumber !== null ? await workTargetOf(db, session) : null;
+  if (target !== null) {
+    await modelWrites('spec')
+      .workChangeEnded(target, session.prNumber!, merged)
+      .catch((error: unknown) => log.error(`spec ${session.issueKey}: no se pudo anotar el fin de su pull request en el modelo`, error));
+  }
   log.info(`spec ${session.issueKey}: terminó, ${merged ? 'se mergeó' : 'se cerró'} su pull request #${session.prNumber}`);
 }
 

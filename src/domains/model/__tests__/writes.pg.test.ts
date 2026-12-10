@@ -508,6 +508,35 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect((await kinds()).filter((k) => k.endsWith(':change.state'))).toHaveLength(2);
   });
 
+  it("a spec's PR merged or closed ends the work's change, once (#772)", async () => {
+    // Arrange
+    const change = async (pr: number, state: 'open' | 'merged' | 'closed' = 'open') => {
+      const { id } = await db
+        .insertInto('changes')
+        .values({ project_id: project, work_id: work, branch: 'ronin/12/spec', state })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('external_refs')
+        .values({ entity_type: 'change', entity_id: id, connection_id: conn, kind: 'change', external_id: `${REPO}#${pr}` })
+        .execute();
+      return id;
+    };
+    const merged = await change(50);
+    const closed = await change(51);
+    const state = async (id: string) => (await db.selectFrom('changes').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state;
+
+    // Act
+    await model.workChangeEnded(12, 50, true);
+    await model.workChangeEnded(12, 50, true);
+    await model.workChangeEnded(12, 51, false);
+    await model.workChangeEnded(12, 52, true);
+
+    // Assert
+    expect([await state(merged), await state(closed)]).toEqual(['merged', 'closed']);
+    expect((await kinds()).filter((k) => k.endsWith(':change.state'))).toHaveLength(2);
+  });
+
   it("fails on a move the core wouldn't make, and writes nothing", async () => {
     await model.state(12, 'ready');
     const before = await kinds();
