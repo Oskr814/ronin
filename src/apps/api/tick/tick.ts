@@ -40,6 +40,7 @@ import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
 import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands.js';
 import { JOB_CAPS, guarded } from './jobs.js';
 import { issueJobs, ingestOutside, inProgressIssues, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
+import { followLinkedPrs } from './steps/linked.js';
 import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
 
 // What the tick exports, from the module of each step.
@@ -156,6 +157,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       if (open && merged.length > 0)
         await finishMergedWorks(merged, open).catch((error) => log.error('no se pudieron cerrar los issues que terminó el merge', error));
       if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
+      await followLinkedPrs().catch((error) => log.error('no se pudieron seguir los pull requests vinculados', error));
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       const db = getDb();
       await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));

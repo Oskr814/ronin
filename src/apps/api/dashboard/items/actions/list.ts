@@ -4,7 +4,7 @@ import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
 import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
-import { closeWorkActions, pendingActions, stuckActions, unblockAction } from './parts.js';
+import { closeWorkActions, linkActions, pendingActions, stuckActions, unblockAction } from './parts.js';
 import { actionComment } from './view.js';
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -215,12 +215,19 @@ function baseActions(
   // does with it (B5c). Without a comment: the dashboard doesn't comment
   // there until each person connects their account (#617).
   if (ref.kind === 'work') {
-    if (ref.pending) return finished(pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps));
+    // The repo's open PRs that are no issue's yet, to link one (#945).
+    const taken = new Set([
+      ...(gh?.issues.flatMap((i) => [...(i.prs ?? []), ...i.slices.flatMap((sl) => sl.prNumber ?? [])]) ?? []),
+      ...Object.keys(gh?.prIssue ?? {}).map(Number),
+    ]);
+    const link = (w: { linkedPr?: number } | undefined) => linkActions(w, ref.pr, detail, gh?.prs ?? [], taken);
+    if (ref.pending) return finished([...pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps), ...link(undefined)]);
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);
     const tracker = detail?.work?.tracker ?? 'el tracker';
     // Nobody delegated it yet: as one the model doesn't have (#699), in its repo.
     if (work.undelegated && ref.pr === undefined) actions.push(...pendingActions([], tracker, apps));
+    actions.push(...link(work));
     actions.unshift(...stuckActions(detail, ref.pr, ''));
     if (work.status === 'blocked')
       actions.unshift({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' });

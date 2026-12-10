@@ -802,6 +802,8 @@ export interface ChangesTable {
   auto_merge: ColumnType<boolean, boolean | undefined, boolean>;
   draft: ColumnType<boolean, boolean | undefined, boolean>;
   attempts: ColumnType<number, number | undefined, number>;
+  // Who linked it by hand to its work (#945); null for ronin's own.
+  linked_by: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
 }

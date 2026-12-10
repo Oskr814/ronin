@@ -18,6 +18,8 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Prototipar** | No hay | Igual que *Investigar*. Levanta la aplicación, aplica un cambio borrador y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. |
 | **Explorar** | No hay | Igual que *Investigar*. Usa la aplicación con lo que pide el issue como foco y deja fichas en el pull request de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
 | **Destrabar** | Volver a `ronin:in-progress`, con tu respuesta si hace falta | Un issue con `ronin:blocked`, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |
+| **Vincular un pull request** | No hay | Un issue de JIRA sin pull request en ronin. Se elige uno de los pull requests abiertos del repositorio. Ver [Vincular un pull request](#vincular-un-pull-request). |
+| **Desvincular el pull request** | No hay | Un issue de JIRA con un pull request que vinculó una persona. |
 | **Marcar como hecho** | *Close as completed* | Un issue de ronin que ya empezó. Va al final. Lleva un motivo opcional. |
 | **Descartar** | *Close as not planned* | Cualquier issue de ronin. Va al final. Lleva un motivo opcional. |
 | **Reintentar** o **Descartar las escrituras** | No hay | Un issue o su pull request con algo que ronin no pudo escribir en GitHub (sus labels, un comentario) o en el tracker del workspace, como Linear (el estado del issue, el enlace del pull request), en cualquier pestaña y en la franja *No salió*, que dice qué y por qué. En un issue de Linear aparecen en su ficha y en la de su pull request. Los labels de estado salen del [modelo](/ronin/referencia/repositorio/#el-modelo-propio) por esa cola. Reintentar va destacada. |
@@ -53,6 +55,17 @@ Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-perso
 ## Un trabajo de otro tracker
 
 Un trabajo de ronin que vive en otro tracker (por ejemplo, `ENG-12` en Linear) ofrece **Destrabar**, **Marcar como hecho** y **Descartar**, sin texto: el tablero todavía no comenta en ese tracker con tu cuenta. Si hace falta una respuesta para destrabarlo, déjala antes en el issue, en el tracker. El tracker refleja el cambio con la cuenta de ronin.
+
+### Vincular un pull request
+
+Un issue de JIRA que todavía no tiene un pull request en ronin, delegado o no, ofrece **Vincular un pull request**: para cuando una persona ya abrió el suyo. El diálogo lista los pull requests abiertos del repositorio que no son de otro issue, y se buscan por número, título, rama o enlace. Si la búsqueda deja uno solo, queda elegido.
+
+- **Al vincularlo,** ronin suma el issue a su modelo sin delegarlo: no lo trabaja. El issue muestra la pestaña **Pull request**, con sus checks y sus acciones, y ronin deja el enlace del pull request en la incidencia de JIRA, como con los suyos. El estado de la incidencia no cambia.
+- **Cuando se mergea,** ronin mueve la incidencia una transición adelante en su workflow, en el orden que la ofrece JIRA: de por hacer a en curso, de en curso a la de revisión si el workflow tiene una, y de ahí a finalizada. Nunca a un estado cancelado ni hacia atrás. Si el workflow no ofrece nada adelante, la incidencia queda como está. ronin lo ve en el tick siguiente: en modo personal, de 1 a 10 minutos después del merge.
+- **Cerrado sin mergear,** la incidencia queda como está.
+- **Desvincular el pull request,** en **Acciones**, lo saca del issue y quita su enlace de JIRA. El pull request queda como está.
+
+Un issue tiene un solo pull request vinculado. No se vincula uno ya mergeado.
 
 ## Comentar
 

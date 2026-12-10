@@ -62,6 +62,31 @@ export const OPERATIONS: OperationTable = {
       }
     },
   },
+  // As linkChange: a link left behind, or a status that didn't move, is
+  // logged and never stops anything.
+  'issues.unlinkChange': {
+    role: 'issues',
+    run: async (issues, p) => {
+      try {
+        await issues.unlinkChange?.(p.ref, p.url);
+      } catch (error) {
+        if (!(error instanceof IntegrationError) || error.retryable) throw error;
+        log.error(`outbox: no se pudo quitar el enlace a ${p.url} del issue del tracker`, error);
+      }
+    },
+  },
+  'issues.advance': {
+    role: 'issues',
+    run: async (issues, p) => {
+      try {
+        const to = await issues.advance?.(p.ref);
+        log.info(to ? `outbox: ${p.pr} se mergeó; el issue pasa a «${to}»` : `outbox: ${p.pr} se mergeó; el workflow del issue no tiene a dónde avanzar`);
+      } catch (error) {
+        if (!(error instanceof IntegrationError) || error.retryable) throw error;
+        log.error(`outbox: ${p.pr} se mergeó, pero el issue no avanzó en su tracker`, error);
+      }
+    },
+  },
   'code.openChange': {
     role: 'code',
     sign: (p, footer) => ({ ...p, body: withFooter(p.body, footer) }),

@@ -167,6 +167,37 @@ describe('JiraIssues', () => {
     expect([...sim.remoteLinks.get(ref.id)!]).toEqual([['https://github.com/northwind/shoppingcart/pull/7', 'PR #7: exportar']]);
   });
 
+  it('takes the link to a change out, and nothing when it is not there (#945)', async () => {
+    const { sim, issues, open } = await setup();
+    const ref = open('Con PR vinculado');
+    await issues.linkChange(ref, { url: 'https://github.com/northwind/shoppingcart/pull/7', title: 'PR #7' });
+
+    await issues.unlinkChange(ref, 'https://github.com/northwind/shoppingcart/pull/7');
+    await issues.unlinkChange(ref, 'https://github.com/northwind/shoppingcart/pull/7');
+
+    expect([...sim.remoteLinks.get(ref.id)!]).toEqual([]);
+  });
+
+  it('advances a work one status forward in its workflow, never back nor to a canceled one (#945)', async () => {
+    const { sim, issues, open } = await setup({ canceled: true });
+    const ref = open('Con PR mergeado');
+    const status = () => sim.statusOf(ref.id).name;
+
+    const moves = [await issues.advance(ref), status(), await issues.advance(ref), status(), await issues.advance(ref), status(), await issues.advance(ref)];
+
+    expect(moves).toEqual(['En curso', 'En curso', 'En revisión', 'En revisión', 'Finalizada', 'Finalizada', null]);
+  });
+
+  it('advances from in progress straight to done when the workflow has no status for review (#945)', async () => {
+    const { sim, issues, open } = await setup({ review: false });
+    const ref = open('Sin revisión');
+    await issues.advance(ref);
+
+    const to = await issues.advance(ref);
+
+    expect([to, sim.statusOf(ref.id).name]).toEqual(['Finalizada', 'Finalizada']);
+  });
+
   it('says the line that ties a change by its key', async () => {
     const { sim, issues, open } = await setup();
     const ref = open('Con un cambio');

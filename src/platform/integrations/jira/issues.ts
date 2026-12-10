@@ -6,7 +6,7 @@ import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, Work
 import { adfToMarkdown, markdownToAdf } from './adf.js';
 import { siteOf, type JiraClient } from './client.js';
 import { decodeCursor, encodeCursor, jqlMinute, nextPage, quoted, searchIssues, searchWords } from './search.js';
-import { fits, isCanceled, isReview, transitionFor } from './states.js';
+import { fits, isCanceled, isReview, nextTransition, transitionFor } from './states.js';
 import { FIELDS, PROPERTY, type JiraCommentNode, type JiraIssueNode, type JiraTransition, type JiraUser } from './types.js';
 
 // The issues role on JIRA Cloud (#501). A connection covers the issues of
@@ -229,6 +229,23 @@ export class JiraIssues implements IssuesIntegration {
   // A remote link per URL: linking it again updates the one there is.
   async linkChange(ref: ExternalRef, change: { url: string; title: string }): Promise<void> {
     await this.client.request('POST', `/rest/api/3/issue/${ref.id}/remotelink`, { globalId: change.url, object: { url: change.url, title: change.title } });
+  }
+
+  async unlinkChange(ref: ExternalRef, url: string): Promise<void> {
+    const params = new URLSearchParams({ globalId: url });
+    await this.client.request('DELETE', `/rest/api/3/issue/${ref.id}/remotelink?${params}`);
+  }
+
+  // A linked pull request merged (#945): one step forward in its workflow (states.ts).
+  async advance(ref: ExternalRef): Promise<string | null> {
+    const node = await this.node(ref.id);
+    const { transitions } = await this.client.request<{ transitions: JiraTransition[] }>('GET', `/rest/api/3/issue/${node.id}/transitions`);
+    const next = nextTransition(node.fields.status, transitions);
+    if (!next) return null;
+
+    await this.client.request('POST', `/rest/api/3/issue/${node.id}/transitions`, { transition: { id: next.id } });
+
+    return next.to.name;
   }
 
   private async list(jql: string, first = this.pageSize): Promise<ExternalWork[]> {

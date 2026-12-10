@@ -278,6 +278,10 @@ export class JiraSimulator {
       this.remoteLinks.set(issue.id, links);
       return reply(created ? 201 : 200, { id: links.size });
     }
+    if (method === 'DELETE' && sub === '/remotelink') {
+      this.remoteLinks.get(issue.id)?.delete(url.searchParams.get('globalId') ?? '');
+      return reply(204);
+    }
 
     return reply(404, { errorMessages: [`ruta desconocida: ${method} ${p}`] });
   };

@@ -59,3 +59,23 @@ export function transitionFor(state: WorkState, transitions: JiraTransition[]): 
       return to(isCanceled) ?? to((s) => s.statusCategory.key === 'done');
   }
 }
+
+const RANK = { new: 0, indeterminate: 1, done: 2 } as const;
+
+// The next status for a work whose linked pull request merged (#945): the
+// first transition the workflow offers forward, in JIRA's order. Forward is
+// to a later category (to do → in progress → done) or, from an in-progress
+// status that isn't for review, to one that is. Never to a canceled one.
+// null when nothing goes forward: it's done already, or the workflow
+// doesn't reach further from here.
+export function nextTransition(status: JiraStatus, transitions: JiraTransition[]): JiraTransition | null {
+  const from = RANK[status.statusCategory.key];
+  const forward = (to: JiraStatus) => {
+    const rank = RANK[to.statusCategory.key];
+    if (isCanceled(to) || to.id === status.id) return false;
+
+    return rank > from || (rank === 1 && from === 1 && isReview(to) && !isReview(status));
+  };
+
+  return transitions.find((t) => forward(t.to)) ?? null;
+}

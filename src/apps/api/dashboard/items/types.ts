@@ -32,7 +32,9 @@ export type ActionId =
   | 'discard-writes'
   | 'live-edit'
   | 'spec-stop'
-  | 'spec-pr';
+  | 'spec-pr'
+  | 'link-pr'
+  | 'unlink-pr';
 
 export interface ActionView {
   id: ActionId;
@@ -55,6 +57,9 @@ export interface ActionView {
   // preview, the one up now or the only app the PR changes.
   app?: string;
   appNote?: string;
+  // For Vincular un pull request (#945): the repo's open pull requests that
+  // aren't any issue's yet, to pick one.
+  prs?: Array<{ number: number; title: string; branch: string; author: string; draft: boolean }>;
   // The one that fits what the item is waiting for.
   primary?: boolean;
   // The comment that will be left, shown before it's sent; with text, `…` stands for it.
@@ -229,6 +234,8 @@ export interface IssueView {
   // branch (linkPrs); a work of another tracker, only here. Merged, its
   // page keeps it until a slice opens its own.
   prs?: number[];
+  // The one of them someone linked by hand (#945): its page offers to unlink it.
+  linkedPr?: number;
   // Its issue in the tracker, to read it and write to it by the contract.
   tracker?: ExternalRef;
   // Its id in the model: what its runs record (#501, B6b).

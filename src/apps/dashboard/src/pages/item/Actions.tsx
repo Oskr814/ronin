@@ -21,6 +21,7 @@ import {
   type Asked,
 } from './components/Actions/model.js';
 
+import { PrPick } from './components/Actions/PrPick.js';
 export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
 export type { Asked } from './components/Actions/model.js';
 
@@ -48,7 +49,8 @@ export function ActionDialog({
   const shell = useShell();
   const session = useSession();
   const markdown = useMarkdown();
-  const pr = useWords()(v.item.repo).change.one;
+  const change = useWords()(v.item.repo).change;
+  const pr = change.one;
   const { action } = asked;
   const [text, setText] = useState(asked.retry?.text ?? '');
   const [app, setApp] = useState(asked.retry?.app ?? action.app ?? action.apps?.[0] ?? '');
@@ -56,17 +58,20 @@ export function ActionDialog({
   const [repo, setRepo] = useState(action.repos?.[0] ?? '');
   const [error, setError] = useState<string | null>(asked.retry?.error ?? null);
   const first = useRef<HTMLTextAreaElement & HTMLButtonElement>(null);
+  // The pull request to link (#945), and where it's searched.
+  const [linked, setLinked] = useState<number | null>(null);
+  const pick = useRef<HTMLInputElement>(null);
   // Sent once: the dialog closes as it goes, so the page's Escape is never held up by it.
   const sent = useRef(false);
   busy.current = false;
-  useEffect(() => first.current?.focus(), []);
+  useEffect(() => (pick.current ?? first.current)?.focus(), []);
 
   const typed = typedText(action, text);
   const preview = previewText(action, typed, app);
   const me = session.me;
   const tracker = v.detail?.data?.work?.tracker ?? 'GitHub';
   const said = saidText(action, { me, tracker, pr, repo, typed });
-  const disabled = Boolean(action.text?.required && !text.trim());
+  const disabled = Boolean(action.text?.required && !text.trim()) || (action.id === 'link-pr' && linked === null);
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
   // the conversation of what it's on, as being sent — the comment as
@@ -75,7 +80,13 @@ export function ActionDialog({
   const send = async () => {
     if (sent.current || disabled) return;
     sent.current = true;
-    const body = { action: action.id, ...(text.trim() ? { text: text.trim() } : {}), ...(action.apps ? { app } : {}), ...(action.repos ? { repo } : {}) };
+    const body = {
+      action: action.id,
+      ...(text.trim() ? { text: text.trim() } : {}),
+      ...(action.apps ? { app } : {}),
+      ...(action.repos ? { repo } : {}),
+      ...(action.id === 'link-pr' && linked !== null ? { pr: linked } : {}),
+    };
     if (action.opens === 'spec' || action.opens === 'spec-stop' || action.opens === 'spec-pr') return toSpec(action.opens);
     if (action.direct) return askRonin(body);
     if (action.target === undefined) return toModel(body);
@@ -187,22 +198,26 @@ export function ActionDialog({
         client.api.items[':id'].actions.$post({ param: itemParam(asked.item), json: body }, { init: { signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) } }),
       )) as { existing?: boolean };
       shell.toast(
-        action.id === 'unblock'
-          ? 'Listo: ronin retoma el trabajo.'
-          : action.id === 'finish-work'
-            ? 'Listo: lo marcaste como hecho.'
-            : action.id === 'discard-work'
-              ? 'Listo: lo descartaste.'
-              : action.id === 'assign'
-                ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
-                : done.existing
-                  ? 'Ya estaba pedido: ronin está en eso.'
-                  : action.id === 'spec'
-                    ? `Listo: ronin escribe el spec y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`
-                    : `Listo: ronin explora ${app} con foco en lo que pide el issue. Las fichas quedan en el ${pr} de exploración.`,
+        action.id === 'link-pr'
+          ? `Listo: vinculaste #${linked}. Cuando se mergee, el issue pasa a la siguiente transición de ${tracker}.`
+          : action.id === 'unlink-pr'
+            ? `Listo: desvinculaste el ${pr}.`
+            : action.id === 'unblock'
+              ? 'Listo: ronin retoma el trabajo.'
+              : action.id === 'finish-work'
+                ? 'Listo: lo marcaste como hecho.'
+                : action.id === 'discard-work'
+                  ? 'Listo: lo descartaste.'
+                  : action.id === 'assign'
+                    ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
+                    : done.existing
+                      ? 'Ya estaba pedido: ronin está en eso.'
+                      : action.id === 'spec'
+                        ? `Listo: ronin escribe el spec y abre un ${pr} con él. Lo implementa cuando apruebas el ${pr}.`
+                        : `Listo: ronin explora ${app} con foco en lo que pide el issue. Las fichas quedan en el ${pr} de exploración.`,
       );
       // It leaves the tracker's list: it's ronin's now, with the same page.
-      if (FROM_TRACKER.has(action.id)) void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
+      if (FROM_TRACKER.has(action.id) || action.id === 'link-pr') void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
       shown(reread(asked.item));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
@@ -317,6 +332,7 @@ export function ActionDialog({
               </select>
             </label>
           )}
+          {action.id === 'link-pr' && <PrPick prs={action.prs ?? []} repo={v.item.repo} words={change} value={linked} onPick={setLinked} inputRef={pick} />}
           {action.text && (
             <label className="field">
               <span>{action.text.label}</span>
@@ -338,7 +354,12 @@ export function ActionDialog({
             <div
               className="md"
               id="dlg-prev"
-              hidden={!preview || action.direct || Boolean(action.opens) || (action.target === undefined && FROM_TRACKER.has(action.id))}
+              hidden={
+                !preview ||
+                action.direct ||
+                Boolean(action.opens) ||
+                (action.target === undefined && (FROM_TRACKER.has(action.id) || action.id.endsWith('link-pr')))
+              }
               dangerouslySetInnerHTML={{ __html: markdown.html(preview, v.item.repo) }}
             />
           </div>

@@ -53,13 +53,17 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
       : action.opens === 'spec-pr'
         ? `Se lo pides a ronin como ${me}: el ${pr} lo abre ronin, como draft`
         : action.target === undefined
-          ? action.id === 'unblock'
-            ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
-            : action.id === 'assign'
-              ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
-              : FROM_TRACKER.has(action.id)
-                ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
-                : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
+          ? action.id === 'link-pr'
+            ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. ronin no lo trabaja`
+            : action.id === 'unlink-pr'
+              ? `Como ${me}, lo desvinculas y su enlace sale de ${tracker}`
+              : action.id === 'unblock'
+                ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
+                : action.id === 'assign'
+                  ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
+                  : FROM_TRACKER.has(action.id)
+                    ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
+                    : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
           : action.id === 'assign'
             ? typed
               ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
@@ -87,36 +91,44 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
 export function hintVerb(action: Action): string {
   return action.id === 'assign'
     ? 'delegar'
-    : CLOSES.has(action.id)
-      ? 'cerrar'
-      : action.id === 'rerun-checks'
-        ? 'relanzar'
-        : action.direct || action.target === undefined
-          ? 'pedir'
-          : 'comentar';
+    : action.id === 'link-pr'
+      ? 'vincular'
+      : action.id === 'unlink-pr'
+        ? 'desvincular'
+        : CLOSES.has(action.id)
+          ? 'cerrar'
+          : action.id === 'rerun-checks'
+            ? 'relanzar'
+            : action.direct || action.target === undefined
+              ? 'pedir'
+              : 'comentar';
 }
 
 // The dialog's button.
 export function confirmLabel(action: Action): string {
   return action.id === 'assign'
     ? 'Delegar a ronin'
-    : action.id === 'close-issue'
-      ? 'Cerrar el issue'
-      : action.id === 'finish-work'
-        ? 'Marcar como hecho'
-        : action.id === 'discard-work'
-          ? 'Descartar'
-          : action.id === 'rerun-checks'
-            ? 'Relanzar'
-            : action.id === 'unblock'
-              ? action.direct
-                ? 'Destrabar'
-                : 'Comentar y destrabar'
-              : action.id === 'retry-writes'
-                ? 'Reintentar'
-                : action.id === 'discard-writes'
-                  ? 'Descartar'
-                  : action.direct
-                    ? 'Pedir'
-                    : 'Comentar';
+    : action.id === 'link-pr'
+      ? 'Vincular'
+      : action.id === 'unlink-pr'
+        ? 'Desvincular'
+        : action.id === 'close-issue'
+          ? 'Cerrar el issue'
+          : action.id === 'finish-work'
+            ? 'Marcar como hecho'
+            : action.id === 'discard-work'
+              ? 'Descartar'
+              : action.id === 'rerun-checks'
+                ? 'Relanzar'
+                : action.id === 'unblock'
+                  ? action.direct
+                    ? 'Destrabar'
+                    : 'Comentar y destrabar'
+                  : action.id === 'retry-writes'
+                    ? 'Reintentar'
+                    : action.id === 'discard-writes'
+                      ? 'Descartar'
+                      : action.direct
+                        ? 'Pedir'
+                        : 'Comentar';
 }

@@ -14,6 +14,10 @@ export interface OperationPayloads {
   'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
   // The work's change as a link in the tracker (#501, B6d); nothing where it sees it on its own.
   'issues.linkChange': { ref: ExternalRef; url: string; title: string };
+  // A pull request linked by hand and then unlinked (#945): its link out of the tracker.
+  'issues.unlinkChange': { ref: ExternalRef; url: string };
+  // A linked pull request merged (#945): the work one status forward in its workflow.
+  'issues.advance': { ref: ExternalRef; pr: string };
   'code.openChange': OpenChange;
   'code.updateChange': { ref: ExternalRef; patch: ChangePatch };
   'code.comment': { ref: ExternalRef; body: string; line?: LineRef };
