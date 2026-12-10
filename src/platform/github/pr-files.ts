@@ -26,23 +26,55 @@ export async function getPrFileNames(prNumber: number): Promise<string[]> {
   return files.map((f) => f.filename);
 }
 
+type RawFile = Omit<PrFile, 'path' | 'previousPath' | 'patch'> & { filename: string; previous_filename?: string | null; patch?: string | null };
+
+const toPrFile = ({ filename, previous_filename: previousPath, patch, status, additions, deletions }: RawFile): PrFile => ({
+  path: filename,
+  status,
+  additions,
+  deletions,
+  ...(previousPath ? { previousPath } : {}),
+  ...(patch ? { patch } : {}),
+});
+
 // `prId`: its node id, which GraphQL's mutations on it take.
 export async function getPrFiles(prNumber: number): Promise<{ prId: string; author: string; headSha: string; baseSha: string; files: PrFile[] }> {
   const path = `repos/${activeRepo().productRepo}/pulls/${prNumber}`;
-  type RawFile = Omit<PrFile, 'path' | 'previousPath' | 'patch'> & { filename: string; previous_filename?: string | null; patch?: string | null };
   const [pr, rawFiles] = await Promise.all([
     ghApi(['api', path]).then((out) => JSON.parse(out) as { node_id: string; user: { login: string } | null; head: { sha: string }; base: { sha: string } }),
     ghApiPages<RawFile>(`${path}/files?per_page=100`),
   ]);
-  const files = rawFiles.map(({ filename, previous_filename: previousPath, patch, status, additions, deletions }) => ({
-    path: filename,
-    status,
-    additions,
-    deletions,
-    ...(previousPath ? { previousPath } : {}),
-    ...(patch ? { patch } : {}),
+
+  return { prId: pr.node_id, author: pr.user?.login ?? '', headSha: pr.head.sha, baseSha: pr.base.sha, files: rawFiles.map(toPrFile) };
+}
+
+// A PR's commits, oldest first (#946): GitHub lists at most 250.
+export interface PrCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  date: string;
+}
+
+export const MAX_PR_COMMITS = 250;
+
+export async function getPrCommits(prNumber: number): Promise<PrCommit[]> {
+  type Raw = { sha: string; author: { login: string } | null; commit: { message: string; author: { name: string; date: string } | null } };
+  const raw = await ghApiPages<Raw>(`repos/${activeRepo().productRepo}/pulls/${prNumber}/commits?per_page=100`);
+
+  return raw.map((c) => ({
+    sha: c.sha,
+    subject: c.commit.message.split('\n')[0]!,
+    author: c.author?.login ?? c.commit.author?.name ?? '',
+    date: c.commit.author?.date ?? '',
   }));
-  return { prId: pr.node_id, author: pr.user?.login ?? '', headSha: pr.head.sha, baseSha: pr.base.sha, files };
+}
+
+// What one commit changed, as "Files changed" shows a PR's: GitHub lists at most 300 files.
+export async function getCommitFiles(sha: string): Promise<PrFile[]> {
+  const out = JSON.parse(await ghApi(['api', `repos/${activeRepo().productRepo}/commits/${sha}`])) as { files?: RawFile[] };
+
+  return (out.files ?? []).map(toPrFile);
 }
 
 // A review thread where the diff puts it (#111): on a side and a line (or a

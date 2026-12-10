@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { hhmm } from '@apps/dashboard/src/lib/format.js';
-import { useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { showDoc, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { ThreadMsg } from './ThreadMsg.js';
 import { ApiError } from '@apps/dashboard/src/api.js';
+import { chooseCommit } from '../commits.js';
 import { changeGoing, currentRound, proposedMessage, useChangeAction, usePrChanges, type ChangeAction, type PrChange } from '../changes.js';
 
 // The changes asked of a PR's companion (#898, part 6), in Archivos and in
@@ -24,12 +25,20 @@ const STATUS: Partial<Record<PrChange['status'], string>> = {
   undone: 'Deshecho',
 };
 
+// Archivos on that commit, from its top: from the Preview tab too.
+function showCommit(item: string, sha: string): void {
+  chooseCommit(item, sha);
+  showDoc(item, 'files');
+  const diffs = document.getElementById('fdiffs');
+  if (diffs) diffs.scrollTop = 0;
+}
+
 // A change: what was asked, as a message of its own, and what ronin did.
-function ChangeMsgs({ c, repo }: { c: PrChange; repo: string }) {
+function ChangeMsgs({ c, repo, item }: { c: PrChange; repo: string; item: string }) {
   const lines = c.path ? `${c.path}${c.from && c.to ? (c.from === c.to ? `:${c.to}` : `:${c.from}–${c.to}`) : ''}` : null;
-  const made = [c.commitSha && `${c.commitSha.slice(0, 7)} · ${c.files.length} ${c.files.length === 1 ? 'archivo' : 'archivos'}`, STATUS[c.status]]
-    .filter(Boolean)
-    .join(' · ');
+  const made = [c.commitSha && `${c.files.length} ${c.files.length === 1 ? 'archivo' : 'archivos'}`, STATUS[c.status]].filter(Boolean).join(' · ');
+  // Not sent yet, its commit opens in Archivos (#946).
+  const sha = c.commitSha?.slice(0, 7);
 
   return (
     <>
@@ -44,9 +53,17 @@ function ChangeMsgs({ c, repo }: { c: PrChange; repo: string }) {
       ) : (
         <ThreadMsg login={null}>
           {c.status === 'failed' ? <p className="bad">No se pudo hacer{c.error ? `: ${c.error}` : ''}.</p> : c.reply && <Md text={c.reply} repo={repo} />}
-          {made && (
+          {(sha || made) && (
             <p className="m">
-              <span className="mono">{made}</span>
+              {sha && c.status === 'done' ? (
+                <button type="button" className="link mono" title="Ver el commit" onClick={() => showCommit(item, c.commitSha!)}>
+                  {sha}
+                </button>
+              ) : (
+                sha && <span className="mono">{sha}</span>
+              )}
+              {sha && made && <span className="mono"> · </span>}
+              {made && <span className="mono">{made}</span>}
             </p>
           )}
         </ThreadMsg>
@@ -108,7 +125,7 @@ export function ChangesPanel({ item, repo, can }: { item: string; repo: string; 
         )}
       </summary>
       {round.map((c) => (
-        <ChangeMsgs key={c.id} c={c} repo={repo} />
+        <ChangeMsgs key={c.id} c={c} repo={repo} item={item} />
       ))}
       {acting && (
         <ThreadMsg

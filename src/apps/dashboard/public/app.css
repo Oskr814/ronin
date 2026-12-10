@@ -11873,3 +11873,119 @@ html.ws-change .bar-s {
   margin: 0;
   padding: var(--s-2) var(--s-3);
 }
+/* Which commits Archivos shows (#946): a menu over the toolbar, and a band
+   under it with the one shown. */
+.cmt-pick {
+  position: relative;
+}
+.cmt-pick > .btn-s {
+  display: inline-flex;
+  gap: var(--s-1);
+  align-items: center;
+}
+.cmt-pick .menu {
+  left: 0;
+  right: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(560px, 70vh);
+  overflow: auto;
+  transform-origin: top left;
+}
+.cmt-pick .menu h4 {
+  position: sticky;
+  top: calc(-1 * var(--s-2));
+  z-index: 1;
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  margin: 0;
+  padding: var(--s-3) var(--s-2) var(--s-1);
+  background: var(--raise);
+  font:
+    500 11px/1.4 'Schibsted Grotesk',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+/* The filter stays on top, as far from the menu's edges as its rows. */
+.cmt-pick .menu .cmt-qbox {
+  position: sticky;
+  top: calc(-1 * var(--s-2));
+  z-index: 2;
+  margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-2)) 0;
+  padding: var(--s-2);
+  background: var(--raise);
+}
+.cmt-pick .menu:has(.cmt-q) h4 {
+  top: calc(32px + var(--s-2));
+}
+.cmt-pick .menu .cmt-q {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 var(--s-3);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+/* Its focus inside, or it eats the space around it. */
+.cmt-pick .menu .cmt-q:focus,
+.cmt-pick .menu .cmt-q:focus-visible {
+  outline: 2px solid var(--run);
+  outline-offset: -1px;
+}
+.cmt-pick .menu button[aria-checked='true'] {
+  background: var(--hover);
+}
+.cmt-pick .menu button[aria-checked='true'] b::before {
+  content: '✓ ';
+  color: var(--hanko);
+}
+.cmt-pick .menu .cmt-more {
+  margin: 0;
+  padding: var(--s-2);
+  font-size: 12px;
+}
+.cmt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.cmt-bar .subj {
+  flex: 1 1 0;
+  min-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font-weight: 500;
+}
+.cmt-bar .who {
+  white-space: nowrap;
+}
+.cmt-bar .note {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* The toolbar's hint goes before anything wraps (#946): with the commits'
+   menu, there's room for it only on a wide view. */
+.fdiffs {
+  container-type: inline-size;
+}
+@container (max-width: 1200px) {
+  .ftool .hint-c {
+    display: none;
+  }
+}

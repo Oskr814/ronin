@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LiveCheckout } from './live-checkout.js';
-import { commitChange, discardCommits, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit } from './workshop-commits.js';
+import { commitChange, discardCommits, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit, workshopDiff } from './workshop-commits.js';
 
 // A GitHub of its own (a bare repo), the shared clone, and the PR's
 // workshop as a worktree of it: the layout without agent users.
@@ -129,5 +129,26 @@ describe('the commits of changes asked of a PR', () => {
     expect(t.git(t.origin, 'rev-parse', 'feature-vivo')).toBe(mine.sha);
     expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
     expect(readFileSync(join(t.dir, 'list.ts'), 'utf8')).toBe('export const n = 1;\n');
+  });
+
+  it('reads what one commit changed, and what several together did, without touching the clone (#946)', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const first = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    writeFileSync(join(t.dir, 'New.ts'), 'export const x = 1;\n');
+    const second = (await commitChange(t.c, ['New.ts'], 'Nuevo', ''))!;
+    writeFileSync(join(t.dir, 'list.ts'), 'export const n = 9;\n');
+
+    // Act
+    const one = await workshopDiff(t.dir, `${second.sha}^`, second.sha);
+    const both = await workshopDiff(t.dir, `${first.sha}^`, second.sha);
+
+    // Assert
+    expect(one).toEqual([{ path: 'New.ts', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+export const x = 1;' }]);
+    expect(both.map((f) => [f.path, f.status, f.additions, f.deletions])).toEqual([
+      ['New.ts', 'added', 1, 0],
+      ['app.css', 'modified', 1, 1],
+    ]);
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('M list.ts');
   });
 });
