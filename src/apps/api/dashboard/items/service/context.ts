@@ -10,7 +10,7 @@ import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
 import { stuckWritesOf } from '@domains/model/stuck-writes.js';
 import type { StuckWrites } from '@domains/model/types.js';
 import { readPreviewOf } from '@domains/previews/preview.js';
-import { itemDetail, previewPrOf, refNumbers, resolveItem, stuckScope } from '../detail.js';
+import { itemDetail, movingPr, previewPrOf, refNumbers, resolveItem, stuckScope } from '../detail.js';
 import type { ItemRef, PreviewDetail, RepoGithub } from '../types.js';
 import { prFiles, warmPrFiles } from '../files.js';
 import { repoGithub } from '../github.js';
@@ -47,8 +47,7 @@ export async function workRef(access: Access, id: string) {
     const work = gh?.issues.find((w) => w.id === id);
     if (!gh || !work?.tracker) continue;
     const open = new Set(gh.prs.map((p) => p.number));
-    // Its lowest open slice's; before the slices, its spec's (#772).
-    const pr = [...work.slices.map((s) => s.prNumber), ...(work.prs ?? [])].find((n): n is number => n !== null && open.has(n));
+    const pr = movingPr(work, open);
     // Its runs record its work (B6b).
     const keys = [...itemRunKeys(id, gh), ...(pr !== undefined ? [`${entry.productRepo}#${pr}`] : [])];
     const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));

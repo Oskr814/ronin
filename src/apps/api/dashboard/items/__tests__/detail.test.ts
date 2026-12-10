@@ -18,7 +18,7 @@ const { FakeIssues } = await import('@platform/integrations/fakes/issues.js');
 const tracker = vi.hoisted(() => ({ issues: null as unknown }));
 vi.mock('@platform/integrations/registry/registry.js', () => ({ resolveIntegration: async () => tracker.issues }));
 
-const { addDetailComment, expireDetails, itemDetail, previewPrOf, resetDetailCache, resolveItem } = await import('../detail.js');
+const { addDetailComment, expireDetails, itemDetail, movingPr, previewPrOf, resetDetailCache, resolveItem } = await import('../detail.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 
@@ -72,6 +72,28 @@ const discussion = (number: number, comments = 0) => ({
 beforeEach(() => {
   resetDetailCache();
   getDiscussion.mockReset().mockImplementation(async (_kind: string, number: number) => discussion(number, 3));
+});
+
+describe('movingPr', () => {
+  const slice = (prNumber: number | null) => ({ index: 0, title: 'Tarea', checked: false, prNumber });
+
+  it("opens a work on its open slice's PR, else its open spec's", () => {
+    // Act
+    const bySlice = movingPr({ slices: [slice(30), slice(31)], prs: [20] }, new Set([20, 31]));
+    const bySpec = movingPr({ slices: [slice(null)], prs: [20] }, new Set([20]));
+
+    // Assert
+    expect([bySlice, bySpec]).toEqual([31, 20]);
+  });
+
+  it("keeps its spec's merged PR while it plans, until a slice has one (#772)", () => {
+    // Act
+    const planning = movingPr({ slices: [slice(null)], prs: [20] }, new Set());
+    const between = movingPr({ slices: [slice(30), slice(null)], prs: [20] }, new Set());
+
+    // Assert
+    expect([planning, between]).toEqual([20, undefined]);
+  });
 });
 
 describe('resolveItem', () => {
