@@ -20,6 +20,7 @@ import { NO_SCOPE } from '@domains/access/workspace-scope.js';
 import { refusal, visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { can } from '@domains/access/team.js';
 import { trackerQueues } from './tracker.js';
+import { searchTrackers } from './search.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
@@ -37,6 +38,7 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 // apps/api/routes.ts mounts them:
 //   GET  /api/snapshot                       the sidebar and the status bar
 //   GET  /api/today                          the last 12 hours' runs, the day's totals and the week's, and each repo's Linear cycle (#101)
+//   GET  /api/search?q=                      what each workspace's tracker finds for the sidebar's search (#501)
 //   POST /api/timings                        how long a click took to show its result, as the page measured it (#368)
 //   POST /api/repos/<owner>/<repo>/issues    a new issue, as the person, and what to do with it (#100); in the workspace's tracker when it isn't GitHub
 //   GET  /api/items/<id>                     one item's runs (14 days)
@@ -74,6 +76,11 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       .get('/tracker', async (c) => {
         const repos = (await visibleRepos(c.env.access)).filter((r) => can(c.env.access, r.productRepo, 'acciones'));
         return c.json({ queues: await trackerQueues(repos) }, 200);
+      })
+      // What each workspace's tracker finds for the sidebar's search (#501, step 3).
+      .get('/search', async (c) => {
+        const q = (c.req.query('q') ?? '').slice(0, 200);
+        return c.json({ groups: await searchTrackers(await visibleRepos(c.env.access), q) }, 200);
       })
       // { what, ms }: only the kinds the page measures, and a sane time.
       .post(
