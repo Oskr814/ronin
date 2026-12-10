@@ -1,0 +1,118 @@
+import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
+import { getCommitFiles, getPrCommits, getPrHead, MAX_PR_COMMITS, type PrCommit, type PrFile } from '@platform/github/github.js';
+import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { workshopDirFor } from '@platform/agents/workshop.js';
+import { workshopDiff } from '@platform/git/workshop-commits.js';
+import { ReadCache } from '@platform/cache/read-cache.js';
+import { pendingChanges } from '@domains/review/companion/changes-store.js';
+
+// A PR's commits in Archivos (#946): the ones on GitHub, and the changes
+// asked of its companion (#898, part 6), committed in its workshop and not
+// sent yet. One of them, or the unsent ones together, shown read only.
+
+export interface UnsentCommit {
+  sha: string;
+  subject: string;
+  // Who asked for it, and when.
+  by: string;
+  at: string;
+  files: number;
+}
+
+export interface CommitsView {
+  commits: PrCommit[];
+  unsent: UnsentCommit[];
+  // GitHub lists only the first MAX_PR_COMMITS.
+  more: boolean;
+}
+
+// What a commit view shows: «unsent» is the unsent ones together.
+export const UNSENT = 'unsent';
+
+export class CommitGone extends Error {}
+
+const commitsCache = new ReadCache<PrCommit[]>({
+  label: (key) => `los commits de ${key}`,
+  ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
+  forgetMs: 30 * 60_000,
+  failed: (_previous, _message, error) => {
+    throw error;
+  },
+});
+
+function prCommits(entry: RepoEntry, pr: number): Promise<PrCommit[]> {
+  const key = `${entry.productRepo}#${pr}`;
+
+  return commitsCache.get(key, () => withActiveRepo(entry, () => getPrCommits(pr)), { tags: [entry.productRepo, key] });
+}
+
+// After a push to the PR (a webhook, the changes sent): read again.
+export function expireCommits(repo: string, pr?: number): void {
+  commitsCache.expire(pr === undefined ? repo : `${repo}#${pr}`);
+}
+
+async function unsentOf(entry: RepoEntry, pr: number): Promise<UnsentCommit[]> {
+  const pending = await pendingChanges(getDb(), entry.productRepo, pr);
+
+  return pending
+    .filter((c) => c.commitSha)
+    .map((c) => ({ sha: c.commitSha!, subject: c.subject ?? c.request.split('\n')[0]!, by: c.askedBy, at: c.askedAt, files: c.files.length }));
+}
+
+export async function commitsOf(entry: RepoEntry, pr: number): Promise<CommitsView> {
+  const [commits, unsent] = await Promise.all([prCommits(entry, pr), unsentOf(entry, pr)]);
+
+  return { commits, unsent, more: commits.length >= MAX_PR_COMMITS };
+}
+
+// A commit never changes, so what was read of one stays (the last MAX_READ).
+const MAX_READ = 100;
+const read = new Map<string, Promise<PrFile[]>>();
+
+function remembered(key: string, fn: () => Promise<PrFile[]>): Promise<PrFile[]> {
+  const known = read.get(key);
+  if (known) return known;
+
+  const reading = fn().catch((error) => {
+    read.delete(key);
+    throw error;
+  });
+  read.set(key, reading);
+  while (read.size > MAX_READ) read.delete(read.keys().next().value!);
+
+  return reading;
+}
+
+// The files of `ref`: one of the PR's commits, one not sent yet, or the
+// unsent ones together. Only those: never any commit of the repo.
+export async function commitFiles(entry: RepoEntry, pr: number, ref: string): Promise<PrFile[]> {
+  const unsent = await unsentOf(entry, pr);
+  const repo = entry.productRepo;
+
+  if (ref === UNSENT || unsent.some((c) => c.sha === ref)) {
+    if (!unsent.length) throw new CommitGone('ya no hay cambios sin enviar');
+
+    const from = ref === UNSENT ? unsent[0]!.sha : ref;
+    const to = ref === UNSENT ? unsent.at(-1)!.sha : ref;
+
+    return remembered(`${repo}@${from}^..${to}`, () =>
+      withActiveRepo(entry, async () => {
+        const { headRefName } = await getPrHead(pr);
+
+        return workshopDiff(workshopDirFor(headRefName), `${from}^`, to).catch(() => {
+          throw new CommitGone('ese commit ya no está en el taller');
+        });
+      }),
+    );
+  }
+
+  if (!(await prCommits(entry, pr)).some((c) => c.sha === ref)) throw new CommitGone('ese commit no es del pull request');
+
+  return remembered(`${repo}@${ref}`, () => withActiveRepo(entry, () => getCommitFiles(ref)));
+}
+
+export function resetCommitsCache(): void {
+  commitsCache.clear();
+  read.clear();
+}

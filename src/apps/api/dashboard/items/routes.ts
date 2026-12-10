@@ -32,6 +32,7 @@ import { itemExplorationRoutes } from './routes/exploration.js';
 import { filesRoutes } from './routes/files.js';
 import { presentationRoutes } from './routes/presentation.js';
 import { companionRoutes } from './routes/companion.js';
+import { commitsRoutes } from './routes/commits.js';
 import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 
 // The dashboard's heart (#65), in Hono (#235, stage 6) — server/
@@ -55,6 +56,8 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   GET  /api/items/<id>/files/questions     what's asked of its PR's companion about selected lines, and the answers (#898)
 //   POST /api/items/<id>/files/questions     one more, answered by the companion
 //   POST /api/items/<id>/files/watch         Archivos is open: the companion stays up
+//   GET  /api/items/<id>/commits             its PR's commits, and the ones asked of the companion not sent yet (#946)
+//   GET  /api/items/<id>/commits/files?ref=  what one of those changed, or the unsent ones together (ref=unsent)
 // An item's id is "<owner>/<repo>#<n>", or "<repo>:<task>:<label>" for a run
 // about neither; URI-encoded as one segment.
 //
@@ -183,6 +186,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       .route('/', filesRoutes({ wake }))
       .route('/', presentationRoutes())
       .route('/', companionRoutes())
+      .route('/', commitsRoutes())
       .route('/', itemExplorationRoutes({ wake }))
       .route('/', actionsRoutes({ wake }))
       .route('/', decisionRoutes({ wake }))

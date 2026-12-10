@@ -11,6 +11,8 @@ import type { FilesKeys } from '@apps/dashboard/src/pages/item/files/Files.js';
 import { LiveFiles, useFilesSource } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
 import type { FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
 import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
+import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js';
+import { useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
 import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { Preview } from '@apps/dashboard/src/pages/item/Preview.js';
 import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
@@ -41,6 +43,9 @@ export function Tab({
   const d = v.detail?.data;
   // A live edit session's changes (#752), or the PR's.
   const source = useFilesSource(v.item);
+  // One of its PR's commits, or the ones not sent yet (#946).
+  const commits = useCommits(v.item.id, v.doc === 'files' && Boolean(v.detail?.data?.pr));
+  const commit = useChosenCommit(v.item.id, commits.data);
   if (!d)
     return (
       <div className="doc" id="doc">
@@ -56,6 +61,7 @@ export function Tab({
   );
   if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
   else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
+  else if (cur === 'files' && commit && commits.data) body = <CommitFiles item={v.item} view={commits.data} refName={commit} />;
   else if (cur === 'files')
     body = (
       <Suspense key={cur} fallback={loading}>

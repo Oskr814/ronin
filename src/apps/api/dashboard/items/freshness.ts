@@ -1,6 +1,7 @@
 import { expireExploration } from '@domains/explorations/review.js';
 import { expireDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
+import { expireCommits } from './commits.js';
 import { expireGithub, forgetGithub } from './github.js';
 import { forgetReadiness } from './service/snapshot.js';
 import type { LiveEvent } from '@platform/events/bus.js';
@@ -58,6 +59,7 @@ export function applyGithubChange(change: GithubChange): void {
     if (change.page) expireDetails(change.repo, n);
     if (change.files) {
       expireFiles(change.repo, n);
+      expireCommits(change.repo, n);
       expireExploration(change.repo, n);
     }
     if (change.reviews) expireReviewsOf(change.repo, n);
@@ -72,7 +74,10 @@ export function applyGithubChange(change: GithubChange): void {
 export function expireItem(repo: string, numbers: number[], { files = true } = {}): void {
   for (const n of numbers) {
     expireDetails(repo, n, { wait: true });
-    if (files) expireFiles(repo, n, { wait: true });
+    if (files) {
+      expireFiles(repo, n, { wait: true });
+      expireCommits(repo, n);
+    }
   }
 }
 

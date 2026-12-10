@@ -7,6 +7,7 @@ import { prefs, saveDiffMode } from '../prefs.js';
 import type { Present } from '../usePresent.js';
 import { PresentButton } from './PresentButton.js';
 import { CHANGES_PANEL } from './ChangesPanel.js';
+import { CommitPicker } from './CommitPicker.js';
 
 interface Props {
   item: SnapshotItem;
@@ -25,7 +26,7 @@ interface Props {
   redraw(): void;
 }
 
-// Above the diffs: the tree's button on a phone, where the files come from,
+// Above the diffs: the tree's button on a phone, which commits (#946), where the files come from,
 // unified or side by side, the presentation, the count, and the review.
 export function Toolbar({ item, data, files, tree, setTree, present, presentAfterReview, changes, canAsk, review, redraw }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
@@ -41,6 +42,7 @@ export function Toolbar({ item, data, files, tree, setTree, present, presentAfte
       <button className="btn-s ftreebtn" onClick={() => setTree(!tree)}>
         Archivos ▾
       </button>
+      <CommitPicker item={item.id} repo={item.repo} />
       <SourceSwitch item={item} prCount={files.length} />
       <span className="seg">
         <button aria-pressed={prefs.mode === 'unified'} onClick={() => setMode('unified')}>

@@ -1,0 +1,109 @@
+import { useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
+import { client, ok } from '@apps/dashboard/src/api.js';
+import type { PrFile } from './diff.js';
+import { itemParam } from '../model.js';
+import { usePrChanges } from './changes.js';
+
+// A PR's commits in Archivos (#946): the PR's, and the changes asked of its
+// companion (#898, part 6) not sent yet. Archivos shows the whole PR, or one
+// of them read only.
+
+export interface PrCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  date: string;
+}
+
+export interface UnsentCommit {
+  sha: string;
+  subject: string;
+  by: string;
+  at: string;
+  files: number;
+}
+
+export interface CommitsView {
+  commits: PrCommit[];
+  unsent: UnsentCommit[];
+  more: boolean;
+}
+
+// The unsent ones together.
+export const UNSENT = 'unsent';
+
+// Past this many commits, the menu has a filter.
+export const FILTER_FROM = 10;
+
+// The unsent ones as the changes say: a new one, one undone or sent reads the commits again.
+function useUnsentSign(key: string, shown: boolean): string {
+  const changes = usePrChanges(key, shown).data?.changes ?? [];
+
+  return changes
+    .filter((c) => c.status === 'done' && c.commitSha)
+    .map((c) => c.commitSha!.slice(0, 7))
+    .join();
+}
+
+export function useCommits(key: string, shown: boolean) {
+  const sign = useUnsentSign(key, shown);
+
+  return useQuery({
+    queryKey: ['pr-commits', key, sign],
+    placeholderData: (previous) => previous,
+    queryFn: async (): Promise<CommitsView> => {
+      const read = (await ok(client.api.items[':id'].commits.$get({ param: itemParam(key) }))) as Partial<CommitsView>;
+
+      return { commits: read.commits ?? [], unsent: read.unsent ?? [], more: Boolean(read.more) };
+    },
+    enabled: shown,
+    staleTime: 30_000,
+  });
+}
+
+// A commit never changes; the unsent ones together, with each new one.
+export function useCommitFiles(key: string, ref: string) {
+  const sign = useUnsentSign(key, ref === UNSENT);
+
+  return useQuery({
+    queryKey: ['pr-commit-files', key, ref, ref === UNSENT ? sign : ''],
+    queryFn: async () => ((await ok(client.api.items[':id'].commits.files.$get({ param: itemParam(key), query: { ref } }))) as { files: PrFile[] }).files,
+    staleTime: Infinity,
+  });
+}
+
+// Which one each item shows, while the page is open: none, the whole PR.
+const chosen = new Map<string, string>();
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+export function chooseCommit(item: string, ref: string | null): void {
+  if (ref) chosen.set(item, ref);
+  else chosen.delete(item);
+  for (const fn of listeners) fn();
+}
+
+// The one chosen, while it's still there: sent or discarded, or gone with a
+// force-push, Archivos goes back to the whole PR.
+export function useChosenCommit(item: string, view: CommitsView | undefined): string | null {
+  const ref = useSyncExternalStore(subscribe, () => chosen.get(item) ?? null);
+  if (!ref || !view) return null;
+  if (ref === UNSENT) return view.unsent.length ? ref : null;
+
+  return view.unsent.some((c) => c.sha === ref) || view.commits.some((c) => c.sha === ref) ? ref : null;
+}
+
+// Where one is: its list, and its place in it.
+export function placeOf(view: CommitsView, ref: string): { unsent: boolean; list: Array<{ sha: string }>; at: number } {
+  const at = view.unsent.findIndex((c) => c.sha === ref);
+  if (ref === UNSENT || at >= 0) return { unsent: true, list: view.unsent, at };
+
+  return { unsent: false, list: view.commits, at: view.commits.findIndex((c) => c.sha === ref) };
+}
+
+// A commit's or a set's matches for the menu's filter: its subject, its SHA, who made or asked for it.
+export const matches = (q: string, ...fields: string[]) => !q || fields.join(' ').toLowerCase().includes(q.trim().toLowerCase());

@@ -32,7 +32,7 @@ export interface LiveFile {
 // a bundle the agent's user writes, fetched into the shared repo, and pushed
 // from there with a lease.
 
-const MAX_PATCH_CHARS = 200_000;
+export const MAX_PATCH_CHARS = 200_000;
 
 async function git(c: LiveCheckout, args: string[], env: Record<string, string> = {}): Promise<string> {
   const opts = { cwd: c.dir, maxBuffer: 64 * 1024 * 1024 };

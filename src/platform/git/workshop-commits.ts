@@ -1,6 +1,7 @@
 import { host } from '@platform/host/host.js';
 import { asAgent } from '@platform/agents/agent-user.js';
-import { headSha, restore, takeHead, type LiveCheckout } from './live-checkout.js';
+import { headSha, MAX_PATCH_CHARS, restore, splitPatch, takeHead, type LiveCheckout } from './live-checkout.js';
+import type { PrFile } from '@platform/github/pr-files.js';
 
 // The commits of changes asked of a PR's companion (#898, part 6), in the
 // PR's workshop: one per change, made by the clone's own user with the
@@ -116,4 +117,34 @@ export async function keepCommits(c: LiveCheckout, opts: { base: string; branch:
   await discardCommits(c, opts.base);
 
   return sha;
+}
+
+// What the commits between `from` and `to` changed, file by file, read from
+// the clone without touching it (#946): Archivos shows the changes not sent
+// yet. As root, which doesn't own the clone of an agent's user.
+export async function workshopDiff(dir: string, from: string, to: string): Promise<PrFile[]> {
+  const diff = async (args: string[]) =>
+    (await host().exec('git', ['-c', `safe.directory=${dir}`, 'diff', ...args, '--no-renames', from, to], { cwd: dir, maxBuffer: 64 * 1024 * 1024 })).stdout;
+  const [numstat, status, full] = await Promise.all([diff(['--numstat', '-z']), diff(['--name-status', '-z']), diff(['--no-color'])]);
+  const patches = splitPatch(full);
+
+  const kinds = new Map<string, PrFile['status']>();
+  const parts = status.split('\0').filter(Boolean);
+  for (let i = 0; i + 1 < parts.length; i += 2) kinds.set(parts[i + 1]!, parts[i] === 'A' ? 'added' : parts[i] === 'D' ? 'removed' : 'modified');
+
+  return numstat
+    .split('\0')
+    .filter(Boolean)
+    .map((line) => {
+      const [add, del, path] = line.split('\t') as [string, string, string];
+      const patch = patches.get(path) ?? '';
+
+      return {
+        path,
+        status: kinds.get(path) ?? 'modified',
+        additions: add === '-' ? 0 : Number(add),
+        deletions: del === '-' ? 0 : Number(del),
+        ...(patch && patch.length <= MAX_PATCH_CHARS ? { patch } : {}),
+      };
+    });
 }

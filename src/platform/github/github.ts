@@ -25,8 +25,8 @@ export { listAllOpenRoninPrs, listOpenPrsWithChecks, listOpenIssues, listPrClosi
 export type { OpenPr, OpenIssue, GithubState, RecentlyClosed } from './snapshot.js';
 export { reviewerDecisions, getDiscussion, discussionOf, getItemDiscussions } from './discussion.js';
 export type { Discussion, DiscussionThread } from './discussion.js';
-export { getPrFileStatuses, getPrFileNames, getPrFiles, getDiffThreads, getFileAt } from './pr-files.js';
-export type { PrFile, DiffThread } from './pr-files.js';
+export { getPrFileStatuses, getPrFileNames, getPrFiles, getPrCommits, getCommitFiles, MAX_PR_COMMITS, getDiffThreads, getFileAt } from './pr-files.js';
+export type { PrFile, PrCommit, DiffThread } from './pr-files.js';
 export {
   isExternalReviewable,
   listAllOpenExternalPrs,

@@ -54,7 +54,12 @@ let presentation: unknown = null;
 // What was asked of the PR's companion, and the changes it made (#898).
 let questions: unknown[] = [];
 let changes: unknown[] = [];
+// The PR's commits, and the unsent ones (#946): one, without a menu, unless a test says.
+const ONE_COMMIT = { commits: [{ sha: 'a'.repeat(40), subject: 'Ordenar la lista', author: 'beto-dev', date: at }], unsent: [], more: false };
+let commits: unknown = ONE_COMMIT;
+const COMMIT_FILES: Record<string, unknown[]> = {};
 beforeEach(() => {
+  commits = ONE_COMMIT;
   presentation = null;
   gate = null;
   failNext = null;
@@ -73,6 +78,8 @@ beforeEach(() => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       const url = String(input);
       if (url.endsWith('/files/mine')) return json(mine);
+      if (url.endsWith('/commits')) return json(commits);
+      if (url.includes('/commits/files')) return json({ files: COMMIT_FILES[new URL(url, 'http://x').searchParams.get('ref') ?? ''] ?? [] });
       // The PR's companion (#898): Archivos says it's open, and what was asked of it.
       if (url.endsWith('/files/watch')) return json({ ok: true });
       if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner: null, keepsAt: null });
@@ -707,5 +714,52 @@ describe('Archivos, with the files far from the view', () => {
     fireEvent.click(screen.getByRole('button', { name: /orden\.ts/ }));
 
     await waitFor(() => expect(lines(1)).toBe(1));
+  });
+
+  it('shows one of the commits, read only, and the unsent ones first in the menu (#946)', async () => {
+    // Arrange
+    const first = { sha: '1'.repeat(40), subject: 'Ordenar la lista', author: 'beto-dev', date: at };
+    const second = { sha: '2'.repeat(40), subject: 'Agregar el orden', author: 'beto-dev', date: at };
+    commits = { commits: [first, second], unsent: [{ sha: '3'.repeat(40), subject: 'Poner 5', by: 'carla-dev', at, files: 1 }], more: false };
+    COMMIT_FILES[second.sha] = [{ path: 'web/src/orden.ts', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1,1 @@\n+export const orden = 1;' }];
+    show(person());
+    await screen.findByText('0 de 2 vistos');
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: /Todos los commits/ }));
+    const items = screen.getAllByRole('menuitemradio').map((b) => b.querySelector('b')!.textContent);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Agregar el orden/ }));
+
+    // Assert
+    expect(items).toEqual(['Todos los commits', 'Poner 5', 'Agregar el orden', 'Ordenar la lista']);
+    expect(await screen.findByText('Commit 2 de 2 ▾')).toBeTruthy();
+    expect(screen.getByText('Para comentar, en «Todos los commits».')).toBeTruthy();
+    await waitFor(() => expect(document.querySelectorAll('.fcard')).toHaveLength(1));
+    expect(screen.queryByText('Comentar archivo')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Siguiente →' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('opens an unsent change on its commit from «Cambios pedidos a ronin», and goes back to all of them (#946)', async () => {
+    // Arrange
+    const sha = 'c0ffee'.padEnd(40, '0');
+    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
+    changes = [
+      { id: '9', status: 'done', commitSha: sha, subject: 'Poner 5', request: 'Que c sea 5', askedBy: 'carla-dev', askedAt: at, files: ['web/src/Lista.tsx'] },
+    ];
+    commits = { ...ONE_COMMIT, unsent: [{ sha, subject: 'Poner 5', by: 'carla-dev', at, files: 1 }] };
+    COMMIT_FILES[sha] = [{ path: 'web/src/Lista.tsx', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3,1 +3,1 @@\n-const c = 4;\n+const c = 5;' }];
+    show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'c0ffee0' }));
+
+    // Assert
+    expect(await screen.findByText('Sin enviar · 1 de 1 ▾')).toBeTruthy();
+    expect(screen.getByText('No está en el pull request: no se comenta.')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('.fcard')?.textContent).toContain('const c = 5;'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todos' }));
+
+    expect(await screen.findByText('0 de 2 vistos')).toBeTruthy();
   });
 });

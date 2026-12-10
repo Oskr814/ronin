@@ -64,7 +64,7 @@ Mientras alguien tiene *Archivos* abierto, el compañero sigue listo, y la pregu
 
 El mismo compañero hace cambios. Selecciona las líneas, elige **Pedir un cambio**, escribe y presiona **Pedir el cambio**, o pídelo desde el chat de la preview. Los cambios aparecen en **Cambios pedidos a ronin**, en *Archivos* arriba de los archivos (el botón **Cambios pedidos** de la barra lleva ahí) y en la pestaña Preview, desde donde se envían o se descartan. ronin edita el taller del pull request y deja cada cambio como un commit, **sin subirlo**: la preview, que corre desde ese taller, lo muestra al recargarse. Así iteras varios cambios sin que cada uno dispare el CI, la review y la actualización de la preview.
 
-- **Cada cambio** queda en la lista con lo que pediste, lo que ronin respondió, su commit y cuántos archivos tocó. Si ronin no cambió nada (el pedido ya estaba hecho o no convenía), lo dice.
+- **Cada cambio** queda en la lista con lo que pediste, lo que ronin respondió, su commit y cuántos archivos tocó. El commit abre su diff en *Archivos* ([Ver un commit](#ver-un-commit)). Si ronin no cambió nada (el pedido ya estaba hecho o no convenía), lo dice.
 - **Deshacer el último** quita el commit del último cambio, si es tuyo. El siguiente pedido le dice a ronin qué se deshizo.
 - **Enviar…** sube los cambios al pull request: en un solo commit, con el mensaje que propone ronin y que puedes editar, o uno por pedido. Si alguien subió un commit mientras tanto, van encima; si chocan, no se sube nada y se avisa.
 - **Descartar** los quita todos, y el taller vuelve al commit del pull request.
@@ -73,6 +73,16 @@ El mismo compañero hace cambios. Selecciona las líneas, elige **Pedir un cambi
 - **Si nadie los toca durante una hora,** pasan a una rama aparte, `<rama del pull request>-vivo`, y el taller queda libre. La lista dice a qué hora pasa.
 
 Pedir cambios necesita el permiso de *acciones*. Se pide en un pull request abierto de este repositorio que no es draft.
+
+### Ver un commit
+
+*Archivos* muestra todo el pull request. Si tiene más de un commit, o cambios pedidos al compañero sin enviar, el menú **Todos los commits** de la barra elige qué ver:
+
+- **Sin enviar**, primero: los cambios pedidos al compañero que están en el taller y todavía no se enviaron, todos juntos o uno por uno. Es lo que ya muestra la preview.
+- **Los del pull request**, del más nuevo al más viejo.
+- **Con más de 10 commits,** el menú trae arriba un filtro por título, SHA o autor.
+
+Con un commit elegido, el árbol y los diffs muestran solo lo que cambió ese commit, y una barra arriba dice cuál es. **← Anterior** y **Siguiente →** pasan al commit de al lado, y **Ver todos** vuelve al pull request entero. Un commit se ve sin comentarios ni *Visto*: sus líneas no son las del último commit, que es donde va un comentario, y los cambios sin enviar no están en GitHub. GitHub lista hasta 250 commits de un pull request.
 
 Un comentario que mandas ya, una respuesta, resolver o reabrir una conversación y borrar un comentario de tu revisión se ven en el momento, sin esperar a GitHub: lo que se está mandando dice *enviando…*. Si GitHub no lo toma, vuelve como estaba y el editor se abre con tu texto.
 
