@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkText, introOf, prBody, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from '../turn.js';
+import { checkText, introOf, liveNews, prBody, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from '../turn.js';
 import type { SpecPrototype } from '../types.js';
 
 describe('what ronin reads of an answer', () => {
@@ -76,6 +76,16 @@ describe("the spec's folder", () => {
 });
 
 describe('the text of a turn', () => {
+  it('tells the agent what the team changed live in a prototype, fenced, and to update the spec only if it changes it (#931)', () => {
+    // Act
+    const text = liveNews({ n: 2, asks: ['El total en azul', 'Sin la columna Fecha'] }, 'docs/ronin/2026-12-10-lista');
+
+    // Assert
+    expect(text).toContain('El equipo cambió el prototipo 2 en «Ajustar en vivo», en docs/ronin/2026-12-10-lista/assets/prototipo-2.html.');
+    expect(text).toContain('<AJUSTES>\n- El total en azul\n- Sin la columna Fecha\n</AJUSTES>');
+    expect(text).toContain('Si no cambia nada del spec, no lo menciones.');
+  });
+
   it("gives the team's messages marked with the key, with their attachments by path, and says what was thrown away", () => {
     // Arrange
     const input = {

@@ -7,12 +7,15 @@
   if (window.top !== window || document.getElementById('__ronin-live')) return;
 
   const ORIGIN = location.origin;
+  // On a spec's prototype (#931), the chat reads and asks its own API.
+  const api = document.currentScript && document.currentScript.dataset.api;
+  const version = document.currentScript && document.currentScript.dataset.version;
   const PANEL = { w: 380, h: 620 };
   // Minimized: ronin's seal alone, round.
   const PILL = { w: 44, h: 44 };
   const frame = document.createElement('iframe');
   frame.id = '__ronin-live';
-  frame.src = '/__ronin/chat';
+  frame.src = api ? `/__ronin/chat?api=${encodeURIComponent(api)}&v=${encodeURIComponent(version || '')}` : '/__ronin/chat';
   frame.title = 'ronin · cambios en la preview';
   frame.setAttribute('allow', 'clipboard-write');
   const state = { open: true, left: false };
@@ -214,6 +217,12 @@
       tellPage();
     } else if (data.type === 'pick-start') startPick();
     else if (data.type === 'pick-stop') stopPick(false);
+    else if (data.type === 'reload') location.reload();
+    else if (data.type === 'back-spec') {
+      // Opened from the spec's conversation: back to it.
+      if (window.opener) window.close();
+      else history.back();
+    }
   });
 
   // The app's own navigation (a SPA): the chat knows which page the person is on.

@@ -7,11 +7,13 @@ export { AttachmentRefused, MAX_BYTES, MAX_FILES, keepAttachments, refusalOf } f
 export { launchPrototypeWorker } from './issue-prototype.js';
 export { interruptAnswer, start, stop, sweepSpecs, wake } from './lifecycle.js';
 export { announce, conversationUrl } from './milestones.js';
+export { addAsk, listAsks } from './prototype-asks.js';
+export type { AskPick, PrototypeAsk } from './prototype-asks.js';
 export { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';
 export { answerSpecCandidate, answerWorkSpecs } from './spec-flow.js';
 export { addMessage } from './store-messages.js';
-export { SpecTaken, createSession, getSession, lastSessionOf, listMessages, openSessionOf, requestPr, sessionsWithPr, specViews } from './store.js';
+export { SPEC_EVENT, SpecTaken, createSession, getSession, lastSessionOf, listMessages, openSessionOf, requestPr, sessionsWithPr, specViews } from './store.js';
 export type { SpecMessage, SpecSession } from './store.js';
 export { specDirFor } from './turn.js';
-export type { SpecView, Upload } from './types.js';
+export type { SpecPrototype, SpecView, Upload } from './types.js';

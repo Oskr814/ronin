@@ -456,6 +456,21 @@ export interface SpecPrototypesTable {
   html: string | null;
 }
 
+export interface SpecPrototypeAsksTable {
+  id: Generated<string>;
+  session_id: string;
+  n: number;
+  author: string;
+  text: string;
+  pick: ColumnType<unknown, string | null | undefined, string | null>;
+  status: ColumnType<string, string | undefined, string>;
+  reply: string | null;
+  version: number | null;
+  told: ColumnType<boolean, boolean | undefined, boolean>;
+  created_at: ColumnType<Date, string | undefined, string>;
+  ended_at: MaybeStamp;
+}
+
 export interface LiveTokensTable {
   hash: string;
   session_id: string;
@@ -918,6 +933,7 @@ export interface Database {
   follows: FollowsTable;
   spec_messages: SpecMessagesTable;
   spec_prototypes: SpecPrototypesTable;
+  spec_prototype_asks: SpecPrototypeAsksTable;
   pr_presentations: PrPresentationsTable;
   pr_questions: PrQuestionsTable;
   pr_companions: PrCompanionsTable;

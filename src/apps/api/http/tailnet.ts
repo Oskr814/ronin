@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { join } from 'node:path';
 import { handleAuth, readSession, type AuthConfig, type AuthDeps } from './auth.js';
 import { GITHUB_WEB } from '@domains/workspaces/github-app.js';
 import { cachedSessions, sessionStore, type SessionStore } from './sessions.js';
@@ -27,6 +28,20 @@ export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
 };
+
+// The chat of «Ajustar en vivo» a spec's prototype (#931): the one of a live
+// preview (src/apps/live), at the same paths its proxy serves it, framed only
+// by the dashboard's own pages (apps/api/dashboard/spec-live.ts).
+const LIVE_PREFIX = '/__ronin/';
+const LIVE_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+
+async function serveLiveChat(path: string, req: IncomingMessage, res: ServerResponse, root: string): Promise<void> {
+  res.setHeader('Content-Security-Policy', LIVE_CSP);
+  // The dashboard's own fonts, not a copy.
+  if (path.startsWith('/fonts/')) await serveStatic(path, res, root, staticAsk(req));
+  else await serveStatic(path === '/chat' || path === '/chat/' ? '/index.html' : path, res, join(root, '..', 'live'), staticAsk(req));
+}
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
@@ -111,6 +126,10 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
 
     if (method !== 'GET' && method !== 'HEAD') {
       res.writeHead(405).end();
+      return;
+    }
+    if (path.startsWith(LIVE_PREFIX)) {
+      await serveLiveChat(path.slice(LIVE_PREFIX.length - 1), req, res, root);
       return;
     }
     await serveStatic(path, res, root, staticAsk(req));

@@ -7,6 +7,7 @@ import type { SpecSession } from './store.js';
 import type { SpecOps, SpecPrototype } from './types.js';
 import { getPrototype, savePrototypeVersion, updatePrototype } from './prototypes.js';
 import { prototypeFile, prototypeText } from './prototype-text.js';
+import { finishAsk, takeAsk, type PrototypeAsk } from './prototype-asks.js';
 
 // The prototypes of a spec's conversation (#931), made in its process: an
 // agent of its own, of the fast tier, that stays up while it's used, writes
@@ -33,12 +34,16 @@ export interface PrototyperInit {
   // The app's folder in the repo, when the spec has an app.
   appPath: string | null;
   notice(text: string): Promise<void>;
+  // The mark of the changes asked live (#931): a new notice, or the text of notice `n`, if it's still the last message.
+  mark(text: string, n: number | null): Promise<number>;
 }
 
 export class SpecPrototyper {
   private queue: number[] = [];
   private running: Promise<void> | null = null;
   private warned = false;
+  // The live changes of one person to one prototype, while their mark is the last message.
+  private marking: { key: string; n: number; asks: string[] } | null = null;
 
   constructor(private readonly p: PrototyperInit) {}
 
@@ -53,19 +58,65 @@ export class SpecPrototyper {
     while (this.running) await this.running;
   }
 
+  // Makes what's asked live (#931), in order, after what's on its way.
+  takeAsks(): void {
+    this.running ??= this.drain().finally(() => (this.running = null));
+  }
+
   async stop(): Promise<void> {
     this.queue = [];
     await this.p.agent.stop().catch(() => {});
   }
 
   private async drain(): Promise<void> {
-    for (let n = this.queue.shift(); n !== undefined; n = this.queue.shift()) {
-      const p = await getPrototype(this.p.db, this.p.session.id, n);
-      if (p && (p.status === 'queued' || p.status === 'running')) await this.make(p);
+    for (;;) {
+      const n = this.queue.shift();
+      if (n !== undefined) {
+        const p = await getPrototype(this.p.db, this.p.session.id, n);
+        if (p && (p.status === 'queued' || p.status === 'running')) await this.make(p, p.instruction, p.requestedBy);
+        continue;
+      }
+      const ask = await takeAsk(this.p.db, this.p.session.id);
+      if (!ask) return;
+      await this.change(ask);
     }
   }
 
-  private async make(p: SpecPrototype): Promise<void> {
+  // A change asked live: the next version, with what it says and what was pointed at.
+  private async change(ask: PrototypeAsk): Promise<void> {
+    const { db, session } = this.p;
+    const p = await getPrototype(db, session.id, ask.n);
+    if (!p?.html) {
+      await finishAsk(db, session, ask, { status: 'failed', reply: 'Ese prototipo todavía no tiene una página.', version: null });
+      return;
+    }
+
+    const pointed = ask.pick ? `\n\nSeñaló en la página: ${ask.pick.label}${ask.pick.selector ? ` (${ask.pick.selector})` : ''}.` : '';
+    const made = await this.make(p, `${ask.text}${pointed}`, ask.author);
+    await finishAsk(
+      db,
+      session,
+      ask,
+      made.ok ? { status: 'done', reply: made.reply, version: made.version } : { status: 'failed', reply: made.reply, version: null },
+    );
+    if (made.ok) await this.markAsk(ask, made.version);
+  }
+
+  // «persona ajustó en vivo el prototipo 1 (v3): …», one line for the changes in a row of the same person.
+  private async markAsk(ask: PrototypeAsk, version: number): Promise<void> {
+    const key = `${ask.author}:${ask.n}`;
+    const same = this.marking?.key === key ? this.marking : null;
+    const asks = [...(same?.asks ?? []), ask.text.split('\n')[0]!.slice(0, 120)];
+    const text = `${ask.author} ajustó en vivo el prototipo ${ask.n} (v${version}): ${asks.map((a) => `«${a}»`).join(', ')}. ronin lo lleva al spec con el próximo mensaje.`;
+    const n = await this.p.mark(text, same?.n ?? null);
+    this.marking = { key, n, asks };
+  }
+
+  private async make(
+    p: SpecPrototype,
+    instruction: string,
+    author: string,
+  ): Promise<{ ok: true; version: number; reply: string } | { ok: false; reply: string }> {
     const { db, session, dir, agent, ops } = this.p;
     const file = prototypeFile(session.specDir, p.n);
     try {
@@ -82,8 +133,8 @@ export class SpecPrototyper {
           n: p.n,
           file,
           specDir: session.specDir,
-          instruction: p.instruction,
-          requestedBy: p.requestedBy,
+          instruction,
+          requestedBy: author,
           version: p.version,
           appName: session.appName,
           design,
@@ -99,12 +150,17 @@ export class SpecPrototyper {
       const html = await readFile(join(dir, file), 'utf8').catch(() => '');
       if (!html.trim()) throw new Error(`no escribió ${file}`);
       if (html.length > MAX_HTML) throw new Error('el prototipo pasa de 500 KB');
-      const version = await savePrototypeVersion(db, session, p.n, { html, message: result.reply.trim().slice(0, 2000) || null });
+      const reply = result.reply.trim().slice(0, 2000);
+      const version = await savePrototypeVersion(db, session, p.n, { html, message: reply || null });
       log.info(`spec ${session.issueKey}: prototipo ${p.n} v${version}, ${Math.round(result.durationMs / 1000)} s`);
+
+      return { ok: true, version, reply };
     } catch (error) {
       const why = (error as Error).message.split('\n')[0]!;
       log.error(`spec ${session.issueKey}: el prototipo ${p.n} no salió`, error);
       await updatePrototype(db, session, p.n, { status: p.version > 0 ? 'done' : 'failed', error: why }).catch(() => {});
+
+      return { ok: false, reply: `No salió: ${why}.` };
     }
   }
 

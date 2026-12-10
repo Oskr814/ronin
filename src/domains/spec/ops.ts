@@ -11,6 +11,7 @@ import { readerPrompt } from './turn.js';
 import { publish, remoteHead, takeRemote } from './branch.js';
 import { openSpecPr } from './pr.js';
 import { announce } from './milestones.js';
+import { takeUntoldAsks } from './prototype-asks.js';
 import { createPrototype, listPrototypes, PrototypeBusy, PrototypeUnknown, takeUntold } from './prototypes.js';
 
 // A Markdown file of the draft goes whole to Archivos up to this size.
@@ -61,6 +62,7 @@ export function opsOf(
       }
     },
     untold: () => takeUntold(db, row.id),
+    untoldAsks: () => takeUntoldAsks(db, row.id),
     lastPrototype: async () => (await listPrototypes(db, row.id)).filter((p) => p.status === 'done' && (p.html || p.shots.length)).at(-1) ?? null,
     openPr: async (input) => openSpecPr(db, (await getSession(db, row.id)) ?? row, input),
     announce: async (pr) => announce(db, (await getSession(db, row.id)) ?? row, { kind: 'pr', ...pr }),
