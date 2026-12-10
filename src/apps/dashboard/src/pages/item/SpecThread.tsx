@@ -32,6 +32,10 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
     if (session.status === 'closed') return;
     [...(thread.current?.querySelectorAll('.msg') ?? [])].at(-1)?.scrollIntoView({ block: 'end' });
   }, [session]);
+  // While the person is at the end, the end stays in view as the conversation grows:
+  // a message, or the text of an answer as it comes (#931). Scrolled up, it doesn't move.
+  const open = session !== undefined && session.status !== 'closed';
+  useEffect(() => followEnd(thread.current, open), [open]);
   // The earlier ones come in above: what was being read stays where it was.
   const [loading, setLoading] = useState(false);
   const below = useRef<number | null>(null);
@@ -152,4 +156,28 @@ function End({ session }: { session: SpecSession }) {
         : `${session.stoppedBy ?? 'Alguien'} detuvo el spec ${when(session.endedAt ?? session.activeAt)}: el borrador se borró y la conversación queda aquí.`;
 
   return <div className="spec-closed">{text}</div>;
+}
+
+// Keeps the box under the conversation in view while it grows, if it was:
+// one who scrolled up to read stays where they are.
+function followEnd(chat: HTMLDivElement | null, open: boolean): (() => void) | undefined {
+  const doc = document.getElementById('doc');
+  if (!chat || !doc || !open || typeof ResizeObserver === 'undefined') return;
+
+  const end = () => chat.querySelector('.chat-composer') ?? chat;
+  const atEnd = () => end().getBoundingClientRect().bottom <= doc.getBoundingClientRect().bottom + 48;
+  let pinned = atEnd();
+  const onScroll = () => {
+    pinned = atEnd();
+  };
+  const grew = new ResizeObserver(() => {
+    if (pinned) end().scrollIntoView({ block: 'end' });
+  });
+  doc.addEventListener('scroll', onScroll, { passive: true });
+  grew.observe(chat);
+
+  return () => {
+    doc.removeEventListener('scroll', onScroll);
+    grew.disconnect();
+  };
 }
