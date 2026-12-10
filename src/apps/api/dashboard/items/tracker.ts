@@ -12,9 +12,11 @@ import { ActionError, type ActionView } from './actions.js';
 import type { WorkItemRef } from './types.js';
 
 // The issues of a workspace's tracker that ronin can be handed (#501, B6d):
-// a Linear team's open issues that the model doesn't have, in the sidebar,
-// each delegated to one of the workspace's repos. GitHub Issues isn't here:
-// its issues are already listed by repo.
+// the open issues of a Linear team or a JIRA project assigned to the
+// connection's account (ronin's, or the token owner's in a local install)
+// that the model doesn't have, in the sidebar, each delegated to one of the
+// workspace's repos. Any other is opened by its key, read from the tracker.
+// GitHub Issues isn't here: its issues are already listed by repo.
 
 export interface TrackerIssue {
   id: string;
@@ -34,7 +36,7 @@ export interface TrackerQueue {
   issues: TrackerIssue[];
 }
 
-// How many of the team's open issues the sidebar shows.
+// How many of the assigned open issues the sidebar shows.
 const SHOWN = 50;
 
 // The workspaces whose issues are another tracker's, among the repos the person can act on.
@@ -51,8 +53,27 @@ export async function pendingTrackerIssue(
   key: string,
 ): Promise<{ tracker: ExternalRef; key: string; repos: string[] } | null> {
   const queue = (await readQueues(repos)).find((q) => q.workspace === workspace);
-  const issue = queue?.issues.find((i) => i.key === key);
-  return queue && issue ? { tracker: { connectionId: queue.connectionId, kind: 'work', id: issue.id }, key: issue.key, repos: queue.repos } : null;
+  if (!queue) return null;
+  const issue = queue.issues.find((i) => i.key === key) ?? (await searchByKey(queue.connectionId, key));
+
+  return issue ? { tracker: { connectionId: queue.connectionId, kind: 'work', id: issue.id }, key: issue.key, repos: queue.repos } : null;
+}
+
+// One not in the sidebar (not assigned, or past the first ones): by its key,
+// in the tracker, if it's open and the model doesn't have it.
+async function searchByKey(connectionId: string, key: string): Promise<TrackerIssue | null> {
+  const issues = await connectionRegistry().resolve(connectionId, 'issues');
+  const found = (await issues.search(key, { first: 5 })).find((w) => w.key.toLowerCase() === key.toLowerCase() && w.status === 'open');
+  if (!found) return null;
+  const had = await getDb()
+    .selectFrom('external_refs')
+    .select('id')
+    .where('entity_type', '=', 'work')
+    .where('connection_id', '=', connectionId)
+    .where('external_id', '=', found.ref.id)
+    .executeTakeFirst();
+
+  return had ? null : issueOf(found);
 }
 
 // What's done with one of them from its page (#699): delegated, a spec or
@@ -122,9 +143,7 @@ async function readQueues(repos: RepoEntry[]): Promise<Array<TrackerQueue & { co
     [...bySlug.entries()].map(async ([workspace, q]): Promise<(TrackerQueue & { connectionId: string }) | null> => {
       try {
         const issues = await connectionRegistry().resolve(q.connectionId, 'issues');
-        const openWorks = issues.openWorks?.bind(issues);
-        if (!openWorks) return null;
-        const open = await openWorksOf(q.connectionId, () => openWorks({ first: SHOWN }));
+        const open = await openWorksOf(q.connectionId, () => issues.assigned({ first: SHOWN }));
         // The ones the model has are already listed by their repo.
         const had = open.length
           ? await db

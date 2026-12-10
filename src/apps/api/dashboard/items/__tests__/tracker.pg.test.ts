@@ -65,10 +65,16 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).execute();
   });
 
-  it("lists the team's open issues the model doesn't have, and delegates one to the chosen repo, ready", async () => {
+  it("lists the team's open issues assigned to the key's owner that the model doesn't have, and delegates one to the chosen repo, ready", async () => {
+    const me = sim.addUser('ana');
+    const other = sim.addUser('luis');
+    sim.viewerId = me.id;
     const total = sim.createIssue(team, { title: 'El total', description: 'Que sume el IVA' });
-    sim.createIssue(team, { title: 'El recibo' });
+    const recibo = sim.createIssue(team, { title: 'El recibo' });
     const done = sim.createIssue(team, { title: 'El correo' });
+    const notMine = sim.createIssue(team, { title: 'El inventario' });
+    for (const issue of [total, recibo, done]) sim.editIssue(issue.id, { assigneeId: me.id });
+    sim.editIssue(notMine.id, { assigneeId: other.id });
     sim.editIssue(done.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'completed')!.id });
 
     const before = await trackerQueues([entry]);
@@ -84,7 +90,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     expect(after[0].issues.map((i) => i.key)).toEqual(['ENG-2']);
   });
 
-  // #699: one of them opens its page by its key, and is delegated from there; then it's the model's.
+  // #699: one opens its page by its key, and is delegated from there; then it's the model's.
+  // Not assigned, it isn't in the sidebar: its key is read from Linear.
   it('finds an issue the model does not have by its key, and delegates it from its page', async () => {
     const total = sim.createIssue(team, { title: 'El total' });
 
@@ -99,6 +106,21 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     expect(delegated.key).toBe('ENG-1');
     expect(await db.selectFrom('works').select(['key', 'state']).executeTakeFirstOrThrow()).toEqual({ key: 'ENG-1', state: 'ready' });
     expect(after).toBeNull();
+  });
+
+  it('finds by its key neither a closed issue nor one of another team', async () => {
+    // Arrange
+    const done = sim.createIssue(team, { title: 'El correo' });
+    sim.editIssue(done.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'canceled')!.id });
+    const ops = sim.addTeam('OPS');
+    sim.createIssue(ops, { title: 'El servidor' });
+
+    // Act
+    const closed = await pendingTrackerIssue([entry], 'default', 'ENG-1');
+    const elsewhere = await pendingTrackerIssue([entry], 'default', 'OPS-1');
+
+    // Assert
+    expect([closed, elsewhere]).toEqual([null, null]);
   });
 
   // One the model has that nobody delegated (a portal request's big one) is delegated from its page the same way.
