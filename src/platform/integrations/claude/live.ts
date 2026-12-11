@@ -112,10 +112,19 @@ type Turn = {
   hooks: TurnHooks;
   started: number;
   interrupted: boolean;
-  // The text of its message under way, and the messages told it hasn't read yet (#931).
+  // The text of its message under way, what it said before it in this turn,
+  // and the messages told it hasn't read yet (#931).
   text: string;
+  said: string;
   told: number;
 };
+
+// What the turn wrote so far: its earlier messages, then the one under way.
+const joined = (...texts: string[]) =>
+  texts
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join('\n\n');
 
 // The turn claude opens on its own for messages the last one didn't read
 // (#931): what it does is kept until follow() takes it.
@@ -210,7 +219,7 @@ export class LiveClaude implements LiveAgent {
 
     const stream = this.stream;
     return new Promise((resolve) => {
-      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', told: 0 };
+      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', said: '', told: 0 };
       stream.send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
     });
   }
@@ -236,7 +245,7 @@ export class LiveClaude implements LiveAgent {
     const turn = this.turn;
     if (turn) {
       Object.assign(turn, { onStep, onEdit, hooks });
-      if (turn.text) hooks.onText?.(turn.text);
+      if (turn.text || turn.said) hooks.onText?.(joined(turn.said, turn.text));
     }
 
     return new Promise((resolve) => (carried.take = resolve));
@@ -260,10 +269,14 @@ export class LiveClaude implements LiveAgent {
     if (!this.turn) return;
     if (event.type === 'stream_event') {
       const e = event.event;
-      if (e?.type === 'message_start') this.turn.text = '';
+      // A new message goes after what it said before: the turn's text only grows.
+      if (e?.type === 'message_start') {
+        this.turn.said = joined(this.turn.said, this.turn.text);
+        this.turn.text = '';
+      }
       if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
         this.turn.text += String(e.delta.text ?? '');
-        this.turn.hooks.onText?.(this.turn.text);
+        this.turn.hooks.onText?.(joined(this.turn.said, this.turn.text));
       }
     } else if (event.type === 'user') {
       // A tool's result: what was told before it goes with it, and the agent reads it now.
@@ -275,7 +288,8 @@ export class LiveClaude implements LiveAgent {
     } else if (event.type === 'assistant') {
       for (const block of event.message?.content ?? []) {
         if (this.opts.textSteps && block.type === 'thinking') this.turn.onStep('Pensando');
-        if (this.opts.textSteps && block.type === 'text') {
+        // Its text as it comes says it already (partialText): not a step too.
+        if (this.opts.textSteps && !this.opts.partialText && block.type === 'text') {
           const said = textStep(String(block.text ?? ''));
           if (said) this.turn.onStep(said);
         }
@@ -336,6 +350,7 @@ export class LiveClaude implements LiveAgent {
       costUsd: r.costUsd ?? null,
       durationMs: Date.now() - turn.started,
       interrupted: turn.interrupted,
+      ...(turn.said ? { said: turn.said } : {}),
       ...(turn.told > 0 ? { unheard: turn.told } : {}),
     };
     // What it didn't read, claude answers in a turn of its own, right after: kept for follow().
@@ -355,6 +370,7 @@ export class LiveClaude implements LiveAgent {
       started: Date.now(),
       interrupted: false,
       text: '',
+      said: '',
       told: 0,
     };
   }

@@ -153,6 +153,8 @@ export interface TurnResult {
   costUsd: number | null;
   durationMs: number;
   interrupted: boolean;
+  // What it wrote in the turn before its reply, between steps (#931).
+  said?: string;
   // Messages told during the turn (tell) that it ended without reading: the
   // agent answers them in a turn of its own, which follow() waits for (#931).
   unheard?: number;
@@ -160,8 +162,8 @@ export interface TurnResult {
 
 // What else a turn says as it goes (#931).
 export interface TurnHooks {
-  // The text of its message under way, all of it so far: a new message
-  // (after a step) starts it again.
+  // The text of the turn so far, all of it: a new message (after a step)
+  // goes after what it said before.
   onText?: (text: string) => void;
   // The messages told so far reached it, between two steps.
   onHeard?: () => void;

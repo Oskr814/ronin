@@ -216,7 +216,7 @@ describe("a spec's conversation in the Issue tab", () => {
     await waitFor(() => expect(posted.map(([url]) => url)).toContain('/api/spec/sp1/interrupt'));
   });
 
-  it('shows the text of the answer as it comes, in place of the indicator (#931)', async () => {
+  it('shows the text of the answer as it comes, with the indicator under it until it ends (#931)', async () => {
     // Arrange
     const working = [...answered, message({ n: 3, status: 'working', steps: ['Leyó web/src/Lista.tsx'] })];
     const { container } = show(working);
@@ -228,8 +228,9 @@ describe("a spec's conversation in the Issue tab", () => {
     });
 
     // Assert
-    expect(container.querySelector('.typing')).toBeNull();
-    expect(container.querySelector('.msg[data-n="3"]')?.textContent).toContain('La lista ya tiene una columna para el correo, así que el teléfono va al lado.');
+    const answer = container.querySelector('.msg[data-n="3"]');
+    expect(answer?.textContent).toContain('La lista ya tiene una columna para el correo, así que el teléfono va al lado.');
+    expect(answer?.querySelector('.typing')).not.toBeNull();
   });
 
   it('shows each prototype after the answer that asked for it: one made on the app with its pairs (#801), one in HTML while it is written and then its page (#931)', () => {
