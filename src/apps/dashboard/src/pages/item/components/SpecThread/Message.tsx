@@ -47,12 +47,17 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
 // Where a message of the team is (#931): one written while ronin answers reaches that answer.
 const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'ronin lo está leyendo' };
 
-// An answer under way: what it's doing until its text starts, and then the text as it comes (#931).
+// An answer under way: its text as it comes, what it says between steps
+// too, and under it what it's doing until it ends (#931).
 function Working({ m, session, item, since }: { m: SpecMessage; session: SpecSession; item: SnapshotItem; since: string }) {
   const text = useLiveText(session.id, m.n, m.text);
-  if (!text) return <SpecWorking steps={m.steps} since={since} />;
 
-  return <Md text={text} repo={item.repo} />;
+  return (
+    <>
+      {text && <Md text={text} repo={item.repo} />}
+      <SpecWorking steps={m.steps} since={since} />
+    </>
+  );
 }
 
 // The spec's message as the chat shows any.

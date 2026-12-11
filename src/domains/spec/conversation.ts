@@ -340,7 +340,8 @@ export class SpecConversation {
     const stoppedBy = result.interrupted ? this.stoppedBy : null;
     const answer = stoppedBy ? { text: this.live.text, suggestions: [], changed: [] } : readAnswer(result.reply);
     await updateMessage(db, session, n, {
-      text: answer.text,
+      // What it said between steps stays above its reply, as it was seen.
+      text: stoppedBy ? answer.text : [result.said, answer.text].filter(Boolean).join('\n\n'),
       status: 'done',
       steps,
       suggestions: answer.suggestions,

@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { shownText } from '../live-text.js';
 
 describe("the text of ronin's answer as it's written (#931)", () => {
-  it('shows nothing of a short line between two steps', () => {
+  it('shows a short line it says between two steps', () => {
     // Act
     const shown = shownText('Sigo con b.txt.');
 
     // Assert
-    expect(shown).toBe('');
+    expect(shown).toBe('Sigo con b.txt.');
   });
 
   it('shows an answer up to the block the tablero reads and does not show', () => {
