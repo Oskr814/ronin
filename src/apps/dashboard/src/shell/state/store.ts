@@ -27,7 +27,8 @@ export const METRICS_PATH: Record<MetricsTab, string> = {
   suscripcion: '/metricas/suscripcion',
 };
 
-export type Page = null | 'pedidos' | 'pedido' | 'reuniones' | 'reunion' | 'despliegues' | 'metricas' | 'exploraciones' | 'exploracion' | 'ajustes';
+export type Page =
+  null | 'pedidos' | 'pedido' | 'reuniones' | 'reunion' | 'despliegues' | 'metricas' | 'exploraciones' | 'exploracion' | 'ajustes' | 'proyecto';
 export interface NewIssue {
   repo: string;
   title: string;
@@ -102,6 +103,8 @@ export const S = {
   m: 'list' as 'list' | 'detail',
   ped: { n: null as number | null, run: null as string | null },
   reu: { n: null as number | null, run: null as string | null },
+  // A tracker's project open (#954): its id, `project:12`.
+  proj: null as string | null,
   // The app open, and the apps launched from here, by repo, until the snapshot sees them.
   xpl: { repo: null as string | null, app: null as string | null, launched: {} as Record<string, { app: string; at: number }> },
   xnow: null as { repo: string; app: string } | null,

@@ -4,8 +4,9 @@ import { Today } from '../pages/today/Today.js';
 import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
 import { ItemCtx } from './context/ItemCtx.js';
+import { ProjectCtx } from './context/ProjectCtx.js';
 import { IntegrationsNotice } from './IntegrationsNotice.js';
-import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, S, select, viewOf } from './state.js';
+import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, queryClient, S, select, viewOf } from './state.js';
 
 // The center: the page the address says, under the tabs of the items open
 // (on Hoy and an item's page; an item opens over the tab shown unless it's
@@ -23,6 +24,7 @@ const Subscription = lazyNamed(() => import('../pages/metrics/Subscription.js'),
 const RequestMetrics = lazyNamed(() => import('../pages/metrics/Requests.js'), 'RequestMetrics');
 const Autonomy = lazyNamed(() => import('../pages/metrics/Autonomy.js'), 'Autonomy');
 const Work = lazyNamed(() => import('../pages/metrics/Work.js'), 'Work');
+const Project = lazyNamed(() => import('../pages/projects/Project.js'), 'Project');
 const Request = lazyNamed(() => import('../pages/requests/Request.js'), 'Request');
 const Requests = lazyNamed(() => import('../pages/requests/Requests.js'), 'Requests');
 const Settings = lazyNamed(() => import('../pages/settings/Settings.js'), 'Settings');
@@ -36,6 +38,7 @@ export const PAGES: Record<string, ComponentType<any>> = {
   meetings: Meetings,
   meeting: Meeting,
   metrics: Work,
+  project: Project,
   settings: Settings,
   subscription: Subscription,
   requestMetrics: RequestMetrics,
@@ -73,6 +76,12 @@ export function route(): Route {
     return S.page === 'reunion'
       ? { page: 'meeting', props: { n: S.reu.n, run: S.reu.run }, title: `Reunión R-${S.reu.n}`, wide: true }
       : { page: 'meetings', props: {}, title: 'Reuniones', wide: false };
+  }
+  // A tracker's project (#954): its context column has its issues.
+  if (!item && S.page === 'proyecto' && S.proj) {
+    const listed = (S.snap?.projects ?? []).find((p) => p.id === S.proj);
+    const read = queryClient.getQueryData<{ title: string }>(['project', S.proj]);
+    return { page: 'project', props: { id: S.proj }, title: listed?.title ?? read?.title ?? '', wide: false };
   }
   if (!item && S.page === 'despliegues') return { page: 'deploys', props: {}, title: 'Despliegues', wide: false };
   // Its tables and charts take the room of the context column.
@@ -197,6 +206,12 @@ export function Center({ at }: { at: Route }) {
     tail = (
       <div className="ctx-inline">
         <ItemCtx item={at.item} />
+      </div>
+    );
+  else if (at.page === 'project')
+    tail = (
+      <div className="ctx-inline">
+        <ProjectCtx id={String(at.props.id)} />
       </div>
     );
   return (

@@ -98,6 +98,17 @@ export function openRequest(n: number, run: string | null = null) {
   shown();
 }
 
+// A tracker's project (#954): an epic, a Linear project, a milestone or a parent issue, by its id (`project:12`).
+export function openProject(id: string) {
+  const n = /^project:(\d+)$/.exec(id)?.[1];
+  if (!n) return;
+  toPage('proyecto');
+  S.proj = id;
+  go(`/proyectos/${n}`);
+  changed();
+  shown();
+}
+
 // Despliegues (#158): admins only.
 export function openDeploys() {
   toPage('despliegues');

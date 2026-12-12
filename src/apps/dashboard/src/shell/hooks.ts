@@ -67,6 +67,8 @@ export interface ShellActions {
   // A portal request's page, or the list of them.
   openRequest(n: number): void;
   openRequests(): void;
+  // A tracker's project (#954), by its id: `project:12`.
+  openProject(id: string): void;
   // Reuniones (#62): the list, or a meeting's page.
   openMeetings(): void;
   openMeeting(n: number): void;

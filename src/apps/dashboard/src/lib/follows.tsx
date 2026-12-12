@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { queryClient, toast } from '@apps/dashboard/src/shell/state.js';
 
-// What the person follows to see to it later: an issue, a PR or a portal
-// request, in their own list atop the sidebar (Siguiendo). Following and
+// What the person follows to see to it later: an issue, a PR, a portal
+// request or a tracker's project (#954), in their own list atop the sidebar (Siguiendo). Following and
 // unfollowing show at once; a failure puts it back as it was.
 
-export type Follow = { item: string; kind: 'issue' | 'pr' | 'request'; repo: string; title: string; at: string };
+export type Follow = { item: string; kind: 'issue' | 'pr' | 'request' | 'project'; repo: string; title: string; at: string };
 
 export const FOLLOWS_KEY = ['follows'];
 

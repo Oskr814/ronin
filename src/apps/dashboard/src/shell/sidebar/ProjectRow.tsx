@@ -1,0 +1,94 @@
+import { GhIcon } from '@apps/dashboard/src/lib/github.js';
+import { RunDot } from '@apps/dashboard/src/lib/runs.js';
+import { fullTitle, openChanges, progressText, ProjectIcon, projectRef, shortKey, type Project, type ProjectIssue } from '@apps/dashboard/src/lib/projects.js';
+import { unfollowIt } from '@apps/dashboard/src/lib/follows.js';
+import { capital } from '@apps/dashboard/src/lib/words.js';
+import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
+import { useWords } from '../hooks.js';
+import { itemById, knowItem, openProject, S, select, type Item } from '../state.js';
+
+// A tracker's project in the sidebar (#954), as an issue with its slices:
+// its row (the icon, its title and how many of its issues are done) and,
+// always in sight, its issues, each with its state and its open pull
+// requests. An issue delegated to ronin is here, not on a row of its own.
+
+// What an issue shows: ronin working on it, its last change, or the issue as it stands.
+export function IssueMark({ issue, item, repo }: { issue: ProjectIssue; item?: Item; repo: string }) {
+  if (item?.status === 'running') return <RunDot state="running" />;
+  const last = issue.changes[issue.changes.length - 1];
+  if (!issue.done && item?.pr) return <GhIcon kind="pr" state={item.pr.isDraft ? 'draft' : 'open'} repo={repo} />;
+  if (!issue.done && last) return <GhIcon kind="pr" state={last.state} repo={repo} />;
+
+  return <GhIcon kind="issue" state={issue.done ? 'completed' : issue.open ? 'open' : 'not_planned'} repo={repo} />;
+}
+
+// Its open changes, the tracker's and ronin's, by number.
+export function openNumbers(issue: ProjectIssue, item?: Item): number[] {
+  const numbers = openChanges(issue).flatMap((c) => (c.number === null ? [] : [c.number]));
+  if (item?.pr && !numbers.includes(item.pr.number)) numbers.push(item.pr.number);
+
+  return numbers;
+}
+
+// Opens one of its issues: known by its id, in the project's repo, with its title until its page reads it.
+export function openIssue(project: Project, issue: ProjectIssue) {
+  knowItem(issue.item, 'issue', project.repo);
+  const extra = S.extra[issue.item];
+  if (extra && extra.title !== issue.title && !S.snap?.items.some((i) => i.id === issue.item)) S.extra[issue.item] = { ...extra, title: issue.title } as Item;
+  void select(issue.item);
+}
+
+export function ProjectRow({ project, followed = false }: { project: Project; followed?: boolean }) {
+  const w = useWords()(project.repo);
+  const label = capital(project.term.one);
+  const done = project.issues.filter((i) => i.done).length;
+  const row = (
+    <button className="item proj" data-id={project.id} aria-current={S.page === 'proyecto' && S.proj === project.id} onClick={() => openProject(project.id)}>
+      <ProjectIcon label={label} />
+      <span className="t" {...fullTitle(project.key ? `${project.title} · ${shortKey(project.key)}` : project.title)}>
+        {project.title}
+      </span>
+      <span className="age ring-c" title={progressText(project)}>
+        <ProgressRing done={done} total={project.issues.length} />
+        {done} / {project.issues.length}
+      </span>
+    </button>
+  );
+  return (
+    <>
+      {followed ? (
+        <div className="follow-row">
+          {row}
+          <button
+            className="unfollow"
+            title="Dejar de seguir"
+            aria-label={`Dejar de seguir ${projectRef(project)}`}
+            onClick={() => void unfollowIt(project.id)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      ) : (
+        row
+      )}
+      <div className="kids proj-kids">
+        {project.issues.map((issue) => {
+          const item = itemById(issue.item);
+          const prs = openNumbers(issue, item);
+          const ref = shortKey(issue.key);
+          return (
+            <button key={issue.item} className="kid" data-id={issue.item} aria-current={S.sel === issue.item} onClick={() => openIssue(project, issue)}>
+              <IssueMark issue={issue} item={item} repo={project.repo} />
+              <span className="t" {...fullTitle(`${ref} · ${issue.title}`)}>
+                {ref} · {issue.title}
+              </span>
+              <span className="age">{prs.length ? prs.map((n) => w.change.ref(n)).join(' ') : issue.done ? '' : '—'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}

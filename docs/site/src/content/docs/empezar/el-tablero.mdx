@@ -19,11 +19,12 @@ Una página con lo que está haciendo ronin. Desde ahí se le pide todo, se deci
 ## A la izquierda, los issues
 
 - **Arriba, las páginas y los filtros:** *Hoy*, *Corriendo ahora*, *En cola*, *Reuniones* y las demás páginas. Se marca una sola cosa a la vez. *Corriendo ahora* y *En cola* filtran la lista de abajo: si se eligen desde otra página, el centro vuelve a *Hoy*, y otro clic quita el filtro. Elegir una página también lo quita.
-- **Siguiendo:** lo que marcaste con **Seguir** para verlo más tarde: issues, pull requests y pedidos del portal, el último primero. La lista es tuya: nadie más la ve. Sigue ahí aunque el issue se cierre o salga de la lista de su repositorio, y la **×** de cada fila lo saca. El buscador también busca en ella.
+- **Siguiendo:** lo que marcaste con **Seguir** para verlo más tarde: issues, pull requests, pedidos del portal y épicos o proyectos de un tracker, el último primero. La lista es tuya: nadie más la ve. Sigue ahí aunque el issue se cierre o salga de la lista de su repositorio, y la **×** de cada fila lo saca. El buscador también busca en ella.
 - **Exploraciones:** cada aplicación que ronin explora y su estado.
 - **Cada repositorio**, con los issues de ronin y sus slices, y los issues sobre los que ronin trabajó en los últimos días, el más nuevo primero. El orden no cambia cuando ronin trabaja en uno: lo dice su punto. Cada fila dice lo que espera («esperando review en #881», «conflictos en #904», «aprobado, falta el merge de #401») y si tiene una preview: **preview** en verde cuando está lista para abrir, **preview…** mientras prepara los datos o se actualiza. Un issue bloqueado queda en su lugar, con el punto rojo. Cuando uno pasa a corriendo, bloqueado o esperando, su fila se ilumina un segundo para que se note. Uno que viene de un [pedido del portal](/ronin/guias/pedidos-del-portal/) en curso lleva su número, **P-n**; los pedidos que todavía no tienen issue están en *Pedidos del portal*.
 - **Los pull requests viven dentro de su issue:** el de una slice, el que lo cierra (`Closes #N`) o el que lleva su número en la rama (`feat/405-…`). El pull request de una persona aparece en la fila del issue. Un clic en una slice abre la ficha de su pull request, abierto o ya mergeado, con su título y «slice n de m de #N» para volver al issue. La slice que ronin está implementando lleva el punto de corriendo y dice «corriendo», aunque todavía no tenga pull request: un clic abre su issue, donde se ve la corrida. Mientras tanto, la ficha de otra slice del mismo issue dice «ronin implementa la slice n», que también abre el issue.
-- **El buscador** encuentra cualquier issue abierto del repositorio, de ronin o no, por título, número, `ENG-n` o el número de uno de sus pull requests. Con un número que no está en la lista ofrece **Abrir #N**, aunque esté cerrado o sea un pull request sin issue.
+- **Los épicos y proyectos de un tracker** están en su repositorio como un issue con sus slices: una fila con el ícono del cubo, su título y un anillo con cuántos de sus issues están completados («2 / 5»). Debajo, siempre a la vista, cada uno de sus issues con su estado, su código, su título y su pull request abierto; un clic abre el issue. Un issue delegado a ronin aparece ahí, no en una fila suelta. Ver [Épicos y proyectos](#épicos-y-proyectos).
+- **El buscador** encuentra cualquier issue abierto del repositorio, de ronin o no, por título, número, `ENG-n` o el número de uno de sus pull requests. Con un número que no está en la lista ofrece **Abrir #N**, aunque esté cerrado o sea un pull request sin issue. También encuentra los épicos y proyectos del tracker, primero, por su código, su nombre o su enlace pegado; **Enter** abre el primero que encontró.
 - El botón **+** de cada repositorio crea un issue nuevo a tu nombre. Ver [Darle trabajo](/ronin/guias/darle-trabajo/).
 
 ## En el centro, la ficha
@@ -42,6 +43,16 @@ Arriba, una pestaña por ficha abierta. Lo que se abre (desde la barra lateral, 
 - **Preview**, la última pestaña, mientras el pull request tiene una preview o la tuvo en el último día. Su punto dice cómo está: verde si está arriba, azul mientras se levanta, prepara los datos o se actualiza, y gris si está abajo. Adentro: la URL, cuánto le queda, los usuarios de prueba, los datos que se prepararon y lo que pasó con ella. Ver [Probar un pull request con una preview](/ronin/guias/probar-con-preview/).
 - **En un pull request abierto**, lo haya abierto ronin o una persona, las [tres decisiones](/ronin/guias/decidir-un-pr/) en el encabezado. En uno de ronin, además, la descripción por secciones.
 - **Acciones** (`M`), con lo que se le puede pedir en ese momento. Ver [Acciones del tablero](/ronin/referencia/acciones/).
+
+## Épicos y proyectos
+
+Lo que agrupa issues en un tracker es, en ronin, una sola cosa: un **épico** en JIRA, un **proyecto** en Linear, y en GitHub un **milestone** o un **issue padre** con sub-issues (de cada issue, primero su padre y, si no tiene, su milestone). Su nombre sale de su tracker, y solo se ve en la cabecera de su página, en el tooltip de su ícono y en el buscador.
+
+Entra al tablero de tres maneras: buscándolo (su código, su nombre o su enlace), solo cuando ronin trabaja en uno de sus issues (en el tick siguiente), o con **Seguir**, que lo deja en *Siguiendo*.
+
+Su página dice qué es («Épico de JIRA»), su título y su código, su estado en el tracker, cuántos de sus issues están completados y cuántos tienen un pull request abierto. La pestaña **Issues** lista cada uno con su estado en el tracker, sus pull requests y qué hace ronin con él (un clic lo abre); la otra tiene su descripción. A la derecha, sus issues con el formato de las slices. En la ficha de uno de sus issues, un chip lleva al épico o proyecto.
+
+**Completado** es lo que cada tracker da por terminado, lo haya hecho ronin o no: en JIRA, un issue en la categoría «Done»; en Linear, uno en un estado de tipo «completado» (los cancelados no cuentan); en GitHub, uno cerrado como completado (los cerrados como «no planeado» no cuentan). Se lee del tracker en cada tick. Por ahora se ve y se sigue: crear un issue, pedir un spec o delegar lo que falta se hace en cada issue.
 
 ## A la derecha y abajo
 

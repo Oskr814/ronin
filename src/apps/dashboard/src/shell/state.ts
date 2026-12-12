@@ -62,6 +62,7 @@ export {
   openExploration,
   openRequests,
   openRequest,
+  openProject,
   openDeploys,
   openMetrics,
   openMeetings,
