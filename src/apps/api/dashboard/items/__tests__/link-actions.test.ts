@@ -5,8 +5,8 @@ vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }
 
 const { listActions } = await import('../actions.js');
 
-// Vincular and Desvincular un pull request (#945): on an issue of Jira,
-// among the repo's open pull requests that are no issue's yet.
+// Vincular, Reemplazar and Desvincular un pull request (#945, #956): on an
+// issue of Jira, among the repo's open pull requests that are no issue's yet.
 
 const TRACKER = { connectionId: 'c-jira', kind: 'work' as const, id: '10042' };
 const REF = { kind: 'work' as const, id: 'tienda/APP-123', key: 'APP-123', tracker: TRACKER };
@@ -46,16 +46,19 @@ const gh = (issues: Array<ReturnType<typeof work>> = [], over: Record<string, un
     ...issues,
     { id: 'tienda/APP-9', key: 'APP-9', title: '', url: '', status: 'in-progress' as const, slices: [{ index: 0, title: '', checked: false, prNumber: 208 }] },
   ],
-  prs: [pr(212, 'Aplica el descuento por volumen'), pr(208, 'Slice de otro issue'), pr(205, 'Cierra un issue de GitHub')],
+  prs: [pr(212, 'Aplica el descuento por volumen'), pr(208, 'Slice de otro issue'), pr(205, 'Cierra un issue de GitHub'), pr(214, 'Redondea el IVA por línea')],
   ...over,
 });
-const link = (actions: Array<{ id: string }>) => actions.find((a) => a.id === 'link-pr') as { prs?: Array<{ number: number }> } | undefined;
+type Picked = { label: string; prs?: Array<{ number: number }>; linked?: Array<{ number: number }> };
+const find = (actions: Array<{ id: string }>, id: string) => actions.find((a) => a.id === id) as Picked | undefined;
+const link = (actions: Array<{ id: string }>) => find(actions, 'link-pr');
+const linked = (...numbers: Array<[number, 'open' | 'merged' | 'closed']>) => numbers.map(([number, state]) => ({ number, url: '', state }));
 
 describe('link actions', () => {
   it("offers to link one of the open pull requests that are no issue's, on an issue the model doesn't have yet", () => {
     const actions = listActions(PENDING, gh(), doc('Jira'), 'persona');
 
-    expect(link(actions)?.prs?.map((p) => p.number)).toEqual([212]);
+    expect(link(actions)?.prs?.map((p) => p.number)).toEqual([212, 214]);
   });
 
   it('offers it on an undelegated one without a pull request, next to delegating it', () => {
@@ -64,13 +67,38 @@ describe('link actions', () => {
     expect(actions.map((a) => a.id)).toEqual(expect.arrayContaining(['assign', 'link-pr']));
   });
 
-  it('offers to unlink only the one a person linked', () => {
-    const linked = listActions({ ...REF, pr: 212 }, gh([work({ undelegated: true, prs: [212], linkedPr: 212 })]), doc('Jira'), 'persona');
+  it("offers to unlink only the ones a person linked, and nothing on ronin's own", () => {
+    const mine = listActions({ ...REF, pr: 212 }, gh([work({ undelegated: true, prs: [212], linked: linked([212, 'open']) })]), doc('Jira'), 'persona');
     const ronins = listActions({ ...REF, pr: 212 }, gh([work({ prs: [212] })]), doc('Jira'), 'persona');
 
-    expect(linked.map((a) => a.id)).toContain('unlink-pr');
-    expect(linked.map((a) => a.id)).not.toContain('link-pr');
-    expect(ronins.map((a) => a.id)).not.toContain('unlink-pr');
+    expect(find(mine, 'unlink-pr')?.linked?.map((p) => p.number)).toEqual([212]);
+    expect(ronins.map((a) => a.id)).not.toEqual(expect.arrayContaining(['unlink-pr', 'link-pr', 'replace-pr']));
+  });
+
+  it('offers to link another one next to it, and to replace an open one by another', () => {
+    const actions = listActions(
+      { ...REF, pr: 212 },
+      gh([work({ undelegated: true, prs: [212, 190], linked: linked([212, 'open'], [190, 'merged'], [150, 'closed']) })]),
+      doc('Jira'),
+      'persona',
+    );
+
+    expect(link(actions)).toEqual(expect.objectContaining({ label: 'Vincular otro pull request', prs: [expect.objectContaining({ number: 214 })] }));
+    expect(find(actions, 'replace-pr')?.linked?.map((p) => p.number)).toEqual([212]);
+    expect(find(actions, 'replace-pr')?.prs?.map((p) => p.number)).toEqual([214]);
+    expect(find(actions, 'unlink-pr')).toEqual(
+      expect.objectContaining({
+        label: 'Desvincular un pull request',
+        linked: [expect.objectContaining({ number: 212 }), expect.objectContaining({ number: 190 })],
+      }),
+    );
+  });
+
+  it('offers no replacing once every one merged', () => {
+    const actions = listActions({ ...REF, pr: 190 }, gh([work({ prs: [190], linked: linked([190, 'merged']) })]), doc('Jira'), 'persona');
+
+    expect(actions.map((a) => a.id)).toEqual(expect.arrayContaining(['link-pr', 'unlink-pr']));
+    expect(find(actions, 'replace-pr')).toBeUndefined();
   });
 
   it('offers neither on another tracker, nor on a closed issue', () => {

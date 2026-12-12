@@ -220,7 +220,7 @@ function baseActions(
       ...(gh?.issues.flatMap((i) => [...(i.prs ?? []), ...i.slices.flatMap((sl) => sl.prNumber ?? [])]) ?? []),
       ...Object.keys(gh?.prIssue ?? {}).map(Number),
     ]);
-    const link = (w: { linkedPr?: number } | undefined) => linkActions(w, ref.pr, detail, gh?.prs ?? [], taken);
+    const link = (w: { linked?: Array<{ number: number; state: string }> } | undefined) => linkActions(w, ref.pr, detail, gh?.prs ?? [], taken);
     if (ref.pending) return finished([...pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps), ...link(undefined)]);
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);

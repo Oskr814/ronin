@@ -3,11 +3,12 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ExternalWork } from '@platform/integrations/contract/issues.js';
 import { adoptTrackerWork } from '../tracker-work.js';
-import { linkPr, LinkError, linkedPrEnded, openLinkedPrs, unlinkPr } from '../linked-changes.js';
+import { linkPr, LinkError, linkedPrEnded, openLinkedPrs, replacePr, unlinkPr } from '../linked-changes.js';
 
 // A pull request that already existed, linked by hand to an issue of JIRA
 // (#945), against a real Postgres: the work's change, its link in the
-// tracker, unlinked, and what its merge leaves for the tracker.
+// tracker, unlinked, and what its merge leaves for the tracker. Several on
+// the same issue, and one replaced by another (#956).
 describe.skipIf(!TEST_DATABASE_URL)('linked pull requests', () => {
   let db: Db;
   let drop: () => Promise<void>;
@@ -22,6 +23,20 @@ describe.skipIf(!TEST_DATABASE_URL)('linked pull requests', () => {
     draft: false,
     headSha: 'abc123',
   });
+  const states = async () =>
+    Object.fromEntries(
+      (
+        await db
+          .selectFrom('changes')
+          .innerJoin('external_refs', 'external_refs.entity_id', 'changes.id')
+          .select(['external_refs.external_id', 'changes.state'])
+          .execute()
+      ).map((r) => [r.external_id, r.state]),
+    );
+  const ended = async (number: number, merged: boolean) => {
+    const linked = (await openLinkedPrs(db, REPO)).find((l) => l.pr === number)!;
+    return linkedPrEnded(db, REPO, linked, merged);
+  };
   const outbox = () => db.selectFrom('outbox').select(['operation', 'payload']).orderBy('created_at').orderBy('id').execute();
 
   beforeAll(async () => ({ db, drop } = await testDb()));
@@ -74,10 +89,64 @@ describe.skipIf(!TEST_DATABASE_URL)('linked pull requests', () => {
     expect(await openLinkedPrs(db, REPO)).toEqual([expect.objectContaining({ pr: 212 })]);
   });
 
-  it('refuses a second one while it has one', async () => {
+  it('links a second one next to it, but not the same one twice', async () => {
     await linkPr(db, REPO, ref(), pr(212), 'persona');
 
+    await linkPr(db, REPO, ref(), pr(213), 'persona');
+
+    expect((await openLinkedPrs(db, REPO)).map((l) => l.pr).sort()).toEqual([212, 213]);
     await expect(linkPr(db, REPO, ref(), pr(213), 'persona')).rejects.toThrow(LinkError);
+  });
+
+  it('advances the issue when the last one open merges, not the first', async () => {
+    await linkPr(db, REPO, ref(), pr(212), 'persona');
+    await linkPr(db, REPO, ref(), pr(213), 'persona');
+
+    const first = await ended(212, true);
+    const last = await ended(213, true);
+
+    expect(first).toBeNull();
+    expect(last).not.toBeNull();
+    expect((await outbox()).filter((w) => w.operation === 'issues.advance')).toEqual([
+      { operation: 'issues.advance', payload: { ref: ref(), pr: `${REPO}#213` } },
+    ]);
+  });
+
+  it('advances it when the last one open closes without merging after another merged, once', async () => {
+    await linkPr(db, REPO, ref(), pr(212), 'persona');
+    await linkPr(db, REPO, ref(), pr(213), 'persona');
+    await ended(212, true);
+
+    await ended(213, false);
+    await linkPr(db, REPO, ref(), pr(214), 'persona');
+    await ended(214, false);
+
+    expect((await outbox()).filter((w) => w.operation === 'issues.advance')).toEqual([
+      { operation: 'issues.advance', payload: { ref: ref(), pr: `${REPO}#212` } },
+    ]);
+  });
+
+  it('replaces one: the new one linked, the one before closed and replaced, the issue where it was', async () => {
+    await linkPr(db, REPO, ref(), pr(212), 'persona');
+
+    await replacePr(db, REPO, ref(), 212, pr(215), 'persona');
+
+    expect(await states()).toEqual({ [`${REPO}#212`]: 'closed', [`${REPO}#215`]: 'open' });
+    expect((await outbox()).map((w) => w.operation)).toEqual(['issues.linkChange', 'issues.linkChange']);
+    expect(await db.selectFrom('events').select('payload').where('kind', '=', 'change.replaced').execute()).toEqual([
+      { payload: expect.objectContaining({ pr: 212, replacement: 215, by: 'persona' }) },
+    ]);
+    await expect(replacePr(db, REPO, ref(), 999, pr(216), 'persona')).rejects.toThrow(LinkError);
+  });
+
+  it('unlinking the last one open, with another merged, advances the issue', async () => {
+    await linkPr(db, REPO, ref(), pr(212), 'persona');
+    await linkPr(db, REPO, ref(), pr(213), 'persona');
+    await ended(212, true);
+
+    await unlinkPr(db, REPO, ref(), 213, 'persona');
+
+    expect((await outbox()).map((w) => w.operation)).toEqual(['issues.linkChange', 'issues.linkChange', 'issues.unlinkChange', 'issues.advance']);
   });
 
   it("unlinks it: the change is no work's, and its link leaves the tracker", async () => {

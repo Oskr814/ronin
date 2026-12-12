@@ -55,15 +55,17 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
         : action.target === undefined
           ? action.id === 'link-pr'
             ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. ronin no lo trabaja`
-            : action.id === 'unlink-pr'
-              ? `Como ${me}, lo desvinculas y su enlace sale de ${tracker}`
-              : action.id === 'unblock'
-                ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
-                : action.id === 'assign'
-                  ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
-                  : FROM_TRACKER.has(action.id)
-                    ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
-                    : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
+            : action.id === 'replace-pr'
+              ? `Como ${me}, cierras el anterior en GitHub con un comentario que apunta al nuevo, y vinculas el nuevo a este issue y a ${tracker}`
+              : action.id === 'unlink-pr'
+                ? `Como ${me}, lo desvinculas y su enlace sale de ${tracker}`
+                : action.id === 'unblock'
+                  ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
+                  : action.id === 'assign'
+                    ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
+                    : FROM_TRACKER.has(action.id)
+                      ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
+                      : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
           : action.id === 'assign'
             ? typed
               ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
@@ -93,15 +95,17 @@ export function hintVerb(action: Action): string {
     ? 'delegar'
     : action.id === 'link-pr'
       ? 'vincular'
-      : action.id === 'unlink-pr'
-        ? 'desvincular'
-        : CLOSES.has(action.id)
-          ? 'cerrar'
-          : action.id === 'rerun-checks'
-            ? 'relanzar'
-            : action.direct || action.target === undefined
-              ? 'pedir'
-              : 'comentar';
+      : action.id === 'replace-pr'
+        ? 'reemplazar'
+        : action.id === 'unlink-pr'
+          ? 'desvincular'
+          : CLOSES.has(action.id)
+            ? 'cerrar'
+            : action.id === 'rerun-checks'
+              ? 'relanzar'
+              : action.direct || action.target === undefined
+                ? 'pedir'
+                : 'comentar';
 }
 
 // The dialog's button.
@@ -110,25 +114,72 @@ export function confirmLabel(action: Action): string {
     ? 'Delegar a ronin'
     : action.id === 'link-pr'
       ? 'Vincular'
+      : action.id === 'replace-pr'
+        ? 'Reemplazar'
+        : action.id === 'unlink-pr'
+          ? 'Desvincular'
+          : action.id === 'close-issue'
+            ? 'Cerrar el issue'
+            : action.id === 'finish-work'
+              ? 'Marcar como hecho'
+              : action.id === 'discard-work'
+                ? 'Descartar'
+                : action.id === 'rerun-checks'
+                  ? 'Relanzar'
+                  : action.id === 'unblock'
+                    ? action.direct
+                      ? 'Destrabar'
+                      : 'Comentar y destrabar'
+                    : action.id === 'retry-writes'
+                      ? 'Reintentar'
+                      : action.id === 'discard-writes'
+                        ? 'Descartar'
+                        : action.direct
+                          ? 'Pedir'
+                          : 'Comentar';
+}
+
+// What a pull request linked, replaced or unlinked (#945, #956) needs from
+// the dialog: the new one, and which of the issue's. Ready when both are.
+export const LINKS = new Set(['link-pr', 'replace-pr', 'unlink-pr']);
+export function linkReady(action: Action, pr: number | null, old: number | null): boolean {
+  const needsNew = action.id === 'link-pr' || action.id === 'replace-pr';
+  const needsOld = action.id === 'replace-pr' || action.id === 'unlink-pr';
+
+  return (!needsNew || pr !== null) && (!needsOld || old !== null);
+}
+
+// What's said once it's done in the model, on a work of another tracker.
+export function modelDoneText(
+  action: Action,
+  {
+    pr,
+    old,
+    tracker,
+    change,
+    app,
+    existing,
+    ref,
+  }: { pr: number | null; old: number | null; tracker: string; change: string; app: string; existing?: boolean; ref: (n: number) => string },
+): string {
+  const several = (action.linked?.length ?? 0) > 0;
+  return action.id === 'link-pr'
+    ? `Listo: vinculaste ${ref(pr!)}. ${several ? `El issue pasa a la siguiente transición de ${tracker} cuando se mergee el último que quede abierto.` : `Cuando se mergee, el issue pasa a la siguiente transición de ${tracker}.`}`
+    : action.id === 'replace-pr'
+      ? `Listo: ${ref(old!)} se cerró con un comentario que apunta a ${ref(pr!)}, y ${ref(pr!)} está en el issue.`
       : action.id === 'unlink-pr'
-        ? 'Desvincular'
-        : action.id === 'close-issue'
-          ? 'Cerrar el issue'
+        ? `Listo: desvinculaste ${ref(old!)}.`
+        : action.id === 'unblock'
+          ? 'Listo: ronin retoma el trabajo.'
           : action.id === 'finish-work'
-            ? 'Marcar como hecho'
+            ? 'Listo: lo marcaste como hecho.'
             : action.id === 'discard-work'
-              ? 'Descartar'
-              : action.id === 'rerun-checks'
-                ? 'Relanzar'
-                : action.id === 'unblock'
-                  ? action.direct
-                    ? 'Destrabar'
-                    : 'Comentar y destrabar'
-                  : action.id === 'retry-writes'
-                    ? 'Reintentar'
-                    : action.id === 'discard-writes'
-                      ? 'Descartar'
-                      : action.direct
-                        ? 'Pedir'
-                        : 'Comentar';
+              ? 'Listo: lo descartaste.'
+              : action.id === 'assign'
+                ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
+                : existing
+                  ? 'Ya estaba pedido: ronin está en eso.'
+                  : action.id === 'spec'
+                    ? `Listo: ronin escribe el spec y abre un ${change} con él. Lo implementa cuando apruebas el ${change}.`
+                    : `Listo: ronin explora ${app} con foco en lo que pide el issue. Las fichas quedan en el ${change} de exploración.`;
 }

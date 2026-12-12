@@ -19,7 +19,7 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['blocks', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
+    for (const table of ['blocks', 'events', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
       await db.deleteFrom(table).execute();
     }
     const connection = async (integration: string, roles: Array<'issues' | 'code'>) =>
@@ -178,6 +178,46 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
 
     expect(found.prs).toEqual([51, 49]);
     expect(found.slices.map((s) => s.prNumber)).toEqual([52]);
+  });
+
+  it('gives a work the PRs linked by hand, open or merged and then closed, with the one that replaced each (#956)', async () => {
+    await db.updateTable('workspaces').set({ issues_connection_id: linear }).where('id', '=', workspace).execute();
+    const work = await addWork('ENG-16', 'new', { connection: linear });
+    const change = async (pr: number, state: 'open' | 'merged' | 'closed') => {
+      const { id } = await db
+        .insertInto('changes')
+        .values({ project_id: project, work_id: work, branch: `fix/${pr}`, state, linked_by: 'persona' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const url = `https://github.com/${REPO}/pull/${pr}`;
+      await db
+        .insertInto('external_refs')
+        .values({ entity_type: 'change', entity_id: id, connection_id: github, kind: 'change', external_id: `${REPO}#${pr}`, url })
+        .execute();
+      return id;
+    };
+    await change(60, 'merged');
+    const replaced = await change(61, 'closed');
+    await change(62, 'open');
+    await db
+      .insertInto('events')
+      .values({
+        source: 'dashboard',
+        entity_type: 'change',
+        entity_id: replaced,
+        kind: 'change.replaced',
+        payload: JSON.stringify({ pr: 61, replacement: 62 }),
+      })
+      .execute();
+
+    const [found] = await modelWorks(db, REPO);
+
+    expect(found.linked?.map((p) => [p.number, p.state, p.replacedBy])).toEqual([
+      [62, 'open', undefined],
+      [60, 'merged', undefined],
+      [61, 'closed', 62],
+    ]);
+    expect(found.linked?.[0].url).toBe(`https://github.com/${REPO}/pull/62`);
   });
 
   it("names only its own repo's issues by number", async () => {

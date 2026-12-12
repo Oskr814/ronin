@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { matching } from './PrPick.js';
+import { linkReady } from './model.js';
 
 // The search of Vincular un pull request (#945).
 const PRS = [
@@ -21,5 +22,22 @@ describe('matching', () => {
       [212],
       [],
     ]);
+  });
+});
+
+// Reemplazar and Desvincular (#956): ready once the new one and which of the issue's are picked.
+describe('linkReady', () => {
+  it('asks for the new one to link, both to replace, and which to unlink', () => {
+    const action = (id: string) => ({ id }) as Parameters<typeof linkReady>[0];
+
+    const ready = [
+      linkReady(action('link-pr'), 214, null),
+      linkReady(action('replace-pr'), 214, null),
+      linkReady(action('replace-pr'), 214, 212),
+      linkReady(action('unlink-pr'), null, 212),
+      linkReady(action('unlink-pr'), null, null),
+    ];
+
+    expect(ready).toEqual([true, false, true, true, false]);
   });
 });
