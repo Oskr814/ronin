@@ -66,8 +66,8 @@ Un `.tsx` llega hasta 400 líneas y un `.ts` hasta 500: lo que crece se parte en
 
 Lo que ya tiene un formato en el tablero o el portal se reusa; no se inventa otro para algo parecido:
 
-- **Una conversación** (comentarios, preguntas a ronin, respuestas) es un hilo como los de review (`.dthread`): cada mensaje con su autor, y **Responder…** al pie.
-- **Una caja para escribir** es la de un comentario (`.dcomp`): el texto, y sus botones abajo a la derecha.
+- **Una conversación con ronin** (el spec, un pedido, una reunión, la que venga) usa el componente de `src/ui/components/conversation/`, con el estilo de un agente web: una columna central, las respuestas de ronin como texto con sus pasos colapsados, los mensajes de una persona en un globo a la derecha, lo que ronin propone en una tarjeta (`Card`) y la caja (`Composer`) fija al pie, con su botón redondo para enviar o **Detener**. La pantalla solo aporta lo suyo: las tarjetas y el panel de contexto.
+- **Los comentarios sobre el código** (en Archivos y en la review, entre personas, como en GitHub) son un hilo como los de review (`.dthread`): cada mensaje con su autor, y **Responder…** al pie. Su caja es la de un comentario (`.dcomp`): el texto, y sus botones abajo a la derecha.
 - **Un botón** es `btn-s`, y el principal de una caja lleva `primary`.
 
 Antes de dibujar algo nuevo, busca dónde el tablero ya muestra algo parecido y usa ese componente. Si ninguno sirve, se propone uno en un prototipo antes de programarlo.

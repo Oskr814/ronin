@@ -484,7 +484,7 @@ describe('Pedidos, in React', () => {
   it('the team writes to the person from Conversación (#353)', async () => {
     show(<Request n={9} />);
     fireEvent.click(await screen.findByRole('tab', { name: /Conversación/ }));
-    expect(screen.getByText('Escribirle a Ana')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Escribirle a Ana' })).toBeTruthy();
     expect(screen.getByText(/queda copiado en el issue #109/)).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText(/firmado «Equipo de desarrollo»/), { target: { value: '¿Por sucursal o en total?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar a Ana' }));

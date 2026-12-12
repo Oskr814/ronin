@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 
-// What ronin is doing while it answers a spec's message (#772), the way an
-// agent's terminal shows it: one line with the step going on as an action
-// in progress («Leyendo …») and the time it's been at it, without piling
-// up the steps done (#931).
-// Before the first step and between steps (it thinks, it writes), a phrase that changes every few
-// seconds, so it never looks stuck.
+// What ronin is doing while it answers (#772, #964), the way an agent's
+// terminal shows it: one line with the step going on as an action in
+// progress («Leyendo …») and the time it's been at it, without piling up
+// the steps done (#931). Before the first step and between steps (it
+// thinks, it writes), a phrase that changes every few seconds, so it never
+// looks stuck; each conversation can say its own.
 
 // A step older than this is no longer what it's doing: it's thinking.
 const STEP_FRESH_MS = 8_000;
 const PHRASE_MS = 3_500;
-const PHRASES = ['Pensando', 'Revisando el spec', 'Ordenando las ideas', 'Buscando el mejor enfoque', 'Escribiendo la respuesta'];
+export const PHRASES = ['Pensando', 'Ordenando las ideas', 'Buscando el mejor enfoque', 'Escribiendo la respuesta'];
 
 // «Leyó x» → «Leyendo x»: the step going on.
 const GOING: Array<[RegExp, string]> = [
@@ -18,6 +18,7 @@ const GOING: Array<[RegExp, string]> = [
   [/^Editó /, 'Editando '],
   [/^Escribió /, 'Escribiendo '],
   [/^Buscó /, 'Buscando '],
+  [/^Corrió /, 'Corriendo '],
 ];
 export function going(step: string): string {
   for (const [past, now] of GOING) if (past.test(step)) return step.replace(past, now);
@@ -25,8 +26,8 @@ export function going(step: string): string {
   return step;
 }
 
-export function phraseAt(ms: number): string {
-  return PHRASES[Math.floor(ms / PHRASE_MS) % PHRASES.length]!;
+export function phraseAt(ms: number, phrases = PHRASES): string {
+  return phrases[Math.floor(ms / PHRASE_MS) % phrases.length]!;
 }
 
 export function elapsed(ms: number): string {
@@ -35,7 +36,7 @@ export function elapsed(ms: number): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 }
 
-export function SpecWorking({ steps, since }: { steps: string[]; since: string }) {
+export function Working({ steps, since, phrases = PHRASES }: { steps: string[]; since: string; phrases?: string[] }) {
   const [now, setNow] = useState(Date.now());
   const changed = useRef({ count: steps.length, at: Date.now() });
   if (changed.current.count !== steps.length) changed.current = { count: steps.length, at: Date.now() };
@@ -46,7 +47,7 @@ export function SpecWorking({ steps, since }: { steps: string[]; since: string }
 
   const last = steps.at(-1);
   const fresh = last !== undefined && now - changed.current.at < STEP_FRESH_MS;
-  const doing = fresh ? going(last) : phraseAt(now);
+  const doing = fresh ? going(last) : phraseAt(now, phrases);
 
   return (
     <div className="spec-working" aria-live="polite">

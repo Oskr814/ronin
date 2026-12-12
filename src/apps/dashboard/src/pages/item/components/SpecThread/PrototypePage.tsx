@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import type { SpecPrototype, SpecSession } from '@apps/dashboard/src/lib/spec.js';
-import { SpecWorking } from '@apps/dashboard/src/pages/item/SpecWorking.js';
+import { Working } from '@ui/components/conversation/Working.js';
 
 // A prototype of the spec in HTML and CSS (#931): its page in an isolated
 // frame, on a desk or a phone; while its first version is written, what
@@ -16,7 +16,7 @@ export function PrototypePage({ p, session }: { p: SpecPrototype; session: SpecS
   if (p.version === 0) {
     if (p.status === 'failed') return <p className="bad">No salió: {p.error ?? 'no se pudo escribir'}. Se puede volver a pedir en la conversación.</p>;
 
-    return <SpecWorking steps={[]} since={p.createdAt} />;
+    return <Working steps={[]} since={p.createdAt} />;
   }
 
   return (

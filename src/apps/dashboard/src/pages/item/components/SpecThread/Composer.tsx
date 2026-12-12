@@ -11,7 +11,8 @@ const drafts = new Map<string, string>();
 
 // The box under the spec's conversation, with its attachments: the
 // conversation's chat box (#841). It writes also while ronin answers: the
-// message reaches that answer, and Detener stops it (#931). It waits only
+// message reaches that answer, and the round button, with nothing written,
+// stops it (#931, #964). It waits only
 // while the pull request is being opened (`held`).
 export function Composer({
   item,
@@ -110,29 +111,21 @@ export function Composer({
       }
       error={error}
       hint={
-        <span title="Lo ven todos los del equipo con acciones en el repositorio">
-          {session.prNumber ? (
-            `Lo que cambie va al ${w.change.one} ${w.change.ref(session.prNumber)} en un commit nuevo`
-          ) : (
-            <>
-              <kbd>Ctrl</kbd> <kbd>Enter</kbd> para enviar
-            </>
-          )}
-        </span>
+        session.prNumber ? (
+          <span title="Lo ven todos los del equipo con acciones en el repositorio">
+            Lo que cambie va al {w.change.one} {w.change.ref(session.prNumber)} en un commit nuevo
+          </span>
+        ) : undefined
       }
+      {...(working ? { onStop: () => void stop(), stopTitle: 'Detiene esta respuesta: lo que lleva escrito queda, y el spec sigue' } : {})}
       actions={
-        working ? (
-          <button className="btn-s" title="Detiene esta respuesta: lo que lleva escrito queda, y el spec sigue" onClick={() => void stop()}>
-            Detener
+        !working &&
+        !session.prNumber &&
+        !session.prState &&
+        session.files.length > 0 && (
+          <button className="btn-s" disabled={answering} onClick={() => void openPr()}>
+            Abrir el {w.change.one}
           </button>
-        ) : (
-          !session.prNumber &&
-          !session.prState &&
-          session.files.length > 0 && (
-            <button className="btn-s" disabled={answering} onClick={() => void openPr()}>
-              Abrir el {w.change.one}
-            </button>
-          )
         )
       }
     />
