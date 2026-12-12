@@ -2,7 +2,7 @@ import { relative } from 'node:path';
 import { log } from '@platform/logger.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { textStep } from '@platform/agents/live-steps.js';
-import type { LiveAgent, LiveAgentOptions, TurnResult } from '../contract/agent.js';
+import type { LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
 import { withCodexHome, CodexLoginMissingError } from './home.js';
 import { CODEX_LIMIT_PATTERN, CODEX_LOGIN_PATTERN, codexEnv, codexLimitReset, spawnCodexProcess, type CodexChild } from './process.js';
 import { recordCodexLimit } from './quota.js';
@@ -46,6 +46,22 @@ export function commandStep(item: any, cwd: string): string | null {
   return String(item?.command ?? '').includes('app.exec') ? 'Corrió un comando en la preview' : 'Corrió un comando';
 }
 
+// A step for a tool codex calls on its own: a search on the web, or an MCP server's tool.
+export function toolStep(item: any): string | null {
+  if (item?.type === 'webSearch') return item.query ? `Buscó en internet «${String(item.query)}»` : 'Buscó en internet';
+  if (item?.type === 'mcpToolCall') return `Usó ${String(item.tool ?? 'una herramienta')}${item.server ? ` de ${String(item.server)}` : ''}`;
+  if (item?.type === 'imageView') return 'Miró una imagen';
+
+  return null;
+}
+
+// What the turn wrote so far: its earlier messages, then the one under way.
+const joined = (...texts: string[]) =>
+  texts
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join('\n\n');
+
 // The files a patch changes, relative to the checkout; none outside it.
 export function patchPaths(changes: any[], cwd: string): string[] {
   return (changes ?? [])
@@ -59,10 +75,15 @@ type Turn = {
   resolve: (r: TurnResult) => void;
   onStep: (line: string) => void;
   onEdit: (path: string) => void;
+  hooks: TurnHooks;
   started: number;
   interrupted: boolean;
   reply: string;
   error: string;
+  // The message under way (by item), its text so far, and what the turn said before it (#958).
+  message: string | null;
+  text: string;
+  said: string;
 };
 
 export class LiveCodex implements LiveAgent {
@@ -134,13 +155,28 @@ export class LiveCodex implements LiveAgent {
     this.exitListeners.push(listener);
   }
 
-  ask(text: string, onStep: (line: string) => void, onEdit: (path: string) => void = () => {}): Promise<TurnResult> {
+  // `hooks.onText`: its text as it comes (partialText), like Claude's (#958).
+  // It has no tell or follow: app-server takes a message only as a new turn.
+  ask(text: string, onStep: (line: string) => void, onEdit: (path: string) => void = () => {}, hooks: TurnHooks = {}): Promise<TurnResult> {
     const refused = (reply: string) => Promise.resolve({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
     if (!this.child || !this.thread) return refused('el agente de la sesión no está corriendo');
     if (this.turn) return refused('el agente todavía está con el pedido anterior');
 
     return new Promise((resolve) => {
-      const turn: Turn = { id: null, resolve, onStep, onEdit, started: Date.now(), interrupted: false, reply: '', error: '' };
+      const turn: Turn = {
+        id: null,
+        resolve,
+        onStep,
+        onEdit,
+        hooks,
+        started: Date.now(),
+        interrupted: false,
+        reply: '',
+        error: '',
+        message: null,
+        text: '',
+        said: '',
+      };
       this.turn = turn;
       this.call('turn/start', {
         threadId: this.thread,
@@ -291,17 +327,20 @@ export class LiveCodex implements LiveAgent {
     if (!turn) return;
     if (method === 'turn/started' && params.turn?.id) turn.id ??= params.turn.id;
 
-    if (method === 'item/started' && item?.type === 'commandExecution') {
+    if (method === 'item/agentMessage/delta') this.delta(turn, String(params.itemId ?? ''), String(params.delta ?? ''));
+    else if (method === 'item/started' && item?.type === 'commandExecution') {
       const step = commandStep(item, this.opts.cwd);
       if (step) turn.onStep(step);
-    } else if (method === 'item/completed' && item?.type === 'fileChange' && item.status !== 'failed' && item.status !== 'declined') {
+    } else if (method === 'item/started' && toolStep(item)) turn.onStep(toolStep(item)!);
+    else if (method === 'item/completed' && item?.type === 'fileChange' && item.status !== 'failed' && item.status !== 'declined') {
       for (const path of patchPaths(item.changes, this.opts.cwd)) {
         turn.onStep(`Editó ${path}`);
         turn.onEdit(path);
       }
     } else if (method === 'item/completed' && item?.type === 'agentMessage') {
       turn.reply = String(item.text ?? '');
-      if (this.opts.textSteps) {
+      // Its text as it came says it already (partialText): not a step too.
+      if (this.opts.textSteps && !this.opts.partialText) {
         const said = textStep(turn.reply);
         if (said) turn.onStep(said);
       }
@@ -316,6 +355,19 @@ export class LiveCodex implements LiveAgent {
       } else if (!ok && (done.error?.codexErrorInfo === 'unauthorized' || CODEX_LOGIN_PATTERN.test(error))) this.opts.onLoginLost?.();
       this.finishTurn({ ok, reply: ok ? turn.reply.trim() : turn.interrupted ? '' : error || turn.reply.trim() });
     }
+  }
+
+  // A piece of a message: a new message goes after what it said before, so the turn's text only grows.
+  private delta(turn: Turn, itemId: string, delta: string): void {
+    if (!this.opts.partialText || !delta) return;
+
+    if (turn.message !== itemId) {
+      turn.said = joined(turn.said, turn.text);
+      turn.text = '';
+      turn.message = itemId;
+    }
+    turn.text += delta;
+    turn.hooks.onText?.(joined(turn.said, turn.text));
   }
 
   private finishTurn(r: { ok: boolean; reply: string }): void {
