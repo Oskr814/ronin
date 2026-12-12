@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-// The box under a conversation with ronin (#841): it grows with what's
-// written, up to its max height in the page's CSS; files are pasted,
-// dropped or picked (the conversation says which and how many). The text
-// is the page's, so a draft survives the box going and coming back. The
-// page's CSS styles .chat-composer.
+// The box under a conversation with ronin (#841), fixed at its foot (#964):
+// rounded, it grows with what's written up to about ten lines and only then
+// scrolls; inside it, as pills, what the conversation needs chosen (agent,
+// model, repository), and a round button that sends or, while ronin
+// answers and nothing is written, stops it. Files are pasted, dropped or
+// picked (the conversation says which and how many). The text is the
+// page's, so a draft survives the box going and coming back. The page's
+// CSS styles .chat-composer.
 
 export interface ComposerProps {
   text: string;
@@ -17,7 +20,11 @@ export interface ComposerProps {
   // While ronin answers, or while it's sending.
   disabled?: boolean;
   canSend: boolean;
-  sendLabel?: ReactNode;
+  // What the round button says to who can't see it: «Enviar», «Enviar a Ana».
+  sendLabel?: string;
+  // ronin answering: with nothing written, the round button stops it.
+  onStop?: () => void;
+  stopTitle?: string;
   // Files the person pastes, drops or picks; without it, the box takes none.
   onFiles?: (files: File[]) => void;
   accept?: string;
@@ -25,9 +32,11 @@ export interface ComposerProps {
   // The files on their way, above the line of buttons.
   files?: ReactNode;
   error?: string | null;
-  // Left of the buttons: what the box says (how to send, where it goes).
+  // Inside the box, at its foot: what the conversation needs chosen, as pills.
+  pills?: ReactNode;
+  // Left of the buttons: what the box says (where it goes).
   hint?: ReactNode;
-  // Buttons before Enviar.
+  // Buttons before the round one.
   actions?: ReactNode;
   maxLength?: number;
   id?: string;
@@ -47,6 +56,8 @@ export function Composer(p: ComposerProps) {
   const send = () => {
     if (!p.disabled && p.canSend) p.onSend();
   };
+  const stops = p.onStop && !p.canSend;
+  const sendLabel = p.sendLabel ?? 'Enviar';
 
   return (
     <div
@@ -66,6 +77,7 @@ export function Composer(p: ComposerProps) {
     >
       <textarea
         ref={box}
+        rows={1}
         {...(p.id ? { id: p.id } : {})}
         value={p.text}
         placeholder={p.placeholder}
@@ -100,7 +112,7 @@ export function Composer(p: ComposerProps) {
           <>
             <button
               type="button"
-              className="btn-s icon"
+              className="cv-icon"
               title={p.attachLabel ?? 'Adjuntar archivos'}
               aria-label={p.attachLabel ?? 'Adjuntar archivos'}
               disabled={p.disabled}
@@ -123,11 +135,30 @@ export function Composer(p: ComposerProps) {
             />
           </>
         )}
+        {p.pills}
         {p.hint && <span className="m">{p.hint}</span>}
+        <span className="sp" />
         {p.actions}
-        <button type="button" className="btn-s primary" disabled={p.disabled || !p.canSend} onClick={send}>
-          {p.sendLabel ?? 'Enviar'}
-        </button>
+        {stops ? (
+          <button type="button" className="cv-send stop" aria-label="Detener" title={p.stopTitle ?? 'Detener'} onClick={p.onStop}>
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <rect width="12" height="12" rx="2" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="cv-send"
+            aria-label={sendLabel}
+            title={`${sendLabel} (${p.sendKey === 'ctrl-enter' ? 'Ctrl Enter' : 'Enter'})`}
+            disabled={p.disabled || !p.canSend}
+            onClick={send}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -7,14 +7,16 @@ import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
 import { ago, useNow } from '@ui/time.js';
 import type { Pair } from '@ui/components/Compare.js';
 import { Pairs } from '@apps/dashboard/src/pages/requests/components/Pairs.js';
-import { Thread } from '@ui/components/conversation/Thread.js';
+import { Card } from '@ui/components/conversation/Card.js';
+import { Conversation } from '@ui/components/conversation/Conversation.js';
 import { Composer } from './components/SpecThread/Composer.js';
 import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
 import { PrototypePage } from './components/SpecThread/PrototypePage.js';
 
-// A spec's conversation in the issue's tab (#772): ronin on the left, the
-// team on the right, like a chat; the answers ronin suggests as buttons and
+// A spec's conversation in the issue's tab (#772), in the conversation
+// every talk with ronin shares (#964): ronin's answers as text, the team's
+// messages in bubbles on the right; the answers ronin suggests as buttons and
 // the sections of the spec it changed under each answer; one indicator
 // while it reads or answers, and its text as it comes. The box below writes
 // to it, with attachments, also while ronin answers (#931).
@@ -60,37 +62,16 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
   };
 
   return (
-    <section className="conv spec-conv" aria-label="Conversación del spec">
-      <h3>
-        Spec con ronin <span className="c">{status(session, messages, w.change.ref)}</span>
-      </h3>
-      <Thread label="Mensajes del spec" ref={thread}>
-        <div className="chat-mark">
-          <span>
-            <b>{session.requestedBy}</b> pidió un spec{session.appName ? ` · aplicación ${session.appName}` : ''} · {when(session.startedAt)}
-          </span>
-        </div>
-        {data.earlier > 0 && (
-          <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
-            {loading ? 'Cargando…' : data.earlier === 1 ? 'Ver el mensaje anterior' : `Ver ${data.earlier} mensajes anteriores`}
-          </button>
-        )}
-        {messages.map((m, i) => (
-          <Fragment key={m.n}>
-            {prototypes
-              .filter((p) => p.createdAt <= m.createdAt && (i === 0 || p.createdAt > messages[i - 1]!.createdAt))
-              .map((p) => (
-                <PrototypeCard key={`p${p.n}`} p={p} session={session} />
-              ))}
-            <Message m={m} session={session} item={item} last={i === lastAnswer(messages)} />
-          </Fragment>
-        ))}
-        {prototypes
-          .filter((p) => !messages.length || p.createdAt > messages.at(-1)!.createdAt)
-          .map((p) => (
-            <PrototypeCard key={`p${p.n}`} p={p} session={session} />
-          ))}
-        <End session={session} />
+    <Conversation
+      className="conv spec-conv"
+      label="Mensajes del spec"
+      ref={thread}
+      head={
+        <h3>
+          Spec con ronin <span className="c">{status(session, messages, w.change.ref)}</span>
+        </h3>
+      }
+      composer={
         <Composer
           item={item}
           session={session}
@@ -98,8 +79,35 @@ export function SpecThread({ item }: { item: SnapshotItem }) {
           working={messages.some((m) => m.author === 'ronin' && m.status === 'working')}
           held={session.prState === 'requested' || session.prState === 'opening'}
         />
-      </Thread>
-    </section>
+      }
+    >
+      <div className="chat-mark">
+        <span>
+          <b>{session.requestedBy}</b> pidió un spec{session.appName ? ` · aplicación ${session.appName}` : ''} · {when(session.startedAt)}
+        </span>
+      </div>
+      {data.earlier > 0 && (
+        <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
+          {loading ? 'Cargando…' : data.earlier === 1 ? 'Ver el mensaje anterior' : `Ver ${data.earlier} mensajes anteriores`}
+        </button>
+      )}
+      {messages.map((m, i) => (
+        <Fragment key={m.n}>
+          {prototypes
+            .filter((p) => p.createdAt <= m.createdAt && (i === 0 || p.createdAt > messages[i - 1]!.createdAt))
+            .map((p) => (
+              <PrototypeCard key={`p${p.n}`} p={p} session={session} />
+            ))}
+          <Message m={m} session={session} item={item} last={i === lastAnswer(messages)} />
+        </Fragment>
+      ))}
+      {prototypes
+        .filter((p) => !messages.length || p.createdAt > messages.at(-1)!.createdAt)
+        .map((p) => (
+          <PrototypeCard key={`p${p.n}`} p={p} session={session} />
+        ))}
+      <End session={session} />
+    </Conversation>
   );
 }
 
@@ -111,16 +119,21 @@ function PrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSession 
   // One made on the app (#801) is done with its pairs; the rest, a page or on its way to being one.
   if (p.version > 0 || p.status !== 'done') {
     return (
-      <div className={`spec-proto ${p.status}`} data-prototype={p.n}>
-        <div className="who">
-          <b>Prototipo {p.n}</b>
-          {p.version > 0 && <span>· v{p.version}</span>}
-          <span>
-            · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
-          </span>
-        </div>
+      <Card
+        className={`spec-proto ${p.status}`}
+        data-prototype={p.n}
+        title={`Prototipo ${p.n}`}
+        sub={
+          <>
+            {p.version > 0 && <span>· v{p.version}</span>}
+            <span>
+              · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
+            </span>
+          </>
+        }
+      >
         <PrototypePage p={p} session={session} />
-      </div>
+      </Card>
     );
   }
 
@@ -140,14 +153,19 @@ function AppPrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSessi
   }));
 
   return (
-    <div className={`spec-proto ${p.status}`} data-prototype={p.n}>
-      <div className="who">
-        <b>Prototipo {p.n}</b>
-        {p.fromN !== null && <span>· ajusta el {p.fromN}</span>}
-        <span>
-          · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
-        </span>
-      </div>
+    <Card
+      className={`spec-proto ${p.status}`}
+      data-prototype={p.n}
+      title={`Prototipo ${p.n}`}
+      sub={
+        <>
+          {p.fromN !== null && <span>· ajusta el {p.fromN}</span>}
+          <span>
+            · lo pidió {p.requestedBy} · {ago(p.createdAt, now)}
+          </span>
+        </>
+      }
+    >
       {p.message && <Md text={p.message} repo={session.repo} />}
       {pairs.length > 0 && <Pairs pairs={pairs} />}
       {p.patchUrl && (
@@ -155,7 +173,7 @@ function AppPrototypeCard({ p, session }: { p: SpecPrototype; session: SpecSessi
           Ver el cambio en borrador ↗
         </a>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -198,8 +216,8 @@ function followEnd(chat: HTMLDivElement | null, open: boolean): (() => void) | u
 
 // How far the conversation's last message goes past what's in view, above the box.
 function pastEnd(doc: HTMLElement, chat: HTMLElement): number {
-  const box = chat.querySelector('.chat-composer');
-  const last = box?.previousElementSibling ?? chat.lastElementChild;
+  const box = chat.parentElement?.querySelector('.chat-composer');
+  const last = chat.lastElementChild;
   if (!last) return 0;
   const limit = Math.min(box?.getBoundingClientRect().top ?? Infinity, doc.getBoundingClientRect().bottom);
 

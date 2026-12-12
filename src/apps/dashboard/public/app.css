@@ -6775,97 +6775,9 @@ button.brow:hover {
   margin-top: 2px;
 }
 
-.chat .msg > .av.person {
-  display: grid;
-  place-items: center;
-  background: var(--raise);
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 600;
-}
-.chat .msg.team .bubble {
-  background: var(--run-bg);
-  border-color: transparent;
-}
-.chat .bubble .pre {
-  white-space: pre-wrap;
-}
 .pd-ev.team .ic {
   color: var(--run);
   box-shadow: inset 0 0 0 1.5px var(--run);
-}
-/* The team writes to the person (#353). */
-.pd-tw {
-  max-width: 760px;
-  margin-top: var(--s-4);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--panel);
-  padding: var(--s-3) var(--s-3);
-}
-.pd-tw h4 {
-  margin: 0 0 var(--s-2);
-  font-size: 13px;
-}
-.pd-tw textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 70px;
-  resize: vertical;
-  background: var(--raise);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  padding: var(--s-2) var(--s-2);
-}
-.pd-tw textarea:focus {
-  outline: none;
-  border-color: var(--run);
-}
-.pd-tw textarea::placeholder {
-  color: var(--muted);
-}
-.pd-tw .pend {
-  display: flex;
-  gap: var(--s-2);
-  flex-wrap: wrap;
-  margin-top: var(--s-2);
-}
-.pd-tw .pend span {
-  position: relative;
-}
-.pd-tw .pend img {
-  height: 48px;
-  border-radius: 5px;
-  border: 1px solid var(--rule);
-  display: block;
-}
-.pd-tw .pend button {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 11px;
-  line-height: 18px;
-}
-.pd-tw .cf {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-  flex-wrap: wrap;
-}
-.pd-tw .cf .m {
-  flex: 1;
-  min-width: 200px;
-  font-size: 12px;
 }
 .pd-chat .w {
   font-size: 11.5px;
@@ -7387,15 +7299,12 @@ button.chip.goped:hover {
 }
 
 /* meetings (#62) */
-/* The conversation over what ronin proposed (#841). */
+/* The conversation over what ronin proposed (#841), as every conversation (#964). */
 .reu-conv {
-  display: grid;
-  gap: var(--s-3);
-  max-width: 760px;
   margin-top: var(--s-6);
 }
-.reu-conv h3 {
-  margin: 0;
+.reu-conv > h3 {
+  margin: 0 0 var(--s-4);
   font-size: 14px;
 }
 .reu-top {
@@ -11040,15 +10949,55 @@ html.ws-change .bar-s {
     monospace;
 }
 
-/* A spec's conversation in the issue (#772): ronin on the left, the team on
-   the right, each with its avatar next to its bubble; the box below. */
+/* A conversation with ronin (#841), in the style of a web agent (#964): a
+   column of about 760 px, ronin's answers as text without bubble or avatar,
+   a person's message in a rounded bubble on the right, the steps folded,
+   the cards rounded with their buttons at the foot, and the box fixed at
+   the bottom. ui/components/conversation/ draws it; the portal has the same
+   rules in portal.css. */
+.cv {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  margin-inline: auto;
+}
+/* In a page that has more above it (the issue, the request), level with it. */
+.conv.cv,
+.pd-conv.cv,
+.reu-conv.cv {
+  margin-inline: 0;
+}
+.conv.cv {
+  max-width: calc(760px + 2 * var(--s-5));
+}
+.cv > .chat {
+  padding-bottom: var(--s-5);
+}
+/* A new one: the box in the middle, under a title, and the suggestions below. */
+.cv.cv-new {
+  justify-content: center;
+  min-height: 60vh;
+  gap: var(--s-4);
+}
+.cv.cv-new > h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 600;
+}
+.cv.cv-new > .chat-composer {
+  position: static;
+}
+.cv-seeds {
+  justify-content: center;
+}
 .spec-conv > h3 .c {
   text-transform: none;
   letter-spacing: 0;
 }
 .chat {
   display: grid;
-  gap: var(--s-4);
+  gap: var(--s-5);
 }
 .chat-mark {
   display: flex;
@@ -11089,33 +11038,20 @@ html.ws-change .bar-s {
 .chat .msg {
   /* Clear of the box that sticks at the bottom, when it jumps to the last one. */
   scroll-margin-bottom: 120px;
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: var(--s-3);
+  min-width: 0;
 }
-.chat .msg > .av {
-  /* Level with the bubble, below the name line (17px + --s-1). */
-  position: relative;
-  top: 21px;
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-}
-.chat .msg > .av.ronin {
+.chat .msg > .body {
   display: grid;
-  place-items: center;
-  background: var(--hanko);
-  color: #fff;
-  font-family: 'Shippori Mincho', serif;
-  font-size: 13px;
+  justify-items: start;
+  min-width: 0;
 }
 .chat .msg .who {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--s-2);
-  margin-bottom: var(--s-1);
-  font-size: 12.5px;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+  font-size: 12px;
   line-height: 17px;
   color: var(--muted);
 }
@@ -11123,15 +11059,14 @@ html.ws-change .bar-s {
   color: var(--ink-2);
   font-weight: 600;
 }
+.chat .msg.team .who {
+  margin: 0 0 var(--s-1);
+}
 .chat .bubble {
-  max-width: min(68ch, 88%);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--rule);
-  border-radius: 4px 12px 12px 12px;
-  background: var(--raise);
+  max-width: 100%;
   color: var(--ink);
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 .chat .bubble .md > :first-child {
@@ -11140,29 +11075,26 @@ html.ws-change .bar-s {
 .chat .bubble .md > :last-child {
   margin-bottom: 0;
 }
-.chat .msg.mine {
-  grid-template-columns: minmax(0, 1fr) 30px;
-}
-.chat .msg.mine > .av {
-  grid-column: 2;
-  grid-row: 1;
-}
 .chat .msg.mine > .body {
-  grid-column: 1;
-  grid-row: 1;
-  display: grid;
   justify-items: end;
 }
-.chat .msg.mine .who {
-  justify-content: flex-end;
+.chat .msg.mine .bubble,
+.chat .msg.team .bubble {
+  max-width: 75%;
+  padding: var(--s-2) var(--s-4);
+  border-radius: 18px;
+  background: var(--raise);
+  line-height: 1.6;
 }
-.chat .msg.mine .bubble {
-  border-color: transparent;
-  border-radius: 12px 4px 12px 12px;
+.chat .msg.team .bubble {
+  border: 1px solid color-mix(in srgb, var(--run) 35%, var(--rule));
   background: var(--run-bg);
 }
 .chat .msg.failed .bubble {
-  border-color: var(--crit);
+  color: var(--crit);
+}
+.chat .bubble .pre {
+  white-space: pre-wrap;
 }
 .chat .typing {
   display: inline-flex;
@@ -11173,6 +11105,26 @@ html.ws-change .bar-s {
 }
 .chat .typing .dot {
   margin: 0;
+}
+/* What ronin did to answer, folded under it: «3 pasos». */
+.cv-steps {
+  margin-top: var(--s-1);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.cv-steps summary {
+  cursor: pointer;
+  width: max-content;
+}
+.cv-steps summary:hover {
+  color: var(--ink-2);
+}
+.cv-steps ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-5);
+}
+.cv-steps li {
+  overflow-wrap: anywhere;
 }
 .chat .changed {
   display: flex;
@@ -11199,76 +11151,205 @@ html.ws-change .bar-s {
 .spec-closed {
   padding: var(--s-2) var(--s-3);
   border: 1px dashed var(--rule);
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 12.5px;
   color: var(--muted);
 }
-/* Docked at the bottom while the conversation scrolls under it: flush with
-   the edge, on the page's own background, so nothing shows around it. */
+/* What ronin proposes (an action, a prototype, a question): rounded, its buttons at the foot. */
+.cv-card {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.cv-card > .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.cv-card > .who b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cv-card p {
+  margin: 0;
+}
+.cv-card .md > :first-child {
+  margin-top: 0;
+}
+.cv-card .md > :last-child {
+  margin-bottom: 0;
+}
+.cv-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+/* The box, fixed at the foot while the conversation scrolls under it:
+   rounded, on the page's own background around it, growing with the text
+   up to about ten lines (24 px each) and only then scrolling. */
 .chat-composer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--s-4);
   z-index: 2;
   display: grid;
   gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-3) var(--s-2) var(--s-4);
   border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: 22px;
+  background: var(--raise);
   box-shadow:
-    0 var(--s-2) 0 var(--bg),
-    0 0 0 var(--s-2) var(--bg);
+    0 var(--s-2) var(--s-5) rgb(0 0 0 / 0.25),
+    0 0 0 var(--s-3) var(--bg),
+    0 var(--s-4) 0 var(--s-3) var(--bg);
 }
 .chat-composer.off {
   opacity: 0.6;
 }
+.chat-composer.drag {
+  border-color: var(--run);
+}
 .chat-composer textarea {
+  box-sizing: content-box;
   width: 100%;
-  min-height: 44px;
-  max-height: 45vh;
+  min-height: 24px;
+  max-height: 240px;
+  padding: 2px 0;
   border: 0;
   outline: none;
   resize: none;
+  overflow-y: auto;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 15px;
+  line-height: 24px;
+}
+.chat-composer textarea::placeholder {
+  color: var(--muted);
 }
 .chat-composer .r {
   display: flex;
   align-items: center;
   gap: var(--s-2);
+  min-width: 0;
+}
+.chat-composer .r > .sp {
+  flex: 1;
 }
 .chat-composer .r > .m {
-  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-size: 12px;
+  line-height: 1.4;
   color: var(--muted);
 }
-.chat-composer .btn-s.icon {
+/* What the conversation needs chosen, inside the box: agent, model, repository. */
+.cv-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+select.cv-pill {
+  cursor: pointer;
+}
+.cv-pill.ro {
+  color: var(--muted);
+}
+.cv-icon,
+.cv-send {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 34px;
   height: 34px;
   padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.cv-icon {
+  background: none;
   color: var(--muted);
 }
-.chat-composer .btn-s.icon:hover {
+.cv-icon:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--ink);
 }
-.chat-composer .btn-s.icon svg {
+.cv-send {
+  background: var(--ink);
+  color: var(--bg);
+}
+.cv-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.cv-send.stop {
+  background: var(--ink-2);
+}
+.cv-icon svg,
+.cv-send svg {
   width: 16px;
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.chat .att {
+.cv-icon svg {
+  stroke-width: 1.8;
+}
+.cv-send.stop svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  stroke: none;
+}
+.chat-composer .pend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.chat-composer .pend span {
+  position: relative;
+}
+.chat-composer .pend img {
+  display: block;
+  height: 48px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.chat-composer .pend button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 11px;
+  line-height: 18px;
+}
+.chat .att,
+.chat-composer .att {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
@@ -11276,29 +11357,32 @@ html.ws-change .bar-s {
 .chat .att.in {
   margin-top: var(--s-2);
 }
-.chat .att-f {
+.chat .att-f,
+.chat-composer .att-f {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
   max-width: 260px;
   padding: 2px var(--s-1) 2px var(--s-2);
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg);
   font-size: 12px;
   color: var(--ink-2);
   text-decoration: none;
 }
-.chat .att-f .n {
+.chat .att-f .n,
+.chat-composer .att-f .n {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.chat .att-f .z {
+.chat .att-f .z,
+.chat-composer .att-f .z {
   flex: none;
   color: var(--faint);
 }
-.chat .att-f button {
+.chat-composer .att-f button {
   flex: none;
   width: 20px;
   height: 20px;
@@ -11307,17 +11391,21 @@ html.ws-change .bar-s {
   background: none;
   color: var(--muted);
 }
-.chat .att-f button:hover {
+.chat-composer .att-f button:hover {
   background: var(--hover);
   color: var(--ink);
 }
-.chat .att-bad {
+.chat-composer .att-bad {
   font-size: 12px;
   color: var(--crit);
 }
 @media (max-width: 760px) {
   .chat-composer .r > .m {
     display: none;
+  }
+  .chat .msg.mine .bubble,
+  .chat .msg.team .bubble {
+    max-width: 90%;
   }
 }
 /* A spec's draft in Archivos (#772): not in a pull request yet, and what the last answer changed. */
@@ -11723,45 +11811,10 @@ html.ws-change .bar-s {
 
 /* A prototype in a spec's conversation (#801): under ronin's answers, by
    when it was asked for. */
-.spec-proto {
-  /* Level with the bubbles: the avatar (30px) and its gap. */
-  margin-left: calc(var(--s-5) + var(--s-4) + 2px);
-  max-width: min(76ch, 92%);
-  padding: var(--s-3);
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--hanko);
-  border-radius: 6px;
-  background: var(--panel);
-  display: grid;
-  gap: var(--s-2);
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-.spec-proto .who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-2);
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.spec-proto .who b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.spec-proto p {
-  margin: 0;
-}
 .spec-proto .m .dot {
   display: inline-block;
   vertical-align: -1px;
   margin: 0 var(--s-1) 0 0;
-}
-.spec-proto .md > :first-child {
-  margin-top: 0;
-}
-.spec-proto .md > :last-child {
-  margin-bottom: 0;
 }
 .spec-proto .pd-pairs {
   margin-top: 0;
@@ -11771,7 +11824,7 @@ html.ws-change .bar-s {
   font-size: 12.5px;
 }
 .spec-proto.failed {
-  border-left-color: var(--crit);
+  border-color: color-mix(in srgb, var(--crit) 50%, var(--rule));
 }
 /* A prototype in HTML (#931): its page in a frame, on a desk or a phone. */
 .spec-proto .pv-bar {

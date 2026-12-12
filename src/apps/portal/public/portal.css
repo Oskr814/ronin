@@ -908,13 +908,16 @@ a {
 }
 
 /* the conversation */
+/* The conversation every talk with ronin shares (#841), in the style of a
+   web agent (#964), as in the dashboard's app.css: ronin's answers as text
+   without bubble or avatar, the person's in a rounded bubble on the right,
+   the team's in one on the left with its name. */
 .thread {
-  gap: 16px;
+  gap: 24px;
 }
-/* The chat every conversation with ronin shares (#841): its messages, inside the thread. */
 .chat {
   display: grid;
-  gap: 16px;
+  gap: 24px;
 }
 .sys {
   text-align: center;
@@ -932,30 +935,33 @@ a {
   background: var(--rule);
 }
 .msg {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 10px;
-}
-.msg .seal {
-  margin-top: 2px;
-}
-.msg .body {
   min-width: 0;
 }
+.msg .body {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+.msg.mine .body {
+  justify-items: end;
+}
 .msg .who {
-  font-size: 12.5px;
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--muted);
-  margin-bottom: 3px;
 }
 .msg .who b {
   color: var(--ink-2);
   font-weight: 600;
 }
+.msg.team .who {
+  margin: 0 0 4px;
+}
 .bubble {
-  background: var(--raise);
-  border: 1px solid var(--rule);
-  border-radius: 4px 12px 12px 12px;
-  padding: 10px 14px;
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 .bubble p {
@@ -965,17 +971,24 @@ a {
 .bubble p:last-child {
   margin: 0;
 }
-.msg.mine .bubble {
-  background: var(--run-bg);
-  border-color: transparent;
+.msg.mine .bubble,
+.msg.team .bubble {
+  max-width: 75%;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: var(--raise);
+  line-height: 1.6;
 }
 /* The team writing to the person (#353). */
 .msg.team .bubble {
-  border-color: color-mix(in srgb, var(--ok) 45%, var(--rule));
-}
-.av.team {
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--rule));
   background: var(--ok-bg);
-  color: var(--ok);
+}
+@media (max-width: 720px) {
+  .msg.mine .bubble,
+  .msg.team .bubble {
+    max-width: 90%;
+  }
 }
 .atts {
   display: flex;
@@ -1240,14 +1253,12 @@ a {
   color: var(--muted);
   font-size: 12.5px;
 }
+/* What ronin is doing, as a line under the conversation, as its answers: without a box (#964). */
 .working {
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 14px 16px;
-  background: var(--raise);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
+  color: var(--ink-2);
 }
 .working small {
   display: block;
@@ -1378,9 +1389,8 @@ textarea,
 
 /* the composer */
 .composer {
-  border-top: 1px solid var(--rule);
-  background: var(--panel);
-  padding: 12px 24px 16px;
+  background: var(--bg);
+  padding: 8px 24px 16px;
 }
 .composer-in {
   max-width: 760px;
@@ -1390,9 +1400,10 @@ textarea,
 }
 .box {
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: 22px;
   background: var(--raise);
-  padding: 8px 10px;
+  padding: 12px 12px 8px 18px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
 .box.drag {
   border-color: var(--run);
@@ -1403,9 +1414,11 @@ textarea,
   border: 0;
   background: none;
   resize: none;
-  min-height: 44px;
-  max-height: 180px;
+  min-height: 48px;
+  max-height: 240px;
   outline: none;
+  font-size: 15px;
+  line-height: 24px;
 }
 .pend {
   display: flex;
@@ -1447,6 +1460,7 @@ textarea,
 }
 .box-f .btn {
   margin-left: auto;
+  border-radius: 999px;
 }
 .icon-btn {
   width: 32px;

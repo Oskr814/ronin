@@ -3,9 +3,10 @@ import { Compare, pairsOf, type Pair } from '@ui/components/Compare.js';
 import { MessageView, Thread as ChatThread } from '@ui/components/conversation/Thread.js';
 import type { Detail, Me } from '@apps/portal/src/api.js';
 import { AnswersView, Paragraphs, UnderstoodView } from '@apps/portal/src/components/Interview.js';
-import { hhmm, initials, TEAM_NAME } from '@apps/portal/src/lib/text.js';
+import { hhmm, TEAM_NAME } from '@apps/portal/src/lib/text.js';
 
-// A request's conversation, in the chat every conversation with ronin shares (#841).
+// A request's conversation, in the conversation every talk with ronin shares
+// (#841, #964): ronin's answers as text, the person's in a bubble on the right.
 export function Thread({ d, me, onZoom, onImage }: { d: Detail; me: Me; onZoom: (src: string) => void; onImage: () => void }) {
   // A prototype's before and after, compared at full size (#407).
   const [comparing, setComparing] = useState<{ pairs: Pair[]; start: number } | null>(null);
@@ -49,20 +50,6 @@ export function Thread({ d, me, onZoom, onImage }: { d: Detail; me: Me; onZoom: 
           <MessageView
             key={m.id}
             parts={{
-              avatar: () =>
-                ronin ? (
-                  <div className="seal" aria-hidden="true">
-                    浪人
-                  </div>
-                ) : team ? (
-                  <div className="av team" aria-hidden="true">
-                    ED
-                  </div>
-                ) : (
-                  <div className="av" aria-hidden="true">
-                    {initials(me.name)}
-                  </div>
-                ),
               when: hhmm,
               note: () => (m.to === 'team' ? 'al equipo' : null),
               text: () => (
@@ -80,7 +67,6 @@ export function Thread({ d, me, onZoom, onImage }: { d: Detail; me: Me; onZoom: 
                   {images}
                 </>
               ),
-              working: () => null,
             }}
             m={{ id: String(m.id), author: ronin ? 'ronin' : team ? TEAM_NAME : me.name, fromAgent: ronin, team, at: m.at, text: m.text, status: 'done' }}
           />
