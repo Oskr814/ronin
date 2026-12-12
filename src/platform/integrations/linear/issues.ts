@@ -16,7 +16,9 @@ import type {
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
 import { teamWorkActivity } from './activity.js';
+import type { ProjectsRead } from '../contract/projects.js';
 import type { LinearClient } from './client.js';
+import { LinearProjects } from './projects.js';
 import { Q, type LinearCommentNode, type LinearIssueNode, type LinearPlanningNodes, type LinearState, type LinearStateType } from './queries.js';
 
 // The issues role on Linear (#501, the plan of 16 Nov, PR 2;
@@ -98,6 +100,8 @@ export class LinearIssues implements IssuesIntegration {
   private readonly blockedLabel: string;
   private readonly pageSize: number;
   private team: Promise<{ states: LinearState[]; labels: Array<{ id: string; name: string }> }> | null = null;
+  // Its projects (#954).
+  readonly projects: ProjectsRead;
 
   constructor(opts: LinearIssuesOptions) {
     this.connectionId = opts.connectionId;
@@ -106,6 +110,7 @@ export class LinearIssues implements IssuesIntegration {
     this.teamId = opts.teamId;
     this.blockedLabel = opts.blockedLabel ?? 'ronin:blocked';
     this.pageSize = opts.pageSize ?? 50;
+    this.projects = new LinearProjects({ connectionId: this.connectionId, client: this.client, teamId: this.teamId, toWork: (n) => this.toWork(n) });
   }
 
   async get(ref: ExternalRef): Promise<ExternalWork> {

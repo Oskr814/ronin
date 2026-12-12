@@ -1,6 +1,7 @@
 import type { TaskState, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from './code.js';
 import type { WorkActivityRead } from './activity.js';
+import type { ProjectsRead } from './projects.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from './common.js';
 
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
@@ -201,4 +202,7 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // scope's (a Linear team's), or `project`'s where the tracker has its
   // works by project (a GitHub repo's).
   activity?: WorkActivityRead;
+  // What groups its works (#954, projects.ts): an epic, a project, a
+  // milestone or a parent issue, with their works.
+  projects?: ProjectsRead;
 }

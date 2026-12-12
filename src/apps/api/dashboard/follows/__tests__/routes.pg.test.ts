@@ -40,11 +40,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the follows routes', () => {
     expect(after.follows).toEqual([]);
   });
 
-  it('refuses what is not an issue, a change or a request, and a repo the person does not see', async () => {
+  it('refuses what is not an issue, a change, a request or a project, and a repo the person does not see', async () => {
     const kind = await put({ item: 'x', kind: 'meeting', repo: 'contoso/contoso' });
     const repo = await put({ item: 'northwind/shoppingcart#1', kind: 'issue', repo: 'northwind/shoppingcart' });
 
     expect([kind.status, repo.status]).toEqual([400, 403]);
-    expect((await kind.json()).error).toBe('Solo se sigue un issue, un cambio o un pedido.');
+    expect((await kind.json()).error).toBe('Solo se sigue un issue, un cambio, un pedido o un proyecto.');
   });
 });

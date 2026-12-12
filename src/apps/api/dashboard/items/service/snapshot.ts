@@ -28,6 +28,8 @@ import { repoGithub } from '../github.js';
 import type { RepoGithub } from '../types.js';
 import { githubVocabularies, repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
 import { buildItems } from '../list.js';
+import { listedProjects } from '@domains/model/projects/store.js';
+import { projectViews } from '@apps/api/dashboard/projects/view.js';
 import { cycleView, repoLinear } from '../linear.js';
 import { repoApps } from '@domains/runtime/manifest.js';
 import { today, WEEK_DAYS } from '../today.js';
@@ -167,6 +169,8 @@ export async function snapshot(access: Access, login: string) {
         : [];
     }),
     items,
+    // The trackers' projects it shows, with their issues (#954).
+    projects: await listedViews(repos, login),
     // Whether it can deploy (#158): an admin, with a repo that has deploy.
     despliegues: entries.some((entry) => entry.deploy && can(access, entry.productRepo, 'desplegar')),
     // Each app a repo explores, with its exploration PR and whether it runs now (#155).
@@ -258,4 +262,15 @@ export async function todayWithCycles(access: Access) {
     }),
   );
   return { ...today(await visibleRuns(access, WEEK_DAYS)), cycles: cycles.filter((c) => c !== null) };
+}
+
+// What it follows, and the open ones with an issue delegated to ronin (#954).
+async function listedViews(repos: string[], login: string) {
+  try {
+    const db = getDb();
+    return await projectViews(db, await listedProjects(db, repos, login));
+  } catch (error) {
+    log.error('tablero: no se pudieron leer los proyectos', error);
+    return [];
+  }
 }

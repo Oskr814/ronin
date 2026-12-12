@@ -16,6 +16,7 @@ import { liveRoutes } from '@apps/api/dashboard/live-edit.js';
 import { specRoutes } from '@apps/api/dashboard/spec.js';
 import { specLiveRoutes } from '@apps/api/dashboard/spec-live.js';
 import { followsRoutes } from '@apps/api/dashboard/follows/routes.js';
+import { projectsRoutes } from '@apps/api/dashboard/projects/routes.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from './jobs/store.js';
@@ -50,6 +51,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/spec', specRoutes())
   .route('/api/spec', specLiveRoutes())
   .route('/api/follows', followsRoutes())
+  .route('/api/projects', projectsRoutes())
   .route('/api/items', itemsRoutes({ wake }))
   .route('/api', boardRoutes({ wake }));
 

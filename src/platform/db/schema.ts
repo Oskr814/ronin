@@ -894,6 +894,32 @@ export interface MetricsItemsTable {
   updated_at: Stamp;
 }
 
+// What groups issues in a tracker (#954, migration 0072): its children as
+// the tracker gave them (contract/projects.ts's ProjectChild).
+export interface TrackerProjectsTable {
+  id: Id;
+  workspace_id: string;
+  connection_id: string;
+  external_id: string;
+  kind: string;
+  key: string | null;
+  title: string;
+  body: ColumnType<string, string | undefined, string>;
+  url: string;
+  state_name: ColumnType<string, string | undefined, string>;
+  open: ColumnType<boolean, boolean | undefined, boolean>;
+  repo: string;
+  children: Json<unknown[]>;
+  read_at: Stamp;
+  opened_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  created_at: Created;
+}
+
+export interface WorkProjectChecksTable {
+  work_id: string;
+  checked_at: Stamp;
+}
+
 export interface SyncCursorsTable {
   connection_id: string;
   scope: ColumnType<string, string | undefined, string>;
@@ -967,4 +993,6 @@ export interface Database {
   outbox: OutboxTable;
   sync_cursors: SyncCursorsTable;
   metrics_items: MetricsItemsTable;
+  tracker_projects: TrackerProjectsTable;
+  work_project_checks: WorkProjectChecksTable;
 }
