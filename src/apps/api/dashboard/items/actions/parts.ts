@@ -141,11 +141,13 @@ export function pendingActions(repos: string[], tracker: string, apps: string[])
 }
 
 // Linking a pull request that already exists to an issue of JIRA (#945):
-// offered while it has none, among the repo's open ones that aren't any
-// issue's; unlinking, once it has the one a person linked. Only JIRA moves
-// its issue on when it merges (issues.advance).
+// offered while ronin isn't working it in its own, among the repo's open
+// ones that aren't any issue's, also next to the ones it has (#956).
+// Replacing one of its open ones by another, and unlinking one, once it has
+// one a person linked. Only JIRA moves its issue on when the last one open
+// merges (issues.advance).
 export function linkActions(
-  work: { linkedPr?: number } | undefined,
+  work: { linked?: Array<{ number: number; state: string }> } | undefined,
   pr: number | undefined,
   detail: ItemDetail | undefined,
   open: Array<{ number: number; title: string; headRefName: string; author: string; isDraft: boolean }>,
@@ -153,29 +155,54 @@ export function linkActions(
 ): Array<Omit<ActionView, 'preview'>> {
   if (detail?.work?.tracker !== 'Jira' || detail.work.status !== 'open') return [];
 
-  if (pr !== undefined)
-    return work?.linkedPr === pr
-      ? [
-          {
-            id: 'unlink-pr',
-            label: 'Desvincular el pull request',
-            command: 'desvincular',
-            help: `#${pr} deja de estar en este issue, y su enlace sale de Jira. El pull request queda como está.`,
-          },
-        ]
-      : [];
+  const tracker = detail.work.tracker;
+  const linked = (work?.linked ?? []).filter((p) => p.state !== 'closed');
+  // ronin's own: it works the issue there, and its merge is what moves it.
+  if (pr !== undefined && !linked.some((p) => p.number === pr)) return [];
 
-  const prs = open
-    .filter((p) => !taken.has(p.number))
-    .map((p) => ({ number: p.number, title: p.title, branch: p.headRefName, author: p.author, draft: p.isDraft }));
-
-  return [
-    {
-      id: 'link-pr',
-      label: 'Vincular un pull request',
-      command: 'vincular',
-      prs,
-      help: `Uno que ya existe: ronin lo muestra en este issue y deja su enlace en Jira. Cuando se mergea, el issue pasa a la siguiente transición de su workflow. ronin no lo trabaja: para eso, Delegar a ronin.`,
-    },
+  const option = (p: (typeof open)[number]) => ({ number: p.number, title: p.title, branch: p.headRefName, author: p.author, draft: p.isDraft });
+  const prs = open.filter((p) => !taken.has(p.number)).map(option);
+  const mine = (p: { number: number }) => open.find((o) => o.number === p.number);
+  const listed = linked.map((p) => {
+    const read = mine(p);
+    return read ? option(read) : { number: p.number, title: '', branch: '', author: '', draft: false };
+  });
+  const opened = linked.filter((p) => p.state === 'open' && mine(p)).map((p) => option(mine(p)!));
+  const refs = linked.map((p) => `#${p.number}`).join(', ');
+  const actions: Array<Omit<ActionView, 'preview'>> = [
+    linked.length
+      ? {
+          id: 'link-pr',
+          label: 'Vincular otro pull request',
+          command: 'vincular',
+          prs,
+          help: `Queda junto a ${refs}. El issue pasa a la siguiente transición de ${tracker} cuando se mergea el último que quede abierto.`,
+        }
+      : {
+          id: 'link-pr',
+          label: 'Vincular un pull request',
+          command: 'vincular',
+          prs,
+          help: `Uno que ya existe: ronin lo muestra en este issue y deja su enlace en ${tracker}. Cuando se mergea, el issue pasa a la siguiente transición de su workflow. ronin no lo trabaja: para eso, Delegar a ronin.`,
+        },
   ];
+  if (opened.length)
+    actions.push({
+      id: 'replace-pr',
+      label: 'Reemplazar el pull request',
+      command: 'reemplazar',
+      prs,
+      linked: opened,
+      help: `Se cierra en GitHub con un comentario que apunta al nuevo, y el nuevo queda en este issue y en ${tracker}. El issue no cambia de estado en ${tracker}.`,
+    });
+  if (linked.length)
+    actions.push({
+      id: 'unlink-pr',
+      label: linked.length === 1 ? 'Desvincular el pull request' : 'Desvincular un pull request',
+      command: 'desvincular',
+      linked: listed,
+      help: `Sale de este issue y su enlace sale de ${tracker}. En GitHub queda como está.`,
+    });
+
+  return actions;
 }

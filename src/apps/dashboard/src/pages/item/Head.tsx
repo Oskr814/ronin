@@ -7,6 +7,7 @@ import { checksChip, Chips, GhPill, itemRef, runNames, type ItemPage } from './m
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 import { workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { openLinkedFact } from './components/Item/LinkedPrs.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding a PR
 // of ronin's, reviewing anyone's, the actions), and where it stands. An
@@ -194,6 +195,8 @@ export function Head({
   if (item.note && item.status !== 'running') facts.push(item.note);
   if (item.kind === 'pr' && prDoc?.headRefName) facts.push(`${prDoc.headRefName} → ${prDoc.baseRefName}`);
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);
+  const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);
+  if (several) facts.push(several);
   const open = review.p?.at === 'head';
   const reviewButton = v.reviewable && (
     <ReviewButton

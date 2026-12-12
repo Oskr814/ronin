@@ -34,6 +34,7 @@ export type ActionId =
   | 'spec-stop'
   | 'spec-pr'
   | 'link-pr'
+  | 'replace-pr'
   | 'unlink-pr';
 
 export interface ActionView {
@@ -60,6 +61,9 @@ export interface ActionView {
   // For Vincular un pull request (#945): the repo's open pull requests that
   // aren't any issue's yet, to pick one.
   prs?: Array<{ number: number; title: string; branch: string; author: string; draft: boolean }>;
+  // For Reemplazar and Desvincular (#956): the issue's pull requests linked
+  // by hand, to pick which (a merged one has no title: it isn't read).
+  linked?: Array<{ number: number; title: string; branch: string; author: string; draft: boolean }>;
   // The one that fits what the item is waiting for.
   primary?: boolean;
   // The comment that will be left, shown before it's sent; with text, `…` stands for it.
@@ -234,8 +238,10 @@ export interface IssueView {
   // branch (linkPrs); a work of another tracker, only here. Merged, its
   // page keeps it until a slice opens its own.
   prs?: number[];
-  // The one of them someone linked by hand (#945): its page offers to unlink it.
-  linkedPr?: number;
+  // The ones someone linked by hand (#945), any number of them (#956):
+  // open or merged, newest first, then the ones closed without merging,
+  // with the one that replaced each. Its page offers to unlink or replace them.
+  linked?: Array<{ number: number; url: string; state: 'open' | 'merged' | 'closed'; replacedBy?: number }>;
   // Its issue in the tracker, to read it and write to it by the contract.
   tracker?: ExternalRef;
   // Its id in the model: what its runs record (#501, B6b).

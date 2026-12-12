@@ -40,9 +40,22 @@ export async function detail(access: Access, id: string, login: string) {
     ronin: config.githubLogin,
     ...ctx.detail,
     exploration: Boolean(pr && isExplorationPr(pr)),
+    linked: linkedOf(ctx),
     actions: await actionsOf(ctx, login),
     pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
   };
+}
+
+// A work's pull requests linked by hand (#945, #956), each with what
+// GitHub's read of the open ones says: its page has a tab for each.
+function linkedOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>) {
+  const ref = ctx.ref;
+  const work = ref.kind === 'work' ? ctx.gh?.issues.find((w) => w.id === ref.id) : undefined;
+
+  return (work?.linked ?? []).map((p) => {
+    const read = ctx.gh?.prs.find((o) => o.number === p.number);
+    return { ...p, ...(read ? { title: read.title, author: read.author, branch: read.headRefName, draft: read.isDraft } : {}) };
+  });
 }
 
 // The portal request an issue or PR came from (#132), to link its page.

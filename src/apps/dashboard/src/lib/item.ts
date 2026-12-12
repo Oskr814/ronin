@@ -29,7 +29,7 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, p
   // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
   if (item.kind === 'issue')
     return d?.pr
-      ? [['pr', `${capital(w.change.one)} ${w.change.ref(d.pr.number)}`], ['issue', 'Issue'], ['files', 'Archivos'], ...last]
+      ? [...changeTabs(d.pr.number, d.linked ?? [], w), ['issue', 'Issue'], ['files', 'Archivos'], ...last]
       : item.spec
         ? // A spec being talked over (#772): its draft, before it has a pull request.
           [['issue', 'Issue'], ['files', 'Archivos'], ...last]
@@ -49,6 +49,21 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, p
     ...(d?.issue ? [['issue', `Issue #${d.issue.number}`] as [string, string]] : []),
     ['files', 'Archivos'],
     ...last,
+  ];
+}
+
+// Its changes' tabs: the one it opens on (`pr`), then one per change
+// linked by hand, open or merged (#956); from the fourth, a single tab with
+// the list (`prs`).
+export const MAX_CHANGE_TABS = 3;
+function changeTabs(moving: number, linked: Array<{ number: number; state: string }>, w: Words): Array<[string, string]> {
+  const shown = linked.filter((p) => p.state !== 'closed');
+  if (shown.length > MAX_CHANGE_TABS) return [['prs', capital(w.change.many)]];
+
+  const others = shown.filter((p) => p.number !== moving);
+  return [
+    ['pr', `${capital(w.change.one)} ${w.change.ref(moving)}`],
+    ...others.map((p): [string, string] => [`pr:${p.number}`, `${capital(w.change.one)} ${w.change.ref(p.number)}`]),
   ];
 }
 

@@ -17,6 +17,7 @@ import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { Preview } from '@apps/dashboard/src/pages/item/Preview.js';
 import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
 import { DocBar } from './DocBar.js';
+import { ClosedLinked, LinkedPrList, LinkedPrTab } from './LinkedPrs.js';
 
 // Archivos and the fichas, each when it's first shown (#504).
 const Files = lazyNamed(() => import('@apps/dashboard/src/pages/item/files/Files.js'), 'Files');
@@ -87,10 +88,20 @@ export function Tab({
         <div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div>
       </div>
     );
+  } else if (cur === 'prs' || cur.startsWith('pr:')) {
+    // The changes linked by hand (#956): one in its tab, or the list of them.
+    const linked = d.linked ?? [];
+    const one = linked.find((p) => `pr:${p.number}` === cur);
+    body = (
+      <div className="doc" id="doc" key={cur}>
+        {one ? <LinkedPrTab item={v.item} pr={one} /> : <LinkedPrList item={v.item} linked={linked} />}
+      </div>
+    );
   } else
     body = (
       <div className="doc" id="doc" key={cur}>
         <DocPage item={v.item} d={d} tab={cur === 'issue' ? 'issue' : 'pr'} />
+        {cur === 'issue' && <ClosedLinked item={v.item} linked={d.linked ?? []} />}
       </div>
     );
   return (

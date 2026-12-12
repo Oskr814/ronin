@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import type { ItemDetail, Snapshot } from '../api.js';
+import { docTabsOf } from './item.js';
+
+// An issue's tabs with the changes linked by hand (#956): one per change
+// open or merged, and from the fourth, a single tab with the list.
+
+const ISSUE = { id: 'tienda/APP-123', kind: 'issue', repo: 'northwind/shoppingcart' } as Snapshot['items'][number];
+const linked = (...numbers: Array<[number, 'open' | 'merged' | 'closed']>) => numbers.map(([number, state]) => ({ number, url: '', state }));
+const detail = (list: ReturnType<typeof linked>) => ({ pr: { number: list[0].number }, linked: list }) as unknown as ItemDetail;
+
+describe('docTabsOf', () => {
+  it('gives each linked change open or merged its tab, next to the one the page opens on', () => {
+    const d = detail(linked([212, 'open'], [190, 'merged'], [150, 'closed']));
+
+    const tabs = docTabsOf(ISSUE, d, false);
+
+    expect(tabs.map(([k]) => k)).toEqual(['pr', 'pr:190', 'issue', 'files']);
+    expect(tabs[1][1]).toBe('Pull request #190');
+  });
+
+  it('from the fourth, lists them in a single tab', () => {
+    const d = detail(linked([212, 'open'], [213, 'open'], [214, 'open'], [190, 'merged']));
+
+    const tabs = docTabsOf(ISSUE, d, false);
+
+    expect(tabs).toEqual([
+      ['prs', 'Pull requests'],
+      ['issue', 'Issue'],
+      ['files', 'Archivos'],
+    ]);
+  });
+});

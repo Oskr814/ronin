@@ -13,6 +13,15 @@ function prNumberIn(repo: string, key: string | null): number | null {
   return match && match[1].toLowerCase() === repo.toLowerCase() ? Number(match[2]) : null;
 }
 
+type LinkedView = NonNullable<IssueView['linked']>[number];
+
+function linkedView(repo: string, key: string, url: string | null, state: LinkedView['state'], replacement?: unknown): LinkedView[] {
+  const number = prNumberIn(repo, key);
+  if (number === null) return [];
+
+  return [{ number, url: url ?? '', state, ...(typeof replacement === 'number' ? { replacedBy: replacement } : {}) }];
+}
+
 // The repo's open works (not done nor discarded), the newest first.
 export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
   const works = await db
@@ -27,7 +36,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
   if (!works.length) return [];
   const ids = works.map((w) => w.id);
 
-  const [refs, blocks, tasks, loose] = await Promise.all([
+  const [refs, blocks, tasks, loose, ended] = await Promise.all([
     db
       .selectFrom('external_refs')
       .select(['entity_id', 'connection_id', 'external_id', 'url'])
@@ -59,10 +68,25 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         join.onRef('ref.entity_id', '=', 'changes.id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
       )
       .leftJoin('tasks', 'tasks.change_id', 'changes.id')
-      .select(['changes.work_id', 'changes.linked_by', 'ref.external_id'])
+      .select(['changes.work_id', 'changes.linked_by', 'changes.state', 'ref.external_id', 'ref.url'])
       .where('changes.work_id', 'in', ids)
       .where('changes.state', 'in', ['open', 'merged'])
       .where('tasks.id', 'is', null)
+      .orderBy('changes.created_at', 'desc')
+      .execute(),
+    // The ones linked by hand that closed without merging, and the one that replaced each (#956).
+    db
+      .selectFrom('changes')
+      .innerJoin('external_refs as ref', (join) =>
+        join.onRef('ref.entity_id', '=', 'changes.id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
+      )
+      .leftJoin('events', (join) =>
+        join.onRef('events.entity_id', '=', 'changes.id').on('events.entity_type', '=', 'change').on('events.kind', '=', 'change.replaced'),
+      )
+      .select(['changes.work_id', 'ref.external_id', 'ref.url', 'events.payload'])
+      .where('changes.work_id', 'in', ids)
+      .where('changes.state', '=', 'closed')
+      .where('changes.linked_by', 'is not', null)
       .orderBy('changes.created_at', 'desc')
       .execute(),
   ]);
@@ -82,8 +106,13 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       // A slice counts from 0; a task's position, from 1.
       .map((t) => ({ index: t.position - 1, title: t.title, checked: t.state === 'merged', prNumber: prNumberIn(repo, t.external_id) }));
     const prs = loose.filter((c) => c.work_id === work.id).flatMap((c) => prNumberIn(repo, c.external_id) ?? []);
-    const linked = loose.find((c) => c.work_id === work.id && c.linked_by !== null);
-    const linkedPr = linked ? (prNumberIn(repo, linked.external_id) ?? undefined) : undefined;
+    // The ones linked by hand (#945), several since #956: open or merged, then closed.
+    const linked: LinkedView[] = [
+      ...loose
+        .filter((c) => c.work_id === work.id && c.linked_by !== null)
+        .flatMap((c) => linkedView(repo, c.external_id, c.url, c.state === 'merged' ? 'merged' : 'open')),
+      ...ended.filter((c) => c.work_id === work.id).flatMap((c) => linkedView(repo, c.external_id, c.url, 'closed', c.payload?.replacement)),
+    ];
 
     return [
       {
@@ -96,7 +125,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         slices,
         ...(prs.length ? { prs } : {}),
-        ...(linkedPr !== undefined ? { linkedPr } : {}),
+        ...(linked.length ? { linked } : {}),
         ...(work.state === 'new' ? { undelegated: true as const } : {}),
         ...(ref ? { tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) } } : {}),
       },

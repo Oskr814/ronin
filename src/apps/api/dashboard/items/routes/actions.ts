@@ -74,19 +74,20 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             text: z.unknown().optional(),
             app: z.unknown().optional(),
             repo: z.string().max(200).optional(),
-            // The pull request to link (#945).
+            // The pull request to link (#945), and the one it replaces or the one unlinked (#956).
             pr: z.number().int().positive().optional(),
+            old: z.number().int().positive().optional(),
           }),
         ),
         async (c) => {
-          const { action, text, app, repo, pr } = c.req.valid('json');
+          const { action, text, app, repo, pr, old } = c.req.valid('json');
           const ctx = await itemContext(c.env.access, c.req.param('id'));
           if (!ctx) return c.json(NO_ITEM, 404);
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
-          // A pull request linked to the issue, or unlinked (#945): it moves to ronin's works, or its PR leaves the page.
-          if (ctx.ref.kind === 'work' && (action === 'link-pr' || action === 'unlink-pr')) {
-            const done = await runLinkAction(ctx.entry, ctx.ref, ctx.gh, ctx.detail, c.env.session.login, action, pr);
+          // A pull request linked to the issue, replaced or unlinked (#945, #956): it moves to ronin's works, or its PR leaves the page.
+          if (ctx.ref.kind === 'work' && (action === 'link-pr' || action === 'replace-pr' || action === 'unlink-pr')) {
+            const done = await runLinkAction(ctx.entry, ctx.ref, ctx.gh, ctx.detail, c.env.session, action, { pr, old });
             expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });
             expireDetails(ctx.entry.productRepo);
             expireGithub(ctx.entry.productRepo);
