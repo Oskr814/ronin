@@ -8,6 +8,7 @@ import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.j
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 import { workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
+import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding a PR
 // of ronin's, reviewing anyone's, the actions), and where it stands. An
@@ -132,6 +133,8 @@ export function Head({
   // A slice's PR says whose and which one, and goes back to its issue.
   const spec = item.kind === 'pr' ? snap.items.find((i) => i.repo === item.repo && i.slices?.some((s) => s.prNumber === item.number)) : undefined;
   const slice = spec?.slices?.find((s) => s.prNumber === item.number);
+  // One of a tracker's project's issues (#954): the chip goes to the project.
+  const project = projectOfItem(snap, item.id);
   // Another slice of the same issue going on: its run hangs on the issue.
   const working = spec ? workingSlice(spec) : null;
   const other = working !== null && working !== slice?.index ? spec?.slices?.find((s) => s.index === working) : undefined;
@@ -276,6 +279,11 @@ export function Head({
         {d?.pedido && (
           <button className="chip plain goped" title={d.pedido.title} onClick={() => shell.openRequest(d.pedido!.number)}>
             del pedido P-{d.pedido.number}
+          </button>
+        )}
+        {project && (
+          <button className="chip plain goped" title={project.title} onClick={() => shell.openProject(project.id)}>
+            {ofProject(project)} {projectRef(project)} · {progressText(project)}
           </button>
         )}
         <LinearChips v={v} />

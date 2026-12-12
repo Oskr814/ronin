@@ -23,6 +23,7 @@ import { Following } from './Following.js';
 import { itemRef } from './itemText.js';
 import { ItemRow } from './ItemRow.js';
 import { XplRow } from './XplRow.js';
+import { ProjectRow } from './ProjectRow.js';
 import { TrackerResults, useTrackerSearch } from './TrackerSearch.js';
 
 export function Tree() {
@@ -103,10 +104,17 @@ export function Tree() {
   const xpls = xplRows().filter(
     (r) => (S.filter !== 'running' || r.running) && (!q || r.app.toLowerCase().includes(q) || (num && r.pr?.number === Number(num))),
   );
+  // The trackers' projects (#954), in their repo, with their issues under
+  // them: an issue of one isn't a row of its own. Not while filtering.
+  const projects = S.filter || S.project || S.scope === 'cycle' ? [] : (snap.projects ?? []);
+  const inProject = new Set(projects.flatMap((p) => p.issues.map((i) => i.item)));
+  const projectShown = (p: (typeof projects)[number]) =>
+    !q || `${p.title} ${p.key ?? ''}`.toLowerCase().includes(q) || p.issues.some((i) => `${i.title} ${i.key}`.toLowerCase().includes(q));
   // What the sidebar lists already: the trackers' search doesn't repeat it.
   const listedIds = new Set([
     ...snap.items.filter(shown).map((item) => item.id),
     ...(tracker?.queues ?? []).flatMap((queue) => queue.issues.map((issue) => trackerItemId(queue, issue))),
+    ...projects.flatMap((p) => [p.id, ...p.issues.map((i) => i.item)]),
   ]);
   return (
     <div className="tree" id="tree">
@@ -124,13 +132,14 @@ export function Tree() {
       ) : null}
       {snap.repos.map((repo, index) => {
         // A blocked one in its place, with its red dot: no group of its own.
-        const items = [...snap.items.filter((item) => item.repo === repo && shown(item)), ...undelegated(repo)];
+        const items = [...snap.items.filter((item) => item.repo === repo && shown(item)), ...undelegated(repo)].filter((item) => !inProject.has(item.id));
+        const groups = projects.filter((p) => p.repo === repo && projectShown(p));
         return (
           <Fragment key={repo}>
             <div className="grp">
               <span className="sq" style={{ background: repoColor(repo) }} />
               <b>{repoShort(repo)}</b>
-              <span className="n">{items.length}</span>
+              <span className="n">{items.length + groups.length}</span>
               {canDo(repo, 'acciones') ? (
                 <button
                   className="grp-add"
@@ -145,9 +154,12 @@ export function Tree() {
                 </button>
               ) : null}
             </div>
+            {groups.map((p) => (
+              <ProjectRow key={p.id} project={p} />
+            ))}
             {items.length ? (
               items.map(row)
-            ) : (
+            ) : groups.length ? null : (
               <div className="grp-empty">
                 {q || S.filter
                   ? 'Nada coincide.'

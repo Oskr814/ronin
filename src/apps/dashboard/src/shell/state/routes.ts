@@ -6,6 +6,7 @@ import {
   openExploration,
   openRequests,
   openRequest,
+  openProject,
   openDeploys,
   openMetrics,
   openMeetings,
@@ -17,7 +18,7 @@ import { loadDetail, loadRuns, refresh } from './reading.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
 
 // ---------- routes
-// /pedidos, /pedidos/<n> (#132), /portal (the accounts, admins only),
+// /pedidos, /pedidos/<n> (#132), /proyectos/<n> (#954), /portal (the accounts, admins only),
 // /reuniones and /reuniones/<n> (#62), /exploraciones and
 // /exploraciones/<owner>/<repo>/<app> (#155), /despliegues (#158, admins
 // only), /metricas[/suscripcion] (#222, admins only), /ajustes/… (#174):
@@ -25,6 +26,7 @@ import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
 export function openPortalPath(): boolean {
   const n = /^\/pedidos\/(\d+)$/.exec(location.pathname)?.[1];
   const r = /^\/reuniones\/(\d+)$/.exec(location.pathname)?.[1];
+  const proj = /^\/proyectos\/(\d+)$/.exec(location.pathname)?.[1];
   const x = /^\/exploraciones\/([\w.-]+\/[\w.-]+)\/([^/]+)$/.exec(location.pathname);
   const aj = /^\/ajustes(?:\/(\w+))?(?:\/([\w-]+))?(?:\/([\w.-]+))?(?:\/([\w.-]+))?$/.exec(location.pathname);
   if (aj && aj[1] === 'usuarios' && aj[2] === 'cuenta' && aj[3]) openSettings('usuarios', null, null, aj[3]);
@@ -39,6 +41,7 @@ export function openPortalPath(): boolean {
   else if (/^\/metricas(\/(suscripcion|pedidos|autonomia))?$/.test(location.pathname) && S.snap!.access?.admin)
     openMetrics(location.pathname.split('/')[2] ?? 'trabajo');
   else if (r) openMeeting(Number(r));
+  else if (proj) openProject(`project:${proj}`);
   else if (location.pathname === '/reuniones') openMeetings();
   else if (n) openRequest(Number(n));
   else if (location.pathname === '/pedidos') openRequests();

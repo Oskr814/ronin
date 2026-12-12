@@ -7,6 +7,7 @@ import { GithubCtx } from './GithubCtx.js';
 import { LinearCtx } from './LinearCtx.js';
 import { CHECK_STATE, prUrl, sliceState } from './model.js';
 import { Preview } from './Preview.js';
+import { ItemProject } from './ProjectCtx.js';
 import { QuotaWait } from './QuotaWait.js';
 
 export function ItemCtx({ item }: { item: Item }) {
@@ -40,6 +41,7 @@ export function ItemCtx({ item }: { item: Item }) {
         </section>
       ) : null}
       <QuotaWait item={item} />
+      <ItemProject item={item} />
       {item.slices?.length ? (
         <section className="orch">
           <h3>Slices</h3>

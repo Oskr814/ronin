@@ -2,8 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-const state = vi.hoisted(() => ({ S: { extra: {} as Record<string, unknown>, sel: null as string | null }, select: vi.fn(), changed: vi.fn() }));
-vi.mock('../state.js', () => ({ api: vi.fn(), changed: state.changed, S: state.S, select: state.select }));
+const state = vi.hoisted(() => ({
+  S: { extra: {} as Record<string, unknown>, sel: null as string | null, page: null, proj: null },
+  select: vi.fn(),
+  changed: vi.fn(),
+  openProject: vi.fn(),
+}));
+vi.mock('../state.js', () => ({ api: vi.fn(), changed: state.changed, S: state.S, select: state.select, openProject: state.openProject }));
 
 const { TrackerResults } = await import('./TrackerSearch.js');
 type Group = Parameters<typeof TrackerResults>[0]['groups'][number];
@@ -59,6 +64,32 @@ describe('TrackerResults', () => {
     expect(state.S.extra['tienda/KAN-31']).toMatchObject({ repo: REPO, key: 'KAN-31', title: 'Caja 31' });
     expect(opened).toHaveBeenCalledWith('https://contoso.atlassian.net/browse/KAN-5', '_blank', 'noopener');
     expect(state.select).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the projects it found first, with what its tracker calls them, and opens one', () => {
+    // Arrange
+    const epic = {
+      id: 'project:7',
+      kind: 'epic',
+      term: { one: 'épico', many: 'épicos', article: 'el' as const, prefix: '' },
+      key: 'KAN-20',
+      title: 'Pagos en línea',
+      state: 'En curso',
+      open: true,
+      total: 5,
+      done: 2,
+    };
+    render(<TrackerResults {...props} groups={[group({ hits: [hit(31)], projects: [epic] })]} />);
+
+    // Act
+    fireEvent.click(screen.getByText('Pagos en línea'));
+
+    // Assert
+    expect([...document.querySelectorAll('.item.trk')].map((b) => b.textContent)).toEqual([
+      'ÉpicoPagos en líneaÉpico · KAN-20, En curso, 5 issues',
+      'Caja 31KAN-31, En curso, sin asignar',
+    ]);
+    expect(state.openProject).toHaveBeenCalledWith('project:7');
   });
 
   it('says it is asking, and when the tracker failed offers to try again', () => {

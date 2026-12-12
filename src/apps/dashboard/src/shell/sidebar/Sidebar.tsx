@@ -20,12 +20,16 @@ export function Sidebar() {
         </svg>
         <input
           id="q"
-          placeholder={`Buscar un issue (título, número o ${w.change.one})`}
+          placeholder={`Buscar (título, código, enlace o ${w.change.one})`}
           aria-label="Buscar"
           value={S.q}
           onChange={(e) => {
             S.q = e.target.value;
             changed();
+          }}
+          // Enter opens the first one found (#954): a project pasted by its link, an issue by its code.
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && S.q.trim()) document.querySelector<HTMLButtonElement>('#tree button.item')?.click();
           }}
         />
       </label>

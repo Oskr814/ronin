@@ -170,6 +170,7 @@ describe('the shell, in React', () => {
       ['/pedidos/7', 'request', '/pedidos/7'],
       ['/reuniones', 'meetings', '/reuniones'],
       ['/reuniones/3', 'meeting', '/reuniones/3'],
+      ['/proyectos/4', 'project', '/proyectos/4'],
       ['/despliegues', 'deploys', '/despliegues'],
       ['/metricas', 'metrics', '/metricas'],
       ['/metricas/pedidos', 'requestMetrics', '/metricas/pedidos'],

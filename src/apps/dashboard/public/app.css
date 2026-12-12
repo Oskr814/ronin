@@ -12214,3 +12214,60 @@ select.cv-pill {
     display: none;
   }
 }
+
+/* A tracker's project (#954): an epic, a Linear project, a milestone or a
+   parent issue. In the sidebar, its row with how many of its issues are
+   done and, under it, its issues, as an issue's slices. */
+.proj-ic {
+  width: 14px;
+  height: 14px;
+  color: var(--proj-2);
+  flex: none;
+}
+.item.proj {
+  align-items: center;
+}
+.item.proj .t {
+  font-weight: 600;
+}
+.kids.proj-kids {
+  border-left: 2px solid color-mix(in srgb, var(--proj-2) 45%, transparent);
+}
+/* How much is done, as a ring (ui/components/progress-ring), beside its words. */
+.ring-c .pring {
+  flex: none;
+}
+.ring-c {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+.tree .ring-c {
+  font-size: 11px;
+  line-height: 1;
+}
+.tree .ring-c .pring {
+  width: 11px;
+  height: 11px;
+}
+/* Its page: its issues, each with its changes. */
+.proj-t .ghi {
+  vertical-align: -2px;
+  margin-right: var(--s-1);
+}
+.proj-prs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.proj-prs small {
+  display: inline;
+}
+.proj-prs .old {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.orch .sl .slt.cur {
+  font-weight: 600;
+}
