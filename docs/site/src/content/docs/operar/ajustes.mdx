@@ -156,6 +156,7 @@ Sin `--codex-home`, es la de `CODEX_HOME` o `~/.codex`. Para volver a Claude: `p
 - **El modelo:** los niveles nombran modelos de Claude (opus, sonnet, haiku). Codex corre con el suyo, salvo que la conexión diga cuál usar por cada uno (`config.models`, por ejemplo `{"opus": "<un modelo de Codex>"}`). El esfuerzo sí vale.
 - **La cuota:** Codex no dice cuánto queda. Cuando una corrida topa el límite, la cuenta queda sin cuota hasta la hora que dice el aviso de Codex o, si no la dice, una hora después.
 - **El costo:** Codex no lo informa, así que sus corridas no lo muestran.
+- **En una conversación** (el chat del spec, el compañero): la respuesta se va escribiendo mientras llega, y cada paso (lo que lee, busca, corre o edita, y lo que busca en internet) se ve como con Claude. Lo que no se puede es escribirle mientras trabaja: el mensaje espera a que termine el turno.
 - **La sesión:** si se pierde, ronin espera y avisa como con Claude ([Docker](/ronin/operar/docker/#el-día-a-día)).
 
 GitHub Issues se elige a mano también en una instalación que ya existía: al actualizar, ronin deja de tomar trabajo hasta que un administrador lo elige. Cada elección queda en el Registro y en los eventos del modelo, con quién y cuándo.

@@ -6,7 +6,7 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 
 useTestDb(['quotas']);
 
-const { allowedCommand, commandDecision, commandStep, innerCommand, LiveCodex, patchPaths } = await import('./live.js');
+const { allowedCommand, commandDecision, commandStep, innerCommand, LiveCodex, patchPaths, toolStep } = await import('./live.js');
 const { quotaFor } = await import('@platform/quotas/quotas.js');
 const { codexQuotaKey } = await import('./quota.js');
 const { codexCallsIn, codexRpcIn, installFakeCodex, scriptCodex } = await import('./simulator/fake-codex.js');
@@ -196,6 +196,54 @@ describe("Codex's live agent", () => {
     expect((await quotaFor(codexQuotaKey('equipo'))).state).toBe('exhausted');
   });
 
+  it('gives its text as it comes, a new message after what it said before, and not again as a step', async () => {
+    // Arrange
+    const delta = (itemId: string, text: string) => ({ method: 'item/agentMessage/delta', params: { itemId, delta: text } });
+    scriptCodex(cwd, {
+      turns: [
+        {
+          notifications: [
+            delta('m1', 'Voy a '),
+            delta('m1', 'mirar.'),
+            { method: 'item/started', params: { item: { id: 'w1', type: 'webSearch', query: 'vitest mocks' } } },
+            delta('m2', 'Listo.'),
+            { method: 'item/completed', params: { item: { id: 'm2', type: 'agentMessage', text: 'Listo.' } } },
+          ],
+        },
+      ],
+    });
+    const agent = live({ textSteps: true, partialText: true });
+    const steps: string[] = [];
+    const texts: string[] = [];
+
+    // Act
+    await agent.start();
+    const result = await agent.ask('¿Qué falta?', (s) => steps.push(s), undefined, { onText: (t) => texts.push(t) });
+    await agent.stop();
+
+    // Assert
+    expect(texts).toEqual(['Voy a', 'Voy a mirar.', 'Voy a mirar.\n\nListo.']);
+    expect(steps).toEqual(['Buscó en internet «vitest mocks»']);
+    expect(result).toMatchObject({ ok: true, reply: 'Listo.' });
+  });
+
+  it('without partialText, gives no text as it comes and says the message as a step', async () => {
+    // Arrange
+    scriptCodex(cwd, { turns: [{ notifications: [{ method: 'item/agentMessage/delta', params: { itemId: 'm1', delta: 'Hola.' } }, said('Hola.')] }] });
+    const agent = live({ textSteps: true });
+    const steps: string[] = [];
+    const texts: string[] = [];
+
+    // Act
+    await agent.start();
+    await agent.ask('Hola', (s) => steps.push(s), undefined, { onText: (t) => texts.push(t) });
+    await agent.stop();
+
+    // Assert
+    expect(texts).toEqual([]);
+    expect(steps).toEqual(['Hola.']);
+  });
+
   it('says why when the process goes in the middle of a turn', async () => {
     // Arrange
     scriptCodex(cwd, { turns: [] });
@@ -252,6 +300,12 @@ describe("what Codex's live agent may run", () => {
     expect(commandStep({ command: "ronin-act app.exec --service db --command 'psql'", commandActions: [{ type: 'unknown' }] }, '/w')).toBe(
       'Corrió un comando en la preview',
     );
+  });
+
+  it('says the tools it calls on its own in the words the chat shows', () => {
+    expect(toolStep({ type: 'webSearch', query: 'zod v4' })).toBe('Buscó en internet «zod v4»');
+    expect(toolStep({ type: 'mcpToolCall', server: 'docs', tool: 'search' })).toBe('Usó search de docs');
+    expect(toolStep({ type: 'agentMessage' })).toBeNull();
   });
 
   it("keeps a patch's files inside the checkout", () => {
