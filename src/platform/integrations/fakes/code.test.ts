@@ -23,7 +23,11 @@ function harness(opts: FakeCodeOptions = {}): () => Promise<CodeHarness> {
       person: beto,
       missingRef: { connectionId: fake.connectionId, kind: 'change', id: `${project.repo}#999` },
       world: {
-        push: async (branch) => fake.world.push(project, branch),
+        push: async (branch, files) => fake.world.push(project, branch, files, { from: 'main' }),
+        issue: async () => fake.world.issue(),
+        failCheck: async (ref, name, log) => fake.world.setCheck(ref, name, 'failure', undefined, undefined, log),
+        addRun: async (refName, run) => void fake.world.addRun(project, refName, { ...run, url: `https://ci.example.com/${refName}` }),
+        tag: async (name, branch) => fake.world.tag(project, name, branch),
         approve: async (ref, by) => fake.world.approve(ref, by),
         requestChanges: async (ref, by) => fake.world.requestChanges(ref, by, 'Falta el test'),
         requireApprovals: async (base, count) => fake.world.requireApprovals(project, base, count),
@@ -39,6 +43,10 @@ describeCodeContract('falsa, con una app', harness());
 describeCodeContract('falsa, con una cuenta de servicio', harness({ actor: { profile: 'service_account', identity: { id: 'u-bot', login: 'ronin-bot' } } }));
 describeCodeContract('falsa, con el token del dev', harness({ actor: { profile: 'personal', identity: beto } }));
 describeCodeContract('falsa, sin auto-merge propio', harness({ capabilities: { nativeAutoMerge: false } }));
+describeCodeContract(
+  'falsa, sin lo que es de GitHub',
+  harness({ capabilities: { nativeAutoMerge: false, pendingReview: false, viewedFiles: false, reactions: false, ciJobs: false, publishReleases: false } }),
+);
 
 describe('FakeCode', () => {
   const setup = async (opts: FakeCodeOptions = {}) => {

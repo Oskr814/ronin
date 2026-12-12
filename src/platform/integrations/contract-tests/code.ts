@@ -2,14 +2,26 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import type { CodeIntegration, ProjectRef } from '../contract/code.js';
 import { expectActorConsistent, expectIntegrationError, expectOptional, readAll } from './common.js';
+import { describeChangeContent } from './code-content.js';
+import { describeChangeReview } from './code-review.js';
+import { describeCodeExtras } from './code-extras.js';
 
 // The code role's contract battery (#501, §10). Like the issues one, it
 // talks only to the contract and to the harness, which arranges the world
 // for the fake now and for each real adapter, with recordings, from S3.
 
 export interface CodeWorld {
-  // A commit on the project's branch (creating it); returns its sha.
-  push(branch: string): Promise<string>;
+  // A commit on the project's branch, and its sha: a new branch starts
+  // from the base. `files` changes the tree (null takes a file away).
+  push(branch: string, files?: Record<string, string | null>): Promise<string>;
+  // An issue of the project; its number.
+  issue(): Promise<number>;
+  // The CI fails a check of the change's head, with what its job printed.
+  failCheck(ref: ExternalRef, name: string, log: string): Promise<void>;
+  // A run of the CI on a branch or a tag.
+  addRun(refName: string, run: { name: string; state: 'success' | 'failure'; event: string; headSha: string }): Promise<void>;
+  // A tag on the branch's head.
+  tag(name: string, branch: string): Promise<void>;
   // A person approves the change.
   approve(ref: ExternalRef, by: IdentityRef): Promise<void>;
   // A person asks for changes.
@@ -34,6 +46,13 @@ export interface CodeHarness {
   missingRef: ExternalRef;
 }
 
+// What the parts of the battery share: the harness of the test that runs,
+// and opening a change on a branch of its own.
+export interface CodeContext {
+  h: () => CodeHarness;
+  open: (opts?: { title?: string; body?: string; files?: Record<string, string | null> }) => Promise<{ ref: ExternalRef; branch: string; sha: string }>;
+}
+
 export function describeCodeContract(name: string, makeHarness: () => Promise<CodeHarness>): void {
   describe(`contrato de código: ${name}`, () => {
     let h: CodeHarness;
@@ -45,13 +64,18 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
       code = h.integration;
     });
 
-    const open = async (title = 'Un cambio') => {
+    const open: CodeContext['open'] = async (opts = {}) => {
       const branch = `contract/${++branches}`;
-      const sha = await h.world.push(branch);
-      const ref = await code.openChange({ project: h.project, branch, base: h.base, title, body: 'Para probar' });
+      const sha = await h.world.push(branch, opts.files);
+      const ref = await code.openChange({ project: h.project, branch, base: h.base, title: opts.title ?? 'Un cambio', body: opts.body ?? 'Para probar' });
 
       return { ref, branch, sha };
     };
+
+    const context: CodeContext = { h: () => h, open };
+    describeChangeContent(context);
+    describeChangeReview(context);
+    describeCodeExtras(context);
 
     const cursorNow = async () => (await readAll((c) => code.changedSince(h.project, c), null)).next;
 
@@ -89,6 +113,7 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
         checks: [],
         reviews: [],
         autoMerge: false,
+        fromFork: false,
       });
     });
 
@@ -116,8 +141,8 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
     });
 
     it('lee varios cambios a la vez, en el orden pedido, y dice not_found si falta uno', async () => {
-      const a = await open('A');
-      const b = await open('B');
+      const a = await open({ title: 'A' });
+      const b = await open({ title: 'B' });
       await code.setStatus(b.ref, { name: 'ronin/review', state: 'pending' });
 
       const read = await code.getChanges([b.ref, a.ref]);
@@ -130,8 +155,8 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
     });
 
     it('lee con el cursor lo que cambió, y releer sin cambios no trae nada', async () => {
-      const a = await open('A');
-      const b = await open('B');
+      const a = await open({ title: 'A' });
+      const b = await open({ title: 'B' });
 
       const read = await readAll((c) => code.changedSince(h.project, c), null);
 
@@ -140,8 +165,8 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
     });
 
     it('un push trae otra vez el cambio, con su head nuevo y sin los checks del anterior', async () => {
-      const a = await open('A');
-      await open('B');
+      const a = await open({ title: 'A' });
+      await open({ title: 'B' });
       await code.setStatus(a.ref, { name: 'ronin/review', state: 'success' });
       const cursor = await cursorNow();
       const sha = await h.world.push(a.branch);
@@ -164,17 +189,26 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
     });
 
     it('comenta una vez por clave, también en una línea', async () => {
-      const { ref } = await open();
+      const { ref } = await open({ files: { 'src/a.ts': 'uno\ndos\ntres\n' } });
       const general = await code.comment(ref, 'Listo', 'k-1');
-      const onLine = await code.comment(ref, 'Acá', 'k-2', { path: 'src/a.ts', line: 3 });
+      const onLine = await code.comment(ref, 'Aquí', 'k-2', { path: 'src/a.ts', line: 3 });
       const cursor = await cursorNow();
 
-      const again = await code.comment(ref, 'Acá', 'k-2', { path: 'src/a.ts', line: 3 });
+      const again = await code.comment(ref, 'Aquí', 'k-2', { path: 'src/a.ts', line: 3 });
 
       expect(again).toEqual(onLine);
       expect(general.id).not.toBe(onLine.id);
       expect(await h.world.commentCount(ref)).toBe(2);
       await nothingNewSince(cursor);
+    });
+
+    it('pone un estado en otro commit, y no es de los checks del head', async () => {
+      const { ref, sha, branch } = await open();
+      await h.world.push(branch);
+
+      await code.setStatus(ref, { name: 'ronin/review', state: 'success', commitSha: sha });
+
+      expect((await code.getChange(ref)).checks).toEqual([]);
     });
 
     it('pone un estado propio entre los checks, y el mismo nombre lo reemplaza', async () => {

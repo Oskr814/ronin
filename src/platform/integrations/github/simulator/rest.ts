@@ -21,6 +21,8 @@ export interface RestResult {
   body: unknown;
   // A list's page, for the Link header.
   page?: { page: number; perPage: number; total: number };
+  // Sent as is, as text (a job's log, a raw file), instead of body.
+  text?: string;
 }
 
 interface Route {
@@ -29,11 +31,11 @@ interface Route {
   handler: (ctx: RestContext) => RestResult;
 }
 
-const REPO = '/repos/([^/]+)/([^/]+)';
+export const REPO = '/repos/([^/]+)/([^/]+)';
 
 const routes: Route[] = [];
 
-function route(method: string, path: string, handler: Route['handler']): void {
+export function route(method: string, path: string, handler: Route['handler']): void {
   routes.push({ method, pattern: new RegExp(`^${path}$`), handler });
 }
 
@@ -50,21 +52,21 @@ export function matchRoute(method: string, path: string): { handler: Route['hand
 
 // ── Helpers ──
 
-function repoOf(ctx: RestContext): string {
+export function repoOf(ctx: RestContext): string {
   const [owner, name] = ctx.params;
 
   return `${owner}/${name}`;
 }
 
-function numberOf(ctx: RestContext, at = 2): number {
+export function numberOf(ctx: RestContext, at = 2): number {
   return Number(ctx.params[at]);
 }
 
-function requireWrite(viewer: SimUser): void {
+export function requireWrite(viewer: SimUser): void {
   if (viewer.permission !== 'write') throw new SimHttpError(403, 'Resource not accessible by personal access token');
 }
 
-function paginated<T>(items: T[], query: URLSearchParams, map: (item: T) => unknown): RestResult {
+export function paginated<T>(items: T[], query: URLSearchParams, map: (item: T) => unknown): RestResult {
   const perPage = Math.min(Number(query.get('per_page') ?? 30) || 30, 100);
   const page = Math.max(Number(query.get('page') ?? 1) || 1, 1);
   const slice = items.slice((page - 1) * perPage, page * perPage);
@@ -91,7 +93,7 @@ function stringList(value: unknown, field: string): string[] {
   return value as string[];
 }
 
-function pullOf(ctx: RestContext): SimItem & { pull: SimPull } {
+export function pullOf(ctx: RestContext): SimItem & { pull: SimPull } {
   return ctx.sim.pull(repoOf(ctx), numberOf(ctx));
 }
 
@@ -323,27 +325,34 @@ route('PUT', `${REPO}/pulls/(\\d+)/merge`, (ctx) => {
 route('GET', `${REPO}/pulls/(\\d+)/reviews`, (ctx) => {
   const item = pullOf(ctx);
 
-  return paginated(item.pull.reviews, ctx.query, (r) => reviewJson(item, r));
+  const visible = item.pull.reviews.filter((r) => r.state !== 'PENDING' || r.user.id === ctx.viewer.id);
+
+  return paginated(visible, ctx.query, (r) => reviewJson(item, r));
 });
 
 route('GET', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
   const item = pullOf(ctx);
 
-  return paginated(item.pull.reviewComments, ctx.query, (c) => reviewCommentJson(item, c, ctx.api));
+  const visible = item.pull.reviewComments.filter((c) => ctx.sim.visibleTo(item, c, ctx.viewer));
+
+  return paginated(visible, ctx.query, (c) => reviewCommentJson(item, c, ctx.api));
 });
 
 route('POST', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
   const item = pullOf(ctx);
-  const { body, commit_id: commitId, path, line, side } = ctx.body;
+  const { body, commit_id: commitId, path, line, start_line: startLine, side, subject_type: subjectType, in_reply_to: inReplyTo } = ctx.body;
   requireWrite(ctx.viewer);
   if (typeof body !== 'string' || body === '') throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'body', code: 'missing_field' }]);
 
   const comment = ctx.sim.reviewComment(item, ctx.viewer, {
     body,
-    commitId: String(commitId ?? ''),
+    commitId: inReplyTo ? undefined : String(commitId ?? ''),
     path: String(path ?? ''),
-    line: Number(line),
+    line: line === undefined ? null : Number(line),
+    startLine: startLine === undefined ? null : Number(startLine),
     side: side === 'LEFT' ? 'LEFT' : 'RIGHT',
+    subjectType: subjectType === 'file' ? 'file' : 'line',
+    inReplyTo: inReplyTo ? Number(inReplyTo) : null,
   });
 
   return { status: 201, body: reviewCommentJson(item, comment, ctx.api) };

@@ -1,0 +1,119 @@
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { ProjectRef } from '@platform/integrations/contract/code.js';
+import type { ChangeCommit, ChangedFile, ChangedFileStatus, ChangeFiles, ChangeFilter, ListedChange } from '@platform/integrations/contract/code-content.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { identityOf } from '../code-nodes.js';
+import { repoOf } from '../shared.js';
+import type { GithubCodeCore } from './core.js';
+import { CHANGES_LIST, CHANGES_PER_PAGE, type Connection, type ListedNode } from './queries.js';
+
+// What a pull request carries, and the lists of them (#970,
+// contract/code-content.ts), with the connection's own credential.
+
+const DEFAULT_FIRST = 100;
+
+// GitHub lists at most this many files of a pull request.
+const MAX_FILES = 3000;
+
+const STATES = { open: ['OPEN'], closed: ['CLOSED'], merged: ['MERGED'], all: null } as const;
+
+interface RestFile {
+  filename: string;
+  previous_filename?: string | null;
+  status: ChangedFileStatus;
+  additions: number;
+  deletions: number;
+  patch?: string | null;
+}
+
+function fileOf(f: RestFile): ChangedFile {
+  return {
+    path: f.filename,
+    status: f.status,
+    additions: f.additions,
+    deletions: f.deletions,
+    ...(f.previous_filename ? { previousPath: f.previous_filename } : {}),
+    ...(f.patch ? { patch: f.patch } : {}),
+  };
+}
+
+// By pages of CHANGES_PER_PAGE until `first` pass the filters GitHub
+// doesn't take (a branch's prefix, the author).
+export async function listChanges(core: GithubCodeCore, project: ProjectRef, filter: ChangeFilter = {}): Promise<ListedChange[]> {
+  const repo = repoOf(project.repo);
+  const first = filter.first ?? DEFAULT_FIRST;
+  const listed: ListedChange[] = [];
+  let after: string | null = null;
+
+  do {
+    const data: { repository: { pullRequests: Connection<ListedNode> } | null } = await core.client.graphql(CHANGES_LIST, {
+      owner: repo.owner,
+      name: repo.name,
+      states: STATES[filter.state ?? 'open'],
+      base: filter.base ?? null,
+      head: filter.branch ?? null,
+      first: CHANGES_PER_PAGE,
+      after,
+    });
+    if (!data?.repository) throw new IntegrationError('not_found', `GitHub: no hay un repositorio ${repo.fullName}`);
+
+    const page = data.repository.pullRequests;
+    for (const node of page.nodes) {
+      if (filter.branchPrefix !== undefined && !node.headRefName.startsWith(filter.branchPrefix)) continue;
+      if (filter.author !== undefined && identityOf(node.author)?.id !== filter.author.id) continue;
+
+      listed.push({
+        ...core.view(repo, node),
+        closes: node.closingIssuesReferences.nodes.map((i) => `${i.repository.nameWithOwner}#${i.number}`),
+        mergeCommitSha: node.mergeCommit?.oid ?? null,
+      });
+    }
+    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+  } while (after && listed.length < first);
+
+  return listed.slice(0, first);
+}
+
+export async function changeFiles(core: GithubCodeCore, ref: ExternalRef): Promise<ChangeFiles> {
+  const { repo, number } = core.parseRef(ref);
+  const [pull, files] = await Promise.all([
+    core.restPull(core.client, repo, number),
+    core.client.paginate<RestFile>(`/repos/${repo.fullName}/pulls/${number}/files`),
+  ]);
+
+  return { headSha: pull.head.sha, baseSha: pull.base.sha, files: files.map(fileOf), truncated: files.length >= MAX_FILES };
+}
+
+export async function changeCommits(core: GithubCodeCore, ref: ExternalRef): Promise<ChangeCommit[]> {
+  const { repo, number } = core.parseRef(ref);
+  type Raw = { sha: string; author: { id: number; login: string } | null; commit: { message: string; author: { name: string; date: string } | null } };
+  const raw = await core.client.paginate<Raw>(`/repos/${repo.fullName}/pulls/${number}/commits`);
+
+  return raw.map((c) => ({
+    sha: c.sha,
+    subject: c.commit.message.split('\n')[0]!,
+    author: c.author ? { id: String(c.author.id), login: c.author.login } : null,
+    authorName: c.commit.author?.name ?? c.author?.login ?? '',
+    at: c.commit.author?.date ? new Date(c.commit.author.date) : null,
+  }));
+}
+
+// GitHub gives the first 300 files of a commit.
+export async function commitFiles(core: GithubCodeCore, project: ProjectRef, sha: string): Promise<ChangedFile[]> {
+  const repo = repoOf(project.repo);
+  const { data } = await core.client.rest<{ files?: RestFile[] }>('GET', `/repos/${repo.fullName}/commits/${encodeURIComponent(sha)}`);
+
+  return (data.files ?? []).map(fileOf);
+}
+
+// The contents API gives a file up to 1 MB in base64; a bigger one comes
+// without them, and is read raw.
+export async function fileAt(core: GithubCodeCore, project: ProjectRef, sha: string, path: string): Promise<string> {
+  const repo = repoOf(project.repo);
+  const at = `/repos/${repo.fullName}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(sha)}`;
+  const { data } = await core.client.rest<{ type?: string; encoding?: string; content?: string } | unknown[]>('GET', at);
+  if (Array.isArray(data) || data.type !== 'file') throw new IntegrationError('not_found', `GitHub: ${path} no es un archivo en ${sha}`);
+  if (data.encoding === 'base64' && data.content !== undefined) return Buffer.from(data.content, 'base64').toString('utf8');
+
+  return core.client.text(at);
+}

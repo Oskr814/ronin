@@ -92,6 +92,20 @@ export class GithubClient {
     return { status: response.status, data: this.parse<T>(text, label), headers: response.headers, etag: response.headers.get('etag') };
   }
 
+  // A GET whose answer is text and not JSON (#970): a job's log, a file's
+  // raw contents. A redirect (a log is served from elsewhere) is followed
+  // without the token.
+  async text(path: string, accept = 'application/vnd.github.raw'): Promise<string> {
+    const label = `GET ${path}`;
+    const response = await this.send('GET', this.urlOf(path), label, undefined, { Accept: accept });
+    const text = await this.textOf(response, label);
+
+    await this.noteRateLimit(readRateLimit(response.headers, response.status, this.now()), bucketOf(response.headers, 'core'));
+    if (!response.ok) throw this.errorOf(label, response, text);
+
+    return text;
+  }
+
   // Every page of a list, following Link's next. 100 per page unless the
   // path says otherwise.
   async paginate<T>(path: string): Promise<T[]> {

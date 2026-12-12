@@ -54,7 +54,7 @@ query($owner: String!, $repo: String!, $after: String) {
 }`;
 
 const RELEASES_QUERY = `
-query($owner: String!, $repo: String!, $after: String) {
+query RepoReleases($owner: String!, $repo: String!, $after: String) {
   repository(owner: $owner, name: $repo) {
     releases(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
       nodes { tagName createdAt publishedAt isPrerelease isDraft }
