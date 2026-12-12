@@ -164,7 +164,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
           <td className="c none" />
         </>
       );
-    const on = sel(side, n) ? ' sel' : '';
+    const on = sel(side, n) ? ' sel' : side === 'RIGHT' && n !== undefined && ctx.marked?.has(n) ? ' asked' : '';
     return (
       <>
         {num(`${l.t}${on}`, side, n, hunk, l.text)}
@@ -203,9 +203,11 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
         const side = r.l.t === 'del' ? 'LEFT' : 'RIGHT';
         // Named by its side and number.
         const k = r.l.t === 'del' ? `o${r.l.o}` : `n${r.l.n}`;
+        // Asked of ronin (#960): its lines stay marked.
+        const asked = side === 'RIGHT' && r.l.n !== undefined && ctx.marked?.has(r.l.n) ? ' asked' : '';
         return (
           <Fragment key={i}>
-            <tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : ''}`}>
+            <tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : asked}`}>
               {num('', 'LEFT', r.l.o, r.hunk)}
               {num('', 'RIGHT', r.l.n, r.hunk, r.l.text)}
               <td className="c">

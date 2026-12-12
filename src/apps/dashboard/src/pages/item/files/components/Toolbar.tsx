@@ -5,8 +5,8 @@ import type { PrFile } from '../diff.js';
 import type { PrFiles } from '../model.js';
 import { prefs, saveDiffMode } from '../prefs.js';
 import type { Present } from '../usePresent.js';
+import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
 import { PresentButton } from './PresentButton.js';
-import { CHANGES_PANEL } from './ChangesPanel.js';
 import { CommitPicker } from './CommitPicker.js';
 
 interface Props {
@@ -18,8 +18,12 @@ interface Props {
   present: Present;
   // ronin's PR whose internal review is still to come: its presentation comes after it (#917).
   presentAfterReview: boolean;
-  // The changes asked of ronin that aren't sent yet (#898, part 6).
-  changes: number;
+  // What was asked of ronin in the PR (#960), and whether its list is open.
+  ronin: number;
+  roninOpen: boolean;
+  toggleRonin(): void;
+  // How many files were marked viewed.
+  seen: number;
   canAsk: boolean;
   // What the person's review carries, or how to start one.
   review: ReactNode;
@@ -27,8 +31,9 @@ interface Props {
 }
 
 // Above the diffs: the tree's button on a phone, which commits (#946), where the files come from,
-// unified or side by side, the presentation, the count, and the review.
-export function Toolbar({ item, data, files, tree, setTree, present, presentAfterReview, changes, canAsk, review, redraw }: Props) {
+// unified or side by side, the presentation, what was asked of ronin, the count, the review,
+// and how many files were viewed.
+export function Toolbar({ item, data, files, tree, setTree, present, presentAfterReview, ronin, roninOpen, toggleRonin, seen, canAsk, review, redraw }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? `https://github.com/${item.repo}/pull/${data.pr}` : null;
@@ -61,9 +66,9 @@ export function Toolbar({ item, data, files, tree, setTree, present, presentAfte
         ask={() => void present.ask()}
         toggle={() => present.setOpen(!present.shown)}
       />
-      {changes > 0 && (
-        <button className="btn-s" onClick={() => document.getElementById(CHANGES_PANEL)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
-          Cambios pedidos · {changes}
+      {ronin > 0 && (
+        <button type="button" className="btn-s rn-btn" aria-pressed={roninOpen} title="Lo que se le preguntó o pidió a ronin" onClick={toggleRonin}>
+          ronin · {ronin}
         </button>
       )}
       <span>
@@ -75,6 +80,13 @@ export function Toolbar({ item, data, files, tree, setTree, present, presentAfte
       {data.error && <span className="bad">GitHub no respondió: {data.error}</span>}
       <span className="m hint-c">Clic en un número de línea para comentarla</span>
       {review}
+      <span
+        className={`seen-c${seen === files.length ? ' done' : ''}`}
+        title={seen === files.length ? 'Todos los archivos vistos' : `Faltan ${files.length - seen}`}
+      >
+        <ProgressRing done={seen} total={files.length} />
+        {seen} / {files.length} vistos
+      </span>
       {url && (
         <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">
           En GitHub ↗

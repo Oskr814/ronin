@@ -3685,6 +3685,62 @@ details.sec li {
     12px 'JetBrains Mono',
     monospace;
 }
+.fbadges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+/* What was asked of ronin on the file (#960): its seal and how many, apart from GitHub's threads. */
+.ffile .rnk {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--hanko);
+  font:
+    11px 'JetBrains Mono',
+    monospace;
+}
+.ffile .rnk img {
+  width: 11px;
+  height: 11px;
+}
+/* A long name cut in the middle: its end, with the extension, stays (#960). */
+.nm.mid,
+.fn.mid {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.nm.mid .h,
+.fn.mid .h {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nm.mid .t,
+.fn.mid .t {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* Todos / Con ronin, over the tree. */
+.ftree .tfilt {
+  display: flex;
+  gap: var(--s-1);
+  padding: 0 var(--s-3) var(--s-2);
+}
+.ftree .tfilt button {
+  padding: 2px var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.ftree .tfilt button[aria-pressed='true'] {
+  background: var(--raise);
+  color: var(--ink);
+}
 .ffile .talk {
   display: inline-flex;
   align-items: center;
@@ -3762,6 +3818,23 @@ details.sec li {
   color: var(--run);
   text-decoration: none;
 }
+/* How many files were viewed, before En GitHub (#960): small, with its ring. */
+.ftool .seen-c {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ftool .seen-c.done {
+  color: var(--ok);
+}
+.ftool .seen-c + .gh {
+  margin-left: 0;
+}
 .ftool .bad,
 .fgap .bad {
   color: var(--crit);
@@ -3819,6 +3892,24 @@ details.sec li {
 .fcard > header .p b {
   font-weight: 500;
   color: var(--ink);
+}
+/* The folder goes first, from its start; the name only if it still doesn't fit, in the middle (#960). */
+.fcard > header .p {
+  display: flex;
+}
+.fcard > header .p .pd {
+  flex: 0 1000 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.fcard > header .p b {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
 }
 .fbig {
   display: block;
@@ -4036,20 +4127,17 @@ table.fdiff tr.fthreads td {
   border-radius: 4px;
   padding: 0 var(--s-1);
 }
-.fseen {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: 0 var(--s-3) var(--s-2);
-  font-size: 12px;
-  color: var(--muted);
-}
 .ffile .ck {
   color: var(--ok);
   font-size: 12px;
 }
 .ffile.seen .nm {
   color: var(--muted);
+}
+/* A viewed file goes faint in the tree, with its ✓ (#960). */
+.ffile.seen .nm,
+.ffile.seen .fbadges {
+  opacity: 0.55;
 }
 .ftool .hint-c {
   font-size: 12px;
@@ -4058,6 +4146,21 @@ table.fdiff tr.fthreads td {
 .fcard > header .fcfile {
   padding: 2px var(--s-2);
   font-size: 12px;
+}
+/* Commenting the file: a button with its icon, next to Visto (#960). */
+.fcard > header .fcfile.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s-1) var(--s-2);
+  color: var(--muted);
+}
+.fcard > header .fcfile.ico:hover {
+  color: var(--ink);
+}
+.fcard > header .fcfile.ico svg {
+  display: block;
+  flex: none;
 }
 .fviewed {
   display: inline-flex;
@@ -4073,11 +4176,20 @@ table.fdiff tr.fthreads td {
 }
 .fviewed input {
   margin: 0;
-  accent-color: var(--ok);
+  accent-color: var(--run);
 }
+.fviewed:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+/* Viewed, in blue as in GitHub (#960). */
 .fviewed.on {
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 50%, var(--rule));
+  background: color-mix(in srgb, var(--run) 14%, transparent);
+  border-color: color-mix(in srgb, var(--run) 55%, var(--rule));
+  color: var(--ink);
+}
+.fviewed.on input {
+  accent-color: var(--run);
 }
 table.fdiff td.n.fl {
   cursor: pointer;
@@ -4087,7 +4199,9 @@ table.fdiff td.n.fl:hover {
   box-shadow: inset 2px 0 0 var(--run);
 }
 table.fdiff tr.sel td,
-table.fdiff td.sel {
+table.fdiff td.sel,
+table.fdiff tr.asked td,
+table.fdiff td.asked {
   box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--warn) 16%, transparent);
 }
 .dthread .tfoot {
@@ -11829,6 +11943,64 @@ html.ws-change .bar-s {
 .fdiffs > .dthread.chg-panel {
   margin: var(--s-3) var(--s-4) 0;
   scroll-margin-top: var(--s-7);
+}
+/* What was asked of ronin in the PR, by file (#960): behind «ronin · N», where the changes' panel was. */
+.fdiffs > .dthread.rn-panel {
+  margin: var(--s-3) var(--s-4) 0;
+  max-width: none;
+  scroll-margin-top: var(--s-7);
+}
+.rn-panel .rn-list {
+  padding-bottom: var(--s-2);
+}
+.rn-panel .rn-file {
+  padding: var(--s-2) var(--s-3) 0;
+  font:
+    12px 'JetBrains Mono',
+    monospace;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+.rn-panel .rn-it {
+  display: grid;
+  grid-template-columns: 76px 112px minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--s-1) var(--s-3);
+  border-radius: 5px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.rn-panel .rn-it:hover {
+  background: var(--hover);
+}
+.rn-panel .rn-it .rt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.rn-panel .rn-it .rl {
+  white-space: nowrap;
+  font:
+    11.5px 'JetBrains Mono',
+    monospace;
+  color: var(--muted);
+}
+.kindc {
+  justify-self: start;
+  padding: 0 var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font:
+    10.5px 'JetBrains Mono',
+    monospace;
+  color: var(--muted);
 }
 /* A question to ronin and what came after (#898): each turn, the question and its answers, one after the other. */
 .dthread.asked .turn + .turn > .tc:first-child {
