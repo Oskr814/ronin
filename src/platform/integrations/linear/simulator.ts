@@ -208,6 +208,26 @@ export class LinearSimulator {
     };
   }
 
+  private projectUrl(p: SimProject) {
+    return `https://linear.app/northwind/project/${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${slugIdOf(p.id)}`;
+  }
+
+  private projectNode(p: SimProject) {
+    const status = this.projectStatuses.find((s) => s.id === p.statusId);
+    const issues = [...this.issues.values()].filter((i) => i.projectId === p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      content: p.content,
+      url: this.projectUrl(p),
+      status: status ? { name: status.name, type: status.type } : null,
+      issues: {
+        nodes: issues.map((i) => ({ ...this.node(i), attachments: { nodes: [...(this.attachments.get(i.id)?.keys() ?? [])].map((url) => ({ url })) } })),
+      },
+    };
+  }
+
   // Linear's storage, where the signed URLs point: it takes the file the
   // size it was signed for, once.
   readonly upload: LinearUpload = async (url, headers, data) => {
@@ -352,6 +372,24 @@ export class LinearSimulator {
         const members = [...this.users.values()].map((u) => ({ ...u, active: true }));
         return reply(200, { data: { team: { projects: { nodes: projects }, cycles: { nodes: team.cycles }, members: { nodes: members } } } });
       }
+      // A project with its issues (#954): by its id, or the slugId its link ends in.
+      case 'RoninProject': {
+        const project = [...this.projects.values()].find((p) => p.id === id || slugIdOf(p.id) === id);
+        return reply(200, { data: { project: project ? this.projectNode(project) : null } });
+      }
+      case 'RoninProjects': {
+        const team = this.teams.get(vars.team as string);
+        if (!team) return reply(200, { data: { team: null } });
+        const name = (vars.name as string).toLowerCase();
+        const found = [...this.projects.values()].filter((p) => p.teamId === team.id && p.name.toLowerCase().includes(name)).slice(0, vars.first as number);
+        return reply(200, { data: { team: { projects: { nodes: found.map((p) => this.projectNode(p)) } } } });
+      }
+      case 'RoninIssueProject': {
+        const issue = this.issues.get(id);
+        const project = issue?.projectId ? this.projects.get(issue.projectId) : undefined;
+        if (!issue) return notFound('Issue');
+        return reply(200, { data: { issue: { project: project ? { id: project.id, url: this.projectUrl(project) } : null } } });
+      }
       case 'RoninProjectStatuses':
         return reply(200, { data: { projectStatuses: { nodes: this.projectStatuses } } });
       case 'RoninProjectCreate': {
@@ -426,3 +464,6 @@ export class LinearSimulator {
     }
   };
 }
+
+// The short id a project's link ends in.
+const slugIdOf = (id: string) => id.split('-').pop()!;

@@ -41,6 +41,8 @@ import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands
 import { JOB_CAPS, guarded } from './jobs.js';
 import { issueJobs, ingestOutside, inProgressIssues, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
 import { followLinkedPrs } from './steps/linked.js';
+import { followProjects } from '@domains/model/projects/sync.js';
+import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
 
 // What the tick exports, from the module of each step.
@@ -161,6 +163,11 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       const db = getDb();
       await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));
+      // The trackers' projects (#954): read again on each pass, not on each event.
+      if (!scope)
+        await followProjects(db, (id) => connectionRegistry().resolve(id, 'issues'), activeRepo().productRepo).catch((error) =>
+          log.error('proyectos: no se pudieron leer de sus trackers', error),
+        );
       try {
         if (!open) return;
         await sweepOrphanedWorktrees(open);

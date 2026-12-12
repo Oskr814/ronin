@@ -4,6 +4,8 @@ import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
+import type { ProjectsRead } from '../contract/projects.js';
+import { GithubProjects } from './projects.js';
 import { repoWorkActivity } from './activity.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
@@ -120,6 +122,8 @@ export class GithubIssues implements IssuesIntegration {
   // Every label of the mapping, the block's too.
   private readonly mappedLabels: ReadonlySet<string>;
   private readonly pageSize: number;
+  // Its parent issues and milestones (#954).
+  readonly projects: ProjectsRead;
 
   constructor(opts: GithubIssuesOptions) {
     this.connectionId = opts.connectionId;
@@ -135,6 +139,7 @@ export class GithubIssues implements IssuesIntegration {
     this.blockedLabels = opts.blockedLabels ?? DEFAULT_BLOCKED_LABELS;
     this.mappedLabels = new Set([...Object.values(this.states).flatMap((s) => s.labels), ...this.blockedLabels]);
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+    this.projects = new GithubProjects({ connectionId: this.connectionId, client: this.client, repos: this.repos });
   }
 
   // With a user's token (a service account, the dev's), the identity is

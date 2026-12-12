@@ -13,7 +13,7 @@ import { follow, FOLLOW_KINDS, listFollows, unfollow } from './store.js';
 
 const followBody = z.object({
   item: z.string({ error: 'Falta qué seguir.' }).min(1, 'Falta qué seguir.').max(300),
-  kind: z.enum(FOLLOW_KINDS, { error: 'Solo se sigue un issue, un cambio o un pedido.' }),
+  kind: z.enum(FOLLOW_KINDS, { error: 'Solo se sigue un issue, un cambio, un pedido o un proyecto.' }),
   repo: z.string({ error: 'Falta el repositorio.' }).min(1, 'Falta el repositorio.').max(200),
   title: z.string().max(500).default(''),
 });

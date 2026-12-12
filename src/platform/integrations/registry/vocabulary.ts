@@ -1,3 +1,5 @@
+import type { ProjectKind } from '../contract/projects.js';
+
 // How each integration names what it holds (#611): a change of code is a
 // pull request on GitHub and a merge request on GitLab; an issue is an issue
 // on GitHub and Linear, an «incidencia» on Jira. What a person reads names
@@ -41,6 +43,18 @@ const ISSUES: Record<string, Term> = {
   linear: { ...ISSUE, prefix: '' },
   jira: { one: 'incidencia', many: 'incidencias', article: 'la', prefix: '' },
 };
+
+// What groups issues (#954, contract/projects.ts), as each tracker calls
+// it: JIRA's epic, Linear's project, GitHub's milestone or parent issue.
+export const PROJECT_TERMS: Record<ProjectKind, Term> = {
+  epic: { one: 'épico', many: 'épicos', article: 'el', prefix: '' },
+  project: { one: 'proyecto', many: 'proyectos', article: 'el', prefix: '' },
+  milestone: { one: 'milestone', many: 'milestones', article: 'el', prefix: '' },
+  parent: { one: 'issue padre', many: 'issues padre', article: 'el', prefix: '#' },
+};
+
+// Each integration by the name people know it by.
+export const INTEGRATION_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', linear: 'Linear', jira: 'JIRA' };
 
 // The words of a repo whose code is in `code` and whose issues are in
 // `issues` (two integrations' names); what neither knows, the model's.

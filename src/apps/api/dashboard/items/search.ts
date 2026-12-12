@@ -3,6 +3,10 @@ import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ExternalWork, IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
+import type { ProjectKind } from '@platform/integrations/contract/projects.js';
+import { INTEGRATION_NAMES, PROJECT_TERMS, type Term } from '@platform/integrations/registry/vocabulary.js';
+import { projectItemId } from '@domains/model/projects/store.js';
+import { searchProjects } from '@domains/model/projects/sync.js';
 import { queueLabel } from './tracker.js';
 
 // What the sidebar's search finds in each workspace's tracker (#501, step
@@ -26,6 +30,22 @@ export interface SearchHit {
   inRonin: boolean;
 }
 
+// A project the tracker found (#954): an epic, a Linear project, a
+// milestone or a parent issue. Kept by ronin, so its page opens by its id.
+export interface ProjectHit {
+  // `project:12`.
+  id: string;
+  kind: ProjectKind;
+  // What the tracker calls it: «épico», «milestone».
+  term: Term;
+  key: string | null;
+  title: string;
+  state: string;
+  open: boolean;
+  total: number;
+  done: number;
+}
+
 export interface SearchGroup {
   // «JIRA · KAN», «Linear · ENG», «GitHub · tienda».
   label: string;
@@ -33,19 +53,23 @@ export interface SearchGroup {
   // Where it goes in the sidebar.
   repo: string;
   hits: SearchHit[];
+  // Its projects, before its issues.
+  projects: ProjectHit[];
   // There are more than these: a more precise search finds them.
   more: boolean;
   // The tracker didn't answer.
   failed?: true;
 }
 
-// How many a group shows.
+// How many a group shows: issues, and projects.
 export const SHOWN = 5;
+const PROJECTS_SHOWN = 3;
 
-const NAMES: Record<string, string> = { github: 'GitHub', linear: 'Linear', jira: 'JIRA', gitlab: 'GitLab' };
+const NAMES = INTEGRATION_NAMES;
 
 interface Scope {
   workspace: string;
+  workspaceId: string;
   integration: string;
   connectionId: string;
   label: string;
@@ -72,20 +96,51 @@ async function searchOne(scope: Scope, repo: string, q: string, byRepo: boolean)
   const label = byRepo ? `${tracker} · ${repo.split('/')[1]}` : scope.label;
   try {
     const issues: IssuesIntegration = await connectionRegistry().resolve(scope.connectionId, 'issues');
-    const found = await issues.search(q, { first: SHOWN + 1, ...(byRepo ? { project: { repo } } : {}) });
+    const [found, projects] = await Promise.all([
+      issues.search(q, { first: SHOWN + 1, ...(byRepo ? { project: { repo } } : {}) }),
+      projectsFor(scope, repo, q, byRepo, label),
+    ]);
     const known = await knownWorks(
       scope.connectionId,
       found.map((w) => w.ref.id),
     );
+    // The project's own issue (a JIRA epic, a parent issue) shows as the project.
     const hits = found
+      .filter((w) => !projects.some((p) => p.key === w.key))
       .slice(0, SHOWN)
       .map((w) => hitOf(w, byRepo ? `${repo}#${w.key.replace(/^.*#/, '')}` : `${scope.workspace}/${w.key}`, known.has(w.ref.id)));
 
-    return { label, tracker, repo, hits, more: found.length > SHOWN };
+    return { label, tracker, repo, hits, projects, more: found.length > SHOWN };
   } catch (error) {
     log.error(`tablero: no se pudo buscar en ${label}`, error);
-    return { label, tracker, repo, hits: [], more: false, failed: true };
+    return { label, tracker, repo, hits: [], projects: [], more: false, failed: true };
   }
+}
+
+// Its projects that match: a failure leaves only the issues.
+async function projectsFor(scope: Scope, repo: string, q: string, byRepo: boolean, label: string): Promise<ProjectHit[]> {
+  const found = await searchProjects(
+    getDb(),
+    (id) => connectionRegistry().resolve(id, 'issues'),
+    { workspaceId: scope.workspaceId, connectionId: scope.connectionId, repo, byRepo },
+    q,
+    PROJECTS_SHOWN,
+  ).catch((error: unknown) => {
+    log.error(`tablero: no se pudieron buscar los proyectos de ${label}`, error);
+    return [];
+  });
+
+  return found.map((p) => ({
+    id: projectItemId(p.id),
+    kind: p.kind,
+    term: PROJECT_TERMS[p.kind],
+    key: p.key,
+    title: p.title,
+    state: p.stateName,
+    open: p.open,
+    total: p.children.length,
+    done: p.children.filter((c) => c.done).length,
+  }));
 }
 
 const hitOf = (w: ExternalWork, item: string, inRonin: boolean): SearchHit => ({
@@ -105,7 +160,14 @@ async function scopesOf(repos: RepoEntry[]): Promise<Scope[]> {
     .selectFrom('workspaces')
     .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
     .innerJoin('projects', 'projects.workspace_id', 'workspaces.id')
-    .select(['workspaces.slug', 'workspaces.issues_scope', 'connections.id as connectionId', 'connections.integration', 'projects.repo'])
+    .select([
+      'workspaces.slug',
+      'workspaces.id as workspaceId',
+      'workspaces.issues_scope',
+      'connections.id as connectionId',
+      'connections.integration',
+      'projects.repo',
+    ])
     .where('connections.disabled_at', 'is', null)
     .orderBy('workspaces.id')
     .orderBy('projects.repo')
@@ -116,6 +178,7 @@ async function scopesOf(repos: RepoEntry[]): Promise<Scope[]> {
     if (!mine.has(row.repo)) continue;
     const scope = bySlug.get(row.slug) ?? {
       workspace: row.slug,
+      workspaceId: String(row.workspaceId),
       integration: row.integration,
       connectionId: row.connectionId,
       label: queueLabel(row.integration, row.issues_scope),

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { setDb, type Db } from '@platform/db/db.js';
@@ -34,7 +35,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the sidebar's search in the tracker", () =>
 
   beforeEach(async () => {
     setDb(db);
-    for (const table of ['outbox', 'events', 'blocks', 'external_refs', 'tasks', 'works', 'projects', 'workspaces', 'connections'] as const)
+    for (const table of ['outbox', 'events', 'blocks', 'external_refs', 'tasks', 'works', 'tracker_projects', 'projects', 'workspaces', 'connections'] as const)
       await db.deleteFrom(table).execute();
     sim = new LinearSimulator();
     team = sim.addTeam('ENG');
@@ -94,6 +95,39 @@ describe.skipIf(!TEST_DATABASE_URL)("the sidebar's search in the tracker", () =>
       },
     ]);
     expect(closed!.hits).toMatchObject([{ item: 'tienda/ENG-2', open: false, inRonin: true }]);
+  });
+
+  it('finds a project by its name, with how many of its issues are done, and keeps it so its page opens (#954)', async () => {
+    // Arrange
+    const project = { id: randomUUID(), teamId: team, name: 'Checkout en un paso', description: '', content: '', statusId: null, leadId: null };
+    sim.projects.set(project.id, project);
+    for (const [title, type] of [
+      ['Guardar la dirección', 'completed'],
+      ['Validar el stock', 'started'],
+    ] as const) {
+      const made = sim.createIssue(team, { title });
+      sim.editIssue(made.id, { projectId: project.id, stateId: sim.teams.get(team)!.states.find((s) => s.type === type)!.id });
+    }
+
+    // Act
+    const [found] = await searchTrackers([entry], 'checkout');
+
+    // Assert
+    expect(found!.projects).toEqual([
+      {
+        id: expect.stringMatching(/^project:\d+$/),
+        kind: 'project',
+        term: expect.objectContaining({ one: 'proyecto' }),
+        key: null,
+        title: 'Checkout en un paso',
+        state: '',
+        open: true,
+        total: 2,
+        done: 1,
+      },
+    ]);
+    const kept = await db.selectFrom('tracker_projects').select(['external_id', 'repo']).execute();
+    expect(kept).toEqual([{ external_id: project.id, repo: REPO }]);
   });
 
   it('shows five, says there are more, and asks nothing for one letter', async () => {

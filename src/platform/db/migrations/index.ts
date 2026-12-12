@@ -70,6 +70,7 @@ import * as m0068 from './0068_pr_question_thread.js';
 import * as m0069 from './0069_spec_prototype_html.js';
 import * as m0070 from './0070_spec_prototype_asks.js';
 import * as m0071 from './0071_change_linked_by.js';
+import * as m0072 from './0072_tracker_projects.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -147,4 +148,5 @@ export const migrations: Record<string, Migration> = {
   '0069_spec_prototype_html': m0069,
   '0070_spec_prototype_asks': m0070,
   '0071_change_linked_by': m0071,
+  '0072_tracker_projects': m0072,
 };

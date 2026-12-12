@@ -3,7 +3,9 @@ import type { ProjectRef } from '../contract/code.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
+import { JiraProjects } from './projects.js';
 import { siteOf, type JiraClient } from './client.js';
 import { decodeCursor, encodeCursor, jqlMinute, nextPage, quoted, searchIssues, searchWords } from './search.js';
 import { fits, isCanceled, isReview, nextTransition, transitionFor } from './states.js';
@@ -63,6 +65,8 @@ export class JiraIssues implements IssuesIntegration {
   private readonly discardedLabel: string;
   private readonly pageSize: number;
   private issueType: Promise<string> | null = null;
+  // Its epics (#954).
+  readonly projects: ProjectsRead;
 
   // With the account the token is of: who it is and its time zone.
   static async connect(opts: Omit<JiraIssuesOptions, 'identity' | 'timeZone'>): Promise<JiraIssues> {
@@ -85,6 +89,13 @@ export class JiraIssues implements IssuesIntegration {
     this.blockedLabel = opts.blockedLabel ?? 'ronin:blocked';
     this.discardedLabel = opts.discardedLabel ?? 'ronin:discarded';
     this.pageSize = opts.pageSize ?? 50;
+    this.projects = new JiraProjects({
+      connectionId: this.connectionId,
+      client: this.client,
+      site: this.site,
+      project: this.project,
+      toWork: (n) => this.toWork(n),
+    });
   }
 
   async get(ref: ExternalRef): Promise<ExternalWork> {

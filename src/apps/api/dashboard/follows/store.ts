@@ -1,9 +1,10 @@
 import type { Db } from '@platform/db/db.js';
 
 // What a person of the team follows to see to it later (an issue, a pull
-// request, a portal request): their own list, nobody else's.
+// request, a portal request, a project of a tracker, #954): their own
+// list, nobody else's.
 
-export const FOLLOW_KINDS = ['issue', 'pr', 'request'] as const;
+export const FOLLOW_KINDS = ['issue', 'pr', 'request', 'project'] as const;
 export type FollowKind = (typeof FOLLOW_KINDS)[number];
 
 export interface Follow {
