@@ -284,6 +284,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     const linear = await addWork('in_progress');
     await db.updateTable('works').set({ key: 'ENG-5' }).where('id', '=', linear.id).execute();
     await db.updateTable('external_refs').set({ external_id: 'b6a0e5d2-uuid' }).where('entity_id', '=', linear.id).execute();
+    const jira = await addWork('in_progress');
+    await db.updateTable('works').set({ key: 'APP-12' }).where('id', '=', jira.id).execute();
+    await db.updateTable('external_refs').set({ external_id: '249363' }).where('entity_id', '=', jira.id).execute();
 
     const works = await workingWorks(db, REPO);
 
@@ -300,6 +303,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
         attempts: 2,
       }),
       expect.objectContaining({ workId: linear.id, number: null, key: 'ENG-5', ref: { connectionId: conn, kind: 'work', id: 'b6a0e5d2-uuid' } }),
+      expect.objectContaining({ workId: jira.id, number: null, key: 'APP-12', ref: { connectionId: conn, kind: 'work', id: '249363' } }),
     ]);
   });
 
@@ -317,7 +321,20 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
 
   it("gives the delegated works not started yet, oldest first, unless a block stops them (#503), and never a spec's tracking issue", async () => {
     const first = await addWork('ready');
-    const second = await addWork('ready');
+    const github = await addWork('ready');
+    await db
+      .updateTable('works')
+      .set({ key: `${REPO}#12` })
+      .where('id', '=', github.id)
+      .execute();
+    await db
+      .updateTable('external_refs')
+      .set({ external_id: `${REPO}#12` })
+      .where('entity_id', '=', github.id)
+      .execute();
+    const jira = await addWork('ready');
+    await db.updateTable('works').set({ key: 'APP-12' }).where('id', '=', jira.id).execute();
+    await db.updateTable('external_refs').set({ external_id: '249363' }).where('entity_id', '=', jira.id).execute();
     const stopped = await addWork('ready');
     const spec = await addWork('ready');
     await db.updateTable('works').set({ origin: 'spec' }).where('id', '=', spec.id).execute();
@@ -327,8 +344,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     const delegated = await delegatedIssues(db, REPO);
 
     expect(delegated).toEqual([
-      expect.objectContaining({ workId: first.id, number: Number(first.ref.id), ref: expect.objectContaining({ id: first.ref.id }), title: 'El total' }),
-      expect.objectContaining({ workId: second.id, number: Number(second.ref.id), ref: expect.objectContaining({ id: second.ref.id }), title: 'El total' }),
+      expect.objectContaining({ workId: first.id, number: null, ref: expect.objectContaining({ id: first.ref.id }), title: 'El total' }),
+      expect.objectContaining({ workId: github.id, number: 12, key: `${REPO}#12` }),
+      expect.objectContaining({ workId: jira.id, number: null, key: 'APP-12', ref: expect.objectContaining({ id: '249363' }) }),
     ]);
   });
 
