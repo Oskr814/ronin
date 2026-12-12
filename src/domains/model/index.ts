@@ -18,7 +18,7 @@ export {
   workingWorks,
 } from './ingest.js';
 export { claudeAccounts, prepareInstallation } from './installation.js';
-export { linkPr, LinkError, linkedPrEnded, openLinkedPrs, replacePr, unlinkPr } from './linked-changes.js';
+export { linkPr, LinkError, linkedPrEnded, linkedPrMoved, openLinkedPrs, replacePr, unlinkPr } from './linked-changes.js';
 export { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { listedProjects, projectById, projectItemId, touchOpened } from './projects/store.js';

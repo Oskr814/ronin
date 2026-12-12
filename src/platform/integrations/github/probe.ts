@@ -13,7 +13,9 @@ import type { GithubClient } from './client.js';
 //   decision, a conflict. Only when asked (some work waits for one): one
 //   GraphQL query with every open PR of ronin (its branch, ronin/…), its
 //   head, the state of its checks, its review decision and whether it
-//   merges. One point of the 5000 an hour.
+//   merges. One point of the 5000 an hour. The PRs linked by hand to an
+//   issue (#945) go in the same print, though their branch isn't ronin's:
+//   a push from the person's own machine moves them (#955).
 
 export interface ProbeState {
   // The ETag of the last first page of issues.
@@ -61,10 +63,10 @@ interface PrNode {
   commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> };
 }
 
-export async function probeRepo(client: GithubClient, repo: string, last: ProbeState, opts: { prs: boolean }): Promise<Probed> {
+export async function probeRepo(client: GithubClient, repo: string, last: ProbeState, opts: { prs: boolean; linked?: number[] }): Promise<Probed> {
   const page = await client.conditional<Array<{ number?: number }>>(ISSUES(repo), last.etag);
   const etag = page ? page.etag : last.etag;
-  const prs = opts.prs ? await openPrsPrint(client, repo) : last.prs;
+  const prs = opts.prs ? await openPrsPrint(client, repo, new Set(opts.linked ?? [])) : last.prs;
 
   const first = last.etag === null && last.prs === null;
   const issuesMoved = page !== null && last.etag !== null && etag !== last.etag;
@@ -88,13 +90,14 @@ function movedPrs(before: string, after: string): number[] {
   return differ.map((line) => Number(line.split(':')[0]));
 }
 
-// ronin's open PRs, in a line each: what the planner waits on in them.
-async function openPrsPrint(client: GithubClient, repo: string): Promise<string> {
+// ronin's open PRs and the linked ones, in a line each: what the planner
+// waits on in them.
+async function openPrsPrint(client: GithubClient, repo: string, linked: Set<number>): Promise<string> {
   const [owner, name] = repo.split('/');
   const data = await client.graphql<{ repository: { pullRequests: { nodes: PrNode[] } } }>(OPEN_PRS, { owner, name, first: 100, states: ['OPEN'] });
 
   return data.repository.pullRequests.nodes
-    .filter((pr) => pr.headRefName.startsWith('ronin/'))
+    .filter((pr) => pr.headRefName.startsWith('ronin/') || linked.has(pr.number))
     .map((pr) => [pr.number, pr.headRefOid, pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? '', pr.reviewDecision ?? '', pr.mergeable ?? ''].join(':'))
     .sort()
     .join('\n');

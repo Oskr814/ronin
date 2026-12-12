@@ -146,21 +146,39 @@ export async function unlinkPr(db: Db, repo: string, target: ExternalRef, prNumb
 }
 
 // The open pull requests linked by hand in the repo, for the tick to follow.
-export async function openLinkedPrs(db: Db, repo: string): Promise<Array<{ changeId: string; workId: string; pr: number }>> {
+export async function openLinkedPrs(db: Db, repo: string): Promise<Array<{ changeId: string; workId: string; pr: number; headSha: string | null }>> {
   const rows = await db
     .selectFrom('changes')
     .innerJoin('projects', 'projects.id', 'changes.project_id')
     .innerJoin('external_refs', (join) =>
       join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
     )
-    .select(['changes.id', 'changes.work_id', 'external_refs.external_id'])
+    .select(['changes.id', 'changes.work_id', 'changes.head_sha', 'external_refs.external_id'])
     .where('projects.repo', '=', repo)
     .where('changes.state', '=', 'open')
     .where('changes.linked_by', 'is not', null)
     .where('changes.work_id', 'is not', null)
     .execute();
 
-  return rows.map((r) => ({ changeId: r.id, workId: r.work_id!, pr: Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)) }));
+  return rows.map((r) => ({
+    changeId: r.id,
+    workId: r.work_id!,
+    pr: Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)),
+    headSha: r.head_sha,
+  }));
+}
+
+// A linked pull request got commits outside ronin (#955): its head, as the
+// tick read it. False when it was already that one.
+export async function linkedPrMoved(db: Db, changeId: string, headSha: string): Promise<boolean> {
+  const moved = await db
+    .updateTable('changes')
+    .set({ head_sha: headSha, updated_at: new Date().toISOString() })
+    .where('id', '=', changeId)
+    .where((eb) => eb.or([eb('head_sha', 'is', null), eb('head_sha', '!=', headSha)]))
+    .executeTakeFirst();
+
+  return Number(moved.numUpdatedRows) > 0;
 }
 
 // A linked pull request merged or closed without merging. The last one

@@ -8,6 +8,7 @@ import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { workingIssues } from '@domains/model/ingest.js';
+import { openLinkedPrs } from '@domains/model/linked-changes.js';
 import { hasDueWrites } from '@domains/model/outbox/outbox.js';
 import { GithubClient } from '@platform/integrations/github/client.js';
 import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
@@ -129,7 +130,8 @@ export async function schedulePortalProgress(db: Db): Promise<boolean> {
 // What tells the planner something changed outside, besides the webhooks: a
 // probe of each repo (platform/integrations/github/probe.ts), every minute
 // while a work of the repo waits for something (in progress or in review in
-// the model), every 10 when none does. When it changed, a tick of that repo
+// the model, or a PR linked by hand to an issue, #955), every 10 when none
+// does. When it changed, a tick of that repo
 // only, and an event (`github`, with what changed) for the dashboard, which
 // reads it again as after a webhook (#641). The tick every
 // tickIntervalMinutes stays, over every repo: it's the reconciliation.
@@ -145,7 +147,10 @@ export interface ProbeDeps {
   repos: () => Promise<RepoEntry[]>;
   // Whether a work of the repo waits for something outside.
   waiting: (repo: string) => Promise<boolean>;
-  probe: (repo: string, last: ProbeState, opts: { prs: boolean }) => Promise<Probed>;
+  // The open PRs linked by hand to an issue (#945): someone may push to
+  // them from outside ronin (#955), so they're watched as a waiting work.
+  linked?: (repo: string) => Promise<number[]>;
+  probe: (repo: string, last: ProbeState, opts: { prs: boolean; linked?: number[] }) => Promise<Probed>;
   // Tells the dashboard what changed in the repo.
   tell: (event: LiveEvent) => void;
   // With webhooks: when the repo's last delivery came, or null.
@@ -161,9 +166,10 @@ export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps =
     const known = probes.get(repo) ?? { state: NO_PROBE, nextAt: 0, at: 0 };
     if (now < known.nextAt) continue;
 
-    const waiting = await deps.waiting(repo);
+    const linked = deps.linked ? await deps.linked(repo) : [];
+    const waiting = (await deps.waiting(repo)) || linked.length > 0;
     try {
-      const { changed, numbers, next } = await deps.probe(repo, known.state, { prs: waiting });
+      const { changed, numbers, next } = await deps.probe(repo, known.state, { prs: waiting, linked });
       probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS), at: now });
       if (!changed) continue;
 
@@ -194,6 +200,7 @@ function probeDeps(db: Db): ProbeDeps {
   return {
     repos: loadRepos,
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
+    linked: async (repo) => (await openLinkedPrs(db, repo)).map((linked) => linked.pr),
     probe: (repo, last, opts) => probeRepo(clientOf(repo), repo, last, opts),
     tell: (event) => publishQuietly(db, event),
     ...(install().webhooks ? { delivered: (repo: string) => lastQueuedOrStarted(db, 'event', { repo }) } : {}),
