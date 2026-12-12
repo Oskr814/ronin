@@ -30,7 +30,7 @@ describe('the probe of a repo', () => {
     return pr;
   };
 
-  const probe = (last: ProbeState, prs = false) => probeRepo(client, REPO, last, { prs });
+  const probe = (last: ProbeState, prs = false, linked: number[] = []) => probeRepo(client, REPO, last, { prs, linked });
 
   it('only takes the picture the first time', async () => {
     const first = await probe(NO_PROBE, true);
@@ -86,5 +86,17 @@ describe('the probe of a repo', () => {
 
     expect(theirs.changed).toBe(false);
     expect(gh.sim.requests.filter((r) => r.operation === 'PullRequestsByUpdated')).toHaveLength(1);
+  });
+
+  it('follows a PR linked by hand to an issue as one of ronin, though its branch is not (#955)', async () => {
+    gh.sim.push(REPO, 'feature/export');
+    const pr = gh.sim.createPull(REPO, gh.sim.user('ana'), { title: 'Exportar', head: 'feature/export', base: 'main' });
+    const { next } = await probe(NO_PROBE, true, [pr.number]);
+    gh.sim.setCheck(REPO, 'feature/export', { name: 'test', conclusion: 'failure' });
+
+    const after = await probe(next, true, [pr.number]);
+
+    expect(after.changed).toBe(true);
+    expect(after.numbers).toEqual([pr.number]);
   });
 });

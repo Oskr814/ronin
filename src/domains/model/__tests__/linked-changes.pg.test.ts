@@ -3,7 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ExternalWork } from '@platform/integrations/contract/issues.js';
 import { adoptTrackerWork } from '../tracker-work.js';
-import { linkPr, LinkError, linkedPrEnded, openLinkedPrs, replacePr, unlinkPr } from '../linked-changes.js';
+import { linkPr, LinkError, linkedPrEnded, linkedPrMoved, openLinkedPrs, replacePr, unlinkPr } from '../linked-changes.js';
 
 // A pull request that already existed, linked by hand to an issue of JIRA
 // (#945), against a real Postgres: the work's change, its link in the
@@ -183,5 +183,18 @@ describe.skipIf(!TEST_DATABASE_URL)('linked pull requests', () => {
     expect(work).toBeNull();
     expect((await db.selectFrom('changes').select('state').executeTakeFirstOrThrow()).state).toBe('closed');
     expect((await outbox()).map((w) => w.operation)).toEqual(['issues.linkChange']);
+  });
+
+  it('follows its head when someone pushes to it outside ronin (#955), and says when it was already that one', async () => {
+    await linkPr(db, REPO, ref(), pr(212), 'persona');
+    const [linked] = await openLinkedPrs(db, REPO);
+
+    const moved = await linkedPrMoved(db, linked.changeId, 'def456');
+    const again = await linkedPrMoved(db, linked.changeId, 'def456');
+
+    expect(linked.headSha).toBe('abc123');
+    expect(moved).toBe(true);
+    expect(again).toBe(false);
+    expect(await openLinkedPrs(db, REPO)).toEqual([expect.objectContaining({ pr: 212, headSha: 'def456' })]);
   });
 });

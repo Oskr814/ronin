@@ -155,6 +155,28 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
     expect(probed).toEqual(['contoso/contoso +prs', 'northwind/shoppingcart', 'contoso/contoso +prs', 'contoso/contoso +prs', 'northwind/shoppingcart']);
   });
 
+  it('looks every minute, at the PRs, where a PR linked by hand is open, and hands them to the probe (#955)', async () => {
+    const asked: Array<{ prs: boolean; linked?: number[] }> = [];
+    const withLinked: ProbeDeps = {
+      ...deps([]),
+      linked: async (repo) => (repo === 'northwind/shoppingcart' ? [212] : []),
+      probe: async (_repo, _last, opts) => {
+        asked.push(opts);
+        return { changed: false, numbers: [], next: NO_PROBE };
+      },
+    };
+    await scheduleProbes(db, T0, withLinked);
+
+    await scheduleProbes(db, T0 + PROBE_WAITING_MS, withLinked);
+
+    expect(asked).toEqual([
+      { prs: true, linked: [] },
+      { prs: true, linked: [212] },
+      { prs: true, linked: [] },
+      { prs: true, linked: [212] },
+    ]);
+  });
+
   it("doesn't count a repo's tick as the reconciliation of every repo", async () => {
     await scheduleProbes(db, T0, deps(['contoso/contoso']));
 
