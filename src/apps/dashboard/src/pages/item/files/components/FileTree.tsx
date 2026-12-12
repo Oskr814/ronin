@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { FILE_STATUS, type DiffThread, type pendingOf, type PrFile } from '../diff.js';
 import { byFolder } from '../folders.js';
+import { MidName } from './MidName.js';
 
 const TALK = (
   <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
@@ -20,15 +21,21 @@ interface Props {
   tree: boolean;
   setTree(on: boolean): void;
   go(path: string): void;
+  // What was asked of ronin on each file (#960), and whether only those are shown.
+  ronin: Map<string, number>;
+  onlyRonin: boolean;
+  setOnlyRonin(on: boolean): void;
 }
 
-// The files on the left, by folder: what's said on each, what's in the
-// person's review, and whether it was viewed.
-export function FileTree({ files, threads, pending, viewed, shown, filter, setFilter, tree, setTree, go }: Props) {
+// The files on the left, by folder: what's said on each in GitHub, what's in
+// the person's review, what was asked of ronin, and whether it was viewed.
+export function FileTree({ files, threads, pending, viewed, shown, filter, setFilter, tree, setTree, go, ronin, onlyRonin, setOnlyRonin }: Props) {
   const open = (path: string) => threads.filter((t) => t.path === path && !t.isResolved).length;
   const pendingIn = (path: string) => pending.filter((x) => x.t.path === path).length;
   const lower = filter.toLowerCase();
-  const rows = byFolder(files.filter((x) => !lower || x.path.toLowerCase().includes(lower))).map(([dir, list]) => (
+  const withRonin = files.filter((f) => ronin.has(f.path)).length;
+  const only = onlyRonin && withRonin > 0;
+  const rows = byFolder(files.filter((x) => (!lower || x.path.toLowerCase().includes(lower)) && (!only || ronin.has(x.path)))).map(([dir, list]) => (
     <Fragment key={dir}>
       {dir && (
         <div className="fdir" title={dir}>
@@ -39,23 +46,40 @@ export function FileTree({ files, threads, pending, viewed, shown, filter, setFi
         const talk = open(f.path);
         const seen = viewed.has(f.path);
         const pd = pendingIn(f.path);
+        const rn = ronin.get(f.path) ?? 0;
+
         return (
-          <button key={f.path} className={`ffile${seen ? ' seen' : ''}`} data-path={f.path} aria-current={f.path === shown} onClick={() => go(f.path)}>
+          <button
+            key={f.path}
+            className={`ffile${seen ? ' seen' : ''}`}
+            data-path={f.path}
+            title={f.path}
+            aria-current={f.path === shown}
+            onClick={() => go(f.path)}
+          >
             <span className={`fst ${f.status}`} title={f.status}>
               {FILE_STATUS[f.status] ?? '?'}
             </span>
-            <span className="nm">{f.path.split('/').pop()}</span>
-            {pd > 0 && (
-              <span className="pd" title={`${pd} en tu revisión`}>
-                ✎{pd}
-              </span>
-            )}
-            {talk > 0 && (
-              <span className="talk" title={`${talk} sin resolver`}>
-                {TALK}
-                {talk}
-              </span>
-            )}
+            <MidName name={f.path.split('/').pop()!} />
+            <span className="fbadges">
+              {rn > 0 && (
+                <span className="rnk" title={`${rn} con ronin: preguntas y pedidos`}>
+                  <img src="/favicon.svg" alt="" />
+                  {rn}
+                </span>
+              )}
+              {pd > 0 && (
+                <span className="pd" title={`${pd} en tu revisión`}>
+                  ✎{pd}
+                </span>
+              )}
+              {talk > 0 && (
+                <span className="talk" title={`${talk} sin resolver en GitHub`}>
+                  {TALK}
+                  {talk}
+                </span>
+              )}
+            </span>
             {seen ? (
               <span className="ck" title="Visto">
                 ✓
@@ -70,7 +94,6 @@ export function FileTree({ files, threads, pending, viewed, shown, filter, setFi
       })}
     </Fragment>
   ));
-  const seenCount = files.filter((f) => viewed.has(f.path)).length;
 
   return (
     <div className="ftree">
@@ -80,12 +103,16 @@ export function FileTree({ files, threads, pending, viewed, shown, filter, setFi
           Cerrar
         </button>
       </div>
-      <div className="fseen">
-        <span className="fprog-bar">
-          <i style={{ width: `${(seenCount / files.length) * 100}%` }} />
-        </span>
-        {seenCount} de {files.length} vistos
-      </div>
+      {withRonin > 0 && (
+        <div className="tfilt" role="group" aria-label="Qué archivos">
+          <button type="button" aria-pressed={!only} onClick={() => setOnlyRonin(false)}>
+            Todos
+          </button>
+          <button type="button" aria-pressed={only} onClick={() => setOnlyRonin(true)}>
+            Con ronin · {withRonin}
+          </button>
+        </div>
+      )}
       <div className="frows" id="ftrows">
         {rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}
       </div>

@@ -97,7 +97,7 @@ export function AskedThread({ item, q, replies = [], repo, headSha }: { item: st
                   ) : made.commitSha ? (
                     <p>
                       Hecho, sin enviar: <span className="mono">{made.commitSha.slice(0, 7)}</span>
-                      {made.subject ? ` «${made.subject}»` : ''}. Lo ves en <i>Cambios pedidos a ronin</i> y en la preview.
+                      {made.subject ? ` «${made.subject}»` : ''}. Ya está en la preview; se envía desde <i>ronin</i>, arriba.
                     </p>
                   ) : (
                     made.reply && <Md text={made.reply} repo={repo} />

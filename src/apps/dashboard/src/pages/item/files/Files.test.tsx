@@ -200,7 +200,7 @@ const PRESENTED = {
 describe('Archivos', () => {
   it('comments a range of lines at once, with a suggestion', async () => {
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     // The new side's lines 2 and 3 (b = 3, c = 4): clicked, then Shift+clicked.
     const added = document.querySelectorAll('.fcard')[0].querySelectorAll('tr.ln.add td.fl');
     fireEvent.click(added[0]);
@@ -230,7 +230,7 @@ describe('Archivos', () => {
   it('asks ronin for a change on a range of lines, straight to it (#491)', async () => {
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     const shell = show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     const added = document.querySelectorAll('.fcard')[0].querySelectorAll('tr.ln.add td.fl');
 
     fireEvent.click(added[0]);
@@ -252,7 +252,7 @@ describe('Archivos', () => {
     // Arrange
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     const shell = show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     const line = document.querySelector('.fcard tr[data-k="n3"] td.c')!;
     const range = document.createRange();
     range.selectNodeContents(line);
@@ -279,7 +279,7 @@ describe('Archivos', () => {
     // Arrange
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     const from = document.querySelector('.fcard tr[data-k="n2"] td.c')!;
     const to = document.querySelector('.fcard tr[data-k="n3"] td.c')!;
     const range = document.createRange();
@@ -309,8 +309,8 @@ describe('Archivos', () => {
 
   it('starts a review on the whole file with Ctrl+Enter', async () => {
     const shell = show(person());
-    await screen.findByText('0 de 2 vistos');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Comentar archivo' })[1]);
+    await screen.findByText('0 / 2 vistos');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Comentar el archivo' })[1]);
     const box = document.getElementById('fcbox') as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Va en lib/.' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
@@ -415,7 +415,7 @@ describe('Archivos', () => {
     files.files.push(total);
     try {
       show(person());
-      await screen.findByText('0 de 3 vistos');
+      await screen.findByText('0 / 3 vistos');
       const card = (path: string) => document.querySelector(`.fcard[data-file="${path}"]`)!;
       const more = (path: string) => [...card(path).querySelectorAll<HTMLButtonElement>('tr.fgap button')].at(-1)!;
       const lines = (path: string) => card(path).querySelectorAll('tr.ln').length;
@@ -436,7 +436,7 @@ describe('Archivos', () => {
   it('marks files as viewed with v one after the other, each folding in place', async () => {
     // Arrange
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
 
     // Act
     fireEvent.keyDown(document, { key: 'v' });
@@ -451,7 +451,8 @@ describe('Archivos', () => {
       [FILES, { action: 'viewed', path: 'web/src/orden.ts', viewed: true }],
     ]);
     expect(inView).toBe('orden.ts');
-    expect(document.querySelector('.fseen')?.textContent).toBe('2 de 2 vistos');
+    expect(document.querySelector('.seen-c')?.textContent).toBe('2 / 2 vistos');
+    expect(document.querySelector('.seen-c')?.classList.contains('done')).toBe(true);
   });
 
   // As in GitHub: the file folds where it is, with no scrolling to another
@@ -459,7 +460,7 @@ describe('Archivos', () => {
   it('folds a file marked viewed with its checkbox in place, without scrolling to another one', async () => {
     // Arrange
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     vi.mocked(Element.prototype.scrollIntoView).mockClear();
     const [first] = screen.getAllByLabelText('Visto');
 
@@ -651,6 +652,96 @@ describe('Archivos', () => {
     expect(await screen.findByText(/Hecho, sin enviar/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Hacer el cambio' })).toBeNull();
   });
+
+  // What was asked of ronin (#960): a question on line 3 of Lista.tsx, and a change asked from a selection of lines 2–3.
+  const asked5 = () => ({
+    id: '5',
+    headSha: 'def5678',
+    path: 'web/src/Lista.tsx',
+    from: 2,
+    to: 3,
+    quote: 'const b = 3;',
+    request: 'Que c sea 5',
+    status: 'done',
+    reply: 'Listo: c es 5.',
+    subject: 'Poner 5',
+    commitSha: 'c0ffee'.padEnd(40, '0'),
+    files: ['web/src/Lista.tsx'],
+    error: null,
+    askedBy: 'carla-dev',
+    askedAt: at,
+    page: null,
+    pick: null,
+    questionId: null,
+  });
+  const row = (path: string) => document.querySelector<HTMLElement>(`.ffile[data-path="${path}"]`);
+
+  it('marks the files with something asked of ronin in the tree, apart from GitHub, and «Con ronin» shows only those (#960)', async () => {
+    // Arrange
+    questions = [answered()];
+    openPr();
+    await waitFor(() => expect(row('web/src/Lista.tsx')?.querySelector('.rnk')?.textContent).toBe('1'));
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Con ronin · 1' }));
+
+    // Assert
+    expect(row('web/src/Lista.tsx')?.querySelector('.talk')?.textContent).toBe('1');
+    await waitFor(() => expect(row('web/src/orden.ts')).toBeNull());
+    expect(document.querySelectorAll('.fcard')).toHaveLength(1);
+  });
+
+  it('leaves a change asked from a selection on its lines, as a thread with its state and its commit (#960)', async () => {
+    // Arrange
+    changes = [asked5()];
+
+    // Act
+    openPr();
+
+    // Assert
+    const thread = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.dthread[data-change="5"]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(thread.querySelector('summary')?.textContent).toBe('Pedido a ronin, líneas 2–3hecho');
+    expect(within(thread).getByRole('button', { name: 'c0ffee0' })).toBeTruthy();
+    expect([...document.querySelectorAll('tr.ln.asked')].map((r) => r.getAttribute('data-k'))).toEqual(['n2', 'n3']);
+    expect(row('web/src/Lista.tsx')?.querySelector('.rnk')?.textContent).toBe('1');
+  });
+
+  it('lists what was asked of ronin by file behind «ronin · N», and a row takes to its thread (#960)', async () => {
+    // Arrange
+    questions = [answered()];
+    changes = [asked5()];
+    openPr();
+    const list = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.rn-panel');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView);
+    scrolled.mockClear();
+
+    // Act
+    fireEvent.click(within(list).getByRole('button', { name: /Que c sea 5/ }));
+
+    // Assert
+    expect(
+      [...list.querySelectorAll('.rn-it')].map((b) => [
+        b.querySelector('.kindc')?.textContent,
+        b.querySelector('.rl')?.textContent,
+        b.querySelector('.chip')?.textContent,
+      ]),
+    ).toEqual([
+      ['pregunta', 'línea 3', 'respondida'],
+      ['pedido', 'líneas 2–3', 'hecho · c0ffee0'],
+    ]);
+    expect(list.querySelector('.rn-file')?.textContent).toBe('web/src/Lista.tsx');
+    expect(screen.getByRole('button', { name: 'ronin · 2' }).getAttribute('aria-pressed')).toBe('true');
+    expect(list.querySelector('summary')?.textContent).toContain('1 sin enviar al pull request, ya en la preview');
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(document.querySelector('.dthread[data-change="5"]')));
+  });
 });
 
 // A PR with hundreds of files (#504): each file's lines, once it comes near the view.
@@ -676,7 +767,7 @@ describe('Archivos, with the files far from the view', () => {
   it('draws the first file, and the rest as tall as their lines without them', async () => {
     show(person());
 
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
 
     expect(lines(0)).toBe(5);
     expect(lines(1)).toBe(0);
@@ -685,7 +776,7 @@ describe('Archivos, with the files far from the view', () => {
 
   it('draws a file once it comes near the view, and keeps it', async () => {
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     const far = document.querySelectorAll('.fcard')[1];
 
     act(() => near.get(far)!());
@@ -695,7 +786,7 @@ describe('Archivos, with the files far from the view', () => {
 
   it('marks the file in view in the tree as the list scrolls, and k goes on from there', async () => {
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
     const current = () => document.querySelector('.ffile[aria-current="true"] .nm')?.textContent;
 
     // Without a layout every card is at the top: the last one is in view, on the next frame.
@@ -709,7 +800,7 @@ describe('Archivos, with the files far from the view', () => {
 
   it('draws a file gone to from the tree at once, without waiting for the view', async () => {
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
 
     fireEvent.click(screen.getByRole('button', { name: /orden\.ts/ }));
 
@@ -723,7 +814,7 @@ describe('Archivos, with the files far from the view', () => {
     commits = { commits: [first, second], unsent: [{ sha: '3'.repeat(40), subject: 'Poner 5', by: 'carla-dev', at, files: 1 }], more: false };
     COMMIT_FILES[second.sha] = [{ path: 'web/src/orden.ts', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1,1 @@\n+export const orden = 1;' }];
     show(person());
-    await screen.findByText('0 de 2 vistos');
+    await screen.findByText('0 / 2 vistos');
 
     // Act
     fireEvent.click(await screen.findByRole('button', { name: /Todos los commits/ }));
@@ -735,11 +826,11 @@ describe('Archivos, with the files far from the view', () => {
     expect(await screen.findByText('Commit 2 de 2 ▾')).toBeTruthy();
     expect(screen.getByText('Para comentar, en «Todos los commits».')).toBeTruthy();
     await waitFor(() => expect(document.querySelectorAll('.fcard')).toHaveLength(1));
-    expect(screen.queryByText('Comentar archivo')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Comentar el archivo' })).toBeNull();
     expect((screen.getByRole('button', { name: 'Siguiente →' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('opens an unsent change on its commit from «Cambios pedidos a ronin», and goes back to all of them (#946)', async () => {
+  it('opens an unsent change from the chat over the preview on its commit, from the list «ronin · N», and goes back to all of them (#946)', async () => {
     // Arrange
     const sha = 'c0ffee'.padEnd(40, '0');
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
@@ -751,7 +842,7 @@ describe('Archivos, with the files far from the view', () => {
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
 
     // Act
-    fireEvent.click(await screen.findByRole('button', { name: 'c0ffee0' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Que c sea 5/ }));
 
     // Assert
     expect(await screen.findByText('Sin enviar · 1 de 1 ▾')).toBeTruthy();
@@ -760,6 +851,6 @@ describe('Archivos, with the files far from the view', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver todos' }));
 
-    expect(await screen.findByText('0 de 2 vistos')).toBeTruthy();
+    expect(await screen.findByText('0 / 2 vistos')).toBeTruthy();
   });
 });

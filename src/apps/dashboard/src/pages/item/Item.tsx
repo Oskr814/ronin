@@ -169,9 +169,9 @@ export function Item({ id }: { id: string }) {
         review.open('files');
         return taken();
       }
-      if (!typing && !asked && !decide.p && !menu && inFiles && ['j', 'k', 'v'].includes(event.key)) {
+      if (!typing && !asked && !decide.p && !menu && inFiles && ['j', 'k', 'v', 'V'].includes(event.key)) {
         event.preventDefault();
-        if (event.key === 'v') filesKeys.current?.viewed();
+        if (event.key === 'v' || event.key === 'V') filesKeys.current?.viewed();
         else filesKeys.current?.move(event.key === 'j' ? 1 : -1);
         return taken();
       }

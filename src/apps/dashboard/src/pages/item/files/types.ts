@@ -3,6 +3,8 @@ import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import type { PendingReview, PrFile, Side } from './diff.js';
 import type { PrFiles } from './model.js';
 import type { PrQuestion } from './companion.js';
+import type { PrChange } from './changes.js';
+import type { RoninEntry } from './ronin.js';
 
 // A comment being written: where, and what.
 export interface Composing {
@@ -45,6 +47,12 @@ export interface FilesCtx {
   notesOn?: boolean;
   // What's been asked of the PR's companion about its lines, and the answers (#898).
   asked?: PrQuestion[];
+  // The changes asked of it (part 6), each on its lines when asked on them (#960),
+  // and all that was asked of ronin, whose lines the diff marks.
+  changes?: PrChange[];
+  roninAsked?: RoninEntry[];
+  // The lines of the file that were asked about: a card's own.
+  marked?: Set<number>;
   data: PrFiles;
   ronin: string | undefined;
   review: PendingReview | null;

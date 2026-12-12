@@ -9,6 +9,15 @@ import { estimatedHeight, HEADER_PX, sized, useNear } from '../useNear.js';
 import { Composer } from './Composer.js';
 import { FileThread } from './FileThread.js';
 import { AskedThread } from './AskedThread.js';
+import { ChangeThread } from './ChangeThread.js';
+import { MidName } from './MidName.js';
+import { askedLines } from '../ronin.js';
+
+const TALK = (
+  <svg width="13" height="13" viewBox="0 0 11 11" aria-hidden="true">
+    <path d="M1 1.5h9v6H4.5L2 9.8V7.5H1z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+);
 
 // `eager`: its diff is drawn now, without waiting to be near the view: the
 // file gone to (j/k, the tree, a comment), the one being commented.
@@ -48,6 +57,8 @@ export const FileCard = memo(FileCardView, (prev, next) => {
     p.specSession === n.specSession &&
     p.notesOn === n.notesOn &&
     p.asked === n.asked &&
+    p.changes === n.changes &&
+    p.roninAsked === n.roninAsked &&
     p.exp[path] === n.exp[path] &&
     [...p.busy].join() === [...n.busy].join() &&
     sameComposer(p.comp, n.comp, path)
@@ -120,13 +131,23 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
   const thread = (q: (typeof asked)[number]) => (
     <AskedThread key={`q${q.id}`} item={ctx.item.id} q={q} replies={replies(q.id)} repo={ctx.item.repo} headSha={ctx.data.headSha} />
   );
+  // A change asked on lines (#960): a thread there too. One made from a question's thread goes in it.
+  const changed = (ctx.changes ?? []).filter((c) => c.path === file.path && !c.questionId);
+  const changedAt = (line: number) => changed.filter((c) => c.to === line && shownLines.has(line));
+  const changedTop = changed.filter((c) => c.to === null || !shownLines.has(c.to));
+  const changeThread = (c: (typeof changed)[number]) => <ChangeThread key={`c${c.id}`} item={ctx.item.id} repo={ctx.item.repo} c={c} />;
   const cctx: FilesCtx =
-    ctx.notesOn || asked.length
+    ctx.notesOn || asked.length || changed.length
       ? {
           ...ctx,
+          marked: askedLines(ctx.roninAsked ?? [], file.path),
           notes: (path, line) => {
             const here = notes.filter((n) => n.file === path && n.at.mode === 'code' && n.at.line === line);
-            const cards = [...here.map((n) => <CommentCard key={n.id} item={ctx.item.id} c={n} />), ...askedAt(line).map(thread)];
+            const cards = [
+              ...here.map((n) => <CommentCard key={n.id} item={ctx.item.id} c={n} />),
+              ...askedAt(line).map(thread),
+              ...changedAt(line).map(changeThread),
+            ];
             return cards.length ? cards : null;
           },
         }
@@ -136,19 +157,31 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
       <button className="fold" aria-expanded={!folded} aria-label={folded ? 'Abrir' : 'Plegar'} onClick={toggle}>
         <span className="chev">▸</span>
       </button>
-      <span className="p" title={file.path}>
-        {file.previousPath && <span>{file.previousPath} → </span>}
-        <span>{parts.length ? `${parts.join('/')}/` : ''}</span>
-        <b>{name}</b>
+      <span className="p" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}>
+        {file.previousPath && <span className="pd">{file.previousPath} → </span>}
+        {parts.length > 0 && (
+          <span className="pd">
+            <bdi>{parts.join('/')}/</bdi>
+          </span>
+        )}
+        <b>
+          <MidName name={name!} className="fn" />
+        </b>
       </span>
       {markdown && !folded && <MdToggle mode={mode} set={setMode} />}
       <span className="addel">
         <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
       </span>
-      <button className="btn-s fcfile" title="Comentar el archivo entero" onClick={() => ctx.openComposer({ path: file.path, subject: 'file' })}>
-        Comentar archivo
+      <button
+        type="button"
+        className="btn-s fcfile ico"
+        title="Comentar el archivo"
+        aria-label="Comentar el archivo"
+        onClick={() => ctx.openComposer({ path: file.path, subject: 'file' })}
+      >
+        {TALK}
       </button>
-      <label className={`fviewed${seen ? ' on' : ''}`}>
+      <label className={`fviewed${seen ? ' on' : ''}`} title={seen ? 'Visto · desmarcar (V)' : 'Marcar como visto (V)'}>
         <input type="checkbox" checked={seen} onChange={(e) => setViewed(e.target.checked)} /> Visto
       </label>
     </header>
@@ -179,7 +212,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
   const body = file.patch ? diffRows(cctx, file, own) : null;
   // On top: what's about the whole file, and what's on lines no longer in the diff.
   const top = own.filter((t) => !body?.placed.has(t));
-  const above = top.length > 0 || comp || askedTop.length > 0;
+  const above = top.length > 0 || comp || askedTop.length > 0 || changedTop.length > 0;
   return (
     <section className="fcard" id={fileAnchor(file.path)} data-file={file.path} ref={card} style={sized(HEADER_PX + estimatedHeight(file))}>
       {header}
@@ -189,6 +222,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
             <FileThread key={t.url} ctx={ctx} t={t} Composer={Composer} />
           ))}
           {askedTop.map(thread)}
+          {changedTop.map(changeThread)}
           {comp}
         </div>
       )}

@@ -1,6 +1,6 @@
 import { SourceSwitch } from './LiveFiles.js';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useLayoutEffect, useReducer, type MutableRefObject } from 'react';
+import { useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
 import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
@@ -29,8 +29,10 @@ import { Toolbar } from './components/Toolbar.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
-import { currentRound, useAskChange, usePrChanges } from './changes.js';
-import { ChangesPanel } from './components/ChangesPanel.js';
+import { useAskChange, usePrChanges } from './changes.js';
+import { changesShown } from './components/ChangeActions.js';
+import { RoninList } from './components/RoninList.js';
+import { roninByFile, roninEntries, type RoninEntry } from './ronin.js';
 
 // A PR's Archivos (#111): the files on the left, their diffs on the right,
 // each review thread under the line it's on. Commenting, replying,
@@ -75,16 +77,25 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   useWatch(key, companionOn);
   const askPr = useAskPr(key);
   const askChange = useAskChange(key);
-  // The changes asked of it that aren't sent yet: the toolbar counts them and takes to them.
-  const changes = currentRound(usePrChanges(key, companionOn).data).length;
+  // The changes asked of it (part 6). With the questions, what was asked of ronin (#960):
+  // counted by file in the tree, listed behind the toolbar's «ronin · N», marked on their lines.
+  const changes = usePrChanges(key, companionOn).data;
+  const roninAsked = useMemo(() => roninEntries(asked, changes?.changes), [asked, changes]);
+  const roninOn = useMemo(() => roninByFile(roninAsked), [roninAsked]);
+  const [onlyRonin, setOnlyRonin] = useViewState(`files:${key}:ronin`, false);
+  // The list opens by itself while there are changes to send or discard: it took the place of their panel.
+  const [roninList, setRoninList] = useViewState<boolean | null>(`files:${key}:rn`, null);
+  const roninOpen = roninAsked.length > 0 && (roninList ?? changesShown(changes));
   // ronin's presentation of the PR (#898, part 3), above the diffs.
   const present = usePresent(key, data, api.failed);
   const isFolded = (file: PrFile) => fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES);
   const { latest, calls } = useCardCalls();
-  const files = inFolderOrder(data?.files ?? []);
+  const all = inFolderOrder(data?.files ?? []);
+  // «Con ronin» (#960): only the files something was asked about, in the tree and the diffs.
+  const files = onlyRonin && roninOn.size ? all.filter((f) => roninOn.has(f.path)) : all;
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;
-  const composer = useComposer({ key, decidable: v.decidable, w, read, comp, setComp, api, files });
+  const composer = useComposer({ key, decidable: v.decidable, w, read, comp, setComp, api, files: all });
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
   // Marked viewed, by its checkbox or with v: the file folds in place, its
@@ -123,7 +134,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       </div>
     );
 
-  if (!files.length)
+  if (!all.length)
     return (
       <div className="doc" id="doc">
         {v.item.preview?.live && (
@@ -176,6 +187,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     ...(specOpen ? { specSession: specOpen } : {}),
     ...(notesOn ? { notesOn } : {}),
     ...(asked?.length ? { asked } : {}),
+    ...(changes?.changes?.length ? { changes: changes.changes } : {}),
+    ...(roninAsked.length ? { roninAsked } : {}),
   };
   const sendAsk = async (at: Parameters<typeof askPr>[0], question: string) => {
     try {
@@ -204,7 +217,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           async change(at, request) {
             try {
               await askChange({ ...at, headSha: data.headSha }, request);
-              shell.toast('ronin hace el cambio en el taller: lo ves arriba, en «Cambios pedidos a ronin», y en la preview.');
+              shell.toast('ronin hace el cambio en el taller: queda en sus líneas, y la preview lo muestra.');
               return true;
             } catch (e) {
               if (!api.failed(e)) shell.toast(`No se pudo pedir el cambio: ${(e as Error).message}`);
@@ -219,12 +232,14 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     asking
       ? asking.ask({ path: q.path, from: q.from ?? null, to: q.to ?? q.from ?? null, quote: '' }, q.question)
       : (shell.toast('Aquí no se le puede preguntar a ronin.'), false);
+  // From the list of what was asked of ronin, to its thread, lit up.
+  const jump = (e: RoninEntry) => e.path && go(e.path, undefined, e.thread);
 
   return (
     <AskContext.Provider value={asking}>
       <div className={`doc files${tree ? ' tree' : ''}`} id="doc" data-key={`${key}:files`}>
         <FileTree
-          files={files}
+          files={all}
           threads={data.threads}
           pending={pending}
           viewed={viewed}
@@ -234,17 +249,23 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           tree={tree}
           setTree={setTree}
           go={go}
+          ronin={roninOn}
+          onlyRonin={onlyRonin}
+          setOnlyRonin={setOnlyRonin}
         />
         <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll}>
           <Toolbar
             item={v.item}
             data={data}
-            files={files}
+            files={all}
             tree={tree}
             setTree={setTree}
             present={present}
             presentAfterReview={Boolean(v.detail?.data?.internalReviewPending)}
-            changes={companionOn ? changes : 0}
+            ronin={roninAsked.length}
+            roninOpen={roninOpen}
+            toggleRonin={() => setRoninList(!roninOpen)}
+            seen={all.filter((f) => viewed.has(f.path)).length}
             canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             redraw={redraw}
@@ -263,7 +284,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               close={() => present.setOpen(false)}
             />
           )}
-          {companionOn && <ChangesPanel item={key} repo={v.item.repo} can />}
+          {roninOpen && <RoninList item={key} repo={v.item.repo} entries={roninAsked} order={all.map((f) => f.path)} can={companionOn} jump={jump} />}
           <div className="fcards">
             {files.map((f) => (
               <FileCard

@@ -21,7 +21,7 @@ interface Args {
 // Going through the files: to one (the tree, j/k, a comment), and the file
 // in view as the list scrolls, marked in the tree.
 export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw }: Args) {
-  const scrollTo = useRef<{ path: string; comment?: string } | null>(null);
+  const scrollTo = useRef<{ path: string; comment?: string; thread?: string } | null>(null);
   // The file in view as the list scrolls (#504): marked in the tree on the
   // page itself, not by drawing everything again on every file that goes by.
   const inView = useRef<string | null>(null);
@@ -30,13 +30,14 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
   const markInView = (path: string | null) => {
     for (const row of document.querySelectorAll<HTMLElement>('#ftrows .ffile')) row.setAttribute('aria-current', String(row.dataset.path === path));
   };
-  const go = (path: string, comment?: string) => {
+  // `thread`: a thread of the file to land on (#960), opened even if the file was viewed.
+  const go = (path: string, comment?: string, thread?: string) => {
     inView.current = path;
     setCur(path);
     setTree(false);
     const file = data?.files.find((f) => f.path === path);
-    if (file && isFolded(file) && !viewed.has(path)) setFold({ ...fold, [path]: false });
-    scrollTo.current = { path, comment };
+    if (file && isFolded(file) && (thread || !viewed.has(path))) setFold({ ...fold, [path]: false });
+    scrollTo.current = { path, comment, thread };
     redraw();
   };
   const jump = data && takeJump(key);
@@ -47,7 +48,7 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     scrollTo.current = null;
     const file = document.getElementById(fileAnchor(to.path));
     file?.scrollIntoView({ block: 'start' });
-    const comment = to.comment ? document.getElementById(`p-${to.comment}`) : null;
+    const comment = to.comment ? document.getElementById(`p-${to.comment}`) : to.thread ? (file?.querySelector<HTMLElement>(to.thread) ?? null) : null;
     comment?.scrollIntoView({ block: 'center' });
     landOn(comment ?? file);
   });
