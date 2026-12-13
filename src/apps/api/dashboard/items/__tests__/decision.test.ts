@@ -184,7 +184,7 @@ describe('runDecision', () => {
 
   it("sends the pending comments with the approval, and leaves the auto-merge alone when it's on or can't merge", async () => {
     pendingReview.mockResolvedValue(PENDING);
-    expect(await run({ decision: 'approve' }, { labels: ['ronin:auto-merge'] })).toEqual({ url: 'review' });
+    expect(await run({ decision: 'approve' }, { autoMerge: true })).toEqual({ url: 'review' });
     expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1', event: 'APPROVE' }));
     await run({ decision: 'approve' }, { mergeable: 'CONFLICTING' });
     expect(autoMergeDirect).not.toHaveBeenCalled();

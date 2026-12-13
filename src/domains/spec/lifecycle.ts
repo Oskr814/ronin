@@ -7,6 +7,7 @@ import { launchWorker } from '@platform/workers/worker-launch.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { getPrHead, handMergedSpecPr } from '@platform/github/github.js';
 import { modelWrites } from '../model/writes.js';
+import { specPrStateOf, specTaken } from '../model/pr-flags.js';
 import { workTargetOf } from './milestones.js';
 import { claimStart, getSession, hasQueued, openSessions, sessionsWithPr, SPEC_EVENT, SPEC_WORKER, updateSession, type SpecSession } from './store.js';
 
@@ -80,8 +81,9 @@ export async function sweepSpecs(db: Db): Promise<void> {
       .then((pr) => pr.state)
       .catch(() => 'OPEN');
     if (state === 'OPEN') continue;
-    // Merged by hand and not started yet: the tick's assignment starts its work first (discoverAssignedSpecs).
-    if (state === 'MERGED' && (await handMergedSpecPr(s.prNumber!).catch(() => null))) continue;
+    // Merged by hand and not started yet (the model says, #970): the tick's assignment starts its work first (discoverAssignedSpecs).
+    const started = state === 'MERGED' && specTaken(await specPrStateOf(db, repo, s.prNumber!));
+    if (state === 'MERGED' && !started && (await handMergedSpecPr(s.prNumber!).catch(() => null))) continue;
     await endWithPr(db, s, state === 'MERGED');
   }
 

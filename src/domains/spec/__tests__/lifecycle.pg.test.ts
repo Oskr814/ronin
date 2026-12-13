@@ -17,6 +17,7 @@ vi.mock('@platform/quotas/gate.js', () => ({ repoQuotaOut: async () => false }))
 const { withActiveRepo } = await import('@platform/agents/repo-context.js');
 const { sweepSpecs } = await import('../lifecycle.js');
 const { createSession, getSession, updateSession } = await import('../store.js');
+const { setSpecPrState } = await import('@domains/model/pr-flags.js');
 
 describe.skipIf(!TEST_DATABASE_URL)("a spec's end with its pull request", () => {
   let db: Db;
@@ -52,10 +53,15 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's end with its pull request", () => 
     const closed = await make(2, 102);
     const open = await make(3, 103);
     const byHand = await make(4, 104);
+    const startedByHand = await make(5, 105);
     states.set(101, 'MERGED');
     states.set(102, 'CLOSED');
     states.set(104, 'MERGED');
+    states.set(105, 'MERGED');
     notStarted.add(104);
+    notStarted.add(105);
+    // Its work started already: the model says so (#970), not a label.
+    await setSpecPrState(db, REPO, 105, 'done');
 
     // Act
     await withActiveRepo({ productRepo: REPO, productRepoPath: '/tmp/x' } as never, () => sweepSpecs(db));
@@ -66,9 +72,11 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's end with its pull request", () => 
     expect((await getSession(db, open))?.status).toBe('idle');
     // Merged by hand, its work not started yet: open until the tick starts it.
     expect((await getSession(db, byHand))?.status).toBe('idle');
+    expect(await getSession(db, startedByHand)).toMatchObject({ status: 'closed', outcome: 'merged' });
     expect(launched).toEqual([
       { repo: REPO, session: merged },
       { repo: REPO, session: closed },
+      { repo: REPO, session: startedByHand },
     ]);
   });
 });

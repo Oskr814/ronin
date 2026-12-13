@@ -40,11 +40,11 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
   // from the dashboard, in the model.
   issues: { closed: ['issues'], labeled: ['issues'] },
   pull_request: {
-    // A spec PR handed to ronin, a slice PR out of draft, an external PR
-    // ready for review.
+    // A slice PR out of draft, an external PR ready for review. A spec PR
+    // is handed to ronin in the model (#970), not by assigning it.
     assigned: ['assign', 'issues', 'review'],
     ready_for_review: ['assign', 'issues', 'review'],
-    // Ronin's own slice PR gets ronin:auto-merge right away
+    // Ronin's own slice PR gets auto-merge right away
     // (auto-merge.ts's labelNewSlicePrs).
     opened: ['issues', 'review', 'exploration', 'auto-merge'],
     // A new commit also moves the PR's /preview to it.
@@ -63,7 +63,7 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
   // and a spec ronin wrote starts on it) or a request for changes with no
   // inline comment.
   pull_request_review: { submitted: ['auto-merge', 'assign', ...PR_ACTIVITY] },
-  // CI finishing on a PR: one with ronin:auto-merge merges right then, a
+  // CI finishing on a PR: one with auto-merge on merges right then, a
   // slice with failing checks gets its fix-e2e.
   check_suite: { completed: ['auto-merge', 'issues'] },
   // GitHub's "released" action fires only for a real, non-draft,
@@ -161,9 +161,11 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   // (ronin reads that link later, in the issue's own run). A bot's review
   // still counts: it may matter to auto-merge.
   if (BOT_COMMENT_EVENTS.includes(eventName) && payload.sender?.type === 'Bot' && !mentions(payload.comment?.body ?? '', botLogin)) return null;
-  // Only ronin:auto-merge going on (by hand or from the tablero): ronin changes
-  // other labels on its own PRs as it works, and each of those would start
-  // another run.
+  // Only ronin:auto-merge going on: ronin writes it when the tablero turns
+  // auto-merge on (#970: the model's, the label its reflection), and the
+  // sweep runs right then. Put by hand, the sweep finds nothing new. ronin
+  // changes other labels on its own PRs as it works, and each of those
+  // would start another run.
   if (eventName === 'pull_request' && payload.action === 'labeled' && payload.label?.name !== LABEL_AUTO_MERGE) return null;
   // Only ronin:in-progress on an issue, put back by a person: ronin moves it itself as it works.
   if (

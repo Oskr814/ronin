@@ -171,7 +171,7 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
     case 'work':
       return ['ok', 'ok', e.team ? `Abrió el issue del equipo ${e.key}` : `Abrió el issue ${e.key} y se lo delegó a ronin`, null];
     case 'pr':
-      return ['ok', 'ok', `ronin abrió ${pr(e.number)}, con ronin:auto-merge`, null];
+      return ['ok', 'ok', `ronin abrió ${pr(e.number)}, con el auto-merge activado`, null];
     case 'pr-closed':
       return ['warn', 'crit', `${capital(pr(e.number))} se cerró sin merge`, null];
     case 'closed':

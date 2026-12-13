@@ -20,8 +20,9 @@ export const LABEL_DIRECT_ISSUE = 'ronin:issue-fix';
 export const LABEL_STACK_PRS = 'ronin:stack-prs';
 
 // On a PR: merge it as soon as it's approved and green — see auto-merge.ts.
-// `/auto-merge` puts it on, `/auto-merge off` takes it off, and a human can
-// set it by hand; the label itself is the state.
+// Only the reflection of the model's (#970, domains/model/pr-flags.ts),
+// turned on and off from the tablero: nothing reads it. The state labels
+// above, on a spec's PR, are the same: the reflection of its spec_state.
 export const LABEL_AUTO_MERGE = 'ronin:auto-merge';
 
 // On an issue opened from the request portal (#114): an approved prototype

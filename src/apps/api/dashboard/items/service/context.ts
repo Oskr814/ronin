@@ -7,6 +7,7 @@ import { getDb } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
 import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
+import { autoMergeOf } from '@domains/model/pr-flags.js';
 import { stuckWritesOf } from '@domains/model/stuck-writes.js';
 import type { StuckWrites } from '@domains/model/types.js';
 import { readPreviewOf } from '@domains/previews/preview.js';
@@ -104,18 +105,20 @@ async function pendingWorkRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internal, preview, stuckWrites, own] = await Promise.all([
+  const [read, internal, preview, stuckWrites, own, autoMerge] = await Promise.all([
     itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
     internalReviewOn(ctx),
     previewOn(ctx),
     stuckWritesOn(ctx),
     ownApprovalOn(ctx),
+    autoMergeOn(ctx),
   ]);
+  const pr = read.pr && { ...(own ? approvedIn(read.pr, own) : read.pr), autoMerge };
   return {
     ...ctx,
     detail: {
       ...read,
-      ...(own && read.pr ? { pr: approvedIn(read.pr, own) } : {}),
+      ...(pr ? { pr } : {}),
       ...(internal === 'failed' ? { internalReviewFailed: true } : {}),
       ...(internal === 'pending' ? { internalReviewPending: true } : {}),
       ...(preview ? { preview } : {}),
@@ -209,6 +212,19 @@ async function ownApprovalOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGit
   } catch (error) {
     log.error(`tablero: no se pudo leer la aprobación en ronin de ${ctx.entry.productRepo}#${prNumber}`, error);
     return null;
+  }
+}
+
+// Whether the item's PR has auto-merge on: the model's (#970), not its label.
+async function autoMergeOn(ctx: { entry: RepoEntry; ref: ItemRef }): Promise<boolean> {
+  const prNumber = ctx.ref.kind === 'pr' ? ctx.ref.number : ctx.ref.pr;
+  if (prNumber === undefined) return false;
+
+  try {
+    return await autoMergeOf(getDb(), ctx.entry.productRepo, prNumber);
+  } catch (error) {
+    log.error(`tablero: no se pudo leer el auto-merge de ${ctx.entry.productRepo}#${prNumber}`, error);
+    return false;
   }
 }
 

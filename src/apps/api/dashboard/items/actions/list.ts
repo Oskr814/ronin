@@ -1,6 +1,6 @@
 import { branchIdOf } from '@domains/model/stack.js';
 import { appsTouched } from '@domains/runtime/manifest.js';
-import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
+import { LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
 import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
@@ -192,15 +192,14 @@ function baseActions(
         target: prNumber,
         help: preview.paused ? `${preview.appName}, pausada: se borran también sus datos.` : `${preview.appName}, arriba ahora.`,
       });
-    const autoMerge = prDoc?.labels.includes(LABEL_AUTO_MERGE);
     actions.push(
-      autoMerge
+      prDoc?.autoMerge
         ? {
             id: 'auto-merge-off',
             label: `Desactivar el auto-merge${on}`,
             command: '/auto-merge off',
             target: prNumber,
-            help: 'Saca el label: el pull request espera a que alguien lo mergee.',
+            help: 'El pull request espera a que alguien lo mergee.',
           }
         : {
             id: 'auto-merge-on',

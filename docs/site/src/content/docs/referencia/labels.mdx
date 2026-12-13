@@ -5,7 +5,7 @@ description: "Los labels ronin:* que ronin lee y escribe en los issues y pull re
 
 import { Aside } from '@astrojs/starlight/components';
 
-ronin decide con su modelo propio, en su base de datos ([#501](https://github.com/Oskr814/ronin/issues/501)). Los labels de estado son su reflejo: ronin los escribe en GitHub para que se vea en qué está cada issue, y lee los que cambia una persona (sacar o poner `ronin:blocked`). `pnpm init-labels` crea en cada repositorio los que hacen falta.
+ronin decide con su modelo propio, en su base de datos ([#501](https://github.com/Oskr814/ronin/issues/501)). Los labels de estado son su reflejo: ronin los escribe en GitHub para que se vea en qué está cada issue, y lee los que cambia una persona en un issue (sacar o poner `ronin:blocked`). En un pull request no lee ninguno ([#970](https://github.com/Oskr814/ronin/issues/970)): el auto-merge y el estado del pull request de un spec están en el modelo, y sus labels son solo el reflejo. `pnpm init-labels` crea en cada repositorio los que hacen falta.
 
 ## El estado de un issue
 
@@ -22,7 +22,7 @@ ronin decide con su modelo propio, en su base de datos ([#501](https://github.co
 | Label | Dónde | Qué hace |
 |---|---|---|
 | `ronin:stack-prs` | Issue de tracking | Apila las slices sin esperar a que se mergee la anterior. Lo pone una persona. Ver [Specs y slices](/ronin/como-funciona/slices/). |
-| `ronin:auto-merge` | Pull request | Lo mergea apenas esté aprobado, en verde y mergeable. Ver [Auto-merge](/ronin/referencia/acciones/#auto-merge). |
+| `ronin:auto-merge` | Pull request | Tiene el auto-merge activado: lo mergea apenas esté aprobado, en verde y mergeable. Lo pone y lo saca ronin; se activa y se desactiva desde el tablero. Ver [Auto-merge](/ronin/referencia/acciones/#auto-merge). |
 | `ronin:issue-fix` | Issue | Un issue asignado directamente, no el de tracking de un spec. Lo pone ronin. |
 | `ronin:portal` | Issue | Salió de un pedido del [portal](/ronin/guias/pedidos-del-portal/). Lo pone ronin. |
 
@@ -36,5 +36,5 @@ ronin decide con su modelo propio, en su base de datos ([#501](https://github.co
 | `ronin:idea` | Además de `ronin:propuesta`: la ficha era una idea, no un problema encontrado. |
 
 <Aside type="caution">
-Los que maneja ronin no se tocan a mano, salvo `ronin:in-progress` para destrabar, `ronin:stack-prs` y `ronin:auto-merge`.
+Los que maneja ronin no se tocan a mano, salvo `ronin:in-progress` para destrabar y `ronin:stack-prs`. Poner o sacar `ronin:auto-merge`, o un label de estado en el pull request de un spec, no cambia nada.
 </Aside>

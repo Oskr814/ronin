@@ -85,19 +85,22 @@ const listIssueComments = vi.fn();
 const isTransientGhError = vi.fn();
 const getFailedChecks = vi.fn();
 const listTrackingIssues = vi.fn();
-const listAssignedSpecPrs = vi.fn(async (): Promise<unknown[]> => []);
+const viewSpecPrs = vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []);
 const listAllOpenRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
-const setPrState = vi.fn();
-const handMergedSpecPr = vi.fn(async (..._args: unknown[]): Promise<unknown> => null);
+const reflectSpecPrState = vi.fn(async (..._args: unknown[]) => {});
 const getSpecPathsFromPr = vi.fn();
 const mergeSpecPr = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
-  handMergedSpecPr: (...args: unknown[]) => handMergedSpecPr(...args),
+  viewSpecPrs: (...args: unknown[]) => viewSpecPrs(...args),
+  specPrsToStart: (raw: Array<{ number: number; state?: string; isDraft: boolean; headRefName: string }>) =>
+    raw.filter((pr) => (pr.state ?? 'OPEN') === 'OPEN').map(({ number, isDraft, headRefName }) => ({ number, isDraft, headRefName })),
+  handMergedToStart: (pr: { number: number; state?: string; headRefName: string }) =>
+    pr.state === 'MERGED' && /^ronin\/[a-z0-9-]+\/spec$/.test(pr.headRefName) ? { number: pr.number, headRefName: pr.headRefName, isDraft: false } : null,
+  legacySpecPrStates: async () => new Map(),
   getSpecPathsFromPr: (...args: unknown[]) => getSpecPathsFromPr(...args),
   mergeSpecPr: (...args: unknown[]) => mergeSpecPr(...args),
-  listAssignedSpecPrs: (...args: unknown[]) => listAssignedSpecPrs(...(args as [])),
   listAllOpenRoninPrs: (...args: unknown[]) => listAllOpenRoninPrs(...(args as [])),
-  setPrState: (...args: unknown[]) => setPrState(...args),
+  reflectSpecPrState: (...args: unknown[]) => reflectSpecPrState(...args),
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
   attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
   isTransientGhError: (...args: unknown[]) => isTransientGhError(...args),
@@ -136,6 +139,21 @@ vi.mock('@platform/state/local-state.js', () => ({
   pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
   getOwnApprovals: async () => ({}),
+  labelsImported: async () => true,
+  markLabelsImported: vi.fn(),
+}));
+
+// The spec PRs handed to ronin, and their state, in the model (#970).
+const specFlags = vi.hoisted(() => new Map<number, string>());
+const setSpecPrState = vi.fn(async (_db: unknown, _repo: string, pr: number, state: string | null) => {
+  if (state) specFlags.set(pr, state);
+  else specFlags.delete(pr);
+});
+vi.mock('@domains/model/pr-flags.js', () => ({
+  specPrStates: async () => new Map(specFlags),
+  setSpecPrState: (...args: [unknown, string, number, string | null]) => setSpecPrState(...args),
+  importSpecStates: vi.fn(),
+  specTaken: (state: string | undefined) => state === 'in-progress' || state === 'blocked' || state === 'done',
 }));
 
 const worktreeDirFor = vi.fn();
@@ -1129,30 +1147,68 @@ describe('without Claude quota', () => {
   });
 
   it("a spec isn't merged while the quota is out: it waits ready", async () => {
-    listAssignedSpecPrs.mockResolvedValueOnce([{ number: 40, isDraft: false, headRefName: 'spec/x' }]);
+    // Arrange
+    specFlags.clear();
+    specFlags.set(40, 'ready');
+    viewSpecPrs.mockResolvedValueOnce([{ number: 40, state: 'OPEN', isDraft: false, headRefName: 'spec/x' }]);
     gate.wait = out();
 
+    // Act
     const started = await discoverAssignedSpecs();
 
+    // Assert
     expect(started).toEqual([]);
-    expect(setPrState).not.toHaveBeenCalled();
+    expect(viewSpecPrs).toHaveBeenLastCalledWith([40]);
+    expect(specFlags.get(40)).toBe('ready');
+    expect(reflectSpecPrState).not.toHaveBeenCalled();
   });
 
   it('takes a spec merged by hand even while the quota is out, without merging it again', async () => {
     // Arrange
-    handMergedSpecPr.mockImplementation(async (n) => (n === 41 ? { number: 41, headRefName: 'ronin/9/spec', isDraft: false } : null));
+    specFlags.clear();
+    viewSpecPrs.mockResolvedValueOnce([
+      { number: 41, state: 'MERGED', isDraft: false, headRefName: 'ronin/9/spec' },
+      { number: 42, state: 'OPEN', isDraft: true, headRefName: 'ronin/8/spec' },
+    ]);
     getSpecPathsFromPr.mockRejectedValueOnce(new Error('cut here'));
-    setPrState.mockResolvedValue(undefined);
     gate.wait = out();
+    setSpecPrState.mockClear();
 
     // Act
     await discoverAssignedSpecs([41, 42]);
 
     // Assert
-    expect(setPrState).toHaveBeenNthCalledWith(1, 41, 'in-progress');
+    expect(setSpecPrState).toHaveBeenNthCalledWith(1, ingest.db, 'contoso/contoso', 41, 'in-progress');
+    expect(reflectSpecPrState).toHaveBeenCalledWith(41, 'in-progress');
     expect(getSpecPathsFromPr).toHaveBeenCalledWith(41);
     expect(mergeSpecPr).not.toHaveBeenCalled();
-    handMergedSpecPr.mockReset();
+  });
+
+  // #970: which spec PRs were handed to ronin, and whether one already started, is the model's.
+  it("reads nothing on GitHub while no spec is handed to ronin, and never one that's taken", async () => {
+    // Arrange
+    specFlags.clear();
+    specFlags.set(43, 'done');
+    viewSpecPrs.mockClear();
+
+    // Act
+    await discoverAssignedSpecs([43]);
+
+    // Assert
+    expect(viewSpecPrs).not.toHaveBeenCalled();
+  });
+
+  it('forgets a spec PR handed to ronin that was closed without merging', async () => {
+    // Arrange
+    specFlags.clear();
+    specFlags.set(44, 'ready');
+    viewSpecPrs.mockResolvedValueOnce([{ number: 44, state: 'CLOSED', isDraft: false, headRefName: 'ronin/7/spec' }]);
+
+    // Act
+    await discoverAssignedSpecs();
+
+    // Assert
+    expect(specFlags.has(44)).toBe(false);
   });
 });
 

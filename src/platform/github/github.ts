@@ -42,17 +42,19 @@ export {
 } from './pulls.js';
 export type { ExternalPr, RawExternalPrForFilter, PrHead, AutoMergeCandidate } from './pulls.js';
 export {
-  listAssignedSpecPrs,
+  viewSpecPrs,
   specPrsToStart,
   handMergedToStart,
   handMergedSpecPr,
+  specStateOfLabels,
+  legacySpecPrStates,
   markPrReady,
-  setPrState,
+  reflectSpecPrState,
   getSpecPathsFromPr,
   mergeSpecPr,
   commentOnSpecPr,
 } from './spec-prs.js';
-export type { SpecPr } from './spec-prs.js';
+export type { RawSpecPr, SpecPr } from './spec-prs.js';
 export {
   listIssueComments,
   changesRequestedOn,

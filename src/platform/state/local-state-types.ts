@@ -61,6 +61,10 @@ export interface LocalState {
   // seeded": the PRs open then are recorded without the label, so turning
   // this on doesn't merge what was already waiting for review.
   autoMergeDefaulted?: number[];
+  // The labels already brought into the model (#970, domains/model/pr-flags.ts):
+  // ronin:auto-merge, and a spec PR's state or its assignment to ronin.
+  // Read once per repo; from then on the label is only a reflection.
+  labelsImported?: LabelsImported[];
   // PR number -> the approval given in ronin to a PR GitHub doesn't let its
   // approver approve (#658: one's own, in personal mode): the head it was
   // given on, who and when. Auto-merge, the merge and a spec's start count
@@ -71,6 +75,8 @@ export interface LocalState {
   // once it's old (rememberedRepoCi).
   repoCi?: { at: string; value: boolean };
 }
+
+export type LabelsImported = 'auto-merge' | 'spec';
 
 export interface OwnApproval {
   sha: string;

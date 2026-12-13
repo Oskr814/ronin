@@ -16,7 +16,8 @@ import { join } from 'node:path';
 // who the dashboard says approved a PR, and reviewBodyComments — pure too,
 // and which review texts get read for mentions, and rawReviewOf — pure too,
 // and what those review texts are read from in a tick (#370), and
-// specPrsToStart — pure too, and what starts a spec, discussionOf — pure
+// specPrsToStart — pure too, and what starts a spec, legacySpecPrStates —
+// against a fake gh, what a spec PR's labels said before the model (#970), discussionOf — pure
 // too, and what the item's page reads of a PR, and listIssuesWithLabel
 // — against a fake gh on the PATH, because a list bigger than the 1 MB
 // default stopped every portal request of a busy repo.
@@ -45,7 +46,8 @@ const {
   specPrsToStart,
   handMergedToStart,
   listIssuesWithLabel,
-  listAssignedSpecPrs,
+  legacySpecPrStates,
+  specStateOfLabels,
   discussionOf,
 } = await import('./github.js');
 const { GithubApiError } = await import('./gh-api.js');
@@ -315,18 +317,14 @@ describe('rawReviewOf (#370)', () => {
 });
 
 describe('handMergedToStart', () => {
-  const pr = (state: string, headRefName: string, labels: string[] = []) => ({ number: 7, state, headRefName, labels: labels.map((name) => ({ name })) });
+  const pr = (state: string, headRefName: string) => ({ number: 7, state, headRefName });
 
-  it('starts a spec ronin wrote that a person merged by hand, once', () => {
-    // Arrange
-    const merged = pr('MERGED', 'ronin/9/spec');
-    const started = pr('MERGED', 'ronin/9/spec', ['ronin:done']);
-
+  it("starts a spec ronin wrote that a person merged by hand (whether it started already is the model's)", () => {
     // Act
-    const results = [handMergedToStart(merged), handMergedToStart(started)];
+    const started = handMergedToStart(pr('MERGED', 'ronin/9/spec'));
 
     // Assert
-    expect(results).toEqual([{ number: 7, headRefName: 'ronin/9/spec', isDraft: false }, null]);
+    expect(started).toEqual({ number: 7, headRefName: 'ronin/9/spec', isDraft: false });
   });
 
   it("leaves an open or closed one, and a pull request that isn't a spec ronin wrote", () => {
@@ -339,11 +337,11 @@ describe('handMergedToStart', () => {
 });
 
 describe('specPrsToStart', () => {
-  const spec = (number: number, headRefName: string, over: { isDraft?: boolean; labels?: string[]; reviews?: string[] } = {}) => ({
+  const spec = (number: number, headRefName: string, over: { isDraft?: boolean; state?: string; reviews?: string[] } = {}) => ({
     number,
     headRefName,
     isDraft: over.isDraft ?? false,
-    labels: (over.labels ?? []).map((name) => ({ name })),
+    ...(over.state ? { state: over.state } : {}),
     latestReviews: (over.reviews ?? []).map((state) => ({ state })),
   });
 
@@ -381,44 +379,82 @@ describe('specPrsToStart', () => {
     expect(started).toEqual([{ number: 20, headRefName: 'ronin/9/spec', isDraft: false }]);
   });
 
-  it('never one already taken', () => {
-    expect(
-      specPrsToStart([
-        spec(10, 'ronin/9/spec', { reviews: ['APPROVED'], labels: ['ronin:in-progress'] }),
-        spec(14, 'specs/carrito', { labels: ['ronin:done'] }),
-      ]),
-    ).toEqual([]);
+  it('only an open one', () => {
+    expect(specPrsToStart([spec(10, 'ronin/9/spec', { reviews: ['APPROVED'], state: 'MERGED' }), spec(14, 'specs/carrito', { state: 'CLOSED' })])).toEqual([]);
   });
 });
 
-// #610: ronin as a GitHub App, whose bot can't be assigned.
-describe('as a GitHub App', () => {
+describe('specStateOfLabels (#970)', () => {
+  it('reads the state a spec PR had in its labels, before the model', () => {
+    // Act
+    const states = [['ronin:in-progress'], ['ronin', 'ronin:done'], ['ronin:blocked'], ['ronin']].map(specStateOfLabels);
+
+    // Assert
+    expect(states).toEqual(['in-progress', 'done', 'blocked', null]);
+  });
+});
+
+// The spec PRs handed to ronin before the model (#970), read once: as a
+// GitHub App (#610, its bot can't be assigned), by their author.
+describe('legacySpecPrStates', () => {
   afterEach(() => {
     config.githubApp.login = '';
     vi.unstubAllEnvs();
   });
 
-  it('finds its spec PRs by their author, not by an assignee, and no issue is assigned to it', async () => {
-    config.githubApp.login = 'ronin-tienda[bot]';
+  async function fakeGh(listed: unknown[], viewed: unknown) {
     const dir = await mkdtemp(join(tmpdir(), 'fake-gh-'));
-    const prs = [
-      { number: 5, isDraft: false, headRefName: 'ronin/9/spec', labels: [], latestReviews: [{ state: 'APPROVED' }] },
-      { number: 6, isDraft: false, headRefName: 'ronin/9/slice-1', labels: [], latestReviews: [{ state: 'APPROVED' }] },
-    ];
     await writeFile(
       join(dir, 'gh'),
-      `#!/usr/bin/env node\nrequire('fs').writeFileSync(${JSON.stringify(join(dir, 'args'))}, process.argv.slice(2).join(' '));\nprocess.stdout.write(${JSON.stringify(JSON.stringify(prs))});\n`,
+      `#!/usr/bin/env node\nconst args = process.argv.slice(2);\nrequire('fs').appendFileSync(${JSON.stringify(join(dir, 'args'))}, args.join(' ') + '\\n');\nprocess.stdout.write(JSON.stringify(args[1] === 'list' ? ${JSON.stringify(listed)} : ${JSON.stringify(viewed)}));\n`,
     );
     await chmod(join(dir, 'gh'), 0o755);
     vi.stubEnv('PATH', `${dir}:${process.env.PATH}`);
 
-    const found = await listAssignedSpecPrs();
+    return dir;
+  }
+
+  it('as a GitHub App, finds its spec PRs by their author, handed unless a label says how they went', async () => {
+    // Arrange
+    config.githubApp.login = 'ronin-tienda[bot]';
+    const dir = await fakeGh(
+      [
+        { number: 5, headRefName: 'ronin/9/spec', labels: [] },
+        { number: 6, headRefName: 'ronin/9/slice-1', labels: [] },
+        { number: 7, headRefName: 'ronin/8/spec', labels: [{ name: 'ronin:blocked' }] },
+      ],
+      { labels: [{ name: 'ronin:done' }] },
+    );
+
+    // Act
+    const states = await legacySpecPrStates([40]);
     const args = await readFile(join(dir, 'args'), 'utf8');
     await rm(dir, { recursive: true, force: true });
 
-    expect(found).toEqual([{ number: 5, headRefName: 'ronin/9/spec', isDraft: false }]);
+    // Assert
+    expect(states).toEqual(
+      new Map([
+        [5, 'ready'],
+        [7, 'blocked'],
+        [40, 'done'],
+      ]),
+    );
     expect(args).toContain('--author app/ronin-tienda');
     expect(args).not.toContain('--assignee');
+  });
+
+  it("with an account, the ones assigned to it; another's without a state label isn't brought", async () => {
+    // Arrange
+    const dir = await fakeGh([{ number: 14, headRefName: 'specs/carrito', labels: [] }], { labels: [] });
+
+    // Act
+    const states = await legacySpecPrStates([40]);
+    const args = await readFile(join(dir, 'args'), 'utf8');
+    await rm(dir, { recursive: true, force: true });
+
+    // Assert
+    expect(states).toEqual(new Map([[14, 'ready']]));
+    expect(args).toContain('--assignee ronin');
   });
 });
 
