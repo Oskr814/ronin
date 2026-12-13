@@ -1,7 +1,7 @@
 import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { getItemDiscussions } from '@platform/github/github.js';
-import { issueQuestions, questionsIn } from '@platform/github/pr-body.js';
+import { issueQuestions, questionsIn } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
@@ -9,13 +9,14 @@ import { resolveIntegration } from '@platform/integrations/registry/registry.js'
 import { getDb } from '@platform/db/db.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView } from './types.js';
 import { readPrDoc } from './pr-doc.js';
+import { readIssueDoc } from './issue-doc.js';
 
 // An item's page in the dashboard (#85): the issue's and the PR's bodies,
 // each with its conversation (comments; a PR's reviews and review threads too), so the center has something to show whether or
 // not an agent ran on it. An issue brings the slice PR that's moving; a
 // slice PR, its tracking issue. The PR is read by the code contract
-// (pr-doc.ts, #970); a GitHub issue, still from GitHub, until the issues
-// contract says who wrote it, when and its labels. Both halves at once.
+// (pr-doc.ts, #970), the issue by the issues contract (issue-doc.ts). Both
+// halves at once.
 //
 // Read only when an item is opened, never for the sidebar, and cached like
 // the repo reads (items/github.ts): config.dashboard.githubTtlSeconds, or
@@ -150,12 +151,19 @@ async function trackerName(connectionId: string): Promise<string> {
   return row ? (TRACKER_NAMES[row.integration] ?? row.integration) : 'el tracker';
 }
 
+// A GitHub issue of the repo, by the issues contract (#970). A repo whose
+// workspace has its issues in another tracker (Linear) has no connection
+// that numbers GitHub's: those few are still read from GitHub.
+async function readIssue(entry: RepoEntry, number: number): Promise<Discussion | undefined> {
+  return (await readIssueDoc(entry.productRepo, number)) ?? withActiveRepo(entry, async () => (await getItemDiscussions(number, undefined)).issue);
+}
+
 async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> {
   if (ref.kind === 'work') return fetchWorkDetail(entry, ref);
   const issueNumber = ref.kind === 'issue' ? ref.number : ref.issue;
   const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
   const [issue, pr] = await Promise.all([
-    issueNumber !== undefined ? withActiveRepo(entry, async () => (await getItemDiscussions(issueNumber, undefined)).issue) : undefined,
+    issueNumber !== undefined ? readIssue(entry, issueNumber) : undefined,
     prNumber !== undefined ? readPrDoc(entry, prNumber) : undefined,
   ]);
 

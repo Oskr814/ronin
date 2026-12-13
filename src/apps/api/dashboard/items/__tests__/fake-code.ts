@@ -1,4 +1,6 @@
-import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
+import { FakeIssues, type FakeIssuesOptions } from '@platform/integrations/fakes/issues.js';
+import type { RepoIssues } from '@platform/integrations/registry/issues-of.js';
 import { FakeCode } from '@platform/integrations/fakes/code.js';
 import type { FakeCodeOptions } from '@platform/integrations/fakes/code.js';
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
@@ -30,4 +32,24 @@ export async function openPr(
   fake.world.push(project, branch, opts.files ?? { [`${branch}.txt`]: branch }, { from: 'main' });
 
   return fake.openChange({ project, branch, base: 'main', title: opts.title ?? `PR ${number}`, body: opts.body ?? '', ...(opts.draft ? { draft: true } : {}) });
+}
+
+// The repo's issues integration (#970): the fake, as issuesOf gives it.
+// The fake numbers its works across projects, as GitHub does by repo.
+export function fakeRepoIssues(repo: string, opts: FakeIssuesOptions = {}): { fake: FakeIssues; issues: RepoIssues } {
+  const fake = new FakeIssues(opts);
+  const project = { repo };
+
+  return {
+    fake,
+    issues: { connectionId: fake.connectionId, integration: 'github', site: '', issues: fake, project, work: (n) => fake.workRef(project, n) },
+  };
+}
+
+// An issue with that number. The fake numbers them one after another: the
+// test sets the next one, as fake-code's openPr does with nextNumber.
+export function issueNumbered(fake: FakeIssues, number: number, input: { title: string; body?: string; by?: IdentityRef | null }): ExternalRef {
+  (fake as unknown as { nextId: number }).nextId = number;
+
+  return fake.world.createWork(input);
 }

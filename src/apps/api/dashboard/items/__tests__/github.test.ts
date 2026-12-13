@@ -1,15 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
 const listOpenIssues = vi.fn();
-const listRecentlyClosed = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listRecentlyClosed: () => listRecentlyClosed(),
-  listOpenIssues: () => listOpenIssues(),
-}));
-// The open PRs come from the code contract (#970): the fake.
-const { fakeRepoCode, openPr } = await import('./fake-code.js');
-const repo = vi.hoisted(() => ({ code: null as unknown }));
+vi.mock('@platform/github/github.js', () => ({ listOpenIssues: () => listOpenIssues() }));
+// The PRs come from the code contract (#970), and the closed issues from
+// the issues contract: the fakes.
+const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./fake-code.js');
+const repo = vi.hoisted(() => ({ code: null as unknown, issues: null as unknown }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo.code }));
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => repo.issues }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => ({}), getOwnApprovals: async () => ({}), approvedHere: () => false }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 // ronin's works come from the model (#501, B5): works.ts, tested against the database.
@@ -35,39 +34,60 @@ const WORK_879 = {
 };
 
 let fake: ReturnType<typeof fakeRepoCode>['fake'];
+let tracker: ReturnType<typeof fakeRepoIssues>['fake'];
 
 beforeEach(() => {
   ({ fake, code: repo.code } = fakeRepoCode('acme/product'));
+  ({ fake: tracker, issues: repo.issues } = fakeRepoIssues('acme/product'));
   resetGithubCache();
   modelWorks.mockReset().mockResolvedValue([WORK_879]);
   listOpenIssues.mockReset().mockResolvedValue([
     { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] },
     { number: 405, title: 'Otro', url: 'v', labels: [] },
   ]);
-  listRecentlyClosed
-    .mockReset()
-    .mockResolvedValue({ states: { 870: 'completed', 871: 'not_planned', 880: 'merged' }, titles: { 870: 'Exportar' }, closedBy: { 870: 880 } });
   listPreviewStates.mockReset().mockResolvedValue([]);
 });
 
 describe('repoGithub', () => {
   it('reads how the latest closed issues and PRs closed, and keeps the last read if that read fails (#129)', async () => {
-    const first = await repoGithub(ENTRY);
-    listRecentlyClosed.mockRejectedValue(new Error('graphql'));
+    // Arrange
+    const merged = await openPr(fake, 'acme/product', 880, 'ronin/870/slice-1', { title: 'Exportar a Excel' });
+    await fake.merge(merged, null);
+    await fake.closeChange(await openPr(fake, 'acme/product', 882, 'a-mano', { title: 'Otro intento' }), null);
+    tracker.world.close(issueNumbered(tracker, 870, { title: 'Exportar' }), 'completed', 'acme/product#880');
+    tracker.world.close(issueNumbered(tracker, 871, { title: 'Importar' }), 'not_planned');
+    issueNumbered(tracker, 872, { title: 'Abierto' });
 
-    // A run changed since: read again, now with GitHub failing on the closed ones.
+    // Act
+    const first = await repoGithub(ENTRY);
+    tracker.failures.failNext('closedWorks', new IntegrationError('transient', 'graphql'));
+    // A run changed since: read again, now with the tracker failing on the closed ones.
     const again = await repoGithub(ENTRY, Date.now() + 1000);
     resetGithubCache();
+    tracker.failures.failNext('closedWorks', new IntegrationError('transient', 'graphql'));
     const fresh = await repoGithub(ENTRY);
 
-    expect(first?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
-    expect(again?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged' });
-    expect(again?.closedTitles).toEqual({ 870: 'Exportar' });
-    expect(again?.closedBy).toEqual({ 870: 880 });
+    // Assert
+    expect(first?.closed).toEqual({ 870: 'completed', 871: 'not_planned', 880: 'merged', 882: 'closed' });
+    expect(first?.closedTitles).toEqual({ 870: 'Exportar', 871: 'Importar', 880: 'Exportar a Excel', 882: 'Otro intento' });
+    expect(first?.closedBy).toEqual({ 870: 880 });
+    expect(again?.closed).toEqual(first?.closed);
     expect(again?.error).toBeUndefined();
     expect(again?.issues).toHaveLength(1);
     // Never read: nothing to keep.
     expect(fresh?.closed).toEqual({});
+  });
+
+  it("leaves out the closed issues where the tracker doesn't number them by repo", async () => {
+    // Arrange
+    repo.issues = { ...(repo.issues as object), work: () => null };
+    tracker.world.close(issueNumbered(tracker, 870, { title: 'Exportar' }));
+
+    // Act
+    const read = await repoGithub(ENTRY);
+
+    // Assert
+    expect(read?.closed).toEqual({});
   });
 
   it("lists ronin's works from the model, read again on every call while GitHub's read is fresh", async () => {

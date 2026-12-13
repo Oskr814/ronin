@@ -4,12 +4,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+// Created as the person by the issues contract (#970; issue-writes.ts, tested in issue-doc.test.ts).
 const createIssue = vi.fn();
-const commentOnIssue = vi.fn();
-vi.mock('@platform/github/github-as-user.js', () => ({
-  createIssue: (...args: unknown[]) => createIssue(...args),
-  commentOnIssue: (...args: unknown[]) => commentOnIssue(...args),
-}));
+vi.mock('../issue-writes.js', () => ({ createIssueAs: (...args: unknown[]) => createIssue(...args) }));
 
 // A spike is asked of ronin as a command (#831), not in a comment.
 const createCommand = vi.fn();
@@ -24,7 +21,6 @@ const SESSION = { login: 'Oskr814', token: 'gho_x' };
 
 beforeEach(() => {
   createIssue.mockReset().mockResolvedValue({ number: 950, url: 'https://github.com/acme/product/issues/950' });
-  commentOnIssue.mockReset().mockResolvedValue({ id: 1, url: 'c' });
   createCommand.mockReset().mockResolvedValue({ command: { id: 'C1' }, existing: false });
 });
 
@@ -88,9 +84,8 @@ describe('createFromDashboard', () => {
 
     const done = await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'assign' }, delegate);
 
-    expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: 'b' });
+    expect(createIssue).toHaveBeenCalledWith('Oskr814', 'acme/product', { title: 't', body: 'b' });
     expect(delegate).toHaveBeenCalledWith(950);
-    expect(commentOnIssue).not.toHaveBeenCalled();
     expect(done).toEqual({ id: 'acme/product#950', number: 950, url: 'https://github.com/acme/product/issues/950' });
   });
 
@@ -105,14 +100,13 @@ describe('createFromDashboard', () => {
     await createFromDashboard(ENTRY, SESSION, spec, async () => {}, wake);
 
     // Assert
-    expect(createIssue).toHaveBeenCalledWith('gho_x', 'acme/product', { title: 't', body: '' });
+    expect(createIssue).toHaveBeenCalledWith('Oskr814', 'acme/product', { title: 't', body: '' });
     expect(createCommand).toHaveBeenCalledTimes(1);
     expect(createCommand).toHaveBeenCalledWith(
       { name: 'db' },
       expect.objectContaining({ repo: 'acme/product', number: 950, kind: 'spike', args: { app: 'backoffice', text: 'con permisos' }, requestedBy: 'Oskr814' }),
     );
     expect(wake).toHaveBeenCalledWith('acme/product', ['issue-950'], ['issue-commands']);
-    expect(commentOnIssue).not.toHaveBeenCalled();
   });
 });
 

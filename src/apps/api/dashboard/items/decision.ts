@@ -1,5 +1,5 @@
-import { sameLogin } from '@platform/github/login.js';
-import { closeIssue } from '@platform/github/github-as-user.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
+import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
 import { sameIdentity, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
@@ -140,15 +140,22 @@ function spotOf(spot: Note['spot'], headSha: string): DiffSpot {
   return { path: spot.path, commitSha: headSha, ...(spot.subject === 'line' && spot.line ? { lines: { side, line: spot.line } } : {}) };
 }
 
-// The number ronin answers a diff comment by (pr.reply's commentId): what
-// its ref ends with. Null if it has none.
-export function commentNumber(ref: ExternalRef): number | null {
-  const n = /(\d+)$/.exec(ref.id)?.[1];
+// The PR's issue closed along with it, as the person, by the issues
+// contract (#970): its URL. Read before anything is written: a repo whose
+// tracker doesn't number its works by repo can't close it by its number.
+async function issueCloser(repo: string, number: number): Promise<(as: IdentityRef | null) => Promise<{ url: string }>> {
+  const tracker = await issuesOf(repo);
+  const ref = tracker.work(number);
+  if (!ref) throw new DecisionError(`el issue #${number} no se puede cerrar desde aquí: el tracker de este repositorio no lo numera así`);
 
-  return n === undefined ? null : Number(n);
+  return async (as) => {
+    const [, work] = await Promise.all([tracker.issues.close(ref, 'not_planned', as), tracker.issues.get(ref)]);
+
+    return { url: work.url };
+  };
 }
 
-// Writing with the person's pending review (#504, as items/pending.ts): the
+// Writing with the person's pending review (#504): the
 // one kept, and if a write is refused before anything was written and the
 // one there is now isn't the same (one sent or started elsewhere), once more
 // with that one.
@@ -316,7 +323,7 @@ export async function runDecision(
     if (!reviews) {
       for (const note of notes) {
         const comment = await w.repo.code.commentAs(w.ref, w.as, noteBody(note), spotOf(note.spot, files.headSha));
-        posted.push({ ...note, commentId: commentNumber(comment) });
+        posted.push({ ...note, commentId: w.repo.code.commentNumber(comment) });
       }
 
       return { sent: {}, posted };
@@ -325,7 +332,7 @@ export async function runDecision(
     try {
       for (const note of notes) {
         const comment = await reviews.addPendingComment(w.ref, w.as, spotOf(note.spot, files.headSha), noteBody(note));
-        posted.push({ ...note, commentId: commentNumber(comment) });
+        posted.push({ ...note, commentId: w.repo.code.commentNumber(comment) });
       }
     } catch (error) {
       await reviews.discardPendingReview(w.ref, w.as).catch(() => {});
@@ -409,15 +416,13 @@ export async function runDecision(
       }
       case 'close': {
         const reason = textOf(body);
+        const issueNumber = body.closeIssue === true ? target.issueNumber : undefined;
+        const closeIssue = issueNumber !== undefined ? await issueCloser(repo, issueNumber) : null;
         // The pending review first: it's what may be old, before anything else is written.
         if (pending) await wrote(discard(w!, pending));
         if (reason) await wrote(w!.repo.code.commentAs(w!.ref, w!.as, reason));
         // Left open, ronin blocks the issue: a slice without an open PR. Both at once (#504).
-        const issueNumber = body.closeIssue === true ? target.issueNumber : undefined;
-        const [, issue] = await Promise.all([
-          wrote(w!.repo.code.closeChange(w!.ref, w!.as)),
-          issueNumber !== undefined ? closeIssue(session.token, repo, issueNumber) : null,
-        ]);
+        const [, issue] = await Promise.all([wrote(w!.repo.code.closeChange(w!.ref, w!.as)), closeIssue ? closeIssue(w!.as) : null]);
         return issue ? { url: pr.url, issueUrl: issue.url } : { url: pr.url };
       }
       default:

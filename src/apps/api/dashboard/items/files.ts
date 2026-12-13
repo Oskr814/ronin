@@ -121,7 +121,7 @@ export async function warmPrFiles(entry: RepoEntry, prNumber: number, session: {
 }
 
 // Their pending review as it's kept, for a write that goes with it (#504,
-// items/pending.ts): what Archivos read, without asking GitHub again.
+// withKnown in decision.ts): what Archivos read, without asking GitHub again.
 // Undefined when it can't be had: the write reads it itself.
 export async function knownPending(session: { login: string }, repo: string, prNumber: number): Promise<PendingReview | null | undefined> {
   try {

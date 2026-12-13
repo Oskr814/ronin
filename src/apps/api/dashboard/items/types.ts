@@ -1,6 +1,6 @@
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { LinearRef } from '@platform/linear/linear.js';
-import type { PrQuestion } from '@platform/github/pr-body.js';
+import type { PrQuestion } from '@platform/integrations/contract/change-body.js';
 import type { StuckWrites, WorkPause } from '@domains/model/types.js';
 import type { PreviewUser, PreviewData } from '@domains/previews/types.js';
 import type { SpecView } from '@domains/spec/types.js';

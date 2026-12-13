@@ -49,20 +49,19 @@ export function reviewerDecisions(reviews: Array<{ author: string; state: string
 
 // The page's PR from what the contract reads. `paths`: its files, when
 // they were read.
-export function prDocOf(number: number, change: ExternalChange, talk: ChangeDiscussion, paths: string[] | null): Discussion {
+export function prDocOf(change: ExternalChange, talk: ChangeDiscussion, paths: string[] | null): Discussion {
   const all = talk.reviews.map((r) => ({ author: r.author?.login ?? '', body: r.body, state: REVIEW_STATES[r.state], submittedAt: r.at.toISOString() }));
 
   return {
-    number,
+    number: change.number,
     title: change.title,
     body: change.body,
     author: change.author?.login ?? '',
-    // Not in the contract yet: the page shows no date for it.
-    createdAt: '',
+    createdAt: change.createdAt.toISOString(),
     url: change.url,
     state: STATES[change.state],
     isDraft: change.draft,
-    // Not in the contract yet.
+    // ronin stops using labels (#970): the page doesn't show them.
     labels: [],
     comments: talk.comments.map(commentOf),
     mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
@@ -81,7 +80,8 @@ export function prDocOf(number: number, change: ExternalChange, talk: ChangeDisc
       url: t.url,
       comments: t.comments.map(commentOf),
     })),
-    ...(paths ? { files: paths.slice(0, MAX_PATHS), changedFiles: paths.length } : {}),
+    changedFiles: change.changedFiles,
+    ...(paths ? { files: paths.slice(0, MAX_PATHS) } : {}),
   };
 }
 
@@ -100,5 +100,5 @@ export async function readPrDoc(entry: RepoEntry, number: number): Promise<Discu
     ),
   ]);
 
-  return prDocOf(number, change, talk, files);
+  return prDocOf(change, talk, files);
 }

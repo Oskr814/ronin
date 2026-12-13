@@ -1,4 +1,3 @@
-import { itemKindOf } from '@platform/github/github.js';
 import { approvedHere, getInternalReviews, getOwnApprovals, type OwnApproval } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -13,6 +12,7 @@ import { readPreviewOf } from '@domains/previews/preview.js';
 import { itemDetail, movingPr, previewPrOf, refNumbers, resolveItem, stuckScope } from '../detail.js';
 import type { Discussion, ItemRef, PreviewDetail, RepoGithub } from '../types.js';
 import { prFiles, warmPrFiles } from '../files.js';
+import { itemKindOf } from '../issue-doc.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
 import { pendingTrackerIssue } from '../tracker.js';
@@ -32,9 +32,9 @@ async function itemRef(access: Access, id: string) {
   const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
   const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
   const runKind = runs[0] ? (runs[0].issueNumber !== undefined ? 'issue' : 'pr') : undefined;
-  // Neither listed nor run on lately (opened by its number): GitHub says what it is.
+  // Neither listed nor run on lately (opened by its number): the integrations say what it is.
   const number = Number(match[2]);
-  const ref = resolveItem(number, gh, runKind) ?? resolveItem(number, undefined, (await withActiveRepo(entry, () => itemKindOf(number))) ?? undefined);
+  const ref = resolveItem(number, gh, runKind) ?? resolveItem(number, undefined, (await itemKindOf(entry.productRepo, number)) ?? undefined);
   return ref && { entry, ref, gh, changedSince };
 }
 

@@ -2,10 +2,12 @@ import { keptOf, openSessions } from '@domains/previews/live-edit/store.js';
 import { specViews } from '@domains/spec/store.js';
 import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
-import { listOpenIssues, listRecentlyClosed, type RecentlyClosed } from '@platform/github/github.js';
+import { listOpenIssues } from '@platform/github/github.js';
 import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
 import type { ListedChange } from '@platform/integrations/contract/code-content.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { issuesOf } from '@platform/integrations/registry/issues-of.js';
+import { workNumber } from './issue-doc.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -13,7 +15,7 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '@domains/previews/preview.js';
 import { modelWorks } from './works.js';
-import type { IssueView, OpenPr, RepoGithub, PreviewView } from './types.js';
+import type { GithubState, IssueView, OpenPr, RepoGithub, PreviewView } from './types.js';
 
 // What the dashboard reads from GitHub (#65), per repo: every open issue, for
 // the search and to delegate one (#100); every open PR with its checks and
@@ -70,9 +72,9 @@ const DECISIONS: Record<ReviewDecision, OpenPr['reviewDecision']> = {
 };
 
 // An open PR as the dashboard lists it, from the code contract (#970).
-function openPrOf(change: ListedChange, number: number): OpenPr {
+function openPrOf(change: ListedChange): OpenPr {
   return {
-    number,
+    number: change.number,
     title: change.title,
     url: change.url,
     author: change.author?.login ?? '',
@@ -86,18 +88,12 @@ function openPrOf(change: ListedChange, number: number): OpenPr {
   };
 }
 
-// The number people call a change by, at the end of its key (owner/repo#12, !12).
-function changeNumber(key: string): number | null {
-  const n = /(\d+)$/.exec(key)?.[1];
-
-  return n === undefined ? null : Number(n);
-}
-
-// The number of a work of this same repo it closes, by its key (owner/repo#3).
-function closedIn(repo: string, key: string): number | null {
+// The number of an issue or a change of this same repo, by its key (owner/repo#3).
+function numberIn(repo: string, key: string): number | null {
   const at = key.lastIndexOf('#');
+  const n = /^\d+$/.exec(key.slice(at + 1))?.[0];
 
-  return at > 0 && key.slice(0, at).toLowerCase() === repo.toLowerCase() ? changeNumber(key) : null;
+  return at > 0 && n !== undefined && key.slice(0, at).toLowerCase() === repo.toLowerCase() ? Number(n) : null;
 }
 
 // Every open PR with its checks, and the issues of the repo each one closes.
@@ -107,14 +103,54 @@ async function openPrs(repo: string): Promise<{ prs: OpenPr[]; closing: Record<n
   const prs: OpenPr[] = [];
   const closing: Record<number, number[]> = {};
   for (const change of listed) {
-    const number = changeNumber(change.key);
-    if (number === null) continue;
-
-    prs.push(openPrOf(change, number));
-    closing[number] = change.closes.flatMap((key) => closedIn(repo, key) ?? []);
+    prs.push(openPrOf(change));
+    closing[change.number] = change.closes.flatMap((key) => numberIn(repo, key) ?? []);
   }
 
   return { prs, closing };
+}
+
+// The last issues and PRs closed (by latest update), each with how it
+// closed: what the dashboard lists that isn't open anymore is what ronin
+// worked on lately. With their titles, and the PR that closed each issue
+// (closedWorks' closedBy), so a closed issue's page keeps its title and its
+// PR. The issues only where the tracker numbers them by repo and says it.
+export interface RecentlyClosed {
+  states: Record<number, GithubState>;
+  titles: Record<number, string>;
+  closedBy: Record<number, number>;
+}
+
+const RECENTLY_CLOSED = 100;
+
+async function recentlyClosed(repo: string): Promise<RecentlyClosed> {
+  const code = await codeOf(repo);
+  const tracker = await issuesOf(repo);
+  const lists = tracker.issues.closedWorks && tracker.issues.workRef;
+  const [closed, merged, works] = await Promise.all([
+    code.code.listChanges(code.project, { state: 'closed', first: RECENTLY_CLOSED }),
+    code.code.listChanges(code.project, { state: 'merged', first: RECENTLY_CLOSED }),
+    lists ? tracker.issues.closedWorks!({ first: RECENTLY_CLOSED, project: tracker.project }) : [],
+  ]);
+  const changes = [...closed, ...merged].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, RECENTLY_CLOSED);
+  const issues = works.flatMap((w) => {
+    const number = workNumber(tracker, w);
+    return number === null ? [] : [{ number, work: w }];
+  });
+
+  return {
+    states: Object.fromEntries([
+      ...issues.map(({ number, work }) => [number, work.closedReason === 'not_planned' ? 'not_planned' : 'completed'] as const),
+      ...changes.map((c) => [c.number, c.state === 'merged' ? 'merged' : 'closed'] as const),
+    ]),
+    titles: Object.fromEntries([...issues.map(({ number, work }) => [number, work.title] as const), ...changes.map((c) => [c.number, c.title] as const)]),
+    closedBy: Object.fromEntries(
+      issues.flatMap(({ number, work }) => {
+        const pr = work.closedBy === null ? null : numberIn(repo, work.closedBy);
+        return pr === null ? [] : [[number, pr]];
+      }),
+    ),
+  };
 }
 
 // How the latest closed issues and PRs closed, per repo, as last read.
@@ -134,7 +170,7 @@ async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
       openPrs(entry.productRepo),
       // Only for the icons: without it the dashboard still works, with the
       // last one read (GitHub failing for a moment shouldn't forget how they closed).
-      listRecentlyClosed().then(
+      recentlyClosed(entry.productRepo).then(
         (read) => {
           lastClosed.set(entry.productRepo, read);
           return read;

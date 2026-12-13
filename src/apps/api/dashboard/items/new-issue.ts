@@ -2,20 +2,20 @@ import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
-import { createIssue } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import type { Wake } from './types.js';
+import { createIssueAs } from './issue-writes.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { createCommand } from '@platform/commands/store.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
 import { workItemId } from '@domains/model/keys.js';
 
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
-// whoever is logged in (#93), never through Linear — with the two-way sync
+// whoever is logged in (#93), by the issues contract (#970), never through Linear — with the two-way sync
 // it shows up there too, and the button keeps working if Linear goes. Then,
 // if asked: delegated to ronin (the route's `delegate`, items/actions.ts's
 // delegateIssue, in every mode since B5c), or a spike or a spec asked of
@@ -105,7 +105,7 @@ export async function createFromDashboard(
   delegate: (number: number) => Promise<void>,
   wake: Wake = async () => {},
 ): Promise<{ id: string; number: number; url: string }> {
-  const created = await createIssue(session.token, entry.productRepo, { title: issue.title, body: issue.body });
+  const created = await createIssueAs(session.login, entry.productRepo, { title: issue.title, body: issue.body });
   if (issue.after === 'assign') await delegate(created.number);
   // A spec (#772) is asked for by the dashboard right after, as from the
   // issue's Acciones; a spike, here, the same way (items/actions/ask.ts).

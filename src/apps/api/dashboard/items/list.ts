@@ -1,5 +1,5 @@
 import { branchIdOf } from '@domains/model/stack.js';
-import type { GithubState, OpenPr } from '@platform/github/github.js';
+import type { GithubState, OpenPr } from './types.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import type { WorkPause } from '@domains/model/types.js';

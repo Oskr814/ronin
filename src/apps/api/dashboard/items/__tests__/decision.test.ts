@@ -3,11 +3,11 @@ import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
-// The person's writes on the PR go by the code contract (#970): the fake.
-// Closing its issue is still the person's on GitHub.
-const closeIssue = vi.fn();
-vi.mock('@platform/github/github-as-user.js', () => ({ closeIssue: (...args: unknown[]) => closeIssue(...args) }));
-const { fakeRepoCode, openPr } = await import('./fake-code.js');
+// The person's writes on the PR go by the code contract (#970), and
+// closing its issue by the issues contract: the fakes.
+const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./fake-code.js');
+const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
 const code = vi.hoisted(() => ({ repo: null as unknown as RepoCode }));
 const PERSON = vi.hoisted(() => ({ id: 'u-oskr', login: 'oskr814' }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
@@ -57,6 +57,8 @@ const PR: Discussion = {
   mergeable: 'MERGEABLE',
 };
 let fake: ReturnType<typeof fakeRepoCode>['fake'];
+let issues: ReturnType<typeof fakeRepoIssues>['fake'];
+let ISSUE: ExternalRef;
 let REF: ExternalRef;
 let FILES: { fetchedAt: string; author: string; authorRef?: { id: string; login: string }; headSha: string; baseSha: string; files: never[]; threads: never[] };
 
@@ -77,7 +79,8 @@ beforeEach(async () => {
   REF = await openPr(fake, 'acme/product', 918, 'ronin/912/slice-1', { files: { [PATH]: 'const a = 1;\nconst b = 3;\nconst c = 4;\n' } });
   const head = (await fake.getChange(REF)).headSha;
   FILES = { fetchedAt: '', author: 'ronin-agent', headSha: head, baseSha: 'c'.repeat(40), files: [], threads: [] };
-  closeIssue.mockReset().mockResolvedValue({ url: 'issue' });
+  ({ fake: issues, issues: tracker.repo } = fakeRepoIssues('acme/product'));
+  ISSUE = issueNumbered(issues, 912, { title: 'Pedidos' });
   recordOwnApproval.mockReset().mockResolvedValue(undefined);
   sweepOwnApproved.mockReset().mockResolvedValue(undefined);
   getDb.mockReset().mockReturnValue(null);
@@ -250,7 +253,7 @@ describe('runDecision', () => {
     expect(await commentsSent()).toEqual([{ by: 'oskr814', body: 'otro enfoque' }]);
     expect(await pendingNow()).toBeNull();
     expect(await stateOf()).toBe('closed');
-    expect(closeIssue).not.toHaveBeenCalled();
+    expect((await issues.get(ISSUE)).status).toBe('open');
   });
 
   it('closes its issue too when asked', async () => {
@@ -258,8 +261,22 @@ describe('runDecision', () => {
     const done = await run({ decision: 'close', closeIssue: true });
 
     // Assert
-    expect(done).toEqual({ url: REF.url, issueUrl: 'issue' });
-    expect(closeIssue).toHaveBeenCalledWith('gho_user', 'acme/product', 912);
+    const issue = await issues.get(ISSUE);
+    expect(done).toEqual({ url: REF.url, issueUrl: issue.url });
+    expect(issue).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
+    expect(await commentsSent()).toEqual([]);
+  });
+
+  it("closes nothing when the issue can't be closed by its number", async () => {
+    // Arrange
+    tracker.repo = { ...tracker.repo, work: () => null };
+
+    // Act
+    const closing = run({ decision: 'close', text: 'otro enfoque', closeIssue: true });
+
+    // Assert
+    await expect(closing).rejects.toBeInstanceOf(DecisionError);
+    expect(await stateOf()).toBe('open');
     expect(await commentsSent()).toEqual([]);
   });
 

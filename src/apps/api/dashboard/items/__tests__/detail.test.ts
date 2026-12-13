@@ -6,11 +6,12 @@ import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 useTestDb([]);
 
 const getDiscussion = vi.fn();
-// A GitHub issue is still read from GitHub; its PR, by the code contract (#970).
+// A GitHub issue is read by the issues contract (issue-doc.ts, its own
+// tests); its PR, by the code contract (#970).
+vi.mock('../issue-doc.js', () => ({ readIssueDoc: async (_repo: string, number: number) => getDiscussion('issue', number) }));
 vi.mock('@platform/github/github.js', () => ({
-  getItemDiscussions: async (issue?: number, pr?: number) => {
-    if (pr !== undefined) throw new Error('el PR se lee por el contrato');
-    return issue !== undefined ? { issue: await getDiscussion('issue', issue) } : {};
+  getItemDiscussions: async () => {
+    throw new Error('se lee por los contratos');
   },
 }));
 const { fakeRepoCode, openPr } = await import('./fake-code.js');
@@ -85,7 +86,7 @@ let fake: ReturnType<typeof fakeRepoCode>['fake'];
 
 // The PRs the tests open: 849, a slice of 844, and 870, anyone's.
 async function openPrs() {
-  const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-2');
+  const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-2', { files: { 'src/a.ts': 'a', 'src/b.ts': 'b' } });
 
   for (let i = 0; i < 3; i++) fake.world.comment(ref, `c${i}`, { id: 'u-a', login: 'a' });
   await openPr(fake, 'acme/product', 870, 'feature/a-mano');
@@ -229,6 +230,7 @@ describe('itemDetail', () => {
       files: ['src/a.ts', 'src/b.ts'],
       changedFiles: 2,
     });
+    expect(pr?.createdAt).toBe((await fake.getChange(ref)).createdAt.toISOString());
   });
 
   it("opens without the PR's files when Archivos' read fails", async () => {
@@ -288,12 +290,12 @@ describe('itemDetail', () => {
   it("keeps a PR's reviews and threads, also on its issue's page", async () => {
     const ref = code.repo.change(849);
     fake.world.approve(ref, { id: 'u-a', login: 'a' }, 'ok');
-    await fake.commentAs(ref, { id: 'u-a', login: 'a' }, 'Esto no', { path: 'ronin/844/slice-2.txt', lines: { side: 'head', line: 1 } });
+    await fake.commentAs(ref, { id: 'u-a', login: 'a' }, 'Esto no', { path: 'src/a.ts', lines: { side: 'head', line: 1 } });
     const own = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
-    expect(own.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'ronin/844/slice-2.txt', line: 1, comments: [{ body: 'Esto no' }] }] });
+    expect(own.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'src/a.ts', line: 1, comments: [{ body: 'Esto no' }] }] });
     resetDetailCache();
     const other = await itemDetail(ENTRY, { kind: 'issue', number: 844, pr: 849 });
-    expect(other.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'ronin/844/slice-2.txt' }] });
+    expect(other.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'src/a.ts' }] });
   });
 
   it('reuses a read while it is fresh, and reads again once a run changed after it', async () => {
