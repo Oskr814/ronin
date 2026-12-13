@@ -8,8 +8,9 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));
-const getPullRequestStatus = vi.fn(async (pr: unknown) => ({ body: pr === 3 ? 'Parte de #40' : '' }));
-vi.mock('@platform/github/github.js', () => ({ getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...(args as [unknown])) }));
+// The repo's code host, with the release's pull requests: the fake integration (#970).
+let host: FakeHost;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => host.repoCode() }));
 const notifyBlocker = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ notifyBlocker: (...args: unknown[]) => notifyBlocker(...args), sendMail: vi.fn() }));
 const announceUpdate = vi.fn(async (..._args: unknown[]) => {});
@@ -29,6 +30,7 @@ const { getUpdate, saveUpdate, updateMediaDir } = await import('../store.js');
 const { addDeploy } = await import('@domains/deploys/store.js');
 import type { DeployRecord } from '@domains/deploys/types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import { FakeHost } from '@domains/deploys/__tests__/fake-host.js';
 
 // The portal, the meetings, the deploys and the sessions are in the database (#831).
 useTestDb([
@@ -93,6 +95,10 @@ beforeEach(async () => {
   vi.clearAllMocks();
   gate.wait = null;
   await rm(config.portal.dataDir, { recursive: true, force: true });
+  // #3 is part of #40; #4 names no issue.
+  host = new FakeHost();
+  await host.merged(3, 'feat: filtros', 'm3', 'Parte de #40');
+  await host.merged(4, 'chore: deps', 'm4');
 });
 
 describe('a release’s entry in Novedades (#462)', () => {

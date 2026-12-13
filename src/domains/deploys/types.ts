@@ -1,4 +1,4 @@
-import type { Release } from '@platform/github/github.js';
+import type { Release } from '@platform/integrations/contract/activity.js';
 import type { RequestRecord } from '@domains/model/requests/types.js';
 
 // The types of the domain that more than one of its files uses, or that
@@ -62,7 +62,7 @@ export interface Plan {
   fingerprint: string;
 }
 
-// What the pending changes come from: the checkout, fetched, and GitHub's
+// What the pending changes come from: the checkout, fetched, and the code host's
 // releases and merged PRs, with the portal's requests as the model keeps them. Read all at once, and
 // once for both kinds of release (and the dashboard's card of releases).
 export interface RepoRead {

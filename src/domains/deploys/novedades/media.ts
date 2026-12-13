@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
+import { GITHUB_API_URL } from '@platform/integrations/github/client.js';
 import { log } from '@platform/logger.js';
 
 // An update's screenshots (#462), as the old changelog showed them: the
@@ -36,7 +37,7 @@ export function imageSource(raw: string, repo: string): { url: string; auth: boo
   const m = blob ?? rawFile;
   if (m && m[1].toLowerCase() === owner.toLowerCase() && m[2].toLowerCase() === name.toLowerCase()) {
     return {
-      url: `https://api.github.com/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`,
+      url: `${GITHUB_API_URL}/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`,
       auth: true,
       accept: 'application/vnd.github.raw',
     };

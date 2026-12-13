@@ -117,7 +117,11 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
             mergedAt: at('2026-11-02T00:00:00Z'),
             closes: ['northwind/shoppingcart#3'],
           }),
-          change('northwind/shoppingcart#13', { author: { id: '7', login: 'ana-dev' } }),
+          // ronin's App reviewed it: its bot is ronin's row.
+          change('northwind/shoppingcart#13', {
+            author: { id: '7', login: 'ana-dev' },
+            reviews: [{ author: { id: '99', login: 'ronin-app' }, state: 'COMMENTED', at: at('2026-11-02T00:00:00Z') }],
+          }),
         ],
         next: 'p1',
         hasMore: false,
@@ -129,7 +133,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
 
     await syncWorkspace(ws!, deps);
     await syncWorkspace(ws!, deps);
-    const data = await readTeamData([ws!], db);
+    const data = await readTeamData([ws!], db, async (id) => (id === github ? { id: '99', login: 'ronin-app' } : null));
 
     expect(asked).toEqual([null, 'c1']);
     expect(data.issues.map((i) => [i.id, i.title, i.assignees])).toEqual(
@@ -148,7 +152,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
           attempts: 2,
           closes: ['northwind/shoppingcart#3'],
         }),
-        expect.objectContaining({ id: 'northwind/shoppingcart#13', author: 'ana', attempts: 0 }),
+        expect.objectContaining({ id: 'northwind/shoppingcart#13', author: 'ana', attempts: 0, reviews: [expect.objectContaining({ author: roninName() })] }),
       ]),
     );
     expect(data.releases).toEqual([{ repo: 'northwind/shoppingcart', tag: 'v1', publishedAt: '2026-11-02T00:00:00.000Z', prerelease: false }]);

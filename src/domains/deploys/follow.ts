@@ -1,9 +1,10 @@
 import { getDb } from '@platform/db/db.js';
-import { listTagRuns, type WorkflowRun } from '@platform/github/github.js';
+import type { CiRun } from '@platform/integrations/contract/code-ci.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { settleRelease } from '@domains/model/releases.js';
 import { recordFoundReleases } from './deploy.js';
+import { tagRuns } from './code-host.js';
 import { announceUpdate } from './novedades/announce.js';
 import { listDeploys, updateDeploy } from './store.js';
 import type { DeployRecord } from './types.js';
@@ -24,13 +25,14 @@ export const NO_RUNS_AFTER_MS = 2 * 60 * 60_000;
 // GitHub's limit to re-run a workflow run.
 export const RERUN_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
-const OK = ['success', 'skipped', 'neutral'];
-
-export function deployState(runs: WorkflowRun[], ageMs: number): DeployRecord['state'] {
+export function deployState(runs: CiRun[], ageMs: number): DeployRecord['state'] {
   if (!runs.length) return ageMs > NO_RUNS_AFTER_MS ? 'unknown' : 'running';
-  if (runs.some((run) => run.status !== 'completed')) return 'running';
-  return runs.every((run) => OK.includes(run.conclusion)) ? 'deployed' : 'failed';
+  if (runs.some((run) => run.state === 'pending')) return 'running';
+  return runs.every((run) => run.state === 'success' || run.state === 'skipped') ? 'deployed' : 'failed';
 }
+
+// How a run ended, as the record keeps it: nothing while it goes.
+const conclusionOf = (run: CiRun) => (run.state === 'pending' ? '' : run.state);
 
 // How it ended, in the model; and, live, its people hear it.
 async function tell(record: DeployRecord): Promise<void> {
@@ -49,7 +51,7 @@ async function tell(record: DeployRecord): Promise<void> {
 // only the call that changed it acts on it, whoever else looks at the same
 // time. Returns the state it's in now.
 export async function checkDeploy(record: DeployRecord, now = Date.now()): Promise<DeployRecord['state']> {
-  const runs = (await listTagRuns(record.tag)).filter((run) => run.headSha === record.sha);
+  const runs = (await tagRuns(record.tag)).filter((run) => run.headSha === record.sha);
   const state = deployState(runs, now - Date.parse(record.at));
   let changed = false;
   const after = await updateDeploy(record.repo, record.tag, (r) => {
@@ -58,7 +60,7 @@ export async function checkDeploy(record: DeployRecord, now = Date.now()): Promi
     r.state = state;
     if (state === 'running') delete r.endedAt;
     else r.endedAt = new Date(now).toISOString();
-    r.runs = runs.map((run) => ({ name: run.workflowName, conclusion: run.conclusion, url: run.url }));
+    r.runs = runs.map((run) => ({ name: run.name, conclusion: conclusionOf(run), url: run.url }));
   });
   if (!changed || !after) return after?.state ?? state;
   // A failed one's runs re-run: going again.

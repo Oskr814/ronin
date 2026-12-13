@@ -33,14 +33,8 @@ const db = useTestDb(['locks', 'lock_waits', 'runs', 'deploys']);
 const entry = { productRepo: 'acme/app', productRepoPath: '/tmp/app', deploy: { prerelease: true, selective: true } };
 const change = { sha: 'c1', subject: 'fix: algo (#3)', pr: 3, files: ['apps/web/a.ts'], apps: ['web'], pedidos: [7] };
 const pending = (prerelease = false) => ({ branch: 'main', head: 'h1', base: { tag: prerelease ? 'rc1' : 'v1.0.0', sha: 'b' }, changes: [change] });
-const release = (tagName: string, publishedAt: string, isPrerelease = false) => ({
-  tagName,
-  name: tagName,
-  url: `https://github.com/acme/app/releases/tag/${tagName}`,
-  publishedAt,
-  isDraft: false,
-  isPrerelease,
-});
+// As the code host's integration reads them (#970): published ones only.
+const release = (tag: string, publishedAt: string, prerelease = false) => ({ tag, publishedAt: new Date(publishedAt), prerelease });
 const record = (over: Partial<DeployRecord>): DeployRecord => ({
   repo: 'acme/app',
   tag: 'v1.0.0',
@@ -80,9 +74,11 @@ beforeEach(() => {
     release('v0.9.0', '2026-10-17T00:00:00Z'),
     release('rc1', '2026-10-18T09:00:00Z', true),
     release('v1.0.0', '2026-10-18T10:00:00Z'),
-    { ...release('borrador', '2026-10-18T11:00:00Z'), isDraft: true },
   ]);
-  listDeploys.mockResolvedValue([record({}), record({ tag: 'v1.0.2', releaseError: 'HTTP 502', state: 'running' })]);
+  listDeploys.mockResolvedValue([
+    record({ url: 'https://code.example.com/acme/app/releases/tag/v1.0.0' }),
+    record({ tag: 'v1.0.2', releaseError: 'HTTP 502', state: 'running' }),
+  ]);
 });
 
 describe('deploysView', () => {
@@ -103,6 +99,8 @@ describe('deploysView', () => {
       ['v0.9.0', false, false, undefined],
     ]);
     expect(repo.releases[0].deploy.releaseError).toBe('HTTP 502');
+    // Its address, the one ronin kept of it.
+    expect(repo.releases.map((r: any) => r.url)).toEqual(['', 'https://code.example.com/acme/app/releases/tag/v1.0.0', '', '']);
     expect(pendingChanges).toHaveBeenCalledTimes(2);
   });
 

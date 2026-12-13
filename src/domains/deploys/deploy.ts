@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { manifestAt } from '../runtime/manifest.js';
 import { config } from '@platform/config/config.js';
-import { createRelease, listMergedPrs, listReleases, type Release } from '@platform/github/github.js';
+import type { Release } from '@platform/integrations/contract/activity.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -9,13 +9,14 @@ import { getDb } from '@platform/db/db.js';
 import { listRequestRecords } from '@domains/model/requests/read.js';
 import { recordRelease } from '@domains/model/releases.js';
 import { writeSoon } from './novedades/launch.js';
+import { createRelease, hasReleases, listMergedPrs, listReleases, releaseUrl } from './code-host.js';
 import { addDeploy, FOUND_BY, listDeploys } from './store.js';
 import type { DeployRecord, Plan, RepoRead, Pending, PendingChange, Problem, ReleaseRequest, PublishRequest } from './types.js';
 import { host } from '@platform/host/host.js';
 
-// A deploy (#158) is a GitHub release: ronin publishes it on the tag someone
-// wrote, and the repo's own workflow (on the tag, or on the release) does
-// the rest. It carries everything merged on the repo's branch, or — in a
+// A deploy (#158) is a release of the code host (code-host.ts): ronin
+// publishes it on the tag someone wrote, and the repo's own workflow (on
+// the tag, or on the release) does the rest. It carries everything merged on the repo's branch, or — in a
 // repo with deploy.selective — only the PRs someone picked, cherry-picked
 // onto the last release.
 //
@@ -50,8 +51,8 @@ async function tagExists(tag: string): Promise<boolean> {
 // The newest published release of the kind: a pre-release compares with the
 // last pre-release, a full one with the last full one.
 export function lastRelease(all: Release[], prerelease: boolean) {
-  const releases = all.filter((r) => !r.isDraft && r.isPrerelease === prerelease);
-  return releases.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0] ?? null;
+  const releases = all.filter((r) => r.prerelease === prerelease);
+  return releases.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())[0] ?? null;
 }
 
 export async function readRepo(): Promise<RepoRead> {
@@ -106,10 +107,10 @@ export async function pendingChanges(opts: { prerelease?: boolean } = {}, read?:
   const branch = deployBranch();
   const release = lastRelease(releases, Boolean(opts.prerelease));
   const [head, baseSha] = (
-    await Promise.all([git(['rev-parse', `origin/${branch}`]), release ? git(['rev-parse', `refs/tags/${release.tagName}^{commit}`]) : ''])
+    await Promise.all([git(['rev-parse', `origin/${branch}`]), release ? git(['rev-parse', `refs/tags/${release.tag}^{commit}`]) : ''])
   ).map((out) => out.trim());
   if (!release) return { branch, head, base: null, changes: [] };
-  const base = { tag: release.tagName, sha: baseSha };
+  const base = { tag: release.tag, sha: baseSha };
   return { branch, head, base, changes: await changesBetween(base, head, { merged: mergedPrs, requests: allRequests }) };
 }
 
@@ -354,46 +355,47 @@ export const FOUND_WITHIN_MS = 24 * 60 * 60_000;
 // The releases someone made on GitHub, outside ronin, since the newest one
 // ronin knows (and within FOUND_WITHIN_MS): each gets its record, with what
 // it carried since the release of its kind before it, so followDeploys
-// follows it and tells its people like any other. Under the publishing lock:
-// a release ronin is publishing right now isn't someone else's. Returns how
-// many it found.
+// follows it and tells its people like any other. None in a host without
+// releases. Under the publishing lock: a release ronin is publishing right
+// now isn't someone else's. Returns how many it found.
 export async function recordFoundReleases(now = Date.now()): Promise<number> {
+  if (!(await hasReleases())) return 0;
   if (!(await tryLockResource(PUBLISH_RESOURCE))) return 0;
   try {
     const repo = activeRepo().productRepo;
     const records = await listDeploys(repo);
     const known = new Set(records.map((d) => d.tag));
-    const newest = records[0]?.at ?? '';
+    const newest = records[0] ? Date.parse(records[0].at) : 0;
     const releases = await listReleases();
     const found = releases
-      .filter((r) => !r.isDraft && !known.has(r.tagName) && r.publishedAt > newest && now - Date.parse(r.publishedAt) < FOUND_WITHIN_MS)
-      .sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
+      .filter((r) => !known.has(r.tag) && r.publishedAt.getTime() > newest && now - r.publishedAt.getTime() < FOUND_WITHIN_MS)
+      .sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime());
     if (!found.length) return 0;
     const read = await readRepo();
     for (const release of found) {
-      const sha = (await git(['rev-parse', `refs/tags/${release.tagName}^{commit}`])).trim();
+      const sha = (await git(['rev-parse', `refs/tags/${release.tag}^{commit}`])).trim();
       const before = lastRelease(
         read.releases.filter((r) => r.publishedAt < release.publishedAt),
-        release.isPrerelease,
+        release.prerelease,
       );
-      const base = before ? { tag: before.tagName, sha: (await git(['rev-parse', `refs/tags/${before.tagName}^{commit}`])).trim() } : null;
+      const base = before ? { tag: before.tag, sha: (await git(['rev-parse', `refs/tags/${before.tag}^{commit}`])).trim() } : null;
       const changes = base ? await changesBetween(base, sha, read) : [];
       const record: DeployRecord = {
         repo,
-        tag: release.tagName,
-        prerelease: release.isPrerelease,
+        tag: release.tag,
+        prerelease: release.prerelease,
         mode: 'all',
         base: base?.tag ?? null,
         sha,
-        url: release.url,
+        url: await releaseUrl(release),
         changes: changes.map((c) => ({ pr: c.pr, subject: c.subject })),
         pedidos: [...new Set(changes.flatMap((c) => c.pedidos))],
         by: FOUND_BY,
-        at: release.publishedAt,
+        at: release.publishedAt.toISOString(),
         state: 'running',
       };
       await addDeploy(record);
-      log.info(`deploy: ${release.tagName} de ${repo} se publicó fuera de ronin; lo sigo (${changes.length} cambios, ${record.pedidos.length} pedidos)`);
+      log.info(`deploy: ${release.tag} de ${repo} se publicó fuera de ronin; lo sigo (${changes.length} cambios, ${record.pedidos.length} pedidos)`);
       await noteRelease(record);
       writeSoon(record);
     }

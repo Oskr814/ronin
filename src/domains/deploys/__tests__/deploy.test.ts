@@ -5,14 +5,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const listReleases = vi.fn();
-const createRelease = vi.fn();
-const listMergedPrs = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listReleases: (...args: unknown[]) => listReleases(...args),
-  createRelease: (...args: unknown[]) => createRelease(...args),
-  listMergedPrs: (...args: unknown[]) => listMergedPrs(...args),
-}));
+import { FakeHost } from './fake-host.js';
+
+// The repo's code host: the fake integration (#970).
+let host: FakeHost;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => host.repoCode() }));
 
 // The portal's requests and the releases, as the model keeps them (#838).
 const listRequests = vi.fn();
@@ -27,6 +24,7 @@ import { appsOf, pendingChanges, planRelease, prOf, publishRelease, recordFoundR
 import { addDeploy, FOUND_BY, listDeploys } from '../store.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
 // The locks and the runs are in the database (#831).
 useTestDb(['locks', 'lock_waits', 'runs', 'deploys']);
@@ -40,14 +38,7 @@ let base: string;
 let origin: string;
 let clone: string;
 let entry: RepoEntry;
-const release = (tagName: string, publishedAt: string, isPrerelease = false) => ({
-  tagName,
-  name: tagName,
-  url: '',
-  publishedAt,
-  isDraft: false,
-  isPrerelease,
-});
+let publish: ReturnType<typeof vi.spyOn>;
 
 async function commit(cwd: string, file: string, content: string, subject: string): Promise<void> {
   await mkdir(join(cwd, file, '..'), { recursive: true });
@@ -77,14 +68,14 @@ beforeEach(async () => {
   await git(seed, ['push', '-q', 'origin', 'main', '--tags']);
   await execFileAsync('git', ['clone', '-q', origin, clone]);
   entry = { productRepo: 'acme/app', productRepoPath: clone, worktreeBaseRef: 'origin/main', deploy: { selective: true } };
-  listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z')]);
+  host = new FakeHost();
+  await host.release('v1.0.0', '2026-10-01T00:00:00Z');
+  publish = vi.spyOn(host.fake.releasePublishing!, 'publishRelease');
   listRequests.mockResolvedValue([
     { number: 7, repo: 'acme/app', pr: 3 },
     { number: 8, repo: 'otro/repo', pr: 3 },
   ]);
-  createRelease.mockResolvedValue('https://github.com/acme/app/releases/tag/x');
   recordRelease.mockResolvedValue(undefined);
-  listMergedPrs.mockResolvedValue([]);
 });
 
 afterEach(async () => {
@@ -107,7 +98,6 @@ describe('pendingChanges', () => {
   });
 
   it('compares a pre-release with the last pre-release', async () => {
-    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z')]);
     expect((await inRepo(() => pendingChanges({ prerelease: true }))).base).toBeNull();
   });
 });
@@ -158,7 +148,8 @@ describe('publishRelease', () => {
     const record = await inRepo(() => publishRelease({ tag: 'v1.0.1', prs: [3], by: 'persona' }));
     const tagged = await git(origin, ['rev-parse', 'refs/tags/v1.0.1^{commit}']);
     expect(record).toMatchObject({ repo: 'acme/app', tag: 'v1.0.1', mode: 'pick', base: 'v1.0.0', sha: tagged, pedidos: [7], by: 'persona', state: 'running' });
-    expect(createRelease).toHaveBeenCalledWith({ tag: 'v1.0.1', title: 'v1.0.1', notes: expect.stringContaining('(#3)'), prerelease: false });
+    expect(publish).toHaveBeenCalledWith({ repo: 'acme/app' }, { tag: 'v1.0.1', title: 'v1.0.1', notes: expect.stringContaining('(#3)'), prerelease: false });
+    expect(record.url).toBe(host.published().get('v1.0.1')?.url);
     expect(await listDeploys('acme/app')).toEqual([record]);
     expect(recordRelease).toHaveBeenCalledWith(expect.anything(), { repo: 'acme/app', tag: 'v1.0.1', prerelease: false, prs: [3], at: record.at });
     expect(writeSoon).toHaveBeenCalledWith(record);
@@ -166,7 +157,6 @@ describe('publishRelease', () => {
 
   it('does not list again a PR that went out in a release of picked PRs', async () => {
     await inRepo(() => publishRelease({ tag: 'v1.0.1', prs: [3], by: 'persona' }));
-    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), release('v1.0.1', '2026-10-02T00:00:00Z')]);
     const pending = await inRepo(() => pendingChanges());
     expect(pending.base?.tag).toBe('v1.0.1');
     expect(pending.changes.map((c) => c.pr)).toEqual([1, 2]);
@@ -180,11 +170,11 @@ describe('publishRelease', () => {
     await expect(inRepo(() => publishRelease({ tag: 'v1.1.0', prs: 'all', by: 'persona', fingerprint: plan.fingerprint }))).rejects.toThrow(
       /cambió desde que lo viste/,
     );
-    expect(createRelease).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('keeps the record when the tag went up but the release failed', async () => {
-    createRelease.mockRejectedValue(new Error('HTTP 502'));
+    host.fake.failures.failNext('publishRelease', new IntegrationError('transient', 'HTTP 502'));
     await expect(inRepo(() => publishRelease({ tag: 'v1.1.0', prs: 'all', by: 'persona' }))).rejects.toThrow(/Se subió el tag v1.1.0/);
     expect((await listDeploys('acme/app'))[0]).toMatchObject({ tag: 'v1.1.0', releaseError: 'HTTP 502', state: 'running' });
   });
@@ -207,10 +197,8 @@ describe('a repo with merge commits', () => {
     }
     await git(seed, ['push', '-q', 'origin', 'main']);
     const merges = (await git(seed, ['rev-list', '--first-parent', '-2', 'main'])).split('\n');
-    listMergedPrs.mockResolvedValue([
-      { number: 5, title: 'Cambio cinco', mergeCommit: merges[0] },
-      { number: 4, title: 'Cambio cuatro', mergeCommit: merges[1] },
-    ]);
+    await host.merged(4, 'Cambio cuatro', merges[1]);
+    await host.merged(5, 'Cambio cinco', merges[0]);
   });
 
   it('lists one change per PR, by its merge commit, with the PR GitHub knows', async () => {
@@ -229,12 +217,25 @@ describe('a repo with merge commits', () => {
     expect(plan.problems).toEqual([]);
     expect(await git(clone, ['show', `${plan.target}:apps/api/e.txt`])).toBe('dos');
     await inRepo(() => publishRelease({ tag: 'v1.0.1', prs: [5], by: 'persona' }));
-    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), release('v1.0.1', '2026-10-02T00:00:00Z')]);
     expect((await inRepo(() => pendingChanges())).changes.map((c) => c.pr)).toEqual([1, 2, 3, 4]);
     // And another picked release on top of that one still leaves both out.
     await inRepo(() => publishRelease({ tag: 'v1.0.2', prs: [3], by: 'persona' }));
-    listReleases.mockResolvedValue([release('v1.0.1', '2026-10-02T00:00:00Z'), release('v1.0.2', '2026-10-03T00:00:00Z')]);
     expect((await inRepo(() => pendingChanges())).changes.map((c) => c.pr)).toEqual([1, 2, 4]);
+  });
+});
+
+// A code host that doesn't publish releases (#970): deploying from ronin
+// says so, and the tick finds nothing.
+describe('a host without releases', () => {
+  beforeEach(() => {
+    host = new FakeHost('acme/app', { publishReleases: false });
+  });
+
+  it('says it cannot deploy, and finds no release made outside ronin', async () => {
+    const pending = inRepo(() => pendingChanges());
+
+    await expect(pending).rejects.toThrow(/no lee releases/);
+    expect(await inRepo(() => recordFoundReleases())).toBe(0);
   });
 });
 
@@ -266,10 +267,8 @@ describe('releases made outside ronin (#462)', () => {
   });
 
   it('records one with what it carried since the release before it, once', async () => {
-    listReleases.mockResolvedValue([
-      release('v1.0.0', '2026-10-01T00:00:00Z'),
-      { ...release('v1.0.1', hoursAgo(1)), url: 'https://github.com/acme/app/releases/tag/v1.0.1' },
-    ]);
+    await host.release('v1.0.1', hoursAgo(1));
+
     expect(await inRepo(() => recordFoundReleases(NOW))).toBe(1);
     const [found] = await listDeploys();
     expect(found).toMatchObject({
@@ -279,7 +278,7 @@ describe('releases made outside ronin (#462)', () => {
       by: FOUND_BY,
       state: 'running',
       pedidos: [7],
-      url: 'https://github.com/acme/app/releases/tag/v1.0.1',
+      url: host.published().get('v1.0.1')?.url,
       at: hoursAgo(1),
     });
     expect(found.changes.map((c) => c.pr)).toEqual([1, 2, 3]);
@@ -289,9 +288,10 @@ describe('releases made outside ronin (#462)', () => {
   });
 
   it('leaves alone an old one, one before the newest ronin knows, and one ronin is publishing right now', async () => {
-    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), release('v1.0.1', hoursAgo(30))]);
+    await host.release('v1.0.1', hoursAgo(30));
     expect(await inRepo(() => recordFoundReleases(NOW))).toBe(0);
-    listReleases.mockResolvedValue([release('v1.0.0', '2026-10-01T00:00:00Z'), release('v1.0.1', hoursAgo(1))]);
+    host.published().delete('v1.0.1');
+    await host.release('v1.0.1', hoursAgo(1));
     await addDeploy({
       repo: 'acme/app',
       tag: 'v2.0.0',

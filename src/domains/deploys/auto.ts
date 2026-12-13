@@ -102,8 +102,8 @@ export async function autoDeploy(now = new Date()): Promise<void> {
     const pending = await pendingChanges({}, read);
     let prs = [...new Set(pending.changes.filter((c) => c.pr !== null && c.pedidos.length).map((c) => c.pr!))];
     if (!prs.length) return await note(null);
-    const last = lastRelease(read.releases, false)?.tagName ?? null;
-    const next = nextTag({ pattern: auto.tag, lastTag: last, day: dayIn(now, config.exploreTimezone), tags: new Set(read.releases.map((r) => r.tagName)) });
+    const last = lastRelease(read.releases, false)?.tag ?? null;
+    const next = nextTag({ pattern: auto.tag, lastTag: last, day: dayIn(now, config.exploreTimezone), tags: new Set(read.releases.map((r) => r.tag)) });
     if ('problem' in next) return await note(TAG_PROBLEM[next.problem](auto.tag, last));
     // What doesn't apply goes out of the batch, one at a time, until the
     // rest does (or nothing's left).

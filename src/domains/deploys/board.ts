@@ -1,4 +1,3 @@
-import { sameLogin } from '@platform/github/login.js';
 import { config } from '@platform/config/config.js';
 import { withResourceLock } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
@@ -22,12 +21,14 @@ const RELEASES_SHOWN = 8;
 
 const changeView = (c: PendingChange) => ({ sha: c.sha, subject: c.subject, pr: c.pr, apps: c.apps, pedidos: c.pedidos });
 const pendingView = (p: Pending) => ({ base: p.base?.tag ?? null, head: p.head, changes: p.changes.map(changeView) });
-// An automatic batch of the portal's requests (#353) is published by ronin itself.
+// An automatic batch of the portal's requests (#353) is published by ronin
+// itself, as its account (auto.ts): `by` is that login.
+const byRonin = (by: string) => Boolean(config.githubLogin) && by.toLowerCase() === config.githubLogin.toLowerCase();
 const deployView = (d: DeployRecord) => ({
   state: d.state,
   mode: d.mode,
   by: d.by,
-  auto: sameLogin(d.by, config.githubLogin),
+  auto: byRonin(d.by),
   at: d.at,
   pedidos: d.pedidos,
   changes: d.changes.length,
@@ -51,7 +52,7 @@ export function planView(plan: Plan) {
   };
 }
 
-// What readRepo read of each repo (a fetch and two GitHub calls, 1 to 3 s),
+// What readRepo read of each repo (a fetch and two reads of the code host, 1 to 3 s),
 // kept for config.dashboard.githubTtlSeconds: the page asks again every 10 to 30 s
 // while open. Older than that, the previous read is served while the next one
 // is on its way, as the dashboard's GitHub cache does. A publish forgets it,
@@ -120,7 +121,7 @@ export function resetDeployReads(): void {
 async function repoView(entry: RepoEntry) {
   return withActiveRepo(entry, async () => {
     if ((await listDeploys(entry.productRepo)).some((d) => d.state === 'running')) followInBackground(entry);
-    // One fetch and one read of GitHub for both kinds of release and the releases shown.
+    // One fetch and one read of the code host for both kinds of release and the releases shown.
     const read = await cachedRead(entry.productRepo);
     const [pending, prePending, records, auto] = await Promise.all([
       cachedPending(read, false),
@@ -128,23 +129,25 @@ async function repoView(entry: RepoEntry) {
       listDeploys(entry.productRepo),
       entry.deploy?.auto ? getAutoDeploy() : undefined,
     ]);
-    const releases = read.releases.filter((r) => !r.isDraft).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-    const latest = releases.find((r) => !r.isPrerelease)?.tagName;
+    const releases = [...read.releases].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+    const latest = releases.find((r) => !r.prerelease)?.tag;
+    // The contract's releases don't carry their address: the one ronin
+    // kept when it published or found it.
     const shown = releases.slice(0, RELEASES_SHOWN).map((r) => {
-      const record = records.find((d) => d.tag === r.tagName);
+      const record = records.find((d) => d.tag === r.tag);
       return {
-        tag: r.tagName,
-        name: r.name,
-        at: r.publishedAt,
-        prerelease: r.isPrerelease,
-        latest: r.tagName === latest,
-        url: r.url,
+        tag: r.tag,
+        name: r.tag,
+        at: r.publishedAt.toISOString(),
+        prerelease: r.prerelease,
+        latest: r.tag === latest,
+        url: record?.url ?? '',
         ...(record ? { deploy: deployView(record) } : {}),
       };
     });
-    // A tag ronin pushed whose release couldn't be created: GitHub doesn't list it.
+    // A tag ronin pushed whose release couldn't be created: the host doesn't list it.
     const orphans = records
-      .filter((d) => d.releaseError && !releases.some((r) => r.tagName === d.tag))
+      .filter((d) => d.releaseError && !releases.some((r) => r.tag === d.tag))
       .map((d) => ({ tag: d.tag, name: d.tag, at: d.at, prerelease: d.prerelease, latest: false, url: '', deploy: deployView(d) }));
     return {
       repo: entry.productRepo,

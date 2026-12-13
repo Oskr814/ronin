@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const listTagRuns = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ listTagRuns: (...args: unknown[]) => listTagRuns(...args) }));
+import { FakeHost } from './fake-host.js';
+
+// The repo's code host and its CI: the fake integration (#970).
+let host: FakeHost;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => host.repoCode() }));
 const recordFoundReleases = vi.fn(async (..._args: unknown[]) => 0);
 vi.mock('../deploy.js', () => ({ recordFoundReleases: (...args: unknown[]) => recordFoundReleases(...args) }));
 
@@ -14,7 +17,7 @@ const announceUpdate = vi.fn(async (r: DeployRecord) => {
 vi.mock('@domains/deploys/novedades/announce.js', () => ({ announceUpdate: (r: DeployRecord) => announceUpdate(r) }));
 
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import type { WorkflowRun } from '@platform/github/github.js';
+import type { CiRun } from '@platform/integrations/contract/code-ci.js';
 import { recordRelease, releasesOfPrs } from '@domains/model/releases.js';
 import { checkDeploy, deployState, followDeploys, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from '../follow.js';
 import { addDeploy, claimNotice, listDeploys } from '../store.js';
@@ -38,15 +41,15 @@ const db = useTestDb([
   'settings_log',
 ]);
 
-const run = (status: string, conclusion = '', sha = 'abc'): WorkflowRun => ({
-  databaseId: 1,
-  workflowName: 'Deploy',
-  status,
-  conclusion,
+const run = (state: CiRun['state'], sha = 'abc'): CiRun => ({
+  id: 'run-1',
+  name: 'Deploy',
+  state,
   event: 'push',
-  url: 'https://github.com/acme/app/actions/runs/1',
+  url: 'https://code.example.com/acme/app/actions/runs/1',
   headSha: sha,
 });
+let runsOf: ReturnType<typeof vi.spyOn>;
 const AT = '2026-10-18T12:00:00Z';
 const record = (over: Partial<DeployRecord> = {}): DeployRecord => ({
   repo: 'acme/app',
@@ -73,15 +76,17 @@ const publish = (tag = 'v1.0.1', prerelease = false) => recordRelease(db(), { re
 beforeEach(async () => {
   vi.clearAllMocks();
   announced.length = 0;
+  host = new FakeHost();
+  runsOf = vi.spyOn(host.fake.ci!, 'runsOf');
 });
 
 describe('deployState', () => {
   it('waits while a run goes or none showed up yet, and gives up on runs after a while', () => {
     expect(deployState([], 60_000)).toBe('running');
     expect(deployState([], NO_RUNS_AFTER_MS + 1)).toBe('unknown');
-    expect(deployState([run('completed', 'success'), run('in_progress')], 0)).toBe('running');
-    expect(deployState([run('completed', 'success'), run('completed', 'skipped')], 0)).toBe('deployed');
-    expect(deployState([run('completed', 'success'), run('completed', 'failure')], 0)).toBe('failed');
+    expect(deployState([run('success'), run('pending')], 0)).toBe('running');
+    expect(deployState([run('success'), run('skipped')], 0)).toBe('deployed');
+    expect(deployState([run('success'), run('failure')], 0)).toBe('failed');
   });
 });
 
@@ -89,11 +94,11 @@ describe('followDeploys', () => {
   it('leaves in the model how a deployed release ended, and tells its people', async () => {
     await addDeploy(record());
     await publish();
-    listTagRuns.mockResolvedValue([run('completed', 'success'), run('completed', 'failure', 'otro-sha')]);
+    host.runs('v1.0.1', [run('success'), run('failure', 'otro-sha')]);
 
     await follow();
 
-    expect(listTagRuns).toHaveBeenCalledWith('v1.0.1');
+    expect(runsOf).toHaveBeenCalledWith({ repo: 'acme/app' }, 'v1.0.1');
     expect((await listDeploys())[0]).toMatchObject({ state: 'deployed', runs: [{ name: 'Deploy', conclusion: 'success' }] });
     expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'deployed', ended: true }]);
     expect(announced).toEqual(['v1.0.1']);
@@ -102,7 +107,7 @@ describe('followDeploys', () => {
   it('notes a deployed pre-release without mailing anyone', async () => {
     await addDeploy(record({ prerelease: true }));
     await publish('v1.0.1', true);
-    listTagRuns.mockResolvedValue([run('completed', 'success')]);
+    host.runs('v1.0.1', [run('success')]);
 
     await follow();
 
@@ -113,7 +118,7 @@ describe('followDeploys', () => {
   it('notes a failed one, and mails nobody', async () => {
     await addDeploy(record());
     await publish();
-    listTagRuns.mockResolvedValue([run('completed', 'failure')]);
+    host.runs('v1.0.1', [run('failure')]);
 
     await follow();
 
@@ -126,7 +131,7 @@ describe('followDeploys', () => {
     await addDeploy(record());
     await addDeploy(record({ tag: 'v1.0.2', at: '2026-10-18T08:00:00Z' }));
     await publish();
-    listTagRuns.mockImplementation(async (tag: string) => (tag === 'v1.0.1' ? [run('in_progress')] : []));
+    host.runs('v1.0.1', [run('pending')]);
 
     await follow();
 
@@ -137,18 +142,18 @@ describe('followDeploys', () => {
   it('follows a failed one re-run on GitHub: going again, then deployed', async () => {
     await addDeploy(record({ state: 'failed', endedAt: AT, runs: [{ name: 'Deploy', conclusion: 'failure', url: '' }] }));
     await publish();
-    listTagRuns.mockResolvedValue([run('completed', 'failure')]);
+    host.runs('v1.0.1', [run('failure')]);
     await follow();
     expect((await listDeploys())[0].state).toBe('failed');
 
-    listTagRuns.mockResolvedValue([run('in_progress')]);
+    host.runs('v1.0.1', [run('pending')]);
     await follow();
     const again = (await listDeploys())[0];
     expect(again.state).toBe('running');
     expect(again.endedAt).toBeUndefined();
     expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'published', ended: false }]);
 
-    listTagRuns.mockResolvedValue([run('completed', 'success')]);
+    host.runs('v1.0.1', [run('success')]);
     await follow();
     expect((await listDeploys())[0]).toMatchObject({ state: 'deployed', runs: [{ conclusion: 'success' }] });
     expect(await released()).toEqual([{ tag: 'v1.0.1', state: 'deployed', ended: true }]);
@@ -160,7 +165,7 @@ describe('followDeploys', () => {
 
     await follow(Date.parse(AT) + RERUN_WINDOW_MS + 1);
 
-    expect(listTagRuns).not.toHaveBeenCalled();
+    expect(runsOf).not.toHaveBeenCalled();
   });
 
   it('only follows the active repo', async () => {
@@ -168,7 +173,23 @@ describe('followDeploys', () => {
 
     await follow();
 
-    expect(listTagRuns).not.toHaveBeenCalled();
+    expect(runsOf).not.toHaveBeenCalled();
+  });
+});
+
+// A code host without its own CI (#970): no run ever shows up, and the
+// deploy ends unknown, as one whose workflow doesn't run on the tag.
+describe('a host without CI', () => {
+  it('leaves a deploy running, then unknown', async () => {
+    host = new FakeHost('acme/app', { ciJobs: false });
+    await addDeploy(record());
+
+    await follow();
+    const running = (await listDeploys())[0].state;
+    await follow(Date.parse(AT) + NO_RUNS_AFTER_MS + 1);
+
+    expect(running).toBe('running');
+    expect((await listDeploys())[0].state).toBe('unknown');
   });
 });
 
@@ -181,7 +202,7 @@ describe('following a deploy to the end (#462)', () => {
 
   it('tells its people once, even when the board and the tick see it end at the same time', async () => {
     await addDeploy(record());
-    listTagRuns.mockResolvedValue([run('completed', 'success')]);
+    host.runs('v1.0.1', [run('success')]);
     const [first] = await listDeploys();
 
     await inRepo(() => Promise.all([checkDeploy(first), checkDeploy(first), followDeploys(Date.parse(AT) + 10 * 60_000)]));
