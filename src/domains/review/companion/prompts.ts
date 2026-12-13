@@ -1,4 +1,4 @@
-import type { PrFile } from '@platform/github/github.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import type { StoredQuestion } from './store.js';
 import type { StoredChange } from './changes-store.js';
 
@@ -17,7 +17,7 @@ export interface Opening {
   // The branch's session goes on (a copy of it): the agent already knows
   // the change. Without one, it reads the PR's diff first.
   resumed: boolean;
-  files: PrFile[];
+  files: ChangedFile[];
 }
 
 // Before the first question of the process.
@@ -38,7 +38,7 @@ export function opening(o: Opening): string {
 // another one, or on another day).
 const MAX_EARLIER = 4000;
 
-export function questionText(q: StoredQuestion, file: PrFile | undefined, cloneAt: string | null, earlier: StoredQuestion[] = []): string {
+export function questionText(q: StoredQuestion, file: ChangedFile | undefined, cloneAt: string | null, earlier: StoredQuestion[] = []): string {
   const lines = q.from && q.to ? (q.from === q.to ? `línea ${q.to}` : `líneas ${q.from}–${q.to}`) : 'el archivo';
   const stale =
     cloneAt && !cloneAt.startsWith(q.headSha) && !q.headSha.startsWith(cloneAt)
@@ -88,7 +88,7 @@ export function readProposed(reply: string): { answer: string; proposed: string 
 // and the diff numbered, for the lines of its findings and questions.
 const MAX_FILES = 20_000;
 
-export function presentText(o: { headSha: string; cloneAt: string | null; files: PrFile[]; diff: string; resumed: boolean }): string {
+export function presentText(o: { headSha: string; cloneAt: string | null; files: ChangedFile[]; diff: string; resumed: boolean }): string {
   const stale =
     o.cloneAt && !o.cloneAt.startsWith(o.headSha) && !o.headSha.startsWith(o.cloneAt)
       ? `\n\nOjo: el clon está en ${o.cloneAt.slice(0, 7)}, no en ${o.headSha.slice(0, 7)}: el diff de abajo es el que cuenta.`
@@ -108,7 +108,7 @@ export function presentText(o: { headSha: string; cloneAt: string | null; files:
 // A change asked of the companion (#898, part 6): this time it edits the
 // clone, and ronin commits what it wrote. Its reply ends with the commit's
 // subject (changeReply reads it).
-export function changeText(c: StoredChange, file: PrFile | undefined, undone: string[]): string {
+export function changeText(c: StoredChange, file: ChangedFile | undefined, undone: string[]): string {
   const where = c.path ? ` sobre \`${c.path}\`${c.from && c.to ? (c.from === c.to ? `, línea ${c.to}` : `, líneas ${c.from}–${c.to}`) : ''}` : '';
 
   return [

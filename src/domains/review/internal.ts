@@ -1,11 +1,11 @@
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { getPullRequestStatus, listAllOpenRoninPrs, setReviewStatus, type PullRequestStatus } from '@platform/github/github.js';
 import { fetchCommit, isCommitAvailable, pinReviewedSha } from '@platform/git/worktree.js';
 import { getInternalReviews, seedInternalReviews, setInternalReview } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { reviewTask } from './prompts.js';
 import { reviewPr } from './publish.js';
 import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import { changeNumber, reviewCode, setReviewStatus } from './code.js';
 
 // The internal review of ronin's own PRs (#194): all of their code is
 // written by AI, so before a person reviews one, the same review that ronin
@@ -23,11 +23,34 @@ import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js'
 // The same status as everything else ronin does on a PR (#836): one state per PR.
 const STATUS_CONTEXT = 'ronin/review';
 
+// The PR it reviews, as whoever asks for it has it.
+export interface ReviewedPr {
+  number: number;
+  headRefOid: string;
+  headRefName: string;
+  baseRefName: string;
+}
+
+// How many of ronin's open PRs the first seeding records.
+const OPEN_PR_LIMIT = 300;
+
+// ronin's open PRs (its branches, `ronin/…`) and the commit each one is at.
+async function openRoninHeads(): Promise<Array<{ number: number; headRefOid: string }>> {
+  const repo = await reviewCode();
+  const open = await repo.code.listChanges(repo.project, { state: 'open', branchPrefix: 'ronin/', first: OPEN_PR_LIMIT });
+
+  return open.flatMap((pr) => {
+    const number = changeNumber(pr.key);
+
+    return number === null ? [] : [{ number, headRefOid: pr.headSha }];
+  });
+}
+
 // Whether the PR's head still needs its internal review: not done yet, and
 // not already failed on that same commit. The first time, the PRs already
 // open are recorded as reviewed (seedInternalReviews) before deciding.
-export async function internalReviewDue(pr: Pick<PullRequestStatus, 'number' | 'headRefOid'>): Promise<boolean> {
-  if (!(await getInternalReviews()).seeded) await seedInternalReviews(await listAllOpenRoninPrs());
+export async function internalReviewDue(pr: Pick<ReviewedPr, 'number' | 'headRefOid'>): Promise<boolean> {
+  if (!(await getInternalReviews()).seeded) await seedInternalReviews(await openRoninHeads());
   const { reviewed, failed } = await getInternalReviews();
   return reviewed[pr.number] !== pr.headRefOid && failed[pr.number] !== pr.headRefOid;
 }
@@ -46,7 +69,7 @@ async function previousReviewed(prNumber: number): Promise<string | undefined> {
 // (#508): the commit stays unreviewed, its status says until when, it runs
 // once the quota is back, and auto-merge waits for it. Either way it throws
 // the AgentQuotaError.
-export async function runInternalReview(issue: { number: number | null; key: string; workId?: string }, pr: PullRequestStatus): Promise<void> {
+export async function runInternalReview(issue: { number: number | null; key: string; workId?: string }, pr: ReviewedPr): Promise<void> {
   const head = pr.headRefOid;
   const waiting = await quotaWait();
   if (waiting) {
@@ -92,7 +115,8 @@ export async function runInternalReview(issue: { number: number | null; key: str
           findings: toAttend,
         }),
       );
-      ended = (await getPullRequestStatus(pr.number)).headRefOid;
+      const repo = await reviewCode();
+      ended = (await repo.code.getChange(repo.change(pr.number))).headSha;
     }
     // Keeps the reviewed commit around for the next round, which is
     // incremental against it; a failure here only costs that.

@@ -1,5 +1,6 @@
 import type { Db } from '@platform/db/db.js';
-import { getPrHead, type PrFile } from '@platform/github/github.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { host } from '@platform/host/host.js';
 import { markWorkshopChanges, whileWorkshopFree, workshopChanges, type Reading } from '@platform/agents/workshop.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -27,7 +28,7 @@ export interface ChangeDeps {
   reading: Reading;
   // A turn of the agent, able to edit: each file it writes, to onEdit.
   ask(text: string, onEdit: (path: string) => void): Promise<{ ok: boolean; reply: string; cost: number | null }>;
-  filesAt(sha: string): Promise<PrFile[]>;
+  filesAt(sha: string): Promise<ChangedFile[]>;
 }
 
 type Done = 'done' | 'busy';
@@ -109,7 +110,8 @@ export function changeHandlers(deps: ChangeDeps) {
       case 'send': {
         const repoDir = activeRepo().productRepoPath;
         await host().exec('git', ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: repoDir });
-        const head = (await getPrHead(pr)).headRefOid;
+        const code = await codeOf(repo);
+        const head = (await code.code.getChange(code.change(pr))).headSha;
         const sha = await sendCommits(checkout, {
           base: marks.base,
           head,

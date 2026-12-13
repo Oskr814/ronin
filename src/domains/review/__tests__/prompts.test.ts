@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { BotThread } from '@platform/github/github.js';
+import type { BotThread } from '../types.js';
+import { fakeRepo } from './code-fake.js';
 import { readFileSync } from 'node:fs';
 
 // What a review does is in its skill (#257); the prompt carries the run.
@@ -49,10 +50,11 @@ vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
   };
 });
 
-const getPullRequestStatus = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-}));
+// The PR as the code integration has it (#970): its branch and its reviews.
+const repo = fakeRepo();
+const getChange = vi.fn();
+vi.spyOn(repo.code, 'getChange').mockImplementation((...args) => getChange(...args));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo }));
 
 const rm = vi.fn();
 const writeFile = vi.fn();
@@ -114,7 +116,7 @@ beforeEach(() => {
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
   runAgent.mockResolvedValue(undefined);
-  getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
+  getChange.mockResolvedValue({ branch: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
   closeActions.mockResolvedValue(undefined);
@@ -126,6 +128,7 @@ beforeEach(() => {
 function botThread(overrides: Partial<BotThread> = {}): BotThread {
   return {
     id: 'T',
+    ref: { connectionId: 'conn-code', kind: 'thread', id: overrides.id ?? 'T' },
     body: 'b',
     isResolved: false,
     isOutdated: false,
@@ -168,12 +171,12 @@ describe('runAgentTask — external-review', () => {
   // assertion, which encoded exactly the bug final review Fix 1 removes: a
   // fork's head branch name is not resolvable in this repo (and can collide
   // with `main`), so the checkout is by SHA now.
-  it('checks the PR head out by SHA, never by branch name, and never calls getPullRequestStatus', async () => {
+  it('checks the PR head out by SHA, never by branch name, and never reads the PR', async () => {
     await runAgentTask(task);
 
     expect(ensureExternalReviewWorktree).toHaveBeenCalledWith(305, 'abc123');
     expect(ensureWorktree).not.toHaveBeenCalled();
-    expect(getPullRequestStatus).not.toHaveBeenCalled();
+    expect(getChange).not.toHaveBeenCalled();
   });
 
   it('names its skill and reviews the exact checked-out commit, never the live PR diff', async () => {
@@ -296,8 +299,8 @@ describe('runAgentTask — external-review', () => {
           originalLine: 883,
           isOutdated: true,
           replies: [
-            { authorLogin: 'dev', body: 'Lo cambié así a propósito' },
-            { authorLogin: 'ronin-agent', body: 'Corregido.' },
+            { byRonin: false, body: 'Lo cambié así a propósito' },
+            { byRonin: true, body: 'Corregido.' },
           ],
           thumbsDown: 1,
         }),
@@ -436,7 +439,7 @@ describe('runAgentTask — fix-internal-review', () => {
   });
 
   it('publishes nothing: only the commit and the description', async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/7/slice-1' });
+    getChange.mockResolvedValue({ branch: 'ronin/7/slice-1' });
     await runAgentTask({ type: 'fix-findings', from: 'agent', issueNumber: 7, prNumber: 40, findings: [finding()] });
 
     expect(ensureTrustedFixWorktree).toHaveBeenCalledWith('ronin/7/slice-1');
@@ -515,10 +518,10 @@ describe('runAgentTask — fix-comments', () => {
   };
 
   it("works on the PR's branch, detached, like a person's PR", async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
+    getChange.mockResolvedValue({ branch: 'ronin/228/slice-1' });
     await runAgentTask(task);
 
-    expect(getPullRequestStatus).toHaveBeenCalledWith(306);
+    expect(getChange).toHaveBeenCalledWith(repo.change(306));
     expect(ensureTrustedFixWorktree).toHaveBeenCalledWith('ronin/228/slice-1');
     expect(ensureWorktree).not.toHaveBeenCalled();
     expect(removeTrustedFixWorktree).toHaveBeenCalledWith('ronin/228/slice-1');
@@ -576,7 +579,7 @@ describe('runAgentTask — fix-findings from a person, on ronin’s PR', () => {
   };
 
   it("answers on its own PR's branch, detached, and may keep the description up to date", async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
+    getChange.mockResolvedValue({ branch: 'ronin/228/slice-1' });
     await runAgentTask(task);
 
     expect(ensureTrustedFixWorktree).toHaveBeenCalledWith('ronin/228/slice-1');
@@ -624,10 +627,10 @@ describe('runAgentTask — fix-comments-external', () => {
     expect(ensureExternalReviewWorktree).not.toHaveBeenCalled();
   });
 
-  it('does not call getPullRequestStatus — headRefName is already known', async () => {
+  it('does not read the PR — headRefName is already known', async () => {
     await runAgentTask(task);
 
-    expect(getPullRequestStatus).not.toHaveBeenCalled();
+    expect(getChange).not.toHaveBeenCalled();
   });
 
   it('runs with the skill, sealed, and with its actions scoped to the PR, its threads and its trigger', async () => {
@@ -750,7 +753,7 @@ describe('runAgentTask — new issues asked for on a PR (#458)', () => {
   const tablero = { ...general, id: 3, kind: 'command' as const };
 
   it('may open them from a general comment, a line comment or the tablero, on ronin’s PR or a person’s', async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'REVIEW_REQUIRED' });
+    getChange.mockResolvedValue({ branch: 'ronin/228/slice-1', reviewDecision: 'review_required' });
     for (const mention of [general, inline, tablero]) {
       await runAgentTask({ type: 'fix-findings', from: 'person', pr: 'own', issueNumber: 228, prNumber: 229, asked: [mention], openThreads: [] });
       expect(scopeOf().allowed, mention.kind).toContain('issue.create');
@@ -764,7 +767,7 @@ describe('runAgentTask — new issues asked for on a PR (#458)', () => {
   });
 
   it('never where nobody asked: the internal review’s fixes', async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'CHANGES_REQUESTED' });
+    getChange.mockResolvedValue({ branch: 'ronin/228/slice-1', reviewDecision: 'changes_requested' });
     await runAgentTask({ type: 'fix-findings', from: 'agent', issueNumber: 228, prNumber: 229, findings: [] });
     expect(scopeOf().allowed).not.toContain('issue.create');
     expect(scopeOf().newIssues).toBeUndefined();
@@ -787,19 +790,19 @@ describe('runAgentTask — the self-review', () => {
       { type: 'fix-findings' as const, from: 'person' as const, pr: 'own' as const, issueNumber: 228, prNumber: 229, asked: [mention], openThreads: [] },
       { type: 'fix-findings' as const, from: 'person' as const, pr: 'own' as const, issueNumber: 228, prNumber: 229, asked: [mention], openThreads: [] },
     ]) {
-      getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'REVIEW_REQUIRED' });
+      getChange.mockResolvedValue({ branch: 'ronin/228/slice-1', reviewDecision: 'review_required' });
       await runAgentTask(task);
       expect(prompt(), task.type).toContain('La review interna de ronin revisa tu push: no hace falta la autorrevisión.');
       expect(prompt(), task.type).not.toContain('Modelo de la autorrevisión');
 
-      getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'CHANGES_REQUESTED' });
+      getChange.mockResolvedValue({ branch: 'ronin/228/slice-1', reviewDecision: 'changes_requested' });
       await runAgentTask(task);
       expect(prompt(), task.type).toContain('Modelo de la autorrevisión');
     }
   });
 
   it('stays where no internal review follows: another person’s PR, the internal review’s own fix', async () => {
-    getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1', reviewDecision: 'REVIEW_REQUIRED' });
+    getChange.mockResolvedValue({ branch: 'ronin/228/slice-1', reviewDecision: 'review_required' });
     await runAgentTask({ type: 'fix-findings', from: 'person', pr: 'other', prNumber: 305, headRefName: 'someone-else/x', asked: [mention], openThreads: [] });
     expect(prompt()).toContain('Modelo de la autorrevisión');
     await runAgentTask({ type: 'fix-findings', from: 'agent', issueNumber: 228, prNumber: 229, findings: [] });

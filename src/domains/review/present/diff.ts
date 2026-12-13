@@ -1,4 +1,4 @@
-import type { PrFile } from '@platform/github/github.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 
 // A PR's patches as rows (#479): what the agent reads numbered, where a
 // finding's lines are checked, and what tells a trivial file. The same
@@ -67,7 +67,7 @@ export const isCode = (path: string, row: Row) => row.t !== 'eq' && row.text.tri
 
 // The diff the agent reads: each file with its status, then its hunks, each
 // line with its old and new number. The parts it writes point at these numbers.
-export function numberedDiff(files: PrFile[]): string {
+export function numberedDiff(files: ChangedFile[]): string {
   const out: string[] = [];
   for (const file of files) {
     out.push(`### ${file.path}${file.previousPath ? ` (antes ${file.previousPath})` : ''} — ${file.status}, +${file.additions} −${file.deletions}`);

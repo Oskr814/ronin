@@ -1,18 +1,19 @@
-import { listAllOpenExternalPrs, listBotReviewThreads, listAllOpenReviewThreads, getLastReviewedShaFromGitHub } from '@platform/github/github.js';
 import { isCommitAvailable, fetchCommit, pruneReviewedPins } from '@platform/git/worktree.js';
 import { getLastReviewedSha, pruneLastReviewedSha } from '@platform/state/local-state.js';
 import { isFixCommentsRequest, refuseTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { runWithConcurrency } from '@platform/workers/concurrency.js';
-import { config } from '@platform/config/config.js';
+import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
+import type { SubmittedReview } from '@platform/integrations/contract/code-review.js';
+import { changeNumber, isRonin, lastMarkedReviewSha, reviewCode, threadsIn, threadsOf } from './code.js';
 import type { ReviewCandidate, TrustedFixCandidate } from './types.js';
 
-// The last reviewed SHA as GitHub shows it (ronin's review marker), else the
+// The last reviewed SHA as the PR shows it (ronin's review marker), else the
 // local cache — which also covers reviews published before the marker
 // existed. Unusable unless the commit is in the local object store.
-async function resolvePreviousSha(prNumber: number, localSha: string | undefined): Promise<string | undefined> {
-  const sha = (await getLastReviewedShaFromGitHub(prNumber, config.githubLogin)) ?? localSha;
+async function resolvePreviousSha(repo: RepoCode, prNumber: number, reviews: SubmittedReview[], localSha: string | undefined): Promise<string | undefined> {
+  const sha = lastMarkedReviewSha(repo.code, reviews) ?? localSha;
   if (!sha) return undefined;
   if (await isCommitAvailable(sha)) return sha;
   await fetchCommit(sha);
@@ -21,12 +22,38 @@ async function resolvePreviousSha(prNumber: number, localSha: string | undefined
   return undefined;
 }
 
-// How many open PRs findPrsNeedingReview evaluates at once — only `gh` reads,
+// How many open PRs findPrsNeedingReview evaluates at once — only reads,
 // well under GitHub's secondary rate limits.
 const DISCOVERY_CONCURRENCY = 6;
 
-// Separate module from tick.ts (orchestrator) and github.ts (low-level `gh`
-// layer). Only fetches openThreads for PRs it's actually going to re-review
+// How many open PRs it looks at: more, and it says so in the log.
+const OPEN_PR_LIMIT = 300;
+
+interface ExternalPr {
+  number: number;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName: string;
+  isCrossRepository: boolean;
+}
+
+// Every open PR ronin did NOT open (author excluded, not branch-name-filtered
+// — see docs/superpowers/specs/2026-08-20-external-pr-review-design.md), and
+// not a draft. A PR without an author (a deleted account) is never ronin's.
+async function openExternalPrs(repo: RepoCode): Promise<ExternalPr[]> {
+  const open = await repo.code.listChanges(repo.project, { state: 'open', first: OPEN_PR_LIMIT });
+  if (open.length === OPEN_PR_LIMIT) log.error(`findPrsNeedingReview: alcanzó el límite de ${OPEN_PR_LIMIT}, puede haber pull requests no traídos`);
+
+  return open.flatMap((pr) => {
+    const number = changeNumber(pr.key);
+    if (number === null || pr.draft || isRonin(repo.code, pr.author)) return [];
+
+    return [{ number, headRefName: pr.branch, headRefOid: pr.headSha, baseRefName: pr.base, isCrossRepository: pr.fromFork }];
+  });
+}
+
+// Separate module from tick.ts (orchestrator) and the code integration.
+// Only fetches openThreads for PRs it's actually going to re-review
 // (skips the extra GraphQL call for the common case: a PR with no new
 // commits and nothing asked from the tablero since last time).
 //
@@ -37,7 +64,8 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
   trustedFixCandidates: TrustedFixCandidate[];
 }> {
   const start = Date.now();
-  const open = await listAllOpenExternalPrs();
+  const repo = await reviewCode();
+  const open = await openExternalPrs(repo);
   const prs = only ? open.filter((pr) => only.includes(pr.number)) : open;
   // Entries for PRs that are no longer open are dead weight — drop them here
   // rather than in a separate cron; this is the one place that already knows
@@ -48,7 +76,7 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
     await pruneReviewedPins(prs.map((pr) => pr.number));
   }
   // Every PR is evaluated independently, several at once: each costs a
-  // handful of sequential `gh` calls, and one after another they were most of
+  // handful of sequential reads, and one after another they were most of
   // an idle tick. Results are kept in the PRs' own order.
   const results: Array<{ review?: ReviewCandidate; fix?: TrustedFixCandidate }> = prs.map(() => ({}));
   await runWithConcurrency(
@@ -71,13 +99,21 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
           // earlier automatic review — the person asking gets to decide the
           // bot's own past findings are fair game too, unlike on ronin's own
           // PR (which only ever sees threads it didn't open itself).
-          const openThreads = asked.some(isFixCommentsRequest) ? await listAllOpenReviewThreads(pr.number) : [];
+          const openThreads = asked.some(isFixCommentsRequest)
+            ? (await threadsOf(repo, pr.number))
+                .filter((t) => !t.isResolved)
+                .map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }))
+            : [];
           results[index].fix = { prNumber: pr.number, headRefName: pr.headRefName, trigger: asked, openThreads };
           return;
         }
         if (lastSha === pr.headRefOid) return;
-        const [threadHistory, previousSha] = await Promise.all([listBotReviewThreads(pr.number, config.githubLogin), resolvePreviousSha(pr.number, lastSha)]);
-        const openThreads = threadHistory.filter((t) => !t.isResolved).map((t) => ({ id: t.id, body: t.body, url: t.url }));
+        const discussion = await repo.code.discussion(repo.change(pr.number));
+        const previousSha = await resolvePreviousSha(repo, pr.number, discussion.reviews, lastSha);
+        const threadHistory = threadsIn(repo.code, discussion.threads)
+          .filter((t) => isRonin(repo.code, t.opener))
+          .map(({ opener: _opener, ...thread }) => thread);
+        const openThreads = threadHistory.filter((t) => !t.isResolved).map((t) => ({ id: t.id, ref: t.ref, body: t.body, ...(t.url ? { url: t.url } : {}) }));
         results[index].review = {
           prNumber: pr.number,
           headRefName: pr.headRefName,

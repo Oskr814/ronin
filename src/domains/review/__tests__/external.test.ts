@@ -1,19 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { RepoCode } from '@platform/integrations/registry/code-of.js';
+import { fakeRepo, openPr, PERSON, threadOn } from './code-fake.js';
 
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin' },
 }));
 
-const listAllOpenExternalPrs = vi.fn();
-const listBotReviewThreads = vi.fn();
-const listAllOpenReviewThreads = vi.fn();
-const getLastReviewedShaFromGitHub = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listAllOpenExternalPrs: (...args: unknown[]) => listAllOpenExternalPrs(...args),
-  listBotReviewThreads: (...args: unknown[]) => listBotReviewThreads(...args),
-  listAllOpenReviewThreads: (...args: unknown[]) => listAllOpenReviewThreads(...args),
-  getLastReviewedShaFromGitHub: (...args: unknown[]) => getLastReviewedShaFromGitHub(...args),
-}));
+let repo: ReturnType<typeof fakeRepo>;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async (): Promise<RepoCode> => repo }));
 
 const isCommitAvailable = vi.fn();
 const fetchCommit = vi.fn();
@@ -40,22 +34,18 @@ vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
   tableroMentions: (...args: unknown[]) => tableroMentions(...args),
   refuseTableroMention: (...args: unknown[]) => refuseTableroMention(...args),
 }));
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/app' }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 
 import { findPrsNeedingReview } from '../external.js';
 
-function extPr(overrides: Partial<{ number: number; headRefName: string; headRefOid: string; baseRefName: string; isCrossRepository: boolean }> = {}) {
-  return { number: 10, headRefName: 'feature/x', headRefOid: 'sha-a', baseRefName: 'main', isCrossRepository: false, ...overrides };
-}
+// ronin's own review, with the marker that says which commit it looked at.
+const markedReview = (sha: string) => `<!-- ronin:review v=2 sha=${sha} criteria=cafebabe -->\nResumen`;
 
 beforeEach(() => {
-  listAllOpenExternalPrs.mockReset().mockResolvedValue([]);
-  listBotReviewThreads.mockReset().mockResolvedValue([]);
-  getLastReviewedShaFromGitHub.mockReset().mockResolvedValue(undefined);
+  repo = fakeRepo();
   isCommitAvailable.mockReset().mockResolvedValue(true);
   fetchCommit.mockReset().mockResolvedValue(undefined);
   pruneReviewedPins.mockReset().mockResolvedValue(undefined);
-  listAllOpenReviewThreads.mockReset().mockResolvedValue([]);
   getLastReviewedSha.mockReset().mockResolvedValue(undefined);
   pruneLastReviewedSha.mockReset().mockResolvedValue(undefined);
   tableroMentions.mockReset().mockResolvedValue([]);
@@ -64,19 +54,37 @@ beforeEach(() => {
 
 describe('findPrsNeedingReview — reviewCandidates (read-only path, unchanged behavior)', () => {
   it('includes a PR with no prior recorded review', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
-    getLastReviewedSha.mockResolvedValue(undefined);
+    const pr = await openPr(repo, 'feature/x');
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
     expect(reviewCandidates).toEqual([
-      { prNumber: 10, headRefName: 'feature/x', headSha: 'sha-a', baseRefName: 'main', threadHistory: [], openThreads: [], mentions: [], canExecute: true },
+      {
+        prNumber: pr.number,
+        headRefName: 'feature/x',
+        headSha: pr.head,
+        baseRefName: 'main',
+        threadHistory: [],
+        openThreads: [],
+        mentions: [],
+        canExecute: true,
+      },
     ]);
   });
 
+  it("leaves out ronin's own PRs and drafts", async () => {
+    await openPr(repo, 'ronin/12/slice-1', { author: repo.code.actor.identity });
+    await openPr(repo, 'feature/draft', { draft: true });
+    const ghost = await openPr(repo, 'feature/ghost', { author: null });
+
+    const { reviewCandidates } = await findPrsNeedingReview();
+
+    expect(reviewCandidates.map((c) => c.prNumber)).toEqual([ghost.number]);
+  });
+
   it('excludes a PR whose head SHA matches the last recorded review', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
-    getLastReviewedSha.mockResolvedValue('sha-a');
+    const pr = await openPr(repo, 'feature/x');
+    getLastReviewedSha.mockResolvedValue(pr.head);
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
@@ -84,61 +92,80 @@ describe('findPrsNeedingReview — reviewCandidates (read-only path, unchanged b
   });
 
   it('includes a PR whose head SHA changed since the last recorded review', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ headRefOid: 'sha-b' })]);
+    const pr = await openPr(repo, 'feature/x');
     getLastReviewedSha.mockResolvedValue('sha-a');
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
     expect(reviewCandidates).toHaveLength(1);
-    expect(reviewCandidates[0].headSha).toBe('sha-b');
+    expect(reviewCandidates[0].headSha).toBe(pr.head);
   });
 
-  it('splits the thread history into the open threads the run can resolve', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
-    const open = { id: 'T1', body: 'abierto', url: 'u1', isResolved: false };
-    const resolved = { id: 'T2', body: 'resuelto', url: 'u2', isResolved: true };
-    listBotReviewThreads.mockResolvedValue([open, resolved]);
+  it("takes ronin's threads as its history, and the open ones as what the run can resolve", async () => {
+    const pr = await openPr(repo, 'feature/x');
+    const open = await threadOn(repo, pr, 'abierto');
+    const resolved = await threadOn(repo, pr, 'resuelto');
+    await repo.code.resolveThread(pr.ref, resolved, true, null);
+    await threadOn(repo, pr, 'de una persona', PERSON);
+    repo.code.world.comment(pr.ref, 'Lo dejo así a propósito', PERSON);
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
-    expect(reviewCandidates[0].threadHistory).toEqual([open, resolved]);
-    expect(reviewCandidates[0].openThreads).toEqual([{ id: 'T1', body: 'abierto', url: 'u1' }]);
+    expect(reviewCandidates[0].threadHistory.map((t) => [t.body, t.isResolved])).toEqual([
+      ['abierto', false],
+      ['resuelto', true],
+    ]);
+    expect(reviewCandidates[0].openThreads).toEqual([{ id: open.id, ref: open, body: 'abierto', url: expect.any(String) }]);
   });
 
-  it('lets the review execute code only on a branch of this same repo, never on a fork', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ number: 10 }), extPr({ number: 11, isCrossRepository: true })]);
+  it("says which replies in ronin's threads are its own", async () => {
+    const pr = await openPr(repo, 'feature/x');
+    const thread = await threadOn(repo, pr, 'abierto');
+    await repo.code.reply(pr.ref, thread, 'Es a propósito', PERSON);
+    await repo.code.reply(pr.ref, thread, 'Entendido', null);
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
-    expect(reviewCandidates.map((c) => [c.prNumber, c.canExecute])).toEqual([
-      [10, true],
-      [11, false],
+    expect(reviewCandidates[0].threadHistory[0].replies).toEqual([
+      { byRonin: false, body: 'Es a propósito' },
+      { byRonin: true, body: 'Entendido' },
     ]);
   });
 
+  it('lets the review execute code only on a branch of this same repo, never on a fork', async () => {
+    const own = await openPr(repo, 'feature/x');
+    const fork = await openPr(repo, 'feature/fork', { fork: true });
+
+    const { reviewCandidates } = await findPrsNeedingReview();
+
+    expect(reviewCandidates.find((c) => c.prNumber === own.number)?.canExecute).toBe(true);
+    expect(reviewCandidates.find((c) => c.prNumber === fork.number)?.canExecute).toBe(false);
+  });
+
   describe('previousSha', () => {
-    it('comes from the review marker on GitHub first', async () => {
-      listAllOpenExternalPrs.mockResolvedValue([extPr({ headRefOid: 'sha-c' })]);
-      getLastReviewedSha.mockResolvedValue('sha-a');
-      getLastReviewedShaFromGitHub.mockResolvedValue('sha-b');
+    it("comes from the marker of ronin's last review first", async () => {
+      const pr = await openPr(repo, 'feature/x');
+      getLastReviewedSha.mockResolvedValue('aaaaaaa');
+      await repo.code.review(pr.ref, { verdict: 'comment', body: markedReview('bbbbbbb') }, null);
+      await repo.code.review(pr.ref, { verdict: 'comment', body: markedReview('ccccccc') }, null);
+      await repo.code.review(pr.ref, { verdict: 'comment', body: markedReview('ddddddd') }, PERSON);
 
       const { reviewCandidates } = await findPrsNeedingReview();
 
-      expect(getLastReviewedShaFromGitHub).toHaveBeenCalledWith(10, 'ronin');
-      expect(reviewCandidates[0].previousSha).toBe('sha-b');
+      expect(reviewCandidates[0].previousSha).toBe('ccccccc');
     });
 
-    it('falls back to the local cache when GitHub has no marked review', async () => {
-      listAllOpenExternalPrs.mockResolvedValue([extPr({ headRefOid: 'sha-c' })]);
-      getLastReviewedSha.mockResolvedValue('sha-a');
+    it('falls back to the local cache when the PR has no marked review', async () => {
+      await openPr(repo, 'feature/x');
+      getLastReviewedSha.mockResolvedValue('aaaaaaa');
 
       const { reviewCandidates } = await findPrsNeedingReview();
 
-      expect(reviewCandidates[0].previousSha).toBe('sha-a');
+      expect(reviewCandidates[0].previousSha).toBe('aaaaaaa');
     });
 
     it('is absent on a PR never reviewed', async () => {
-      listAllOpenExternalPrs.mockResolvedValue([extPr()]);
+      await openPr(repo, 'feature/x');
 
       const { reviewCandidates } = await findPrsNeedingReview();
 
@@ -146,104 +173,120 @@ describe('findPrsNeedingReview — reviewCandidates (read-only path, unchanged b
     });
 
     it('fetches a missing commit once, and goes full review when it is still missing', async () => {
-      listAllOpenExternalPrs.mockResolvedValue([extPr({ headRefOid: 'sha-c' }), extPr({ number: 11, headRefOid: 'sha-d' })]);
-      getLastReviewedShaFromGitHub.mockImplementation(async (n: number) => (n === 10 ? 'gone' : 'late'));
+      const gone = await openPr(repo, 'feature/x');
+      const late = await openPr(repo, 'feature/y');
+      await repo.code.review(gone.ref, { verdict: 'comment', body: markedReview('0000000') }, null);
+      await repo.code.review(late.ref, { verdict: 'comment', body: markedReview('1111111') }, null);
       const fetched = new Set<string>();
       fetchCommit.mockImplementation(async (sha: string) => void fetched.add(sha));
-      isCommitAvailable.mockImplementation(async (sha: string) => sha === 'late' && fetched.has('late'));
+      isCommitAvailable.mockImplementation(async (sha: string) => sha === '1111111' && fetched.has('1111111'));
 
       const { reviewCandidates } = await findPrsNeedingReview();
 
-      expect(fetchCommit).toHaveBeenCalledWith('gone');
-      expect(reviewCandidates[0]).not.toHaveProperty('previousSha');
-      expect(reviewCandidates[1].previousSha).toBe('late');
+      expect(fetchCommit).toHaveBeenCalledWith('0000000');
+      expect(reviewCandidates.find((c) => c.prNumber === gone.number)).not.toHaveProperty('previousSha');
+      expect(reviewCandidates.find((c) => c.prNumber === late.number)?.previousSha).toBe('1111111');
     });
   });
 
   it('keeps going when one PR fails, still returning the other candidates', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([
-      extPr({ number: 10 }),
-      extPr({ number: 11, headRefName: 'feature/y' }),
-      extPr({ number: 12, headRefName: 'feature/z' }),
-    ]);
-    listBotReviewThreads.mockImplementation(async (prNumber: number) => {
-      if (prNumber === 11) throw new Error('GraphQL flaked');
-      return [];
+    const first = await openPr(repo, 'feature/x');
+    const failing = await openPr(repo, 'feature/y');
+    const last = await openPr(repo, 'feature/z');
+    const discussion = repo.code.discussion.bind(repo.code);
+    vi.spyOn(repo.code, 'discussion').mockImplementation(async (ref) => {
+      if (ref.id === failing.ref.id) throw new Error('GraphQL flaked');
+      return discussion(ref);
     });
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
-    expect(reviewCandidates.map((c) => c.prNumber)).toEqual([10, 12]);
+    expect(reviewCandidates.map((c) => c.prNumber).sort()).toEqual([first.number, last.number].sort());
   });
 
-  it('prunes the reviewed-SHA pins of PRs that are no longer open', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ number: 7 })]);
+  it('prunes the reviewed-SHA pins and local-state entries of PRs that are no longer open', async () => {
+    const x = await openPr(repo, 'feature/x');
+    const y = await openPr(repo, 'feature/y');
+    repo.code.world.closeByHand(y.ref);
 
     await findPrsNeedingReview();
 
-    expect(pruneReviewedPins).toHaveBeenCalledWith([7]);
+    expect(pruneReviewedPins).toHaveBeenCalledWith([x.number]);
+    expect(pruneLastReviewedSha).toHaveBeenCalledWith([x.number]);
   });
 
-  it('prunes local-state entries for PRs that are no longer open', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ number: 10 }), extPr({ number: 11, headRefName: 'feature/y' })]);
+  it('only looks at the PRs it was asked about, without pruning', async () => {
+    await openPr(repo, 'feature/x');
+    const y = await openPr(repo, 'feature/y');
 
-    await findPrsNeedingReview();
+    const { reviewCandidates } = await findPrsNeedingReview([y.number]);
 
-    expect(pruneLastReviewedSha).toHaveBeenCalledWith([10, 11]);
+    expect(reviewCandidates.map((c) => c.prNumber)).toEqual([y.number]);
+    expect(pruneLastReviewedSha).not.toHaveBeenCalled();
   });
 });
 
 describe('findPrsNeedingReview — trustedFixCandidates', () => {
   const asked = { id: 9, kind: 'command' as const, body: '/fix-comments', reactionsEyes: 0, authorLogin: 'someone' };
 
-  it('includes threads the bot opened itself in an earlier automatic review pass', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
+  it('takes every open thread, also the ones the bot opened itself in an earlier automatic review pass', async () => {
+    const pr = await openPr(repo, 'feature/x');
+    const own = await threadOn(repo, pr, 'finding ronin itself posted earlier');
+    const person = await threadOn(repo, pr, 'Debería ir bajo /api', PERSON);
+    const resolved = await threadOn(repo, pr, 'ya resuelto', PERSON);
+    await repo.code.resolveThread(pr.ref, resolved, true, null);
     tableroMentions.mockResolvedValue([asked]);
-    listAllOpenReviewThreads.mockResolvedValue([{ id: 'T1', body: 'finding ronin itself posted earlier' }]);
 
     const { trustedFixCandidates } = await findPrsNeedingReview();
 
-    expect(trustedFixCandidates[0].openThreads).toEqual([{ id: 'T1', body: 'finding ronin itself posted earlier' }]);
-    expect(listAllOpenReviewThreads).toHaveBeenCalledWith(10);
+    expect(trustedFixCandidates[0].openThreads).toEqual([
+      { id: own.id, body: 'finding ronin itself posted earlier' },
+      { id: person.id, body: 'Debería ir bajo /api' },
+    ]);
   });
 
   // Only Ajustar goes over the threads (#836): a question is answered where it was asked.
   it('takes a request in words without the threads', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
+    const pr = await openPr(repo, 'feature/x');
+    await threadOn(repo, pr, 'Debería ir bajo /api', PERSON);
     tableroMentions.mockResolvedValue([{ ...asked, body: '¿Por qué va fuera de /api?' }]);
-    listAllOpenReviewThreads.mockResolvedValue([{ id: 'T1', body: 'Debería ir bajo /api' }]);
+    const discussion = vi.spyOn(repo.code, 'discussion');
 
     const { trustedFixCandidates } = await findPrsNeedingReview();
 
     expect(trustedFixCandidates[0].openThreads).toEqual([]);
-    expect(listAllOpenReviewThreads).not.toHaveBeenCalled();
+    expect(discussion).not.toHaveBeenCalled();
   });
 
   it("reads each PR's requests once, from the tablero of the repo", async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ number: 10 }), extPr({ number: 11 })]);
+    const x = await openPr(repo, 'feature/x');
+    const y = await openPr(repo, 'feature/y');
 
     await findPrsNeedingReview();
 
-    expect(tableroMentions.mock.calls).toEqual([
-      ['acme/app', 10],
-      ['acme/app', 11],
+    expect(tableroMentions.mock.calls.sort()).toEqual([
+      ['northwind/shoppingcart', x.number],
+      ['northwind/shoppingcart', y.number],
     ]);
   });
 
   it("keeps the PRs' own order when they finish out of order", async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ number: 10 }), extPr({ number: 11 })]);
-    listBotReviewThreads.mockImplementation(async (n: number) => {
-      if (n === 10) await new Promise((r) => setTimeout(r, 5));
-      return [];
+    const slow = await openPr(repo, 'feature/x');
+    await openPr(repo, 'feature/y');
+    const discussion = repo.code.discussion.bind(repo.code);
+    vi.spyOn(repo.code, 'discussion').mockImplementation(async (ref) => {
+      if (ref.id === slow.ref.id) await new Promise((r) => setTimeout(r, 5));
+      return discussion(ref);
     });
+    const order = (await repo.code.listChanges(repo.project)).map((c) => Number(c.key.split('#')[1]));
 
     const { reviewCandidates } = await findPrsNeedingReview();
 
-    expect(reviewCandidates.map((c) => c.prNumber)).toEqual([10, 11]);
+    expect(reviewCandidates.map((c) => c.prNumber)).toEqual(order);
   });
 
   it('leaves a non-fork PR with nothing asked out of trustedFixCandidates', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: false })]);
+    await openPr(repo, 'feature/x');
 
     const { trustedFixCandidates } = await findPrsNeedingReview();
 
@@ -255,19 +298,19 @@ describe('findPrsNeedingReview — an adjustment asked from the tablero (#446)',
   const asked = { id: 31, kind: 'command' as const, body: 'Agregá un test para el total en cero', reactionsEyes: 0, authorLogin: 'ana-dev' };
 
   it('is a trusted fix on a PR a person opened: ronin pushes it to that branch', async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr()]);
+    const pr = await openPr(repo, 'feature/x');
     tableroMentions.mockResolvedValue([asked]);
 
     const { trustedFixCandidates, reviewCandidates } = await findPrsNeedingReview();
 
-    expect(trustedFixCandidates).toEqual([{ prNumber: 10, headRefName: 'feature/x', trigger: [asked], openThreads: [] }]);
+    expect(trustedFixCandidates).toEqual([{ prNumber: pr.number, headRefName: 'feature/x', trigger: [asked], openThreads: [] }]);
     expect(reviewCandidates).toEqual([]);
     expect(refuseTableroMention).not.toHaveBeenCalled();
   });
 
   it("is refused on a fork, whose branch ronin can't push to, and doesn't start a review", async () => {
-    listAllOpenExternalPrs.mockResolvedValue([extPr({ isCrossRepository: true })]);
-    getLastReviewedSha.mockResolvedValue('sha-a');
+    const pr = await openPr(repo, 'feature/x', { fork: true });
+    getLastReviewedSha.mockResolvedValue(pr.head);
     tableroMentions.mockResolvedValue([asked]);
 
     const { trustedFixCandidates, reviewCandidates } = await findPrsNeedingReview();

@@ -296,6 +296,7 @@ describe('applyScopeRules', () => {
 describe('dedupeAgainstOpenThreads', () => {
   const thread = (overrides: Record<string, unknown> = {}) => ({
     id: 'T1',
+    ref: { connectionId: 'conn-code', kind: 'thread', id: 'T1' },
     body: '<!-- ronin:finding v=2 type=bug severity=important category=concurrencia verification=reasoned -->\n### x',
     isResolved: false,
     isOutdated: false,

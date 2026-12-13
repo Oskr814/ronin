@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reading } from '@platform/agents/workshop.js';
+import { fakeRepo, openPr } from '@domains/review/__tests__/code-fake.js';
 
 // The companion's changes (#898, part 6), with the workshop, git and the
 // store in memory: what's committed, what the workshop says, what's told.
@@ -23,7 +24,11 @@ vi.mock('@platform/git/workshop-commits.js', () => {
     undoCommit: vi.fn(async () => void (state.head = 'base0')),
   };
 });
-vi.mock('@platform/github/github.js', () => ({ getPrHead: async () => ({ headRefOid: 'head1' }) }));
+// PR 12 in the code integration (#970), at the head it's sent on top of.
+const repo = fakeRepo();
+repo.code.nextNumber = 12;
+const pr = await openPr(repo, 'feature');
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo }));
 vi.mock('@platform/host/host.js', () => ({ host: () => ({ exec: vi.fn(async () => ({ stdout: '' })) }) }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const pending: Array<{ id: string; askedBy: string; request: string; commitSha: string; subject: string }> = [];
@@ -110,7 +115,7 @@ describe("a PR companion's changes", () => {
     // Assert
     expect(commits.sendCommits).toHaveBeenCalledWith(expect.anything(), {
       base: 'base0',
-      head: 'head1',
+      head: pr.head,
       headRef: 'feature',
       squash: { message: 'Botón naranja' },
     });

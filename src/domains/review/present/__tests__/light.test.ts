@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { PrFile } from '@platform/github/github.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { isTrivial, jsonOf, parseLight } from '../light.js';
 
-const file = (path: string, patch: string, additions = 1, deletions = 0): PrFile => ({ path, status: 'modified', additions, deletions, patch }) as PrFile;
+const file = (path: string, patch: string, additions = 1, deletions = 0): ChangedFile =>
+  ({ path, status: 'modified', additions, deletions, patch }) as ChangedFile;
 
 const LOGIC = file('src/orders.ts', '@@ -1,2 +1,6 @@\n const a = 1;\n-const b = 2;\n+const b = 3;\n+const c = 4;\n+const d = 5;\n+const e = 6;', 4, 1);
 const IMPORTS = file(
