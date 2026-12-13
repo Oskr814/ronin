@@ -6,7 +6,7 @@ import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import { moveWork } from '@domains/model/work/work.js';
-import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refOfTarget } from './keys.js';
+import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, GITHUB_KEY, NON_STOPPING_BLOCK_REASONS, refOfTarget } from './keys.js';
 import type { WorkTarget, TickWork, WorkingWork } from './types.js';
 import { reflectWork } from './reflect.js';
 
@@ -397,9 +397,11 @@ function trackerWorkRefs(db: Querier, repo: string) {
     );
 }
 
+// The GitHub issue of a work of this repo (`owner/repo#n`). A tracker's own
+// id (JIRA's `249363`, Linear's uuid) is not one: labeling it on GitHub 404s.
 function numberOf(key: string): number | null {
-  const n = Number(key.slice(key.lastIndexOf('#') + 1));
-  return Number.isInteger(n) && n > 0 ? n : null;
+  const match = GITHUB_KEY.exec(key);
+  return match ? Number(match[2]) : null;
 }
 
 // The issue numbers of the repo's works in the model.

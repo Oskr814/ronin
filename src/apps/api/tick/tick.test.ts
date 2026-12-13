@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
-import type { StackedPr } from '@domains/model/types.js';
+import type { StackedPr, TickWork } from '@domains/model/types.js';
 import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
 
 const existsSync = vi.fn();
@@ -296,7 +296,7 @@ const ingest = vi.hoisted(() => ({
   closedInTracker: [] as number[],
   tracked: [] as string[],
   // The works delegated to ronin, waiting to start (#838).
-  delegated: [] as Array<{ number: number; title: string }>,
+  delegated: [] as Array<Pick<TickWork, 'number' | 'title'> & Partial<TickWork>>,
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
 // The spec's work in the model (#838).
@@ -652,6 +652,27 @@ describe('discoverDelegatedIssues', () => {
 
     expect(notifyBlocker).toHaveBeenCalled();
     expect(model.writes).toEqual(['state 501 blocked']);
+  });
+
+  // A JIRA issue's id is a number (`249363`); treating it as GitHub's labeled
+  // `/issues/249363` and 404'd, then blocked the work.
+  it('starts a delegated issue of another tracker without labeling GitHub', async () => {
+    const ref = { connectionId: 'c1', kind: 'work' as const, id: '249363' };
+    ingest.delegated = [{ number: null, title: 'El total', ref, key: 'APP-12', url: 'https://contoso.atlassian.net/browse/APP-12' }];
+
+    const started = await discoverDelegatedIssues();
+
+    expect(addIssueLabel).not.toHaveBeenCalled();
+    expect(model.writes).toEqual(['seedTask [object Object] Fix — El total', 'state [object Object] in-progress']);
+    expect(started).toEqual([
+      {
+        number: null,
+        title: 'El total',
+        url: 'https://contoso.atlassian.net/browse/APP-12',
+        work: { ref, key: 'APP-12' },
+        labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'],
+      },
+    ]);
   });
 });
 
