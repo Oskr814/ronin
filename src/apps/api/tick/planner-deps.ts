@@ -1,7 +1,6 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { getFailedChecks } from '@platform/github/github.js';
 import { failureSignature } from '@platform/agents/failure-signature.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { quotaWait } from '@platform/quotas/gate.js';
@@ -10,6 +9,7 @@ import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { waitingCommands } from '@platform/commands/store.js';
 import type { Failure, PlannerDeps } from '@domains/develop/planner/types.js';
 import { failureOf } from '@domains/develop/planner/snapshot.js';
+import { failedChecksOf } from '@domains/model/repo-code.js';
 
 // What the planner decides with in the active repo (#501): the model, the
 // code integration, the counters, the quota and the limits. The planner is
@@ -49,7 +49,7 @@ export function plannerDeps(hasSpec: () => Promise<boolean>, opts: { requests?: 
 async function failureOfPr(prNumber: number): Promise<Failure> {
   const seen = (await readLocalState()).failureSignatures[prNumber];
   try {
-    const failed = await getFailedChecks(prNumber);
+    const failed = await failedChecksOf(prNumber);
     if (failed.length > 0 && failed.every((c) => c.outOfMinutes)) return failureOf(failed, null, seen);
 
     return failureOf(failed, failureSignature(failed).hash, seen);

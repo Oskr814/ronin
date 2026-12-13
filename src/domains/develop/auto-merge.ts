@@ -1,11 +1,4 @@
-import {
-  addIssueLabel,
-  commentOnSpecPr,
-  listOpenPrsForAutoMerge,
-  mergePullRequest,
-  removeIssueLabel,
-  type AutoMergeCandidate,
-} from '@platform/github/github.js';
+import { addIssueLabel, listOpenPrsForAutoMerge, removeIssueLabel, type PullRequestStatus } from '@platform/github/github.js';
 import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import {
@@ -26,6 +19,13 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { workBranchOf } from '../model/stack.js';
 import { autoMergePrs, importAutoMerge, setAutoMergeFlag } from '../model/pr-flags.js';
 import type { AutoMergeAction } from './types.js';
+import { commentOnPr, mergeApprovedPr, openPrs } from '@domains/model/repo-code.js';
+
+// An open pull request, as auto-merge decides on it.
+export interface AutoMergeCandidate {
+  status: PullRequestStatus;
+  conflicting: boolean;
+}
 
 // Auto-merge, ronin's take on GitHub's (an Enterprise/paid-plan feature):
 // the PR is merged as soon as it's approved and its checks are green. It's
@@ -93,8 +93,8 @@ function headIndex(candidates: AutoMergeCandidate[]): Map<string, number> {
 // a merge or a turn-off is said on the PR; waiting is just logged, every
 // tick, so the PR doesn't fill up with "still waiting".
 export async function sweepAutoMerge(): Promise<void> {
-  const candidates = await listOpenPrsForAutoMerge();
-  await importLabels(candidates);
+  await importLabels();
+  const candidates = await openPrs();
   const on = await autoMergePrs(getDb(), activeRepo().productRepo);
   if (activeRepo().autoMerge !== false) await labelNewSlicePrs(candidates, on);
   const turnedOn = candidates.filter((c) => on.has(c.status.number));
@@ -122,8 +122,8 @@ export async function sweepAutoMerge(): Promise<void> {
     }
     try {
       // Approved in ronin (#658): the merge counts it on its head, as admin if the repo says so.
-      if (own[prNumber]) await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
-      else await mergePullRequest(prNumber);
+      if (own[prNumber]) await mergeApprovedPr(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
+      else await mergeApprovedPr(prNumber);
       log.info(`auto-merge pull request #${prNumber}: mergeado`);
       // What came of it (#739) is noted when its work sees it merged (syncMergedSlices).
       if (own[prNumber])
@@ -133,7 +133,7 @@ export async function sweepAutoMerge(): Promise<void> {
       await turnOff(prNumber, `el merge falló (${(error as Error).message.split('\n')[0].slice(0, 300)})`);
       continue;
     }
-    await commentOnSpecPr(prNumber, renderAutoMerged()).catch((error) =>
+    await commentOnPr(prNumber, renderAutoMerged(), 'auto-merged').catch((error) =>
       log.error(`auto-merge pull request #${prNumber}: mergeado, pero no se pudo avisar en el pull request`, error),
     );
   }
@@ -147,7 +147,7 @@ export async function sweepAutoMerge(): Promise<void> {
 export async function sweepOwnApproved(): Promise<void> {
   const own = await getOwnApprovals();
   if (Object.keys(own).length === 0) return;
-  const candidates = await listOpenPrsForAutoMerge();
+  const candidates = await openPrs();
   const open = new Set(candidates.map((c) => c.status.number));
   for (const n of Object.keys(own).map(Number)) if (!open.has(n)) await forgetOwnApproval(n);
   const heads = headIndex(candidates);
@@ -160,7 +160,7 @@ export async function sweepOwnApproved(): Promise<void> {
       continue;
     }
     try {
-      await mergePullRequest(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
+      await mergeApprovedPr(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
     } catch (error) {
       log.error(`aprobado en ronin, pull request #${prNumber}: el merge falló`, error);
       continue;
@@ -173,10 +173,11 @@ export async function sweepOwnApproved(): Promise<void> {
 // The PRs that had ronin:auto-merge before the model kept it (#970): read
 // once per repo, the first sweep after the update, and from then on the
 // label is only written. What the model already has (turned off from the
-// tablero in between) stays.
-async function importLabels(candidates: AutoMergeCandidate[]): Promise<void> {
+// tablero in between) stays. Labels are GitHub's: this read is the only
+// one left of platform/github/, and goes with it.
+async function importLabels(): Promise<void> {
   if (await labelsImported('auto-merge')) return;
-  const labeled = candidates.filter((c) => c.labels.includes(LABEL_AUTO_MERGE)).map((c) => c.status.number);
+  const labeled = (await listOpenPrsForAutoMerge()).filter((c) => c.labels.includes(LABEL_AUTO_MERGE)).map((c) => c.status.number);
   await importAutoMerge(getDb(), activeRepo().productRepo, labeled);
   await markLabelsImported('auto-merge');
   log.info(`auto-merge: ${labeled.length} pull request(s) con el label pasaron al modelo`);
@@ -240,7 +241,7 @@ export async function labelNewSlicePrs(candidates: AutoMergeCandidate[], on: Set
 async function turnOff(prNumber: number, reason: string): Promise<void> {
   try {
     await turnOffAutoMerge(prNumber);
-    await commentOnSpecPr(prNumber, renderAutoMergeDisabled(reason, config.githubLogin));
+    await commentOnPr(prNumber, renderAutoMergeDisabled(reason, config.githubLogin), 'auto-merge-off', { again: true });
     log.info(`auto-merge pull request #${prNumber}: desactivado, ${reason}`);
   } catch (error) {
     log.error(`auto-merge pull request #${prNumber}: no se pudo desactivar (${reason})`, error);
@@ -255,7 +256,7 @@ export async function setAutoMerge(prNumber: number, action: AutoMergeAction, by
     await turnOffAutoMerge(prNumber);
     return { reply: renderAutoMergeOff(login), refused: false };
   }
-  const candidates = await listOpenPrsForAutoMerge();
+  const candidates = await openPrs();
   const candidate = candidates.find((c) => c.status.number === prNumber);
   const blockers = candidate ? autoMergeBlockers(candidate, headIndex(candidates)) : { disable: 'ya no está abierto', waits: [] };
   if (!blockers.disable) await turnOnAutoMerge(prNumber, by);

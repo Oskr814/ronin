@@ -1,6 +1,6 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
-import { getPullRequestStatus } from '@platform/github/github.js';
+import { readPrHead } from '@domains/model/repo-code.js';
 import { COMMIT_STYLE_RULE, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
@@ -197,7 +197,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
     }
 
     case 'fix-e2e': {
-      const pr = await getPullRequestStatus(task.prNumber);
+      const pr = await readPrHead(task.prNumber);
       return {
         branch: pr.headRefName,
         checkout: { kind: 'pr-branch' },

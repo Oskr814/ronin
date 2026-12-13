@@ -1,7 +1,8 @@
 import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { roninAssignable } from '@platform/github/assignable.js';
-import { addIssueAssignees, createPullRequest } from '@platform/github/github.js';
+import { addIssueAssignees } from '@platform/github/github.js';
+import { openPr } from '@domains/model/repo-code.js';
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { modelWrites } from '../model/writes.js';
@@ -28,8 +29,7 @@ export async function openSpecPr(db: Db, session: SpecSession, input: { title: s
   } else {
     // An issue the model doesn't have (a repo without GitHub Issues as its tracker): the PR names it.
     const body = session.issueNumber !== null ? `Refs #${session.issueNumber}\n\n${input.body}` : input.body;
-    const number = await createPullRequest({ head: session.branch, base, title: input.title, body, draft: true });
-    opened = { number, url: `https://github.com/${activeRepo().productRepo}/pull/${number}` };
+    opened = await openPr({ branch: session.branch, base, title: input.title, body, draft: true });
   }
   await setSpecPrState(db, session.repo, opened.number, 'ready');
   // A GitHub App can't be assigned (#610).

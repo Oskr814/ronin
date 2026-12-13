@@ -1,6 +1,7 @@
 import { ensureCloned } from '@platform/git/clone.js';
 import { processLinearAssignments } from '@platform/linear/linear-assign.js';
-import { listAllOpenRoninPrs, type TrackingIssue, type PullRequestStatus } from '@platform/github/github.js';
+import type { TrackingIssue, PullRequestStatus } from '@platform/github/github.js';
+import { openRoninPrs } from '@domains/model/repo-code.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
 import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
@@ -150,7 +151,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     scope,
     'sweeps',
     async () => {
-      const open = await listAllOpenRoninPrs().catch((error) => {
+      const open = await openRoninPrs().catch((error) => {
         log.error('no se pudieron leer los pull requests abiertos de ronin', error);
         return null;
       });
@@ -241,9 +242,9 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // attributable to any one of them), so it gets the same treatment as
       // AgentQuotaError: log and retry next run, never escalate.
       try {
-        allPrs = await listAllOpenRoninPrs();
+        allPrs = await openRoninPrs();
       } catch (error) {
-        log.info(`listAllOpenRoninPrs falló, reintentando en la próxima corrida: ${(error as Error).message}`);
+        log.info(`no se pudieron leer los pull requests abiertos de ronin, reintentando en la próxima corrida: ${(error as Error).message}`);
       }
     }
     // Only starts a separate process (see domains/explorations/schedule.ts), so it

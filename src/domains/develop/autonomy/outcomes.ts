@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
-import { getPrFileStatuses } from '@platform/github/github.js';
+import { prFileStatuses } from '@domains/model/repo-code.js';
 import { log } from '@platform/logger.js';
 import { countsAsCode, scopeOf, SCOPES, type ChangeFacts, type Scope, type TechnicalProposal } from '@platform/agents/scope.js';
 import { readZones, zonesTouched, type Zone } from '@platform/agents/zones.js';
@@ -129,7 +129,7 @@ export async function noteMergedChange(input: {
   const entry = activeRepo();
   try {
     const [files, zones, appPaths] = await Promise.all([
-      getPrFileStatuses(input.pr),
+      prFileStatuses(input.pr),
       readZones(entry.productRepoPath, entry.worktreeBaseRef ?? config.worktreeBaseRef),
       input.app ? Promise.resolve({}) : repoAppPaths(entry),
     ]);

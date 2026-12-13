@@ -62,3 +62,24 @@ export { recordEvent } from './work/events.js';
 export { InvalidMoveError } from './work/states.js';
 export type { Querier } from './work/types.js';
 export { modelWrites } from './writes.js';
+export {
+  activeCode,
+  commentOnPr,
+  failedChecksOf,
+  markPrReady,
+  mergeApprovedPr,
+  mergeSpecPr,
+  numberOfChange,
+  openPr,
+  openPrs,
+  openRoninPrs,
+  othersOpenThreads,
+  prFileStatuses,
+  readPrHead,
+  readPrStatus,
+  retargetDependents,
+  setPrBody,
+  setRoninStatus,
+} from './repo-code.js';
+export type { PrHead } from './repo-code.js';
+export { commentOnRepoIssue, openRepoIssue, readRepoIssue, repoIssueComments, setRepoIssueBody } from './repo-issues.js';

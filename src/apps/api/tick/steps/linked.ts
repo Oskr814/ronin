@@ -1,5 +1,5 @@
 import { getDb } from '@platform/db/db.js';
-import { getPullRequestStatus } from '@platform/github/github.js';
+import { readPrStatus } from '@domains/model/repo-code.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
@@ -19,7 +19,7 @@ export async function followLinkedPrs(): Promise<void> {
   const repo = activeRepo().productRepo;
 
   for (const linked of await openLinkedPrs(db, repo)) {
-    const pr = await getPullRequestStatus(linked.pr).catch((error) => {
+    const pr = await readPrStatus(linked.pr).catch((error) => {
       log.info(`pull request #${linked.pr} vinculado: no se pudo leer su estado (${(error as Error).message.split('\n')[0]})`);
       return null;
     });

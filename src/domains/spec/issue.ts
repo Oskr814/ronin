@@ -1,5 +1,5 @@
 import type { Db } from '@platform/db/db.js';
-import { getIssueText, listIssueComments } from '@platform/github/github.js';
+import { readRepoIssue, repoIssueComments } from '@domains/model/repo-issues.js';
 import { modelWrites } from '../model/writes.js';
 import type { IssueText } from './types.js';
 import type { SpecSession } from './store.js';
@@ -10,14 +10,14 @@ const LAST_COMMENTS = 30;
 // its tracker's through the model (the agent has no gh here).
 export async function issueTextOf(db: Db, session: SpecSession): Promise<IssueText> {
   if (session.issueNumber !== null) {
-    const [issue, comments] = await Promise.all([getIssueText(session.issueNumber), listIssueComments(session.issueNumber)]);
+    const [issue, comments] = await Promise.all([readRepoIssue(session.issueNumber), repoIssueComments(session.issueNumber, LAST_COMMENTS)]);
 
     return {
       key: `#${session.issueNumber}`,
       url: issue.url,
       title: issue.title,
       body: issue.body,
-      comments: comments.slice(-LAST_COMMENTS).map((c) => ({ author: c.authorLogin, at: c.createdAt ?? '', body: c.body })),
+      comments: comments.map((c) => ({ author: c.author, at: c.createdAt.toISOString(), body: c.body })),
     };
   }
 

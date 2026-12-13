@@ -12,6 +12,8 @@ export type { AskPick, PrototypeAsk } from './prototype-asks.js';
 export { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';
 export { answerSpecCandidate, answerWorkSpecs } from './spec-flow.js';
+export { handMergedToStart, readSpecPrs, specPathsOfPr, specPrsToStart } from './start.js';
+export type { SpecPr } from './start.js';
 export { addMessage } from './store-messages.js';
 export { SPEC_EVENT, SpecTaken, createSession, getSession, lastSessionOf, listMessages, openSessionOf, requestPr, sessionsWithPr, specViews } from './store.js';
 export type { SpecMessage, SpecSession } from './store.js';

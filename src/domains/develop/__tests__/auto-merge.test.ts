@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { AutoMergeCandidate } from '@platform/github/github.js';
+import type { AutoMergeCandidate } from '../auto-merge.js';
 
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin' }, LABEL_AUTO_MERGE: 'ronin:auto-merge' }));
 const repo = vi.hoisted(() => ({ productRepo: 'acme/app', autoMerge: false as boolean | undefined, mergeAsAdmin: undefined as boolean | undefined }));
@@ -22,21 +22,23 @@ vi.mock('@domains/model/pr-flags.js', () => ({
   importAutoMerge: (...args: [unknown, string, number[]]) => importAutoMerge(...args),
 }));
 
-const listOpenPrsForAutoMerge = vi.fn();
-const mergePullRequest = vi.fn();
-const commentOnSpecPr = vi.fn();
+// The open PRs, as the code integration lists them (repo-code.ts, tested
+// with the fake on its own); their labels, only for the import from GitHub.
+const openPrs = vi.fn();
+const mergeApprovedPr = vi.fn();
+const commentOnPr = vi.fn();
 const addIssueLabel = vi.fn();
 const removeIssueLabel = vi.fn();
-const replyToComment = vi.fn();
 const addReaction = vi.fn();
+vi.mock('@domains/model/repo-code.js', () => ({
+  openPrs: (...args: unknown[]) => openPrs(...args),
+  mergeApprovedPr: (...args: unknown[]) => mergeApprovedPr(...args),
+  commentOnPr: (n: number, body: string) => commentOnPr(n, body),
+}));
 vi.mock('@platform/github/github.js', () => ({
-  listOpenPrsForAutoMerge: (...args: unknown[]) => listOpenPrsForAutoMerge(...args),
-  mergePullRequest: (...args: unknown[]) => mergePullRequest(...args),
-  commentOnSpecPr: (...args: unknown[]) => commentOnSpecPr(...args),
+  listOpenPrsForAutoMerge: (...args: unknown[]) => openPrs(...args),
   addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
   removeIssueLabel: (...args: unknown[]) => removeIssueLabel(...args),
-  replyToComment: (...args: unknown[]) => replyToComment(...args),
-  addReaction: (...args: unknown[]) => addReaction(...args),
 }));
 
 let defaulted: number[] | undefined;
@@ -121,11 +123,10 @@ beforeEach(() => {
   internalSeeded = true;
   imported = true;
   on.clear();
-  mergePullRequest.mockResolvedValue(undefined);
-  commentOnSpecPr.mockResolvedValue(undefined);
+  mergeApprovedPr.mockResolvedValue(undefined);
+  commentOnPr.mockResolvedValue(undefined);
   addIssueLabel.mockResolvedValue(undefined);
   removeIssueLabel.mockResolvedValue(undefined);
-  replyToComment.mockResolvedValue(undefined);
   addReaction.mockResolvedValue(undefined);
 });
 
@@ -199,94 +200,91 @@ describe('autoMergeBlockers', () => {
 
 describe('sweepAutoMerge', () => {
   it('merges a PR with auto-merge on that is ready and says so on the PR', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({ number: 10 }), candidate({ number: 12 }, { autoMerge: false })]);
+    openPrs.mockResolvedValue([candidate({ number: 10 }), candidate({ number: 12 }, { autoMerge: false })]);
 
     await sweepAutoMerge();
 
-    expect(mergePullRequest).toHaveBeenCalledTimes(1);
-    expect(mergePullRequest).toHaveBeenCalledWith(10);
-    expect(commentOnSpecPr).toHaveBeenCalledWith(10, expect.stringContaining('Mergeado por auto-merge'));
+    expect(mergeApprovedPr).toHaveBeenCalledTimes(1);
+    expect(mergeApprovedPr).toHaveBeenCalledWith(10);
+    expect(commentOnPr).toHaveBeenCalledWith(10, expect.stringContaining('Mergeado por auto-merge'));
   });
 
   it('merges a PR approved in ronin with its approval, as admin when the repo says so, and forgets it (#658)', async () => {
     ownApprovals = { 10: { sha: 'head10', by: 'ana-dev', at: '' } };
     repo.mergeAsAdmin = true;
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({ number: 10, reviewDecision: 'REVIEW_REQUIRED' })]);
+    openPrs.mockResolvedValue([candidate({ number: 10, reviewDecision: 'REVIEW_REQUIRED' })]);
 
     await sweepAutoMerge();
 
-    expect(mergePullRequest).toHaveBeenCalledWith(10, { here: ownApprovals[10], admin: true });
+    expect(mergeApprovedPr).toHaveBeenCalledWith(10, { here: ownApprovals[10], admin: true });
     expect(forgetOwnApproval).toHaveBeenCalledWith(10);
   });
 
   it('merges a slice PR once its internal review is done for the head', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({ number: 30, headRefName: 'ronin/5/slice-1', headRefOid: 'h30' })]);
+    openPrs.mockResolvedValue([candidate({ number: 30, headRefName: 'ronin/5/slice-1', headRefOid: 'h30' })]);
 
     await sweepAutoMerge();
-    expect(mergePullRequest).not.toHaveBeenCalled();
+    expect(mergeApprovedPr).not.toHaveBeenCalled();
 
     internalReviewed = { 30: 'h30' };
     await sweepAutoMerge();
-    expect(mergePullRequest).toHaveBeenCalledWith(30);
+    expect(mergeApprovedPr).toHaveBeenCalledWith(30);
   });
 
   it('the first time, merges the slice PRs that were already open without their internal review', async () => {
     internalSeeded = false;
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({ number: 31, headRefName: 'ronin/6/slice-1', headRefOid: 'h31' }), candidate({ number: 32 })]);
+    openPrs.mockResolvedValue([candidate({ number: 31, headRefName: 'ronin/6/slice-1', headRefOid: 'h31' }), candidate({ number: 32 })]);
 
     await sweepAutoMerge();
 
     expect(seedInternalReviews).toHaveBeenCalledWith([expect.objectContaining({ number: 31, headRefOid: 'h31' })]);
-    expect(mergePullRequest).toHaveBeenCalledWith(31);
+    expect(mergeApprovedPr).toHaveBeenCalledWith(31);
   });
 
   it('only waits, silently, while something is missing', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({ checksPending: true })]);
+    openPrs.mockResolvedValue([candidate({ checksPending: true })]);
 
     await sweepAutoMerge();
 
-    expect(mergePullRequest).not.toHaveBeenCalled();
-    expect(commentOnSpecPr).not.toHaveBeenCalled();
+    expect(mergeApprovedPr).not.toHaveBeenCalled();
+    expect(commentOnPr).not.toHaveBeenCalled();
     expect(removeIssueLabel).not.toHaveBeenCalled();
   });
 
   it('turns it off, takes the label off and tells the PR on a conflict', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({}, { conflicting: true })]);
+    openPrs.mockResolvedValue([candidate({}, { conflicting: true })]);
 
     await sweepAutoMerge();
 
-    expect(mergePullRequest).not.toHaveBeenCalled();
+    expect(mergeApprovedPr).not.toHaveBeenCalled();
     expect(on.has(10)).toBe(false);
     expect(removeIssueLabel).toHaveBeenCalledWith(10, 'ronin:auto-merge');
-    expect(commentOnSpecPr).toHaveBeenCalledWith(10, expect.stringContaining('Desactivé el auto-merge de este pull request: tiene conflictos'));
+    expect(commentOnPr).toHaveBeenCalledWith(10, expect.stringContaining('Desactivé el auto-merge de este pull request: tiene conflictos'));
   });
 
   it('takes the label off when the merge fails, so it is not retried every tick', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate()]);
-    mergePullRequest.mockRejectedValue(new Error('Base branch was modified\nmore'));
+    openPrs.mockResolvedValue([candidate()]);
+    mergeApprovedPr.mockRejectedValue(new Error('Base branch was modified\nmore'));
 
     await sweepAutoMerge();
 
     expect(removeIssueLabel).toHaveBeenCalledWith(10, 'ronin:auto-merge');
-    expect(commentOnSpecPr).toHaveBeenCalledWith(10, expect.stringContaining('el merge falló (Base branch was modified)'));
+    expect(commentOnPr).toHaveBeenCalledWith(10, expect.stringContaining('el merge falló (Base branch was modified)'));
   });
 
   it('merges nothing while no PR has it on, whatever its labels say', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({}, { autoMerge: false, labels: ['ronin:auto-merge'] })]);
+    openPrs.mockResolvedValue([candidate({}, { autoMerge: false, labels: ['ronin:auto-merge'] })]);
 
     await sweepAutoMerge();
 
-    expect(mergePullRequest).not.toHaveBeenCalled();
+    expect(mergeApprovedPr).not.toHaveBeenCalled();
   });
 
   // #970: the label was the state; the first sweep after the update brings it into the model, once.
   it('brings the labels into the model the first time, and never reads them again', async () => {
     // Arrange
     imported = false;
-    listOpenPrsForAutoMerge.mockResolvedValue([
-      candidate({ number: 10 }, { autoMerge: false, labels: ['ronin:auto-merge'] }),
-      candidate({ number: 11 }, { autoMerge: false }),
-    ]);
+    openPrs.mockResolvedValue([candidate({ number: 10 }, { autoMerge: false, labels: ['ronin:auto-merge'] }), candidate({ number: 11 }, { autoMerge: false })]);
 
     // Act
     await sweepAutoMerge();
@@ -297,13 +295,13 @@ describe('sweepAutoMerge', () => {
     expect(importAutoMerge).toHaveBeenCalledOnce();
     expect(importAutoMerge).toHaveBeenCalledWith(expect.anything(), 'acme/app', [10]);
     expect(markLabelsImported).toHaveBeenCalledOnce();
-    expect(mergePullRequest.mock.calls).toEqual([[10]]);
+    expect(mergeApprovedPr.mock.calls).toEqual([[10]]);
   });
 });
 
 describe('setAutoMerge', () => {
   it('turns it on and says what is still missing', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({ reviewDecision: 'REVIEW_REQUIRED' })]);
+    openPrs.mockResolvedValue([candidate({ reviewDecision: 'REVIEW_REQUIRED' })]);
 
     const { reply, refused } = await setAutoMerge(10, 'on', 'ana-dev');
 
@@ -315,7 +313,7 @@ describe('setAutoMerge', () => {
   });
 
   it('does not turn it on for a PR that already conflicts', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({}, { conflicting: true })]);
+    openPrs.mockResolvedValue([candidate({}, { conflicting: true })]);
 
     const { reply, refused } = await setAutoMerge(10, 'on');
 
@@ -336,7 +334,7 @@ describe('setAutoMerge', () => {
   });
 
   it('turns it on in the model even when the label does not go out', async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([candidate({}, { autoMerge: false })]);
+    openPrs.mockResolvedValue([candidate({}, { autoMerge: false })]);
     addIssueLabel.mockRejectedValue(new Error('forbidden'));
 
     const { refused } = await setAutoMerge(10, 'on', 'ana-dev');
@@ -415,7 +413,7 @@ describe('labelNewSlicePrs', () => {
   });
 
   it("sweepAutoMerge turns it on for new slice PRs unless the repo's autoMerge is false", async () => {
-    listOpenPrsForAutoMerge.mockResolvedValue([slice(3)]);
+    openPrs.mockResolvedValue([slice(3)]);
 
     await sweepAutoMerge();
     expect(setAutoMergeFlag).not.toHaveBeenCalled();
@@ -428,7 +426,7 @@ describe('labelNewSlicePrs', () => {
 
     expect(setAutoMergeFlag).toHaveBeenCalledWith(expect.anything(), 'acme/app', 3, true, null);
     // On, it waits for its approval like any other.
-    expect(mergePullRequest).not.toHaveBeenCalled();
+    expect(mergeApprovedPr).not.toHaveBeenCalled();
   });
 });
 
@@ -436,12 +434,12 @@ describe('sweepOwnApproved (#658)', () => {
   it('asks GitHub nothing while nothing is approved in ronin', async () => {
     await sweepOwnApproved();
 
-    expect(listOpenPrsForAutoMerge).not.toHaveBeenCalled();
+    expect(openPrs).not.toHaveBeenCalled();
   });
 
   it('merges only what was approved in ronin, ready on its head, never one with auto-merge on, and forgets the approval of one closed', async () => {
     ownApprovals = { 10: { sha: 'head10', by: 'ana-dev', at: '' }, 11: { sha: 'old', by: 'ana-dev', at: '' }, 99: { sha: 'x', by: 'ana-dev', at: '' } };
-    listOpenPrsForAutoMerge.mockResolvedValue([
+    openPrs.mockResolvedValue([
       candidate({ number: 10, reviewDecision: 'REVIEW_REQUIRED' }, { autoMerge: false }),
       candidate({ number: 11, reviewDecision: 'REVIEW_REQUIRED' }),
       candidate({ number: 12 }),
@@ -449,7 +447,7 @@ describe('sweepOwnApproved (#658)', () => {
 
     await sweepOwnApproved();
 
-    expect(mergePullRequest.mock.calls).toEqual([[10, { here: ownApprovals[10], admin: false }]]);
+    expect(mergeApprovedPr.mock.calls).toEqual([[10, { here: ownApprovals[10], admin: false }]]);
     expect(forgetOwnApproval.mock.calls).toEqual([[99], [10]]);
   });
 });

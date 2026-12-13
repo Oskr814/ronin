@@ -1,12 +1,8 @@
 // The issue's pass with the planner deciding, and its error handling.
-import {
-  getIssueBody,
-  attemptCountFromLabels,
-  isTransientGhError,
-  getPullRequestStatus,
-  type TrackingIssue,
-  type PullRequestStatus,
-} from '@platform/github/github.js';
+import { isTransientGhError, type TrackingIssue, type PullRequestStatus } from '@platform/github/github.js';
+import { isIntegrationError } from '@platform/integrations/contract/errors.js';
+import { readPrStatus } from '@domains/model/repo-code.js';
+import { readRepoIssue } from '@domains/model/repo-issues.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
@@ -51,7 +47,7 @@ import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from '.
 function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
   // A spec's tracking issue is one of the repo's on GitHub (B7 brings the rest).
   const number = issue.number;
-  return async () => number !== null && !issue.labels.includes(LABEL_DIRECT_ISSUE) && specPathsOf(await getIssueBody(number)).length > 0;
+  return async () => number !== null && !issue.labels.includes(LABEL_DIRECT_ISSUE) && specPathsOf((await readRepoIssue(number)).body).length > 0;
 }
 
 // Why the planner blocks, in the words the tick uses for each case
@@ -117,7 +113,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     const number = numberOf(change);
     const known = prs.get(number);
     if (known) return known;
-    const status = await getPullRequestStatus(number);
+    const status = await readPrStatus(number);
     return { ...status, sliceIndex: sliceIndexFromBranch(status.headRefName) ?? 0 };
   };
 
@@ -131,7 +127,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     plan: async () => {
       log.info(`${nameOf(issue)}: sin slices y con spec, vuelvo a correr su plan`);
       // The spec's files, from the links its issue got when it started (adoptSpecOrigin, addSpecLinks).
-      const body = issue.number !== null ? await getIssueBody(issue.number) : (await modelWrites().conversation(targetOf(issue), 1)).work.body;
+      const body = issue.number !== null ? (await readRepoIssue(issue.number)).body : (await modelWrites().conversation(targetOf(issue), 1)).work.body;
       await runPlan(taskIssueOf(issue), specPathsOf(body));
     },
     finish: async () => {
@@ -168,7 +164,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         await sweepOwnApproved().catch((error) => log.error(`aprobado en ronin: no se pudo revisar después de la review interna de #${pr.number}`, error));
       }
       // Still open, it waits for a person: its presentation, ready for them.
-      const now = await getPullRequestStatus(pr.number).catch(() => null);
+      const now = await readPrStatus(pr.number).catch(() => null);
       if (now?.state === 'OPEN')
         await presentOwnPr(now.number, now.headRefOid).catch((error) => log.error(`presentación del pull request #${pr.number}: no se pudo pedir`, error));
     },
@@ -220,6 +216,9 @@ async function onPr(work: WorkTarget, prNumber: number, run: () => Promise<unkno
   }
 }
 
+// The work's errors in a row, as trackingIssueOf names them (ronin:attempts-N).
+const ATTEMPTS_LABEL = /^ronin:attempts-[1-9]\d*$/;
+
 // Shared error handling for a unit of per-issue work: transient Claude quota
 // retries forever, any other unhandled exception counts against
 // issueErrorRetryLimit before escalating to a human block. Used by both
@@ -231,7 +230,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
   try {
     await step();
     // Its attempts come from the work (trackingIssueOf).
-    if (attemptCountFromLabels(issue.labels) > 0) {
+    if (issue.labels.some((label) => ATTEMPTS_LABEL.test(label))) {
       await modelWrites()
         .resetAttempts(targetOf(issue))
         .catch((error) => log.info(`${nameOf(issue)}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));
@@ -243,7 +242,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     if (isQuotaWait(error)) {
       await modelWrites().quotaWait(targetOf(issue), error);
       logQuotaWait(`${nameOf(issue)}`, error);
-    } else if (isTransientGhError(error)) {
+    } else if (isTransientGhError(error) || isIntegrationError(error, 'transient') || isIntegrationError(error, 'rate_limited')) {
       // Same for GitHub or the network failing for a moment: not counted.
       log.info(
         `${nameOf(issue)}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,

@@ -1,7 +1,8 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
-import { commentOnIssue, getPrFileStatuses, type PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@platform/github/github.js';
+import { commentOnPr, prFileStatuses } from '@domains/model/repo-code.js';
 import { log } from '@platform/logger.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
@@ -101,7 +102,7 @@ async function gate(technical: WorkTechnical, level: ReviewLevel, pr: number) {
     estimated: technical.estimate.scope,
     proposal: technical.proposal,
     level,
-    files: await getPrFileStatuses(pr),
+    files: await prFileStatuses(pr),
     zones: await readZones(entry.productRepoPath, entry.worktreeBaseRef ?? config.worktreeBaseRef),
   });
 }
@@ -109,7 +110,7 @@ async function gate(technical: WorkTechnical, level: ReviewLevel, pr: number) {
 // What a person reads on the PR when ronin stops going on by itself, or
 // starts waiting. Best effort: without it, the change goes on the same.
 async function say(pr: number, body: string): Promise<void> {
-  await commentOnIssue(pr, body).catch((error) => log.error(`autonomía: no se pudo comentar en el pull request #${pr}`, error));
+  await commentOnPr(pr, body, 'autonomy', { again: true }).catch((error) => log.error(`autonomía: no se pudo comentar en el pull request #${pr}`, error));
 }
 
 const hours = (ms: number) => {
