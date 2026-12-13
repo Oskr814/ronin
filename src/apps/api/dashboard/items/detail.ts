@@ -1,18 +1,21 @@
 import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { getItemDiscussions, type Discussion } from '@platform/github/github.js';
-import { issueQuestions, questionsIn } from '@platform/github/pr-body.js';
+import { issueQuestions, questionsIn } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
-import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
-import type { RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView } from './types.js';
+import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView } from './types.js';
+import { readPrDoc } from './pr-doc.js';
+import { readIssueDoc } from './issue-doc.js';
 
 // An item's page in the dashboard (#85): the issue's and the PR's bodies,
 // each with its conversation (comments; a PR's reviews and review threads too), so the center has something to show whether or
 // not an agent ran on it. An issue brings the slice PR that's moving; a
-// slice PR, its tracking issue.
+// slice PR, its tracking issue. The PR is read by the code contract
+// (pr-doc.ts, #970), the issue by the issues contract (issue-doc.ts). Both
+// halves at once.
 //
 // Read only when an item is opened, never for the sidebar, and cached like
 // the repo reads (items/github.ts): config.dashboard.githubTtlSeconds, or
@@ -112,7 +115,7 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
     trackerName(ref.tracker.connectionId),
     issues.get(ref.tracker),
     issues.comments(ref.tracker, { last: MAX_COMMENTS }),
-    ref.pr !== undefined ? withActiveRepo(entry, async () => (await getItemDiscussions(undefined, ref.pr)).pr) : undefined,
+    ref.pr !== undefined ? readPrDoc(entry, ref.pr) : undefined,
   ]);
   const questions = pr ? questionsIn(pr.body) : [];
   const asked = issueQuestions(work.body, comments);
@@ -147,28 +150,36 @@ async function trackerName(connectionId: string): Promise<string> {
   return row ? (TRACKER_NAMES[row.integration] ?? row.integration) : 'el tracker';
 }
 
+// An issue of the repo by its number, by the issues contract (#970,
+// issue-doc.ts); none where the repo has no issues by number.
+async function readIssue(entry: RepoEntry, number: number): Promise<Discussion | undefined> {
+  return (await readIssueDoc(entry.productRepo, number)) ?? undefined;
+}
+
 async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> {
   if (ref.kind === 'work') return fetchWorkDetail(entry, ref);
-  return withActiveRepo(entry, async () => {
-    const issueNumber = ref.kind === 'issue' ? ref.number : ref.issue;
-    const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
-    // Both in one query (#368).
-    const { issue, pr } = await getItemDiscussions(issueNumber, prNumber);
-    // Each half with its own conversation, shown on its own tab: the issue's
-    // comments under the issue, the PR's comments and reviews under the PR.
-    const trim = (d: Discussion): Discussion => ({ ...d, comments: d.comments.slice(-MAX_COMMENTS) });
-    const linear = issue ? linearRefFrom(issue.comments) : null;
-    const questions = pr ? questionsIn(pr.body) : [];
-    const asked = issue ? issueQuestions(issue.body, issue.comments) : [];
-    return {
-      fetchedAt: new Date().toISOString(),
-      ...(linear ? { linear } : {}),
-      ...(issue ? { issue: trim(issue) } : {}),
-      ...(pr ? { pr: trim(pr) } : {}),
-      ...(questions.length ? { questions } : {}),
-      ...(asked.length ? { issueQuestions: asked } : {}),
-    };
-  });
+  const issueNumber = ref.kind === 'issue' ? ref.number : ref.issue;
+  const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
+  const [issue, pr] = await Promise.all([
+    issueNumber !== undefined ? readIssue(entry, issueNumber) : undefined,
+    prNumber !== undefined ? readPrDoc(entry, prNumber) : undefined,
+  ]);
+
+  // Each half with its own conversation, shown on its own tab: the issue's
+  // comments under the issue, the PR's comments and reviews under the PR.
+  const trim = (d: Discussion): Discussion => ({ ...d, comments: d.comments.slice(-MAX_COMMENTS) });
+  const linear = issue ? linearRefFrom(issue.comments) : null;
+  const questions = pr ? questionsIn(pr.body) : [];
+  const asked = issue ? issueQuestions(issue.body, issue.comments) : [];
+
+  return {
+    fetchedAt: new Date().toISOString(),
+    ...(linear ? { linear } : {}),
+    ...(issue ? { issue: trim(issue) } : {}),
+    ...(pr ? { pr: trim(pr) } : {}),
+    ...(questions.length ? { questions } : {}),
+    ...(asked.length ? { issueQuestions: asked } : {}),
+  };
 }
 
 // Items nobody opened in a while are dropped, so the cache doesn't grow with every item ever opened.

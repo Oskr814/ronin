@@ -1,7 +1,6 @@
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { Discussion, OpenIssue, OpenPr, GithubState } from '@platform/github/github.js';
 import type { LinearRef } from '@platform/linear/linear.js';
-import type { PrQuestion } from '@platform/github/pr-body.js';
+import type { PrQuestion } from '@platform/integrations/contract/change-body.js';
 import type { StuckWrites, WorkPause } from '@domains/model/types.js';
 import type { PreviewUser, PreviewData } from '@domains/previews/types.js';
 import type { SpecView } from '@domains/spec/types.js';
@@ -83,6 +82,76 @@ export interface ActionView {
 // Starts the run that takes a PR's mentions now (apps/api/routes.ts hands it the job queue).
 // `flows`: which of the run's flows, the issues' by default.
 export type Wake = (repo: string, resources: string[], flows?: string[]) => Promise<void>;
+
+// An issue's or a PR's half of an item's page (#85), as the dashboard
+// draws it: its body and its general comments, oldest first. A PR adds its
+// branches, whether it merges cleanly, its reviews and its review threads.
+// The page's own shape, whatever integration it's read from (#970).
+export interface Discussion {
+  number: number;
+  title: string;
+  body: string;
+  author: string;
+  // Empty when the integration doesn't say.
+  createdAt: string;
+  url: string;
+  state: string;
+  // A closed issue's: COMPLETED or NOT_PLANNED.
+  stateReason?: string;
+  // A PR's.
+  isDraft?: boolean;
+  labels: string[];
+  comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  baseRefName?: string;
+  headRefName?: string;
+  // Only the ones that say something: a body, or a decision.
+  reviews?: Array<{ author: string; body: string; state: string; submittedAt: string }>;
+  threads?: Array<{
+    path: string | null;
+    // On the current head; null once the code under it changed (isOutdated).
+    line: number | null;
+    isResolved: boolean;
+    isOutdated: boolean;
+    url: string;
+    comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
+  }>;
+  // A PR's: the verdict, and where each reviewer stands.
+  reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | '';
+  decisions?: Array<{ author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' }>;
+  // A PR's: the paths it changes (the first 100), and how many there are.
+  files?: string[];
+  changedFiles?: number;
+  // A PR's: ronin's auto-merge is on, from the model (service/context.ts).
+  autoMerge?: boolean;
+}
+
+// An open PR as the sidebar lists it.
+export interface OpenPr {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  isDraft: boolean;
+  headRefName: string;
+  baseRefName: string;
+  reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | '';
+  checks: Array<{ name: string; outcome: 'passed' | 'pending' | 'failed' }>;
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  // Its head commit: what the internal review ran on, or failed on (#491).
+  headRefOid?: string;
+}
+
+export interface OpenIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+}
+
+// How an issue or PR stands (#129): open (a PR maybe a draft), an issue
+// closed as completed or not planned, a PR merged or closed without merging.
+export type GithubState = 'open' | 'draft' | 'completed' | 'not_planned' | 'merged' | 'closed';
 
 export type ItemRef = GithubItemRef | WorkItemRef;
 

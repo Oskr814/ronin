@@ -12,9 +12,9 @@ const linear = vi.hoisted(() => ({ issues: null as IssuesIntegration | null }));
 vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => linear.issues, forget: () => {} }),
 }));
-// Nothing of it goes to GitHub.
+// Nothing of it goes to the repo's GitHub issues.
 const github = vi.hoisted(() => ({ createIssue: vi.fn(), commentOnIssue: vi.fn() }));
-vi.mock('@platform/github/github-as-user.js', () => github);
+vi.mock('../issue-writes.js', () => ({ createIssueAs: github.createIssue, commentOnIssueAs: github.commentOnIssue }));
 
 const { createInTracker, creationKey, parseNewIssue } = await import('../new-issue.js');
 const { otherTracker } = await import('@domains/model/tracker-work.js');

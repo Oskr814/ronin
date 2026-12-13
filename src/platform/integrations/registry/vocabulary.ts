@@ -17,6 +17,10 @@ export interface Term {
   // What goes before its number: «#12» on GitHub, «!12» on GitLab; none
   // where the key says it all (ENG-12).
   prefix: string;
+  // An issue's, where the tracker has keys of its own (Linear, JIRA): what
+  // goes before the number of an issue numbered by repo, which is the code
+  // host's (numbered-issues.ts: #26 on GitHub). Without it, `prefix`.
+  numbered?: string;
 }
 
 export interface Vocabulary {
@@ -59,9 +63,14 @@ export const INTEGRATION_NAMES: Record<string, string> = { github: 'GitHub', git
 // The words of a repo whose code is in `code` and whose issues are in
 // `issues` (two integrations' names); what neither knows, the model's.
 export function vocabularyOf(code: string | null | undefined, issues: string | null | undefined): Vocabulary {
+  const issue = (issues && ISSUES[issues]) || NEUTRAL_VOCABULARY.issue;
+  // A tracker that doesn't number by repo: the issues people call by a
+  // number are the code host's, and say its prefix.
+  const host = code ? ISSUES[code] : undefined;
+
   return {
     change: (code && CHANGES[code]) || NEUTRAL_VOCABULARY.change,
-    issue: (issues && ISSUES[issues]) || NEUTRAL_VOCABULARY.issue,
+    issue: issue.prefix === '' && host?.prefix ? { ...issue, numbered: host.prefix } : issue,
   };
 }
 

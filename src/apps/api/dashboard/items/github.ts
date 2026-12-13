@@ -2,7 +2,11 @@ import { keptOf, openSessions } from '@domains/previews/live-edit/store.js';
 import { specViews } from '@domains/spec/store.js';
 import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
-import { listOpenIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type RecentlyClosed, type OpenPr } from '@platform/github/github.js';
+import { listOpenIssues } from '@platform/github/github.js';
+import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
+import type { ListedChange } from '@platform/integrations/contract/code-content.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { numberedOf, workNumber } from './issue-doc.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -10,10 +14,11 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '@domains/previews/preview.js';
 import { modelWorks } from './works.js';
-import type { IssueView, RepoGithub, PreviewView } from './types.js';
+import type { GithubState, IssueView, OpenPr, RepoGithub, PreviewView } from './types.js';
 
 // What the dashboard reads from GitHub (#65), per repo: every open issue, for
-// the search and to delegate one (#100); every open PR with its checks and the issues it closes; and
+// the search and to delegate one (#100); every open PR with its checks and
+// the issues it closes, by the code contract (#970); and
 // how the latest closed ones closed (#129). Plus what this runner keeps about them: the
 // reasons it blocked them (local state) and the previews it has up.
 //
@@ -54,6 +59,98 @@ export function linkPrs(
   return links;
 }
 
+// Every open PR may be listed: what gh's list read at most.
+const OPEN_PRS_LIMIT = 300;
+
+const OUTCOMES: Record<Check['state'], OpenPr['checks'][number]['outcome']> = { success: 'passed', skipped: 'passed', failure: 'failed', pending: 'pending' };
+
+const DECISIONS: Record<ReviewDecision, OpenPr['reviewDecision']> = {
+  approved: 'APPROVED',
+  changes_requested: 'CHANGES_REQUESTED',
+  review_required: 'REVIEW_REQUIRED',
+};
+
+// An open PR as the dashboard lists it, from the code contract (#970).
+function openPrOf(change: ListedChange): OpenPr {
+  return {
+    number: change.number,
+    title: change.title,
+    url: change.url,
+    author: change.author?.login ?? '',
+    isDraft: change.draft,
+    headRefName: change.branch,
+    baseRefName: change.base,
+    reviewDecision: change.reviewDecision ? DECISIONS[change.reviewDecision] : '',
+    checks: change.checks.map((c) => ({ name: c.name, outcome: OUTCOMES[c.state] })),
+    mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
+    ...(change.headSha ? { headRefOid: change.headSha } : {}),
+  };
+}
+
+// The number of an issue or a change of this same repo, by its key (owner/repo#3).
+function numberIn(repo: string, key: string): number | null {
+  const at = key.lastIndexOf('#');
+  const n = /^\d+$/.exec(key.slice(at + 1))?.[0];
+
+  return at > 0 && n !== undefined && key.slice(0, at).toLowerCase() === repo.toLowerCase() ? Number(n) : null;
+}
+
+// Every open PR with its checks, and the issues of the repo each one closes.
+async function openPrs(repo: string): Promise<{ prs: OpenPr[]; closing: Record<number, number[]> }> {
+  const code = await codeOf(repo);
+  const listed = await code.code.listChanges(code.project, { state: 'open', first: OPEN_PRS_LIMIT });
+  const prs: OpenPr[] = [];
+  const closing: Record<number, number[]> = {};
+  for (const change of listed) {
+    prs.push(openPrOf(change));
+    closing[change.number] = change.closes.flatMap((key) => numberIn(repo, key) ?? []);
+  }
+
+  return { prs, closing };
+}
+
+// The last issues and PRs closed (by latest update), each with how it
+// closed: what the dashboard lists that isn't open anymore is what ronin
+// worked on lately. With their titles, and the PR that closed each issue
+// (closedWorks' closedBy), so a closed issue's page keeps its title and its
+// PR. The issues people call by a number (numbered-issues.ts: the
+// tracker's, or the GitHub issues of the code in a workspace on Linear).
+export interface RecentlyClosed {
+  states: Record<number, GithubState>;
+  titles: Record<number, string>;
+  closedBy: Record<number, number>;
+}
+
+const RECENTLY_CLOSED = 100;
+
+async function recentlyClosed(repo: string): Promise<RecentlyClosed> {
+  const [code, numbered] = await Promise.all([codeOf(repo), numberedOf(repo)]);
+  const [closed, merged, works] = await Promise.all([
+    code.code.listChanges(code.project, { state: 'closed', first: RECENTLY_CLOSED }),
+    code.code.listChanges(code.project, { state: 'merged', first: RECENTLY_CLOSED }),
+    numbered?.issues.closedWorks?.({ first: RECENTLY_CLOSED, project: numbered.project }) ?? [],
+  ]);
+  const changes = [...closed, ...merged].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, RECENTLY_CLOSED);
+  const issues = works.flatMap((w) => {
+    const number = workNumber(numbered!, w);
+    return number === null ? [] : [{ number, work: w }];
+  });
+
+  return {
+    states: Object.fromEntries([
+      ...issues.map(({ number, work }) => [number, work.closedReason === 'not_planned' ? 'not_planned' : 'completed'] as const),
+      ...changes.map((c) => [c.number, c.state === 'merged' ? 'merged' : 'closed'] as const),
+    ]),
+    titles: Object.fromEntries([...issues.map(({ number, work }) => [number, work.title] as const), ...changes.map((c) => [c.number, c.title] as const)]),
+    closedBy: Object.fromEntries(
+      issues.flatMap(({ number, work }) => {
+        const pr = work.closedBy === null ? null : numberIn(repo, work.closedBy);
+        return pr === null ? [] : [[number, pr]];
+      }),
+    ),
+  };
+}
+
 // How the latest closed issues and PRs closed, per repo, as last read.
 const lastClosed = new Map<string, RecentlyClosed>();
 
@@ -66,13 +163,12 @@ export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue' | 's
 
 async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
   return withActiveRepo(entry, async () => {
-    const [openIssues, listed, closing, closed, blocks, own] = await Promise.all([
+    const [openIssues, { prs: listed, closing }, closed, blocks, own] = await Promise.all([
       listOpenIssues(),
-      listOpenPrsWithChecks(),
-      listPrClosingIssues(),
+      openPrs(entry.productRepo),
       // Only for the icons: without it the dashboard still works, with the
       // last one read (GitHub failing for a moment shouldn't forget how they closed).
-      listRecentlyClosed().then(
+      recentlyClosed(entry.productRepo).then(
         (read) => {
           lastClosed.set(entry.productRepo, read);
           return read;

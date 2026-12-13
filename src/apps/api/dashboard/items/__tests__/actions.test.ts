@@ -36,6 +36,15 @@ vi.mock('@domains/model/writes.js', () => ({
   }),
 }));
 
+// What the person writes on a PR goes by the code contract (#970): the fake.
+const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./fake-code.js');
+const code = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/code-of.js').RepoCode }));
+const PERSON = vi.hoisted(() => ({ id: 'u-oskr', login: 'oskr814' }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
+// And on an issue, by the issues contract.
+const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
+
 const { listActions, actionComment, runAction, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
 
 const SESSION = { login: 'oskr814', token: 'gho_user' };
@@ -304,19 +313,36 @@ describe('rerun-checks (#491)', () => {
   });
 
   it('relaunches them as the person, without a comment, and says when none were from Actions', async () => {
+    // Arrange
     const post = vi.fn();
-    const rerun = vi
-      .fn()
-      .mockResolvedValueOnce({ runs: 2, url: 'https://github.com/acme/product/pull/849/checks' })
-      .mockResolvedValueOnce({ runs: 0, url: '' });
-    const run = () => runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post, [], undefined, undefined, undefined, rerun);
+    const { fake, code: repo } = fakeRepoCode('acme/product');
+    code.repo = repo;
+    const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-1');
+    fake.world.setCheck(ref, 'CI', 'failure', undefined, undefined, 'falló');
+    fake.world.setCheck(ref, 'test', 'failure', undefined, undefined, 'falló');
+    const rerun = vi.spyOn(fake.ci!, 'rerunFailedChecks');
+    const listed = () => gh({ prs: [{ ...pr(849), url: 'https://github.com/acme/product/pull/849', checks: [{ name: 'CI', outcome: 'failed' }] }] });
+    const run = () => runAction(ENTRY, PR_REF, listed(), detail, SESSION, 'rerun-checks', undefined, post);
 
+    // Act
     const done = await run();
 
-    expect(done).toEqual({ url: 'https://github.com/acme/product/pull/849/checks', runs: 2 });
-    expect(rerun).toHaveBeenCalledWith('gho_user', 'acme/product', 849);
+    // Assert
+    expect(done).toEqual({ url: `${(await fake.getChange(ref)).url}/checks`, runs: 2 });
+    expect(rerun).toHaveBeenCalledWith(expect.objectContaining({ id: ref.id }), PERSON);
     expect(post).not.toHaveBeenCalled();
     await expect(run()).rejects.toBeInstanceOf(ActionError);
+  });
+
+  it("says so where the host doesn't run the checks itself", async () => {
+    // Arrange
+    code.repo = fakeRepoCode('acme/product', { capabilities: { ciJobs: false } }).code;
+
+    // Act
+    const run = runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post);
+
+    // Assert
+    await expect(run).rejects.toThrow('no vuelve a correr sus checks');
   });
 });
 
@@ -356,25 +382,25 @@ describe('runAction', () => {
 
   it('writes the command as the person, with their token; the webhook does the rest', async () => {
     const done = await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'resolve-conflicts', undefined, post);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /resolve-conflicts');
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 849, '@ronin-agent /resolve-conflicts', 'pr');
     expect(done.url).toContain('issuecomment-77');
     expect(model.writes).toEqual([]);
   });
 
   it('puts what to prepare under /preview, and auto-merge through its own command', async () => {
     await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'preview', '  un cliente con 12 pedidos ', post);
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /preview\n\nun cliente con 12 pedidos');
+    expect(post).toHaveBeenLastCalledWith('oskr814', 'acme/product', 849, '@ronin-agent /preview\n\nun cliente con 12 pedidos', 'pr');
     await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'preview', 'un cliente\ncon 12 pedidos', post, APPS, 'backoffice');
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /preview backoffice\n\nun cliente\ncon 12 pedidos');
+    expect(post).toHaveBeenLastCalledWith('oskr814', 'acme/product', 849, '@ronin-agent /preview backoffice\n\nun cliente\ncon 12 pedidos', 'pr');
     await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'preview', '', post, APPS, 'otra')).rejects.toThrow('Falta la aplicación');
     await runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'auto-merge-on', undefined, post);
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, '@ronin-agent /auto-merge');
+    expect(post).toHaveBeenLastCalledWith('oskr814', 'acme/product', 849, '@ronin-agent /auto-merge', 'pr');
   });
 
   it('unblocks an issue: the answer as the person, the block in the model, whose reflection takes the label off', async () => {
     await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'unblock', 'vamos con (b)', post);
 
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'vamos con (b)');
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 844, 'vamos con (b)', 'issue');
     expect(model.writes).toEqual(['unblock 844 oskr814']);
   });
 
@@ -403,7 +429,7 @@ describe('runAction', () => {
 
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', ' el caso es un cliente sin pedidos ', post, APPS);
 
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 901, 'el caso es un cliente sin pedidos');
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 901, 'el caso es un cliente sin pedidos', 'issue');
     expect(model.writes).toEqual(['comment', 'labels 901 ronin ronin:issue-fix', 'adopt 901', 'delegate 901 oskr814']);
   });
 
@@ -423,7 +449,7 @@ describe('runAction', () => {
     await runAction(ENTRY, { kind: 'issue', number: 844 }, gh(), undefined, SESSION, 'finish-work', '', post);
 
     expect(post).toHaveBeenCalledOnce();
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'lo cubre otro');
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 844, 'lo cubre otro', 'issue');
     expect(model.writes).toEqual(['comment', 'close 844 discarded oskr814', 'close 844 done oskr814']);
     expect(done.url).toBe('https://github.com/acme/product/issues/844#issuecomment-1');
     expect(close).not.toHaveBeenCalled();
@@ -451,9 +477,9 @@ describe('runAction', () => {
 
   it('writes a spike with its app and instruction on one line', async () => {
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', 'de dónde sale\nel total', post, APPS, 'backoffice');
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spike backoffice de dónde sale el total');
+    expect(post).toHaveBeenLastCalledWith('oskr814', 'acme/product', 901, '@ronin-agent /spike backoffice de dónde sale el total', 'issue');
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'spike', undefined, post, APPS, 'webapp');
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 901, '@ronin-agent /spike webapp');
+    expect(post).toHaveBeenLastCalledWith('oskr814', 'acme/product', 901, '@ronin-agent /spike webapp', 'issue');
   });
 
   it("leaves a spec to its own conversation (#772): it's not asked with a comment", async () => {
@@ -472,8 +498,8 @@ describe('runAction', () => {
 
   it('closes an issue as the person, after leaving the reason as a plain comment', async () => {
     const done = await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'close-issue', '  Lo cubre otro issue ', post, [], undefined, close);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 901, 'Lo cubre otro issue');
-    expect(close).toHaveBeenCalledWith('gho_user', 'acme/product', 901);
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 901, 'Lo cubre otro issue', 'issue');
+    expect(close).toHaveBeenCalledWith('oskr814', 'acme/product', 901);
     expect(post.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
     expect(done).toEqual({ url: 'https://github.com/acme/product/issues/844' });
   });
@@ -501,11 +527,24 @@ describe('runComment', () => {
   const detail = { fetchedAt: '', issue: discussion(844), pr: discussion(849) };
 
   it("comments on the tab's issue or PR as the person, with just what they wrote", async () => {
-    await runComment(ENTRY, detail, SESSION, 'issue', '  el caso es con un cliente sin pedidos\n ', post);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'el caso es con un cliente sin pedidos');
-    const done = await runComment(ENTRY, detail, SESSION, 'pr', 'se ve bien en el teléfono', post);
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, 'se ve bien en el teléfono');
-    expect(done.url).toContain('issuecomment-77');
+    // Arrange
+    const { fake, code: repo } = fakeRepoCode('acme/product');
+    code.repo = repo;
+    const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-1');
+    const { fake: issues, issues: repoIssues } = fakeRepoIssues('acme/product');
+    tracker.repo = repoIssues;
+    const issue = issueNumbered(issues, 844, { title: 'Pedidos' });
+
+    // Act
+    const onIssue = await runComment(ENTRY, detail, SESSION, 'issue', '  el caso es con un cliente sin pedidos\n ');
+    const done = await runComment(ENTRY, detail, SESSION, 'pr', 'se ve bien en el teléfono');
+
+    // Assert
+    expect(issues.world.comments(issue)).toEqual([expect.objectContaining({ body: 'el caso es con un cliente sin pedidos', author: PERSON })]);
+    expect(onIssue).toMatchObject({ number: 844, comment: { author: 'oskr814', body: 'el caso es con un cliente sin pedidos' } });
+    const { comments } = await fake.discussion(ref);
+    expect(comments.map((c) => [c.author?.login, c.body])).toEqual([['oskr814', 'se ve bien en el teléfono']]);
+    expect(done).toMatchObject({ url: comments[0]!.url, number: 849, comment: { author: 'oskr814', body: 'se ve bien en el teléfono' } });
   });
 
   it('refuses an empty comment, or a tab the item does not have', async () => {

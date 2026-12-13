@@ -4,7 +4,6 @@ import { log } from '@platform/logger.js';
 import { anyObject, jsonBody, onlyJson } from '@platform/http/middleware.js';
 import { sees } from '@domains/access/access.js';
 import { can } from '@domains/access/team.js';
-import { sameLogin } from '@platform/github/login.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { getSession, issueToken, listRequests, updateSession } from '@domains/previews/live-edit/store.js';
 import type { LiveSession } from '@domains/previews/live-edit/types.js';
@@ -58,7 +57,8 @@ export function liveRoutes() {
       if (session.leftover?.state !== 'kept') return c.json({ error: 'esos cambios ya no están guardados' }, 409);
       const action = c.req.param('action') as 'apply' | 'discard';
       const login = c.env.session.login;
-      const mine = sameLogin(session.owner, login);
+      // Both are logins of ronin's, not of GitHub.
+      const mine = session.owner.toLowerCase() === login.toLowerCase();
       if (!mine && !(action === 'discard' && c.env.access.admin)) return c.json({ error: `solo ${session.owner} decide qué hacer con sus cambios` }, 403);
       try {
         if (action === 'apply') await applyKept(session, String(c.req.valid('json').message ?? ''));

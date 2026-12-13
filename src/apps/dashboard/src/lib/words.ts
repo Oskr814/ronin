@@ -35,7 +35,8 @@ function said(term: Term): Said {
     a: `${male ? 'un' : 'una'} ${term.one}`,
     of: male ? `del ${term.one}` : `de la ${term.one}`,
     to: male ? `al ${term.one}` : `a la ${term.one}`,
-    ref: (number) => `${term.prefix}${number}`,
+    // A number is an issue numbered by repo (#26); a key says it all (ENG-12).
+    ref: (number) => `${typeof number === 'number' ? (term.numbered ?? term.prefix) : term.prefix}${number}`,
   };
 }
 

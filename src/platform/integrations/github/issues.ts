@@ -410,11 +410,14 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
   }
 
   // A pull request's number is not_found: it isn't a work.
-  // The project's repo, or every repo of the connection's without one.
+  // The project's repo, or every repo of the connection's without one. A
+  // project names one of its own or one it has the code of (`writable`: a
+  // workspace on Linear, whose GitHub issues are still read by number,
+  // numbered-issues.ts); without a project, only its own.
   /** @internal */ reposFor(project?: ProjectRef): Repo[] {
     if (!project) return this.repos;
 
-    const repos = this.repos.filter((r) => r.fullName.toLowerCase() === project.repo.toLowerCase());
+    const repos = this.known.filter((r) => r.fullName.toLowerCase() === project.repo.toLowerCase());
     if (!repos.length) throw new IntegrationError('invalid', `GitHub: ${project.repo} no es un repositorio de la conexión ${this.connectionId}`);
 
     return repos;

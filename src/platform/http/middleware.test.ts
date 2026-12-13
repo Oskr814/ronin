@@ -45,16 +45,17 @@ describe('onError', () => {
   });
 
   it('answers an IntegrationError the person can act on with its status and message', async () => {
-    const codes = ['unauthorized', 'forbidden', 'not_found', 'conflict', 'rate_limited', 'transient'];
+    const codes = ['unauthorized', 'forbidden', 'not_found', 'conflict', 'invalid', 'unsupported', 'rate_limited', 'transient'];
 
     const answers = await Promise.all(codes.map(async (code) => app().request(`/integration/${code}`)));
 
-    expect(answers.map((res) => res.status)).toEqual([409, 403, 404, 409, 429, 502]);
+    expect(answers.map((res) => res.status)).toEqual([409, 403, 404, 409, 422, 422, 429, 502]);
     expect(await answers[3]!.json()).toEqual({ error: 'dijo conflict' });
+    expect(await answers[4]!.json()).toEqual({ error: 'dijo invalid' });
   });
 
   it('answers any other IntegrationError as ours, with a 500', async () => {
-    const res = await app().request('/integration/invalid');
+    const res = await app().request('/integration/quota_exhausted');
 
     expect(res.status).toBe(500);
   });

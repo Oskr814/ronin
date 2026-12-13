@@ -1,20 +1,11 @@
-import { sameLogin } from '@platform/github/login.js';
-import type { Discussion } from '@platform/github/github.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
+import { numberedOf } from './issue-doc.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
-import type { PrFiles, Wake } from './types.js';
-import {
-  addReviewThread,
-  closeIssue,
-  closePr,
-  commentOnIssue,
-  discardReview,
-  pendingReview,
-  startReview,
-  submitReview,
-  type DiffSpot,
-  type PendingReview,
-} from '@platform/github/github-as-user.js';
+import { sameIdentity, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
+import type { DiffSpot, ReviewVerdict } from '@platform/integrations/contract/code-review.js';
+import { codeOf, personIdentity, type RepoCode } from '@platform/integrations/registry/code-of.js';
+import type { Discussion, PrFiles, Wake } from './types.js';
 import { DomainError } from '@platform/errors.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
@@ -24,21 +15,22 @@ import { FIX_COMMENTS } from '@platform/commands/mentions.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { autoMergeDirect } from './actions.js';
 import { sweepOwnApproved } from '@domains/develop/auto-merge.js';
-import { withPending } from './pending.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { openSessionOf } from '@domains/spec/store.js';
 import { wake as wakeSpec } from '@domains/spec/lifecycle.js';
 import { conversationUrl } from '@domains/spec/milestones.js';
 
 // What's decided about a PR ronin opened, from its page (#195), as whoever
-// is logged in (platform/github/github-as-user.ts): merge it, ask ronin for
+// is logged in, through the code contract (#970): merge it, ask ronin for
 // an adjustment, or close it. The approval and the closing are the person's
 // on GitHub; what's asked of ronin goes straight to it (#446): a command,
 // which the PR's run takes as one more mention (platform/commands/
 // mentions.ts), and `wake` starts that run now instead of waiting for a
 // webhook. Nothing is asked in a GitHub comment (#831); the answer is on the
 // item's page. Line comments from Archivos are still a review on GitHub:
-// those live on the code.
+// those live on the code. An integration without a person's pending review
+// (CodeCapabilities.pendingReview) has nothing pending: an approval is a
+// review at once, and the notes, comments on the diff.
 //
 // A PR by anyone else keeps GitHub's own review (items/files-actions.ts).
 //
@@ -64,7 +56,7 @@ export type Decision = 'approve' | 'adjust' | 'adjust-line' | 'close' | 'answer'
 export type NoteKind = 'comment' | 'change' | 'ask';
 interface Note {
   kind: NoteKind;
-  spot: Omit<DiffSpot, 'commitId'>;
+  spot: { path: string; subject: 'line' | 'file'; side?: 'LEFT' | 'RIGHT'; line?: number };
   quote: string;
   text: string;
 }
@@ -124,6 +116,12 @@ export function notesRequest(login: string, asked: Array<Note & { commentId: num
 const MAX_TEXT = 65_536;
 const same = sameLogin;
 
+// What a decision reads of the person's pending review: its comments, for a
+// spec's conversation.
+export interface KnownPending {
+  threads: Array<{ path: string; subject: 'line' | 'file'; line: number | null; originalLine: number | null; comments: Array<{ body: string }> }>;
+}
+
 export interface DecisionTarget {
   prNumber: number;
   // The issue it closes, if it has one: closing the PR can close it too.
@@ -131,8 +129,66 @@ export interface DecisionTarget {
   files: PrFiles;
   pr: Discussion;
   // The person's pending review as the dashboard keeps it (#504); without
-  // it, it's read from GitHub first.
-  pending?: PendingReview | null;
+  // it, it's read first.
+  pending?: KnownPending | null;
+}
+
+// A note's place on the diff of the head the person looked at.
+function spotOf(spot: Note['spot'], headSha: string): DiffSpot {
+  const side = spot.side === 'LEFT' ? 'base' : 'head';
+
+  return { path: spot.path, commitSha: headSha, ...(spot.subject === 'line' && spot.line ? { lines: { side, line: spot.line } } : {}) };
+}
+
+// The PR's issue closed along with it, as the person, by the issues
+// contract (#970): its URL. Read before anything is written: a repo whose
+// repo without issues by number (numbered-issues.ts) can't close it.
+async function issueCloser(repo: string, number: number): Promise<(as: IdentityRef | null) => Promise<{ url: string }>> {
+  const numbered = await numberedOf(repo);
+  if (!numbered) throw new DecisionError(`el issue #${number} no se puede cerrar desde aquí: este repositorio no tiene issues por número`);
+
+  const ref = numbered.ref(number);
+
+  return async (as) => {
+    const [, work] = await Promise.all([numbered.issues.close(ref, 'not_planned', as), numbered.issues.get(ref)]);
+
+    return { url: work.url };
+  };
+}
+
+// Writing with the person's pending review (#504): the
+// one kept, and if a write is refused before anything was written and the
+// one there is now isn't the same (one sent or started elsewhere), once more
+// with that one.
+async function withKnown<T>(
+  known: KnownPending | null | undefined,
+  read: () => Promise<KnownPending | null>,
+  use: (pending: KnownPending | null, wrote: <R>(write: Promise<R>) => Promise<R>) => Promise<T>,
+): Promise<T> {
+  let written = false;
+  const wrote = async <R>(write: Promise<R>): Promise<R> => {
+    const done = await write;
+    written = true;
+    return done;
+  };
+  if (known === undefined) return use(await read(), wrote);
+
+  try {
+    return await use(known, wrote);
+  } catch (error) {
+    if (written) throw error;
+    const now = await read();
+    if ((now === null) === (known === null)) throw error;
+
+    return use(now, wrote);
+  }
+}
+
+// The PR in its code integration, and the person in it.
+interface Writer {
+  repo: RepoCode;
+  ref: ExternalRef;
+  as: IdentityRef;
 }
 
 function textOf(body: Record<string, unknown>): string {
@@ -201,18 +257,35 @@ export async function runDecision(
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
   if (!decidable(pr)) throw new DecisionError('esto es solo para los pull requests abiertos que no son borrador');
-  // Only approving, adjusting and closing carry the pending review; the rest never reads it.
-  if (!PENDING_DECISIONS.includes(String(body.decision))) return decide(null, (write) => write);
-  return withPending(
+  // Only approving, adjusting, closing and the notes write as the person; the rest never reads their review.
+  if (!PENDING_DECISIONS.includes(String(body.decision))) return decide(null, null, (write) => write);
+  const code = await codeOf(repo);
+  const writer: Writer = { repo: code, ref: code.change(prNumber), as: await personIdentity(session.login, code) };
+  const reviews = code.code.pendingReviews;
+
+  return withKnown(
     target.pending,
-    () => pendingReview(session.token, repo, prNumber),
-    (pending, wrote) => decide(pending, wrote),
+    async () => (reviews ? reviews.pendingReview(writer.ref, writer.as) : null),
+    (pending, wrote) => decide(writer, pending, wrote),
   );
 
-  async function approveHere(pending: PendingReview | null, wrote: <R>(write: Promise<R>) => Promise<R>): Promise<{ url?: string }> {
-    const sent = pending
-      ? await wrote(submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' }))
-      : {};
+  // Sent: the pending review with the verdict, or a review at once.
+  async function send(w: Writer, pending: KnownPending | null, verdict: ReviewVerdict): Promise<{ url?: string }> {
+    const reviews = w.repo.code.pendingReviews;
+    const sent =
+      pending && reviews
+        ? await reviews.submitPendingReview(w.ref, w.as, verdict, '')
+        : await w.repo.code.review(w.ref, { verdict, body: '', commitSha: files.headSha }, w.as);
+
+    return sent.url ? { url: sent.url } : {};
+  }
+
+  async function discard(w: Writer, pending: KnownPending | null): Promise<void> {
+    if (pending) await w.repo.code.pendingReviews?.discardPendingReview(w.ref, w.as);
+  }
+
+  async function approveHere(w: Writer, pending: KnownPending | null, wrote: <R>(write: Promise<R>) => Promise<R>): Promise<{ url?: string }> {
+    const sent = pending ? await wrote(send(w, pending, 'comment')) : {};
     await withActiveRepo(entry, () => recordOwnApproval(prNumber, { sha: files.headSha, by: session.login, at: new Date().toISOString() }));
     log.info(`tablero: ${session.login} aprobó en ronin su propio pull request ${repo}#${prNumber} (${files.headSha.slice(0, 7)})`);
     return sent;
@@ -220,7 +293,7 @@ export async function runDecision(
 
   // A spec's adjustment is one more message of its conversation (#831): the
   // text, and the comments left in Archivos, which leave GitHub then.
-  async function toSpec(pending: PendingReview | null, wrote: <R>(write: Promise<R>) => Promise<R>, text: string): Promise<{ url?: string }> {
+  async function toSpec(w: Writer | null, pending: KnownPending | null, wrote: <R>(write: Promise<R>) => Promise<R>, text: string): Promise<{ url?: string }> {
     const db = getDb();
     const issue = SPEC_BRANCH.exec(pr.headRefName ?? '')?.[1];
     const open = issue ? await openSessionOf(db, repo, issue) : null;
@@ -234,7 +307,7 @@ export async function runDecision(
     if (!message) throw new DecisionError('escribe qué debería cambiar ronin');
 
     await addMessage(db, open, { author: session.login, text: message, status: 'queued' });
-    if (pending) await wrote(discardReview(session.token, repo, pending.id));
+    if (w && pending) await wrote(discard(w, pending));
     await wakeSpec(db, open);
     log.info(`tablero: ${session.login} mandó un ajuste a la conversación del spec ${repo}#${issue}`);
     const url = conversationUrl(open);
@@ -242,8 +315,38 @@ export async function runDecision(
     return url ? { url } : {};
   }
 
+  // Every note, a comment of one review of the person's (one pending review,
+  // sent at once); without pending reviews, each a comment on the diff. A
+  // review half made goes: it would stay pending, theirs to find.
+  async function sendNotes(w: Writer, notes: Note[]): Promise<{ sent: { url?: string }; posted: Array<Note & { commentId: number | null }> }> {
+    const reviews = w.repo.code.pendingReviews;
+    const posted: Array<Note & { commentId: number | null }> = [];
+    if (!reviews) {
+      for (const note of notes) {
+        const comment = await w.repo.code.commentAs(w.ref, w.as, noteBody(note), spotOf(note.spot, files.headSha));
+        posted.push({ ...note, commentId: w.repo.code.commentNumber(comment) });
+      }
+
+      return { sent: {}, posted };
+    }
+
+    try {
+      for (const note of notes) {
+        const comment = await reviews.addPendingComment(w.ref, w.as, spotOf(note.spot, files.headSha), noteBody(note));
+        posted.push({ ...note, commentId: w.repo.code.commentNumber(comment) });
+      }
+    } catch (error) {
+      await reviews.discardPendingReview(w.ref, w.as).catch(() => {});
+      throw error;
+    }
+    const sent = await reviews.submitPendingReview(w.ref, w.as, 'comment', '');
+
+    return { sent: sent.url ? { url: sent.url } : {}, posted };
+  }
+
   async function decide(
-    pending: PendingReview | null,
+    w: Writer | null,
+    pending: KnownPending | null,
     wrote: <R>(write: Promise<R>) => Promise<R>,
   ): Promise<{ url?: string; issueUrl?: string; command?: Command; approvedHere?: boolean }> {
     switch (body.decision) {
@@ -251,18 +354,9 @@ export async function runDecision(
         // The person's pending comments go along with the approval; ronin
         // doesn't act on them (that's what an adjustment is for). On one's
         // own PR they go as a plain review, and the approval stays in ronin.
-        const own = same(pr.author, session.login) && same(session.login, botLogin);
-        const sent: { url?: string } = own
-          ? await approveHere(pending, wrote)
-          : await wrote(
-              submitReview(session.token, repo, {
-                prId: files.prId,
-                commitId: files.headSha,
-                ...(pending ? { pendingId: pending.id } : {}),
-                event: 'APPROVE',
-                body: '',
-              }),
-            );
+        // Theirs, and ronin writes as them: the connection's account is theirs.
+        const own = sameIdentity(files.authorRef ?? null, w!.as) && sameIdentity(w!.as, w!.repo.code.actor.identity);
+        const sent: { url?: string } = own ? await approveHere(w!, pending, wrote) : await wrote(send(w!, pending, 'approve'));
         // A spec: the approval is the go — ronin merges it and starts its
         // slices (discoverAssignedSpecs), no /auto-merge.
         if (isSpecPr(pr)) return sent;
@@ -282,14 +376,14 @@ export async function runDecision(
       }
       case 'adjust': {
         const text = textOf(body);
-        if (isSpecPr(pr)) return toSpec(pending, wrote, text);
+        if (isSpecPr(pr)) return toSpec(w, pending, wrote, text);
         // A "/" first would read as the fix-comments request below.
         if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usa Acciones');
         // With line comments, they're sent as a review and the fix-comments
         // flow takes them all, with the text as what was asked; without, the
         // text alone: the review-request flow.
         if (pending) {
-          await wrote(submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: pending.id, event: 'COMMENT', body: '' }));
+          await wrote(send(w!, pending, 'comment'));
           return askRonin(repo, target, session.login, 'adjust', fixCommentsRequest(text), wake, botLogin);
         }
         if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
@@ -299,54 +393,38 @@ export async function runDecision(
         const text = textOf(body);
         if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
         const asked = `${whereOf(body, files)}\n\n${text}`;
-        if (isSpecPr(pr)) return toSpec(null, (write) => write, asked);
+        if (isSpecPr(pr)) return toSpec(null, null, (write) => write, asked);
         return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
       }
       case 'answer': {
         const text = textOf(body);
         if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
-        if (isSpecPr(pr)) return toSpec(null, (write) => write, text);
+        if (isSpecPr(pr)) return toSpec(null, null, (write) => write, text);
         return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
       }
       case 'notes': {
         const notes = notesOf(body.notes, files);
         // Their own review on GitHub would go along, unseen: sent or discarded first.
         if (pending) throw new DecisionError('tienes una review pendiente en Archivos: envíala o descártala, y vuelve a enviar estos comentarios');
-        const review = await wrote(startReview(session.token, repo, files.prId, files.headSha));
-        const posted: Array<Note & { commentId: number | null }> = [];
-        try {
-          for (const note of notes) {
-            const { commentId } = await wrote(addReviewThread(session.token, repo, review, { ...note.spot, commitId: files.headSha }, noteBody(note)));
-            posted.push({ ...note, commentId });
-          }
-        } catch (error) {
-          // Half a review would stay pending, theirs to find: it goes.
-          await discardReview(session.token, repo, review).catch(() => {});
-          throw error;
-        }
-        const sent = await wrote(
-          submitReview(session.token, repo, { prId: files.prId, commitId: files.headSha, pendingId: review, event: 'COMMENT', body: '' }),
-        );
+        const { sent, posted } = await wrote(sendNotes(w!, notes));
         const asked = posted.filter((n): n is Note & { commentId: number } => n.kind !== 'comment' && n.commentId !== null);
         if (!asked.length) return sent;
 
         const text = notesRequest(session.login, asked);
         // A spec's go to its conversation (#844), like any adjustment of it.
-        if (isSpecPr(pr)) return { ...sent, ...(await toSpec(null, (write) => write, text)) };
+        if (isSpecPr(pr)) return { ...sent, ...(await toSpec(null, null, (write) => write, text)) };
         return { ...sent, ...(await askRonin(repo, target, session.login, 'adjust', text, wake, botLogin)) };
       }
       case 'close': {
         const reason = textOf(body);
-        // The pending review first: it's what may be old, before anything else is written.
-        if (pending) await wrote(discardReview(session.token, repo, pending.id));
-        if (reason) await wrote(commentOnIssue(session.token, repo, prNumber, reason));
-        // Left open, ronin blocks the issue: a slice without an open PR. Both at once (#504).
         const issueNumber = body.closeIssue === true ? target.issueNumber : undefined;
-        const [closed, issue] = await Promise.all([
-          wrote(closePr(session.token, repo, prNumber)),
-          issueNumber !== undefined ? closeIssue(session.token, repo, issueNumber) : null,
-        ]);
-        return issue ? { url: closed.url, issueUrl: issue.url } : closed;
+        const closeIssue = issueNumber !== undefined ? await issueCloser(repo, issueNumber) : null;
+        // The pending review first: it's what may be old, before anything else is written.
+        if (pending) await wrote(discard(w!, pending));
+        if (reason) await wrote(w!.repo.code.commentAs(w!.ref, w!.as, reason));
+        // Left open, ronin blocks the issue: a slice without an open PR. Both at once (#504).
+        const [, issue] = await Promise.all([wrote(w!.repo.code.closeChange(w!.ref, w!.as)), closeIssue ? closeIssue(w!.as) : null]);
+        return issue ? { url: pr.url, issueUrl: issue.url } : { url: pr.url };
       }
       default:
         throw new DecisionError('no existe esa decisión');

@@ -4,10 +4,11 @@ const chain = { select: () => chain, where: () => chain, executeTakeFirst: async
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({ selectFrom: () => chain }) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 const calls: string[] = [];
-vi.mock('@platform/github/github-as-user.js', () => ({
-  commentOnIssue: vi.fn(async (_token: string, _repo: string, n: number, body: string) => (calls.push(`comment #${n}: ${body}`), { id: 1, url: '' })),
-  closePr: vi.fn(async (_token: string, _repo: string, n: number) => (calls.push(`close #${n}`), { url: '' })),
-}));
+// The one replaced is closed by the code contract (#970): the fake.
+const { fakeRepoCode, openPr } = await import('./fake-code.js');
+const code = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/code-of.js').RepoCode }));
+const PERSON = vi.hoisted(() => ({ id: 'u-persona', login: 'persona' }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
 vi.mock('@domains/model/linked-changes.js', () => ({
   LinkError: class extends Error {},
   linkPr: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('@domains/model/linked-changes.js', () => ({
 }));
 
 const { runLinkAction } = await import('../actions/link.js');
+const { replacePr } = await import('@domains/model/linked-changes.js');
 
 // Reemplazar and Desvincular un pull request (#956): the one replaced is
 // closed on GitHub as the person, with a comment that points to the new
@@ -54,12 +56,22 @@ const ENTRY = { productRepo: REPO } as Parameters<typeof runLinkAction>[0];
 const SESSION = { login: 'persona', token: 't' };
 
 describe('runLinkAction', () => {
-  it('replacing, closes the one picked on GitHub with a comment, then links the new one', async () => {
+  it('replacing, closes the one picked as the person with a comment, then links the new one', async () => {
+    // Arrange
     calls.length = 0;
+    const { fake, code: repo } = fakeRepoCode(REPO);
+    code.repo = repo;
+    const old = await openPr(fake, REPO, 213, 'fix/213');
+    const closed = vi.spyOn(fake, 'closeChange');
 
+    // Act
     await runLinkAction(ENTRY, REF, GH as never, DETAIL, SESSION, 'replace-pr', { pr: 214, old: 213 });
 
-    expect(calls).toEqual(['comment #213: Se cierra: lo reemplaza #214.', 'close #213', 'replace #213 by #214']);
+    // Assert
+    expect(calls).toEqual(['replace #213 by #214']);
+    expect(closed.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(replacePr).mock.invocationCallOrder[0]!);
+    expect((await fake.discussion(old)).comments.map((c) => [c.author?.login, c.body])).toEqual([['persona', 'Se cierra: lo reemplaza #214.']]);
+    expect((await fake.getChange(old)).state).toBe('closed');
   });
 
   it('asks which one when the issue has several, and unlinks the one picked without touching GitHub', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GithubIssues } from '../issues.js';
-import { recordedIssues, RecordedGithub, REPO, restIssue } from '../code/recorded.js';
+import { GithubIssues } from '../issues.js';
+import { GithubClient } from '../client.js';
+import { API, BOT, recordedIssues, RecordedGithub, REPO, restIssue } from '../code/recorded.js';
 
 // GithubIssues' lists (#970), against GitHub's recorded answers: the open
 // issues by pages, as many as asked, the closed ones with the pull request
@@ -71,6 +72,30 @@ describe('GithubIssues: las listas', () => {
       [`${REPO}#10`, 'completed', `${REPO}#18`],
     ]);
     expect(gh.one('graphql IssueClosers').variables).toEqual({ owner: 'northwind', name: 'shoppingcart', n0: 12, n1: 11, n2: 10 });
+  });
+
+  it('da los cerrados de un repositorio del que tiene solo el código (un workspace en Linear), y sin proyecto solo los suyos', async () => {
+    // Arrange
+    const code = new GithubIssues({
+      connectionId: 'conn-github',
+      client: new GithubClient({ token: 'token-de-la-app', baseUrl: API }),
+      profile: 'app',
+      identity: BOT,
+      repos: [],
+      writable: [REPO],
+    });
+    gh.on(`GET ${ISSUES}?state=closed&sort=updated&direction=desc&per_page=1`, { body: [restIssue(12, { state: 'closed', state_reason: 'completed' })] });
+    gh.on('graphql IssueClosers', {
+      body: { repository: { i0: { timelineItems: { nodes: [{ closer: null }] }, closedByPullRequestsReferences: { nodes: [] } } } },
+    });
+
+    // Act
+    const closed = await code.closedWorks({ first: 1, project: { repo: REPO } });
+    const own = await code.closedWorks({ first: 1 });
+
+    // Assert
+    expect(closed.map((w) => w.key)).toEqual([`${REPO}#12`]);
+    expect(own).toEqual([]);
   });
 });
 

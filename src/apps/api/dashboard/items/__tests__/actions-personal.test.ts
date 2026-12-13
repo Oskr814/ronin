@@ -106,7 +106,7 @@ describe('the actions in personal mode', () => {
       wake,
     );
 
-    expect(post).toHaveBeenCalledWith('gho_del_dev', 'contoso/contoso', 901, 'Falla sin pedidos');
+    expect(post).toHaveBeenCalledWith('ana', 'contoso/contoso', 901, 'Falla sin pedidos', 'issue');
     expect(calls).toEqual(['labels #901 ronin ronin:issue-fix', 'adopt #901', 'delegate #901 ana']);
     expect(wake).toHaveBeenCalledWith('contoso/contoso', ['issue-901'], ['assign', 'issues']);
   });
