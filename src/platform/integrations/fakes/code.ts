@@ -196,14 +196,26 @@ export class FakeCode implements CodeIntegration {
     this.world.setCheck(ref, status.name, status.state, status.url, status.commitSha);
   }
 
-  async merge(ref: ExternalRef, as: IdentityRef, opts: MergeOptions = {}): Promise<void> {
+  // As a person or, with null, as the connection's account. The base's
+  // rules (the approvals world.requireApprovals asks for) block it unless
+  // opts.overrideRules.
+  async merge(ref: ExternalRef, as: IdentityRef | null, opts: MergeOptions = {}): Promise<void> {
     this.failures.check('merge');
 
     const change = this.find(ref);
-    this.mustBePerson(as, 'mergear');
+    if (as) this.mustBePerson(as, 'mergear');
     if (change.state === 'merged') return;
 
-    this.mergeAs(change, as, opts.expectedHeadSha);
+    const decision = change.state === 'open' ? this.reviewDecision(change) : null;
+    if (decision !== null && decision !== 'approved' && !opts.overrideRules) {
+      throw new IntegrationError('conflict', `${change.id}: las reglas de la rama ${change.base} todavía no dejan mergearlo`);
+    }
+
+    this.mergeAs(change, as ?? this.actor.identity, opts.expectedHeadSha);
+  }
+
+  changeRef(project: ProjectRef, number: number): ExternalRef {
+    return { connectionId: this.connectionId, kind: 'change', id: `${project.repo}#${number}` };
   }
 
   private async doSetAutoMerge(ref: ExternalRef, as: IdentityRef | null): Promise<void> {
@@ -311,7 +323,7 @@ export class FakeCode implements CodeIntegration {
     }
   }
 
-  /** @internal */ mergeAs(change: StoredChange, as: IdentityRef, expectedHeadSha?: string): void {
+  /** @internal */ mergeAs(change: StoredChange, as: IdentityRef | null, expectedHeadSha?: string): void {
     const head = this.headOf(change.repo, change.branch)!;
     if (change.state === 'closed') throw new IntegrationError('conflict', `${change.id} está cerrado`);
     if (change.draft) throw new IntegrationError('conflict', `${change.id} es un borrador`);

@@ -2,30 +2,35 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { DomainError } from '../errors.js';
+import { IntegrationError } from '../integrations/contract/errors.js';
 import { adminsOnly, anyObject, body, jsonBody, onError, onlyJson, repoParam } from './middleware.js';
 
 class NotHere extends DomainError {}
 
-const app = (admin = true) => new Hono<{ Bindings: { access: { admin: boolean } } }>()
-  .onError(onError)
-  .use('*', async (c, next) => {
-    c.env = { access: { admin } };
-    await next();
-  })
-  .get('/domain', () => {
-    throw new NotHere('no está', { status: 404, details: { number: 3 } });
-  })
-  .get('/plain', () => {
-    throw new DomainError('no se puede');
-  })
-  .get('/ours', () => {
-    throw new Error('se rompió');
-  })
-  .get('/admins', adminsOnly('solo admins'), (c) => c.json({ ok: true }))
-  .get('/:owner/:name/repo', (c) => c.json({ repo: repoParam(c) }))
-  .on(['GET', 'POST'], '/json', onlyJson, (c) => c.json({ ok: true }))
-  .post('/body', onlyJson, jsonBody(64, 'no llegó bien'), body(z.object({ n: z.number({ error: 'falta n' }) })), (c) => c.json(c.req.valid('json')))
-  .post('/any', onlyJson, jsonBody(64, 'no llegó bien'), anyObject(), (c) => c.json(c.req.valid('json')));
+const app = (admin = true) =>
+  new Hono<{ Bindings: { access: { admin: boolean } } }>()
+    .onError(onError)
+    .use('*', async (c, next) => {
+      c.env = { access: { admin } };
+      await next();
+    })
+    .get('/domain', () => {
+      throw new NotHere('no está', { status: 404, details: { number: 3 } });
+    })
+    .get('/plain', () => {
+      throw new DomainError('no se puede');
+    })
+    .get('/ours', () => {
+      throw new Error('se rompió');
+    })
+    .get('/integration/:code', (c) => {
+      throw new IntegrationError(c.req.param('code') as 'conflict', `dijo ${c.req.param('code')}`);
+    })
+    .get('/admins', adminsOnly('solo admins'), (c) => c.json({ ok: true }))
+    .get('/:owner/:name/repo', (c) => c.json({ repo: repoParam(c) }))
+    .on(['GET', 'POST'], '/json', onlyJson, (c) => c.json({ ok: true }))
+    .post('/body', onlyJson, jsonBody(64, 'no llegó bien'), body(z.object({ n: z.number({ error: 'falta n' }) })), (c) => c.json(c.req.valid('json')))
+    .post('/any', onlyJson, jsonBody(64, 'no llegó bien'), anyObject(), (c) => c.json(c.req.valid('json')));
 
 const post = (path: string, data: string, type = 'application/json') => app().request(path, { method: 'POST', headers: { 'Content-Type': type }, body: data });
 
@@ -37,6 +42,21 @@ describe('onError', () => {
     const plain = await app().request('/plain');
     expect(plain.status).toBe(400);
     expect(await plain.json()).toEqual({ error: 'no se puede' });
+  });
+
+  it('answers an IntegrationError the person can act on with its status and message', async () => {
+    const codes = ['unauthorized', 'forbidden', 'not_found', 'conflict', 'rate_limited', 'transient'];
+
+    const answers = await Promise.all(codes.map(async (code) => app().request(`/integration/${code}`)));
+
+    expect(answers.map((res) => res.status)).toEqual([409, 403, 404, 409, 429, 502]);
+    expect(await answers[3]!.json()).toEqual({ error: 'dijo conflict' });
+  });
+
+  it('answers any other IntegrationError as ours, with a 500', async () => {
+    const res = await app().request('/integration/invalid');
+
+    expect(res.status).toBe(500);
   });
 
   it('answers anything else with a 500 and an id, never its message', async () => {

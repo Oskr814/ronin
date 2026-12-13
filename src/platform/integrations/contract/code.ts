@@ -119,6 +119,10 @@ export interface MergeOptions {
   // The head the person approved: if it moved, conflict instead of merging
   // something nobody saw.
   expectedHeadSha?: string;
+  // Merge even though the base's rules aren't met yet (an approval they ask
+  // for on the host, when ronin's own approval stands in for it: #658), if
+  // whoever merges may skip them. Without it, unmet rules: conflict.
+  overrideRules?: boolean;
 }
 
 export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeContent, ChangeConversation {
@@ -128,15 +132,21 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   // (#548): what the planner reads of a work's open changes. One that isn't
   // there: not_found.
   getChanges(refs: ExternalRef[]): Promise<ExternalChange[]>;
+  // The ref of the change people call by that number in the project
+  // (#12 in GitHub, !12 in GitLab), without reading it.
+  changeRef(project: ProjectRef, number: number): ExternalRef;
   openChange(input: OpenChange): Promise<ExternalRef>;
   updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void>;
   // The key is looked for before writing, unless it's the write's first try.
   comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef, attempt?: WriteAttempt): Promise<ExternalRef>;
   setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void>;
-  // The approval gate (§4): only as a person, with that person's
-  // credential. As the integration's own distinct actor (ronin[bot],
-  // ronin-agent): forbidden. Already merged: nothing.
-  merge(ref: ExternalRef, as: IdentityRef, opts?: MergeOptions): Promise<void>;
+  // As a person, with that person's credential; null, with the
+  // connection's (#970): the merges ronin does once the approval gate let
+  // it, like the auto-merge after the internal review. The gate itself is
+  // the core's. A person's identity that is the connection's own distinct
+  // actor (ronin[bot], ronin-agent): forbidden, it goes as null. Already
+  // merged: nothing.
+  merge(ref: ExternalRef, as: IdentityRef | null, opts?: MergeOptions): Promise<void>;
   // Iff capabilities.nativeAutoMerge: the merge a person asked for, done by
   // the integration when the change is ready. null turns it off. Same rule
   // as merge for `as`.
