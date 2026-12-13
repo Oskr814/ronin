@@ -2,36 +2,29 @@ import { join } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { getDiscussion, mergePullRequest, type PullRequestStatus } from '@platform/github/github.js';
 import { getDb } from '@platform/db/db.js';
 import { findingFileName, issueRef, loadMemory, memoryDirFor } from './memory.js';
-import type { IssueId } from './types.js';
+import type { ExplorationChange, IssueId } from './types.js';
+import { approvers, mergeApproved } from './change.js';
 import { appsWithMemory, approveFindings, commitAndPush, ensureBatchWorktree, explorationBranch, openFindingIssues, upsertExplorationPr } from './pr.js';
 import { closeExplorationIssue, commentOnExplorationIssue } from './tracker.js';
 import { listDecisions, markApplied } from '../knowledge/decisions.js';
 import { approveCommitChange } from './commit-changes.js';
-import { isBot } from './comments.js';
 import { rejectFinding, renderRejectedIssueClose } from './feedback.js';
 
 // Accepting the PR: its findings still standing are marked approved and get
 // their issue, committed to the PR so the base keeps both, and only then
-// does the PR merge — mergePullRequest checks again that it's still
-// approved. A retry after a failed merge has nothing left to mark and
+// does the PR merge, with the connection's account — mergeApproved checks
+// again that it's still approved. A retry after a failed merge has nothing left to mark and
 // doesn't open a second issue (openFindingIssues looks for it first).
-export async function approveAndMerge(pr: PullRequestStatus, batch: string): Promise<void> {
+export async function approveAndMerge(pr: Pick<ExplorationChange, 'number'>, batch: string): Promise<void> {
   const batchDir = await ensureBatchWorktree(batch);
   // The issues link to the finding on the base, where it lands with the merge.
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
   const approved: Array<{ id: string; titulo: string }> = [];
   // Who approved the PR: the findings' reviewers.
-  const revisor = await getDiscussion('pr', pr.number)
-    .then(
-      (d) =>
-        (d.decisions ?? [])
-          .filter((x) => x.state === 'APPROVED' && !isBot(x.author))
-          .map((x) => x.author)
-          .join(', ') || undefined,
-    )
+  const revisor = await approvers(pr.number)
+    .then((logins) => logins.join(', ') || undefined)
     .catch(() => undefined);
   // Approved now, by the issue whose request they came from (#376).
   const byOrigin = new Map<IssueId, Array<{ id: string; titulo: string; issue?: IssueId }>>();
@@ -81,7 +74,7 @@ export async function approveAndMerge(pr: PullRequestStatus, batch: string): Pro
       log.error(`exploración: no se pudo cerrar el issue ${issueRef(r.issue!)} de ${r.id}, rechazada`, error),
     );
   }
-  await mergePullRequest(pr.number);
+  await mergeApproved(pr.number);
   log.info(`exploración: pull request #${pr.number} mergeado`);
   for (const [issue, findings] of byOrigin) {
     await commentOnExplorationIssue(issue, renderOriginReply(pr.number, findings)).catch((error) =>

@@ -168,6 +168,8 @@ Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y 
 | `domains/explorations/tracker.ts` | `createIssue`, `commentOnIssue`, `closeIssueNotPlanned` | | Contrato de issues |
 | `domains/explorations/{board,comments}.ts` | `sameLogin` | | `sameIdentity` |
 
+Hecho en la etapa 2 (E): lo del PR pasa por `domains/explorations/change.ts`, con `codeOf` y, para lo que escribe una persona, `personIdentity`; mergear va con la cuenta de la conexión, después de comprobar otra vez que el PR está aprobado. Quedan en `platform/github/` los issues que la exploración abre, cierra, comenta y lee (`tracker.ts`, `listIssuesWithLabel`, el `getDiscussion` del issue de un `/explore`), porque un repositorio con GitHub Issues puede no tener una conexión de issues, y `sameLogin`, que compara logins en texto.
+
 ### Pedidos, portal y reuniones
 
 | Archivo | Función | Qué hace | Contrato |

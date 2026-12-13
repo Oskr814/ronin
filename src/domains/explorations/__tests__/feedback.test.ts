@@ -16,26 +16,24 @@ vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ produc
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
 }));
+// The issues and the replies are still GitHub's; the PR goes through the
+// code integration (change.ts, tested on its own against the fake one).
 const gh = vi.hoisted(() => ({
-  listFileReviewComments: vi.fn(),
-  listIssueComments: vi.fn(),
   hasBotReaction: vi.fn(),
   createIssue: vi.fn(),
   closeIssueNotPlanned: vi.fn(),
   replyToComment: vi.fn(),
   addReaction: vi.fn(),
-  markPullRequestReady: vi.fn(),
-  mergePullRequest: vi.fn(),
-  listOpenPrsByHeadPrefix: vi.fn(),
-  getDiscussion: vi.fn(async () => ({
-    decisions: [
-      { author: 'Oskr814', state: 'APPROVED' },
-      { author: 'ronin-agent', state: 'APPROVED' },
-      { author: 'otra', state: 'CHANGES_REQUESTED' },
-    ],
-  })),
 }));
 vi.mock('@platform/github/github.js', () => gh);
+const chg = vi.hoisted(() => ({
+  fileComments: vi.fn(),
+  generalComments: vi.fn(),
+  markExplorationReady: vi.fn(),
+  mergeApproved: vi.fn(),
+  approvers: vi.fn(),
+}));
+vi.mock('../change.js', async (importOriginal) => ({ ...(await importOriginal<object>()), ...chg }));
 const actions = vi.hoisted(() => ({ value: [] as unknown[], tasks: [] as any[] }));
 
 // Done-ness lives in the local state now (processed-comments.ts, tested on
@@ -97,7 +95,7 @@ import type { Finding } from '../types.js';
 
 const memoryDir = () => memoryDirFor(join(base, 'batch'), 'backoffice');
 const pr = (overrides: Record<string, unknown> = {}) =>
-  ({ number: 794, headRefName: 'ronin/exploration/2026-10-12', isDraft: false, reviewDecision: '', ...overrides }) as any;
+  ({ number: 794, branch: 'ronin/exploration/2026-10-12', draft: false, approved: false, body: '', ...overrides }) as any;
 
 function finding(id: string, titulo: string): Finding {
   return {
@@ -126,8 +124,10 @@ beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'ronin-feedback-'));
   vi.spyOn(process, 'cwd').mockReturnValue(base);
   for (const f of Object.values(gh)) f.mockReset();
+  for (const f of Object.values(chg)) f.mockReset();
+  chg.approvers.mockResolvedValue(['Oskr814']);
   for (const f of Object.values(prMod)) f.mockReset();
-  gh.listIssueComments.mockResolvedValue([]);
+  chg.generalComments.mockResolvedValue([]);
   Object.assign(asked, { ficha: [], general: [], settled: [], answered: [] });
   spawn.mockReset().mockReturnValue({ pid: 1, unref: () => {} });
   actions.tasks = [];
@@ -144,7 +144,7 @@ beforeEach(async () => {
 
 describe('processExplorationPr feedback', () => {
   it('edits a finding and hands the after image to the worker', async () => {
-    gh.listFileReviewComments.mockResolvedValue([comment(11, 'F-0002', 'el botón del después está desalineado')]);
+    chg.fileComments.mockResolvedValue([comment(11, 'F-0002', 'el botón del después está desalineado')]);
     actions.value = [
       {
         commentId: 11,
@@ -181,11 +181,11 @@ describe('processExplorationPr feedback', () => {
       batch: '2026-10-12',
       items: [{ app: 'backoffice', findingId: 'F-0002', instruction: 'alinear Agregar', commentId: 11 }],
     });
-    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+    expect(chg.mergeApproved).not.toHaveBeenCalled();
   });
 
   it('opens the issue a comment asks for and says its number', async () => {
-    gh.listFileReviewComments.mockResolvedValue([comment(12, 'F-0003', 'creá un issue para el endpoint nuevo')]);
+    chg.fileComments.mockResolvedValue([comment(12, 'F-0003', 'creá un issue para el endpoint nuevo')]);
     actions.value = [
       {
         commentId: 12,
@@ -211,7 +211,7 @@ describe('processExplorationPr feedback', () => {
 
   // #446: asked on a finding from the tablero, answered there, not on GitHub.
   it('applies what was asked on a finding from the tablero, with the earlier comments as its conversation, and answers it there', async () => {
-    gh.listFileReviewComments.mockResolvedValue([{ ...comment(12, 'F-0003', 'esto pasa también en mobile'), createdAt: '2026-10-24T10:00:00Z' }]);
+    chg.fileComments.mockResolvedValue([{ ...comment(12, 'F-0003', 'esto pasa también en mobile'), createdAt: '2026-10-24T10:00:00Z' }]);
     asked.ficha = [
       {
         id: 7,
@@ -241,25 +241,25 @@ describe('processExplorationPr feedback', () => {
   });
 
   it('marks an old draft ready, and merges an approved PR into issues', async () => {
-    gh.listFileReviewComments.mockResolvedValue([]);
-    await processExplorationPr(pr({ isDraft: true, headRefName: 'ronin/exploration/2026-W42' }));
-    expect(gh.markPullRequestReady).toHaveBeenCalledWith(794);
-    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+    chg.fileComments.mockResolvedValue([]);
+    await processExplorationPr(pr({ draft: true, branch: 'ronin/exploration/2026-W42' }));
+    expect(chg.markExplorationReady).toHaveBeenCalledWith(794);
+    expect(chg.mergeApproved).not.toHaveBeenCalled();
 
-    await processExplorationPr(pr({ reviewDecision: 'APPROVED' }));
-    expect(gh.mergePullRequest).toHaveBeenCalledWith(794);
+    await processExplorationPr(pr({ approved: true }));
+    expect(chg.mergeApproved).toHaveBeenCalledWith(794);
     expect(prMod.openFindingIssues).toHaveBeenCalled();
   });
 
   it('marks the findings still standing approved, commits them and only then merges', async () => {
-    gh.listFileReviewComments.mockResolvedValue([]);
+    chg.fileComments.mockResolvedValue([]);
     const rejected = { ...finding('F-0004', 'Ya cubierto'), estado: 'rechazado' as const, motivo: 'ya está' };
     await writeFinding(memoryDir(), rejected);
     const order: string[] = [];
     prMod.commitAndPush.mockImplementation(async () => (order.push('commit'), true));
-    gh.mergePullRequest.mockImplementation(async () => void order.push('merge'));
+    chg.mergeApproved.mockImplementation(async () => void order.push('merge'));
 
-    await processExplorationPr(pr({ reviewDecision: 'APPROVED' }));
+    await processExplorationPr(pr({ approved: true }));
 
     const estados = Object.fromEntries((await loadMemory(memoryDir())).findings.map((f) => [f.id, f.estado]));
     expect(estados).toEqual({ 'F-0002': 'aprobado', 'F-0003': 'aprobado', 'F-0004': 'rechazado' });
@@ -274,7 +274,7 @@ describe('processExplorationPr feedback', () => {
 
 describe('processExplorationPr — decisions from the tablero (#446)', () => {
   it('writes the rejections the team decided before approving the rest, in the same commit, and closes their issues', async () => {
-    gh.listFileReviewComments.mockResolvedValue([]);
+    chg.fileComments.mockResolvedValue([]);
     await writeFinding(memoryDir(), { ...finding('F-0003', 'Cambiar de cliente pierde el pedido'), issue: 801 });
     decisions.listDecisions.mockResolvedValueOnce([
       {
@@ -288,7 +288,7 @@ describe('processExplorationPr — decisions from the tablero (#446)', () => {
       { ficha: 'backoffice/F-0002', decision: 'aprobar', reason: null, by: 'ana-dev', at: '2026-10-24T15:01:00.000Z', applied: false },
     ]);
 
-    await processExplorationPr(pr({ reviewDecision: 'APPROVED' }));
+    await processExplorationPr(pr({ approved: true }));
 
     const memory = await loadMemory(memoryDir());
     expect(Object.fromEntries(memory.findings.map((f) => [f.id, [f.estado, f.revisor]]))).toEqual({
@@ -300,13 +300,13 @@ describe('processExplorationPr — decisions from the tablero (#446)', () => {
     expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002 y rechazar F-0003 del pull request #794');
     expect(decisions.markApplied).toHaveBeenCalledWith({}, 'northwind/shoppingcart', 794, ['backoffice/F-0003', 'backoffice/F-0002']);
     expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(801, expect.stringContaining('Lo resolvemos con otra ficha'));
-    expect(gh.mergePullRequest).toHaveBeenCalledWith(794);
+    expect(chg.mergeApproved).toHaveBeenCalledWith(794);
   });
 });
 
 describe('processExplorationPr feedback — threads and earlier conversation', () => {
   it('handles a reply inside a thread when it mentions ronin, and ignores one that does not', async () => {
-    gh.listFileReviewComments.mockResolvedValue([
+    chg.fileComments.mockResolvedValue([
       comment(10, 'F-0003', 'esto no aplica', { reactionsEyes: 1 }),
       comment(11, 'F-0003', 'ronin ya respondió', { authorLogin: 'ronin-agent', inReplyToId: 10 }),
       comment(12, 'F-0003', 'coincido con lo de arriba', { authorLogin: 'otra', inReplyToId: 10 }),
@@ -315,7 +315,7 @@ describe('processExplorationPr feedback — threads and earlier conversation', (
     gh.hasBotReaction.mockImplementation(async (id: number) => id === 10);
     actions.value = [{ commentId: 13, accion: 'crear-issue', issue: { titulo: 'Endpoint', cuerpo: 'x' }, respuesta: 'Listo' }];
 
-    await processExplorationPr(pr({ reviewDecision: '' }));
+    await processExplorationPr(pr({ approved: false }));
 
     expect(actions.tasks[0].comments.map((c: any) => c.commentId)).toEqual([13]);
     expect(gh.createIssue).toHaveBeenCalled();
@@ -323,7 +323,7 @@ describe('processExplorationPr feedback — threads and earlier conversation', (
   });
 
   it('gives the agent what was said before on the same finding, across threads', async () => {
-    gh.listFileReviewComments.mockResolvedValue([
+    chg.fileComments.mockResolvedValue([
       comment(20, 'F-0002', 'el botón Agregar del después está desalineado', { reactionsEyes: 1 }),
       comment(21, 'F-0002', 'propongo items-start en la fila', { authorLogin: 'ronin-agent', inReplyToId: 20 }),
       comment(22, 'F-0003', 'otra ficha', { reactionsEyes: 1 }),
@@ -354,8 +354,8 @@ describe('processExplorationPr feedback — general comments', () => {
   });
 
   it('rejects the findings a general comment covers, notes it in the knowledge, and answers before merging', async () => {
-    gh.listFileReviewComments.mockResolvedValue([]);
-    gh.listIssueComments.mockResolvedValue([
+    chg.fileComments.mockResolvedValue([]);
+    chg.generalComments.mockResolvedValue([
       general(40, 'sin mención, entre nosotros'),
       general(41, '@ronin-agent los de mobile se resuelven con F-0003, que no se vuelvan a proponer'),
       general(42, 'ronin respondió', { authorLogin: 'ronin-agent' }),
@@ -369,7 +369,7 @@ describe('processExplorationPr feedback — general comments', () => {
       },
     ];
 
-    await processExplorationPr(pr({ reviewDecision: 'APPROVED' }));
+    await processExplorationPr(pr({ approved: true }));
 
     const task = actions.tasks[0];
     expect(task.comments).toEqual([]);
@@ -383,14 +383,14 @@ describe('processExplorationPr feedback — general comments', () => {
     expect(prMod.commitAndPush.mock.calls[0][2].description).toContain('added to the backoffice knowledge file');
     expect(gh.replyToComment).toHaveBeenCalledWith(794, { id: 41, kind: 'issue' }, 'Rechacé F-0002 y lo anoté');
     expect(gh.addReaction).toHaveBeenCalledWith(41, 'issue', 'eyes');
-    expect(gh.mergePullRequest).toHaveBeenCalledWith(794);
+    expect(chg.mergeApproved).toHaveBeenCalledWith(794);
     expect(gh.closeIssueNotPlanned).not.toHaveBeenCalled();
   });
 
   it('closes the issue of a rejected finding that already had one, after committing the rejection', async () => {
     await writeFinding(memoryDir(), { ...finding('F-0002', 'La búsqueda falla en silencio'), issue: 837 });
-    gh.listFileReviewComments.mockResolvedValue([]);
-    gh.listIssueComments.mockResolvedValue([general(41, '@ronin-agent F-0002 no se va a atender')]);
+    chg.fileComments.mockResolvedValue([]);
+    chg.generalComments.mockResolvedValue([general(41, '@ronin-agent F-0002 no se va a atender')]);
     actions.value = [
       {
         commentId: 41,
@@ -410,8 +410,8 @@ describe('processExplorationPr feedback — general comments', () => {
   });
 
   it('skips a general comment it already reacted to', async () => {
-    gh.listFileReviewComments.mockResolvedValue([]);
-    gh.listIssueComments.mockResolvedValue([general(41, '@ronin-agent los de mobile no', { reactionsEyes: 1 })]);
+    chg.fileComments.mockResolvedValue([]);
+    chg.generalComments.mockResolvedValue([general(41, '@ronin-agent los de mobile no', { reactionsEyes: 1 })]);
     gh.hasBotReaction.mockResolvedValue(true);
 
     await processExplorationPr(pr());
@@ -420,8 +420,8 @@ describe('processExplorationPr feedback — general comments', () => {
   });
 
   it('hands an after image asked for in a general comment to the worker, answered as a general comment', async () => {
-    gh.listFileReviewComments.mockResolvedValue([]);
-    gh.listIssueComments.mockResolvedValue([general(43, '@ronin-agent en F-0003 el botón quedó corrido')]);
+    chg.fileComments.mockResolvedValue([]);
+    chg.generalComments.mockResolvedValue([general(43, '@ronin-agent en F-0003 el botón quedó corrido')]);
     actions.value = [{ commentId: 43, fichas: [{ findingId: 'F-0003', accion: 'editar', rehacerDespues: 'alinear el botón' }], respuesta: 'Lo corrijo' }];
 
     await processExplorationPr(pr());

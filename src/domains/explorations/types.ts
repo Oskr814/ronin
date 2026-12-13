@@ -1,13 +1,45 @@
-import type { FileReviewComment } from '@platform/github/github.js';
 import type { ViewportName, Charter, Signal, Severity, FindingState } from './memory.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
 
+// The exploration PR as the tick works it (#970): its number, its branch,
+// and whether it's ready and approved.
+export interface ExplorationChange {
+  number: number;
+  branch: string;
+  draft: boolean;
+  approved: boolean;
+  body: string;
+}
+
+// A comment on a file of the PR. `id` is the number the processed comments
+// and the replies key on; a reply in a thread points at its first comment.
+export interface FileComment {
+  id: number;
+  path: string;
+  body: string;
+  authorLogin: string;
+  reactionsEyes: number;
+  createdAt?: string;
+  inReplyToId?: number;
+  url?: string;
+}
+
 // A comment on a finding's file, or what was asked on it from the tablero
 // (#446), which is answered there.
-export type FichaComment = FileReviewComment & { kind?: 'command' };
+export type FichaComment = FileComment & { kind?: 'command' };
+
+// A comment in the PR's conversation, or a general one asked from the tablero.
+export interface PrComment {
+  id: number;
+  kind: 'issue' | 'review' | 'review-body' | 'command';
+  body: string;
+  authorLogin: string;
+  reactionsEyes: number;
+  createdAt?: string;
+}
 
 export interface FeedbackChange {
   findingId: string;

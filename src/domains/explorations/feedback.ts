@@ -4,11 +4,21 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { listIssueComments, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
 import { explorationTask } from './prompts.js';
-import type { FindingFeedback, FindingSummary, GeneralFeedback, IssueId, FeedbackChange, FichaComment, RedoItem } from './types.js';
+import type {
+  ExplorationChange,
+  FindingFeedback,
+  FindingSummary,
+  GeneralFeedback,
+  IssueId,
+  FeedbackChange,
+  FichaComment,
+  PrComment,
+  RedoItem,
+} from './types.js';
+import { generalComments } from './change.js';
 import { appendKnowledge, findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';
 import { explorationOutDir } from './inventory.js';
 import { appsWithMemory, commitAndPush, ensureBatchWorktree, explorationBranch, upsertExplorationPr } from './pr.js';
@@ -69,8 +79,8 @@ async function pendingFeedback(comments: FichaComment[]): Promise<PendingFeedbac
 // speak about several findings at once ("los de mobile") or about what the
 // next explorations should leave alone.
 // `asked`: the general comments asked from the tablero (#446), taken already.
-async function pendingGeneralFeedback(pr: PullRequestStatus, asked: Comment[] = []): Promise<Array<GeneralFeedback & { author: string; command?: boolean }>> {
-  const github = (await listIssueComments(pr.number)).sort((a, b) => a.id - b.id);
+async function pendingGeneralFeedback(pr: ExplorationChange, asked: PrComment[] = []): Promise<Array<GeneralFeedback & { author: string; command?: boolean }>> {
+  const github = (await generalComments(pr.number)).sort((a, b) => a.id - b.id);
   const comments = [...github, ...asked];
   const result: Array<GeneralFeedback & { author: string; command?: boolean }> = [];
   for (const c of comments) {
@@ -127,7 +137,7 @@ export async function rejectFinding(
 // closed if it had one), edit (title, proposal), add to the knowledge, open
 // a follow-up issue. Redoing an after
 // image needs the app running, so those come back for the worker.
-export async function applyFeedback(pr: PullRequestStatus, batch: string, fileComments: FichaComment[], askedGeneral: Comment[] = []): Promise<RedoItem[]> {
+export async function applyFeedback(pr: ExplorationChange, batch: string, fileComments: FichaComment[], askedGeneral: PrComment[] = []): Promise<RedoItem[]> {
   const [pending, general] = await Promise.all([pendingFeedback(fileComments), pendingGeneralFeedback(pr, askedGeneral)]);
   if (pending.length === 0 && general.length === 0) return [];
   const batchDir = await ensureBatchWorktree(batch);

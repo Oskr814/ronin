@@ -45,7 +45,7 @@ vi.mock('../pr.js', async (importOriginal) => ({
 const { developNow, developRequest } = await import('../flow.js');
 const { ensureMemoryDir, memoryDirFor, parseFinding, serializeFinding, writeFinding } = await import('../memory.js');
 
-const PR = { number: 840, headRefName: 'ronin/exploration/2026-10-14' } as any;
+const PR = { number: 840, branch: 'ronin/exploration/2026-10-14' };
 const finding = (overrides: Record<string, unknown> = {}) =>
   ({
     id: 'F-0007',
@@ -114,7 +114,7 @@ describe('developNow', () => {
   it('while a run writes the branch, opens the issue from the PR’s branch and leaves the rest for later', async () => {
     readBranchFile.mockResolvedValue(serializeFinding(finding()));
     await developNow(PR, '2026-10-14', [comment(5, 'Desarrollar ya.')], false);
-    expect(readBranchFile.mock.calls[0][1]).toBe(PR.headRefName);
+    expect(readBranchFile.mock.calls[0][1]).toBe(PR.branch);
     expect(ensureFindingIssue).toHaveBeenCalledTimes(1);
     expect(replyToComment.mock.calls[0][2]).toContain('La ficha queda aprobada cuando termine la exploración que está corriendo.');
     expect(commitAndPush).not.toHaveBeenCalled();

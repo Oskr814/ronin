@@ -3,11 +3,10 @@ import { isProcessed } from '@platform/state/processed-comments.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import type { PullRequestStatus } from '@platform/github/github.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
 import { findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';
-import type { IssueId, FichaComment } from './types.js';
+import type { ExplorationChange, IssueId, FichaComment } from './types.js';
 import {
   commitAndPush,
   ensureBatchWorktree,
@@ -27,7 +26,7 @@ import { askerOf, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCom
 // `write`: whether the branch can be written — not while a run of the repo
 // is on it. Then the issue goes out anyway, and the finding is marked
 // approved (and the comment done) once the run is over.
-export async function developNow(pr: PullRequestStatus, batch: string, comments: FichaComment[], write: boolean): Promise<void> {
+export async function developNow(pr: Pick<ExplorationChange, 'number' | 'branch'>, batch: string, comments: FichaComment[], write: boolean): Promise<void> {
   const asks: Array<{ c: FichaComment; app: string; id: string; context: string }> = [];
   for (const c of comments) {
     if (isBot(c.authorLogin) || !c.authorLogin || c.inReplyToId) continue;
@@ -54,7 +53,7 @@ export async function developNow(pr: PullRequestStatus, batch: string, comments:
       path = meta ? join(memoryDir, 'findings', findingFileName(meta)) : undefined;
       raw = path ? await host().fs.readFile(path, 'utf8') : null;
     } else {
-      raw = await readBranchFile(activeRepo(), pr.headRefName, c.path);
+      raw = await readBranchFile(activeRepo(), pr.branch, c.path);
     }
     if (!raw) {
       if (batchDir) {
