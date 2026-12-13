@@ -88,7 +88,9 @@ function implementTask(task: {
     },
     ...(task.propose ? { propose: proposeFor(task.issue) } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
-    ...(task.allowComment && task.issue.number === null ? { comment: (body: string) => modelWrites().comment(task.issue.target, body) } : {}),
+    // Where ronin leaves what a run reported when it stopped without asking
+    // (#972), on a tracker's issue: also when the agent may not comment.
+    ...(task.issue.number === null ? { comment: (body: string) => modelWrites().comment(task.issue.target, body) } : {}),
     openChange: ({ title, body }) =>
       modelWrites().openChange(task.issue.target, task.sliceIndex, {
         branch: task.branch,
