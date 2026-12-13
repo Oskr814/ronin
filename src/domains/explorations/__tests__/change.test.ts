@@ -121,6 +121,21 @@ describe('its comments', () => {
 
     expect(logins).toEqual(['oskr814']);
   });
+
+  it("counts each reviewer's last decision: one who approved and then asked for changes isn't an approver", async () => {
+    const number = await openPr();
+    const ref = repo.change(number);
+    const LUIS: IdentityRef = { id: '31', login: 'luis' };
+    repo.code.world.approve(ref, ANA);
+    repo.code.world.requestChanges(ref, LUIS, 'falta el caso vacío');
+    repo.code.world.approve(ref, OSKR);
+    repo.code.world.requestChanges(ref, ANA, 'mejor no');
+    repo.code.world.approve(ref, LUIS);
+
+    const logins = await change.approvers(number);
+
+    expect(logins).toEqual(['oskr814', 'luis']);
+  });
 });
 
 describe('merging it', () => {

@@ -124,13 +124,22 @@ export async function generalComments(number: number): Promise<PrComment[]> {
   });
 }
 
-// Who approved it, ronin left out: the findings' reviewers.
+// Who approved it, ronin left out: the findings' reviewers. Each
+// reviewer's last decision counts, as GitHub's own: one who approved and
+// then asked for changes (or whose review was dismissed) isn't one. A
+// comment-only review decides nothing.
 export async function approvers(number: number): Promise<string[]> {
   const repo = await productCode();
   const { reviews } = await repo.code.discussion(repo.change(number));
-  const logins = reviews.flatMap((r) => (r.state === 'approved' && r.author?.login && !isBot(r.author.login) ? [r.author.login] : []));
+  const last = new Map<string, string>();
+  const decisions = reviews.filter((r) => r.state !== 'commented' && r.author?.login).sort((x, y) => x.at.getTime() - y.at.getTime());
+  for (const r of decisions) {
+    const login = r.author!.login!;
+    last.delete(login);
+    last.set(login, r.state);
+  }
 
-  return [...new Set(logins)];
+  return [...last].flatMap(([login, state]) => (state === 'approved' && !isBot(login) ? [login] : []));
 }
 
 // Merged with the connection's account, only once approved: the gate
