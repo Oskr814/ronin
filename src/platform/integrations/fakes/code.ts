@@ -1,4 +1,3 @@
-import type { ChangeState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView, WriteAttempt } from '../contract/common.js';
 import { sameIdentity } from '../contract/common.js';
 import type {
@@ -15,44 +14,41 @@ import type {
   Review,
   ReviewDecision,
 } from '../contract/code.js';
+import type { ChangeCommit, ChangedFile, ChangeFiles, ChangeFilter, ListedChange } from '../contract/code-content.js';
+import type { ChangeDiscussion, DiffSpot, PendingReviews, Reactions, ReviewInput, ViewedFiles } from '../contract/code-review.js';
+import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
+import type { ReleasesRead } from '../contract/activity.js';
 import { IntegrationError } from '../contract/errors.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
+import type { FakeCi, StoredChange, StoredComment, StoredCommit } from './code/types.js';
+import { FakeCodeWorld } from './code/world.js';
+import { changeCommits, changeFiles, commitFiles, fileAt, listChanges, latestReviews } from './code/content.js';
+import { closeChange, commentAs, discussion, reply, resolveThread, review } from './code/review.js';
+import { FakePendingReviews, FakeReactions, FakeViewedFiles } from './code/person.js';
+import { FakeCiJobs, FakeReleases } from './code/ci.js';
+
+export { FakeCodeWorld } from './code/world.js';
 
 // An in-memory code host that keeps the code role's contract (#501, §10):
-// branches, changes, checks per commit, reviews and merges. `world` plays
-// the people (push, approve, merge or close by hand) and the CI (checks).
+// branches with their files, changes, checks per commit, the conversation
+// and the threads on the diff, reviews (also pending ones), merges, the CI
+// and releases. `world` plays the people (push, approve, merge or close by
+// hand) and the CI (checks). The parts are in code/: what a change carries
+// (content.ts), its conversation (review.ts), what's a person's own
+// (person.ts) and the CI and releases (ci.ts).
 
 export type FakeCodeOptions = FakeOptions<CodeCapabilities>;
 
-interface StoredComment {
-  ref: ExternalRef;
-  body: string;
-  key: IdempotencyKey | null;
-  line: LineRef | null;
-  author: IdentityRef | null;
-}
-
-interface StoredChange {
-  id: string;
-  number: number;
-  repo: string;
-  branch: string;
-  base: string;
-  title: string;
-  body: string;
-  state: ChangeState;
-  draft: boolean;
-  reviews: Review[];
-  mergeable: boolean | null;
-  autoMergeBy: IdentityRef | null;
-  mergedBy: IdentityRef | null;
-  author: IdentityRef | null;
-  comments: StoredComment[];
-  updatedAt: Date;
-  seq: number;
-}
-
-const DEFAULT_CAPS: CodeCapabilities = { nativeAutoMerge: true, requiredChecks: true, webhooks: true };
+const DEFAULT_CAPS: CodeCapabilities = {
+  nativeAutoMerge: true,
+  requiredChecks: true,
+  webhooks: true,
+  pendingReview: true,
+  viewedFiles: true,
+  reactions: true,
+  ciJobs: true,
+  publishReleases: true,
+};
 
 export class FakeCode implements CodeIntegration {
   readonly connectionId: string;
@@ -61,17 +57,30 @@ export class FakeCode implements CodeIntegration {
   readonly failures = new Failures();
   readonly world: FakeCodeWorld;
   readonly setAutoMerge?: CodeIntegration['setAutoMerge'];
+  readonly pendingReviews?: PendingReviews;
+  readonly viewed?: ViewedFiles;
+  readonly reactions?: Reactions;
+  readonly ci?: CiJobs;
+  readonly releasePublishing?: ReleasePublishing;
+  readonly releases?: ReleasesRead;
 
   /** @internal */ readonly clock: Clock;
   private readonly log = new ChangeLog();
   /** @internal */ readonly changes = new Map<string, StoredChange>();
   // repo → branch → head sha.
   /** @internal */ readonly branches = new Map<string, Map<string, string>>();
+  /** @internal */ readonly commits = new Map<string, StoredCommit>();
   // sha → checks of that commit, by name.
   /** @internal */ readonly checks = new Map<string, Map<string, Check>>();
+  /** @internal */ readonly ciState: FakeCi = { logs: new Map(), runs: new Map() };
+  // repo → tag → sha, and the releases published of them.
+  /** @internal */ readonly tags = new Map<string, Map<string, string>>();
+  /** @internal */ readonly published = new Map<string, Map<string, { title: string; prerelease: boolean; at: Date; url: string }>>();
   private readonly pageSize: number;
-  private nextNumber = 1;
+  // Issues and changes share the numbers, as in GitHub (world.issue).
+  /** @internal */ nextNumber = 1;
   private nextSha = 1;
+  private nextId = 1;
   // Until when the API's limit is out (world.rateLimitNext).
   /** @internal */ limitedUntil: Date | null = null;
   // repo → base → approvals its rules require (world.requireApprovals).
@@ -87,6 +96,15 @@ export class FakeCode implements CodeIntegration {
     this.pageSize = opts.pageSize ?? 50;
     this.world = new FakeCodeWorld(this);
     if (this.capabilities.nativeAutoMerge) this.setAutoMerge = (ref, as) => this.doSetAutoMerge(ref, as);
+    if (this.capabilities.pendingReview) this.pendingReviews = new FakePendingReviews(this);
+    if (this.capabilities.viewedFiles) this.viewed = new FakeViewedFiles(this);
+    if (this.capabilities.reactions) this.reactions = new FakeReactions(this);
+    if (this.capabilities.ciJobs) this.ci = new FakeCiJobs(this);
+    if (this.capabilities.publishReleases) {
+      const releases = new FakeReleases(this);
+      this.releasePublishing = releases;
+      this.releases = (project, since) => releases.list(project, since);
+    }
   }
 
   async changedSince(project: ProjectRef, cursor: Cursor | null): Promise<Page<ExternalChange>> {
@@ -133,8 +151,14 @@ export class FakeCode implements CodeIntegration {
       mergeable: true,
       autoMergeBy: null,
       mergedBy: null,
+      mergeCommitSha: null,
+      mergedBase: null,
       author: this.actor.identity,
+      fromFork: false,
       comments: [],
+      threads: [],
+      pending: new Map(),
+      viewed: new Map(),
       updatedAt: this.clock.now(),
       seq: this.log.bump(),
     };
@@ -161,20 +185,22 @@ export class FakeCode implements CodeIntegration {
     const existing = change.comments.find((c) => c.key === key);
     if (existing) return existing.ref;
 
-    return this.addComment(change, body, key, line ?? null, this.actor.identity);
+    const spot = line ? { path: line.path, lines: { side: 'head' as const, line: line.line } } : undefined;
+
+    return this.addComment(change, body, { key, author: this.actor.identity, spot });
   }
 
   async setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void> {
     this.failures.check('setStatus');
 
-    this.world.setCheck(ref, status.name, status.state, status.url);
+    this.world.setCheck(ref, status.name, status.state, status.url, status.commitSha);
   }
 
   async merge(ref: ExternalRef, as: IdentityRef, opts: MergeOptions = {}): Promise<void> {
     this.failures.check('merge');
 
     const change = this.find(ref);
-    this.mustBePerson(as);
+    this.mustBePerson(as, 'mergear');
     if (change.state === 'merged') return;
 
     this.mergeAs(change, as, opts.expectedHeadSha);
@@ -184,7 +210,7 @@ export class FakeCode implements CodeIntegration {
     this.failures.check('setAutoMerge');
 
     const change = this.find(ref);
-    if (as) this.mustBePerson(as);
+    if (as) this.mustBePerson(as, 'mergear');
     if (change.state !== 'open') throw new IntegrationError('conflict', `${change.id} no está abierto`);
     if ((change.autoMergeBy?.id ?? null) === (as?.id ?? null)) return;
 
@@ -205,9 +231,83 @@ export class FakeCode implements CodeIntegration {
     return { exhausted: false, used: 0, resetAt: null };
   }
 
-  private mustBePerson(as: IdentityRef): void {
-    if (this.actor.distinctActor && sameIdentity(as, this.actor.identity)) {
-      throw new IntegrationError('forbidden', 'mergear es de una persona: no se mergea con la cuenta de la integración');
+  // ── What a change carries (code/content.ts) ──
+
+  async listChanges(project: ProjectRef, filter?: ChangeFilter): Promise<ListedChange[]> {
+    this.failures.check('listChanges');
+
+    return listChanges(this, project, filter);
+  }
+
+  async changeFiles(ref: ExternalRef): Promise<ChangeFiles> {
+    this.failures.check('changeFiles');
+
+    return changeFiles(this, this.find(ref));
+  }
+
+  async changeCommits(ref: ExternalRef): Promise<ChangeCommit[]> {
+    this.failures.check('changeCommits');
+
+    return changeCommits(this, this.find(ref));
+  }
+
+  async commitFiles(project: ProjectRef, sha: string): Promise<ChangedFile[]> {
+    this.failures.check('commitFiles');
+
+    return commitFiles(this, project, sha);
+  }
+
+  async fileAt(project: ProjectRef, sha: string, path: string): Promise<string> {
+    this.failures.check('fileAt');
+
+    return fileAt(this, project, sha, path);
+  }
+
+  // ── Its conversation (code/review.ts) ──
+
+  async discussion(ref: ExternalRef): Promise<ChangeDiscussion> {
+    this.failures.check('discussion');
+
+    return discussion(this, this.find(ref));
+  }
+
+  async commentAs(ref: ExternalRef, as: IdentityRef, body: string, spot?: DiffSpot): Promise<ExternalRef> {
+    this.failures.check('commentAs');
+
+    return commentAs(this, this.find(ref), as, body, spot);
+  }
+
+  async reply(ref: ExternalRef, thread: ExternalRef, body: string, as: IdentityRef | null): Promise<ExternalRef> {
+    this.failures.check('reply');
+
+    return reply(this, this.find(ref), thread, body, as);
+  }
+
+  async resolveThread(ref: ExternalRef, thread: ExternalRef, resolved: boolean, _as: IdentityRef | null): Promise<void> {
+    this.failures.check('resolveThread');
+
+    resolveThread(this, this.find(ref), thread, resolved);
+  }
+
+  async review(ref: ExternalRef, input: ReviewInput, as: IdentityRef | null): Promise<ExternalRef> {
+    this.failures.check('review');
+
+    return review(this, this.find(ref), input, as);
+  }
+
+  async closeChange(ref: ExternalRef, _as: IdentityRef | null): Promise<void> {
+    this.failures.check('closeChange');
+
+    closeChange(this, this.find(ref));
+  }
+
+  // ── Shared by the parts ──
+
+  // Approving, asking for changes and merging are a person's: never with
+  // the connection's own account when it's distinct from a person.
+  /** @internal */ mustBePerson(as: IdentityRef | null, what: string): void {
+    if (as === null || (this.actor.distinctActor && sameIdentity(as, this.actor.identity))) {
+      throw new IntegrationError('forbidden', `${what} es de una persona: no se hace con la cuenta de la integración`);
     }
   }
 
@@ -218,10 +318,14 @@ export class FakeCode implements CodeIntegration {
     if (change.mergeable === false) throw new IntegrationError('conflict', `${change.id} no se puede mergear`);
     if (expectedHeadSha !== undefined && expectedHeadSha !== head) throw new IntegrationError('conflict', `${change.id} cambió: su head es ${head}`);
 
+    // A fast-forward: the base takes the head, which is the merge's commit.
+    const base = this.headOf(change.repo, change.base) ?? null;
     this.touch(change, () => {
+      change.mergedBase = base;
       change.state = 'merged';
       change.mergedBy = as;
       change.autoMergeBy = null;
+      change.mergeCommitSha = head;
     });
     this.branches.get(change.repo)!.set(change.base, head);
   }
@@ -243,24 +347,75 @@ export class FakeCode implements CodeIntegration {
     return this.branches.get(repo)?.get(branch);
   }
 
-  /** @internal */ newSha(): string {
-    return `sha${String(this.nextSha++).padStart(7, '0')}`;
+  /** @internal */ addCommit(parent: string | null, tree: Map<string, string>, message: string, author: IdentityRef | null): string {
+    const sha = `sha${String(this.nextSha++).padStart(7, '0')}`;
+    this.commits.set(sha, { sha, parent, tree, message, author, at: this.clock.now() });
+
+    return sha;
+  }
+
+  /** @internal */ addReview(change: StoredChange, review: Omit<Review, 'at'>): ExternalRef {
+    const id = this.newId(`${change.id}/r`);
+    const ref: ExternalRef = { connectionId: this.connectionId, kind: 'review', id, url: `${this.urlOf(change)}#${id.split('/').at(-1)}` };
+    this.touch(change, () => change.reviews.push({ ...review, at: this.clock.now(), ref }));
+
+    return ref;
+  }
+
+  /** @internal */ newId(prefix: string): string {
+    return `${prefix}${this.nextId++}`;
   }
 
   /** @internal */ refOf(change: StoredChange): ExternalRef {
     return { connectionId: this.connectionId, kind: 'change', id: change.id, url: this.urlOf(change) };
   }
 
-  /** @internal */ addComment(change: StoredChange, body: string, key: IdempotencyKey | null, line: LineRef | null, author: IdentityRef | null): ExternalRef {
-    const id = `${change.id}/c${change.comments.length + 1}`;
-    const ref: ExternalRef = { connectionId: this.connectionId, kind: 'comment', id, url: `${this.urlOf(change)}#c${change.comments.length + 1}` };
-    this.touch(change, () => change.comments.push({ ref, body, key, line, author }));
+  /** @internal */ urlOf(change: StoredChange): string {
+    return `https://code.example.com/${change.repo}/pull/${change.number}`;
+  }
+
+  // A comment in the conversation, or with `spot` on the diff: a new
+  // thread, or in `thread`. Pending while `pendingOf` says whose review it's in.
+  /** @internal */ addComment(
+    change: StoredChange,
+    body: string,
+    opts: { key?: IdempotencyKey | null; author: IdentityRef | null; spot?: DiffSpot; thread?: string; pendingOf?: string | null },
+  ): ExternalRef {
+    const id = this.newId(`${change.id}/c`);
+    const ref: ExternalRef = { connectionId: this.connectionId, kind: 'comment', id, url: `${this.urlOf(change)}#${id.split('/').at(-1)}` };
+    const thread = opts.thread ?? (opts.spot ? this.addThread(change, opts.spot) : null);
+    const lines = opts.spot?.lines;
+    const comment: StoredComment = {
+      ref,
+      body,
+      key: opts.key ?? null,
+      line: lines ? { path: opts.spot!.path, line: lines.line } : null,
+      author: opts.author,
+      createdAt: this.clock.now(),
+      thread,
+      pendingOf: opts.pendingOf ?? null,
+      reactions: [],
+    };
+    this.touch(change, () => change.comments.push(comment));
 
     return ref;
   }
 
-  private urlOf(change: StoredChange): string {
-    return `https://code.example.com/${change.repo}/pull/${change.number}`;
+  private addThread(change: StoredChange, spot: DiffSpot): string {
+    const id = this.newId(`${change.id}/t`);
+    const lines = spot.lines;
+    change.threads.push({
+      ref: { connectionId: this.connectionId, kind: 'thread', id, url: `${this.urlOf(change)}#${id.split('/').at(-1)}` },
+      path: spot.path,
+      subject: lines ? 'line' : 'file',
+      side: lines?.side ?? 'head',
+      line: lines?.line ?? null,
+      startLine: lines?.startLine ?? null,
+      commitSha: spot.commitSha ?? this.headOf(change.repo, change.branch)!,
+      resolved: false,
+    });
+
+    return id;
   }
 
   // Each person's latest approval or request for changes, under the
@@ -275,7 +430,7 @@ export class FakeCode implements CodeIntegration {
     return standing.filter((state) => state === 'approved').length >= required ? 'approved' : 'review_required';
   }
 
-  private view(change: StoredChange): ExternalChange {
+  /** @internal */ view(change: StoredChange): ExternalChange {
     const headSha = this.headOf(change.repo, change.branch)!;
 
     return {
@@ -290,135 +445,14 @@ export class FakeCode implements CodeIntegration {
       state: change.state,
       draft: change.draft,
       checks: [...(this.checks.get(headSha)?.values() ?? [])].map((c) => ({ ...c })),
-      reviews: [...latestReviews(change.reviews).values()].map((r) => ({ ...r })),
+      reviews: [...latestReviews(change.reviews).values()].map(({ ref: _ref, ...r }) => r),
       reviewDecision: this.reviewDecision(change),
       mergeable: change.state === 'open' ? change.mergeable : null,
       autoMerge: change.autoMergeBy !== null,
       author: change.author,
+      fromFork: change.fromFork,
       url: this.urlOf(change),
       updatedAt: change.updatedAt,
     };
   }
-}
-
-// The people and the CI, around the fake code host.
-export class FakeCodeWorld {
-  constructor(private readonly fake: FakeCode) {}
-
-  // A commit on the branch (creating it), and its sha. A change of that
-  // branch moves its head, and its checks start over.
-  push(project: ProjectRef, branch: string): string {
-    const sha = this.fake.newSha();
-    const repo = this.fake.branches.get(project.repo) ?? new Map<string, string>();
-    repo.set(branch, sha);
-    this.fake.branches.set(project.repo, repo);
-    for (const change of this.fake.changes.values()) {
-      if (change.repo === project.repo && change.branch === branch && change.state === 'open') this.fake.touch(change, () => (change.mergeable = true));
-    }
-
-    return sha;
-  }
-
-  setCheck(ref: ExternalRef, name: string, state: Check['state'], url?: string): void {
-    const change = this.fake.find(ref);
-    const head = this.fake.headOf(change.repo, change.branch)!;
-    const checks = this.fake.checks.get(head) ?? new Map<string, Check>();
-    const check: Check = { name, state, ...(url ? { url } : {}) };
-    if (JSON.stringify(checks.get(name)) === JSON.stringify(check)) return;
-
-    checks.set(name, check);
-    this.fake.checks.set(head, checks);
-    this.fake.touch(change, () => {});
-    this.settle(change);
-  }
-
-  approve(ref: ExternalRef, by: IdentityRef, body = ''): void {
-    this.review(ref, by, 'approved', body);
-  }
-
-  requestChanges(ref: ExternalRef, by: IdentityRef, body: string): void {
-    this.review(ref, by, 'changes_requested', body);
-  }
-
-  comment(ref: ExternalRef, body: string, author: IdentityRef, line?: LineRef): ExternalRef {
-    return this.fake.addComment(this.fake.find(ref), body, null, line ?? null, author);
-  }
-
-  // A conflict with the base, or solving it (null: still working it out).
-  setMergeable(ref: ExternalRef, mergeable: boolean | null): void {
-    const change = this.fake.find(ref);
-    this.fake.touch(change, () => (change.mergeable = mergeable));
-  }
-
-  mergeByHand(ref: ExternalRef, by: IdentityRef): void {
-    this.fake.mergeAs(this.fake.find(ref), by);
-  }
-
-  closeByHand(ref: ExternalRef): void {
-    const change = this.fake.find(ref);
-    this.fake.touch(change, () => {
-      change.state = 'closed';
-      change.autoMergeBy = null;
-    });
-  }
-
-  comments(ref: ExternalRef): { body: string; author: IdentityRef | null; line: LineRef | null }[] {
-    return this.fake.find(ref).comments.map((c) => ({ body: c.body, author: c.author, line: c.line }));
-  }
-
-  // Changes of a branch, whatever their state.
-  changesOf(project: ProjectRef, branch: string): ExternalRef[] {
-    return [...this.fake.changes.values()].filter((c) => c.repo === project.repo && c.branch === branch).map((c) => this.fake.refOf(c));
-  }
-
-  mergedBy(ref: ExternalRef): IdentityRef | null {
-    return this.fake.find(ref).mergedBy;
-  }
-
-  // With auto-merge on, the change merges once mergeable and every check of
-  // its head passed (there has to be at least one).
-  /** @internal */ settle(change: { id: string }): void {
-    const stored = this.fake.changes.get(change.id)!;
-    if (!stored.autoMergeBy || stored.state !== 'open' || stored.draft || stored.mergeable !== true) return;
-
-    const checks = [...(this.fake.checks.get(this.fake.headOf(stored.repo, stored.branch)!)?.values() ?? [])];
-    if (checks.length === 0 || !checks.every((c) => c.state === 'success' || c.state === 'skipped')) return;
-
-    this.fake.mergeAs(stored, stored.autoMergeBy);
-  }
-
-  // The next call is refused with the API's limit, out until resetAt (a
-  // minute from now by default); the one after goes through.
-  rateLimitNext(resetAt = new Date(this.fake.clock.now().getTime() + 60_000)): Date {
-    this.fake.failures.failNext('*', new IntegrationError('rate_limited', 'límite de la API', { resetAt }));
-    this.fake.limitedUntil = resetAt;
-
-    return resetAt;
-  }
-
-  // The base's rules ask for this many approvals; 0 takes the rule away.
-  // The repo has no CI: its changes never get checks.
-  withoutCi(project: ProjectRef): void {
-    this.fake.ciless.add(project.repo);
-  }
-
-  requireApprovals(project: ProjectRef, base: string, count: number): void {
-    const repo = this.fake.requiredApprovals.get(project.repo) ?? new Map<string, number>();
-    repo.set(base, count);
-    this.fake.requiredApprovals.set(project.repo, repo);
-  }
-
-  private review(ref: ExternalRef, by: IdentityRef, state: Review['state'], body: string): void {
-    const change = this.fake.find(ref);
-    const commitSha = this.fake.headOf(change.repo, change.branch)!;
-    this.fake.touch(change, () => change.reviews.push({ author: by, state, body, at: this.fake.clock.now(), commitSha }));
-  }
-}
-
-// The latest review of each person, by their id.
-function latestReviews(reviews: Review[]): Map<string, Review> {
-  const latest = new Map<string, Review>();
-  for (const review of reviews) latest.set(review.author.id, review);
-
-  return latest;
 }

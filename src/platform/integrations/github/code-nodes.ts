@@ -9,7 +9,7 @@ import type { Check, Review, ReviewDecision } from '../contract/code.js';
 const AUTHOR = `login ... on User { databaseId } ... on Bot { databaseId } ... on Mannequin { databaseId }`;
 
 // What ronin reads of a pull request, in one read or in many at once.
-const PULL_REQUEST_FIELDS = `id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision updatedAt
+export const PULL_REQUEST_FIELDS = `id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision updatedAt isCrossRepository
   author { ${AUTHOR} }
   autoMergeRequest { enabledBy { ${AUTHOR} } }
   latestReviews(first: 100) { nodes { author { ${AUTHOR} } state body submittedAt commit { oid } } }
@@ -63,7 +63,7 @@ export const MARK_READY = pullRequestMutation('MarkPullRequestReadyForReview', '
 export const ENABLE_AUTO_MERGE = pullRequestMutation('EnablePullRequestAutoMerge', 'enablePullRequestAutoMerge', '$mergeMethod: PullRequestMergeMethod');
 export const DISABLE_AUTO_MERGE = pullRequestMutation('DisablePullRequestAutoMerge', 'disablePullRequestAutoMerge');
 
-interface ActorNode {
+export interface ActorNode {
   login: string;
   databaseId?: number;
 }
@@ -82,6 +82,7 @@ export interface PullRequestNode {
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
   updatedAt: string;
+  isCrossRepository: boolean;
   author: ActorNode | null;
   autoMergeRequest: { enabledBy: ActorNode | null } | null;
   latestReviews: { nodes: { author: ActorNode | null; state: string; body: string; submittedAt: string | null; commit: { oid: string } | null }[] };
@@ -102,7 +103,7 @@ export interface RestPull {
   merged?: boolean;
   html_url: string;
   head: { ref: string; sha: string };
-  base: { ref: string };
+  base: { ref: string; sha: string };
 }
 
 export interface RestComment {

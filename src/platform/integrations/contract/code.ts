@@ -1,9 +1,13 @@
 import type { ChangeState } from '@platform/db/schema.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, QuotaView, WriteAttempt } from './common.js';
 import type { ChangeActivityRead, ReleasesRead } from './activity.js';
+import type { ChangeContent } from './code-content.js';
+import type { ChangeConversation, PendingReviews, Reactions, ViewedFiles } from './code-review.js';
+import type { CiJobs, ReleasePublishing } from './code-ci.js';
 
 // The code role (#501, §4): repos, branches, changes (PRs), checks, reviews
-// and merge. GitHub; later, GitLab.
+// and merge. GitHub; later, GitLab. What the dashboard reads and writes of a
+// change (#970) is in code-content.ts, code-review.ts and code-ci.ts.
 
 export interface CodeCapabilities {
   // The integration merges by itself once the change is ready: setAutoMerge exists.
@@ -11,6 +15,16 @@ export interface CodeCapabilities {
   // Branch rules can require checks before merging.
   requiredChecks: boolean;
   webhooks: boolean;
+  // A person's review stays theirs until they send it: pendingReviews exists.
+  pendingReview: boolean;
+  // A person marks the files they already looked at: viewed exists.
+  viewedFiles: boolean;
+  // Comments take reactions: reactions exists, and comments say theirs.
+  reactions: boolean;
+  // The host runs the CI itself, with logs and re-runs: ci exists.
+  ciJobs: boolean;
+  // The host publishes releases of a tag: releasePublishing exists.
+  publishReleases: boolean;
 }
 
 // A repo in the code integration: owner/name in GitHub, a path in GitLab.
@@ -59,6 +73,8 @@ export interface ExternalChange {
   mergeable: boolean | null;
   autoMerge: boolean;
   author: IdentityRef | null;
+  // Its branch is in another repo (a fork): ronin doesn't run its code.
+  fromFork: boolean;
   url: string;
   updatedAt: Date;
 }
@@ -91,6 +107,9 @@ export interface LineRef {
 // Setting the same name again replaces it.
 export interface ChangeStatus {
   name: string;
+  // The commit it goes on: the head, without it. A status on a commit
+  // that's no longer the head says nothing of the head's.
+  commitSha?: string;
   state: 'pending' | 'success' | 'failure';
   description?: string;
   url?: string;
@@ -102,7 +121,7 @@ export interface MergeOptions {
   expectedHeadSha?: string;
 }
 
-export interface CodeIntegration extends Connection<CodeCapabilities> {
+export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeContent, ChangeConversation {
   changedSince(project: ProjectRef, cursor: Cursor | null): Promise<Page<ExternalChange>>;
   getChange(ref: ExternalRef): Promise<ExternalChange>;
   // Several at once, in the order asked, in as few reads as the API lets
@@ -131,4 +150,10 @@ export interface CodeIntegration extends Connection<CodeCapabilities> {
   // Métricas (#839, activity.ts).
   activity?: ChangeActivityRead;
   releases?: ReleasesRead;
+  // What only some hosts have, each iff its capability (#970).
+  pendingReviews?: PendingReviews;
+  viewed?: ViewedFiles;
+  reactions?: Reactions;
+  ci?: CiJobs;
+  releasePublishing?: ReleasePublishing;
 }

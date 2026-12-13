@@ -43,6 +43,14 @@ import {
   type RestPull,
 } from './code-nodes.js';
 import type { ActivityRead, ChangeActivity, Release } from '../contract/activity.js';
+import type { PendingReviews, Reactions, ViewedFiles } from '../contract/code-review.js';
+import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
+import type { GithubCodeCore } from './code/core.js';
+import { changeCommits, changeFiles, commitFiles, fileAt, listChanges } from './code/content.js';
+import { closeChange, commentAs, discussion, reply, resolveThread, review } from './code/review.js';
+import { GithubPendingReviews, GithubReactions, GithubViewedFiles } from './code/person.js';
+import { GithubCiJobs, GithubReleases } from './code/ci.js';
+import { pullRequestNodes, setAutoMerge } from './code/read.js';
 import { repoChangeActivity, repoReleases } from './activity.js';
 import { apiQuotaView } from './quota.js';
 import {
@@ -69,7 +77,10 @@ import {
 // Refs: a change is `owner/repo#N`; an issue comment is its GitHub id, a
 // line comment `review-comment:<id>` (the two id spaces aren't the same
 // thing). A comment's idempotency key rides in a hidden marker at the end of
-// its body, and a write looks for it before writing.
+// its body, and a write looks for it before writing. What the dashboard
+// reads and writes of a pull request (#970) is in code/: its files and the
+// lists (content.ts), its conversation (review.ts), what's a person's own
+// (person.ts), Actions and Releases (ci.ts).
 
 export type GithubMergeMethod = 'merge' | 'squash' | 'rebase';
 
@@ -93,7 +104,16 @@ export interface GithubCodeOptions {
   now?: () => Date;
 }
 
-const DEFAULT_CAPS: CodeCapabilities = { nativeAutoMerge: true, requiredChecks: true, webhooks: true };
+const DEFAULT_CAPS: CodeCapabilities = {
+  nativeAutoMerge: true,
+  requiredChecks: true,
+  webhooks: true,
+  pendingReview: true,
+  viewedFiles: true,
+  reactions: true,
+  ciJobs: true,
+  publishReleases: true,
+};
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -110,20 +130,25 @@ interface CursorState extends FeedPosition {
   v: 1;
 }
 
-export class GithubCode implements CodeIntegration {
+export class GithubCode implements CodeIntegration, GithubCodeCore {
   readonly connectionId: string;
   readonly actor: Actor;
   readonly capabilities: Readonly<CodeCapabilities>;
   readonly setAutoMerge?: CodeIntegration['setAutoMerge'];
+  readonly pendingReviews?: PendingReviews;
+  readonly viewed?: ViewedFiles;
+  readonly reactions?: Reactions;
+  readonly ci?: CiJobs;
+  readonly releasePublishing?: ReleasePublishing;
 
-  private readonly client: GithubClient;
+  /** @internal */ readonly client: GithubClient;
   private readonly clientFor: GithubCodeOptions['clientFor'];
   private readonly mergeMethod: GithubMergeMethod;
   private readonly pageSize: number;
   private readonly now: () => Date;
   // repo → whether it runs CI, and when that was read (runsCi).
   private readonly rememberCi: GithubCodeOptions['rememberCi'];
-  private readonly ci = new Map<string, { at: number; value: Promise<boolean> }>();
+  private readonly ciRead = new Map<string, { at: number; value: Promise<boolean> }>();
 
   constructor(opts: GithubCodeOptions) {
     this.connectionId = opts.connectionId;
@@ -136,7 +161,26 @@ export class GithubCode implements CodeIntegration {
     this.now = opts.now ?? (() => new Date());
     this.rememberCi = opts.rememberCi;
     if (this.capabilities.nativeAutoMerge) this.setAutoMerge = (ref, as) => this.doSetAutoMerge(ref, as);
+    if (this.capabilities.pendingReview) this.pendingReviews = new GithubPendingReviews(this);
+    if (this.capabilities.viewedFiles) this.viewed = new GithubViewedFiles(this);
+    if (this.capabilities.reactions) this.reactions = new GithubReactions(this);
+    if (this.capabilities.ciJobs) this.ci = new GithubCiJobs(this, (ref) => this.getChange(ref));
+    if (this.capabilities.publishReleases) this.releasePublishing = new GithubReleases(this);
   }
+
+  // ── What the dashboard reads and writes of a pull request (code/) ──
+
+  readonly listChanges: CodeIntegration['listChanges'] = (project, filter) => listChanges(this, project, filter);
+  readonly changeFiles: CodeIntegration['changeFiles'] = (ref) => changeFiles(this, ref);
+  readonly changeCommits: CodeIntegration['changeCommits'] = (ref) => changeCommits(this, ref);
+  readonly commitFiles: CodeIntegration['commitFiles'] = (project, sha) => commitFiles(this, project, sha);
+  readonly fileAt: CodeIntegration['fileAt'] = (project, sha, path) => fileAt(this, project, sha, path);
+  readonly discussion: CodeIntegration['discussion'] = (ref) => discussion(this, ref);
+  readonly commentAs: CodeIntegration['commentAs'] = (ref, as, body, spot) => commentAs(this, ref, as, body, spot);
+  readonly reply: CodeIntegration['reply'] = (ref, thread, body, as) => reply(this, ref, thread, body, as);
+  readonly resolveThread: CodeIntegration['resolveThread'] = (ref, thread, resolved, as) => resolveThread(this, ref, thread, resolved, as);
+  readonly review: CodeIntegration['review'] = (ref, input, as) => review(this, ref, input, as);
+  readonly closeChange: CodeIntegration['closeChange'] = (ref, as) => closeChange(this, ref, as);
 
   // With a user's token (a service account, the dev's), the identity is
   // whoever GET /user says. An installation token can't ask that: an app's
@@ -271,9 +315,9 @@ export class GithubCode implements CodeIntegration {
 
   async setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void> {
     const { repo, number } = this.parseRef(ref);
-    const pull = await this.restPull(this.client, repo, number);
+    const sha = status.commitSha ?? (await this.restPull(this.client, repo, number)).head.sha;
 
-    await this.client.rest('POST', `/repos/${repo.fullName}/statuses/${pull.head.sha}`, {
+    await this.client.rest('POST', `/repos/${repo.fullName}/statuses/${sha}`, {
       state: status.state,
       context: status.name,
       ...(status.description !== undefined ? { description: truncate(status.description, STATUS_DESCRIPTION_MAX) } : {}),
@@ -285,7 +329,7 @@ export class GithubCode implements CodeIntegration {
   // rules judge that person, not ronin.
   async merge(ref: ExternalRef, as: IdentityRef, opts: MergeOptions = {}): Promise<void> {
     const { repo, number } = this.parseRef(ref);
-    this.mustBePerson(as);
+    this.mustBePerson(as, 'mergear');
 
     const client = await this.clientFor(as);
     const pull = await this.restPull(client, repo, number);
@@ -299,31 +343,14 @@ export class GithubCode implements CodeIntegration {
   }
 
   // Turning it on goes as the person, who GitHub then merges as; turning it
-  // off, with the connection's own token.
+  // off, with the connection's own token (code/auto-merge.ts).
   private async doSetAutoMerge(ref: ExternalRef, as: IdentityRef | null): Promise<void> {
     const { repo, number } = this.parseRef(ref);
-    if (as) this.mustBePerson(as);
+    if (as) this.mustBePerson(as, 'mergear');
 
-    const client = as ? await this.clientFor(as) : this.client;
-    const node = await this.pullRequestNode(client, repo, number);
-    if (node.state !== 'OPEN') throw new IntegrationError('conflict', `${ref.id} no está abierto`);
+    const client = await this.clientOf(as);
 
-    const enabledBy = node.autoMergeRequest ? identityOf(node.autoMergeRequest.enabledBy) : null;
-    if (!as) {
-      if (node.autoMergeRequest) await client.graphql(DISABLE_AUTO_MERGE, { pullRequestId: node.id });
-      return;
-    }
-    if (node.autoMergeRequest && sameIdentity(enabledBy, as)) return;
-
-    try {
-      await client.graphql(ENABLE_AUTO_MERGE, { pullRequestId: node.id, mergeMethod: this.mergeMethod.toUpperCase() });
-    } catch (error) {
-      // Nothing to wait for: GitHub wants it merged now, not later.
-      if (isIntegrationError(error, 'invalid') && /clean status/i.test(error.message)) {
-        throw new IntegrationError('conflict', `${ref.id} se puede mergear ya: no hay nada que esperar para el auto-merge`, { cause: error });
-      }
-      throw error;
-    }
+    await setAutoMerge(client, ref, await this.pullRequestNode(client, repo, number), as, this.mergeMethod);
   }
 
   // The API calls the connection's token has left (#508), from its
@@ -350,7 +377,7 @@ export class GithubCode implements CodeIntegration {
   }
 
   async runsCi(project: ProjectRef): Promise<boolean> {
-    const known = this.ci.get(project.repo);
+    const known = this.ciRead.get(project.repo);
     if (known && this.now().getTime() - known.at < CI_TTL_MS) return known.value;
     const read = () =>
       this.client
@@ -358,14 +385,20 @@ export class GithubCode implements CodeIntegration {
         .then(({ data }) => (typeof data.total_count === 'number' ? data.total_count > 0 : null))
         .catch(() => null);
     const value = this.rememberCi ? this.rememberCi(project.repo, read) : read().then((runs) => runs ?? true);
-    this.ci.set(project.repo, { at: this.now().getTime(), value });
+    this.ciRead.set(project.repo, { at: this.now().getTime(), value });
     return value;
   }
 
-  private mustBePerson(as: IdentityRef): void {
-    if (this.actor.distinctActor && sameIdentity(as, this.actor.identity)) {
-      throw new IntegrationError('forbidden', 'mergear es de una persona: no se mergea con la cuenta de la integración');
+  // Approving, asking for changes and merging are a person's: never with
+  // the connection's own account when it's distinct from a person.
+  /** @internal */ mustBePerson(as: IdentityRef | null, what: string): void {
+    if (as === null || (this.actor.distinctActor && sameIdentity(as, this.actor.identity))) {
+      throw new IntegrationError('forbidden', `${what} es de una persona: no se hace con la cuenta de la integración`);
     }
+  }
+
+  /** @internal */ async clientOf(as: IdentityRef | null): Promise<GithubClient> {
+    return as ? this.clientFor(as) : this.client;
   }
 
   private async read(repo: Repo, number: number): Promise<ExternalChange> {
@@ -384,31 +417,11 @@ export class GithubCode implements CodeIntegration {
     return node;
   }
 
-  // The pull requests of a repo by number, in as few queries as fit; one
-  // that isn't a pull request is left out.
   private async pullRequestNodes(repo: Repo, numbers: number[]): Promise<Map<number, PullRequestNode>> {
-    const nodes = new Map<number, PullRequestNode>();
-
-    for (let start = 0; start < numbers.length; start += PULLS_PER_QUERY) {
-      const chunk = numbers.slice(start, start + PULLS_PER_QUERY);
-      const variables: Record<string, unknown> = { owner: repo.owner, name: repo.name };
-      chunk.forEach((n, i) => (variables[`n${i}`] = n));
-
-      const data = await this.client.graphql<{ repository: Record<string, PullRequestNode | null> | null }>(pullRequestsQuery(chunk.length), variables, {
-        missingOk: true,
-      });
-      if (!data?.repository) throw new IntegrationError('not_found', `GitHub: no hay un repositorio ${repo.fullName}`);
-
-      chunk.forEach((n, i) => {
-        const node = data.repository![`p${i}`];
-        if (node) nodes.set(n, node);
-      });
-    }
-
-    return nodes;
+    return pullRequestNodes(this.client, repo, numbers);
   }
 
-  private async restPull(client: GithubClient, repo: Repo, number: number): Promise<RestPull> {
+  /** @internal */ async restPull(client: GithubClient, repo: Repo, number: number): Promise<RestPull> {
     return (await client.rest<RestPull>('GET', `/repos/${repo.fullName}/pulls/${number}`)).data;
   }
 
@@ -419,7 +432,7 @@ export class GithubCode implements CodeIntegration {
     return data[0] ?? null;
   }
 
-  private view(repo: Repo, node: PullRequestNode): ExternalChange {
+  /** @internal */ view(repo: Repo, node: PullRequestNode): ExternalChange {
     const ref = this.refOf(repo, node.number, node.url);
     const commit = node.commits.nodes[0]?.commit;
 
@@ -441,6 +454,7 @@ export class GithubCode implements CodeIntegration {
       mergeable: node.state !== 'OPEN' || node.mergeable === 'UNKNOWN' ? null : node.mergeable === 'MERGEABLE',
       autoMerge: node.autoMergeRequest !== null,
       author: identityOf(node.author),
+      fromFork: node.isCrossRepository === true,
       url: node.url,
       updatedAt: new Date(node.updatedAt),
     };
@@ -454,7 +468,7 @@ export class GithubCode implements CodeIntegration {
     return commentRef(this.connectionId, { id, url });
   }
 
-  private parseRef(ref: ExternalRef): { repo: Repo; number: number } {
+  /** @internal */ parseRef(ref: ExternalRef): { repo: Repo; number: number } {
     const key = ref.connectionId === this.connectionId && ref.kind === 'change' ? parseKey(ref.id) : null;
     if (!key) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un pull request de la conexión ${this.connectionId}`);
 
