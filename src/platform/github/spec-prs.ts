@@ -13,16 +13,77 @@ export interface SpecPr {
   isDraft: boolean;
 }
 
-// Discovery source of truth: a spec PR is ready for this runner once a
-// human has assigned it to the `ronin` account (GitHub's native Assignees
-// field, filtered server-side by `gh`) AND marked it ready for review.
-// Still-draft PRs are excluded on purpose — the human can keep iterating on
-// the spec without the agent touching it. Already in-progress/done ones are
-// excluded so a spec PR is only ever picked up once. See docs/DESIGN.md §1.
+// A spec's pull request as GitHub has it now: what tells whether it starts.
+export interface RawSpecPr {
+  number: number;
+  // OPEN, MERGED or CLOSED; a listing of open ones leaves it out.
+  state?: string;
+  isDraft: boolean;
+  headRefName: string;
+  headRefOid?: string;
+  latestReviews?: Array<{ state: string }>;
+}
+
+// The spec PRs handed to ronin, by their numbers: which ones is the model's
+// (#970, domains/model/pr-flags.ts), no longer an assignee or a label. One
+// `gh pr view` each, and none while nothing waits. One that can't be read
+// is left for the next tick.
+export async function viewSpecPrs(numbers: number[]): Promise<RawSpecPr[]> {
+  const read = await Promise.all(
+    numbers.map((n) =>
+      gh(['pr', 'view', String(n), '--json', 'number,state,isDraft,headRefName,headRefOid,latestReviews'])
+        .then((stdout) => JSON.parse(stdout) as RawSpecPr)
+        .catch(() => null),
+    ),
+  );
+
+  return read.filter((pr) => pr !== null);
+}
+
+// The go signal: a spec ronin wrote (/spec, its branch ronin/<issue>/spec)
+// starts when a person approves it, draft or not (an older one may still be
+// a draft); one a person wrote, when it's marked ready for review. Only open
+// ones: whether it was taken already is the model's, and the caller's.
 // `approvals`: the ones given in ronin (#658), which start a spec like an
-// approval on GitHub.
-export async function listAssignedSpecPrs(approvals: Record<string, OwnApproval> = {}): Promise<SpecPr[]> {
-  // As a GitHub App, only the spec PRs ronin opened: by their author.
+// approval on GitHub. Exported for direct unit testing.
+export function specPrsToStart(raw: RawSpecPr[], approvals: Record<string, OwnApproval> = {}): SpecPr[] {
+  const approved = (pr: RawSpecPr) =>
+    (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') || (Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid);
+  return raw
+    .filter((pr) => (pr.state ?? 'OPEN') === 'OPEN')
+    .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? approved(pr) : !pr.isDraft))
+    .map((pr) => ({ number: pr.number, headRefName: pr.headRefName, isDraft: pr.isDraft }));
+}
+
+// A spec ronin wrote that a person merged by hand, without approving it
+// first (#772): its work starts all the same, once (the model says whether
+// it did). Exported for direct unit testing.
+export function handMergedToStart(pr: { number: number; state?: string; headRefName: string }): SpecPr | null {
+  return pr.state === 'MERGED' && SPEC_PR_BRANCH_RE.test(pr.headRefName) ? { number: pr.number, headRefName: pr.headRefName, isDraft: false } : null;
+}
+
+export async function handMergedSpecPr(prNumber: number): Promise<SpecPr | null> {
+  const pr = JSON.parse(await gh(['pr', 'view', String(prNumber), '--json', 'number,state,headRefName']));
+
+  return handMergedToStart(pr);
+}
+
+// stack.ts's specBranch, repeated here: platform doesn't import domains.
+// A GitHub issue's number, or a work's key of another tracker (eng-12, #501).
+const SPEC_PR_BRANCH_RE = /^ronin\/[a-z0-9-]+\/spec$/;
+
+// The state a spec PR's labels say, before the model kept it (#970).
+export function specStateOfLabels(labels: string[]): SpecStatus | null {
+  return (Object.keys(LABEL_STATES) as SpecStatus[]).find((state) => labels.includes(LABEL_STATES[state])) ?? null;
+}
+
+// The spec PRs as GitHub had them before the model (#970), read once per
+// repo to bring them into it: the open ones assigned to ronin's account
+// (as a GitHub App, which can't be assigned, the ones it wrote, by their
+// author), handed to it (`ready`) unless a state label says how they went;
+// and of `others` (the pull requests of the spec conversations still
+// open), the ones with a state label.
+export async function legacySpecPrStates(others: number[]): Promise<Map<number, SpecStatus>> {
   const app = (config.githubApp?.login ?? '').replace(/\[bot\]$/, '');
   const stdout = await gh([
     'pr',
@@ -33,67 +94,33 @@ export async function listAssignedSpecPrs(approvals: Record<string, OwnApproval>
     '--limit',
     String(PR_LIST_LIMIT),
     '--json',
-    'number,isDraft,headRefName,headRefOid,labels,latestReviews',
+    'number,headRefName,labels',
   ]);
-  const prs = JSON.parse(stdout) as RawSpecPr[];
-  return specPrsToStart(app ? prs.filter((pr) => SPEC_PR_BRANCH_RE.test(pr.headRefName)) : prs, approvals);
+  const listed = JSON.parse(stdout) as Array<{ number: number; headRefName: string; labels: Array<{ name: string }> }>;
+  const states = new Map<number, SpecStatus>();
+  for (const pr of app ? listed.filter((p) => SPEC_PR_BRANCH_RE.test(p.headRefName)) : listed) {
+    states.set(pr.number, specStateOfLabels(pr.labels.map((l) => l.name)) ?? 'ready');
+  }
+  for (const n of others.filter((o) => !states.has(o))) {
+    const view = JSON.parse(await gh(['pr', 'view', String(n), '--json', 'labels'])) as { labels: Array<{ name: string }> };
+    const state = specStateOfLabels(view.labels.map((l) => l.name));
+    if (state) states.set(n, state);
+  }
+
+  return states;
 }
-
-type RawSpecPr = {
-  number: number;
-  isDraft: boolean;
-  headRefName: string;
-  headRefOid?: string;
-  labels: Array<{ name: string }>;
-  latestReviews?: Array<{ state: string }>;
-};
-
-// The go signal: a spec ronin wrote (/spec, its branch ronin/<issue>/spec)
-// starts when a person approves it, draft or not (an older one may still be
-// a draft); one a person wrote, when it's marked ready for review. Never one
-// already taken. Exported for direct unit testing.
-export function specPrsToStart(raw: RawSpecPr[], approvals: Record<string, OwnApproval> = {}): SpecPr[] {
-  const approved = (pr: RawSpecPr) =>
-    (pr.latestReviews ?? []).some((r) => r.state === 'APPROVED') || (Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid);
-  return raw
-    .filter((pr) => (SPEC_PR_BRANCH_RE.test(pr.headRefName) ? approved(pr) : !pr.isDraft))
-    .filter((pr) => !taken(pr.labels))
-    .map((pr) => ({ number: pr.number, headRefName: pr.headRefName, isDraft: pr.isDraft }));
-}
-
-// Already taken by the tick: started, done or blocked.
-const taken = (labels: Array<{ name: string }>) =>
-  labels.some((l) => l.name === LABEL_STATES['in-progress'] || l.name === LABEL_STATES.done || l.name === LABEL_STATES.blocked);
-
-// A spec ronin wrote that a person merged by hand, without approving it
-// first (#772): its work starts all the same, once. Exported for direct unit testing.
-export function handMergedToStart(pr: { number: number; state: string; headRefName: string; labels: Array<{ name: string }> }): SpecPr | null {
-  return pr.state === 'MERGED' && SPEC_PR_BRANCH_RE.test(pr.headRefName) && !taken(pr.labels)
-    ? { number: pr.number, headRefName: pr.headRefName, isDraft: false }
-    : null;
-}
-
-export async function handMergedSpecPr(prNumber: number): Promise<SpecPr | null> {
-  const pr = JSON.parse(await gh(['pr', 'view', String(prNumber), '--json', 'number,state,headRefName,labels']));
-
-  return handMergedToStart(pr);
-}
-
-// stack.ts's specBranch, repeated here: platform doesn't import domains.
-// A GitHub issue's number, or a work's key of another tracker (eng-12, #501).
-const SPEC_PR_BRANCH_RE = /^ronin\/[a-z0-9-]+\/spec$/;
 
 // A draft out of draft: GitHub doesn't merge a draft.
 export async function markPrReady(prNumber: number): Promise<void> {
   await gh(['pr', 'ready', String(prNumber)]);
 }
 
-// Swaps state labels on a spec PR, with the LABEL_STATES vocabulary a
-// tracking issue's reflection uses (#501: the issue's labels come from the
-// model by the outbox; a spec PR's are still written here). PRs and issues
-// share the same underlying label set (a PR number is an issue number) — no
-// collision risk in practice since a spec PR's number and its resulting
-// tracking issue's number are always different numbers.
+// A spec PR's state labels, as the reflection of its state in the model
+// (#970): nothing reads them. With the LABEL_STATES vocabulary a tracking
+// issue's reflection uses. PRs and issues share the same underlying label
+// set (a PR number is an issue number) — no collision risk in practice
+// since a spec PR's number and its resulting tracking issue's number are
+// always different numbers.
 //
 // Uses `gh issue edit`, not `gh pr edit`: `gh pr edit --add-label` on this
 // org currently fails with a GraphQL error from a deprecated Projects
@@ -101,7 +128,7 @@ export async function markPrReady(prNumber: number): Promise<void> {
 // nothing to do with project boards — found live, see docs/DESIGN.md §1.
 // `gh issue edit` performs the identical label mutation without hitting
 // that code path, since PRs and issues share the labels endpoint.
-export async function setPrState(prNumber: number, next: SpecStatus): Promise<void> {
+export async function reflectSpecPrState(prNumber: number, next: SpecStatus): Promise<void> {
   const current = await gh(['pr', 'view', String(prNumber), '--json', 'labels']);
   const labels = (JSON.parse(current) as { labels: Array<{ name: string }> }).labels.map((l) => l.name);
   const staleStateLabels = Object.values(LABEL_STATES).filter((l) => labels.includes(l) && l !== LABEL_STATES[next]);
@@ -129,8 +156,8 @@ export async function getSpecPathsFromPr(prNumber: number): Promise<string[]> {
 
 // Deliberately skips the human-approval gate that mergePullRequest enforces
 // — this merges spec documentation, not product code. The human already
-// signaled readiness by both assigning the runner label and marking the PR
-// ready for review (undrafting it) — see docs/DESIGN.md §1.
+// signaled readiness by approving it, or marking ready for review one they
+// wrote — see docs/DESIGN.md §1.
 export async function mergeSpecPr(prNumber: number): Promise<void> {
   // --merge, not --squash — see the note on mergePullRequest.
   await gh(['pr', 'merge', String(prNumber), '--merge']);

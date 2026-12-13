@@ -28,7 +28,7 @@ export function PrState({ item, doc }: { item: SnapshotItem; doc: Doc }) {
   else if (decision === 'APPROVED') chips.push(['ok', approved.length ? `aprobado por ${approved.join(', ')}` : 'aprobado']);
   else if (approved.length) chips.push(['warn', `aprobado por ${approved.join(', ')}${decision === 'REVIEW_REQUIRED' ? ', faltan aprobaciones' : ''}`]);
   else chips.push(['plain', decision === 'REVIEW_REQUIRED' ? 'falta la aprobación' : 'sin aprobar']);
-  chips.push(doc.labels.includes('ronin:auto-merge') ? ['ok', 'auto-merge activo'] : ['plain', 'sin auto-merge']);
+  chips.push(doc.autoMerge ? ['ok', 'auto-merge activo'] : ['plain', 'sin auto-merge']);
   const checks = checksChip(live?.checks);
   if (checks) chips.push(checks);
   if (doc.mergeable === 'CONFLICTING') chips.push(['crit', `conflictos con ${doc.baseRefName}`]);

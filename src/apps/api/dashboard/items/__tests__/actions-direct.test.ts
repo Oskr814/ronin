@@ -139,7 +139,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     const on = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn());
     await autoMergesSettled();
 
-    expect(setAutoMerge).toHaveBeenCalledWith(849, 'on');
+    expect(setAutoMerge).toHaveBeenCalledWith(849, 'on', SESSION.login);
     expect(await getCommand(db, on.command!.id)).toMatchObject({
       kind: 'auto-merge-on',
       status: 'done',

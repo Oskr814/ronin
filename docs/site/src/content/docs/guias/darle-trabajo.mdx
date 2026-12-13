@@ -46,17 +46,9 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 
 ## Un spec
 
-<Steps>
+Un spec se pide desde un issue, con **Pedir un spec**: ronin lo escribe conversando contigo y abre su pull request (ver [La conversación del spec](#la-conversación-del-spec)).
 
-1. Escribe el spec como `.md` en `docs/ronin/specs/` del repositorio del producto, en un pull request **draft**.
-
-2. Asigna ese pull request a `ronin-agent`.
-
-3. Cuando esté listo, márcalo **ready for review**. Esa es la señal de arranque: mientras siga en draft, ronin lo ignora y puedes seguir iterando.
-
-4. En el próximo tick, ronin mergea el spec, arma el plan en un issue de tracking y abre un pull request por slice.
-
-</Steps>
+Un spec que escribes tú en tu propio pull request todavía no se le puede pasar: asignárselo a `ronin-agent` en GitHub ya no lo hace ([#970](https://github.com/Oskr814/ronin/issues/970)). Los que estaban asignados cuando se actualizó ronin siguen como antes: cuando esté listo, márcalo **ready for review**, y en el próximo tick ronin mergea el spec, arma el plan en un issue de tracking y abre un pull request por slice.
 
 ### La conversación del spec
 

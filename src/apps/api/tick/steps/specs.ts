@@ -2,16 +2,19 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  listAssignedSpecPrs,
-  handMergedSpecPr,
+  viewSpecPrs,
+  specPrsToStart,
+  handMergedToStart,
+  legacySpecPrStates,
   addIssueLabel,
-  setPrState,
+  reflectSpecPrState,
   getSpecPathsFromPr,
   mergeSpecPr,
   commentOnSpecPr,
   getIssueBody,
   setIssueBody,
   markPrReady,
+  type SpecPr,
   type TrackingIssue,
 } from '@platform/github/github.js';
 import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/spec/spec-content.js';
@@ -23,11 +26,12 @@ import { issueResource, tryLockResource, unlockResource } from '@platform/locks/
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { getDb } from '@platform/db/db.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import { getOwnApprovals } from '@platform/state/local-state.js';
+import { getOwnApprovals, labelsImported, markLabelsImported } from '@platform/state/local-state.js';
 import { removeWorktree } from '@platform/git/worktree.js';
 import { sessionsWithPr } from '@domains/spec/store.js';
 import { LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { importSpecStates, setSpecPrState, specPrStates, specTaken, type SpecPrState } from '@domains/model/pr-flags.js';
 import { adoptRepoIssue, repoTracker, createTrackerWork } from '@domains/model/tracker-work.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
@@ -108,10 +112,11 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
   return { task: { number: null, target: created.work.ref, branch: branchIdOf(created.work.key), key: created.work.key, workId: created.id }, url };
 }
 
-// Discovery source: a human writes the spec as a PR against the product
-// repo and assigns it to the `ronin` account (GitHub's native Assignees
-// field) once it's ready to hand off — marking it ready for review (not
-// draft) is the "go" signal. See docs/DESIGN.md §1.
+// Discovery source: a spec's PR handed to ronin, in the model (#970,
+// domains/model/pr-flags.ts): the one ronin opens for a /spec is, when it
+// opens it (domains/spec/pr.ts). Its go signal is GitHub's: a person
+// approves it (or, one a person wrote, marks it ready for review). See
+// docs/DESIGN.md §1.
 // Returns the tracking issues successfully planned this call — same reason
 // as discoverDelegatedIssues's own return value: the plan task already ran
 // and seeded the slice checklist by the time this returns, but this same
@@ -123,8 +128,18 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
 // pull requests of the open spec conversations, to look at.
 export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<TrackingIssue[]> {
   const started: TrackingIssue[] = [];
-  const approved = await listAssignedSpecPrs(await getOwnApprovals());
-  const merged = (await Promise.all(handMerged.map((n) => handMergedSpecPr(n).catch(() => null)))).filter((pr) => pr !== null);
+  const db = getDb();
+  const repo = activeRepo().productRepo;
+  await importSpecLabels(handMerged);
+  const states = await specPrStates(db, repo);
+  const handed = [...states].filter(([, state]) => state === 'ready').map(([n]) => n);
+  const looked = [...new Set([...handed, ...handMerged.filter((n) => !specTaken(states.get(n)))])];
+  const read = looked.length ? await viewSpecPrs(looked) : [];
+  const approved = specPrsToStart(read, await getOwnApprovals());
+  const merged = read.map(handMergedToStart).filter((pr): pr is SpecPr => pr !== null);
+  // Closed, or merged by hand without being one ronin wrote: it never starts, and isn't read again.
+  const gone = read.filter((p) => p.state !== 'OPEN' && !merged.some((m) => m.number === p.number) && states.get(p.number) === 'ready');
+  for (const pr of gone) await setSpecPrState(db, repo, pr.number, null);
   // Without quota the spec isn't even merged: it waits as it is, ready,
   // and starts once the plan can run (#508). One merged by hand already
   // is: its issue takes the spec, and the planner plans it when the quota is back.
@@ -136,7 +151,7 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // Claimed on the spec PR itself before doing anything else, so a
       // failure partway through doesn't leave it silently re-picked-up
       // (or silently ignored) on a later tick.
-      await setPrState(pr.number, 'in-progress');
+      await markSpecPr(pr.number, 'in-progress');
       const specPaths = await getSpecPathsFromPr(pr.number);
       const primaryPath = primarySpecPath(specPaths);
 
@@ -158,7 +173,7 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // listTrackingIssues('in-progress') would never find it again.
       await setState(issue.task.target, 'in-progress');
       await claim(issue.task.target);
-      await setPrState(pr.number, 'done');
+      await markSpecPr(pr.number, 'done');
       // The spec PR itself is merged and mostly done at this point — this
       // is the one place a human watching that PR (not the tracking issue)
       // finds out where the actual work moved to.
@@ -182,10 +197,28 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
         reason: `Excepción no manejada procesando el pull request del spec: ${(error as Error).message}`,
         cause: 'exception',
       });
-      await setPrState(pr.number, 'blocked').catch(() => {});
+      await markSpecPr(pr.number, 'blocked').catch(() => {});
     }
   }
   return started;
+}
+
+// A spec PR's state, in the model, and its labels as the reflection: a
+// label that doesn't go out only goes to the log.
+async function markSpecPr(prNumber: number, state: SpecPrState): Promise<void> {
+  await setSpecPrState(getDb(), activeRepo().productRepo, prNumber, state);
+  await reflectSpecPrState(prNumber, state).catch((error) => log.error(`spec #${prNumber}: no se pudo poner su label de estado`, error));
+}
+
+// The spec PRs handed to ronin and their state labels, from before the
+// model kept them (#970): read once per repo, the first tick after the
+// update. Never over what the model already has.
+async function importSpecLabels(handMerged: number[]): Promise<void> {
+  if (await labelsImported('spec')) return;
+  const states = await legacySpecPrStates(handMerged);
+  await importSpecStates(getDb(), activeRepo().productRepo, states);
+  await markLabelsImported('spec');
+  log.info(`specs: ${states.size} pull request(s) de spec pasaron al modelo`);
 }
 
 // The pull requests of the spec conversations still open: one merged by

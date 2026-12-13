@@ -123,10 +123,10 @@ export async function askRonin(
   return { command, existing };
 }
 
-// Auto-merge on or off, asked from the tablero (#446): the label, and the
-// answer in the command — also after approving from the decision bar.
-// It answers with the command running (#504): turning it on reads every open
-// PR and writes the label, 1 to 3 s, and an approval waited for it. The rest
+// Auto-merge on or off, asked from the tablero (#446): in the model (#970),
+// with its label as the reflection, and the answer in the command — also
+// after approving from the decision bar. It answers with the command
+// running (#504): turning it on reads every open PR, 1 to 3 s, and an approval waited for it. The rest
 // goes on here, and the page sees it end by the bus (the command's event).
 const autoMerges = new Set<Promise<unknown>>();
 
@@ -136,7 +136,7 @@ export async function autoMergeDirect(entry: RepoEntry, prNumber: number, login:
   const started = (await startCommand(db, command.id)) ?? command;
   const going = (async () => {
     try {
-      const { reply, refused } = await withActiveRepo(entry, () => setAutoMerge(prNumber, on ? 'on' : 'off'));
+      const { reply, refused } = await withActiveRepo(entry, () => setAutoMerge(prNumber, on ? 'on' : 'off', login));
       await noteCommand(db, command.id, reply);
       log.info(`tablero: ${login} ${on ? 'activó' : 'desactivó'} el auto-merge de ${entry.productRepo}#${prNumber} (comando ${command.id})`);
       await finishCommand(db, command.id, refused ? { error: reply } : {});

@@ -304,7 +304,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       <Sec title="Merge">
         <Row
           label={`Auto-merge en los ${w.change.many} de ronin`}
-          desc={`Los ${w.change.many} que ronin abre para un issue salen con ronin:auto-merge y se mergean apenas un dev los aprueba y CI está en verde. Sacarle el label a uno lo deja para mergear a mano. Apagado: solo los que alguien marque con /auto-merge.`}
+          desc={`Los ${w.change.many} que ronin abre para un issue salen con el auto-merge activado y se mergean apenas un dev los aprueba y CI está en verde. Desactivarlo en uno desde el tablero lo deja para mergear a mano. Apagado: solo los que alguien active desde el tablero.`}
           ctl={
             <Switch
               on={r.autoMerge}

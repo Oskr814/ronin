@@ -47,7 +47,7 @@ export const reviewLabel = (v: ItemPage, w: Words) =>
 // never along with the comments for ronin.
 function autoMergeChoice(event: ReviewEvent, v: ItemPage, withFix: boolean): 'offer' | 'with-fix' | null {
   const d = v.detail?.data;
-  if (event !== 'APPROVE' || !d?.ronin || !d.pr || d.pr.isDraft || d.pr.mergeable === 'CONFLICTING' || d.pr.labels?.includes('ronin:auto-merge')) return null;
+  if (event !== 'APPROVE' || !d?.ronin || !d.pr || d.pr.isDraft || d.pr.mergeable === 'CONFLICTING' || d.pr.autoMerge) return null;
   return withFix ? 'with-fix' : 'offer';
 }
 
@@ -182,7 +182,7 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
   const own = sameLogin(files.data.author, session.me);
   const pend = files.pending;
   const d = v.detail?.data;
-  const autoMerge = d?.pr?.labels?.includes('ronin:auto-merge');
+  const autoMerge = d?.pr?.autoMerge;
   const merge = autoMergeChoice(s.event, v, s.fixable && p.fix);
   const where = (c: (typeof pend)[number]) => `${c.path.split('/').pop()}${c.subject === 'file' ? '' : c.line ? ` · línea ${c.line}` : ''}`;
   const can = !p.sending && (s.event !== 'COMMENT' || pend.length > 0 || p.text.trim());
@@ -204,7 +204,7 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
         <div className="rev">
           {reviewEvents(w).map(([value, label, cls, help]) => {
             const off = own && value !== 'COMMENT';
-            const why = value === 'APPROVE' && autoMerge ? `${capital(w.change.the)} tiene ronin:auto-merge: se mergea cuando pasen los checks.` : help;
+            const why = value === 'APPROVE' && autoMerge ? `${capital(w.change.the)} tiene el auto-merge activado: se mergea cuando pasen los checks.` : help;
             return (
               <label key={value} className={off ? 'off' : ''} title={off ? `GitHub no deja aprobar ni pedir cambios en tu propio ${w.change.one}` : undefined}>
                 <input type="radio" name="rev" value={value} checked={s.event === value} disabled={off} onChange={() => review.setP({ ...p, event: value })} />
@@ -236,13 +236,9 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
             <span>
               <b>Mergear apenas pasen los checks</b>
               <small>
-                {merge === 'with-fix' ? (
-                  'No junto con los comentarios para ronin: se mergearía antes de que los atienda. El auto-merge se puede pedir cuando estén.'
-                ) : (
-                  <>
-                    Después de aprobar se le pide a ronin (el label <code>ronin:auto-merge</code>).
-                  </>
-                )}
+                {merge === 'with-fix'
+                  ? 'No junto con los comentarios para ronin: se mergearía antes de que los atienda. El auto-merge se puede pedir cuando estén.'
+                  : 'Después de aprobar se le pide a ronin el auto-merge.'}
               </small>
             </span>
           </label>

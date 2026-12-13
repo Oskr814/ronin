@@ -126,11 +126,11 @@ describe('listActions', () => {
     expect(actions.find((a) => a.id === 'preview-stop')?.help).toContain('pausada');
   });
 
-  it('offers to stop a preview that is up, and auto-merge off when its label is on', () => {
+  it('offers to stop a preview that is up, and auto-merge off when the model has it on (#970)', () => {
     const actions = listActions(
       PR_REF,
       gh({ previews: [{ prNumber: 849, appName: 'backoffice', url: '' }] }),
-      { fetchedAt: '', pr: discussion(849, { labels: ['ronin:auto-merge'] }) },
+      { fetchedAt: '', pr: discussion(849, { autoMerge: true }) },
       'Oskr814',
     );
     expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-off']);

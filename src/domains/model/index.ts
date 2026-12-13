@@ -21,6 +21,18 @@ export { claudeAccounts, prepareInstallation } from './installation.js';
 export { linkPr, LinkError, linkedPrEnded, linkedPrMoved, openLinkedPrs, replacePr, unlinkPr } from './linked-changes.js';
 export { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
+export {
+  autoMergeOf,
+  autoMergePrs,
+  importAutoMerge,
+  importSpecStates,
+  setAutoMergeFlag,
+  setSpecPrState,
+  specPrStateOf,
+  specPrStates,
+  specTaken,
+} from './pr-flags.js';
+export type { SpecPrState } from './pr-flags.js';
 export { listedProjects, projectById, projectItemId, touchOpened } from './projects/store.js';
 export type { StoredProject } from './projects/store.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';

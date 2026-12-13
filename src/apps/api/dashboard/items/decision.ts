@@ -122,7 +122,6 @@ export function notesRequest(login: string, asked: Array<Note & { commentId: num
 
 // GitHub's own limit on a comment's body.
 const MAX_TEXT = 65_536;
-const AUTO_MERGE_LABEL = 'ronin:auto-merge';
 const same = sameLogin;
 
 export interface DecisionTarget {
@@ -277,8 +276,8 @@ export async function runDecision(
         }
         // Merged once the checks pass: ronin's auto-merge, unless it's on
         // already or can't merge (conflicts). Straight to ronin (#446): the
-        // label and its answer, with what's missing, under the activity.
-        if (pr.labels.includes(AUTO_MERGE_LABEL) || pr.mergeable === 'CONFLICTING') return sent;
+        // model, its label and its answer, with what's missing, under the activity.
+        if (pr.autoMerge || pr.mergeable === 'CONFLICTING') return sent;
         return { url: sent.url, command: await autoMergeDirect(entry, prNumber, session.login, true) };
       }
       case 'adjust': {

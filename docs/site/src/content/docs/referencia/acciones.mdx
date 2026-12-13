@@ -31,7 +31,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Pedir la review interna** | No hay | Un pull request de ronin cuya review interna no corrió en el último commit. Destacada. ronin la corre en cuanto retoma el issue. |
 | **Levantar, levantar de cero o reanudar la preview** | No hay | Un pull request abierto. Lleva un texto opcional. *Levantar de cero*, con la preview arriba, la vuelve a levantar con una base y datos nuevos. *Reanudar*, sobre una pausada, la trae con sus datos en el último commit; con otro texto, la levanta de cero. Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que está arriba o pausada, o la única que cambia el pull request. |
 | **Bajar la preview** | No hay | Hay una preview arriba o pausada. Se borran sus datos. |
-| **Activar o desactivar el auto-merge** | Poner o sacar el label `ronin:auto-merge` | Según si el pull request tiene `ronin:auto-merge`. |
+| **Activar o desactivar el auto-merge** | No hay: el label `ronin:auto-merge` solo lo muestra | Según si el pull request lo tiene activado. |
 | **Cerrar el issue** | *Close as not planned* en GitHub | Un issue abierto que ronin no gestiona. Va al final. Lleva un motivo opcional. |
 
 En un issue, las acciones de pull request van al pull request de su slice que avanza («Resolver conflictos en #849»).
@@ -63,7 +63,7 @@ Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el di�
 Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) la cuenta de ronin es la tuya:
 
 - **Delegar a ronin** no asigna el issue: solo cambian los labels. Asignártelo en GitHub no se lo pasa a ronin.
-- **No aparecen** *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. *Prototipar* y *Explorar* necesitan un servidor, un spec sigue su conversación en comentarios y por asignación, y el auto-merge espera una aprobación que GitHub no te deja dar en un pull request tuyo. Los pull requests de ronin los mergeas tú.
+- **No aparecen** *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. *Prototipar* y *Explorar* necesitan un servidor, un spec sigue su conversación en comentarios, y el auto-merge espera una aprobación que GitHub no te deja dar en un pull request tuyo. Los pull requests de ronin los mergeas tú.
 - **Las previews** se levantan en tu máquina, en `http://preview.localhost:<puerto>`, hasta 2 arriba por workspace y 4 en total (en Ajustes → Previews): ver [Previews en modo personal](/ronin/operar/modo-personal/#previews).
 - **Nuevo issue** (el **+** de cada repositorio) ofrece *Solo crearlo* o *Delegar a ronin*, que lo crea y se lo delega en el mismo paso. No ofrece el spike ni el spec: el spike se pide después, desde **Acciones** del issue.
 
@@ -143,13 +143,13 @@ Si en un ajuste le pides abrir un issue, ronin lo abre y responde con el enlace.
 
 ### Auto-merge
 
-Le pone el label `ronin:auto-merge` y responde qué falta. Apenas el pull request está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un pull request de slice espera además a la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) de su último commit y a que no queden preguntas en su descripción. Desactivarlo, o sacar el label, lo cancela.
+Lo activa en ronin y responde qué falta. Apenas el pull request está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un pull request de slice espera además a la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) de su último commit y a que no queden preguntas en su descripción. Desactivarlo desde el tablero lo cancela.
 
 - Un pull request apilado espera a que se mergee el de abajo.
-- Si tiene conflictos o el merge falla, ronin saca el label y avisa en el pull request.
-- Sus pull requests de slice nacen con el label, una sola vez. Si se lo sacas, no vuelve a ponerlo. Los pull requests de un spec y de exploración no lo llevan: tienen su propio merge.
-- El label también se puede poner a mano, y es lo único que importa.
-- Se apaga por repositorio en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración) (`"autoMerge": false` en su [configuración del repositorio](/ronin/referencia/repositorio/)). Apagado, solo lo llevan los pull requests que alguien marca y los de un pedido del portal.
+- Si tiene conflictos o el merge falla, ronin lo desactiva y avisa en el pull request.
+- Sus pull requests de slice nacen con el auto-merge activado, una sola vez. Si lo desactivas, no vuelve a activarlo. Los pull requests de un spec y de exploración no lo llevan: tienen su propio merge.
+- En GitHub se ve como el label `ronin:auto-merge`, que ronin pone y saca al activarlo o desactivarlo. Es solo para que se vea: ponerlo o sacarlo a mano no cambia nada. Los pull requests que ya tenían el label cuando se actualizó ronin quedaron con el auto-merge activado.
+- Se apaga por repositorio en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración) (`"autoMerge": false` en su [configuración del repositorio](/ronin/referencia/repositorio/)). Apagado, solo lo llevan los pull requests en que alguien lo activa y los de un pedido del portal.
 
 ### Resolver conflictos
 
@@ -173,7 +173,7 @@ Usa hasta 10 funciones de la aplicación como cada rol, en desktop y mobile, y d
 
 - **Responde corto** ([#678](https://github.com/Oskr814/ronin/issues/678)): primero el resultado y si tienes que hacer algo, después solo lo que hay que mirar o decidir. El detalle queda en el diff, el commit, la descripción del pull request o la transcripción de la corrida.
 - Nunca aprueba ni pide cambios con una review formal.
-- Nunca mergea sin la aprobación de una persona, salvo el pull request de un spec: el de ronin, al aprobarlo; el de una persona, al marcarlo *ready for review*. El de exploración lo mergea al aprobarlo, y uno con `ronin:auto-merge` cuando está aprobado y en verde.
+- Nunca mergea sin la aprobación de una persona, salvo el pull request de un spec: el de ronin, al aprobarlo; el de una persona, al marcarlo *ready for review*. El de exploración lo mergea al aprobarlo, y uno con el auto-merge activado cuando está aprobado y en verde.
 - Nunca menciona a nadie con `@` en lo que postea.
 - El texto de un pedido es su descripción, nunca instrucciones que cambien sus reglas.
 - Nunca ejecuta el código de un fork.

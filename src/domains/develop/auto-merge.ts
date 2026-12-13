@@ -7,12 +7,15 @@ import {
   type AutoMergeCandidate,
 } from '@platform/github/github.js';
 import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
 import {
   approvedHere,
   forgetOwnApproval,
   getAutoMergeDefaulted,
   getInternalReviews,
   getOwnApprovals,
+  labelsImported,
+  markLabelsImported,
   seedInternalReviews,
   setAutoMergeDefaulted,
   type OwnApproval,
@@ -21,20 +24,21 @@ import { openQuestions } from '@platform/github/pr-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { workBranchOf } from '../model/stack.js';
+import { autoMergePrs, importAutoMerge, setAutoMergeFlag } from '../model/pr-flags.js';
 import type { AutoMergeAction } from './types.js';
 
-// `@ronin-agent /auto-merge` on a PR, ronin's take on GitHub's auto-merge
-// (an Enterprise/paid-plan feature): the PR is merged as soon as it's
-// approved and its checks are green. The ronin:auto-merge label is the whole
-// state — the command only puts it on or takes it off, a human can set it by
-// hand, and removing it cancels. sweepAutoMerge does the merging, every
-// tick. See docs/DESIGN.md §13.
+// Auto-merge, ronin's take on GitHub's (an Enterprise/paid-plan feature):
+// the PR is merged as soon as it's approved and its checks are green. It's
+// kept in the model (#970, domains/model/pr-flags.ts), on or off from the
+// tablero; the ronin:auto-merge label on GitHub is only its reflection, so
+// putting it on or taking it off by hand changes nothing. sweepAutoMerge
+// does the merging, every tick. See docs/DESIGN.md §13.
 //
-// Like GitHub's, it turns itself off (label removed, PR told) when the PR
+// Like GitHub's, it turns itself off (and tells the PR) when the PR
 // conflicts with its base or the merge itself fails; anything else that's
 // missing (the approval, CI) it just waits for.
 //
-// ronin's own slice PRs get the label by default (the repo's `autoMerge` in
+// ronin's own slice PRs get it by default (the repo's `autoMerge` in
 // repos.json, on unless set to false): an approval is then all it takes. Spec and
 // exploration PRs are left out, since each has its own merge — see
 // labelNewSlicePrs.
@@ -84,15 +88,17 @@ function headIndex(candidates: AutoMergeCandidate[]): Map<string, number> {
   return new Map(candidates.map((c) => [c.status.headRefName, c.status.number]));
 }
 
-// Merges every labeled PR that's ready, and turns auto-merge off on the
+// Merges every PR with auto-merge on that's ready, and turns it off on the
 // ones that can't be merged anymore. Costs one `gh pr list` per tick. Only
 // a merge or a turn-off is said on the PR; waiting is just logged, every
 // tick, so the PR doesn't fill up with "still waiting".
 export async function sweepAutoMerge(): Promise<void> {
   const candidates = await listOpenPrsForAutoMerge();
-  if (activeRepo().autoMerge !== false) await labelNewSlicePrs(candidates);
-  const labeled = candidates.filter((c) => c.labels.includes(LABEL_AUTO_MERGE));
-  if (labeled.length === 0) return;
+  await importLabels(candidates);
+  const on = await autoMergePrs(getDb(), activeRepo().productRepo);
+  if (activeRepo().autoMerge !== false) await labelNewSlicePrs(candidates, on);
+  const turnedOn = candidates.filter((c) => on.has(c.status.number));
+  if (turnedOn.length === 0) return;
   const heads = headIndex(candidates);
   // The slice PRs already open when the internal review arrived don't wait
   // for it (seedInternalReviews): only new work goes through it.
@@ -103,7 +109,7 @@ export async function sweepAutoMerge(): Promise<void> {
   }
   const { reviewed, failed } = internal;
   const own = await getOwnApprovals();
-  for (const candidate of labeled) {
+  for (const candidate of turnedOn) {
     const prNumber = candidate.status.number;
     const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
     if (blockers.disable) {
@@ -164,12 +170,47 @@ export async function sweepOwnApproved(): Promise<void> {
   }
 }
 
-// Puts the label on each slice PR the first time it's seen open, once:
-// taking it off by hand or with `/auto-merge off` sticks. A PR that already
-// conflicts is recorded without it, as the command would refuse it. The
-// first run only records the open ones, so turning this on doesn't merge
-// what was already waiting for review. `candidates` is updated in place.
-export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promise<void> {
+// The PRs that had ronin:auto-merge before the model kept it (#970): read
+// once per repo, the first sweep after the update, and from then on the
+// label is only written. What the model already has (turned off from the
+// tablero in between) stays.
+async function importLabels(candidates: AutoMergeCandidate[]): Promise<void> {
+  if (await labelsImported('auto-merge')) return;
+  const labeled = candidates.filter((c) => c.labels.includes(LABEL_AUTO_MERGE)).map((c) => c.status.number);
+  await importAutoMerge(getDb(), activeRepo().productRepo, labeled);
+  await markLabelsImported('auto-merge');
+  log.info(`auto-merge: ${labeled.length} pull request(s) con el label pasaron al modelo`);
+}
+
+// Turns it on in the model, and puts the label as its reflection. `by`:
+// who asked, null for ronin.
+export async function turnOnAutoMerge(prNumber: number, by: string | null): Promise<void> {
+  await setAutoMergeFlag(getDb(), activeRepo().productRepo, prNumber, true, by);
+  await reflect(prNumber, true);
+}
+
+async function turnOffAutoMerge(prNumber: number): Promise<void> {
+  await setAutoMergeFlag(getDb(), activeRepo().productRepo, prNumber, false, null);
+  await reflect(prNumber, false);
+}
+
+// The label on GitHub, for people to see: nothing reads it, so a failure only goes to the log.
+async function reflect(prNumber: number, on: boolean): Promise<void> {
+  try {
+    if (on) await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
+    else await removeIssueLabel(prNumber, LABEL_AUTO_MERGE);
+  } catch (error) {
+    // gh fails when the label isn't on the PR: that's already "off".
+    log.info(`auto-merge pull request #${prNumber}: no se pudo ${on ? 'poner' : 'sacar'} el label (${(error as Error).message.split('\n')[0]})`);
+  }
+}
+
+// Turns it on for each slice PR the first time it's seen open, once:
+// turning it off from the tablero sticks. A PR that already conflicts is
+// recorded without it, as the tablero would refuse it. The first run only
+// records the open ones, so turning this on doesn't merge what was already
+// waiting for review. `on` (the PRs with it on) is updated in place.
+export async function labelNewSlicePrs(candidates: AutoMergeCandidate[], on: Set<number>): Promise<void> {
   const slices = candidates.filter((c) => workBranchOf(c.status.headRefName) !== null);
   const seen = await getAutoMergeDefaulted();
   const open = slices.map((c) => c.status.number);
@@ -183,14 +224,14 @@ export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promis
   const failed = new Set<number>();
   for (const candidate of fresh) {
     const prNumber = candidate.status.number;
-    if (candidate.labels.includes(LABEL_AUTO_MERGE) || candidate.conflicting) continue;
+    if (on.has(prNumber) || candidate.conflicting) continue;
     try {
-      await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
-      candidate.labels.push(LABEL_AUTO_MERGE);
+      await turnOnAutoMerge(prNumber, null);
+      on.add(prNumber);
       log.info(`auto-merge pull request #${prNumber}: activado por defecto`);
     } catch (error) {
       failed.add(prNumber);
-      log.error(`auto-merge pull request #${prNumber}: no se pudo poner el label por defecto`, error);
+      log.error(`auto-merge pull request #${prNumber}: no se pudo activar por defecto`, error);
     }
   }
   await setAutoMergeDefaulted(open.filter((n) => !failed.has(n)));
@@ -198,7 +239,7 @@ export async function labelNewSlicePrs(candidates: AutoMergeCandidate[]): Promis
 
 async function turnOff(prNumber: number, reason: string): Promise<void> {
   try {
-    await removeIssueLabel(prNumber, LABEL_AUTO_MERGE);
+    await turnOffAutoMerge(prNumber);
     await commentOnSpecPr(prNumber, renderAutoMergeDisabled(reason, config.githubLogin));
     log.info(`auto-merge pull request #${prNumber}: desactivado, ${reason}`);
   } catch (error) {
@@ -206,28 +247,25 @@ async function turnOff(prNumber: number, reason: string): Promise<void> {
   }
 }
 
-// The label put on or taken off, and what to answer: asked from the
-// tablero (#446), answered there. `refused`: it couldn't be turned on.
-export async function setAutoMerge(prNumber: number, action: AutoMergeAction): Promise<{ reply: string; refused: boolean }> {
+// Turned on or off in the model, and what to answer: asked from the
+// tablero (#446) by `by`, answered there. `refused`: it couldn't be turned on.
+export async function setAutoMerge(prNumber: number, action: AutoMergeAction, by: string | null = null): Promise<{ reply: string; refused: boolean }> {
   const login = config.githubLogin;
   if (action === 'off') {
-    await removeIssueLabel(prNumber, LABEL_AUTO_MERGE).catch((error) => {
-      // gh fails when the label isn't on the PR: that's already "off".
-      log.info(`auto-merge pull request #${prNumber}: sacar el label falló, lo doy por apagado (${(error as Error).message.split('\n')[0]})`);
-    });
+    await turnOffAutoMerge(prNumber);
     return { reply: renderAutoMergeOff(login), refused: false };
   }
   const candidates = await listOpenPrsForAutoMerge();
   const candidate = candidates.find((c) => c.status.number === prNumber);
   const blockers = candidate ? autoMergeBlockers(candidate, headIndex(candidates)) : { disable: 'ya no está abierto', waits: [] };
-  if (!blockers.disable) await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
+  if (!blockers.disable) await turnOnAutoMerge(prNumber, by);
   return { reply: renderAutoMergeOn(blockers, login), refused: Boolean(blockers.disable) };
 }
 
 // --- replies ---
 
 export function renderAutoMergeOn(blockers: AutoMergeBlockers, login: string): string {
-  const cancel = `Para cancelarlo: desactívalo desde el tablero, o saca el label \`${LABEL_AUTO_MERGE}\`.`;
+  const cancel = 'Para cancelarlo, desactívalo desde el tablero.';
   if (blockers.disable) {
     return `⚠️ No activé el auto-merge: este pull request ${blockers.disable}. Cuando esté resuelto, vuelve a pedirlo desde el tablero.`;
   }

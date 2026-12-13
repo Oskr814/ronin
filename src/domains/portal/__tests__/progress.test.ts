@@ -5,9 +5,11 @@ import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, updateRequest, type PortalRequest } from '../requests.js';
 import type { RequestProgress } from '../tracker.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import { autoMergeOf } from '@domains/model/pr-flags.js';
 
 // The portal is in the database (#831).
-useTestDb([
+const db = useTestDb([
+  'pr_flags',
   'portal_requests',
   'portal_users',
   'meetings',
@@ -26,7 +28,11 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
 const addIssueLabel = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('@platform/github/github.js', () => ({ addIssueLabel: (...args: unknown[]) => addIssueLabel(...args), getPrFileNames: async () => ['O.tsx'] }));
+vi.mock('@platform/github/github.js', () => ({
+  addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
+  removeIssueLabel: vi.fn(),
+  getPrFileNames: async () => ['O.tsx'],
+}));
 const approvePr = vi.fn(async (..._args: unknown[]) => ({ id: 1, url: 'u' }));
 vi.mock('@platform/github/github-as-user.js', () => ({ approvePr: (...args: unknown[]) => approvePr(...args) }));
 const saveResolved = vi.fn(async (..._args: unknown[]) => {});
@@ -84,7 +90,7 @@ beforeEach(async () => {
 });
 
 describe('a portal request, by its work in the model (#838)', () => {
-  it('puts ronin:auto-merge on the PR ronin opened, tells the team, and keeps the person posted', async () => {
+  it('turns auto-merge on for the PR ronin opened, with its label, tells the team, and keeps the person posted', async () => {
     const n = await approvedRequest();
     at(901, 'in_review', [{ pr: 950, state: 'open' }]);
 
@@ -93,6 +99,7 @@ describe('a portal request, by its work in the model (#838)', () => {
     sendMail.mockClear();
     await syncRequestProgress();
 
+    expect(await autoMergeOf(db(), 'northwind/shoppingcart', 950)).toBe(true);
     expect(addIssueLabel).toHaveBeenCalledOnce();
     expect(addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
     expect(r).toMatchObject({ status: 'approved', pr: 950 });

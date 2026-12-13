@@ -1,8 +1,9 @@
+import { turnOnAutoMerge } from '../develop/auto-merge.js';
 import { noteMergedChange } from '../develop/autonomy/outcomes.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { addIssueLabel, getPrFileNames } from '@platform/github/github.js';
+import { getPrFileNames } from '@platform/github/github.js';
 import { approvePr } from '@platform/github/github-as-user.js';
 import { log } from '@platform/logger.js';
 import { teamTo } from '@platform/notify/notifications.js';
@@ -20,7 +21,7 @@ import { requestWorkProgress } from './tracker.js';
 // it whenever the model moved a work or a change (apps/api/jobs/scheduler.ts),
 // and it does only what changed since the request last saw it.
 //   - Approved, or a reported error's small fix (#137): the work's first
-//     change is the PR ronin opened. It gets ronin:auto-merge (it merges
+//     change is the PR ronin opened. It gets auto-merge (it merges
 //     once a dev approves it and CI is green, auto-merge.ts) and the team
 //     hears it waits for them; merged, the person hears it goes out in the
 //     next release. When the dev who decided chose to deploy it (#353),
@@ -125,9 +126,9 @@ async function approveAsDecider(request: PortalRequest, pr: number): Promise<boo
   return ok;
 }
 
-// The PR ronin opened for it: ronin:auto-merge, the person and the team hear it.
+// The PR ronin opened for it: auto-merge on, the person and the team hear it.
 async function opened(request: PortalRequest, pr: number): Promise<void> {
-  await addIssueLabel(pr, LABEL_AUTO_MERGE);
+  await turnOnAutoMerge(pr, null);
   const approved = await approveAsDecider(request, pr);
   const updated = await updateRequest(request.number, (r) => {
     if (!unchanged(r, request)) return undefined;
@@ -139,7 +140,7 @@ async function opened(request: PortalRequest, pr: number): Promise<void> {
   });
   if (!updated) return;
 
-  log.info(`portal: el pedido P-${request.number} tiene el pull request #${pr}, con ${LABEL_AUTO_MERGE}`);
+  log.info(`portal: el pedido P-${request.number} tiene el pull request #${pr}, con auto-merge`);
   await sendPortalMails(updated, [
     {
       ...teamPrMail(updated, await getUser(updated.userId), await teamTo('pedido-revisar'), `https://github.com/${request.repo}/pull/${pr}`),

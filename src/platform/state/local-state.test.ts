@@ -266,9 +266,10 @@ describe('toEntries / fromEntries', () => {
       linearPending: [{ number: 12, projectName: 'P', since: '2026-10-20T00:00:00Z' }],
       ownApprovals: { 34: { sha: 'aaa', by: 'ana-dev', at: '2026-11-18T00:00:00Z' } },
       autoMergeDefaulted: [],
+      labelsImported: ['auto-merge', 'spec'],
     };
     expect(fromEntries(toEntries(state))).toEqual(state);
-    const { autoMergeDefaulted: _, ...unseeded } = state;
+    const { autoMergeDefaulted: _, labelsImported: _labels, ...unseeded } = state;
     expect(fromEntries(toEntries(unseeded))).toEqual(unseeded);
   });
 });

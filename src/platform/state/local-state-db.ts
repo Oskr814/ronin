@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import type { Db } from '../db/db.js';
-import type { LocalState } from './local-state.js';
+import type { LabelsImported, LocalState } from './local-state.js';
 
 // The local state of a repo in Postgres (#235, stage 3.3), with
 // DATABASE_URL: one row of repo_state per entry, so a write touches only
@@ -30,6 +30,7 @@ const AUTO_MERGE = 'auto-merge-defaulted';
 const INTERNAL_REVIEW_SEEDED = 'internal-review-seeded';
 const AUTO_DEPLOY = 'auto-deploy';
 const REPO_CI = 'repo-ci';
+const LABELS_IMPORTED = 'labels-imported';
 
 export function toEntries(state: LocalState): Entry[] {
   const entries: Entry[] = [];
@@ -42,6 +43,7 @@ export function toEntries(state: LocalState): Entry[] {
   if (state.internalReviewSeeded) entries.push({ kind: INTERNAL_REVIEW_SEEDED, key: '', value: true });
   if (state.autoDeploy) entries.push({ kind: AUTO_DEPLOY, key: '', value: state.autoDeploy });
   if (state.repoCi) entries.push({ kind: REPO_CI, key: '', value: state.repoCi });
+  for (const kind of new Set(state.labelsImported ?? [])) entries.push({ kind: LABELS_IMPORTED, key: kind, value: true });
   return entries;
 }
 
@@ -69,6 +71,7 @@ export function fromEntries(entries: Entry[]): LocalState {
     else if (kind === INTERNAL_REVIEW_SEEDED) state.internalReviewSeeded = true;
     else if (kind === AUTO_DEPLOY) state.autoDeploy = value as LocalState['autoDeploy'];
     else if (kind === REPO_CI) state.repoCi = value as LocalState['repoCi'];
+    else if (kind === LABELS_IMPORTED) state.labelsImported = [...(state.labelsImported ?? []), key as LabelsImported];
   }
   state.claimedIssues.sort((a, b) => a - b);
   state.linearPending.sort((a, b) => a.since.localeCompare(b.since));

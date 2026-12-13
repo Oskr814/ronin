@@ -216,7 +216,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   }
   if (p.kind === 'approve') {
     const checks = checksChip(v.item.pr?.checks);
-    const autoMerge = !pr.labels?.includes('ronin:auto-merge') && pr.mergeable !== 'CONFLICTING';
+    const autoMerge = !pr.autoMerge && pr.mergeable !== 'CONFLICTING';
     const asking = questionsOf(v);
     const asks = asking?.on === 'pr' ? asking.questions.length : 0;
     const when = asks ? (

@@ -38,6 +38,9 @@ export interface Discussion {
   // A PR's: how many files it changes, all of them (the page's Archivos tab
   // says it before reading them, #656).
   changedFiles?: number;
+  // A PR's: ronin's auto-merge is on. The model's (#970), added by the
+  // dashboard (items/service/context.ts), never read from the label.
+  autoMerge?: boolean;
 }
 
 // Each reviewer's latest decision, in the order they took it: a later

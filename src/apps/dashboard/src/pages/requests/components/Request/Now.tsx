@@ -115,7 +115,7 @@ export function Now({ d }: { d: Detail }) {
           k,
           `Espera que un dev apruebe ${pr(d.pr)}`,
           desc(
-            `Es el arreglo del error, partiendo del test y el diff de la reproducción. Tiene ronin:auto-merge: se mergea solo cuando lo aprueben y el CI esté verde. Al mergear, ${who} recibe “listo”.`,
+            `Es el arreglo del error, partiendo del test y el diff de la reproducción. Tiene el auto-merge activado: se mergea solo cuando lo aprueben y el CI esté verde. Al mergear, ${who} recibe “listo”.`,
           ),
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );
@@ -180,7 +180,7 @@ export function Now({ d }: { d: Detail }) {
           k,
           `Espera que un dev apruebe ${pr(d.pr)}`,
           desc(
-            `Tiene ronin:auto-merge: se mergea solo cuando lo aprueben y el CI esté verde. Al mergear, ${who} recibe “listo, sale en la próxima actualización”.`,
+            `Tiene el auto-merge activado: se mergea solo cuando lo aprueben y el CI esté verde. Al mergear, ${who} recibe “listo, sale en la próxima actualización”.`,
           ),
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );

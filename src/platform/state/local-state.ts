@@ -3,10 +3,10 @@ import { activeRepo, currentRepo } from '../agents/repo-context.js';
 import { getDb } from '../db/db.js';
 import { release, tryTake } from '../locks/locks-db.js';
 import { readStateDb, writeStateDb } from './local-state-db.js';
-import type { AutoDeployState, BlockRecord, LocalState, OwnApproval } from './local-state-types.js';
+import type { AutoDeployState, BlockRecord, LabelsImported, LocalState, OwnApproval } from './local-state-types.js';
 
 // The state's shape is in local-state-types.ts.
-export type { AutoDeployState, BlockRecord, LinearPending, LocalState, OwnApproval } from './local-state-types.js';
+export type { AutoDeployState, BlockRecord, LabelsImported, LinearPending, LocalState, OwnApproval } from './local-state-types.js';
 
 // Serializes the read-modify-write span of a repo's state: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event
@@ -273,6 +273,19 @@ export async function setAutoMergeDefaulted(prNumbers: number[]): Promise<void> 
   return withLocalStateLock(async () => {
     const state = await readLocalState();
     state.autoMergeDefaulted = prNumbers;
+    await writeLocalState(state);
+  });
+}
+
+// Whether the repo's labels of this kind are already in the model (#970).
+export async function labelsImported(kind: LabelsImported): Promise<boolean> {
+  return ((await readLocalState()).labelsImported ?? []).includes(kind);
+}
+
+export async function markLabelsImported(kind: LabelsImported): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.labelsImported = [...new Set([...(state.labelsImported ?? []), kind])];
     await writeLocalState(state);
   });
 }

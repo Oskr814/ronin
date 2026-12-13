@@ -927,6 +927,19 @@ export interface SyncCursorsTable {
   updated_at: Stamp;
 }
 
+// What ronin decides about a pull request outside the code contract (#970,
+// domains/model/pr-flags.ts): its auto-merge, and a spec's state.
+export type SpecPrState = 'ready' | 'in-progress' | 'blocked' | 'done';
+
+export interface PrFlagsTable {
+  repo: string;
+  pr: number;
+  auto_merge: ColumnType<boolean, boolean | undefined, boolean>;
+  auto_merge_by: ColumnType<string | null, string | null | undefined, string | null>;
+  spec_state: ColumnType<SpecPrState | null, SpecPrState | null | undefined, SpecPrState | null>;
+  updated_at: Stamp;
+}
+
 export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
@@ -995,4 +1008,5 @@ export interface Database {
   metrics_items: MetricsItemsTable;
   tracker_projects: TrackerProjectsTable;
   work_project_checks: WorkProjectChecksTable;
+  pr_flags: PrFlagsTable;
 }
