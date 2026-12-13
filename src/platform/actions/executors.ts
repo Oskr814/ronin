@@ -1,21 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
-import {
-  addIssueAssignees,
-  createIssue,
-  createPullRequest,
-  getIssueBody,
-  getPullRequestStatus,
-  postIssueComment,
-  replyToComment,
-  resolveReviewThread,
-  setIssueBody,
-  setPullRequestBody,
-  type CommentKind,
-} from '../github/github.js';
+import { createIssue, getIssueBody, setIssueBody, type CommentKind } from '../github/github.js';
 import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
+import { activeCode, asRonin, commentAsRonin, replyAsRonin, threadRef } from './ronin-writes.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
 import type { TechnicalProposal } from '../agents/scope.js';
@@ -26,7 +15,8 @@ import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type Vali
 
 // What each action does, once catalog.ts accepted it: as ronin, with its
 // write token — the agent only ever sees the result. Called inside the
-// run's withActiveRepo, so github.ts writes to the run's repo.
+// run's withActiveRepo: what goes to its pull request goes through the
+// repo's code integration (ronin-writes.ts), with the connection's account.
 
 // The run's checkout, and how to run git in it: as the agent's user when it
 // owns it (agent-user.ts) — its config and hooks are the agent's to write,
@@ -250,6 +240,11 @@ function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }
   }
 }
 
+// The number people call a change by, from its key (owner/repo#12, !12).
+function numberOf(key: string): number {
+  return Number(/(\d+)$/.exec(key)?.[1]);
+}
+
 // The issues each run opened (issue.create), against its limit.
 const opened = new WeakMap<RunScope, number>();
 
@@ -263,8 +258,13 @@ export async function executeAction(
     case 'pr.reply': {
       // A request from the tablero (#446) is answered there, not on GitHub.
       const asked = scope.triggers.find((t) => t.id === action.input.commentId && t.kind === 'command');
-      if (asked) await answerTableroMention(asked.id, action.input.body);
-      else await replyToComment(prNumberOf(scope), { id: action.input.commentId, kind: 'review' }, action.input.body);
+      if (asked) {
+        await answerTableroMention(asked.id, action.input.body);
+        return {};
+      }
+
+      const thread = scope.threads.find((t) => t.commentId === action.input.commentId);
+      await replyAsRonin(prNumberOf(scope), { id: action.input.commentId, kind: 'review' }, action.input.body, thread?.threadId);
       return {};
     }
     case 'pr.comment': {
@@ -274,15 +274,20 @@ export async function executeAction(
         await answerTableroMention(asked.id, action.input.body);
         return {};
       }
-      return { url: (await postIssueComment(prNumberOf(scope), action.input.body)).url };
+      return { url: (await commentAsRonin(prNumberOf(scope), action.input.body)).url };
     }
-    case 'pr.resolve-thread':
-      await resolveReviewThread(scope.threads.find((t) => t.commentId === action.input.commentId)!.threadId);
+    case 'pr.resolve-thread': {
+      const repo = await activeCode();
+      const thread = scope.threads.find((t) => t.commentId === action.input.commentId)!;
+      await repo.code.resolveThread(repo.change(prNumberOf(scope)), threadRef(repo, thread.threadId), true, null);
       return {};
+    }
     case 'pr.update-body': {
-      const refused = bodyKeepsWhatItMust((await getPullRequestStatus(prNumberOf(scope))).body, action.input.body);
+      const repo = await activeCode();
+      const change = repo.change(prNumberOf(scope));
+      const refused = bodyKeepsWhatItMust((await repo.code.getChange(change)).body, action.input.body);
       if (refused) throw new ActionRefused(refused);
-      await setPullRequestBody(prNumberOf(scope), action.input.body);
+      await repo.code.updateChange(change, { body: asRonin(action.input.body) });
       return {};
     }
     case 'pr.create': {
@@ -293,9 +298,18 @@ export async function executeAction(
       // tone: keep, an answer to the agent.
       if (!pushed) throw new ActionRefused('la rama no está en GitHub todavía: súbela con git.push antes de abrir el PR');
       if (openChange) return await openChange({ title: action.input.title, body: action.input.body });
-      const number = await createPullRequest({ head: scope.headRef!, base: pr.base, title: action.input.title, body: action.input.body, draft: pr.draft });
-      if (pr.assignee) await addIssueAssignees(number, [pr.assignee]);
-      return { number };
+      // Without the work's tools, straight through the code integration.
+      const repo = await activeCode();
+      const ref = await repo.code.openChange({
+        project: repo.project,
+        branch: scope.headRef!,
+        base: pr.base,
+        title: action.input.title,
+        body: asRonin(action.input.body),
+        draft: pr.draft,
+      });
+      const opened = await repo.code.getChange(ref);
+      return { number: numberOf(opened.key), url: opened.url };
     }
     case 'issue.comment': {
       // A run that only answers requests from the tablero (#446) says it there.
@@ -310,7 +324,7 @@ export async function executeAction(
         if (!comment) throw new ActionRefused('esta corrida no puede comentar en el issue de su trabajo');
         return await comment(action.input.body);
       }
-      return { url: (await postIssueComment(number, action.input.body)).url };
+      return { url: (await commentAsRonin(number, action.input.body)).url };
     }
     case 'issue.update-body': {
       const issue = scope.issue!;

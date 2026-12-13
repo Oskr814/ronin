@@ -1,5 +1,6 @@
 import { getDb } from '@platform/db/db.js';
-import { replyToComment, type Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/github/github.js';
+import { replyAsRonin } from '@platform/actions/ronin-writes.js';
 import { claimCommand, finishCommand, getCommand, listCommands, noteCommand, requeueCommand, waitingCommands, type Command } from './store.js';
 
 // What's asked of ronin on a PR from the tablero in words (#446): an
@@ -124,10 +125,11 @@ export async function issuesWithTableroCommands(repo: () => string): Promise<num
   return rows.flatMap((r) => (r.number === null ? [] : [r.number]));
 }
 
-// Answers whoever asked: in the command, or on GitHub as before.
+// Answers whoever asked: in the command, or where the comment was left,
+// through the repo's code integration.
 export async function replyToAsker(number: number, comment: Pick<Comment, 'id' | 'kind'>, body: string): Promise<void> {
   if (isTableroMention(comment)) await answerTableroMention(comment.id, body);
-  else await replyToComment(number, comment, body);
+  else await replyAsRonin(number, comment, body);
 }
 
 // What's asked on an exploration PR's findings from the tablero (#446): a

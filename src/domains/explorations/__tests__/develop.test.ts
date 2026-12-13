@@ -22,9 +22,10 @@ vi.mock('@platform/state/processed-comments.js', () => ({
 const replyToComment = vi.fn();
 const listIssuesWithLabel = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
-  replyToComment: (...args: unknown[]) => replyToComment(...args),
   listIssuesWithLabel: (...args: unknown[]) => listIssuesWithLabel(...args),
 }));
+// What ronin answers on GitHub goes through the code integration (#970).
+vi.mock('@platform/actions/ronin-writes.js', () => ({ replyAsRonin: (...args: unknown[]) => replyToComment(...args) }));
 vi.mock('@platform/agents/agent-task.js', () => ({}));
 vi.mock('../run.js', () => ({}));
 vi.mock('../inventory.js', () => ({ explorationOutDir: () => base }));
