@@ -1,5 +1,5 @@
-import type { ExternalRef, IdempotencyKey, IdentityRef } from '../../contract/common.js';
-import type { TaskView } from '../../contract/issues.js';
+import type { ExternalRef, IdempotencyKey, IdentityRef } from '@platform/integrations/contract/common.js';
+import type { TaskView } from '@platform/integrations/contract/issues.js';
 
 // How the fake tracker (issues.ts) keeps its works.
 
