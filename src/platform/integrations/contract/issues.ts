@@ -66,6 +66,9 @@ export interface ExternalWork {
   // Only when closed: done, or closed without doing it.
   closedReason: ClosedReason | null;
   assignee: IdentityRef | null;
+  // Who opened it in the tracker; null when it doesn't say (a deleted account).
+  author: IdentityRef | null;
+  createdAt: Date;
   // Whether it shows as blocked: what ronin reflected, or what a person put
   // or took off by hand.
   blocked: boolean;
@@ -75,6 +78,13 @@ export interface ExternalWork {
   stacked?: boolean;
   url: string;
   updatedAt: Date;
+}
+
+// A closed work, with the change whose merge closed it: the key of the
+// change in the code integration (owner/repo#N). null when it closed by
+// hand, or the tracker can't tell.
+export interface ClosedWork extends ExternalWork {
+  closedBy: string | null;
 }
 
 // A comment on a work, as the tracker shows it (#501, B5b: the dashboard's
@@ -137,7 +147,15 @@ export interface Proposal {
 }
 
 export interface IssuesIntegration extends Connection<IssuesCapabilities> {
+  // A ref of a change, where the tracker numbers works and changes alike
+  // (GitHub): not_found, it isn't a work.
   get(ref: ExternalRef): Promise<ExternalWork>;
+  // Where works are numbered by project (GitHub Issues, GitLab): the ref of
+  // the work people call by that number in `project` (#12), without
+  // reading it, as the code contract's changeRef. A tracker with keys of
+  // its own (ENG-12) doesn't have it. Where works and changes share the
+  // numbers, get() of a change's says not_found.
+  workRef?(project: ProjectRef, number: number): ExternalRef;
   // Creates it once per key: the key goes where the integration can keep it
   // (a hidden marker in the description) and is looked for before writing,
   // so creating it again returns the one there is.
@@ -195,6 +213,11 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // repo's), the last changed first, up to `first` (#501, B6d, B7f): what
   // the dashboard offers to delegate, what a meeting is read against.
   openWorks(opts?: { first?: number; project?: ProjectRef }): Promise<ExternalWork[]>;
+  // The works of the scope (or of `project`) closed lately, the last
+  // changed first, up to `first`, each with the change that closed it:
+  // what the dashboard still shows of what ronin worked on. Where the
+  // tracker can say it.
+  closedWorks?(opts?: { first?: number; project?: ProjectRef }): Promise<ClosedWork[]>;
   // The open works of the scope (or of `project`) assigned to the
   // connection's own account: ronin's, or the token owner's in a local
   // install. The last changed first, up to `first`. It's what the dashboard

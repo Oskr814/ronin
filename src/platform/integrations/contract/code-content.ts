@@ -25,6 +25,8 @@ export interface ChangeFiles {
   // The commits the diff is between: the change's head and its base.
   headSha: string;
   baseSha: string;
+  // Who opened the change, as getChange says.
+  author: IdentityRef | null;
   files: ChangedFile[];
   // The integration lists only so many (GitHub, 3000): there are more.
   truncated: boolean;

@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { getDb, type Db } from '@platform/db/db.js';
 import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
-import type { CodeIntegration, ProjectRef } from '@platform/integrations/contract/code.js';
+import type { CodeCapabilities, CodeIntegration, ProjectRef } from '@platform/integrations/contract/code.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { githubConnection } from './credentials.js';
 import { connectionRegistry, type ConnectionRegistry } from './registry.js';
@@ -155,6 +155,24 @@ export function codeOf(repo: string): Promise<RepoCode> {
 // account to write with, unauthorized with NOT_CONNECTED.
 export function personIdentity(login: string, repo: RepoCode): Promise<IdentityRef> {
   return processCodeOf().personIdentity(login, repo);
+}
+
+// What each repo's code integration can do (#970), for the dashboard: it
+// doesn't offer what the integration hasn't got (Visto, a pending review).
+// A repo whose integration can't be built yet is left out: the dashboard
+// goes on as with GitHub.
+export async function codeCapabilities(repos: string[]): Promise<Record<string, CodeCapabilities>> {
+  const read = await Promise.all(
+    repos.map(async (repo) => {
+      try {
+        return [[repo, { ...(await codeOf(repo)).code.capabilities }] as const];
+      } catch {
+        return [];
+      }
+    }),
+  );
+
+  return Object.fromEntries(read.flat());
 }
 
 // A workspace's code connection changed: the next codeOf reads it again.

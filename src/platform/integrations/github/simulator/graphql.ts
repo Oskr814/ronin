@@ -19,6 +19,9 @@ import { SimGraphqlError, SimPartial, type GithubSimulator, type SimAutoMerge, t
 //   PullRequestsByUpdated($owner, $name, $first?, $after?, $direction?, $states?)
 //       → { repository: { pullRequests: { nodes, pageInfo } } }, by
 //         updatedAt (DESC unless $direction is ASC); GitHub has no `since` here
+//   IssueClosers($owner, $name, $n0, $n1…) → { repository: { i0, i1… } },
+//       one alias per issue number, with what closed it; the simulator
+//       doesn't close issues from pull requests: none
 //   ConvertPullRequestToDraft($pullRequestId)
 //   MarkPullRequestReadyForReview($pullRequestId)
 //   EnablePullRequestAutoMerge($pullRequestId, $mergeMethod?)
@@ -139,6 +142,19 @@ operations.set('PullRequestsByUpdated', (ctx) => {
   const page = connection(pulls, ctx);
 
   return { repository: { pullRequests: { ...page, nodes: page.nodes.map((p) => pullNode(ctx.sim, p)) } } };
+});
+
+operations.set('IssueClosers', (ctx) => {
+  const fullName = repoOf(ctx);
+  const repository: Record<string, unknown> = {};
+
+  for (const [name, value] of Object.entries(ctx.variables)) {
+    const alias = /^n(\d+)$/.exec(name);
+    const item = alias ? ctx.sim.repos.get(fullName)!.items.get(Number(value)) : undefined;
+    if (alias) repository[`i${alias[1]}`] = item && !item.pull ? { timelineItems: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } : null;
+  }
+
+  return { repository };
 });
 
 operations.set('ConvertPullRequestToDraft', (ctx) => {

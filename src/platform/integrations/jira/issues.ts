@@ -378,6 +378,10 @@ export class JiraIssues implements IssuesIntegration {
       assignee: n.fields.assignee
         ? { id: n.fields.assignee.accountId, ...(n.fields.assignee.displayName ? { login: n.fields.assignee.displayName } : {}) }
         : null,
+      author: n.fields.reporter
+        ? { id: n.fields.reporter.accountId, ...(n.fields.reporter.displayName ? { login: n.fields.reporter.displayName } : {}) }
+        : null,
+      createdAt: new Date(n.fields.created ?? n.fields.updated),
       blocked: labels.includes(this.blockedLabel),
       url,
       updatedAt: new Date(n.fields.updated),

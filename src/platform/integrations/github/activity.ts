@@ -57,7 +57,7 @@ const RELEASES_QUERY = `
 query RepoReleases($owner: String!, $repo: String!, $after: String) {
   repository(owner: $owner, name: $repo) {
     releases(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
-      nodes { tagName createdAt publishedAt isPrerelease isDraft }
+      nodes { tagName name url createdAt publishedAt isPrerelease isDraft }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -211,23 +211,26 @@ export function repoChangeActivity(client: GithubClient, repo: Repo, cursor: Cur
   return read<PullNode, ChangeActivity>(client, repo, cursor, opts, pullsQuery, 'pullRequests', '[OPEN, CLOSED, MERGED]', changeOf);
 }
 
-// Every published release since `since`, read whole each time: there are
-// few, and one can be edited or deleted.
-export async function repoReleases(client: GithubClient, repo: Repo, since: Date): Promise<Release[]> {
-  type Node = { tagName: string; createdAt: string; publishedAt: string | null; isPrerelease: boolean; isDraft: boolean };
+// Every published release since `since`, the newest first, read whole
+// each time: there are few, and one can be edited or deleted. With
+// `first`, it stops once it has that many.
+export async function repoReleases(client: GithubClient, repo: Repo, since: Date, first = Infinity): Promise<Release[]> {
+  type Node = { tagName: string; name: string | null; url: string; createdAt: string; publishedAt: string | null; isPrerelease: boolean; isDraft: boolean };
   const out: Release[] = [];
   let after: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < MAX_PAGES && out.length < first; page++) {
     const data: RepositoryOf<Node> = await client.graphql<RepositoryOf<Node>>(RELEASES_QUERY, { owner: repo.owner, repo: repo.name, after });
     if (!data.repository) throw new IntegrationError('not_found', `GitHub: no hay un repositorio ${repo.fullName}`);
 
     const { nodes, pageInfo } = data.repository.releases!;
     out.push(
-      ...nodes.filter((r) => !r.isDraft && r.publishedAt).map((r) => ({ tag: r.tagName, publishedAt: new Date(r.publishedAt!), prerelease: r.isPrerelease })),
+      ...nodes
+        .filter((r) => !r.isDraft && r.publishedAt && Date.parse(r.publishedAt) >= since.getTime())
+        .map((r) => ({ tag: r.tagName, name: r.name || r.tagName, url: r.url, publishedAt: new Date(r.publishedAt!), prerelease: r.isPrerelease })),
     );
     if (nodes.some((r) => Date.parse(r.createdAt) < since.getTime()) || !pageInfo.hasNextPage || !pageInfo.endCursor) break;
     after = pageInfo.endCursor;
   }
 
-  return out.filter((r) => r.publishedAt >= since);
+  return out.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime()).slice(0, first);
 }

@@ -15,7 +15,7 @@ import type {
   ReviewDecision,
 } from '../contract/code.js';
 import type { ChangeCommit, ChangedFile, ChangeFiles, ChangeFilter, ListedChange } from '../contract/code-content.js';
-import type { ChangeDiscussion, DiffSpot, PendingReviews, Reactions, ReviewInput, ViewedFiles } from '../contract/code-review.js';
+import type { ChangeDiscussion, DiffSpot, DiffThread, PendingReviews, Reactions, ReviewInput, ViewedFiles } from '../contract/code-review.js';
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { ReleasesRead } from '../contract/activity.js';
 import { IntegrationError } from '../contract/errors.js';
@@ -23,7 +23,7 @@ import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type F
 import type { FakeCi, StoredChange, StoredComment, StoredCommit } from './code/types.js';
 import { FakeCodeWorld } from './code/world.js';
 import { changeCommits, changeFiles, commitFiles, fileAt, listChanges, latestReviews } from './code/content.js';
-import { closeChange, commentAs, discussion, reply, resolveThread, review } from './code/review.js';
+import { closeChange, commentAs, commentNumber, commentRef, discussion, reply, resolveThread, review, threadOf } from './code/review.js';
 import { FakePendingReviews, FakeReactions, FakeViewedFiles } from './code/person.js';
 import { FakeCiJobs, FakeReleases } from './code/ci.js';
 
@@ -103,7 +103,7 @@ export class FakeCode implements CodeIntegration {
     if (this.capabilities.publishReleases) {
       const releases = new FakeReleases(this);
       this.releasePublishing = releases;
-      this.releases = (project, since) => releases.list(project, since);
+      this.releases = (project, since, opts) => releases.list(project, since, opts?.first);
     }
   }
 
@@ -159,6 +159,7 @@ export class FakeCode implements CodeIntegration {
       threads: [],
       pending: new Map(),
       viewed: new Map(),
+      createdAt: this.clock.now(),
       updatedAt: this.clock.now(),
       seq: this.log.bump(),
     };
@@ -193,7 +194,8 @@ export class FakeCode implements CodeIntegration {
   async setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void> {
     this.failures.check('setStatus');
 
-    this.world.setCheck(ref, status.name, status.state, status.url, status.commitSha);
+    // ronin's own error shows as a failure, as GitHub draws it.
+    this.world.setCheck(ref, status.name, status.state === 'error' ? 'failure' : status.state, status.url, status.commitSha);
   }
 
   // As a person or, with null, as the connection's account. The base's
@@ -281,6 +283,26 @@ export class FakeCode implements CodeIntegration {
     this.failures.check('discussion');
 
     return discussion(this, this.find(ref));
+  }
+
+  async threads(ref: ExternalRef): Promise<DiffThread[]> {
+    this.failures.check('discussion');
+
+    return discussion(this, this.find(ref)).threads;
+  }
+
+  async threadOf(ref: ExternalRef, comment: ExternalRef): Promise<DiffThread | null> {
+    this.failures.check('discussion');
+
+    return threadOf(this, this.find(ref), comment);
+  }
+
+  commentRef(project: ProjectRef, number: number): ExternalRef {
+    return commentRef(this, project, number);
+  }
+
+  commentNumber(comment: ExternalRef): number | null {
+    return commentNumber(this, comment);
   }
 
   async commentAs(ref: ExternalRef, as: IdentityRef, body: string, spot?: DiffSpot): Promise<ExternalRef> {
@@ -449,6 +471,7 @@ export class FakeCode implements CodeIntegration {
       ref: this.refOf(change),
       project: { repo: change.repo },
       key: change.id,
+      number: change.number,
       title: change.title,
       body: change.body,
       branch: change.branch,
@@ -464,7 +487,9 @@ export class FakeCode implements CodeIntegration {
       author: change.author,
       fromFork: change.fromFork,
       url: this.urlOf(change),
+      createdAt: change.createdAt,
       updatedAt: change.updatedAt,
+      changedFiles: changeFiles(this, change).files.length,
     };
   }
 }

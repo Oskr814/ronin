@@ -34,6 +34,9 @@ export interface StoredWork {
   comments: StoredComment[];
   // The tasks as the tracker shows them.
   tasks: TaskView[];
+  // The key of the change that closed it (world.close).
+  closedBy: string | null;
+  createdAt: Date;
   updatedAt: Date;
   seq: number;
 }

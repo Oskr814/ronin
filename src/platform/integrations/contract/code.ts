@@ -57,6 +57,8 @@ export interface ExternalChange {
   project: ProjectRef;
   // What people call it: owner/repo#12, !12.
   key: string;
+  // The number in its key, as changeRef takes it: 12.
+  number: number;
   title: string;
   body: string;
   branch: string;
@@ -76,7 +78,10 @@ export interface ExternalChange {
   // Its branch is in another repo (a fork): ronin doesn't run its code.
   fromFork: boolean;
   url: string;
+  createdAt: Date;
   updatedAt: Date;
+  // How many files its diff changes (changeFiles lists them).
+  changedFiles: number;
 }
 
 export interface OpenChange {
@@ -110,7 +115,9 @@ export interface ChangeStatus {
   // The commit it goes on: the head, without it. A status on a commit
   // that's no longer the head says nothing of the head's.
   commitSha?: string;
-  state: 'pending' | 'success' | 'failure';
+  // error: ronin itself failed to say (its review broke), not the code; it
+  // shows among the checks as a failure.
+  state: 'pending' | 'success' | 'failure' | 'error';
   description?: string;
   url?: string;
 }

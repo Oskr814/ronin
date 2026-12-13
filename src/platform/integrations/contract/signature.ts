@@ -1,3 +1,5 @@
+import type { Actor } from './common.js';
+
 // The visible signature (docs/INTEGRATIONS.md §5): what ronin writes with an
 // account that doesn't tell it from a person (`personal`, #503) says it's
 // ronin's, and who asked for it, at its foot. The outbox signs what it sends
@@ -33,4 +35,17 @@ export function withSignature(text: string, footer: string): string {
 // The text without any signature of ronin's.
 export function withoutSignature(text: string): string {
   return text.replace(SIGNED, '').trimEnd();
+}
+
+// What ronin writes with the connection's account, signed when that
+// account doesn't tell it from a person (§5: `personal`, #503), as the
+// outbox signs what it sends: for what still goes straight to the
+// integration, not through the outbox. `person` is who asked; without one,
+// the account's own (the dev, in a personal install).
+export function signedAs(actor: Actor, body: string, person?: { login: string | null; name: string } | null): string {
+  if (actor.distinctActor) return body;
+
+  const own = actor.identity?.login ?? actor.identity?.id ?? null;
+
+  return withSignature(body, signature(person ?? (own ? { login: own, name: own } : null)));
 }

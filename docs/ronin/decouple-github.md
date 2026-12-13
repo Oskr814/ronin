@@ -25,6 +25,20 @@ Pasar a borrador se queda en el contrato base (`updateChange({ draft })`): GitLa
 
 GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y GraphQL con nombre, sin el CLI `gh`), y la integración falsa en `integrations/fakes/code/`.
 
+**Lo que pidieron los pull requests de la etapa 2** (el pull request «K», apilado sobre las escrituras de una persona en issues):
+
+- **El cambio** dice su número (`number`, el de su clave: con `changeRef(project, number)` vuelve a su ref), cuándo se abrió (`createdAt`) y cuántos archivos cambia (`changedFiles`); `ListedChange` lo hereda. `ChangeFiles` dice quién lo abrió (`author`), sin otro `getChange`.
+- **Un estado `error`** en `ChangeStatus`: ronin mismo no pudo decir (su review se rompió). Se ve entre los checks como uno fallido, como en GitHub.
+- **Los releases** traen su título (`name`; sin uno, el tag) y su página (`url`), y `releases(project, since, { first })` da solo los últimos: ya no hace falta `publishRelease` para leer la URL de uno.
+- **Los comentarios por su número:** `commentRef(project, número, onDiff?)` arma la ref de uno que un webhook o un agente nombra por número (GitHub numera aparte los de la conversación y los del diff), y `commentNumber(ref)` devuelve el número. `threadOf(ref, comentario)` da el hilo del diff de un comentario, y `threads(ref)` solo los hilos, sin la conversación ni las reviews. Un hilo se nombra por el número de su primer comentario: `threadOf(cambio, commentRef(project, n, true))`. La ref de un comentario es estable: el núcleo puede guardarla para reconocerlo después.
+- **Reaccionar sin el cambio:** `reactions.react(on, comentario, reacción)` acepta el cambio o solo su proyecto (`ProjectRef`); GitHub encuentra el comentario por su id en el repositorio.
+- **Los issues** dicen quién los abrió (`author`) y cuándo (`createdAt`), en GitHub, Linear y JIRA. Donde el tracker numera sus trabajos por repositorio, `workRef(project, número)` arma la ref como `changeRef`; en GitHub, `get` de un número que es de un pull request dice `not_found`. `closedWorks({ first, project })` da los cerrados hace poco, cada uno con la clave del cambio que lo cerró (`closedBy`). `openWorks` de GitHub lee por páginas hasta tener los que se piden (antes, una sola página de 100).
+- **`issuesOf(repo)`** (`registry/issues-of.ts`), como `codeOf`: la integración de issues del workspace del repositorio, o la de GitHub de la instalación si no tiene una; `RepoIssues.work(n)` usa `workRef` cuando la integración lo tiene.
+- **Al núcleo:** `sameLogin` y `loginKey` (`contract/login.ts`), lo que ronin escribe y lee en la descripción de un cambio (`contract/change-body.ts`: `HELP_FOOTER_MARKER`, `closingRefs`, las preguntas…) y la firma del modo personal para lo que no pasa por el outbox (`signedAs(actor, texto, persona?)`, `contract/signature.ts`). `platform/github/login.ts` y `pr-body.ts` los reexportan mientras alguien los importe.
+- **Las capacidades al tablero:** el snapshot trae `capabilities`, las de la integración de código de cada repositorio (`codeCapabilities(repos)`), y el tablero las lee con `capabilitiesOfRepo(repo)`, para no ofrecer lo que la integración no tiene (Visto, una revisión pendiente).
+
+Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y asignar un cambio. ronin deja de usar labels; lo que hoy decide un label pasa al modelo, en un pull request aparte.
+
 **Lo que escribe una persona en un issue** (`contract/issues.ts`): `createAs(trabajo, persona)`, `commentAs(ref, texto, persona)` y `close(ref, 'completed' | 'not_planned', persona)`, con `null` para la conexión, como en el contrato de código. `close` devuelve si lo cerró (ya cerrado: nada y `false`). Escribir como la persona depende de la capacidad `personWrites`: GitHub Issues la tiene (con la cuenta de «Mis cuentas», por el mismo `clientFor` del registro que usa el merge; `integrations/github/issues/person.ts`), y sin ella todo va con la cuenta de la conexión, sea quien sea la persona. Linear y JIRA no la tienen: «Mis cuentas» solo conecta GitHub, así que escriben con la key o el token de la conexión. Quien llama puede mirar `capabilities.personWrites` para dejar «a pedido de @persona» en el texto. La identidad es la de `personIdentity(login, repo)`, que con GitHub Issues es la misma cuenta que en el código.
 
 ## Cómo se prueba
@@ -196,9 +210,9 @@ Los webhooks son de GitHub por naturaleza (su firma y sus eventos): lo que recib
 
 ### Lo que no es de GitHub
 
-- `pr-body.ts` (`closingRefs`, `withDashboardFooter`, `questionsIn`, `openQuestions`, `issueQuestions`, `withWorkReference`, `HELP_FOOTER_MARKER`, `WORK_REF_MARKER`): arman y leen el texto de ronin. Se mueven al núcleo tal como están.
+- `pr-body.ts` (`closingRefs`, `withDashboardFooter`, `questionsIn`, `openQuestions`, `issueQuestions`, `withWorkReference`, `HELP_FOOTER_MARKER`, `WORK_REF_MARKER`): arman y leen el texto de ronin. Ya están en el núcleo, tal como estaban (`contract/change-body.ts`).
 - `rate-limit.ts`, `rate-limit-headers.ts`, `run-memo.ts` (`withGithubMemo`), `isTransientGhError`: la plomería del cliente viejo. Se van con él.
-- `login.ts` (`sameLogin`): comparar dos cuentas es `sameIdentity` (`contract/common.ts`).
+- `login.ts` (`sameLogin`): comparar dos cuentas es `sameIdentity` (`contract/common.ts`); comparar dos logins, `sameLogin`, ya en el núcleo (`contract/login.ts`).
 
 ## La etapa 2 en pull requests paralelos
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
-import { itemOf } from './items.js';
+import { capabilitiesOfRepo, itemOf } from './items.js';
 import { S, type Item } from './store.js';
 
 // A slice's PR opened on its own page (openSlice) is an item of S.extra, not
@@ -32,5 +32,17 @@ describe('itemOf', () => {
     ]);
 
     expect(itemOf(snap, slicePr.id)).toBe(slicePr);
+  });
+});
+
+describe('capabilitiesOfRepo', () => {
+  it("gives what the repo's code integration can do, and nothing said for a repo the snapshot doesn't name", () => {
+    const snap = { items: [], previews: [], capabilities: { [REPO]: { pendingReview: false, viewedFiles: false } } } as unknown as Snapshot;
+
+    const known = capabilitiesOfRepo(REPO, snap);
+    const unknown = capabilitiesOfRepo('contoso/contoso', snap);
+
+    expect(known).toEqual({ pendingReview: false, viewedFiles: false });
+    expect(unknown).toEqual({});
   });
 });

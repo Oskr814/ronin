@@ -1,4 +1,5 @@
 import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
+import type { ProjectRef } from '@platform/integrations/contract/code.js';
 import type {
   ChangeComment,
   ChangeDiscussion,
@@ -165,6 +166,34 @@ export async function discussion(core: GithubCodeCore, ref: ExternalRef): Promis
     }),
     threads: threads.flatMap((t) => threadOf(core, t) ?? []),
   };
+}
+
+// Only the threads: one paged read, without the conversation and the reviews.
+export async function threads(core: GithubCodeCore, ref: ExternalRef): Promise<DiffThread[]> {
+  const { repo, number } = core.parseRef(ref);
+
+  return (await threadNodes(core.client, repo, number)).flatMap((t) => threadOf(core, t) ?? []);
+}
+
+// A comment on the diff is in a thread; one of the conversation isn't.
+export async function threadOfComment(core: GithubCodeCore, ref: ExternalRef, comment: ExternalRef): Promise<DiffThread | null> {
+  const id = commentNumber(core, comment);
+  if (id === null || !idOf(core, comment, 'comment', REVIEW_COMMENT)) return null;
+
+  return (await threads(core, ref)).find((t) => t.comments.some((c) => c.ref.id === `${REVIEW_COMMENT}${id}`)) ?? null;
+}
+
+// GitHub's ids are its own across repos: the project isn't in the ref.
+export function commentRef(core: GithubCodeCore, _project: ProjectRef, number: number, onDiff = false): ExternalRef {
+  return partRef(core, 'comment', onDiff ? `${REVIEW_COMMENT}${number}` : String(number));
+}
+
+export function commentNumber(core: GithubCodeCore, comment: ExternalRef): number | null {
+  if (comment.connectionId !== core.connectionId || comment.kind !== 'comment') return null;
+
+  const id = comment.id.startsWith(REVIEW_COMMENT) ? comment.id.slice(REVIEW_COMMENT.length) : comment.id;
+
+  return /^\d+$/.test(id) ? Number(id) : null;
 }
 
 export function linesOf(lines: DiffLines): Record<string, unknown> {

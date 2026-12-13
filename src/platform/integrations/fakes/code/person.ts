@@ -2,7 +2,8 @@ import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/c
 import type { DiffSpot, PendingReview, PendingReviews, Reaction, Reactions, ReviewVerdict, ViewedFiles } from '@platform/integrations/contract/code-review.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { FakeCode } from '../code.js';
-import { checkSpot, findComment, findThread } from './review.js';
+import type { ProjectRef } from '@platform/integrations/contract/code.js';
+import { changeOfComment, checkSpot, findComment, findThread } from './review.js';
 import type { StoredChange } from './types.js';
 
 // What's a person's own on a change of the fake code host (code.ts): their
@@ -151,10 +152,10 @@ export class FakeViewedFiles implements ViewedFiles {
 export class FakeReactions implements Reactions {
   constructor(private readonly fake: FakeCode) {}
 
-  async react(ref: ExternalRef, comment: ExternalRef, content: string): Promise<void> {
+  async react(on: ExternalRef | ProjectRef, comment: ExternalRef, content: string): Promise<void> {
     this.fake.failures.check('react');
 
-    const found = findComment(this.fake.find(ref), comment);
+    const found = findComment(changeOfComment(this.fake, on, comment), comment);
     const by = this.fake.actor.identity;
     if (!by) throw new IntegrationError('invalid', 'la conexión no tiene una cuenta con la que reaccionar');
     if (found.reactions.some((r) => r.content === content && r.by.id === by.id)) return;
@@ -162,9 +163,9 @@ export class FakeReactions implements Reactions {
     found.reactions.push({ content, by, at: this.fake.clock.now() });
   }
 
-  async reactionsOf(ref: ExternalRef, comment: ExternalRef): Promise<Reaction[]> {
+  async reactionsOf(on: ExternalRef | ProjectRef, comment: ExternalRef): Promise<Reaction[]> {
     this.fake.failures.check('reactionsOf');
 
-    return findComment(this.fake.find(ref), comment).reactions.map((r) => ({ ...r }));
+    return findComment(changeOfComment(this.fake, on, comment), comment).reactions.map((r) => ({ ...r }));
   }
 }

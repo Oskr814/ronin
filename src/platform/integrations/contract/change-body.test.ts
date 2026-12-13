@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { closingRefs, commentQuestions, HELP_FOOTER_MARKER, issueQuestions, openQuestions, questionsIn } from './pr-body.js';
+import { closingRefs, commentQuestions, HELP_FOOTER_MARKER, issueQuestions, openQuestions, questionsIn } from './change-body.js';
 
 describe('openQuestions', () => {
   it('reads the «Preguntas» section up to the next one', () => {

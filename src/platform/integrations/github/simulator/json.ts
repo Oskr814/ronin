@@ -296,6 +296,8 @@ export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     createdAt: iso(item.createdAt),
     updatedAt: iso(item.updatedAt),
     closedAt: iso(item.closedAt),
+    // The simulator keeps no files: a pull request changes one.
+    changedFiles: 1,
     latestReviews: {
       nodes: [...latest.values()].map((r) => ({
         author: actorNode(r.user),

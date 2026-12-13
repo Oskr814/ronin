@@ -11,7 +11,8 @@ import type {
 } from '@platform/integrations/contract/code-review.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { GithubClient } from '../client.js';
-import type { Repo } from '../shared.js';
+import type { ProjectRef } from '@platform/integrations/contract/code.js';
+import { repoOf, type Repo } from '../shared.js';
 import { idOf, partRef, REVIEW, REVIEW_COMMENT, THREAD, type GithubCodeCore } from './core.js';
 import {
   ADD_REVIEW,
@@ -236,19 +237,20 @@ export class GithubViewedFiles implements ViewedFiles {
 export class GithubReactions implements Reactions {
   constructor(private readonly core: GithubCodeCore) {}
 
-  async react(ref: ExternalRef, comment: ExternalRef, content: string): Promise<void> {
-    await this.core.client.rest('POST', this.pathOf(ref, comment), { content });
+  async react(on: ExternalRef | ProjectRef, comment: ExternalRef, content: string): Promise<void> {
+    await this.core.client.rest('POST', this.pathOf(on, comment), { content });
   }
 
-  async reactionsOf(ref: ExternalRef, comment: ExternalRef): Promise<Reaction[]> {
+  async reactionsOf(on: ExternalRef | ProjectRef, comment: ExternalRef): Promise<Reaction[]> {
     type Raw = { content: string; created_at: string; user: { id: number; login: string } | null };
-    const raw = await this.core.client.paginate<Raw>(this.pathOf(ref, comment));
+    const raw = await this.core.client.paginate<Raw>(this.pathOf(on, comment));
 
     return raw.flatMap((r) => (r.user ? [{ content: r.content, by: { id: String(r.user.id), login: r.user.login }, at: new Date(r.created_at) }] : []));
   }
 
-  private pathOf(ref: ExternalRef, comment: ExternalRef): string {
-    const { repo } = this.core.parseRef(ref);
+  // GitHub finds a comment by its id in the repo: the change isn't needed.
+  private pathOf(on: ExternalRef | ProjectRef, comment: ExternalRef): string {
+    const repo = 'repo' in on ? repoOf(on.repo) : this.core.parseRef(on).repo;
     const onDiff = idOf(this.core, comment, 'comment', REVIEW_COMMENT);
     const inConversation = comment.connectionId === this.core.connectionId && comment.kind === 'comment' && /^\d+$/.test(comment.id) ? comment.id : null;
     if (onDiff) return `/repos/${repo.fullName}/pulls/comments/${onDiff}/reactions`;

@@ -24,7 +24,10 @@ export interface JiraIssueNode {
     description: AdfNode | null;
     status: JiraStatus;
     assignee: JiraUser | null;
+    // Who opened it.
+    reporter?: JiraUser | null;
     labels: string[];
+    created?: string;
     updated: string;
     project: { key: string };
   };
@@ -54,6 +57,6 @@ export interface JiraSearchPage {
 }
 
 // The fields every read asks for.
-export const FIELDS = 'summary,description,status,assignee,labels,updated,project';
+export const FIELDS = 'summary,description,status,assignee,reporter,labels,created,updated,project';
 // The issue property and the comment property that keep ronin's key.
 export const PROPERTY = 'ronin';

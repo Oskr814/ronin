@@ -1,5 +1,5 @@
 import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
-import type { Review } from '@platform/integrations/contract/code.js';
+import type { ProjectRef, Review } from '@platform/integrations/contract/code.js';
 import type { ChangeComment, ChangeDiscussion, DiffSpot, DiffThread, ReviewInput, ReviewVerdict } from '@platform/integrations/contract/code-review.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { FakeCode } from '../code.js';
@@ -66,6 +66,47 @@ export function discussion(fake: FakeCode, change: StoredChange): ChangeDiscussi
     })),
     threads,
   };
+}
+
+// The thread on the diff a comment is in, if it's there.
+export function threadOf(fake: FakeCode, change: StoredChange, comment: ExternalRef): DiffThread | null {
+  const found = change.comments.find((c) => c.ref.id === comment.id && c.ref.connectionId === comment.connectionId);
+  const thread = found?.thread ? change.threads.find((t) => t.ref.id === found.thread) : undefined;
+  if (!thread) return null;
+
+  return threadView(
+    fake,
+    change,
+    thread,
+    change.comments.filter((c) => c.pendingOf === null && c.thread === thread.ref.id),
+  );
+}
+
+// A comment's id is its change's key and its number (owner/repo#3/c7): the
+// number is the fake's own across changes, so the project finds it.
+export function commentRef(fake: FakeCode, project: ProjectRef, number: number): ExternalRef {
+  for (const change of fake.changes.values()) {
+    const found = change.repo === project.repo ? change.comments.find((c) => commentNumber(fake, c.ref) === number) : undefined;
+    if (found) return { connectionId: fake.connectionId, kind: 'comment', id: found.ref.id };
+  }
+
+  return { connectionId: fake.connectionId, kind: 'comment', id: `${project.repo}#0/c${number}` };
+}
+
+export function commentNumber(fake: FakeCode, comment: ExternalRef): number | null {
+  const match = comment.connectionId === fake.connectionId && comment.kind === 'comment' ? /\/c(\d+)$/.exec(comment.id) : null;
+
+  return match ? Number(match[1]) : null;
+}
+
+// The change a comment is in: the given one, or the one of the project that has it.
+export function changeOfComment(fake: FakeCode, on: ExternalRef | ProjectRef, comment: ExternalRef): StoredChange {
+  if (!('repo' in on)) return fake.find(on);
+
+  const change = [...fake.changes.values()].find((c) => c.repo === on.repo && c.comments.some((k) => k.ref.id === comment.id));
+  if (!change) throw notFound('el comentario', comment.id);
+
+  return change;
 }
 
 export function findThread(change: StoredChange, ref: ExternalRef): StoredThread {

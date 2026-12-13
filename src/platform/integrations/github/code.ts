@@ -47,7 +47,18 @@ import type { PendingReviews, Reactions, ViewedFiles } from '../contract/code-re
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
 import { changeCommits, changeFiles, commitFiles, fileAt, listChanges } from './code/content.js';
-import { closeChange, commentAs, discussion, reply, resolveThread, review } from './code/review.js';
+import {
+  closeChange,
+  commentAs,
+  commentNumber,
+  commentRef as refOfComment,
+  discussion,
+  reply,
+  resolveThread,
+  review,
+  threadOfComment,
+  threads,
+} from './code/review.js';
 import { GithubPendingReviews, GithubReactions, GithubViewedFiles } from './code/person.js';
 import { GithubCiJobs, GithubReleases } from './code/ci.js';
 import { pullRequestNodes, setAutoMerge } from './code/read.js';
@@ -178,6 +189,10 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
   readonly commitFiles: CodeIntegration['commitFiles'] = (project, sha) => commitFiles(this, project, sha);
   readonly fileAt: CodeIntegration['fileAt'] = (project, sha, path) => fileAt(this, project, sha, path);
   readonly discussion: CodeIntegration['discussion'] = (ref) => discussion(this, ref);
+  readonly threads: CodeIntegration['threads'] = (ref) => threads(this, ref);
+  readonly threadOf: CodeIntegration['threadOf'] = (ref, comment) => threadOfComment(this, ref, comment);
+  readonly commentRef: CodeIntegration['commentRef'] = (project, number, onDiff) => refOfComment(this, project, number, onDiff);
+  readonly commentNumber: CodeIntegration['commentNumber'] = (comment) => commentNumber(this, comment);
   readonly commentAs: CodeIntegration['commentAs'] = (ref, as, body, spot) => commentAs(this, ref, as, body, spot);
   readonly reply: CodeIntegration['reply'] = (ref, thread, body, as) => reply(this, ref, thread, body, as);
   readonly resolveThread: CodeIntegration['resolveThread'] = (ref, thread, resolved, as) => resolveThread(this, ref, thread, resolved, as);
@@ -302,7 +317,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
       const existing = attempt.firstTry
         ? undefined
         : (await this.client.paginate<RestComment>(`${base}/pulls/${number}/comments`)).find((c) => c.body?.includes(marker));
-      if (existing) return this.commentRef(`${REVIEW_COMMENT}${existing.id}`, existing.html_url);
+      if (existing) return this.lineCommentRef(`${REVIEW_COMMENT}${existing.id}`, existing.html_url);
 
       const pull = await this.restPull(this.client, repo, number);
       const { data } = await this.client.rest<RestComment>('POST', `${base}/pulls/${number}/comments`, {
@@ -313,7 +328,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
         side: 'RIGHT',
       });
 
-      return this.commentRef(`${REVIEW_COMMENT}${data.id}`, data.html_url);
+      return this.lineCommentRef(`${REVIEW_COMMENT}${data.id}`, data.html_url);
     }
 
     return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key, attempt));
@@ -367,8 +382,8 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
     return repoChangeActivity(this.client, repoOf(project.repo), cursor, opts);
   }
 
-  async releases(project: ProjectRef, since: Date): Promise<Release[]> {
-    return repoReleases(this.client, repoOf(project.repo), since);
+  async releases(project: ProjectRef, since: Date, opts: { first?: number } = {}): Promise<Release[]> {
+    return repoReleases(this.client, repoOf(project.repo), since, opts.first);
   }
 
   async runsCi(project: ProjectRef): Promise<boolean> {
@@ -435,6 +450,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
       ref,
       project: { repo: repo.fullName },
       key: ref.id,
+      number: node.number,
       title: node.title,
       body: node.body,
       branch: node.headRefName,
@@ -451,7 +467,9 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
       author: identityOf(node.author),
       fromFork: node.isCrossRepository === true,
       url: node.url,
+      createdAt: new Date(node.createdAt),
       updatedAt: new Date(node.updatedAt),
+      changedFiles: node.changedFiles,
     };
   }
 
@@ -459,7 +477,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
     return { connectionId: this.connectionId, kind: 'change', id: `${repo.fullName}#${number}`, url };
   }
 
-  private commentRef(id: string, url: string): ExternalRef {
+  private lineCommentRef(id: string, url: string): ExternalRef {
     return commentRef(this.connectionId, { id, url });
   }
 

@@ -62,13 +62,16 @@ export class FakeReleases implements ReleasePublishing {
     return { url };
   }
 
-  // The ones published since `since`, the newest first.
-  async list(project: ProjectRef, since: Date): Promise<Release[]> {
+  // The ones published since `since`, the newest first, `first` of them.
+  async list(project: ProjectRef, since: Date, first = Infinity): Promise<Release[]> {
     this.fake.failures.check('releases');
 
+    // At the same time, the last published first.
     return [...(this.fake.published.get(project.repo) ?? new Map()).entries()]
+      .reverse()
       .filter(([, r]) => r.at >= since)
       .sort(([, a], [, b]) => b.at.getTime() - a.at.getTime())
-      .map(([tag, r]) => ({ tag, publishedAt: r.at, prerelease: r.prerelease }));
+      .slice(0, first)
+      .map(([tag, r]) => ({ tag, name: r.title || tag, url: r.url, publishedAt: r.at, prerelease: r.prerelease }));
   }
 }
