@@ -7,10 +7,30 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 // The quota registry and the repo's state are in the database (#831).
 useTestDb(['quotas', 'repo_state']);
 
-const setReviewStatus = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('../github/github.js', () => ({ setReviewStatus }));
 const info = vi.hoisted(() => vi.fn());
-vi.mock('../logger.js', () => ({ log: { info, error: vi.fn(), metric: vi.fn() } }));
+const error = vi.hoisted(() => vi.fn());
+vi.mock('../logger.js', () => ({ log: { info, error, metric: vi.fn() } }));
+
+// The repo's code integration (#970): the fake code host, with PR 7.
+const { FakeCode } = await import('../integrations/fakes/code.js');
+const { IntegrationError } = await import('../integrations/contract/errors.js');
+const code = new FakeCode();
+const project = { repo: 'acme/tienda' };
+code.world.push(project, 'main', { 'a.ts': '1' });
+code.nextNumber = 7;
+const heads = [code.world.push(project, 'feature', { 'a.ts': '2' }, { from: 'main' })];
+const pr = await code.openChange({ project, branch: 'feature', base: 'main', title: 'Algo', body: '' });
+heads.push(code.world.push(project, 'feature', { 'a.ts': '3' }));
+vi.mock('../integrations/registry/code-of.js', () => ({
+  codeOf: async (repo: string) => ({
+    connectionId: code.connectionId,
+    integration: 'github',
+    site: '',
+    code,
+    project: { repo },
+    change: (n: number) => code.changeRef({ repo }, n),
+  }),
+}));
 
 const { withActiveRepo } = await import('../agents/repo-context.js');
 const { recordUsageLimitHit, recordRateLimit } = await import('../claude/claude-usage.js');
@@ -107,14 +127,29 @@ describe('the GitHub API', () => {
 
 describe('postQuotaWait', () => {
   it('puts a pending status that says until when, once per head and reset', async () => {
-    const error = new AgentQuotaError('x', { resetAt: '2026-10-16T05:00:00.000Z', gated: true });
+    const wait = new AgentQuotaError('x', { resetAt: '2026-10-16T05:00:00.000Z', gated: true });
+    const setStatus = vi.spyOn(code, 'setStatus');
+    const [older, head] = heads;
 
-    await inRepo(() => postQuotaWait(7, error, { sha: 'abc' }, now));
-    await inRepo(() => postQuotaWait(7, error, { sha: 'abc' }, now));
-    await inRepo(() => postQuotaWait(7, error, { sha: 'def' }, now));
+    await inRepo(() => postQuotaWait(7, wait, { sha: older }, now));
+    await inRepo(() => postQuotaWait(7, wait, { sha: older }, now));
+    await inRepo(() => postQuotaWait(7, wait, { sha: head, context: 'ronin/fix-comments' }, now));
 
-    expect(setReviewStatus).toHaveBeenCalledTimes(2);
-    expect(setReviewStatus).toHaveBeenCalledWith(7, 'pending', expect.stringContaining('Espera cuota del agente: se retoma'), { sha: 'abc' });
+    expect(setStatus.mock.calls.map(([ref, status]) => [ref.id, status.name, status.state, status.commitSha])).toEqual([
+      [pr.id, 'ronin/review', 'pending', older],
+      [pr.id, 'ronin/fix-comments', 'pending', head],
+    ]);
+    expect(setStatus.mock.calls[0][1].description).toMatch(/^Espera cuota del agente: se retoma/);
+    expect((await code.getChange(pr)).checks).toEqual([{ name: 'ronin/fix-comments', state: 'pending' }]);
+  });
+
+  it("only logs a status that doesn't go out", async () => {
+    const wait = new AgentQuotaError('x', { resetAt: '2026-10-16T06:00:00.000Z', gated: true });
+    code.failures.failNext('setStatus', new IntegrationError('transient', 'GitHub no responde'));
+
+    await expect(inRepo(() => postQuotaWait(7, wait, { sha: heads[1] }, now))).resolves.toBeUndefined();
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('postQuotaWait(7, ronin/review)'), expect.anything());
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PrFile } from '@platform/github/github.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { changeReply, changeText, opening, presentText, questionText, readProposed } from '../prompts.js';
 import type { StoredChange } from '../changes-store.js';
 import type { StoredQuestion } from '../store.js';
@@ -77,7 +77,7 @@ describe('asking the companion to present its PR', () => {
     const text = presentText({
       headSha: 'abc1234def',
       cloneAt: '9999999aaa',
-      files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0 } as PrFile],
+      files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0 } as ChangedFile],
       diff: '### a.ts\n    1     1  │x',
       resumed: false,
     });
@@ -126,7 +126,7 @@ const C: StoredChange = {
 describe('a change asked of the companion', () => {
   it('asks it to edit, says what was undone, and wants the commit subject last', () => {
     // Act
-    const text = changeText(C, { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+const x = 40;' } as PrFile, [
+    const text = changeText(C, { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+const x = 40;' } as ChangedFile, [
       'El botón en naranja',
     ]);
 

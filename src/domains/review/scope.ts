@@ -1,6 +1,5 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
-import type { ReviewFinding, ChangedLines, ReviewMode } from './types.js';
-import type { BotThread } from '@platform/github/github.js';
+import type { BotThread, ReviewFinding, ChangedLines, ReviewMode } from './types.js';
 import { slug } from './render.js';
 import { host } from '@platform/host/host.js';
 import { fetchPrHead } from '@platform/git/worktree.js';

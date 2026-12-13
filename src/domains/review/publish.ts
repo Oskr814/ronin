@@ -2,12 +2,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from './prompts.js';
-import { postReview, resolveReviewThread, replyToComment, type ReviewThread } from '@platform/github/github.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { loadReviewCriteria } from './criteria.js';
-import type { ReviewCriteria, ExternalReviewOutput, ReviewFinding, ReviewMode, ClosingState, RenderContext, ReviewCandidate } from './types.js';
+import type { ReviewCriteria, ExternalReviewOutput, ReviewFinding, ReviewMode, ClosingState, RenderContext, ReviewCandidate, ReviewThread } from './types.js';
+import { reviewCode } from './code.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { parseReviewOutput } from './output.js';
 import {
   applyScopeRules,
@@ -23,8 +25,9 @@ import { pinReviewedSha } from '@platform/git/worktree.js';
 import { neutralizeMentions, renderClosing, renderFindingComment, renderReviewSummary, reviewMarker } from './render.js';
 
 // The external review end to end: run the agent, validate the findings.json
-// it wrote, place and render every finding, and publish — the agent itself
-// never writes to GitHub. Shared by tick.ts and scripts/review-dry-run.ts.
+// it wrote, place and render every finding, and publish through the code
+// integration, as the connection (#970) — the agent itself never writes to
+// GitHub. Shared by tick.ts and scripts/review-dry-run.ts.
 // See docs/DESIGN.md §4.1.
 
 export interface RunExternalReviewOptions {
@@ -231,22 +234,57 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
 
   // Resolutions first, so the review that follows already reflects them.
   // One failing mutation is logged and must not stop the review itself.
+  const code = await reviewCode();
+  const change = code.change(candidate.prNumber);
   for (const r of output.resolveThreads) {
     try {
-      await resolveReviewThread(r.threadId);
+      const thread = candidate.openThreads.find((t) => t.id === r.threadId)!;
+      await code.code.resolveThread(change, thread.ref, true, null);
     } catch (error) {
       log.error(`external-review pull request #${candidate.prNumber}: no se pudo resolver el thread ${r.threadId}`, error);
     }
   }
-  await postReview(candidate.prNumber, { commitId: candidate.headSha, body, comments });
-  for (const reply of replies) {
-    await replyToComment(candidate.prNumber, { id: reply.commentId, kind: reply.kind }, reply.body);
-  }
+  // Only a comment, never an approval or a request for changes: a bot
+  // review never gates the merge
+  // (docs/superpowers/specs/2026-08-20-external-pr-review-design.md, "Nunca
+  // APPROVE ni REQUEST_CHANGES"). Pinned to the exact commit reviewed; the
+  // last reviewed SHA is read back from the marker in its body.
+  await code.code.review(
+    change,
+    {
+      verdict: 'comment',
+      body: signedAs(code.code.actor, body),
+      commitSha: candidate.headSha,
+      comments: comments.map((c) => ({
+        path: c.path,
+        lines: { side: 'head', line: c.line, ...(c.startLine != null && c.startLine < c.line ? { startLine: c.startLine } : {}) },
+        body: signedAs(code.code.actor, c.body),
+      })),
+    },
+    null,
+  );
+  for (const reply of replies) await replyToMention(code, candidate.prNumber, reply);
   // Keeps the reviewed commit around for the next incremental review; the
   // review is already published, so a failure here only costs that.
   await pinReviewedSha(candidate.prNumber, candidate.headSha).catch((error) =>
     log.error(`external-review pull request #${candidate.prNumber}: no se pudo fijar el SHA revisado`, error),
   );
+}
+
+// Where the mention was left: in its thread for one on the diff, or as a
+// comment of the PR otherwise (a review's own text has no thread to reply in).
+async function replyToMention(code: RepoCode, prNumber: number, reply: ExternalReviewOutput['mentionReplies'][number]): Promise<void> {
+  const change = code.change(prNumber);
+  const body = signedAs(code.code.actor, reply.body);
+  if (reply.kind === 'review') {
+    const thread = await code.code.threadOf(change, code.code.commentRef(code.project, reply.commentId, true));
+    if (thread) {
+      await code.code.reply(change, thread.ref, body, null);
+      return;
+    }
+  }
+
+  await code.code.comment(change, body, `review-reply:${prNumber}:${reply.kind}:${reply.commentId}`);
 }
 
 async function writeDryRun(

@@ -1,7 +1,41 @@
-import type { BotThread, ReviewThread, Comment, CommentKind } from '@platform/github/github.js';
+import type { Comment, CommentKind } from '@platform/commands/comment.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
+
+// A thread on a PR's diff, as the review and its fixes name it: by its ref's
+// id in the code integration (#970).
+export interface ReviewThread {
+  id: string;
+  // The REST id of the thread's first comment: what a reply goes to, and
+  // how an agent names the thread to ronin's actions (#257).
+  commentId?: number;
+  body: string;
+  // Link to the thread's first comment — used by the external review's
+  // closing message to list what is still open.
+  url?: string;
+}
+
+// One ronin can resolve: its ref goes with it.
+export interface OpenThread extends ReviewThread {
+  ref: ExternalRef;
+}
+
+// A thread the bot opened, open or resolved, with what the external review
+// needs to avoid re-raising it or contradicting it: where it is now, what
+// people answered and how they reacted to it.
+export interface BotThread extends OpenThread {
+  isResolved: boolean;
+  isOutdated: boolean;
+  path: string | null;
+  // The line on the current head; null once the code under it changed.
+  line: number | null;
+  originalLine: number | null;
+  replies: Array<{ byRonin: boolean; body: string }>;
+  thumbsUp: number;
+  thumbsDown: number;
+}
 
 export interface ReviewAgentSpec {
   // The file name without .md — also the subagent_type the orchestrator uses.
@@ -35,7 +69,7 @@ export interface ReviewCandidate {
   previousSha?: string;
   // Every thread the bot opened on this PR, open and resolved.
   threadHistory: BotThread[];
-  openThreads: ReviewThread[];
+  openThreads: OpenThread[];
   // Whether the review may run the PR's code to verify a finding with a
   // test: only for a branch on this same repo, whose author already has
   // write access. A fork's code is never executed.

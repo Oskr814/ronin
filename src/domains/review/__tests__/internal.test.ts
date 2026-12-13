@@ -1,17 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { PullRequestStatus } from '@platform/github/github.js';
 import type { ReviewFinding } from '../types.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { fakeRepo, openPr, PROJECT, type FakePr } from './code-fake.js';
 
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));
-const getPullRequestStatus = vi.fn();
-const setReviewStatus = vi.fn();
-const listAllOpenRoninPrs = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-  listAllOpenRoninPrs: (...args: unknown[]) => listAllOpenRoninPrs(...args),
-  setReviewStatus: (...args: unknown[]) => setReviewStatus(...args),
-}));
+let repo: ReturnType<typeof fakeRepo>;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 const isCommitAvailable = vi.fn();
 const fetchCommit = vi.fn();
 const pinReviewedSha = vi.fn();
@@ -51,7 +47,12 @@ vi.mock('@platform/quotas/gate.js', async () => {
 const { internalReviewDue, runInternalReview } = await import('../internal.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
 
-const pr = { number: 40, headRefName: 'ronin/7/slice-1', headRefOid: 'head1', baseRefName: 'main' } as PullRequestStatus;
+// ronin's PR, as the tick has it.
+let opened: FakePr;
+let pr: { number: number; headRefName: string; headRefOid: string; baseRefName: string };
+
+// ronin/review's statuses on the PR, as setStatus got them: [state, description, commit].
+const statuses = () => vi.mocked(repo.code.setStatus).mock.calls.map(([, s]) => [s.state, s.description, s.commitSha]);
 
 function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
   return {
@@ -69,38 +70,48 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  repo = fakeRepo();
+  opened = await openPr(repo, 'ronin/7/slice-1', { author: repo.code.actor.identity });
+  pr = { number: opened.number, headRefName: 'ronin/7/slice-1', headRefOid: opened.head, baseRefName: 'main' };
+  vi.spyOn(repo.code, 'setStatus');
   gate.wait = null;
   gate.posted = [];
   reviews = { reviewed: {}, failed: {}, seeded: true };
   reviewPr.mockResolvedValue({ findings: [], scope: { mode: 'full' }, agentMs: 1 });
-  getPullRequestStatus.mockResolvedValue({ headRefOid: 'head2' });
   isCommitAvailable.mockResolvedValue(true);
   pinReviewedSha.mockResolvedValue(undefined);
 });
 
 describe('internalReviewDue', () => {
   it('is due until the head is reviewed, and not again on a head it failed on', async () => {
+    const n = pr.number;
+
     expect(await internalReviewDue(pr)).toBe(true);
-    reviews = { reviewed: { 40: 'head1' }, failed: {}, seeded: true };
+    reviews = { reviewed: { [n]: pr.headRefOid }, failed: {}, seeded: true };
     expect(await internalReviewDue(pr)).toBe(false);
-    reviews = { reviewed: { 40: 'head0' }, failed: { 40: 'head1' }, seeded: true };
+    reviews = { reviewed: { [n]: 'head0' }, failed: { [n]: pr.headRefOid }, seeded: true };
     expect(await internalReviewDue(pr)).toBe(false);
-    reviews = { reviewed: { 40: 'head0' }, failed: { 40: 'head0' }, seeded: true };
+    reviews = { reviewed: { [n]: 'head0' }, failed: { [n]: 'head0' }, seeded: true };
     expect(await internalReviewDue(pr)).toBe(true);
   });
 
-  it('the first time, counts the PRs already open as reviewed on their head', async () => {
+  it("the first time, counts ronin's PRs already open as reviewed on their head", async () => {
     reviews = { reviewed: {}, failed: {}, seeded: false };
-    listAllOpenRoninPrs.mockResolvedValue([
-      { number: 40, headRefOid: 'head1' },
-      { number: 41, headRefOid: 'h41' },
-    ]);
+    const other = await openPr(repo, 'ronin/8/slice-1', { author: repo.code.actor.identity });
+    const person = await openPr(repo, 'feature/x');
 
     expect(await internalReviewDue(pr)).toBe(false);
-    expect(await internalReviewDue({ number: 41, headRefOid: 'h41b' })).toBe(true);
-    expect(listAllOpenRoninPrs).toHaveBeenCalledTimes(1);
+    expect(await internalReviewDue({ number: other.number, headRefOid: 'h41b' })).toBe(true);
+    expect(seedInternalReviews).toHaveBeenCalledTimes(1);
+    expect(seedInternalReviews).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        { number: pr.number, headRefOid: pr.headRefOid },
+        { number: other.number, headRefOid: other.head },
+      ]),
+    );
+    expect(seedInternalReviews.mock.calls[0][0].map((p) => p.number)).not.toContain(person.number);
   });
 });
 
@@ -109,12 +120,13 @@ describe('runInternalReview', () => {
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
     expect(reviewPr).toHaveBeenCalledWith(
-      expect.objectContaining({ prNumber: 40, headSha: 'head1', own: true, threadHistory: [], mentions: [], canExecute: true }),
+      expect.objectContaining({ prNumber: pr.number, headSha: pr.headRefOid, own: true, threadHistory: [], mentions: [], canExecute: true }),
     );
     expect(reviewPr.mock.calls[0][0]).not.toHaveProperty('previousSha');
     expect(runAgentTask).not.toHaveBeenCalled();
-    expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head1' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', 'Sin hallazgos para atender', { sha: 'head1', context: 'ronin/review' });
+    expect(setInternalReview).toHaveBeenCalledWith(pr.number, { reviewed: pr.headRefOid });
+    expect(statuses().at(-1)).toEqual(['success', 'Sin hallazgos para atender', pr.headRefOid]);
+    expect(vi.mocked(repo.code.setStatus).mock.calls.every(([ref, s]) => ref.id === opened.ref.id && s.name === 'ronin/review')).toBe(true);
   });
 
   it('has ronin attend the critical and important findings and the decisions, not the minor or older ones, and records the head it ends on', async () => {
@@ -125,6 +137,10 @@ describe('runInternalReview', () => {
       scope: { mode: 'full' },
       agentMs: 1,
     });
+    let fixed = '';
+    runAgentTask.mockImplementation(async () => {
+      fixed = repo.code.world.push(PROJECT, 'ronin/7/slice-1', { 'src/a.ts': 'const a = 2;\n' });
+    });
 
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
@@ -133,16 +149,16 @@ describe('runInternalReview', () => {
       from: 'agent',
       issueNumber: 7,
       issueKey: 'acme/web#7',
-      prNumber: 40,
+      prNumber: pr.number,
       findings: [bug, decision],
     });
-    expect(pinReviewedSha).toHaveBeenCalledWith(40, 'head2');
-    expect(setInternalReview).toHaveBeenCalledWith(40, { reviewed: 'head2' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', '2 hallazgos atendidos', { sha: 'head2', context: 'ronin/review' });
+    expect(pinReviewedSha).toHaveBeenCalledWith(pr.number, fixed);
+    expect(setInternalReview).toHaveBeenCalledWith(pr.number, { reviewed: fixed });
+    expect(statuses().at(-1)).toEqual(['success', '2 hallazgos atendidos', fixed]);
   });
 
   it('reviews only what changed since the last reviewed commit, when it is still around', async () => {
-    reviews = { reviewed: { 40: 'head0' }, failed: {}, seeded: true };
+    reviews = { reviewed: { [pr.number]: 'head0' }, failed: {}, seeded: true };
 
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
@@ -150,7 +166,7 @@ describe('runInternalReview', () => {
   });
 
   it('reviews the whole PR when the last reviewed commit is gone', async () => {
-    reviews = { reviewed: { 40: 'head0' }, failed: {}, seeded: true };
+    reviews = { reviewed: { [pr.number]: 'head0' }, failed: {}, seeded: true };
     isCommitAvailable.mockResolvedValue(false);
 
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
@@ -164,8 +180,16 @@ describe('runInternalReview', () => {
 
     await expect(runInternalReview({ number: 7, key: 'acme/web#7' }, pr)).rejects.toThrow('timeout');
 
-    expect(setInternalReview).toHaveBeenCalledWith(40, { failed: 'head1' });
-    expect(setReviewStatus).toHaveBeenLastCalledWith(40, 'success', expect.stringContaining('no corrió'), { sha: 'head1', context: 'ronin/review' });
+    expect(setInternalReview).toHaveBeenCalledWith(pr.number, { failed: pr.headRefOid });
+    expect(statuses().at(-1)).toEqual(['success', expect.stringContaining('no corrió'), pr.headRefOid]);
+  });
+
+  it("keeps going when its status doesn't go out", async () => {
+    repo.code.failures.failNext('setStatus', new IntegrationError('transient', 'GitHub no responde'));
+
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
+
+    expect(setInternalReview).toHaveBeenCalledWith(pr.number, { reviewed: pr.headRefOid });
   });
 });
 
@@ -179,8 +203,8 @@ describe('runInternalReview without Claude quota', () => {
 
     expect(reviewPr).not.toHaveBeenCalled();
     expect(setInternalReview).not.toHaveBeenCalled();
-    expect(setReviewStatus).not.toHaveBeenCalled();
-    expect(gate.posted).toEqual([[40, gate.wait, { sha: 'head1', context: 'ronin/review' }]]);
+    expect(repo.code.setStatus).not.toHaveBeenCalled();
+    expect(gate.posted).toEqual([[pr.number, gate.wait, { sha: pr.headRefOid, context: 'ronin/review' }]]);
     expect(await internalReviewDue(pr)).toBe(true);
   });
 
@@ -190,7 +214,7 @@ describe('runInternalReview without Claude quota', () => {
     await expect(runInternalReview({ number: 7, key: 'acme/web#7' }, pr)).rejects.toBeInstanceOf(AgentQuotaError);
 
     expect(setInternalReview).not.toHaveBeenCalled();
-    expect(setReviewStatus).not.toHaveBeenCalledWith(40, 'success', expect.anything(), expect.anything());
+    expect(statuses().map(([state]) => state)).toEqual(['pending']);
     expect(gate.posted).toHaveLength(1);
   });
 });

@@ -13,11 +13,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parseArgs } from 'node:util';
-import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { runExternalReview } from '@domains/review/publish.js';
-import { listBotReviewThreads } from '@platform/github/github.js';
+import { isRonin, reviewCode, threadsOf } from '@domains/review/code.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -47,7 +46,7 @@ if (!repo) {
 
 await withActiveRepo(repo, async () => {
   const git = async (args: string[]) => (await execFileAsync('git', args, { cwd: repo.productRepoPath })).stdout.trim();
-  const ghEnv = { ...process.env, GH_TOKEN: config.githubToken };
+  const code = await reviewCode();
 
   // A SHA from an earlier round may have been force-pushed away; it is
   // usually still in the local object store (it was for every SHA analyzed
@@ -63,16 +62,14 @@ await withActiveRepo(repo, async () => {
   const headSha = await resolve(values.sha!);
   const previousSha = values.prev ? await resolve(values.prev) : undefined;
 
-  const { stdout } = await execFileAsync(
-    'gh',
-    ['pr', 'view', String(prNumber), '--repo', repo.productRepo, '--json', 'baseRefName,headRefName,isCrossRepository'],
-    { env: ghEnv },
-  );
-  const { baseRefName, headRefName, isCrossRepository } = JSON.parse(stdout) as { baseRefName: string; headRefName: string; isCrossRepository: boolean };
+  const change = await code.code.getChange(code.change(prNumber));
+  const { base: baseRefName, branch: headRefName, fromFork: isCrossRepository } = change;
 
   const outFile = values.out ?? `logs/dry-run/${prNumber}-${headSha.slice(0, 7)}.md`;
-  const threadHistory = values.threads ? await listBotReviewThreads(prNumber, config.githubLogin) : [];
-  const openThreads = threadHistory.filter((t) => !t.isResolved).map((t) => ({ id: t.id, body: t.body, url: t.url }));
+  const threadHistory = values.threads
+    ? (await threadsOf(code, prNumber)).filter((t) => isRonin(code.code, t.opener)).map(({ opener: _opener, ...thread }) => thread)
+    : [];
+  const openThreads = threadHistory.filter((t) => !t.isResolved).map((t) => ({ id: t.id, ref: t.ref, body: t.body, url: t.url }));
   const mode = previousSha ? `incremental desde ${previousSha.slice(0, 7)}` : 'completo';
   console.log(
     `Revisando el pull request #${prNumber} @ ${headSha.slice(0, 7)} (base ${baseRefName}, ${mode}, ${threadHistory.length} threads, ${isCrossRepository ? 'fork: sin ejecutar' : 'con verificación por tests'}) — salida en ${outFile}`,

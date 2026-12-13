@@ -5,7 +5,7 @@ import { loadRepos } from '../config/repos.js';
 import { UNKNOWN_LIMIT_RETRY_MS } from '../claude/claude-usage.js';
 import { AgentQuotaError } from '../agents/errors.js';
 import { log } from '../logger.js';
-import { setReviewStatus } from '../github/github.js';
+import { codeOf } from '../integrations/registry/code-of.js';
 import { type ClaudeQuota } from '../integrations/claude/quota.js';
 import { agentAccountText } from '../agents/agent-names.js';
 import { githubApiQuotaKey } from '../integrations/github/quota.js';
@@ -137,10 +137,22 @@ export function logQuotaWait(what: string, error: AgentQuotaError): void {
 
 // A PR's status says its work waits on the quota, and until when: pending,
 // never an error. Once per head, context and reset, not on every pass.
+// Informational: one that doesn't go out is only logged.
 export async function postQuotaWait(prNumber: number, error: AgentQuotaError, opts: { sha?: string; context?: string } = {}, now = new Date()): Promise<void> {
   const until = error.resetAt ?? new Date(now.getTime() + UNKNOWN_LIMIT_RETRY_MS).toISOString();
   const key = `status:${activeRepo().productRepo}#${prNumber}:${opts.context ?? 'ronin/review'}:${opts.sha ?? ''}`;
   if (!(await noticeOnce(key, until, now))) return;
 
-  await setReviewStatus(prNumber, 'pending', quotaWaitText(error, now), opts);
+  const name = opts.context ?? 'ronin/review';
+  try {
+    const repo = await codeOf(activeRepo().productRepo);
+    await repo.code.setStatus(repo.change(prNumber), {
+      name,
+      state: 'pending',
+      description: quotaWaitText(error, now),
+      ...(opts.sha ? { commitSha: opts.sha } : {}),
+    });
+  } catch (failure) {
+    log.error(`postQuotaWait(${prNumber}, ${name}) falló`, failure);
+  }
 }

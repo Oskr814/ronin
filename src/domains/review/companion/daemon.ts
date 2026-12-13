@@ -17,8 +17,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { getPrFiles, getPrHead, type PrFile } from '@platform/github/github.js';
 import { host } from '@platform/host/host.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { LiveAccess, LiveAgent } from '@platform/integrations/contract/agent.js';
 import { asAgent } from '@platform/agents/agent-user.js';
 import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
@@ -81,8 +82,10 @@ async function main(): Promise<void> {
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
     try {
-      const head = await getPrHead(pr);
-      if (head.state !== 'OPEN' || head.isCrossRepository) {
+      const code = await codeOf(repo);
+      const change = code.change(pr);
+      const head = await code.code.getChange(change);
+      if (head.state !== 'open' || head.fromFork) {
         const why = 'solo se pregunta sobre un pull request abierto de este repositorio';
         await failWaiting(db, repo, pr, why);
         await failPresentations(db, repo, pr, why);
@@ -90,7 +93,7 @@ async function main(): Promise<void> {
         return;
       }
 
-      const reading = await openWorkshop(head.headRefName, `companion #${pr}`);
+      const reading = await openWorkshop(head.branch, `companion #${pr}`);
       const repoAgentNow = repoAgent();
       let gone: string | null = null;
       // Answering, the tier of questions; editing, the quick one of changes (live-edit).
@@ -141,9 +144,9 @@ async function main(): Promise<void> {
         `compañero ${repo}#${pr}: arriba en ${reading.dir} (${reading.resume ? (reading.fork ? 'copia de la sesión del taller' : 'su copia de antes') : 'sesión nueva'})`,
       );
 
-      let files: { headSha: string; files: PrFile[] } | null = null;
+      let files: { headSha: string; files: ChangedFile[] } | null = null;
       const filesAt = async (sha: string) => {
-        if (files?.headSha !== sha) files = await getPrFiles(pr).catch(() => files);
+        if (files?.headSha !== sha) files = await code.code.changeFiles(change).catch(() => files);
 
         return files?.files ?? [];
       };
@@ -151,8 +154,8 @@ async function main(): Promise<void> {
       let kept = false;
       let costSoFar = 0;
       // Said to the agent: the first message of the process opens with who it is.
-      const say = async (text: string, prFiles: PrFile[], onEdit?: (path: string) => void) => {
-        const said = first ? `${opening({ repo, pr, branch: head.headRefName, resumed: Boolean(reading.resume), files: prFiles })}\n\n---\n\n${text}` : text;
+      const say = async (text: string, prFiles: ChangedFile[], onEdit?: (path: string) => void) => {
+        const said = first ? `${opening({ repo, pr, branch: head.branch, resumed: Boolean(reading.resume), files: prFiles })}\n\n---\n\n${text}` : text;
         first = false;
         const result = await (onEdit ? await editor() : live).ask(said, () => {}, onEdit);
         const cost = result.costUsd !== null ? result.costUsd - costSoFar : null;
@@ -169,7 +172,7 @@ async function main(): Promise<void> {
         const at = await cloneHead(reading);
         if (at === null || at === sha) return at;
 
-        return (await refreshWorkshop(reading.dir, head.headRefName, `companion #${pr}`).catch(() => false)) ? cloneHead(reading) : at;
+        return (await refreshWorkshop(reading.dir, head.branch, `companion #${pr}`).catch(() => false)) ? cloneHead(reading) : at;
       };
       const answer = async (q: StoredQuestion) => {
         const at = await cloneAt(q.headSha);
@@ -226,7 +229,7 @@ async function main(): Promise<void> {
         db,
         repo,
         pr,
-        branch: head.headRefName,
+        branch: head.branch,
         reading,
         filesAt,
         ask: async (text, onEdit) => {

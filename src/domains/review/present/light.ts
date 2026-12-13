@@ -1,4 +1,4 @@
-import type { PrFile } from '@platform/github/github.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { isCode, rowsOf } from './diff.js';
 import { CATEGORIES, FINDING_KINDS, type Category, type Finding, type Presentation, type PresentedFile, type Suggested } from './types.js';
 
@@ -26,7 +26,7 @@ const list = (value: unknown): Array<Record<string, unknown>> =>
   Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)) : [];
 
 // Only imports changed, or a handful of lines: folded with the rest.
-export function isTrivial(file: PrFile): boolean {
+export function isTrivial(file: ChangedFile): boolean {
   if (!file.patch) return false;
 
   const code = rowsOf(file.patch).filter((row) => isCode(file.path, row));
@@ -44,7 +44,7 @@ export function jsonOf(reply: string): unknown {
 }
 
 // Lines on one side of the file's diff, all of them: else none.
-function linesIn(file: PrFile, from: unknown, to: unknown, old: boolean): { from: number; to: number } | null {
+function linesIn(file: ChangedFile, from: unknown, to: unknown, old: boolean): { from: number; to: number } | null {
   const a = Number(from);
   const b = to === undefined ? a : Number(to);
   if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a) return null;
@@ -55,7 +55,7 @@ function linesIn(file: PrFile, from: unknown, to: unknown, old: boolean): { from
   return { from: a, to: b };
 }
 
-export function parseLight(reply: string, files: PrFile[]): Presentation {
+export function parseLight(reply: string, files: ChangedFile[]): Presentation {
   const parsed = jsonOf(reply);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('el resultado no es un objeto JSON');
 

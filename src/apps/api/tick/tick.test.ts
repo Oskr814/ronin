@@ -172,6 +172,8 @@ vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
 
 const runExternalReview = vi.fn();
 vi.mock('@domains/review/publish.js', () => ({ runExternalReview }));
+// The review's statuses go through the code integration (#970, domains/review/code.ts).
+vi.mock('@domains/review/code.js', () => ({ setReviewStatus: (...args: unknown[]) => setReviewStatus(...args) }));
 const sweepAutoMerge = vi.fn(async () => {});
 vi.mock('@domains/develop/auto-merge.js', async (importOriginal) => ({ ...(await importOriginal<object>()), sweepAutoMerge: () => sweepAutoMerge() }));
 // Done for every head unless a test says otherwise (#194).

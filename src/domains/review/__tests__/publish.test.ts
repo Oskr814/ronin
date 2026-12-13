@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { ReviewInput } from '@platform/integrations/contract/code-review.js';
+import { fakeRepo } from './code-fake.js';
 
 const mkdir = vi.fn();
 const readFile = vi.fn();
@@ -9,10 +12,13 @@ vi.mock('node:fs/promises', () => ({ mkdir, readFile, rm, writeFile }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask }));
 
+// The PR's code integration (#970): what the review writes there, as the connection.
+let repo: ReturnType<typeof fakeRepo>;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo }));
 const postReview = vi.fn();
 const resolveReviewThread = vi.fn();
-const replyToComment = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ postReview, resolveReviewThread, replyToComment }));
+const replyInThread = vi.fn();
+const comment = vi.fn();
 
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/wt' }),
@@ -44,9 +50,11 @@ const { runExternalReview, threadTitle, closingState } = await import('../publis
 const OUTPUT_DIR = '/tmp/wt/external-review-out/305-abc123def';
 const OUTPUT_PATH = `${OUTPUT_DIR}/findings.json`;
 
+const threadRef = (id: string): ExternalRef => ({ connectionId: 'conn-code', kind: 'thread', id });
+
 const openThreads = [
-  { id: 'T1', body: '<!-- marker -->\n### 🟠 **Carrera en X**\n...', url: 'https://github.com/x/pull/305#discussion_r1' },
-  { id: 'T2', body: '### 🟡 **Otro**', url: 'https://github.com/x/pull/305#discussion_r2' },
+  { id: 'T1', ref: threadRef('T1'), body: '<!-- marker -->\n### 🟠 **Carrera en X**\n...', url: 'https://github.com/x/pull/305#discussion_r1' },
+  { id: 'T2', ref: threadRef('T2'), body: '### 🟡 **Otro**', url: 'https://github.com/x/pull/305#discussion_r2' },
 ];
 
 const historyEntry = { isResolved: false, isOutdated: false, path: null, line: null, originalLine: null, replies: [], thumbsUp: 0, thumbsDown: 0 };
@@ -83,8 +91,31 @@ function agentWrites(output: unknown) {
   readFile.mockResolvedValue(JSON.stringify(output));
 }
 
+// The review it sent, with its comments as lines of the head.
+function posted(call = 0): { commitId: string; body: string; comments: Array<{ path: string; line: number; startLine?: number; body: string }> } {
+  const [, input, as] = postReview.mock.calls[call] as [ExternalRef, ReviewInput, null];
+  expect(as).toBeNull();
+  expect(input.verdict).toBe('comment');
+
+  return {
+    commitId: input.commitSha!,
+    body: input.body,
+    comments: (input.comments ?? []).map((c) => ({
+      path: c.path,
+      line: c.lines.line,
+      ...(c.lines.startLine !== undefined ? { startLine: c.lines.startLine } : {}),
+      body: c.body,
+    })),
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  repo = fakeRepo();
+  vi.spyOn(repo.code, 'review').mockImplementation(postReview);
+  vi.spyOn(repo.code, 'resolveThread').mockImplementation(resolveReviewThread);
+  vi.spyOn(repo.code, 'reply').mockImplementation(replyInThread);
+  vi.spyOn(repo.code, 'comment').mockImplementation(comment);
   loadReviewCriteria.mockResolvedValue({ text: '# Criterio', common: '# Común', agents: [], blobHash: 'cafebabe00' });
   diffContext.mockResolvedValue({ mergeBase: 'mb1', stat: ' src/a.ts | 2 +-' });
   commentableLines.mockResolvedValue(new Map([['src/a.ts', new Set([10, 11, 12])]]));
@@ -92,9 +123,10 @@ beforeEach(() => {
   mkdir.mockResolvedValue(undefined);
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
-  postReview.mockResolvedValue(undefined);
+  postReview.mockResolvedValue({ connectionId: 'conn-code', kind: 'review', id: 'r1' });
   resolveReviewThread.mockResolvedValue(undefined);
-  replyToComment.mockResolvedValue(undefined);
+  replyInThread.mockResolvedValue({ connectionId: 'conn-code', kind: 'comment', id: 'c1' });
+  comment.mockResolvedValue({ connectionId: 'conn-code', kind: 'comment', id: 'c2' });
   pinReviewedSha.mockResolvedValue(undefined);
 });
 
@@ -162,8 +194,8 @@ describe('runExternalReview — publishing', () => {
     await runExternalReview(candidate);
 
     expect(postReview).toHaveBeenCalledTimes(1);
-    const [prNumber, review] = postReview.mock.calls[0];
-    expect(prNumber).toBe(305);
+    expect(postReview.mock.calls[0][0]).toEqual(repo.change(305));
+    const review = posted();
     expect(review.commitId).toBe('abc123def');
     expect(review.comments).toHaveLength(1);
     expect(review.comments[0]).toMatchObject({ path: 'src/a.ts', line: 11 });
@@ -186,7 +218,7 @@ describe('runExternalReview — publishing', () => {
 
     await runExternalReview(candidate);
 
-    expect(resolveReviewThread).toHaveBeenCalledWith('T1');
+    expect(resolveReviewThread).toHaveBeenCalledWith(repo.change(305), threadRef('T1'), true, null);
     expect(resolveReviewThread.mock.invocationCallOrder[0]).toBeLessThan(postReview.mock.invocationCallOrder[0]);
   });
 
@@ -219,7 +251,7 @@ describe('runExternalReview — publishing', () => {
 
     await runExternalReview(candidate);
 
-    const review = postReview.mock.calls[0][1];
+    const review = posted();
     expect(review.comments).toEqual([]);
     expect(bodyAfterMarker(review.body)).toBe('Sin observaciones nuevas; queda 1 abierta:\n\n- [🟡 Otro](https://github.com/x/pull/305#discussion_r2)');
   });
@@ -234,7 +266,7 @@ describe('runExternalReview — publishing', () => {
 
     await runExternalReview(candidate);
 
-    expect(bodyAfterMarker(postReview.mock.calls[0][1].body)).toBe('✅ Ajustes confirmados, no quedan observaciones pendientes.');
+    expect(bodyAfterMarker(posted().body)).toBe('✅ Ajustes confirmados, no quedan observaciones pendientes.');
   });
 
   it('says LGTM only when there was nothing open and nothing new', async () => {
@@ -242,7 +274,7 @@ describe('runExternalReview — publishing', () => {
 
     await runExternalReview({ ...candidate, threadHistory: [], openThreads: [] });
 
-    expect(bodyAfterMarker(postReview.mock.calls[0][1].body)).toBe('LGTM 🚀');
+    expect(bodyAfterMarker(posted().body)).toBe('LGTM 🚀');
   });
 
   it('replies to each mention with mentions neutralized', async () => {
@@ -250,7 +282,41 @@ describe('runExternalReview — publishing', () => {
 
     await runExternalReview(candidate);
 
-    expect(replyToComment).toHaveBeenCalledWith(305, { id: 42, kind: 'issue' }, 'Revisé lo que pidió @‍dev');
+    expect(comment).toHaveBeenCalledWith(repo.change(305), 'Revisé lo que pidió @‍dev', 'review-reply:305:issue:42');
+  });
+
+  it('replies to a mention on the diff in its thread', async () => {
+    const thread = { ref: threadRef('T7') };
+    const threadOf = vi
+      .spyOn(repo.code, 'threadOf')
+      .mockImplementation(async (_change, comment) => (repo.code.commentNumber(comment) === 43 ? (thread as never) : null));
+    agentWrites({ mentionReplies: [{ commentId: 43, kind: 'review', body: 'Hecho' }] });
+
+    await runExternalReview({ ...candidate, mentions: [{ id: 43, kind: 'review' as const, body: '@ronin mirá', reactionsEyes: 0, authorLogin: 'dev' }] });
+
+    expect(threadOf).toHaveBeenCalledWith(repo.change(305), repo.code.commentRef(repo.project, 43));
+    expect(replyInThread).toHaveBeenCalledWith(repo.change(305), threadRef('T7'), 'Hecho', null);
+    expect(comment).not.toHaveBeenCalled();
+  });
+
+  it("signs what it writes when its account is the dev's (personal)", async () => {
+    repo = fakeRepo({ actor: { profile: 'personal', identity: { id: '1', login: 'dev' } } });
+    vi.spyOn(repo.code, 'review').mockImplementation(postReview);
+    agentWrites({ findings: [finding()] });
+
+    await runExternalReview(candidate);
+
+    expect(posted().body).toMatch(/\n---\n🤖 ronin, a pedido de @\S+$/);
+    expect(posted().comments[0].body).toMatch(/\n---\n🤖 ronin, a pedido de @\S+$/);
+  });
+
+  it('writes without a signature with an account of its own', async () => {
+    agentWrites({ findings: [finding()] });
+
+    await runExternalReview(candidate);
+
+    expect(posted().body).not.toContain('🤖 ronin');
+    expect(posted().comments[0].body).not.toContain('🤖 ronin');
   });
 
   it('logs every finding dropped by validation', async () => {
@@ -259,7 +325,7 @@ describe('runExternalReview — publishing', () => {
     await runExternalReview(candidate);
 
     expect(logInfo).toHaveBeenCalledWith(expect.stringContaining('type inválido'));
-    expect(postReview.mock.calls[0][1].comments).toHaveLength(1);
+    expect(posted().comments).toHaveLength(1);
   });
 
   it('records a metric for the published review', async () => {
@@ -283,7 +349,7 @@ describe('runExternalReview — test verification', () => {
     await runExternalReview(candidate);
 
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ canExecute: true }));
-    expect(postReview.mock.calls[0][1].comments[0].body).toContain('✅ comprobado con un test que falla');
+    expect(posted().comments[0].body).toContain('✅ comprobado con un test que falla');
   });
 
   it('never publishes a verified finding on a fork', async () => {
@@ -292,7 +358,7 @@ describe('runExternalReview — test verification', () => {
     await runExternalReview({ ...candidate, canExecute: false });
 
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ canExecute: false }));
-    expect(postReview.mock.calls[0][1].comments[0].body).not.toContain('comprobado con un test');
+    expect(posted().comments[0].body).not.toContain('comprobado con un test');
   });
 });
 
@@ -302,7 +368,7 @@ describe('runExternalReview — review marker and pin', () => {
 
     await runExternalReview(candidate);
 
-    expect(postReview.mock.calls[0][1].body.split('\n')[0]).toBe('<!-- ronin:review v=2 sha=abc123def mode=full criteria=cafebabe00 -->');
+    expect(posted().body.split('\n')[0]).toBe('<!-- ronin:review v=2 sha=abc123def mode=full criteria=cafebabe00 -->');
   });
 
   it('pins the reviewed SHA after publishing', async () => {
@@ -357,7 +423,7 @@ describe('runExternalReview — incremental mode', () => {
 
     await runExternalReview(incremental);
 
-    const review = postReview.mock.calls[0][1];
+    const review = posted();
     expect(review.comments).toHaveLength(0);
     expect(review.body).toContain('<summary>1 observación menor</summary>');
     expect(review.body).toContain('Nuevo');
@@ -380,7 +446,7 @@ describe('runExternalReview — incremental mode', () => {
 
     await runExternalReview(candidate);
 
-    const review = postReview.mock.calls[0][1];
+    const review = posted();
     expect(review.comments.map((c: { body: string }) => c.body.includes('Grave'))).toEqual([true]);
     expect(review.body).toContain('<summary>1 observación menor</summary>');
     expect(review.body).not.toContain('De antes');
@@ -392,7 +458,7 @@ describe('runExternalReview — incremental mode', () => {
 
     await runExternalReview({ ...candidate, threadHistory: [], openThreads: [] });
 
-    const body = bodyAfterMarker(postReview.mock.calls[0][1].body);
+    const body = bodyAfterMarker(posted().body);
     expect(body.startsWith('LGTM 🚀\n\n<details>')).toBe(true);
     expect(body).toContain('Menor');
   });
@@ -402,13 +468,14 @@ describe('runExternalReview — incremental mode', () => {
 
     await runExternalReview({ ...incremental, threadHistory: [], openThreads: [] });
 
-    expect(bodyAfterMarker(postReview.mock.calls[0][1].body)).toBe('LGTM 🚀');
+    expect(bodyAfterMarker(posted().body)).toBe('LGTM 🚀');
   });
 
   it('drops a finding that repeats an open thread', async () => {
     const marked = {
       ...historyEntry,
       id: 'T9',
+      ref: threadRef('T9'),
       body: '<!-- ronin:finding v=2 type=bug severity=important category=bug -->\n### x',
       path: 'src/a.ts',
       line: 12,
@@ -417,7 +484,7 @@ describe('runExternalReview — incremental mode', () => {
 
     await runExternalReview({ ...incremental, threadHistory: [marked] });
 
-    expect(postReview.mock.calls[0][1].comments).toEqual([]);
+    expect(posted().comments).toEqual([]);
     expect(logMetric).toHaveBeenCalledWith('external_review_published', expect.objectContaining({ droppedAsDuplicate: 1 }));
   });
 });
@@ -434,7 +501,8 @@ describe('runExternalReview — dry run', () => {
 
     expect(postReview).not.toHaveBeenCalled();
     expect(resolveReviewThread).not.toHaveBeenCalled();
-    expect(replyToComment).not.toHaveBeenCalled();
+    expect(replyInThread).not.toHaveBeenCalled();
+    expect(comment).not.toHaveBeenCalled();
     expect(writeFile).toHaveBeenCalledTimes(1);
     const [file, content] = writeFile.mock.calls[0];
     expect(file).toBe('logs/dry-run/305.md');

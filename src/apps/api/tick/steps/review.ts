@@ -1,13 +1,13 @@
 // Reviews and fixes on PRs ronin didn't open, and on spec PRs.
 import { claimTableroMentions, releaseTableroMentions, settleTableroMention, TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { waitingNumbers } from '@platform/commands/store.js';
-import { listAllOpenRoninPrs, setReviewStatus } from '@platform/github/github.js';
 import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { runExternalReview } from '@domains/review/publish.js';
 import { findPrsNeedingReview } from '@domains/review/external.js';
+import { setReviewStatus } from '@domains/review/code.js';
 import type { ReviewCandidate, TrustedFixCandidate } from '@domains/review/types.js';
 import { getDb } from '@platform/db/db.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
