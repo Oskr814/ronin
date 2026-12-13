@@ -4,7 +4,7 @@ import type { FailedCheck } from '@platform/agents/failure-signature.js';
 import { config } from '@platform/config/config.js';
 import type { PullRequestStatus } from './types.js';
 import { sameIdentity, type Actor, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
-import type { ExternalChange } from '@platform/integrations/contract/code.js';
+import type { ChangeStatus, ExternalChange } from '@platform/integrations/contract/code.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
 import { signedAs } from '@platform/integrations/contract/signature.js';
 import { recordActionsExhausted } from '@platform/integrations/github/quota.js';
@@ -157,7 +157,7 @@ export async function markPrReady(number: number): Promise<void> {
   await repo.code.updateChange(repo.change(number), { draft: false });
 }
 
-export type RoninStatusState = 'pending' | 'success' | 'failure';
+export type RoninStatusState = ChangeStatus['state'];
 
 // ronin's own status on the head (ronin/review by default): what it's doing
 // on the pull request. It only goes to the log when it can't be set.

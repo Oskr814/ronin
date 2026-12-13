@@ -112,7 +112,7 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
       logQuotaWait(`fix-findings PR #${pr.number}`, error);
       await releaseTableroMentions(asked.map((m) => m.id)).catch(() => {});
     } else {
-      await setRoninStatus(pr.number, 'failure', 'No se pudo atender lo que se pidió — ver logs del tick');
+      await setRoninStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick');
       log.error(`fix-findings failed for PR #${pr.number}`, error);
       for (const m of asked) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     }
