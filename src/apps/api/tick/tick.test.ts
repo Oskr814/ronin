@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
-import type { StackedPr } from '@domains/model/types.js';
+import type { StackedPr, TickWork } from '@domains/model/types.js';
 import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
 
 const existsSync = vi.fn();
@@ -276,7 +276,7 @@ const ingest = vi.hoisted(() => ({
   closedInTracker: [] as number[],
   tracked: [] as string[],
   // The works delegated to ronin, waiting to start (#838).
-  delegated: [] as Array<{ number: number; title: string }>,
+  delegated: [] as Array<Pick<TickWork, 'number' | 'title'> & Partial<TickWork>>,
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
 // The spec's work in the model (#838).
