@@ -25,6 +25,8 @@ Pasar a borrador se queda en el contrato base (`updateChange({ draft })`): GitLa
 
 GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y GraphQL con nombre, sin el CLI `gh`), y la integración falsa en `integrations/fakes/code/`.
 
+**Lo que escribe una persona en un issue** (`contract/issues.ts`): `createAs(trabajo, persona)`, `commentAs(ref, texto, persona)` y `close(ref, 'completed' | 'not_planned', persona)`, con `null` para la conexión, como en el contrato de código. `close` devuelve si lo cerró (ya cerrado: nada y `false`). Escribir como la persona depende de la capacidad `personWrites`: GitHub Issues la tiene (con la cuenta de «Mis cuentas», por el mismo `clientFor` del registro que usa el merge; `integrations/github/issues/person.ts`), y sin ella todo va con la cuenta de la conexión, sea quien sea la persona. Linear y JIRA no la tienen: «Mis cuentas» solo conecta GitHub, así que escriben con la key o el token de la conexión. Quien llama puede mirar `capabilities.personWrites` para dejar «a pedido de @persona» en el texto. La identidad es la de `personIdentity(login, repo)`, que con GitHub Issues es la misma cuenta que en el código.
+
 ## Cómo se prueba
 
 - **La falsa** pasa la batería de lo nuevo (`contract-tests/code-change.ts`, con `code-content.ts`, `code-review.ts` y `code-extras.ts`) en cada configuración: con una app, una cuenta de servicio, el token del dev, sin auto-merge propio y sin nada de lo que es solo de GitHub. Es la que usan quienes llaman al contrato: el tablero, el tick y #497.
@@ -47,7 +49,7 @@ GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y G
 | `apps/api/dashboard/items/commits.ts` | `getPrCommits`, `getPrHead`, `MAX_PR_COMMITS` | Lee, ronin: los commits de un PR | `changeCommits`, `getChange` |
 | | `getCommitFiles` | Lee, ronin: el diff de un commit | `commitFiles` |
 | `apps/api/dashboard/items/service/context.ts` | `itemKindOf` | Si un número es issue o PR (GitHub los numera juntos) | Desaparece: la ref dice el `kind` |
-| `apps/api/dashboard/items/new-issue.ts` | `createIssue` (persona) | Escribe, persona: crea un issue | Contrato de issues (escrituras de una persona: después) |
+| `apps/api/dashboard/items/new-issue.ts` | `createIssue` (persona) | Escribe, persona: crea un issue | `createAs(trabajo, persona)` del contrato de issues |
 | `apps/api/dashboard/items/routes/presentation.ts`, `live-edit.ts` | `sameLogin` | Compara dos logins | `sameIdentity` |
 
 ### Archivos y diff
@@ -239,7 +241,7 @@ Decidido: lo que ronin mergea hoy con su token (el auto-merge tras la review int
 | H. Previews y webhooks | El head de un PR | `domains/previews/*`, `apps/api/webhooks/{handler,events}.ts` |
 | I. Acciones del agente | Ejecutores, menciones, reacciones | `platform/actions/executors.ts`, `platform/commands/mentions.ts`, `platform/agents/agent-task.ts`, `platform/state/processed-comments.ts` |
 
-Ningún archivo está en dos filas. Lo que es de issues (crear, cerrar, labels, la descripción del issue) va por el contrato de issues en cada uno de esos pull requests; las escrituras de una persona en el contrato de issues (crear o cerrar un issue con su token) son una ampliación aparte, que necesitan B, G y E.
+Ningún archivo está en dos filas. Lo que es de issues (crear, cerrar, labels, la descripción del issue) va por el contrato de issues en cada uno de esos pull requests; las escrituras de una persona en el contrato de issues (crear, comentar o cerrar un issue con su token) son una ampliación aparte (J: `createAs`, `commentAs` y `close`), que B, G y E usan en un pull request de seguimiento.
 
 ## Lo dudoso
 

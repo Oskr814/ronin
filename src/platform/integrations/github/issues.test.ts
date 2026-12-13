@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import { expectIntegrationError, readAll } from '../contract-tests/common.js';
-import { describeIssuesContract, type IssuesHarness } from '../contract-tests/issues.js';
+import { describeIssuesContract } from '../contract-tests/issues.js';
+import { describeIssuesPersonContract, type IssuesPersonHarness } from '../contract-tests/issues-person.js';
 import { parseSlices } from './checklist.js';
 import { GithubClient } from './client.js';
 import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubIssuesOptions } from './issues.js';
@@ -39,6 +40,8 @@ interface Setup {
 
 interface SetupOptions extends Partial<Pick<GithubIssuesOptions, 'repos' | 'writable' | 'states' | 'blockedLabels' | 'pageSize' | 'webhooks'>> {
   profile?: ActorProfile;
+  // Without people's tokens: what a person writes goes with the connection's.
+  noPeople?: boolean;
 }
 
 async function setup(opts: SetupOptions = {}): Promise<Setup> {
@@ -59,6 +62,8 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
   for (const repo of new Set([...repos, REPO, OTHER])) sim.addRepo(repo);
 
   const remaining: number[] = [];
+  const tokens = new Map([beto, ana, ...(bot ? [bot] : [])].map((u) => [u.identity.id, u.token]));
+  const clientFor = async (as: IdentityRef) => new GithubClient({ token: tokens.get(as.id)!, baseUrl: gh.url, now: () => sim.clock.now() });
   const common = {
     connectionId: 'conn-github',
     client: new GithubClient({
@@ -74,6 +79,7 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
     blockedLabels: opts.blockedLabels,
     webhooks: opts.webhooks,
     pageSize: opts.pageSize ?? 2,
+    ...(opts.noPeople ? {} : { clientFor }),
   };
   // An app can't ask GET /user: its identity comes given.
   const issues = profile === 'app' ? new GithubIssues({ ...common, identity: bot!.identity }) : await GithubIssues.connect(common);
@@ -100,7 +106,7 @@ async function setup(opts: SetupOptions = {}): Promise<Setup> {
 
 const numberOf = (ref: ExternalRef) => Number(ref.id.split('#')[1]);
 
-function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
+function harness(opts: SetupOptions = {}): () => Promise<IssuesPersonHarness> {
   return async () => {
     const { sim, issues, beto, open } = await setup(opts);
     const login = issues.actor.identity?.login;
@@ -108,6 +114,10 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesHarness> {
     return {
       integration: issues,
       person: beto,
+      authors: {
+        work: async (ref) => String(sim.item(REPO, numberOf(ref)).user.id),
+        comment: async (ref, comment) => String(sim.item(REPO, numberOf(ref)).comments.find((c) => String(c.id) === comment.id)?.user.id ?? ''),
+      },
       missingRef: { connectionId: issues.connectionId, kind: 'work', id: `${REPO}#999` },
       project: { repo: REPO },
       world: {
@@ -145,6 +155,10 @@ describeIssuesContract('GitHub simulado, con una app', harness());
 describeIssuesContract('GitHub simulado, con una cuenta de servicio', harness({ profile: 'service_account' }));
 describeIssuesContract('GitHub simulado, con el token del dev', harness({ profile: 'personal' }));
 
+describeIssuesPersonContract('GitHub simulado, con una app', harness());
+describeIssuesPersonContract('GitHub simulado, con el token del dev', harness({ profile: 'personal' }));
+describeIssuesPersonContract('GitHub simulado, sin los tokens de las personas', harness({ noPeople: true }));
+
 describe('GithubIssues', () => {
   const labelsOf = (s: Setup, ref: ExternalRef) => [...s.sim.item(REPO, numberOf(ref)).labels].sort();
 
@@ -152,7 +166,15 @@ describe('GithubIssues', () => {
     const on = await setup();
     const off = await setup({ webhooks: false });
 
-    expect(on.issues.capabilities).toEqual({ tasks: 'checklist', customStates: false, transitions: false, webhooks: true, proposals: false, planning: false });
+    expect(on.issues.capabilities).toEqual({
+      tasks: 'checklist',
+      customStates: false,
+      transitions: false,
+      webhooks: true,
+      proposals: false,
+      planning: false,
+      personWrites: true,
+    });
     expect(off.issues.capabilities.webhooks).toBe(false);
   });
 

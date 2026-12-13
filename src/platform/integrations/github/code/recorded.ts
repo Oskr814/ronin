@@ -1,6 +1,7 @@
 import type { IdentityRef } from '@platform/integrations/contract/common.js';
 import { GithubClient, operationOf } from '../client.js';
 import { GithubCode } from '../code.js';
+import { GithubIssues } from '../issues.js';
 
 // GitHub's answers, recorded with the real API's shape (the data invented),
 // for the tests of code/ (#970): a `fetch` that answers each request with
@@ -100,6 +101,37 @@ export class RecordedGithub {
       clientFor: async (as) => client(`token-de-${as.login}`),
     });
   }
+}
+
+// GithubIssues of REPO with an app's token, and ana's for what she writes;
+// `people: false`, without people's tokens.
+export function recordedIssues(opts: { people?: boolean } = {}): GithubIssues {
+  const client = (token: string) => new GithubClient({ token, baseUrl: API });
+
+  return new GithubIssues({
+    connectionId: 'conn-github',
+    client: client('token-de-la-app'),
+    profile: 'app',
+    identity: BOT,
+    repos: [REPO],
+    ...(opts.people === false ? {} : { clientFor: async (as: IdentityRef) => client(`token-de-${as.login}`) }),
+  });
+}
+
+// An issue as GitHub's REST gives it.
+export function restIssue(number: number, over: Record<string, unknown> = {}) {
+  return {
+    number,
+    title: 'El carrito vacío no se ve',
+    body: '',
+    state: 'open',
+    state_reason: null,
+    labels: [],
+    assignees: [],
+    html_url: `https://github.com/${REPO}/issues/${number}`,
+    updated_at: '2026-12-01T10:00:00Z',
+    ...over,
+  };
 }
 
 // A pull request as GitHub's REST gives it.

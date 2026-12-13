@@ -26,6 +26,12 @@ export interface IssuesCapabilities {
   // use (#501, B7f): planning, createProject and setCycle exist, and a new
   // work can go in a project and a cycle.
   planning: boolean;
+  // Whether createAs, commentAs and close write as the person `as` names,
+  // with their own account (#970). Without it they write with the
+  // connection's account whoever `as` is: a tracker where ronin has no
+  // person's account to write with (Linear, JIRA: «Mis cuentas» only
+  // connects GitHub), or a GitHub one built without people's tokens.
+  personWrites: boolean;
 }
 
 // What the tracker plans work with (Linear's projects and cycles), and who
@@ -45,6 +51,9 @@ export interface NewProject {
   leadId?: string;
 }
 
+// How a work was closed: done, or without doing it.
+export type ClosedReason = 'completed' | 'not_planned';
+
 export interface ExternalWork {
   ref: ExternalRef;
   // What people call it: ENG-12, APP-482, owner/repo#552.
@@ -55,7 +64,7 @@ export interface ExternalWork {
   // The tracker's own name for its state ('In Progress'; 'open' in GitHub).
   stateName: string;
   // Only when closed: done, or closed without doing it.
-  closedReason: 'completed' | 'not_planned' | null;
+  closedReason: ClosedReason | null;
   assignee: IdentityRef | null;
   // Whether it shows as blocked: what ronin reflected, or what a person put
   // or took off by hand.
@@ -149,6 +158,25 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // it (a hidden marker) and is looked for before writing, unless it's the
   // write's first try.
   comment(ref: ExternalRef, body: string, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef>;
+  // What a person writes from the dashboard (#970): an issue they create,
+  // their comment, closing one. With `as`, their account in the tracker's
+  // integration, the write goes with that account's own credential (as the
+  // code contract's commentAs and merge do), and the tracker shows them as
+  // its author; with null, with the connection's. Without
+  // capabilities.personWrites, always with the connection's. No account to
+  // write as them with: unauthorized. They don't take an idempotency key:
+  // a person writes them once, from a click.
+  //
+  // In the project's repo where the tracker has works by repo (GitHub
+  // Issues), as create; no key marker in its description.
+  createAs(work: NewWork, as: IdentityRef | null): Promise<ExternalWork>;
+  // Returns the comment's ref.
+  commentAs(ref: ExternalRef, body: string, as: IdentityRef | null): Promise<ExternalRef>;
+  // Closes it as done or not planned: GitHub's close with its reason, the
+  // state ronin's done or discarded is mapped to elsewhere (its block, if
+  // it has one, stays). True if it closed it; already closed, nothing and
+  // false. No way to that state: no_transition.
+  close(ref: ExternalRef, reason: ClosedReason, as: IdentityRef | null): Promise<boolean>;
   // null leaves it unassigned. Already like that: nothing.
   assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
   // The line a change of `project` carries to tie it to the work (plan B's

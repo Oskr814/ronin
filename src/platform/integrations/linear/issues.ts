@@ -1,8 +1,9 @@
-import type { ActorProfile, WorkState } from '@platform/db/schema.js';
+import type { ActorProfile } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type {
+  ClosedReason,
   ExternalWork,
   IssuesCapabilities,
   IssuesIntegration,
@@ -20,6 +21,7 @@ import type { ProjectsRead } from '../contract/projects.js';
 import type { LinearClient } from './client.js';
 import { LinearProjects } from './projects.js';
 import { Q, type LinearCommentNode, type LinearIssueNode, type LinearPlanningNodes, type LinearState, type LinearStateType } from './queries.js';
+import { stateFor } from './states.js';
 
 // The issues role on Linear (#501, the plan of 16 Nov, PR 2;
 // docs/INTEGRATIONS.md §4, §6). A connection covers the issues of one team
@@ -82,7 +84,6 @@ function decode(cursor: Cursor | null): LinearCursor {
 }
 
 const CLOSED: ReadonlySet<LinearStateType> = new Set(['completed', 'canceled', 'duplicate']);
-const isReview = (s: { name: string }) => /review|revisi/i.test(s.name);
 
 export class LinearIssues implements IssuesIntegration {
   readonly connectionId: string;
@@ -94,6 +95,7 @@ export class LinearIssues implements IssuesIntegration {
     webhooks: false,
     proposals: false,
     planning: true,
+    personWrites: false,
   };
   private readonly client: LinearClient;
   private readonly teamId: string;
@@ -125,13 +127,23 @@ export class LinearIssues implements IssuesIntegration {
     const found = await this.client.request<{ issues: { nodes: LinearIssueNode[] } }>('RoninFind', Q.find, { team: this.teamId, marker });
     if (found.issues.nodes[0]) return this.toWork(found.issues.nodes[0]);
 
+    return this.made(work, withMarker(work.body, marker));
+  }
+
+  // A person's (#970): with the connection's key, whoever `as` is, since
+  // ronin keeps no Linear account of a person's (capabilities.personWrites).
+  async createAs(work: NewWork, _as: IdentityRef | null): Promise<ExternalWork> {
+    return this.made(work, work.body);
+  }
+
+  private async made(work: NewWork, description: string): Promise<ExternalWork> {
     const labelIds: string[] = [];
     for (const name of work.labels ?? []) labelIds.push(await this.labelId(name));
     const made = await this.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
       input: {
         teamId: this.teamId,
         title: work.title,
-        description: withMarker(work.body, marker),
+        description,
         ...(labelIds.length ? { labelIds } : {}),
         ...(work.assignee ? { assigneeId: work.assignee.id } : {}),
         ...(work.projectId ? { projectId: work.projectId } : {}),
@@ -178,7 +190,7 @@ export class LinearIssues implements IssuesIntegration {
   async reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void> {
     const node = await this.node(ref);
     const team = await this.teamOf();
-    const target = this.stateFor(reflection.state, node.state, team.states);
+    const target = stateFor(reflection.state, node.state, team.states);
     const labels = node.labels.nodes.map((l) => l.id);
     const blocked = node.labels.nodes.find((l) => l.name === this.blockedLabel);
 
@@ -214,6 +226,26 @@ export class LinearIssues implements IssuesIntegration {
       input: { issueId: ref.id, body: withMarker(body, marker) },
     });
     return { connectionId: this.connectionId, kind: 'comment', id: made.commentCreate.comment.id, url: made.commentCreate.comment.url };
+  }
+
+  async commentAs(ref: ExternalRef, body: string, _as: IdentityRef | null): Promise<ExternalRef> {
+    const made = await this.client.request<{ commentCreate: { comment: { id: string; url: string } } }>('RoninComment', Q.comment, {
+      input: { issueId: (await this.node(ref)).id, body },
+    });
+    return { connectionId: this.connectionId, kind: 'comment', id: made.commentCreate.comment.id, url: made.commentCreate.comment.url };
+  }
+
+  // To the team's first completed or canceled state, as reflectState's done
+  // and discarded; its labels stay.
+  async close(ref: ExternalRef, reason: ClosedReason, _as: IdentityRef | null): Promise<boolean> {
+    const node = await this.node(ref);
+    if (CLOSED.has(node.state.type)) return false;
+
+    const target = stateFor(reason === 'completed' ? 'done' : 'discarded', node.state, (await this.teamOf()).states);
+    if (!target) throw new IntegrationError('no_transition', `Linear: el equipo no tiene un estado ${reason === 'completed' ? 'completado' : 'cancelado'}`);
+
+    await this.client.request('RoninUpdate', Q.update, { id: node.id, input: { stateId: target.id } });
+    return true;
   }
 
   // Linear's GitHub integration reads the identifier: "Fixes" moves the
@@ -450,27 +482,5 @@ export class LinearIssues implements IssuesIntegration {
     });
     team.labels.push(made.issueLabelCreate.issueLabel);
     return made.issueLabelCreate.issueLabel.id;
-  }
-
-  // The team's state for ronin's, or null to leave it as it is.
-  private stateFor(state: WorkState, current: { id: string; type: LinearStateType; name: string }, states: LinearState[]): LinearState | null {
-    const first = (pick: (s: LinearState) => boolean) => states.find(pick) ?? null;
-    const progress = first((s) => s.type === 'started' && !isReview(s)) ?? first((s) => s.type === 'started');
-    switch (state) {
-      case 'new':
-        return ['triage', 'backlog', 'unstarted'].includes(current.type) ? null : first((s) => s.type === 'unstarted');
-      case 'ready':
-        return current.type === 'unstarted' ? null : first((s) => s.type === 'unstarted');
-      case 'in_progress':
-        return current.type === 'started' && !isReview(current) ? null : progress;
-      case 'in_review': {
-        const review = first((s) => s.type === 'started' && isReview(s)) ?? progress;
-        return review && current.id === review.id ? null : review;
-      }
-      case 'done':
-        return current.type === 'completed' ? null : first((s) => s.type === 'completed');
-      case 'discarded':
-        return current.type === 'canceled' || current.type === 'duplicate' ? null : first((s) => s.type === 'canceled');
-    }
   }
 }

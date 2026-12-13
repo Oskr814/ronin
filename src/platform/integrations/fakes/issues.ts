@@ -3,6 +3,7 @@ import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, Wri
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type {
+  ClosedReason,
   ExternalWork,
   IssuesCapabilities,
   IssuesIntegration,
@@ -14,6 +15,10 @@ import type {
   WorkReflection,
 } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
+import { FakeIssuesWorld } from './issues/world.js';
+import type { StoredWork } from './issues/types.js';
+
+export { FakeIssuesWorld };
 
 // An in-memory tracker that keeps the issues contract (#501, §10). The core's
 // tests play the people and the outside world with `world`, and make the
@@ -38,38 +43,6 @@ export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
   planning?: Planning;
 }
 
-interface StoredComment {
-  ref: ExternalRef;
-  body: string;
-  key: IdempotencyKey | null;
-  author: IdentityRef | null;
-  at: Date;
-}
-
-interface StoredWork {
-  id: string;
-  key: string;
-  title: string;
-  body: string;
-  // The key ronin created it with, and the labels it was created with.
-  createdWith: IdempotencyKey | null;
-  labels: string[];
-  // The project it was created for (what GitHub Issues would create it in).
-  project: string | null;
-  // With planning: the tracker's project and cycle it's in.
-  planned: { projectId?: string; cycleId?: string };
-  stateName: string;
-  blocked: boolean;
-  // A person asked for its slices stacked (GitHub's ronin:stack-prs); undefined: never said.
-  stacked?: boolean;
-  assignee: IdentityRef | null;
-  comments: StoredComment[];
-  // The tasks as the tracker shows them.
-  tasks: TaskView[];
-  updatedAt: Date;
-  seq: number;
-}
-
 const CUSTOM_STATES: Record<WorkState, string> = {
   new: 'Backlog',
   ready: 'Todo',
@@ -88,7 +61,15 @@ const OPEN_CLOSED: Record<WorkState, string> = {
   discarded: 'closed (not planned)',
 };
 
-const DEFAULT_CAPS: IssuesCapabilities = { tasks: 'subtasks', customStates: true, transitions: false, webhooks: true, proposals: false, planning: false };
+const DEFAULT_CAPS: IssuesCapabilities = {
+  tasks: 'subtasks',
+  customStates: true,
+  transitions: false,
+  webhooks: true,
+  proposals: false,
+  planning: false,
+  personWrites: true,
+};
 
 export class FakeIssues implements IssuesIntegration {
   readonly connectionId: string;
@@ -180,9 +161,43 @@ export class FakeIssues implements IssuesIntegration {
     const made = [...this.works.values()].find((w) => w.createdWith === key);
     if (made) return this.view(made);
 
+    return this.made(work, key, this.actor.identity);
+  }
+
+  // As `as` with personWrites; without it, or with null, as the connection.
+  async createAs(work: NewWork, as: IdentityRef | null): Promise<ExternalWork> {
+    this.failures.check('createAs');
+
+    return this.made(work, null, this.writer(as));
+  }
+
+  async commentAs(ref: ExternalRef, body: string, as: IdentityRef | null): Promise<ExternalRef> {
+    this.failures.check('commentAs');
+
+    return this.world.addComment(this.find(ref), body, null, this.writer(as));
+  }
+
+  // To the state done or discarded is mapped to; its block stays.
+  async close(ref: ExternalRef, reason: ClosedReason, _as: IdentityRef | null): Promise<boolean> {
+    this.failures.check('close');
+
+    const work = this.find(ref);
+    if (this.view(work).status === 'closed') return false;
+
+    this.move(work, this.stateMap[reason === 'completed' ? 'done' : 'discarded'], work.blocked);
+
+    return true;
+  }
+
+  private writer(as: IdentityRef | null): IdentityRef | null {
+    return as && this.capabilities.personWrites ? as : this.actor.identity;
+  }
+
+  private made(work: NewWork, key: IdempotencyKey | null, by: IdentityRef | null): ExternalWork {
     const stored = this.store({ title: work.title, body: work.body, assignee: work.assignee ?? null });
     Object.assign(stored, {
       createdWith: key,
+      createdBy: by,
       labels: [...(work.labels ?? [])],
       project: work.project.repo,
       planned: this.capabilities.planning
@@ -246,8 +261,10 @@ export class FakeIssues implements IssuesIntegration {
   async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
     this.failures.check('reflectState');
 
-    const work = this.find(ref);
-    const target = this.stateMap[state];
+    this.move(this.find(ref), this.stateMap[state], blocked);
+  }
+
+  private move(work: StoredWork, target: string, blocked: boolean): void {
     const moves = work.stateName !== target;
     if (!moves && work.blocked === blocked) return;
 
@@ -337,6 +354,7 @@ export class FakeIssues implements IssuesIntegration {
       body: input.body ?? '',
       planned: {},
       createdWith: null,
+      createdBy: null,
       labels: [],
       project: null,
       stateName: input.stateName ?? this.initialState,
@@ -406,81 +424,5 @@ export class FakeIssues implements IssuesIntegration {
     const closed = new Set([this.stateMap.done, this.stateMap.discarded]);
 
     return Object.fromEntries(all.map((s) => [s, closed.has(s) ? [] : all.filter((t) => t !== s)]));
-  }
-}
-
-// The people and the outside world, around the fake tracker.
-export class FakeIssuesWorld {
-  constructor(private readonly fake: FakeIssues) {}
-
-  createWork(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): ExternalRef {
-    return this.fake.refOf(this.fake.store(input));
-  }
-
-  edit(ref: ExternalRef, patch: { title?: string; body?: string }): void {
-    const work = this.fake.find(ref);
-    this.fake.touch(work, () => Object.assign(work, patch));
-  }
-
-  // Someone moves it to one of the tracker's states, by hand.
-  move(ref: ExternalRef, stateName: string): void {
-    const work = this.fake.find(ref);
-    this.fake.touch(work, () => (work.stateName = stateName));
-  }
-
-  close(ref: ExternalRef, reason: 'completed' | 'not_planned' = 'completed'): void {
-    this.move(ref, this.fake.closedStateFor(reason));
-  }
-
-  assign(ref: ExternalRef, who: IdentityRef | null): void {
-    const work = this.fake.find(ref);
-    this.fake.touch(work, () => (work.assignee = who));
-  }
-
-  // Someone shows it blocked, or takes the block off, by hand.
-  setBlocked(ref: ExternalRef, blocked: boolean): void {
-    const work = this.fake.find(ref);
-    this.fake.touch(work, () => (work.blocked = blocked));
-  }
-
-  // Someone asks for its slices stacked, or stops asking, by hand.
-  setStacked(ref: ExternalRef, stacked: boolean): void {
-    const work = this.fake.find(ref);
-    this.fake.touch(work, () => (work.stacked = stacked));
-  }
-
-  comment(ref: ExternalRef, body: string, author: IdentityRef): ExternalRef {
-    return this.addComment(this.fake.find(ref), body, null, author);
-  }
-
-  propose(ref: ExternalRef, by: IdentityRef | null = null): void {
-    this.fake.propose(ref, by);
-  }
-
-  comments(ref: ExternalRef): { body: string; author: IdentityRef | null }[] {
-    return this.fake.find(ref).comments.map((c) => ({ body: c.body, author: c.author }));
-  }
-
-  // What ronin created it with, beyond what the contract reads back.
-  created(ref: ExternalRef): { labels: string[]; project: string | null } {
-    const work = this.fake.find(ref);
-    return { labels: [...work.labels], project: work.project };
-  }
-
-  // With planning: the tracker's project and cycle it's in.
-  planned(ref: ExternalRef): { projectId?: string; cycleId?: string } {
-    return { ...this.fake.find(ref).planned };
-  }
-
-  tasks(ref: ExternalRef): TaskView[] {
-    return this.fake.find(ref).tasks.map((t) => ({ ...t }));
-  }
-
-  /** @internal */ addComment(work: StoredWork, body: string, key: IdempotencyKey | null, author: IdentityRef | null): ExternalRef {
-    const id = this.fake.nextCommentId();
-    const ref: ExternalRef = { connectionId: this.fake.connectionId, kind: 'comment', id, url: `${this.fake.urlOf(work)}#comment-${id}` };
-    this.fake.touch(work, () => work.comments.push({ ref, body, key, author, at: this.fake.now() }));
-
-    return ref;
   }
 }

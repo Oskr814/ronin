@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { IdentityRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
-import { describeIssuesContract, type IssuesHarness } from '../contract-tests/issues.js';
+import { describeIssuesContract } from '../contract-tests/issues.js';
+import { describeIssuesPersonContract, type IssuesPersonHarness } from '../contract-tests/issues-person.js';
 import { FakeClock } from './common.js';
 import { FakeIssues, type FakeIssuesOptions } from './issues.js';
 
@@ -9,7 +10,7 @@ import { FakeIssues, type FakeIssuesOptions } from './issues.js';
 
 const ana: IdentityRef = { id: 'u-ana', login: 'ana' };
 
-function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
+function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesPersonHarness> {
   return async () => {
     const clock = new FakeClock();
     // Small pages, so the battery goes through hasMore.
@@ -18,6 +19,10 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesHarness> {
     return {
       integration: fake,
       person: ana,
+      authors: {
+        work: async (ref) => fake.world.createdBy(ref)?.id ?? null,
+        comment: async (ref, comment) => fake.world.comments(ref).find((c) => c.ref.id === comment.id)?.author?.id ?? null,
+      },
       missingRef: { connectionId: fake.connectionId, kind: 'work', id: '999' },
       project: { repo: 'northwind/shoppingcart' },
       world: {
@@ -70,6 +75,11 @@ describeIssuesContract(
 describeIssuesContract('falsa, como GitHub Issues', harness({ capabilities: { tasks: 'checklist', customStates: false } }));
 describeIssuesContract('falsa, como JIRA', harness({ keyPrefix: 'APP', capabilities: { transitions: true, proposals: true } }));
 describeIssuesContract('falsa, con el token del dev', harness({ actor: { profile: 'personal', identity: ana } }));
+describeIssuesContract('falsa, sin escribir como una persona', harness({ capabilities: { personWrites: false } }));
+
+describeIssuesPersonContract('falsa', harness());
+describeIssuesPersonContract('falsa, como JIRA', harness({ keyPrefix: 'APP', capabilities: { transitions: true } }));
+describeIssuesPersonContract('falsa, sin escribir como una persona', harness({ capabilities: { personWrites: false } }));
 
 describe('FakeIssues', () => {
   it('falla solo la próxima llamada de la operación indicada', async () => {
