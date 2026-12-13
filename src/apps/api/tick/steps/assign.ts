@@ -81,15 +81,15 @@ async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pic
   }
 }
 
-// Runs the slice's task. fix-issue is the only task type that may
-// legitimately abstain (issue lacks enough context — see its prompt in
-// domains/develop/slices/prompts.ts) and end without opening a PR. Without the block
-// below, the issue would stay labeled ronin:in-progress forever and get
-// retried, unattended, every single tick.
+// Runs the slice's task. A run that stops to ask (needs-info) ends without
+// opening a PR: fix-issue when the issue lacks context, any slice when what
+// it needs only a person can do (a push GitHub refused, #972). Without the
+// block below, its task stays pending and the tick starts it again,
+// unattended, every single tick.
 export async function startSlice(issue: TrackingIssue, index: number, title: string): Promise<void> {
   const task = agentTaskFor(issue, index, title);
   const result = await runAgentTask(task);
-  if (task.type !== 'fix-issue' || !needsMoreInfo(result)) return;
+  if (!needsMoreInfo(result)) return;
 
   // What it needs is on the issue: its questions, or what it reported when it
   // stopped without asking (agent-task.ts's needsInfoWithoutQuestions). The

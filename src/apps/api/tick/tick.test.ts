@@ -1448,6 +1448,29 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(model.writes).toContain('state 228 blocked');
   });
 
+  it('blocks a slice of a plan that stops to ask, so the tick does not start it again (#972)', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
+    getSlices.mockResolvedValue([{ index: 0, title: 'El CI de la landing', checked: false, prNumber: null }]);
+    runAgentTask.mockResolvedValue('GitHub rechazó el push.\nRONIN_STATUS: needs-info');
+
+    await planIssue(issue(), []);
+
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'implement-slice', sliceIndex: 0 }));
+    expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ cause: 'needs_info' }));
+    expect(model.writes).toContain('state 228 blocked');
+  });
+
+  it('leaves a slice that opened its PR in progress', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
+    getSlices.mockResolvedValue([{ index: 0, title: 'El CI de la landing', checked: false, prNumber: null }]);
+    runAgentTask.mockResolvedValue('Abrí el PR.\nRONIN_STATUS: done');
+
+    await planIssue(issue(), []);
+
+    expect(notifyBlocker).not.toHaveBeenCalled();
+    expect(model.writes).not.toContain('state 228 blocked');
+  });
+
   it("blocks in the tick's words, after counting the attempt that went over", async () => {
     planWork.mockResolvedValue(planned([{ kind: 'block', reason: 'review_not_converging', change: KEY, count: 'attempts' }]));
 
