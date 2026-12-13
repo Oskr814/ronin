@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalRef } from '../contract/common.js';
 import { expectIntegrationError, readAll } from '../contract-tests/common.js';
-import { describeIssuesContract } from '../contract-tests/issues.js';
+import { describeIssuesContract, type IssuesHarness } from '../contract-tests/issues.js';
+import { describeIssuesPersonContract } from '../contract-tests/issues-person.js';
 import { JiraClient } from './client.js';
 import { JiraIssues } from './issues.js';
 import { JiraSimulator } from './simulator.js';
@@ -31,11 +32,12 @@ async function setup(opts: { review?: boolean; canceled?: boolean; pageSize?: nu
   return { sim, issues, ref, open };
 }
 
-describeIssuesContract('JIRA (simulado)', async () => {
+async function harness(): Promise<IssuesHarness & { sim: JiraSimulator }> {
   const { sim, issues, ref } = await setup();
   const beto = sim.addUser('Beto');
 
   return {
+    sim,
     integration: issues,
     person: beto,
     missingRef: ref('99999999'),
@@ -59,6 +61,20 @@ describeIssuesContract('JIRA (simulado)', async () => {
       rateLimitNext: async () => sim.rateLimitNext(),
     },
   };
+}
+
+describeIssuesContract('JIRA (simulado)', harness);
+
+describeIssuesPersonContract('JIRA (simulado)', async () => {
+  const h = await harness();
+
+  return {
+    ...h,
+    authors: {
+      work: async (r) => h.sim.issues.get(r.id)!.reporter,
+      comment: async (r, c) => (h.sim.comments.get(r.id) ?? []).find((x) => x.id === c.id)?.author ?? null,
+    },
+  };
 });
 
 describe('JiraIssues', () => {
@@ -66,7 +82,15 @@ describe('JiraIssues', () => {
     const { sim, issues } = await setup();
 
     expect(issues.actor).toEqual({ profile: 'personal', distinctActor: false, identity: { id: sim.viewer, login: 'ronin' } });
-    expect(issues.capabilities).toEqual({ tasks: 'none', customStates: true, transitions: true, webhooks: false, proposals: false, planning: false });
+    expect(issues.capabilities).toEqual({
+      tasks: 'none',
+      customStates: true,
+      transitions: true,
+      webhooks: false,
+      proposals: false,
+      planning: false,
+      personWrites: false,
+    });
   });
 
   it("moves the workflow's statuses by category, and in review to its review status", async () => {

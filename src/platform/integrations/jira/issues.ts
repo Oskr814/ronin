@@ -2,7 +2,7 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from '../contract/code.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ClosedReason, ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
 import { JiraProjects } from './projects.js';
@@ -56,6 +56,7 @@ export class JiraIssues implements IssuesIntegration {
     webhooks: false,
     proposals: false,
     planning: false,
+    personWrites: false,
   };
   private readonly client: JiraClient;
   private readonly site: string;
@@ -113,6 +114,16 @@ export class JiraIssues implements IssuesIntegration {
     const made = mine.issues.find((n) => n.properties?.ronin?.key === key);
     if (made) return this.get({ connectionId: this.connectionId, kind: 'work', id: made.id });
 
+    return this.made(work, [{ key: PROPERTY, value: { key } }]);
+  }
+
+  // A person's (#970): with the connection's API token, whoever `as` is,
+  // since ronin keeps no JIRA account of a person's (capabilities.personWrites).
+  async createAs(work: NewWork, _as: IdentityRef | null): Promise<ExternalWork> {
+    return this.made(work, []);
+  }
+
+  private async made(work: NewWork, properties: Array<{ key: string; value: { key: IdempotencyKey } }>): Promise<ExternalWork> {
     const created = await this.client.request<{ id: string }>('POST', '/rest/api/3/issue', {
       fields: {
         project: { key: this.project },
@@ -122,7 +133,7 @@ export class JiraIssues implements IssuesIntegration {
         ...(work.labels?.length ? { labels: work.labels.map(labelOf) } : {}),
         ...(work.assignee ? { assignee: { accountId: work.assignee.id } } : {}),
       },
-      properties: [{ key: PROPERTY, value: { key } }],
+      ...(properties.length ? { properties } : {}),
     });
 
     return this.get({ connectionId: this.connectionId, kind: 'work', id: created.id });
@@ -193,6 +204,24 @@ export class JiraIssues implements IssuesIntegration {
     });
 
     return this.commentRef(node, made);
+  }
+
+  async commentAs(ref: ExternalRef, body: string, _as: IdentityRef | null): Promise<ExternalRef> {
+    const node = await this.node(ref.id);
+    const made = await this.client.request<JiraCommentNode>('POST', `/rest/api/3/issue/${node.id}/comment`, { body: markdownToAdf(body) });
+
+    return this.commentRef(node, made);
+  }
+
+  // Through the workflow's transition to done or discarded, as
+  // reflectState; its block stays.
+  async close(ref: ExternalRef, reason: ClosedReason, _as: IdentityRef | null): Promise<boolean> {
+    const node = await this.node(ref.id);
+    if (node.fields.status.statusCategory.key === 'done') return false;
+
+    await this.reflectState(ref, { state: reason === 'completed' ? 'done' : 'discarded', blocked: node.fields.labels.includes(this.blockedLabel) });
+
+    return true;
   }
 
   async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {

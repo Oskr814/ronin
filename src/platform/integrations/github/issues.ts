@@ -2,13 +2,15 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
+import type { ClosedReason, ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { GithubProjects } from './projects.js';
 import { repoWorkActivity } from './activity.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
+import { close, commentAs, createAs, type GithubIssuesCore } from './issues/person.js';
+import { searchIssues } from './issues/search.js';
 import {
   commentOnce,
   commentRef,
@@ -96,6 +98,10 @@ export interface GithubIssuesOptions {
   webhooks?: boolean;
   // Items per REST page when reading what changed.
   pageSize?: number;
+  // A person's own token, for what they write from the dashboard (createAs,
+  // commentAs, close). Throws unauthorized when there's none. Without it,
+  // those go with the connection's (capabilities.personWrites).
+  clientFor?: (as: IdentityRef) => Promise<GithubClient>;
 }
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -108,12 +114,13 @@ interface CursorState {
   repos: Record<string, FeedPosition>;
 }
 
-export class GithubIssues implements IssuesIntegration {
+export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
   readonly connectionId: string;
   readonly actor: Actor;
   readonly capabilities: Readonly<IssuesCapabilities>;
 
   private readonly client: GithubClient;
+  private readonly clientFor: ((as: IdentityRef) => Promise<GithubClient>) | null;
   private readonly repos: Repo[];
   // What it writes to: its repos and the writable ones.
   private readonly known: Repo[];
@@ -128,8 +135,17 @@ export class GithubIssues implements IssuesIntegration {
   constructor(opts: GithubIssuesOptions) {
     this.connectionId = opts.connectionId;
     this.client = opts.client;
+    this.clientFor = opts.clientFor ?? null;
     this.actor = actorOf(opts.profile, opts.identity);
-    this.capabilities = { tasks: 'checklist', customStates: false, transitions: false, webhooks: opts.webhooks ?? true, proposals: false, planning: false };
+    this.capabilities = {
+      tasks: 'checklist',
+      customStates: false,
+      transitions: false,
+      webhooks: opts.webhooks ?? true,
+      proposals: false,
+      planning: false,
+      personWrites: this.clientFor !== null,
+    };
     this.repos = opts.repos.map(repoOf);
     this.known = [
       ...this.repos,
@@ -160,8 +176,7 @@ export class GithubIssues implements IssuesIntegration {
   // for among the last issues this account opened there, which is where a
   // retry finds the one it made.
   async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
-    const repo = this.known.find((r) => r.fullName.toLowerCase() === work.project.repo.toLowerCase());
-    if (!repo) throw new IntegrationError('invalid', `GitHub: ${work.project.repo} no es un repositorio de la conexión ${this.connectionId}`);
+    const repo = this.writableRepo(work.project.repo);
     if (work.assignee && !work.assignee.login)
       throw new IntegrationError('invalid', `GitHub: para asignar hace falta el login de la cuenta ${work.assignee.id}`);
 
@@ -289,6 +304,19 @@ export class GithubIssues implements IssuesIntegration {
     return commentRef(this.connectionId, await commentOnce(this.client, repo, number, body, key, attempt));
   }
 
+  // A person's, with their token: issues/person.ts.
+  createAs(work: NewWork, as: IdentityRef | null): Promise<ExternalWork> {
+    return createAs(this, work, as);
+  }
+
+  commentAs(ref: ExternalRef, body: string, as: IdentityRef | null): Promise<ExternalRef> {
+    return commentAs(this, ref, body, as);
+  }
+
+  close(ref: ExternalRef, reason: ClosedReason, as: IdentityRef | null): Promise<boolean> {
+    return close(this, ref, reason, as);
+  }
+
   // GitHub closes the issue with "Closes #N" when the PR merges into the
   // default branch, and links it with any other mention of it. In the same
   // repo, as #N; in another, with its key.
@@ -335,38 +363,9 @@ export class GithubIssues implements IssuesIntegration {
   }
 
   // A number (#12, or owner/repo#12) is read in each repo; other text goes
-  // to GitHub's issue search, in the connection's repos. Pull requests left out.
-  async search(query: string, opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
-    const q = query.trim();
-    if (!q) return [];
-
-    const first = opts.first ?? 50;
-    const repos = this.reposFor(opts.project);
-    const byNumber = /^(?:([\w.-]+\/[\w.-]+))?#?(\d+)$/.exec(q);
-    if (byNumber) {
-      const [, named, number] = byNumber;
-      const found: ExternalWork[] = [];
-      for (const repo of repos.filter((r) => !named || r.fullName.toLowerCase() === named.toLowerCase())) {
-        const issue = await this.readIssue(repo, Number(number)).catch((error: unknown) => {
-          if (error instanceof IntegrationError && error.code === 'not_found') return null;
-          throw error;
-        });
-        if (issue) found.push(this.view(repo, issue));
-      }
-
-      return found.slice(0, first);
-    }
-
-    const scope = repos.map((r) => `repo:${r.fullName}`).join(' ');
-    const { data } = await this.client.rest<{ items: RestIssue[] }>(
-      'GET',
-      `/search/issues?q=${encodeURIComponent(`${q} ${scope} is:issue`)}&sort=updated&order=desc&per_page=${Math.min(100, first)}`,
-    );
-
-    return data.items.flatMap((issue) => {
-      const repo = repos.find((r) => issue.html_url.toLowerCase().includes(`/${r.fullName.toLowerCase()}/issues/`));
-      return repo && !issue.pull_request ? [this.view(repo, issue)] : [];
-    });
+  // to GitHub's issue search, in the connection's repos (issues/search.ts).
+  search(query: string, opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    return searchIssues(this, this.client, query, opts);
   }
 
   async changeReference(ref: ExternalRef, { closes, project }: { closes: boolean; project: ProjectRef }): Promise<string> {
@@ -398,9 +397,20 @@ export class GithubIssues implements IssuesIntegration {
     }
   }
 
+  /** @internal */ async clientOf(as: IdentityRef | null): Promise<GithubClient> {
+    return as && this.clientFor ? this.clientFor(as) : this.client;
+  }
+
+  /** @internal */ writableRepo(name: string): Repo {
+    const repo = this.known.find((r) => r.fullName.toLowerCase() === name.toLowerCase());
+    if (!repo) throw new IntegrationError('invalid', `GitHub: ${name} no es un repositorio de la conexión ${this.connectionId}`);
+
+    return repo;
+  }
+
   // A pull request's number is not_found: it isn't a work.
   // The project's repo, or every repo of the connection's without one.
-  private reposFor(project?: ProjectRef): Repo[] {
+  /** @internal */ reposFor(project?: ProjectRef): Repo[] {
     if (!project) return this.repos;
 
     const repos = this.repos.filter((r) => r.fullName.toLowerCase() === project.repo.toLowerCase());
@@ -409,14 +419,14 @@ export class GithubIssues implements IssuesIntegration {
     return repos;
   }
 
-  private async readIssue(repo: Repo, number: number): Promise<RestIssue> {
+  /** @internal */ async readIssue(repo: Repo, number: number): Promise<RestIssue> {
     const { data } = await this.client.rest<RestIssue>('GET', `/repos/${repo.fullName}/issues/${number}`);
     if (data.pull_request) throw new IntegrationError('not_found', `GitHub: ${repo.fullName}#${number} es un pull request, no un issue`);
 
     return data;
   }
 
-  private view(repo: Repo, issue: RestIssue): ExternalWork {
+  /** @internal */ view(repo: Repo, issue: RestIssue): ExternalWork {
     const id = `${repo.fullName}#${issue.number}`;
     const first = issue.assignees?.[0];
 
@@ -437,7 +447,7 @@ export class GithubIssues implements IssuesIntegration {
   }
 
   // A work of one of the connection's repos; anything else isn't there for it.
-  private parseRef(ref: ExternalRef): { repo: Repo; number: number } {
+  /** @internal */ parseRef(ref: ExternalRef): { repo: Repo; number: number } {
     const key = ref.connectionId === this.connectionId && ref.kind === 'work' ? parseKey(ref.id) : null;
     const repo = key && this.known.find((r) => r.fullName.toLowerCase() === key.repo.fullName.toLowerCase());
     if (!key || !repo) throw new IntegrationError('not_found', `GitHub: ${ref.kind} ${ref.id} no es un issue de la conexión ${this.connectionId}`);
@@ -459,7 +469,7 @@ function labelsOf(issue: RestIssue): string[] {
 
 // Closed as a duplicate is closed without doing it; closed without a
 // reason (issues closed before GitHub had them) is done, as GitHub shows it.
-function reasonOf(issue: RestIssue): 'completed' | 'not_planned' {
+function reasonOf(issue: RestIssue): ClosedReason {
   return issue.state_reason === 'not_planned' || issue.state_reason === 'duplicate' ? 'not_planned' : 'completed';
 }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalRef } from '../contract/common.js';
 import { expectIntegrationError, readAll } from '../contract-tests/common.js';
-import { describeIssuesContract } from '../contract-tests/issues.js';
+import { describeIssuesContract, type IssuesHarness } from '../contract-tests/issues.js';
+import { describeIssuesPersonContract } from '../contract-tests/issues-person.js';
 import { LinearClient, PLAN_LIMIT } from './client.js';
 import { LinearIssues } from './issues.js';
 import { LinearSimulator } from './simulator.js';
@@ -30,7 +31,7 @@ function setup(opts: { review?: boolean; pageSize?: number } = {}) {
   return { sim, team, ana, issues, ref, open };
 }
 
-describeIssuesContract('Linear (simulado)', async () => {
+async function harness(): Promise<IssuesHarness> {
   const { sim, team, issues, ref } = setup();
   const beto = sim.addUser('Beto');
   return {
@@ -63,7 +64,11 @@ describeIssuesContract('Linear (simulado)', async () => {
       rateLimitNext: async () => sim.rateLimitNext(),
     },
   };
-});
+}
+
+describeIssuesContract('Linear (simulado)', harness);
+// Linear doesn't say who wrote it to the simulator: only what was written.
+describeIssuesPersonContract('Linear (simulado)', harness);
 
 describe('LinearIssues', () => {
   it("moves the team's states by their type, and in review to its review state", async () => {

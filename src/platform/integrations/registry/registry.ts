@@ -260,17 +260,20 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     return viewer;
   }
 
-  // A person's own client, to merge as them: theirs from the dashboard's
-  // session; with `personal`, the dev is the connection's own account.
+  // A person's own client, to write as them (merging, what they write on an
+  // issue): theirs from «Mis cuentas»; with `personal`, the dev is the
+  // connection's own account.
   async function clientFor(row: ConnectionRow, github: GithubParts, as: IdentityRef): Promise<GithubClient> {
     if (github.profile === 'personal' && sameIdentity(as, github.identity)) return github.client;
 
     const who = as.login ?? as.id;
     const person = await opts.store.person(row.integration, siteOf(row), as);
-    if (!person) throw new IntegrationError('unauthorized', `${who} no tiene una cuenta de ronin enlazada: tiene que entrar al tablero para mergear`);
+    if (!person)
+      throw new IntegrationError('unauthorized', `${who} no tiene una cuenta de ronin enlazada: tiene que entrar al tablero para hacerlo a su nombre`);
 
     const token = await opts.personTokens.tokenOf(person);
-    if (!token) throw new IntegrationError('unauthorized', `${who} no tiene una sesión abierta en el tablero: tiene que entrar al tablero para mergear`);
+    if (!token)
+      throw new IntegrationError('unauthorized', `${who} no tiene una sesión abierta en el tablero: tiene que entrar al tablero para hacerlo a su nombre`);
 
     return clientWith(token, false);
   }
@@ -302,6 +305,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
         states: statesOf(row, conf.states),
         ...(blockedLabels ? { blockedLabels } : {}),
         ...(webhooks !== undefined ? { webhooks } : {}),
+        clientFor: (as) => clientFor(row, github, as),
       });
     }
 
