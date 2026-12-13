@@ -1,6 +1,5 @@
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
-import { commentOnIssue } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { recipientsFor } from '@platform/notify/notifications.js';
@@ -9,7 +8,7 @@ import type { ImageUpload } from './types.js';
 import { personRepliedMail, teamWroteMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { addEvent, hasIssue, issueName, nextMessageId, RequestError, saveImages, TEAM_HELD, updateRequest, type PortalRequest } from './requests.js';
-import { commentOnRequestWork } from './tracker.js';
+import { commentOnRequestWork, legacyIssue } from './tracker.js';
 
 // The team writes to the person (#353): while the team has a request
 // (TEAM_HELD) and until it closes, someone of the team writes from its page
@@ -39,14 +38,22 @@ function issueComment(heading: string, text: string, images: number, n: number):
     .join('\n\n');
 }
 
-// A work of another tracker (#501, B7d): through the model, as the connection.
+// A request's work goes through the model; its GitHub issue from before
+// #838, through the issues contract, once per message (`message`, its id).
+// Both as the connection.
+async function commentOnLegacyIssue(request: PortalRequest, body: string, message: number): Promise<void> {
+  const { issues, ref } = await legacyIssue(request.repo, request.issue!.number);
+  await issues.comment(ref, body, `portal:P-${request.number}:message:${message}`, { firstTry: true });
+}
+
 async function copyToIssue(request: PortalRequest, body: string): Promise<void> {
   if (!hasIssue(request)) return;
   try {
     const entry = (await loadRepos()).find((e) => e.productRepo === request.repo);
     if (!entry) return;
     const work = request.work;
-    await withActiveRepo(entry, () => (work ? commentOnRequestWork(work, body) : commentOnIssue(request.issue!.number, body)));
+    const message = request.messages.at(-1)!.id;
+    await withActiveRepo(entry, () => (work ? commentOnRequestWork(work, body) : commentOnLegacyIssue(request, body, message)));
   } catch (error) {
     log.error(`portal: no se pudo copiar al issue ${issueName(request)} un mensaje del pedido P-${request.number}`, error);
   }

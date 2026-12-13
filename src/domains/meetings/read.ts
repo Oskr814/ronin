@@ -2,10 +2,9 @@ import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { config } from '@platform/config/config.js';
-import { listOpenIssues } from '@platform/github/github.js';
 import { linearKey, teamContext } from '@platform/linear/linear-api.js';
 import type { Planning } from '@platform/integrations/contract/issues.js';
-import { otherTracker } from '@domains/model/tracker-work.js';
+import { repoTracker } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -45,28 +44,33 @@ async function checkout(n: number): Promise<string> {
 interface OpenIssue {
   issue: number | string;
   title: string;
-  labels?: string[];
 }
 
 // The open issues and the planning (projects, cycles, people) the notes are
-// read against. With the workspace's issues in another tracker (#501, B7f),
-// both come from it, through the issues contract; else the repo's GitHub
-// issues and, when the repo has a key, Linear's team. Failing to read the
-// planning fails the reading, since without it ronin would propose
-// projects that may exist.
+// read against, from the tracker of the repo's workspace, through the issues
+// contract (#970): GitHub Issues' by their number, another's (#501, B7f) by
+// their key, with its planning. With GitHub Issues, the planning is Linear's
+// team when the repo has a key. Failing to read the planning fails the
+// reading, since without it ronin would propose projects that may exist. A
+// repo without a workspace has no tracker to read open issues from.
 async function openAndPlanning(): Promise<{ openIssues: OpenIssue[]; linear: Planning | null }> {
   const repo = activeRepo();
-  const tracker = await otherTracker(repo.productRepo);
-  if (tracker) {
-    const [open, planning] = await Promise.all([
-      tracker.issues.openWorks({ first: OPEN_MAX, project: { repo: repo.productRepo } }),
-      tracker.issues.planning ? tracker.issues.planning() : Promise.resolve(null),
-    ]);
-    return { openIssues: open.map((w) => ({ issue: w.key, title: w.title })), linear: planning };
-  }
-  const key = linearKey(repo);
-  const [open, linear] = await Promise.all([listOpenIssues(), key ? teamContext(repo, key) : Promise.resolve(null)]);
-  return { openIssues: open.map((i) => ({ issue: i.number, title: i.title, labels: i.labels })), linear };
+  const tracker = await repoTracker(repo.productRepo);
+  const github = !tracker || tracker.integration === 'github';
+  const key = github ? linearKey(repo) : null;
+  const [open, planning] = await Promise.all([
+    tracker ? tracker.issues.openWorks({ first: OPEN_MAX, project: { repo: repo.productRepo } }) : Promise.resolve([]),
+    github ? (key ? teamContext(repo, key) : Promise.resolve(null)) : tracker.issues.planning ? tracker.issues.planning() : Promise.resolve(null),
+  ]);
+
+  return { openIssues: open.map((w) => ({ issue: github ? githubNumber(w.key) : w.key, title: w.title })), linear: planning };
+}
+
+// GitHub's key (owner/repo#12) as the number the agent and the approval use.
+function githubNumber(key: string): number | string {
+  const match = /#(\d+)$/.exec(key);
+
+  return match ? Number(match[1]) : key;
 }
 
 // How many of the tracker's open issues the agent reads.
@@ -123,9 +127,7 @@ export async function readMeeting(n: number): Promise<void> {
       contextPath,
       JSON.stringify(
         {
-          openIssues: ctx.openIssues.map((i) =>
-            typeof i.issue === 'number' ? { number: i.issue, title: i.title, labels: i.labels ?? [] } : { key: i.issue, title: i.title },
-          ),
+          openIssues: ctx.openIssues.map((i) => (typeof i.issue === 'number' ? { number: i.issue, title: i.title } : { key: i.issue, title: i.title })),
           ...(ctx.linear
             ? {
                 linear: {

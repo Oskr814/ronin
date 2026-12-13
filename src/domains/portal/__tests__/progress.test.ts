@@ -6,6 +6,10 @@ import { createRequest, getRequest, updateRequest, type PortalRequest } from '..
 import type { RequestProgress } from '../tracker.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import { autoMergeOf } from '@domains/model/pr-flags.js';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { NOT_CONNECTED } from '@platform/integrations/registry/code-of.js';
+import { pr, repoCodeOf } from './fake-repo-code.js';
 
 // The portal is in the database (#831).
 const db = useTestDb([
@@ -31,10 +35,15 @@ const addIssueLabel = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/github/github.js', () => ({
   addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
   removeIssueLabel: vi.fn(),
-  getPrFileNames: async () => ['O.tsx'],
 }));
-const approvePr = vi.fn(async (..._args: unknown[]) => ({ id: 1, url: 'u' }));
-vi.mock('@platform/github/github-as-user.js', () => ({ approvePr: (...args: unknown[]) => approvePr(...args) }));
+// The repo's code integration: the fake host, with the PRs 950 and 951.
+let code = new FakeCode();
+const personIdentity = vi.fn(async (login: string) => ({ id: `id-${login}`, login }));
+vi.mock('@platform/integrations/registry/code-of.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/integrations/registry/code-of.js')>()),
+  codeOf: async (repo: string) => repoCodeOf(code, repo),
+  personIdentity: (login: string) => personIdentity(login),
+}));
 const saveResolved = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@domains/knowledge/knowledge.js', () => ({ saveResolved: (...args: unknown[]) => saveResolved(...args) }));
 const noteMergedChange = vi.fn(async (..._args: unknown[]) => null);
@@ -85,7 +94,10 @@ async function approvedRequest(over: Partial<PortalRequest> = {}): Promise<numbe
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   model.clear();
-  for (const fn of [sendMail, addIssueLabel, approvePr, saveResolved, noteMergedChange]) fn.mockClear();
+  for (const fn of [sendMail, addIssueLabel, personIdentity, saveResolved, noteMergedChange]) fn.mockClear();
+  code = new FakeCode();
+  await pr(code, REPO, 950, { 'O.tsx': '<b>total</b>' });
+  await pr(code, REPO, 951);
   requestWorkProgress.mockImplementation(async (_db, work) => model.get(work.id) ?? null);
 });
 
@@ -137,7 +149,10 @@ describe('a portal request, by its work in the model (#838)', () => {
     await syncRequestProgress();
 
     const r = (await getRequest(n))!;
-    expect(approvePr).toHaveBeenCalledWith('gho_inventado', REPO, 950, expect.stringContaining(`P-${n}`));
+    expect(personIdentity).toHaveBeenCalledWith('ana-dev');
+    expect((await code.getChange(code.changeRef({ repo: REPO }, 950))).reviews).toEqual([
+      expect.objectContaining({ author: { id: 'id-ana-dev', login: 'ana-dev' }, state: 'approved', body: expect.stringContaining(`P-${n}`) }),
+    ]);
     expect(r.devDecision).toEqual({ kind: 'deploy', by: 'ana-dev', at: '' });
     expect(r.events?.slice(0, 2)).toEqual([
       { kind: 'pr', number: 950, at: expect.any(String) },
@@ -147,12 +162,12 @@ describe('a portal request, by its work in the model (#838)', () => {
     expect((sendMail.mock.calls[0] as unknown as [{ text: string }])[0].text).toContain('ana-dev eligió aprobarlo y desplegarlo');
   });
 
-  it('deploying it with a token that no longer works, the PR waits for an approval and the request says so', async () => {
+  it('deploying it when the dev can no longer write as themselves, the PR waits for an approval and the request says so', async () => {
     (config.dashboard as { sessionSecret: string }).sessionSecret = 's'.repeat(40);
     const token = seal('gho_revocado', config.dashboard.sessionSecret, 'dev-decision');
     const n = await approvedRequest({ devDecision: { kind: 'deploy', by: 'ana-dev', at: '', token } });
     at(901, 'in_review', [{ pr: 950, state: 'open' }]);
-    approvePr.mockRejectedValueOnce(new Error('Bad credentials'));
+    personIdentity.mockRejectedValueOnce(new IntegrationError('unauthorized', NOT_CONNECTED));
 
     await syncRequestProgress();
 

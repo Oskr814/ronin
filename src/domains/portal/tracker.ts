@@ -1,6 +1,9 @@
 import { getDb, type Db } from '@platform/db/db.js';
 import type { ChangeState, WorkState } from '@platform/db/schema.js';
-import type { ExternalWork } from '@platform/integrations/contract/issues.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import type { ExternalWork, IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
 export { otherTracker } from '@domains/model/tracker-work.js';
@@ -19,6 +22,18 @@ import type { PortalRequest, RequestWork } from './requests.js';
 // the connection, with a footer saying whose it was. A request whose issue
 // was made on GitHub before #838 has only `issue`, and keeps its GitHub
 // path until it ends.
+
+// The GitHub issue of a request made before #838 (only `issue`, no work):
+// through the issues contract of the repo's GitHub connection, the one its
+// code goes with, which writes as the connection.
+export async function legacyIssue(repo: string, number: number): Promise<{ issues: IssuesIntegration; ref: ExternalRef }> {
+  const code = await codeOf(repo);
+  if (code.integration !== 'github') throw new IntegrationError('not_found', `${repo}#${number} es un issue de GitHub y el repositorio ya no está en GitHub`);
+
+  const issues = await connectionRegistry().resolve(code.connectionId, 'issues');
+
+  return { issues, ref: { connectionId: code.connectionId, kind: 'work', id: `${repo}#${number}` } };
+}
 
 // The model's request of P-n: the portal keeps it on each change
 // (keepPortalRequest, #839), and here it's made if it isn't there yet, so

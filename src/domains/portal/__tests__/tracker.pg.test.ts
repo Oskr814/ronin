@@ -7,6 +7,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {}) }));
@@ -44,7 +45,16 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => tracker.issues, forget: () => {} }),
 }));
 
+// The repo's code integration: the fake host, with the PR 77.
+const fakeCode = vi.hoisted(() => ({ code: null as FakeCode | null }));
+vi.mock('@platform/integrations/registry/code-of.js', async () => {
+  const { repoCodeOf } = await import('./fake-repo-code.js');
+
+  return { codeOf: async (repo: string) => repoCodeOf(fakeCode.code!, repo), personIdentity: async (login: string) => ({ id: login, login }) };
+});
+
 const { createUser } = await import('@domains/access/accounts.js');
+const { pr } = await import('./fake-repo-code.js');
 const { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest } = await import('../requests.js');
 const { cancelComment, issueMarker, openPortalIssue } = await import('../issue.js');
 const { syncRequestProgress } = await import('../progress.js');
@@ -200,6 +210,8 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
   });
 
   it("follows the PR ronin opened for its work, from the model's change", async () => {
+    fakeCode.code = new FakeCode();
+    await pr(fakeCode.code, REPO, 77);
     const n = await request('approved');
     await openPortalIssue(n);
     const work = await workOf(n);

@@ -1,9 +1,9 @@
-import { closeIssueNotPlanned, getIssueAssignees } from '@platform/github/github.js';
+import { closeIssueNotPlanned } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { cancelComment } from './issue.js';
 import { addEvent, addRoninMessage, CANCELLABLE, getRequest, hasIssue, issueName, RequestError, updateRequest, type PortalRequest } from './requests.js';
-import { closeRequestWork, requestWorkTaken } from './tracker.js';
+import { closeRequestWork, legacyIssue, requestWorkTaken } from './tracker.js';
 
 // The person cancels a request (#114) while nobody took it: before or while
 // ronin reads it, around its prototype, or once it's the team's while its
@@ -19,6 +19,13 @@ export const CANCELLED_REPLY = 'Cancelaste este pedido. Si necesitas algo más, 
 export const TAKEN = 'Alguien del equipo ya tomó este pedido, así que no se puede cancelar desde aquí.';
 const NOT_ANYMORE = 'Este pedido ya no se puede cancelar.';
 
+// Someone is assigned to a request's GitHub issue from before #838.
+async function legacyIssueTaken(repo: string, number: number): Promise<boolean> {
+  const { issues, ref } = await legacyIssue(repo, number);
+
+  return (await issues.get(ref)).assignee !== null;
+}
+
 export async function cancelRequest(n: number, entries: () => Promise<RepoEntry[]>): Promise<PortalRequest> {
   const request = await getRequest(n);
   if (!request || !CANCELLABLE.includes(request.status)) throw new RequestError(NOT_ANYMORE);
@@ -26,7 +33,7 @@ export async function cancelRequest(n: number, entries: () => Promise<RepoEntry[
   if (hasIssue(request)) {
     if (!entry) throw new RequestError(NOT_ANYMORE);
     await withActiveRepo(entry, async () => {
-      const taken = request.work ? await requestWorkTaken(request.work) : (await getIssueAssignees(request.issue!.number)).length > 0;
+      const taken = request.work ? await requestWorkTaken(request.work) : await legacyIssueTaken(request.repo, request.issue!.number);
       if (taken) throw new RequestError(TAKEN);
     });
   }

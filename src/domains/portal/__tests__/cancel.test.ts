@@ -3,6 +3,8 @@ import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { createRequest, getRequest, updateRequest, type PortalRequest, type RequestStatus } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 
 // The portal, the meetings, the deploys and the sessions are in the database (#831).
 useTestDb([
@@ -21,11 +23,21 @@ useTestDb([
 ]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-const getIssueAssignees = vi.fn(async (_n: number) => [] as string[]);
 const closeIssueNotPlanned = vi.fn(async (_n: number, _c: string) => true);
 vi.mock('@platform/github/github.js', () => ({
-  getIssueAssignees: (n: number) => getIssueAssignees(n),
   closeIssueNotPlanned: (n: number, c: string) => closeIssueNotPlanned(n, c),
+}));
+// A request's GitHub issue from before #838, through the issues contract:
+// the fake tracker, one work per issue number.
+let issues = new FakeIssues();
+const legacy = new Map<number, ExternalRef>();
+vi.mock('../tracker.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../tracker.js')>()),
+  legacyIssue: async (_repo: string, number: number) => {
+    if (!legacy.has(number)) legacy.set(number, issues.world.createWork({ title: `#${number}` }));
+
+    return { issues, ref: legacy.get(number)! };
+  },
 }));
 
 const { cancelRequest, CANCELLED_REPLY, TAKEN } = await import('../cancel.js');
@@ -42,7 +54,8 @@ async function request(over: Partial<PortalRequest> = {}): Promise<number> {
 
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
-  getIssueAssignees.mockReset().mockResolvedValue([]);
+  issues = new FakeIssues();
+  legacy.clear();
   closeIssueNotPlanned.mockClear();
 });
 
@@ -74,7 +87,7 @@ describe('cancelling a portal request', () => {
 
     closeIssueNotPlanned.mockClear();
     const taken = await request({ status: 'big', issue: { number: 62, url: 'u' } });
-    getIssueAssignees.mockResolvedValue(['dev-ejemplo']);
+    legacy.set(62, issues.world.createWork({ title: '#62', assignee: { id: '7', login: 'dev-ejemplo' } }));
     await expect(cancelRequest(taken, entries)).rejects.toThrow(TAKEN);
     expect(closeIssueNotPlanned).not.toHaveBeenCalled();
     expect((await getRequest(taken))?.status).toBe('big');

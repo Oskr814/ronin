@@ -64,9 +64,8 @@ vi.mock('@platform/host/host.js', async () => {
     }),
   };
 });
-vi.mock('@platform/github/github.js', () => ({ listOpenIssues: async () => [] }));
 vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: () => null, teamContext: async () => null }));
-vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null }));
+vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null, repoTracker: async () => null }));
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: () => sendMail() }));
 vi.mock('@platform/notify/notifications.js', () => ({ teamTo: async () => ['equipo@example.com'] }));
