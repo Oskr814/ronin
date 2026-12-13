@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ExternalRef } from '../contract/common.js';
+import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import type { CodeIntegration } from '../contract/code.js';
 import type { CodeHarness, CodeWorld } from './code.js';
 import { describeChangeContent } from './code-content.js';
 import { describeChangeReview } from './code-review.js';
 import { describeCodeExtras } from './code-extras.js';
+import { describeChangeMerge } from './code-merge.js';
 
 // The battery of what the dashboard reads and writes of a change (#970):
 // its files, its conversation and what's optional. It runs against the
@@ -24,6 +25,8 @@ export interface ChangeWorld extends CodeWorld {
   addRun(refName: string, run: { name: string; state: 'success' | 'failure'; event: string; headSha: string }): Promise<void>;
   // A tag on the branch's head.
   tag(name: string, branch: string): Promise<void>;
+  // Whose account merged the change; null while it isn't merged.
+  mergedBy(ref: ExternalRef): Promise<IdentityRef | null>;
 }
 
 export interface ChangeHarness extends CodeHarness {
@@ -60,6 +63,7 @@ export function describeChangeContract(name: string, makeHarness: () => Promise<
     describeChangeContent(context);
     describeChangeReview(context);
     describeCodeExtras(context);
+    describeChangeMerge(context);
 
     it('dice si un cambio viene de un fork', async () => {
       const { ref } = await open();

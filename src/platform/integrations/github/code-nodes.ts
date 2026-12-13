@@ -101,6 +101,8 @@ export interface RestPull {
   state: 'open' | 'closed';
   draft: boolean;
   merged?: boolean;
+  // GitHub's word on merging it now: 'blocked' when the base's rules aren't met.
+  mergeable_state?: string;
   html_url: string;
   head: { ref: string; sha: string };
   base: { ref: string; sha: string };

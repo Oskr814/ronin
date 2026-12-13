@@ -114,21 +114,21 @@ GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y G
 | `apps/api/tick/steps/specs.ts`, `domains/spec/lifecycle.ts` | `listAssignedSpecPrs`, `handMergedSpecPr` | Lee, ronin: PRs de spec por rama y label | `listChanges({ branchPrefix })`; el label, al modelo (dudoso, abajo) |
 | | `getSpecPathsFromPr` | Lee, ronin | `changeFiles` |
 | | `markPrReady` | Escribe, ronin | `updateChange({ draft: false })` |
-| | `mergeSpecPr` | Escribe, ronin | `merge(ref, persona)` (dudoso, abajo) |
+| | `mergeSpecPr` | Escribe, ronin | `merge(ref, null)`: con la conexión |
 | | `commentOnSpecPr` | Escribe, ronin | `comment` (con clave) |
-| | `setPrState`, `addIssueLabel`, `getIssueBody`, `setIssueBody` | Labels y descripción del issue | Modelo y contrato de issues |
+| | `setPrState`, `addIssueLabel`, `getIssueBody`, `setIssueBody` | Labels y descripción del issue | El estado del PR, al modelo (pull request aparte, abajo); lo del issue, contrato de issues |
 | `apps/api/tick/steps/assign.ts` | `addIssueLabel` | | Contrato de issues |
 | `domains/develop/auto-merge.ts` | `listOpenPrsForAutoMerge` | Lee, ronin | `listChanges` |
-| | `mergePullRequest` | Escribe, ronin | `merge(ref, persona)` (dudoso, abajo) |
+| | `mergePullRequest` | Escribe, ronin | `merge(ref, null, { overrideRules })`: con la conexión; `overrideRules` es el `--admin` de `mergeAsAdmin`. Después, `retargetDependents` con `listChanges({ base })` + `updateChange({ base })` |
 | | `commentOnSpecPr` | Escribe, ronin | `comment` |
-| | `addIssueLabel`, `removeIssueLabel` | El label `ronin:auto-merge` de un PR | Al modelo (dudoso, abajo) |
+| | `addIssueLabel`, `removeIssueLabel` | El label `ronin:auto-merge` de un PR | Al modelo (pull request aparte, abajo) |
 | `domains/develop/autonomy/{changes,outcomes}.ts` | `getPrFileStatuses` | Lee, ronin | `changeFiles` |
 | | `commentOnIssue` | Escribe, ronin | `comment` |
 | `domains/develop/autonomy/improve.ts` | `createIssue` | | Contrato de issues |
 | `domains/develop/conflicts-worker.ts` | `getPrHead` | Lee, ronin | `getChange` |
 | `domains/develop/spike.ts` | `listOpenUnmanagedIssues` | | Contrato de issues |
 | `domains/spec/pr.ts` | `createPullRequest` | Escribe, ronin | `openChange` |
-| | `addIssueAssignees`, `roninAssignable` | Asigna el PR del spec | Fuera del contrato (dudoso, abajo) |
+| | `addIssueAssignees`, `roninAssignable` | Asigna el PR del spec | Al modelo (pull request aparte, abajo) |
 | `domains/spec/issue.ts`, `issue-prototype*.ts` | `getIssueText`, `listIssueComments`, `getItemDiscussions`, `commentOnIssue`, `replyToComment` | La conversación de un issue | Contrato de issues; en un PR, `discussion` y `reply` |
 | `domains/previews/{worker,preview/room}.ts` | `commentOnSpecPr` | Escribe, ronin | `comment` |
 | `domains/previews/worker.ts`, `live-edit/{daemon,kept}.ts` | `getPrHead` | Lee, ronin | `getChange` |
@@ -146,7 +146,7 @@ GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y G
 | `domains/explorations/review-actions.ts` | `approvePr` (persona) | Escribe, persona | `review(ref, { verdict: 'approve' }, persona)` |
 | | `commentOnFile` (persona) | Escribe, persona: comenta una ficha | `commentAs(ref, persona, texto, { path })` |
 | | `commentOnIssue` (persona) | | `commentAs` o contrato de issues |
-| `domains/explorations/approve.ts` | `getDiscussion`, `mergePullRequest` | Lee y escribe, ronin | `getChange` + `discussion`, `merge(ref, persona)` |
+| `domains/explorations/approve.ts` | `getDiscussion`, `mergePullRequest` | Lee y escribe, ronin | `getChange` + `discussion`, `merge(ref, null)` |
 | `domains/explorations/publish.ts` | `getDiscussion` | Lee, ronin | `discussion` |
 | `domains/explorations/feedback.ts` | `listIssueComments` | Lee, ronin | `discussion().comments` |
 | `domains/explorations/tracker.ts` | `createIssue`, `commentOnIssue`, `closeIssueNotPlanned` | | Contrato de issues |
@@ -200,7 +200,32 @@ Los webhooks son de GitHub por naturaleza (su firma y sus eventos): lo que recib
 
 ## La etapa 2 en pull requests paralelos
 
-Antes, un pull request chico: una función que da la integración de código de un repositorio (`codeOf(repo)`, sobre `resolveIntegration(connectionId, 'code')` y los proyectos del workspace) y la identidad de quien usa el tablero en esa conexión. Los demás la usan y no tocan `src/platform/github/`; ese código se borra al final, cuando nadie lo importa.
+Antes, un pull request chico, la base de los demás (`decouple-github-code-of`). Los demás la usan y no tocan `src/platform/github/`; ese código se borra al final, cuando nadie lo importa.
+
+### La base: `codeOf` y la persona del tablero
+
+En `src/platform/integrations/registry/code-of.ts`:
+
+- **`codeOf(repo: string): Promise<RepoCode>`:** la integración de código del repositorio. La conexión es la de código del workspace del repositorio; si su workspace no tiene una (o el repositorio todavía no está en uno), la de GitHub de la instalación, como `identities.ts`. El adaptador sale del registro (`resolveIntegration(connectionId, 'code')`), que lo arma una vez por conexión y lo guarda mientras dura el proceso; de qué conexión es un repositorio se vuelve a leer al minuto (`forgetCodeOf()` lo olvida antes). Sin ninguna, `not_found`.
+- **`RepoCode`:** `{ connectionId, integration, site, code, project, change(number) }`. `code` es el `CodeIntegration`; `project`, el `ProjectRef` del repositorio; `change(7)`, la referencia del pull request 7 (`code.changeRef(project, 7)`, nuevo en el contrato), para los que hoy tienen un número.
+- **`personIdentity(login: string, repo: RepoCode): Promise<IdentityRef>`:** quién es la persona del tablero (`session.login`, su usuario en ronin) en esa integración: la cuenta que conectó en «Mis cuentas» (`person_accounts`, en el sitio de la conexión), con su id y su login. En modo personal, sin una conectada, es la cuenta de la conexión, que es la del dev. Sin ninguna, `unauthorized` con `NOT_CONNECTED` («conecta tu cuenta en Ajustes → Perfil → Mis cuentas»).
+- **Los errores en el tablero:** `onError` (`platform/http/middleware.ts`) contesta un `IntegrationError` con su mensaje y un estado: `unauthorized` 409 (como `GithubUserError` con `reconnect`), `forbidden` 403, `not_found` 404, `conflict` 409, `rate_limited` 429 y `transient` 502. Los demás códigos son de ronin: 500.
+
+Una ruta del tablero escribe como la persona así:
+
+```ts
+const repo = await codeOf(entry.repo);
+const as = await personIdentity(c.env.session.login, repo);
+await repo.code.commentAs(repo.change(number), as, body, { path, lines });
+```
+
+**El token de la sesión y `PersonTokens` son el mismo.** El tablero ya no entra con GitHub: desde #617 el login es de ronin, y lo que hace en GitHub como la persona va con la cuenta que conectó en «Mis cuentas». La sesión lleva ese token (`connectedGithubToken`, por el usuario de ronin, en `apps/api/http/tailnet.ts`; en modo personal, el del dev si no conectó otro), y `PersonTokens` (`dashboardTokens.tokenOf`) da el mismo: `personGithubToken`, de `person_accounts`, del mismo usuario. Lo que no coincidía era cómo se llega al usuario desde la identidad: el registro lo buscaba en `identity_accounts`, donde «Mis cuentas» guarda el login en minúsculas (`linkGithub`), así que una cuenta con mayúsculas en el login no se encontraba. Ahora `store.person` busca primero en `person_accounts` por el id de la cuenta, que es lo que da `personIdentity`. Queda de antes el respaldo de `dashboard_tokens`, del login con GitHub: nadie lo escribe y se puede borrar con su tabla, en la etapa 3.
+
+### Mergear con la cuenta de la conexión
+
+Decidido: lo que ronin mergea hoy con su token (el auto-merge tras la review interna, aprobar una exploración, el PR de un spec aprobado) mergea con la cuenta de la conexión. `merge(ref, as, opts)` acepta `as = null`, como las demás escrituras: con `null` va con la credencial de la conexión; con una persona, con la suya. El gate de aprobación sigue siendo del núcleo, en quien llama (`mergePullRequest` exige la aprobación en GitHub o la de ronin sobre el head actual). Pasar como persona la cuenta propia de la conexión sigue siendo `forbidden`: eso es `null`.
+
+`--admin` es `MergeOptions.overrideRules`. `gh pr merge` sin `--admin` se niega a mergear un PR que las reglas de la rama bloquean; la API REST, en cambio, lo mergea sin preguntar si la cuenta puede saltarse las reglas. Para no cambiar lo que pasa hoy, GitHub dice `conflict` sin intentarlo si el PR está bloqueado (`mergeable_state: blocked`) y no se pidió `overrideRules`. Con una GitHub App, saltarse las reglas exige que la App esté en la lista de las que pueden hacerlo (*bypass list*) del ruleset de la rama; con la protección clásica, una App no puede.
 
 | PR | Qué pasa | Archivos |
 |---|---|---|
@@ -218,9 +243,9 @@ Ningún archivo está en dos filas. Lo que es de issues (crear, cerrar, labels, 
 
 ## Lo dudoso
 
-- **Labels en pull requests.** `ronin:auto-merge` (auto-merge), el estado del PR de spec (`setPrState`) y el asignado del PR de spec no están en el contrato de código: GitLab tiene labels, pero ronin no debería guardar su estado ahí. La propuesta es pasarlos al modelo antes de migrar D.
-- **Con qué token se mergea.** `mergePullRequest` y `mergeSpecPr` mergean hoy con el token de ronin (a veces con `--admin`); el contrato pide `merge(ref, persona)`. El auto-merge tras la review interna (#374) y la aprobación de una exploración tienen que decir a nombre de qué persona mergean.
+- **Labels en pull requests.** `ronin:auto-merge` (auto-merge), el estado del PR de spec (`setPrState`) y el asignado del PR de spec no están en el contrato de código: GitLab tiene labels, pero ronin no guarda su estado ahí. Decidido: se mueven al modelo de ronin, en un pull request aparte, antes de migrar D.
+- **Con qué token se mergea.** Decidido: con la cuenta de la conexión (arriba, «Mergear con la cuenta de la conexión»).
 - **Claves de idempotencia.** `postReview`, `replyToComment` y `resolveReviewThread` de ronin no llevan clave en el contrato (`review`, `reply`). Un reintento podría duplicar una review; hoy pasa lo mismo con `gh`.
 - **Más llamadas al abrir un ítem.** `getItemDiscussions` era una consulta; ahora son `getChange`, `discussion` (que lee todos los comentarios, no los últimos 50) y la del issue. Puede hacer falta un caché o una lectura combinada si la latencia del tablero (#368) sube.
-- **El token de la persona.** El tablero usa el token de su sesión de GitHub; la integración pide `clientFor(persona)` (`PersonTokens`). Hay que confirmar que los dos son el mismo antes de migrar A y B.
+- **El token de la persona.** Resuelto: es el mismo (arriba, en la base).
 - **Comentar un archivo sin líneas en una review.** GitHub no deja comentarios de archivo dentro de `POST /reviews`: en `ReviewInput` los comentarios llevan líneas, y uno de archivo se escribe con `commentAs` o en la revisión pendiente.

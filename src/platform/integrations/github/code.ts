@@ -51,6 +51,7 @@ import { closeChange, commentAs, discussion, reply, resolveThread, review } from
 import { GithubPendingReviews, GithubReactions, GithubViewedFiles } from './code/person.js';
 import { GithubCiJobs, GithubReleases } from './code/ci.js';
 import { pullRequestNodes, setAutoMerge } from './code/read.js';
+import { merge } from './code/merge.js';
 import { repoChangeActivity, repoReleases } from './activity.js';
 import { apiQuotaView } from './quota.js';
 import {
@@ -72,7 +73,8 @@ import {
 
 // The code role on GitHub (#501, S3 step 1, docs/INTEGRATIONS.md §4, §5, §10):
 // pull requests are changes, commit statuses and check runs are checks, and
-// merging goes with the person's own token, never with the connection's.
+// merging goes with the person's own token, or with the connection's when ronin
+// merges what its approval gate let through (code/merge.ts).
 //
 // Refs: a change is `owner/repo#N`; an issue comment is its GitHub id, a
 // line comment `review-comment:<id>` (the two id spaces aren't the same
@@ -217,6 +219,10 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
     return { items, next: encodeCursor({ v: 1, ...position } satisfies CursorState), hasMore };
   }
 
+  changeRef(project: ProjectRef, number: number): ExternalRef {
+    return { connectionId: this.connectionId, kind: 'change', id: `${repoOf(project.repo).fullName}#${number}` };
+  }
+
   async getChange(ref: ExternalRef): Promise<ExternalChange> {
     const { repo, number } = this.parseRef(ref);
 
@@ -325,21 +331,10 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
     });
   }
 
-  // With the person's own token: GitHub records who merged, and its branch
-  // rules judge that person, not ronin.
-  async merge(ref: ExternalRef, as: IdentityRef, opts: MergeOptions = {}): Promise<void> {
-    const { repo, number } = this.parseRef(ref);
-    this.mustBePerson(as, 'mergear');
-
-    const client = await this.clientFor(as);
-    const pull = await this.restPull(client, repo, number);
-    if (pull.merged) return;
-    if (pull.state !== 'open') throw new IntegrationError('conflict', `${ref.id} está cerrado`);
-
-    await client.rest('PUT', `/repos/${repo.fullName}/pulls/${number}/merge`, {
-      merge_method: this.mergeMethod,
-      ...(opts.expectedHeadSha !== undefined ? { sha: opts.expectedHeadSha } : {}),
-    });
+  // As a person or as the connection, and blocked by the base's rules
+  // unless asked to skip them (code/merge.ts).
+  async merge(ref: ExternalRef, as: IdentityRef | null, opts: MergeOptions = {}): Promise<void> {
+    return merge(this, this.mergeMethod, ref, as, opts);
   }
 
   // Turning it on goes as the person, who GitHub then merges as; turning it

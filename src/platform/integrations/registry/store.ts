@@ -90,9 +90,23 @@ export function dbConnectionStore(db: Db): ConnectionStore {
       return [...new Set(teams)].sort();
     },
 
-    // By the account's id; or by its login, while the GitHub accounts the
-    // import made carry the login as their id (model/bootstrap.ts).
+    // First by the account a person connected in «Mis cuentas» (#617), by
+    // its id: the one the dashboard writes as (code-of.ts, personIdentity),
+    // whose token tokenOf gives. Then by the model's accounts: by their id;
+    // or by their login, while the GitHub accounts the import made carry
+    // the login as their id (model/bootstrap.ts).
     async person(integration, site, as) {
+      const connected = await db
+        .selectFrom('person_accounts')
+        .innerJoin('users', 'users.id', 'person_accounts.user_id')
+        .select(['users.id as userId', 'person_accounts.account_login as login'])
+        .where('person_accounts.integration', '=', integration)
+        .where('person_accounts.site', '=', site)
+        .where('person_accounts.account_id', '=', as.id)
+        .where('users.disabled_at', 'is', null)
+        .executeTakeFirst();
+      if (connected) return { userId: connected.userId, login: connected.login };
+
       const row = await db
         .selectFrom('identity_accounts')
         .innerJoin('users', 'users.id', 'identity_accounts.user_id')

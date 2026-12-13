@@ -21,7 +21,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
   afterAll(async () => drop?.());
 
   beforeEach(async () => {
-    for (const table of ['projects', 'workspaces', 'connections', 'identity_accounts', 'users', 'dashboard_sessions', 'dashboard_tokens'] as const) {
+    for (const table of [
+      'projects',
+      'workspaces',
+      'connections',
+      'identity_accounts',
+      'person_accounts',
+      'users',
+      'dashboard_sessions',
+      'dashboard_tokens',
+    ] as const) {
       await db.deleteFrom(table).execute();
     }
 
@@ -97,6 +106,22 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     expect(byId).toEqual({ userId: beto, login: 'beto' });
     expect(otherSite).toBeNull();
     expect(disabled).toBeNull();
+  });
+
+  // The account connected in «Mis cuentas» is the one the dashboard writes as (code-of.ts).
+  it('finds the person by the account they connected, by its id, whatever its login says', async () => {
+    const beto = (await db.insertInto('users').values({ name: 'Beto', login: 'beto' }).returning('id').executeTakeFirstOrThrow()).id;
+    await db
+      .insertInto('person_accounts')
+      .values({ user_id: beto, integration: 'github', account_id: '4242', account_login: 'Beto-Dev', token_sealed: 'sellado' })
+      .execute();
+    const store = dbConnectionStore(db);
+
+    const connected = await store.person('github', '', { id: '4242', login: 'Beto-Dev' });
+    const otherAccount = await store.person('github', '', { id: '4343', login: 'Beto-Dev' });
+
+    expect(connected).toEqual({ userId: beto, login: 'Beto-Dev' });
+    expect(otherAccount).toBeNull();
   });
 
   it('returns the token of the open dashboard session, and nothing without one', async () => {
