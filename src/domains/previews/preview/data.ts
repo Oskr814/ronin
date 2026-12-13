@@ -7,7 +7,7 @@ import { log } from '@platform/logger.js';
 import { checkoutAgent } from '@domains/runtime/app.js';
 import type { AppSession, TemplateContext } from '@domains/runtime/types.js';
 import { appStack } from '@domains/runtime/services.js';
-import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
+import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
 import { TEST_STEPS_TITLE } from '@platform/agents/prompts.js';
 import { knowledgeForRun, parseLearned, saveLearned } from '@domains/knowledge/knowledge.js';
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';

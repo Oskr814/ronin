@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
-import { signature, withSignature } from '@platform/integrations/contract/signature.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 
 // The pull request a preview shows, read and answered through the active
@@ -25,10 +25,10 @@ export async function readPreviewChange(prNumber: number): Promise<ExternalChang
 // and which ones fell behind it.
 export async function openChangeHeads(prNumbers: number[]): Promise<Map<number, string>> {
   const repo = await codeOf(activeRepo().productRepo);
-  const open = new Map((await repo.code.listChanges(repo.project, { state: 'open', first: OPEN_CHANGES_LIMIT })).map((c) => [c.ref.id, c.headSha]));
+  const open = new Map((await repo.code.listChanges(repo.project, { state: 'open', first: OPEN_CHANGES_LIMIT })).map((c) => [c.number, c.headSha]));
   const heads = new Map<number, string>();
   for (const prNumber of prNumbers) {
-    const head = open.get(repo.change(prNumber).id);
+    const head = open.get(prNumber);
     if (head !== undefined) heads.set(prNumber, head);
   }
 
@@ -41,9 +41,6 @@ export async function openChangeHeads(prNumbers: number[]): Promise<Map<number, 
 // told twice is two pauses.
 export async function commentOnPreviewChange(prNumber: number, body: string): Promise<void> {
   const repo = await codeOf(activeRepo().productRepo);
-  const actor = repo.code.actor;
-  const login = actor.identity?.login ?? null;
-  const text = actor.distinctActor ? body : withSignature(body, signature(login ? { login, name: login } : null));
 
-  await repo.code.comment(repo.change(prNumber), text, `preview:${randomUUID()}`, undefined, { firstTry: true });
+  await repo.code.comment(repo.change(prNumber), signedAs(repo.code.actor, body), `preview:${randomUUID()}`, undefined, { firstTry: true });
 }
