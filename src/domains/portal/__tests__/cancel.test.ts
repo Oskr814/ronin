@@ -23,10 +23,6 @@ useTestDb([
 ]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-const closeIssueNotPlanned = vi.fn(async (_n: number, _c: string) => true);
-vi.mock('@platform/github/github.js', () => ({
-  closeIssueNotPlanned: (n: number, c: string) => closeIssueNotPlanned(n, c),
-}));
 // A request's GitHub issue from before #838, through the issues contract:
 // the fake tracker, one work per issue number.
 let issues = new FakeIssues();
@@ -56,8 +52,17 @@ beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   issues = new FakeIssues();
   legacy.clear();
-  closeIssueNotPlanned.mockClear();
 });
+
+// What was written on that issue, and whether it's closed and why.
+async function legacyState(number: number): Promise<{ comments: string[]; status: string; reason: string | null } | null> {
+  const ref = legacy.get(number);
+  if (!ref) return null;
+
+  const work = await issues.get(ref);
+
+  return { comments: issues.world.comments(ref).map((c) => c.body), status: work.status, reason: work.closedReason };
+}
 
 describe('cancelling a portal request', () => {
   it('works while nobody took it, and says so in the conversation', async () => {
@@ -68,7 +73,7 @@ describe('cancelling a portal request', () => {
       expect(cancelled.worker).toBeUndefined();
       expect(cancelled.messages.at(-1)?.text).toBe(CANCELLED_REPLY);
     }
-    expect(closeIssueNotPlanned).not.toHaveBeenCalled();
+    expect(legacy.size).toBe(0);
   });
 
   it('not once approved (its issue is ronin’s) or finished', async () => {
@@ -81,27 +86,43 @@ describe('cancelling a portal request', () => {
 
   it("closes the team's issue as not planned while it's unassigned, and refuses once someone took it", async () => {
     const free = await request({ status: 'big', issue: { number: 61, url: 'u' } });
-    await cancelRequest(free, entries);
-    await vi.waitFor(() => expect(closeIssueNotPlanned).toHaveBeenCalledWith(61, `La persona canceló el pedido P-${free} desde el portal de pedidos.`));
-    expect((await getRequest(free))?.status).toBe('cancelled');
-
-    closeIssueNotPlanned.mockClear();
     const taken = await request({ status: 'big', issue: { number: 62, url: 'u' } });
     legacy.set(62, issues.world.createWork({ title: '#62', assignee: { id: '7', login: 'dev-ejemplo' } }));
+
+    await cancelRequest(free, entries);
     await expect(cancelRequest(taken, entries)).rejects.toThrow(TAKEN);
-    expect(closeIssueNotPlanned).not.toHaveBeenCalled();
+
+    await vi.waitFor(async () => expect((await legacyState(61))?.status).toBe('closed'));
+    expect(await legacyState(61)).toEqual({
+      comments: [expect.stringContaining(`La persona canceló el pedido P-${free} desde el portal de pedidos.`)],
+      status: 'closed',
+      reason: 'not_planned',
+    });
+    expect((await getRequest(free))?.status).toBe('cancelled');
+    expect(await legacyState(62)).toMatchObject({ comments: [], status: 'open' });
     expect((await getRequest(taken))?.status).toBe('big');
   });
 
   it('answers before the issue is closed, and a failed close leaves it cancelled (#411)', async () => {
-    closeIssueNotPlanned.mockImplementationOnce(() => new Promise(() => {}));
+    const close = vi.spyOn(issues, 'close').mockImplementationOnce(() => new Promise(() => {}));
     const n = await request({ status: 'big', issue: { number: 63, url: 'u' } });
     expect((await cancelRequest(n, entries)).status).toBe('cancelled');
 
-    closeIssueNotPlanned.mockRejectedValueOnce(new Error('GitHub caído'));
+    close.mockRejectedValueOnce(new Error('GitHub caído'));
     const m = await request({ status: 'big', issue: { number: 64, url: 'u' } });
     expect((await cancelRequest(m, entries)).status).toBe('cancelled');
-    await vi.waitFor(() => expect(closeIssueNotPlanned).toHaveBeenCalledWith(64, expect.any(String)));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(2));
     expect((await getRequest(m))?.status).toBe('cancelled');
+    expect((await legacyState(64))?.status).toBe('open');
+  });
+
+  it('signs what it writes on that issue in a personal install', async () => {
+    issues = new FakeIssues({ actor: { profile: 'personal', identity: { id: '9', login: 'dev-ejemplo' } } });
+    const n = await request({ status: 'big', issue: { number: 65, url: 'u' } });
+
+    await cancelRequest(n, entries);
+
+    await vi.waitFor(async () => expect((await legacyState(65))?.status).toBe('closed'));
+    expect((await legacyState(65))?.comments[0]).toMatch(/---\n🤖 ronin, a pedido de @dev-ejemplo$/);
   });
 });

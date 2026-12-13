@@ -3,18 +3,39 @@ import { rm } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+import { NOT_CONNECTED } from '@platform/integrations/registry/code-of.js';
 
 // The locks and the runs are in the database (#831).
 useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 
-// GitHub as the person, Linear and its queue are stand-ins: what's checked
-// is what gets created, with what, and that nothing is created twice.
-const createIssue = vi.fn();
-const commentOnIssue = vi.fn();
-vi.mock('@platform/github/github-as-user.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/github/github-as-user.js')>()),
-  createIssue: (...args: unknown[]) => createIssue(...args),
-  commentOnIssue: (...args: unknown[]) => commentOnIssue(...args),
+// GitHub Issues is the fake tracker, written as the person's account
+// (personIdentity); Linear and its queue are stand-ins: what's checked is
+// what gets created, with what, by whom, and that nothing is created twice.
+const VALERIA = { id: '31', login: 'valeria' };
+let issues = new FakeIssues();
+let accounts = new Map<string, IdentityRef>();
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({
+  issuesOf: async (repo: string) => ({
+    connectionId: issues.connectionId,
+    integration: 'github',
+    site: '',
+    issues,
+    project: { repo },
+    work: (n: number) => issues.workRef({ repo }, n),
+  }),
+}));
+vi.mock('@platform/integrations/registry/code-of.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/integrations/registry/code-of.js')>()),
+  codeOf: async () => ({}),
+  personIdentity: async (login: string) => {
+    const account = accounts.get(login);
+    if (!account) throw new IntegrationError('unauthorized', NOT_CONNECTED);
+
+    return account;
+  },
 }));
 const createProject = vi.fn();
 const teamContext = vi.fn();
@@ -32,7 +53,6 @@ vi.mock('@platform/linear/linear-assign.js', () => ({
 
 const { createMeeting, getMeeting, updateMeeting } = await import('../meetings.js');
 const { extractPasted } = await import('../extract.js');
-const { GithubUserError } = await import('@platform/github/github-as-user.js');
 const { approveMeeting, discardMeeting, origin } = await import('../approve.js');
 
 const SC = 'northwind/shoppingcart';
@@ -82,15 +102,38 @@ async function meeting() {
   return m.number;
 }
 
-let next = 930;
+// The repo's issues up to #929, #915 among them: the next one is #930.
+function tracker(): ExternalRef {
+  issues = new FakeIssues();
+  let issue915: ExternalRef | undefined;
+  for (let number = 1; number < 930; number++) {
+    const ref = issues.world.createWork({ title: `#${number}` });
+    if (number === 915) issue915 = ref;
+  }
+
+  return issue915!;
+}
+
+// What the person created in GitHub Issues from #930 on: title, body and author.
+async function createdIssues(): Promise<Array<{ title: string; body: string; by: IdentityRef | null }>> {
+  const works = [];
+  for (let number = 930; ; number++) {
+    const ref = issues.workRef({ repo: SC }, number);
+    const work = await issues.get(ref).catch(() => null);
+    if (!work) return works;
+
+    works.push({ title: work.title, body: work.body, by: issues.world.createdBy(ref) });
+  }
+}
+
+let issue915: ExternalRef;
 beforeEach(async () => {
   await rm(config.meetings.dataDir, { recursive: true, force: true });
   vi.clearAllMocks();
-  next = 930;
+  issue915 = tracker();
+  accounts = new Map([['valeria', VALERIA]]);
   teamContext.mockResolvedValue(CTX);
   createProject.mockResolvedValue({ id: 'p-new', url: 'https://linear.app/x/project/p-new' });
-  createIssue.mockImplementation(async () => ({ number: next, url: `https://github.com/${SC}/issues/${next++}` }));
-  commentOnIssue.mockResolvedValue({ id: 1, url: `https://github.com/${SC}/issues/915#issuecomment-1` });
   queueLinearAssignment.mockResolvedValue(undefined);
 });
 
@@ -113,11 +156,11 @@ describe('approveMeeting', () => {
       teamId: 't1',
       leadId: 'u-ana',
     });
-    expect(createIssue.mock.calls).toEqual([
-      ['gho_v', SC, { title: 'Modelo de devolución', body: `## Qué\nModelo de devolución\n\n${footer}` }],
-      ['gho_v', SC, { title: 'Exportar a Excel la lista de pedidos', body: `## Qué\nExportar pedidos\n\n${footer}` }],
+    expect(await createdIssues()).toEqual([
+      { title: 'Modelo de devolución', body: `## Qué\nModelo de devolución\n\n${footer}`, by: VALERIA },
+      { title: 'Exportar a Excel la lista de pedidos', body: `## Qué\nExportar pedidos\n\n${footer}`, by: VALERIA },
     ]);
-    expect(commentOnIssue).toHaveBeenCalledWith('gho_v', SC, 915, `Se acordó darle prioridad.\n\n${footer}`);
+    expect(issues.world.comments(issue915)).toEqual([expect.objectContaining({ body: `Se acordó darle prioridad.\n\n${footer}`, author: VALERIA })]);
     expect(queueLinearAssignment.mock.calls).toEqual([
       [{ number: 930, projectId: 'p-new', cycleId: 'c17' }],
       // The person took the cycle off; the project stays.
@@ -139,19 +182,20 @@ describe('approveMeeting', () => {
 
   it('keeps what failed to try again, and never creates twice what was created', async () => {
     const n = await meeting();
-    createIssue.mockImplementationOnce(async () => ({ number: 930, url: 'u930' })).mockRejectedValueOnce(new Error('GitHub respondió 502.'));
+    const createAs = issues.createAs.bind(issues);
+    vi.spyOn(issues, 'createAs').mockImplementationOnce(createAs).mockRejectedValueOnce(new Error('GitHub respondió 502.'));
     const first = await approveMeeting(ENTRY, n, SESSION, [{ id: 'p1' }, { id: 'p1-1' }, { id: 'p1-2' }]);
     expect(first).toEqual({ created: 2, failed: 1, status: 'review' });
     expect((await getMeeting(n))!.results!['p1-2']).toMatchObject({ ok: false, error: 'GitHub respondió 502.' });
-    createIssue.mockClear();
     createProject.mockClear();
+
     // Again: only the one that failed; its project, already made, isn't chosen again.
     const second = await approveMeeting(ENTRY, n, SESSION, [{ id: 'p1-1' }, { id: 'p1-2' }]);
+
     expect(second).toEqual({ created: 1, failed: 0, status: 'done' });
     expect(createProject).not.toHaveBeenCalled();
-    expect(createIssue).toHaveBeenCalledTimes(1);
-    expect(createIssue.mock.calls[0][2].title).toBe('Pantalla de devolución');
-    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 930, projectId: 'p-new' });
+    expect((await createdIssues()).map((i) => i.title)).toEqual(['Modelo de devolución', 'Pantalla de devolución']);
+    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 931, projectId: 'p-new' });
   });
 
   it("says why it can't, before creating anything", async () => {
@@ -165,16 +209,26 @@ describe('approveMeeting', () => {
       m.status = 'done';
     });
     await expect(approveMeeting(ENTRY, n, SESSION, [{ id: 'i1' }])).rejects.toMatchObject({ status: 409 });
-    expect(createIssue).not.toHaveBeenCalled();
+    expect(await createdIssues()).toEqual([]);
   });
 
-  it('stops when GitHub no longer takes the session, keeping what was done', async () => {
+  it('stops when GitHub no longer takes the account, keeping what was done', async () => {
     const n = await meeting();
-    commentOnIssue.mockRejectedValueOnce(new GithubUserError('Tu sesión de GitHub venció.', true));
-    await expect(approveMeeting(ENTRY, n, SESSION, [{ id: 'i1' }, { id: 'c1' }])).rejects.toBeInstanceOf(GithubUserError);
+    issues.failures.failNext('commentAs', new IntegrationError('unauthorized', 'Tu cuenta de GitHub venció.'));
+    await expect(approveMeeting(ENTRY, n, SESSION, [{ id: 'i1' }, { id: 'c1' }])).rejects.toMatchObject({ code: 'unauthorized' });
     const after = (await getMeeting(n))!;
     expect(after.status).toBe('review');
     expect(after.results).toEqual({ i1: expect.objectContaining({ ok: true }) });
+  });
+
+  it('without an account of the person, creates nothing and asks to connect it', async () => {
+    const n = await meeting();
+    accounts.clear();
+
+    await expect(approveMeeting(ENTRY, n, SESSION, [{ id: 'i1' }, { id: 'c1' }])).rejects.toThrow(NOT_CONNECTED);
+
+    expect((await getMeeting(n))!.results ?? {}).toEqual({});
+    expect(await createdIssues()).toEqual([]);
   });
 
   it('without Linear, creates the issues and no project', async () => {

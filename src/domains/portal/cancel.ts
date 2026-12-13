@@ -1,4 +1,4 @@
-import { closeIssueNotPlanned } from '@platform/github/github.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { cancelComment } from './issue.js';
@@ -26,6 +26,16 @@ async function legacyIssueTaken(repo: string, number: number): Promise<boolean> 
   return (await issues.get(ref)).assignee !== null;
 }
 
+// That issue closes as not planned, saying why first, as the connection
+// (signed in a personal install). Already closed, nothing.
+async function closeLegacyIssue(request: PortalRequest, text: string): Promise<void> {
+  const { issues, ref } = await legacyIssue(request.repo, request.issue!.number);
+  if ((await issues.get(ref)).status === 'closed') return;
+
+  await issues.comment(ref, signedAs(issues.actor, text), `portal:P-${request.number}:cancel`);
+  await issues.close(ref, 'not_planned', null);
+}
+
 export async function cancelRequest(n: number, entries: () => Promise<RepoEntry[]>): Promise<PortalRequest> {
   const request = await getRequest(n);
   if (!request || !CANCELLABLE.includes(request.status)) throw new RequestError(NOT_ANYMORE);
@@ -49,9 +59,7 @@ export async function cancelRequest(n: number, entries: () => Promise<RepoEntry[
   if (hasIssue(request) && entry) {
     const issue = issueName(request);
     const work = request.work;
-    void withActiveRepo(entry, () =>
-      work ? closeRequestWork(work, 'discarded', cancelComment(n), null) : closeIssueNotPlanned(request.issue!.number, cancelComment(n)).then(() => undefined),
-    )
+    void withActiveRepo(entry, () => (work ? closeRequestWork(work, 'discarded', cancelComment(n), null) : closeLegacyIssue(request, cancelComment(n))))
       .then(() => log.info(`portal: issue ${issue} del pedido P-${n} cerrado`))
       .catch((error) => log.error(`portal: no se pudo cerrar el issue ${issue} del pedido cancelado P-${n}`, error));
   }

@@ -1,12 +1,12 @@
 import { config } from '@platform/config/config.js';
-import { closeIssue, commentOnIssue } from '@platform/github/github-as-user.js';
+import { personIdentity } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import { getUser } from '@domains/access/accounts.js';
 import { closedReply, dropCloseNote } from './close-note.js';
 import { closedMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { addEvent, addRoninMessage, getRequest, hasIssue, RequestError, TEAM_CLOSABLE, updateRequest, type PortalRequest } from './requests.js';
-import { closeRequestWork } from './tracker.js';
+import { closeRequestWork, legacyIssue } from './tracker.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 
@@ -17,7 +17,8 @@ import { withActiveRepo } from '@platform/agents/repo-context.js';
 // from the tablero. A worker still running on it finishes and leaves it as
 // it is (updateUnlessClosed).
 // A big one with its issue, the team's, closes too: its issue closes as not
-// planned, as whoever closes it, with the reason in a comment. The reason is
+// planned, as whoever closes it (the account they connected in «Mis
+// cuentas»), with the reason in a comment. The reason is
 // kept before GitHub hears of it, so a webhook of the closed issue that comes
 // first (follow.ts) declines it with those same words.
 // A work of another tracker (#501, B7d) is discarded in the model, with the
@@ -35,7 +36,7 @@ export function parseCloseReason(body: Record<string, unknown>): string {
 
 const closableBig = (r: PortalRequest) => r.status === 'big' && hasIssue(r);
 
-export async function teamClose(n: number, input: { reason: string; by: string; token?: string }, now = new Date()): Promise<PortalRequest> {
+export async function teamClose(n: number, input: { reason: string; by: string }, now = new Date()): Promise<PortalRequest> {
   const seen = await getRequest(n);
   const big = seen !== undefined && closableBig(seen);
   if (big) await closeItsIssue(seen, input, now);
@@ -58,9 +59,12 @@ export async function teamClose(n: number, input: { reason: string; by: string; 
 }
 
 // The issue of a big one: the reason kept first, then the comment and the
-// close as the person. Failing, the reason goes and it stays open.
-async function closeItsIssue(r: PortalRequest, input: { reason: string; by: string; token?: string }, now: Date): Promise<void> {
-  if (!r.work && !input.token) throw new RequestError('Hace falta tu sesión de GitHub para cerrar su issue.');
+// close as the person. Failing, the reason goes and it stays open. Before
+// #838, its GitHub issue, through the issues contract as their account
+// there; without one, nothing is kept and the page asks to connect it.
+async function closeItsIssue(r: PortalRequest, input: { reason: string; by: string }, now: Date): Promise<void> {
+  const legacy = r.work ? null : await legacyIssue(r.repo, r.issue!.number);
+  const as = legacy ? await personIdentity(input.by, legacy.code) : null;
   await updateRequest(r.number, (x) => {
     x.closeNote = { text: input.reason, by: input.by, at: now.toISOString() };
   });
@@ -75,8 +79,8 @@ async function closeItsIssue(r: PortalRequest, input: { reason: string; by: stri
       if (!entry) throw new RequestError('Este pedido ya no se puede cerrar desde aquí.');
       await withActiveRepo(entry, () => closeRequestWork(work, 'discarded', comment, input.by));
     } else {
-      await commentOnIssue(input.token!, r.repo, r.issue!.number, comment);
-      await closeIssue(input.token!, r.repo, r.issue!.number);
+      await legacy!.issues.commentAs(legacy!.ref, comment, as);
+      await legacy!.issues.close(legacy!.ref, 'not_planned', as);
     }
   } catch (e) {
     await dropCloseNote(r.number).catch((err) => log.error(`portal: no se pudo quitar el motivo del pedido P-${r.number}`, err));

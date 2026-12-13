@@ -107,7 +107,7 @@ async function noteMerged(request: PortalRequest, pr: number): Promise<void> {
 
 // The PR of a request a dev chose to deploy (#353), approved as them: then
 // auto-merge merges it on green CI. Null when nobody chose that; false when
-// they can't write anymore (they logged out, their account was revoked or
+// they can't write anymore (their account was revoked or
 // disconnected): the PR waits for an approval like any other. The sealed
 // token says they decided it with their session; the approval goes through
 // the code integration as their account (personIdentity), and the token

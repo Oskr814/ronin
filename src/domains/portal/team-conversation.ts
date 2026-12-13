@@ -1,6 +1,7 @@
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { log } from '@platform/logger.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { recipientsFor } from '@platform/notify/notifications.js';
 import { getUser } from '@domains/access/accounts.js';
@@ -39,11 +40,12 @@ function issueComment(heading: string, text: string, images: number, n: number):
 }
 
 // A request's work goes through the model; its GitHub issue from before
-// #838, through the issues contract, once per message (`message`, its id).
-// Both as the connection.
+// #838, through the issues contract, once per message (`message`, its id),
+// signed in a personal install as the model signs the other. Both as the
+// connection.
 async function commentOnLegacyIssue(request: PortalRequest, body: string, message: number): Promise<void> {
   const { issues, ref } = await legacyIssue(request.repo, request.issue!.number);
-  await issues.comment(ref, body, `portal:P-${request.number}:message:${message}`, { firstTry: true });
+  await issues.comment(ref, signedAs(issues.actor, body), `portal:P-${request.number}:message:${message}`, { firstTry: true });
 }
 
 async function copyToIssue(request: PortalRequest, body: string): Promise<void> {

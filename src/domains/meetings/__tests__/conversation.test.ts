@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
 // A meeting is a conversation (#841): the team asks ronin to adjust what it
 // proposed, and ronin reads it again resuming the session that read the
@@ -65,7 +66,12 @@ vi.mock('@platform/host/host.js', async () => {
   };
 });
 vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: () => null, teamContext: async () => null }));
-vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null, repoTracker: async () => null }));
+vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null }));
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({
+  issuesOf: async () => {
+    throw new IntegrationError('not_found', 'sin integración de issues');
+  },
+}));
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: () => sendMail() }));
 vi.mock('@platform/notify/notifications.js', () => ({ teamTo: async () => ['equipo@example.com'] }));

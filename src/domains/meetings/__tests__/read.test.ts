@@ -26,8 +26,8 @@ const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (task: unknown) => runAgentTask(task) }));
 // The workspace's tracker is GitHub Issues: its open works, keyed owner/repo#N.
 const openWorks = vi.fn();
-vi.mock('@domains/model/tracker-work.js', () => ({
-  repoTracker: async () => ({ integration: 'github', issues: { openWorks: (opts: unknown) => openWorks(opts) } }),
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({
+  issuesOf: async (repo: string) => ({ integration: 'github', project: { repo }, issues: { openWorks: (opts: unknown) => openWorks(opts) } }),
 }));
 const teamContext = vi.fn();
 vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (e: RepoEntry) => (e.linear ? 'lin_key' : null), teamContext: () => teamContext() }));
@@ -124,6 +124,8 @@ describe('readMeeting', () => {
       },
       pending: [],
     });
+    // As many of GitHub's as it read before the contract.
+    expect(openWorks).toHaveBeenCalledWith({ first: 500, project: { repo: SC } });
     expect(seen!.task).toMatchObject({ type: 'meeting-read', meetingNumber: m.number, title: 'Seguimiento', linear: true });
     // A detached checkout of the base branch.
     expect(git).toHaveBeenCalledWith('git', 'worktree', 'add', '--detach', expect.stringContaining(`meeting-R-${m.number}`), 'origin/main');

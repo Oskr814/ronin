@@ -7,14 +7,17 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { addEvent, getMeeting, updateMeeting } from './meetings.js';
 import type { Meeting, ProposalOutcome, ProposalResult, ProposedCycle, ProposedIssue } from './types.js';
 import type { Session } from '@domains/access/types.js';
-import { commentOnIssue, createIssue, GithubUserError } from '@platform/github/github-as-user.js';
 import { DomainError } from '@platform/errors.js';
-import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
+import { isIntegrationError } from '@platform/integrations/contract/errors.js';
+import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
+import { issuesOf, type RepoIssues } from '@platform/integrations/registry/issues-of.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 
 // Someone approves what they chose of a meeting's proposals (#62), with
-// their edits: the issues and comments go to GitHub as them, with their
-// session (like a new issue, §15.11.1); a new project goes to Linear with
+// their edits: the issues and comments go to GitHub as them, through the
+// issues contract with the account they connected in «Mis cuentas» (like a
+// new issue, §15.11.1); a new project goes to Linear with
 // the repo's key, and its issues and their cycles get there through
 // linear-assign once the sync brings them. Each proposal's outcome is kept
 // as soon as it's known, so trying again never creates one twice.
@@ -25,6 +28,25 @@ import { otherTracker } from '@domains/model/tracker-work.js';
 // are no accounts per person until #617.
 
 export class ApproveError extends DomainError {}
+
+// The repo's GitHub Issues and who approves in them: their account, or
+// unauthorized without one (the page asks to connect it).
+interface GithubAs {
+  github: RepoIssues;
+  as: IdentityRef;
+}
+
+async function githubAs(repo: string, login: string): Promise<GithubAs> {
+  const github = await issuesOf(repo);
+  if (github.integration !== 'github') throw new Error(`Los issues de ${repo} no están en GitHub.`);
+
+  return { github, as: await personIdentity(login, await codeOf(repo)) };
+}
+
+// The number of a GitHub issue, from its key (owner/repo#12).
+function numberOf(key: string): number {
+  return Number(/(\d+)$/.exec(key)?.[1]);
+}
 
 const TITLE_MAX = 256;
 const BODY_MAX = 60_000;
@@ -144,6 +166,9 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   let failed = 0;
   let queued = false;
   const footer = origin(meeting, session.login);
+  // GitHub Issues as the person: read once, when the first write needs it.
+  let asPerson: Promise<GithubAs> | undefined;
+  const github = () => (asPerson ??= githubAs(entry.productRepo, session.login));
 
   const keep = async (id: string, result: ProposalOutcome) => {
     const full = { ...result, by: session.login, at: new Date().toISOString() } as ProposalResult;
@@ -156,13 +181,14 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   };
 
   // One proposal: done before, nothing; else `fn`, and its outcome kept. A
-  // GitHub account not connected, or one GitHub no longer takes, stops everything (the page asks to connect it).
+  // GitHub account not connected, or one GitHub no longer takes
+  // (unauthorized), stops everything (the page asks to connect it).
   const each = async (id: string, fn: () => Promise<ProposalOutcome>) => {
     if (!chosen.has(id) || results[id]?.ok) return;
     try {
       await keep(id, await fn());
     } catch (error) {
-      if (error instanceof GithubUserError && error.reconnect) throw error;
+      if (isIntegrationError(error, 'unauthorized')) throw error;
       log.error(`reuniones: R-${n}: no se pudo crear ${id}`, error);
       await keep(id, { ok: false, error: errorText(error) });
     }
@@ -184,15 +210,17 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
       );
       return { ok: true as const, url: made.url, key: made.key };
     }
-    const made = await createIssue(session.token, entry.productRepo, {
-      title: choice.title ?? proposal.title,
-      body: `${choice.body ?? proposal.body}\n\n${footer}`,
-    });
+    const { github: gh, as } = await github();
+    const made = await gh.issues.createAs(
+      { title: choice.title ?? proposal.title, body: `${choice.body ?? proposal.body}\n\n${footer}`, project: gh.project },
+      as,
+    );
+    const number = numberOf(made.key);
     if (projectId || cycle) {
-      await queueLinearAssignment({ number: made.number, ...(projectId ? { projectId } : {}), ...(cycle ? { cycleId: cycle } : {}) });
+      await queueLinearAssignment({ number, ...(projectId ? { projectId } : {}), ...(cycle ? { cycleId: cycle } : {}) });
       queued = true;
     }
-    return { ok: true as const, url: made.url, number: made.number };
+    return { ok: true as const, url: made.url, number };
   };
 
   for (const project of p.projects) {
@@ -248,12 +276,15 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
         return { ok: true, url: posted.url ?? ref.url ?? '', key: comment.issue };
       }
       if (typeof comment.issue !== 'number') throw new Error(`${comment.issue} no es un issue de GitHub.`);
-      const posted = await commentOnIssue(session.token, entry.productRepo, comment.issue, body);
+      const { github: gh, as } = await github();
+      const ref = gh.work(comment.issue);
+      if (!ref) throw new Error(`#${comment.issue} no es un issue de GitHub.`);
+      const posted = await gh.issues.commentAs(ref, body, as);
       if (cycle) {
         await queueLinearAssignment({ number: comment.issue, cycleId: cycle });
         queued = true;
       }
-      return { ok: true, url: posted.url, number: comment.issue };
+      return { ok: true, url: posted.url ?? '', number: comment.issue };
     });
   }
   if (queued) applyLinearSoon(entry);
