@@ -1,6 +1,7 @@
 import type { CommentKind } from '../commands/comment.js';
 import { activeCode, trackedCommentRef } from '../actions/ronin-writes.js';
 import { config } from '../config/config.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { getProcessedComments, recordProcessedComment } from './local-state.js';
 
 // Which mentions ronin is done with. ronin's 👀 on a comment only says "got
@@ -29,8 +30,6 @@ export interface TrackedComment {
   // done only once recorded.
   createdAt?: string;
   reactionsEyes: number;
-  // The issue or pull request it's on, when the caller knows it (#970).
-  number?: number;
 }
 
 const keyOf = (c: Pick<TrackedComment, 'id' | 'kind'>) => `${c.kind}-${c.id}`;
@@ -63,31 +62,30 @@ export async function isProcessed(comment: TrackedComment): Promise<boolean> {
 
 // Done with it: recorded, and its 👀 made sure of — the server's may be
 // missing when the webhook never arrived and the tick found the comment.
-export async function markProcessed(comment: Pick<TrackedComment, 'id' | 'kind' | 'number'>): Promise<void> {
+export async function markProcessed(comment: Pick<TrackedComment, 'id' | 'kind'>): Promise<void> {
   await recordProcessedComment(keyOf(comment), MAX_AGE_MS);
   await react(comment).catch(() => {});
 }
 
 // ronin's reactions go through the code integration, if it has them
 // (capabilities.reactions): without them there's no 👀, and nothing counts
-// as done by one. The contract names a comment within its change; GitHub
-// finds it by its id alone, so a mention whose number the caller doesn't
-// carry goes with 0. A review's own text and a request from the tablero
-// take none.
-async function reactionsOf(comment: Pick<TrackedComment, 'id' | 'kind' | 'number'>) {
+// as done by one. On the repo, without the change: the callers have the
+// comment, not always its PR. A review's own text and a request from the
+// tablero take none.
+async function reactionsOf(comment: Pick<TrackedComment, 'id' | 'kind'>) {
   const repo = await activeCode();
   const reactions = repo.code.reactions;
   const ref = trackedCommentRef(repo, comment);
   if (!reactions || !ref) return null;
 
-  return { reactions, change: repo.change(comment.number ?? 0), ref };
+  return { reactions, project: repo.project, ref };
 }
 
-async function react(comment: Pick<TrackedComment, 'id' | 'kind' | 'number'>): Promise<void> {
+async function react(comment: Pick<TrackedComment, 'id' | 'kind'>): Promise<void> {
   const on = await reactionsOf(comment);
   if (!on) return;
 
-  await on.reactions.react(on.change, on.ref, 'eyes');
+  await on.reactions.react(on.project, on.ref, 'eyes');
 }
 
 // Whether ronin's account put its 👀 on it before `before`.
@@ -95,8 +93,7 @@ async function reactedBefore(comment: TrackedComment, before: string): Promise<b
   const on = await reactionsOf(comment);
   if (!on) return false;
 
-  const login = config.githubLogin.toLowerCase();
-  const reactions = await on.reactions.reactionsOf(on.change, on.ref);
+  const reactions = await on.reactions.reactionsOf(on.project, on.ref);
 
-  return reactions.some((r) => r.content === 'eyes' && r.by.login?.toLowerCase() === login && r.at.toISOString() < before);
+  return reactions.some((r) => r.content === 'eyes' && sameLogin(r.by.login, config.githubLogin) && r.at.toISOString() < before);
 }

@@ -50,23 +50,19 @@ describe('unprocessed', () => {
   });
 
   it("counts a comment from before the 👀-as-ack switch as done when ronin's 👀 on it predates the switch", async () => {
-    reactionsOf.mockImplementation(async (_change, ref: { id: string }) =>
-      ref.id === '4' ? [eyes('Ronin', '2026-10-15T00:00:01Z')] : [eyes('ana', '2026-10-15T00:00:01Z'), eyes('ronin', '2026-10-17T00:00:00Z')],
+    reactionsOf.mockImplementation(async (_on, ref) =>
+      code.commentNumber(ref) === 4 ? [eyes('Ronin', '2026-10-15T00:00:01Z')] : [eyes('ana', '2026-10-15T00:00:01Z'), eyes('ronin', '2026-10-17T00:00:00Z')],
     );
 
     const result = await unprocessed([comment(4, '2026-10-15T00:00:00Z', 1), comment(5, '2026-10-15T00:00:00Z', 1), comment(6, '2026-10-15T00:00:00Z')]);
 
     expect(result.map((c) => c.id)).toEqual([5, 6]);
-    expect(reactionsOf).toHaveBeenCalledWith(code.changeRef({ repo: 'northwind/shoppingcart' }, 0), {
-      connectionId: code.connectionId,
-      kind: 'comment',
-      id: '4',
-    });
+    expect(reactionsOf).toHaveBeenCalledWith({ repo: 'northwind/shoppingcart' }, code.commentRef({ repo: 'northwind/shoppingcart' }, 4));
   });
 
   // #370: it used to look the same old comment up again on every tick.
   it('records an old comment it found done, so the next tick does not look it up again', async () => {
-    reactionsOf.mockImplementation(async (_change, ref: { id: string }) => (ref.id === '4' ? [eyes('ronin', '2026-10-15T00:00:01Z')] : []));
+    reactionsOf.mockImplementation(async (_on, ref) => (code.commentNumber(ref) === 4 ? [eyes('ronin', '2026-10-15T00:00:01Z')] : []));
     await unprocessed([comment(4, '2026-10-15T00:00:00Z', 1), comment(5, '2026-10-15T00:00:00Z', 1)]);
     expect(recordProcessedComment).toHaveBeenCalledTimes(1);
     expect(recordProcessedComment).toHaveBeenCalledWith('issue-4', expect.any(Number));
@@ -86,14 +82,10 @@ describe('unprocessed', () => {
 
 describe('markProcessed', () => {
   it('records the comment and makes sure of its 👀', async () => {
-    await markProcessed({ id: 8, kind: 'review', number: 12 });
+    await markProcessed({ id: 8, kind: 'review' });
 
     expect(recordProcessedComment).toHaveBeenCalledWith('review-8', expect.any(Number));
-    expect(react).toHaveBeenCalledWith(
-      code.changeRef({ repo: 'northwind/shoppingcart' }, 12),
-      { connectionId: code.connectionId, kind: 'comment', id: 'review-comment:8' },
-      'eyes',
-    );
+    expect(react).toHaveBeenCalledWith({ repo: 'northwind/shoppingcart' }, code.commentRef({ repo: 'northwind/shoppingcart' }, 8), 'eyes');
   });
 
   it("puts none on a review's own text, nor where the integration has no reactions", async () => {

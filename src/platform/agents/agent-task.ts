@@ -27,7 +27,7 @@ import type { RunScope } from '../actions/catalog.js';
 import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunCheckout, type RunServices, type RunTools } from '../actions/executors.js';
 import { agentUsersOn, asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUser } from './agent-user.js';
 import { startActionsServer, type ActionCall, type ActionsServer } from '../actions/server.js';
-import { commentAsRonin } from '../actions/ronin-writes.js';
+import { commentOnIssueAsRonin } from '../actions/ronin-writes.js';
 import { mintReadToken } from '../github/read-token.js';
 import { install } from '@platform/config/reach.js';
 import { findGuidelines, guidelinesRule, guidelinesUse } from './guidelines.js';
@@ -365,7 +365,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     if (server) logActions(server, `${task.type} for ${label}`, actions?.allowed ?? []);
     const unasked = server && (issueNumber !== undefined || comment) ? needsInfoWithoutQuestions(server.calls, server.report()) : null;
     if (unasked) {
-      await (comment ? comment(unasked) : commentAsRonin(issueNumber!, unasked)).catch((error) =>
+      await (comment ? comment(unasked) : commentOnIssueAsRonin(issueNumber!, unasked)).catch((error) =>
         log.error(`${task.type} for ${label}: no se pudo dejar en el issue lo que reportó`, error),
       );
     }

@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
-import { createIssue, getIssueBody, setIssueBody } from '../github/github.js';
 import type { CommentKind } from '../commands/comment.js';
-import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
+import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '@platform/integrations/contract/change-body.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { host } from '../host/host.js';
-import { activeCode, asRonin, commentAsRonin, replyAsRonin, threadRef } from './ronin-writes.js';
+import { activeCode, activeIssues, commentAsRonin, commentOnIssueAsRonin, replyAsRonin, threadOfComment } from './ronin-writes.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
 import type { TechnicalProposal } from '../agents/scope.js';
@@ -241,9 +241,20 @@ function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }
   }
 }
 
-// The number people call a change by, from its key (owner/repo#12, !12).
-function numberOf(key: string): number {
-  return Number(/(\d+)$/.exec(key)?.[1]);
+// An issue in the repo's tracker, as ronin: where the tracker numbers its
+// works by repo (GitHub Issues), with that number, which is what the model
+// and Linear's sync take (handOver, queueLinearAssignment).
+async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
+  const repo = await activeIssues();
+  // tone: keep, an answer to the agent.
+  if (!repo.issues.workRef) throw new ActionRefused('esta corrida no abre issues en el tracker de este repositorio: deja el issue redactado en tu respuesta');
+  const work = await repo.issues.createAs({ title, body: signedAs(repo.issues.actor, body), project: repo.project }, null);
+  // The number people call it by, the one at the end of its key (#12),
+  // when it names the same work again.
+  const number = Number(/(\d+)$/.exec(work.key)?.[1]);
+  if (repo.work(number)?.id !== work.ref.id) throw new Error(`issue.create: ${work.key} no tiene un número en ${repo.project.repo}`);
+
+  return { number, url: work.url };
 }
 
 // The issues each run opened (issue.create), against its limit.
@@ -264,8 +275,7 @@ export async function executeAction(
         return {};
       }
 
-      const thread = scope.threads.find((t) => t.commentId === action.input.commentId);
-      await replyAsRonin(prNumberOf(scope), { id: action.input.commentId, kind: 'review' }, action.input.body, thread?.threadId);
+      await replyAsRonin(prNumberOf(scope), { id: action.input.commentId, kind: 'review' }, action.input.body);
       return {};
     }
     case 'pr.comment': {
@@ -278,9 +288,13 @@ export async function executeAction(
       return { url: (await commentAsRonin(prNumberOf(scope), action.input.body)).url };
     }
     case 'pr.resolve-thread': {
+      // The thread by its first comment, which catalog.ts checked is one of the run's.
       const repo = await activeCode();
-      const thread = scope.threads.find((t) => t.commentId === action.input.commentId)!;
-      await repo.code.resolveThread(repo.change(prNumberOf(scope)), threadRef(repo, thread.threadId), true, null);
+      const number = prNumberOf(scope);
+      const thread = await threadOfComment(repo, number, action.input.commentId);
+      // tone: keep, an answer to the agent.
+      if (!thread) throw new ActionRefused(`el hilo del comentario ${action.input.commentId} ya no está en el PR`);
+      await repo.code.resolveThread(repo.change(number), thread, true, null);
       return {};
     }
     case 'pr.update-body': {
@@ -288,7 +302,7 @@ export async function executeAction(
       const change = repo.change(prNumberOf(scope));
       const refused = bodyKeepsWhatItMust((await repo.code.getChange(change)).body, action.input.body);
       if (refused) throw new ActionRefused(refused);
-      await repo.code.updateChange(change, { body: asRonin(action.input.body) });
+      await repo.code.updateChange(change, { body: signedAs(repo.code.actor, action.input.body) });
       return {};
     }
     case 'pr.create': {
@@ -306,11 +320,11 @@ export async function executeAction(
         branch: scope.headRef!,
         base: pr.base,
         title: action.input.title,
-        body: asRonin(action.input.body),
+        body: signedAs(repo.code.actor, action.input.body),
         draft: pr.draft,
       });
       const opened = await repo.code.getChange(ref);
-      return { number: numberOf(opened.key), url: opened.url };
+      return { number: opened.number, url: opened.url };
     }
     case 'issue.comment': {
       // A run that only answers requests from the tablero (#446) says it there.
@@ -325,14 +339,18 @@ export async function executeAction(
         if (!comment) throw new ActionRefused('esta corrida no puede comentar en el issue de su trabajo');
         return await comment(action.input.body);
       }
-      return { url: (await commentAsRonin(number, action.input.body)).url };
+      return { url: (await commentOnIssueAsRonin(number, action.input.body)).url };
     }
     case 'issue.update-body': {
       const issue = scope.issue!;
       // tone: keep, an answer to the agent.
       if (issue.number === null) throw new ActionRefused('la descripción de este issue no se cambia desde una corrida');
-      const next = issue.body === 'append' ? `${(await getIssueBody(issue.number)).trimEnd()}\n\n${action.input.body}` : action.input.body;
-      await setIssueBody(issue.number, next);
+      const repo = await activeIssues();
+      const work = repo.work(issue.number);
+      // tone: keep, an answer to the agent.
+      if (!work) throw new ActionRefused('la descripción de este issue no se cambia desde una corrida');
+      const next = issue.body === 'append' ? `${(await repo.issues.get(work)).body.trimEnd()}\n\n${action.input.body}` : action.input.body;
+      await repo.issues.updateBody(work, next);
       return {};
     }
     case 'issue.create': {
@@ -344,7 +362,7 @@ export async function executeAction(
       const url = asked ? commentUrl(pr, asked) : null;
       // Where it came from, written by ronin: the agent can't leave it out.
       const footer = `---\nSurgió en #${pr}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
-      const issue = await createIssue(action.input.title, `${action.input.body}\n\n${footer}`, []);
+      const issue = await createIssue(`${action.input.body}\n\n${footer}`, action.input.title);
       opened.set(scope, count + 1);
       // Handed to ronin in the model (#838), which assigns it where it can.
       if (action.input.assignRonin && handOver) await handOver(issue.number);
