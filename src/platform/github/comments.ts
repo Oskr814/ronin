@@ -4,33 +4,9 @@ import { memoized } from './run-memo.js';
 import { parseRepo } from './rest.js';
 import { ghApi, ghApiPages, signed } from './gh-call.js';
 
-// Where a comment lives: the PR's or issue's conversation, a thread on the
-// diff, or the text a review was submitted with (#351). Each has its own id
-// space on GitHub.
-export type CommentKind = 'issue' | 'review' | 'review-body' | 'command';
-
-export interface Comment {
-  id: number;
-  kind: CommentKind;
-  body: string;
-  reactionsEyes: number;
-  authorLogin: string;
-  createdAt?: string;
-  // Inline review comments only: the thread the comment lives in, so a
-  // mention like "@ronin arreglá esto" in a reply can be understood without
-  // the agent rediscovering what "esto" points at.
-  thread?: CommentThread;
-}
-
-export interface CommentThread {
-  path: string;
-  // null when the thread is outdated (its line no longer exists in the diff).
-  line: number | null;
-  diffHunk: string;
-  // Every published comment in the thread, oldest first, including the one
-  // this thread is attached to.
-  comments: Array<{ id: number; authorLogin: string; body: string }>;
-}
+// The comment's types are the core's (commands/comment.ts, #970).
+import type { Comment, CommentKind, CommentThread } from '../commands/comment.js';
+export type { Comment, CommentKind, CommentThread } from '../commands/comment.js';
 
 export interface RawApiComment {
   id: number;

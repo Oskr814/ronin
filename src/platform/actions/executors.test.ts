@@ -101,6 +101,21 @@ describe('executeAction', () => {
     expect(resolveThread).toHaveBeenCalledWith(change(7), thread, true, null);
   });
 
+  // #986: the review hands the threads over by their contract ref.
+  it("takes a thread by its contract ref as well as by GitHub's node id", async () => {
+    const { scope, checkout } = await setup();
+    const reply = vi.spyOn(code, 'reply').mockResolvedValue({ connectionId: code.connectionId, kind: 'comment', id: 'c' });
+    const resolveThread = vi.spyOn(code, 'resolveThread').mockResolvedValue();
+    const byRef = { ...scope, threads: [{ commentId: 100, threadId: 'thread:PRRT_a' }] };
+    const thread = { connectionId: code.connectionId, kind: 'thread', id: 'thread:PRRT_a' };
+
+    await executeAction(byRef, checkout, { name: 'pr.reply', input: { commentId: 100, body: 'Hecho.' } });
+    await executeAction(byRef, checkout, { name: 'pr.resolve-thread', input: { commentId: 100 } });
+
+    expect(reply).toHaveBeenCalledWith(change(7), thread, 'Hecho.', null);
+    expect(resolveThread).toHaveBeenCalledWith(change(7), thread, true, null);
+  });
+
   it('replies to a review comment outside the listed threads in the thread the diff has it in', async () => {
     const { scope, checkout } = await setup();
     const asked = { ...scope, triggers: [{ id: 300, kind: 'review' as const }] };

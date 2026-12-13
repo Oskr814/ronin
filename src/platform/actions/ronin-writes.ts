@@ -40,18 +40,25 @@ export async function commentAsRonin(number: number, body: string, repo?: RepoCo
 }
 
 // How GitHub's integration names a review comment (one on the diff) and a
-// thread by its GraphQL id.
-export function diffCommentRef(repo: RepoCode, id: number): ExternalRef {
-  return { connectionId: repo.connectionId, kind: 'comment', id: `review-comment:${id}` };
+// thread. Each takes the contract's ref id as it is (`review-comment:<id>`,
+// `thread:<node id>`: what the review reads from the integration, #986), or
+// GitHub's bare id (REST id, GraphQL node id) from what's still read from
+// platform/github/.
+export function diffCommentRef(repo: RepoCode, id: number | string): ExternalRef {
+  return { connectionId: repo.connectionId, kind: 'comment', id: withPrefix('review-comment:', String(id)) };
 }
 
 export function threadRef(repo: RepoCode, threadId: string): ExternalRef {
-  return { connectionId: repo.connectionId, kind: 'thread', id: `thread:${threadId}` };
+  return { connectionId: repo.connectionId, kind: 'thread', id: withPrefix('thread:', threadId) };
+}
+
+function withPrefix(prefix: string, id: string): string {
+  return id.startsWith(prefix) ? id : `${prefix}${id}`;
 }
 
 // A comment of the conversation (kind issue) or on the diff (review), as a
 // ref; a review's own text and a request from the tablero take nothing.
-export function trackedCommentRef(repo: RepoCode, comment: { id: number; kind: string }): ExternalRef | null {
+export function trackedCommentRef(repo: RepoCode, comment: { id: number | string; kind: string }): ExternalRef | null {
   if (comment.kind === 'review') return diffCommentRef(repo, comment.id);
   if (comment.kind === 'issue') return { connectionId: repo.connectionId, kind: 'comment', id: String(comment.id) };
 
@@ -61,7 +68,7 @@ export function trackedCommentRef(repo: RepoCode, comment: { id: number; kind: s
 // Answers where the comment was left: in its thread, for one on the diff,
 // or as a new comment of the conversation otherwise (a review's own text
 // has no thread). `threadId`, when the caller already has it.
-export async function replyAsRonin(number: number, comment: { id: number; kind: string }, body: string, threadId?: string): Promise<void> {
+export async function replyAsRonin(number: number, comment: { id: number | string; kind: string }, body: string, threadId?: string): Promise<void> {
   const repo = await activeCode();
   const change = repo.change(number);
   if (comment.kind !== 'review') {

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
-import { createIssue, getIssueBody, setIssueBody, type CommentKind } from '../github/github.js';
+import { createIssue, getIssueBody, setIssueBody } from '../github/github.js';
+import type { CommentKind } from '../commands/comment.js';
 import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '../github/pr-body.js';
 import { host } from '../host/host.js';
 import { activeCode, asRonin, commentAsRonin, replyAsRonin, threadRef } from './ronin-writes.js';

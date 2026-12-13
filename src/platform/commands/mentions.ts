@@ -1,5 +1,5 @@
 import { getDb } from '@platform/db/db.js';
-import type { Comment } from '@platform/github/github.js';
+import type { Comment } from './comment.js';
 import { replyAsRonin } from '@platform/actions/ronin-writes.js';
 import { claimCommand, finishCommand, getCommand, listCommands, noteCommand, requeueCommand, waitingCommands, type Command } from './store.js';
 

@@ -1,4 +1,4 @@
-import type { CommentKind } from '../github/github.js';
+import type { CommentKind } from '../commands/comment.js';
 import { activeCode, trackedCommentRef } from '../actions/ronin-writes.js';
 import { config } from '../config/config.js';
 import { getProcessedComments, recordProcessedComment } from './local-state.js';
