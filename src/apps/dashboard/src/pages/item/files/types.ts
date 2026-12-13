@@ -18,7 +18,7 @@ export interface Composing {
   startLine?: number;
   // A reply to a thread (to its last comment), or a pending comment edited.
   reply?: string;
-  commentId?: number;
+  commentId?: string;
   edit?: string;
   text: string;
   preview: boolean;

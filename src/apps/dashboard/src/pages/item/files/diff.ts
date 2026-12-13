@@ -1,5 +1,4 @@
-import type { PrFile, DiffThread } from '@platform/github/github.js';
-import type { PendingReview, PendingThread, PendingComment } from '@platform/github/github-as-user.js';
+import type { DiffThread, PendingComment, PendingReview, PendingThread, PrFile } from '@apps/api/dashboard/items/files-view.js';
 
 // A PR's patches read as lines, and its threads as the person sees them
 // (#111): what Archivos draws, without drawing it.
@@ -63,10 +62,10 @@ export function hunksOf(file: PrFile): Hunk[] {
 // A file card's anchor, the same for the same path.
 export const fileAnchor = (path: string) => `f-${[...path].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 
-// A comment on its way (#368): a thread it starts has this id (and URL)
-// until GitHub gives it one, and the comment itself a negative id.
+// A comment on its way (#368): it and a thread it starts have an id (and
+// URL) like this until the host gives them one.
 export const SENDING = 'sending:';
-export const isSending = (c: { id: number }) => c.id < 0;
+export const isSending = (c: { id: string }) => c.id.startsWith(SENDING);
 
 // A thread as Archivos draws it: the PR's, with the replies the person's
 // review adds (`pending`), or one their review starts (`mine`).
@@ -77,7 +76,17 @@ export type SeenThread = Omit<DiffThread, 'comments'> & { comments: DiffThread['
 export function threadsSeen(threads: DiffThread[], review: PendingReview | null, path: string): SeenThread[] {
   const replies = new Map((review?.threads ?? []).filter((t) => !t.isNew).map((t) => [t.id, t.comments]));
   const own: SeenThread[] = threads.filter((t) => t.path === path).map((t) => (replies.has(t.id) ? { ...t, pending: replies.get(t.id) } : t));
-  const fresh: SeenThread[] = (review?.threads ?? []).filter((t) => t.isNew && t.path === path).map((t) => ({ ...t, isResolved: false, isOutdated: t.subject === 'line' && t.line === null, url: `pending:${t.id}`, comments: [], pending: t.comments, mine: true }));
+  const fresh: SeenThread[] = (review?.threads ?? [])
+    .filter((t) => t.isNew && t.path === path)
+    .map((t) => ({
+      ...t,
+      isResolved: false,
+      isOutdated: t.subject === 'line' && t.line === null,
+      url: `pending:${t.id}`,
+      comments: [],
+      pending: t.comments,
+      mine: true,
+    }));
   return [...own, ...fresh];
 }
 

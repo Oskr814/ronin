@@ -1,5 +1,5 @@
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { Discussion, PrFile, DiffThread, OpenIssue, OpenPr, GithubState } from '@platform/github/github.js';
+import type { Discussion, OpenIssue, OpenPr, GithubState } from '@platform/github/github.js';
 import type { LinearRef } from '@platform/linear/linear.js';
 import type { PrQuestion } from '@platform/github/pr-body.js';
 import type { StuckWrites, WorkPause } from '@domains/model/types.js';
@@ -161,17 +161,8 @@ export interface PreviewDetail {
   args?: string;
 }
 
-export interface PrFiles {
-  fetchedAt: string;
-  prId: string;
-  // Who opened the PR: they can't approve it or ask for changes on it.
-  author: string;
-  headSha: string;
-  baseSha: string;
-  files: PrFile[];
-  threads: DiffThread[];
-  error?: string;
-}
+// A PR's files as Archivos reads them: files-view.ts.
+export type { PrFiles } from './files-view.js';
 
 export interface PreviewView {
   prNumber: number;

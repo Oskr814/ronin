@@ -757,7 +757,7 @@ describe('an item’s page', () => {
             startLine: null,
             originalLine: 3,
             isNew: true,
-            comments: [{ nodeId: 'N1', id: 1, body: 'Esto sobra.', createdAt: '2026-10-21T14:00:00Z' }],
+            comments: [{ id: 'N1', body: 'Esto sobra.', createdAt: '2026-10-21T14:00:00Z' }],
           },
         ],
       },

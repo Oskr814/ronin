@@ -98,7 +98,7 @@ export function useFiles(key: string, shown: boolean) {
       subject: t.subject,
       line: t.line,
       isNew: t.isNew,
-      nodeId: c.nodeId,
+      nodeId: c.id,
       body: c.body,
     })),
     load() {

@@ -73,7 +73,7 @@ export function useThreadActions({ key, read, api, busy, setBusy, fold, setFold 
               ...r,
               review: {
                 ...r.review,
-                threads: r.review.threads.map((t) => ({ ...t, comments: t.comments.filter((x) => x.nodeId !== nodeId) })).filter((t) => t.comments.length > 0),
+                threads: r.review.threads.map((t) => ({ ...t, comments: t.comments.filter((x) => x.id !== nodeId) })).filter((t) => t.comments.length > 0),
               },
             }
           : r;

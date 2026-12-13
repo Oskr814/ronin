@@ -108,7 +108,7 @@ export function useComposer({ key, decidable, w, read, comp, setComp, api, files
     if (m === 'now') {
       setComp(null);
       const n = ++sendingCount;
-      const comment = { id: -n, author: session.me, body: c.text, createdAt: new Date().toISOString(), url: '' };
+      const comment = { id: `${SENDING}${n}`, author: session.me, body: c.text, createdAt: new Date().toISOString(), url: '' };
       const add = (all: FilesRead['data']['threads']) =>
         c.reply
           ? all.map((t) => (t.id === c.reply ? { ...t, comments: [...t.comments, comment] } : t))

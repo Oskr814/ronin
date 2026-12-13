@@ -38,7 +38,7 @@ const files = {
       isResolved: false,
       isOutdated: false,
       url: 'https://github.com/acme/tienda/pull/50#discussion_r1',
-      comments: [{ id: 11, author: 'ana-dev', body: '¿Por qué 4?', createdAt: at, url: 'https://github.com/acme/tienda/pull/50#discussion_r1' }],
+      comments: [{ id: 'C11', author: 'ana-dev', body: '¿Por qué 4?', createdAt: at, url: 'https://github.com/acme/tienda/pull/50#discussion_r1' }],
     },
   ],
 };
@@ -331,7 +331,7 @@ describe('Archivos', () => {
     fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Porque sí.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Responder ya' }));
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([FILES, { action: 'reply', commentId: 11, text: 'Porque sí.' }]);
+    expect(posted[0]).toEqual([FILES, { action: 'reply', commentId: 'C11', text: 'Porque sí.' }]);
     await waitFor(() => expect(document.getElementById('fcbox')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Resolver conversación' }));
     await waitFor(() => expect(posted).toHaveLength(2));
@@ -358,13 +358,13 @@ describe('Archivos', () => {
       url: 'https://github.com/acme/tienda/pull/7#discussion_r9',
       comments: [
         {
-          id: 1,
+          id: 'C1',
           author: 'ana-dev',
           body: '@ronin-agent abrí un issue: extraer el formateo\nde fechas',
           createdAt: at,
           url: 'https://github.com/acme/tienda/pull/7#discussion_r9',
         },
-        { id: 2, author: '', body: 'De acuerdo, `@scope/pkg` ya lo tiene.', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r10' },
+        { id: 'C2', author: '', body: 'De acuerdo, `@scope/pkg` ya lo tiene.', createdAt: at, url: 'https://github.com/acme/tienda/pull/7#discussion_r10' },
       ],
     };
     expect(threadIssue(t, wordsOf(undefined))).toEqual({
@@ -489,7 +489,7 @@ describe('Archivos', () => {
             startLine: null,
             originalLine: 1,
             isNew: true,
-            comments: [{ nodeId: 'PC1', id: 1, body: 'Sobra.', createdAt: at }],
+            comments: [{ id: 'PC1', body: 'Sobra.', createdAt: at }],
           },
         ],
       },

@@ -1,22 +1,39 @@
 import { config } from '@platform/config/config.js';
-import { getDiffThreads, getFileAt, getPrFiles } from '@platform/github/github.js';
-import { pendingReview, viewedFiles, type PendingReview } from '@platform/github/github-as-user.js';
-import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
-import type { PrFiles } from './types.js';
+import type { IdentityRef } from '@platform/integrations/contract/common.js';
+import type { PendingReview } from '@platform/integrations/contract/code-review.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { codeOf, personIdentity, type RepoCode } from '@platform/integrations/registry/code-of.js';
+import { threadView, type PrFiles } from './files-view.js';
 
 // A PR's "Files changed" on the dashboard (#111): its files with their
-// patches, and its review threads where the diff puts them. Read with
-// ronin's token when the Archivos tab is opened, never for the sidebar, and
-// cached like an item's page (items/detail.ts): config.dashboard.githubTtlSeconds,
-// or sooner when one of the item's runs started or ended since, or a write or
+// patches, and its review threads where the diff puts them. Read through
+// the repo's code integration (#970) with the connection's own credential
+// when the Archivos tab is opened, never for the sidebar, and cached like
+// an item's page (items/detail.ts): config.dashboard.githubTtlSeconds, or
+// sooner when one of the item's runs started or ended since, or a write or
 // a webhook changed it (expireFiles).
 
 async function fetchFiles(entry: RepoEntry, prNumber: number): Promise<PrFiles> {
-  return withActiveRepo(entry, async () => {
-    const [{ prId, author, headSha, baseSha, files }, threads] = await Promise.all([getPrFiles(prNumber), getDiffThreads(prNumber)]);
-    return { fetchedAt: new Date().toISOString(), prId, author, headSha, baseSha, files, threads };
-  });
+  const repo = await codeOf(entry.productRepo);
+  const ref = repo.change(prNumber);
+  const [change, { headSha, baseSha, files }, { threads }] = await Promise.all([
+    repo.code.getChange(ref),
+    repo.code.changeFiles(ref),
+    repo.code.discussion(ref),
+  ]);
+
+  return {
+    fetchedAt: new Date().toISOString(),
+    prId: '',
+    author: change.author?.login ?? '',
+    authorRef: change.author,
+    headSha,
+    baseSha,
+    files,
+    threads: threads.map(threadView),
+  };
 }
 
 // PRs nobody opened in a while are dropped, so the cache doesn't grow with every PR ever opened.
@@ -24,7 +41,10 @@ const cache = new ReadCache<PrFiles>({
   label: (key) => `los archivos de ${key}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   forgetMs: 30 * 60_000,
-  failed: (previous, error) => ({ ...(previous ?? { fetchedAt: '', prId: '', author: '', headSha: '', baseSha: '', files: [], threads: [] }), error }),
+  failed: (previous, error) => ({
+    ...(previous ?? { fetchedAt: '', prId: '', author: '', authorRef: null, headSha: '', baseSha: '', files: [], threads: [] }),
+    error,
+  }),
 });
 
 export function prFiles(entry: RepoEntry, prNumber: number, changedSince = 0, now = Date.now()): Promise<PrFiles> {
@@ -39,7 +59,8 @@ export function expireFiles(repo: string, prNumber?: number, { wait = false }: {
 }
 
 // Each person's own on a PR (#368): the files they marked as viewed and
-// their pending review, read with their token. Cached per person and PR, so
+// their pending review, read as them (personIdentity), each only if the
+// integration has it (capabilities viewedFiles and pendingReview). Cached per person and PR, so
 // every tab of Archivos polling it doesn't read it each time; read again
 // once that person writes on the PR (their next request waits for it) or a
 // review of it comes in by webhook. A failed read fails the request, as
@@ -47,6 +68,29 @@ export function expireFiles(repo: string, prNumber?: number, { wait = false }: {
 export interface PersonFiles {
   viewed: string[];
   review: PendingReview | null;
+}
+
+// Who the person is in the repo's integration; null without an account
+// connected (#617): then there's nothing of theirs to read.
+export async function personOf(login: string, repo: RepoCode): Promise<IdentityRef | null> {
+  try {
+    return await personIdentity(login, repo);
+  } catch (error) {
+    if (error instanceof IntegrationError && error.code === 'unauthorized') return null;
+    throw error;
+  }
+}
+
+async function readPerson(login: string, repoName: string, prNumber: number): Promise<PersonFiles> {
+  const repo = await codeOf(repoName);
+  const as = await personOf(login, repo);
+  if (!as) return { viewed: [], review: null };
+
+  const ref = repo.change(prNumber);
+  const { viewed, pendingReviews } = repo.code;
+  const [seen, review] = await Promise.all([viewed ? viewed.viewedFiles(ref, as) : [], pendingReviews ? pendingReviews.pendingReview(ref, as) : null]);
+
+  return { viewed: seen, review };
 }
 
 const mine = new ReadCache<PersonFiles>({
@@ -62,14 +106,10 @@ const mine = new ReadCache<PersonFiles>({
 
 const personTag = (login: string, repo: string, prNumber: number) => `${login}:${repo}#${prNumber}`;
 
-export function personFiles(token: string, login: string, repo: string, prNumber: number): Promise<PersonFiles> {
-  // Without their GitHub account connected (#617) there's nothing of theirs on GitHub to read.
-  if (!token) return Promise.resolve({ viewed: [], review: null });
-  const read = async () => {
-    const [viewed, review] = await Promise.all([viewedFiles(token, repo, prNumber), pendingReview(token, repo, prNumber)]);
-    return { viewed, review };
-  };
-  return mine.get(personTag(login, repo, prNumber), read, { tags: [personTag(login, repo, prNumber), `${repo}#${prNumber}`] });
+export function personFiles(login: string, repo: string, prNumber: number): Promise<PersonFiles> {
+  return mine.get(personTag(login, repo, prNumber), () => readPerson(login, repo, prNumber), {
+    tags: [personTag(login, repo, prNumber), `${repo}#${prNumber}`],
+  });
 }
 
 // Opening a PR's page reads ahead what Archivos and the decision bar will
@@ -77,20 +117,20 @@ export function personFiles(token: string, login: string, repo: string, prNumber
 // Only what isn't kept yet: the page asks for its detail every 30 s, and
 // this mustn't keep re-reading a PR nobody opens Archivos on. Once kept,
 // it's read again as always, when someone asks for it.
-export async function warmPrFiles(entry: RepoEntry, prNumber: number, session: { token: string; login: string }): Promise<void> {
+export async function warmPrFiles(entry: RepoEntry, prNumber: number, session: { login: string }): Promise<void> {
   const key = `${entry.productRepo}#${prNumber}`;
   await Promise.all([
     cache.has(key) ? null : prFiles(entry, prNumber),
-    mine.has(personTag(session.login, entry.productRepo, prNumber)) ? null : personFiles(session.token, session.login, entry.productRepo, prNumber),
+    mine.has(personTag(session.login, entry.productRepo, prNumber)) ? null : personFiles(session.login, entry.productRepo, prNumber),
   ]);
 }
 
 // Their pending review as it's kept, for a write that goes with it (#504,
 // items/pending.ts): what Archivos read, without asking GitHub again.
 // Undefined when it can't be had: the write reads it itself.
-export async function knownPending(session: { token: string; login: string }, repo: string, prNumber: number): Promise<PendingReview | null | undefined> {
+export async function knownPending(session: { login: string }, repo: string, prNumber: number): Promise<PendingReview | null | undefined> {
   try {
-    return (await personFiles(session.token, session.login, repo, prNumber)).review;
+    return (await personFiles(session.login, repo, prNumber)).review;
   } catch {
     return undefined;
   }
@@ -125,7 +165,8 @@ export function fileContent(entry: RepoEntry, sha: string, path: string): Promis
     contents.set(key, known);
     return known;
   }
-  const reading = withActiveRepo(entry, () => getFileAt(sha, path))
+  const reading = codeOf(entry.productRepo)
+    .then((repo) => repo.code.fileAt(repo.project, sha, path))
     .then((text) => (Buffer.byteLength(text) > MAX_CONTENT_BYTES ? null : text))
     .catch((error) => {
       contents.delete(key);
