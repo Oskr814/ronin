@@ -1,4 +1,4 @@
-import type { Comment, CommentKind } from '@platform/github/github.js';
+import type { Comment, CommentKind } from '@platform/commands/comment.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 
 // The types of the domain that more than one of its files uses, or that

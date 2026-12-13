@@ -2,7 +2,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { delegateRepoIssue } from '@domains/model/tracker-work.js';
 import type { AgentDefinition, AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { reviewWorkerModel } from '@platform/config/config.js';
-import type { Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/commands/comment.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
 import { describeMention, fence, fenceBlock, repoUrl, THREAD_REPLY_MAX } from '@platform/agents/prompts.js';
 import { loadReviewCriteria } from './criteria.js';
