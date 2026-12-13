@@ -454,7 +454,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
       mergeable: node.state !== 'OPEN' || node.mergeable === 'UNKNOWN' ? null : node.mergeable === 'MERGEABLE',
       autoMerge: node.autoMergeRequest !== null,
       author: identityOf(node.author),
-      fromFork: node.isCrossRepository,
+      fromFork: node.isCrossRepository === true,
       url: node.url,
       updatedAt: new Date(node.updatedAt),
     };

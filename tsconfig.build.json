@@ -5,6 +5,7 @@
     "src/platform/db/use-test-db.ts",
     "src/platform/integrations/contract-tests",
     "src/platform/integrations/github/simulator",
+    "src/platform/integrations/github/code/recorded.ts",
     "src/platform/integrations/claude/simulator",
     "src/platform/integrations/codex/simulator",
     "src/apps/dashboard",

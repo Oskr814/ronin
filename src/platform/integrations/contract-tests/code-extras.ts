@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { sameIdentity } from '../contract/common.js';
 import { expectIntegrationError } from './common.js';
-import type { CodeContext } from './code.js';
+import type { CodeContext } from './code-change.js';
 
 // What only some code hosts have (#970: contract/code-review.ts,
 // contract/code-ci.ts), each iff its capability. Part of the code battery

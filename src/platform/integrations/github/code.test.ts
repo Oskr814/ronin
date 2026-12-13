@@ -100,15 +100,7 @@ function harness(opts: SetupOptions = {}): () => Promise<CodeHarness> {
       person: beto,
       missingRef: { connectionId: code.connectionId, kind: 'change', id: `${REPO}#999` },
       world: {
-        push: async (branch, files) => sim.push(REPO, branch, files),
-        issue: async () => sim.createIssue(REPO, { title: 'Un issue', by: 'ana' }).number,
-        failCheck: async (ref, name, log) => {
-          const headSha = sim.pull(REPO, numberOf(ref)).pull.headSha;
-          sim.addRun(REPO, { name: `CI ${name}`, headSha, event: 'pull_request', conclusion: 'failure', jobs: [{ name, log }] });
-        },
-        addRun: async (refName, run) =>
-          void sim.addRun(REPO, { name: run.name, headSha: run.headSha, headBranch: refName, event: run.event, conclusion: run.state }),
-        tag: async (name, branch) => void sim.tag(REPO, name, branch),
+        push: async (branch) => sim.push(REPO, branch),
         approve: async (ref, by) => void sim.approve(REPO, numberOf(ref), by.login!),
         requestChanges: async (ref, by) => void sim.requestChanges(REPO, numberOf(ref), by.login!),
         requireApprovals: async (base, count) => sim.protect(REPO, base, { requiredApprovals: count }),
@@ -131,7 +123,7 @@ describeCodeContract('GitHub simulado, sin auto-merge propio', harness({ profile
 
 describe('GithubCode', () => {
   const openPull = async (s: Setup, branch: string) => {
-    const sha = s.sim.push(REPO, branch, { 'src/a.ts': `${branch}\n`.repeat(3) });
+    const sha = s.sim.push(REPO, branch);
     const ref = await s.code.openChange({ project, branch, base: 'main', title: `PR de ${branch}`, body: '' });
 
     return { ref, sha };
@@ -225,16 +217,6 @@ describe('GithubCode', () => {
     ]);
     expect(s.sim.requests.slice(before).map((r) => r.operation)).toEqual(['PullRequestsByNumber']);
     await expectIntegrationError(s.code.getChanges([a.ref, { ...a.ref, id: `${REPO}#999` }]), 'not_found');
-  });
-
-  it('da sin log el check que no corrió por falta de minutos de Actions', async () => {
-    const s = await setup();
-    const { ref, sha } = await openPull(s, 'feature/a');
-    s.sim.addRun(REPO, { name: 'CI', headSha: sha, event: 'pull_request', conclusion: 'failure', jobs: [{ name: 'test', outOfMinutes: true }] });
-
-    const failed = await s.code.ci!.failedChecks(ref);
-
-    expect(failed).toEqual([expect.objectContaining({ name: 'test', log: '', outOfMinutes: true })]);
   });
 
   it('en el primer intento de la escritura comenta sin leer antes los comentarios', async () => {

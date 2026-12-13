@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { sameIdentity } from '../contract/common.js';
 import { expectIntegrationError } from './common.js';
-import type { CodeContext } from './code.js';
+import type { CodeContext } from './code-change.js';
 
 // A change's conversation and review (#970, contract/code-review.ts), part
 // of the code battery (code.ts).

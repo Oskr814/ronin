@@ -96,7 +96,7 @@ export function pullJson(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     assignees: item.assignees.map(userJson),
     requested_reviewers: [],
     head: refJson(sim, item, pull.head, pull.headSha),
-    base: refJson(sim, item, pull.base, sim.baseShaOf(item)),
+    base: refJson(sim, item, pull.base, repo.branches.get(pull.base) ?? ''),
     merged_at: iso(pull.mergedAt),
     merge_commit_sha: pull.mergeCommitSha,
     auto_merge: pull.autoMerge
@@ -121,18 +121,7 @@ export function pullJson(sim: GithubSimulator, item: SimItem & { pull: SimPull }
   };
 }
 
-const REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
-
-// REST's count of a comment's reactions, one field per kind.
-export function reactionsJson(comment: SimComment, url: string) {
-  const counts = Object.fromEntries(REACTIONS.map((r) => [r, comment.reactions.filter((x) => x.content === r).length]));
-
-  return { url: `${url}/reactions`, total_count: comment.reactions.length, ...counts };
-}
-
 export function commentJson(item: SimItem, comment: SimComment, api: string) {
-  const url = `${api}/repos/${item.repo}/issues/comments/${comment.id}`;
-
   return {
     id: comment.id,
     node_id: comment.nodeId,
@@ -143,14 +132,11 @@ export function commentJson(item: SimItem, comment: SimComment, api: string) {
     updated_at: iso(comment.updatedAt),
     html_url: `${WEB}/${item.repo}/${item.pull ? 'pull' : 'issues'}/${item.number}#issuecomment-${comment.id}`,
     issue_url: `${api}/repos/${item.repo}/issues/${item.number}`,
-    url,
-    reactions: reactionsJson(comment, url),
+    url: `${api}/repos/${item.repo}/issues/comments/${comment.id}`,
   };
 }
 
 export function reviewCommentJson(item: SimItem, comment: SimReviewComment, api: string) {
-  const url = `${api}/repos/${item.repo}/pulls/comments/${comment.id}`;
-
   return {
     id: comment.id,
     node_id: comment.nodeId,
@@ -158,19 +144,15 @@ export function reviewCommentJson(item: SimItem, comment: SimReviewComment, api:
     user: userJson(comment.user),
     path: comment.path,
     line: comment.line,
-    start_line: comment.startLine,
     side: comment.side,
-    subject_type: comment.subjectType,
-    in_reply_to_id: comment.inReplyTo ?? undefined,
     commit_id: comment.commitId,
     original_commit_id: comment.commitId,
-    pull_request_review_id: comment.reviewId,
-    reactions: reactionsJson(comment, url),
+    pull_request_review_id: null,
     created_at: iso(comment.createdAt),
     updated_at: iso(comment.updatedAt),
     html_url: `${WEB}/${item.repo}/pull/${item.number}#discussion_r${comment.id}`,
     pull_request_url: `${api}/repos/${item.repo}/pulls/${item.number}`,
-    url,
+    url: `${api}/repos/${item.repo}/pulls/comments/${comment.id}`,
   };
 }
 
@@ -182,7 +164,7 @@ export function reviewJson(item: SimItem, review: SimReview) {
     body: review.body,
     state: review.state,
     commit_id: review.commitId,
-    submitted_at: review.state === 'PENDING' ? undefined : iso(review.submittedAt),
+    submitted_at: iso(review.submittedAt),
     html_url: `${WEB}/${item.repo}/pull/${item.number}#pullrequestreview-${review.id}`,
   };
 }
@@ -285,7 +267,7 @@ export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }
   const { pull } = item;
   const repo = sim.repo(item.repo);
   const latest = new Map<string, SimReview>();
-  for (const r of pull.reviews) if (r.state !== 'PENDING') latest.set(r.user.login, r);
+  for (const r of pull.reviews) latest.set(r.user.login, r);
 
   return {
     __typename: 'PullRequest',
@@ -300,9 +282,6 @@ export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     merged: pull.merged,
     mergedAt: iso(pull.mergedAt),
     mergedBy: pull.mergedBy ? actorNode(pull.mergedBy) : null,
-    isCrossRepository: false,
-    mergeCommit: pull.mergeCommitSha ? { oid: pull.mergeCommitSha } : null,
-    closingIssuesReferences: { nodes: sim.closingIssues(item).map((i) => ({ number: i.number, repository: { nameWithOwner: i.repo } })) },
     headRefName: pull.head,
     headRefOid: pull.headSha,
     baseRefName: pull.base,

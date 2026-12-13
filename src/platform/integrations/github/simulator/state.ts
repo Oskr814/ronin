@@ -1,6 +1,5 @@
-import { SimContent } from './state-content.js';
+import { SimRecords } from './state-records.js';
 import {
-  validationFailed,
   SimGraphqlError,
   SimHttpError,
   type SimAutoMerge,
@@ -11,9 +10,7 @@ import {
   type SimPull,
   type SimRepo,
   type SimReview,
-  type SimRelease,
   type SimReviewState,
-  type SimRun,
   type SimStatus,
   type SimStatusState,
   type SimUser,
@@ -30,14 +27,13 @@ import {
 
 export * from './state-types.js';
 export { SimRecords } from './state-records.js';
-export { SimContent, type SimPullItem, type SimReviewEvent } from './state-content.js';
 
-export class GithubSimulator extends SimContent {
+export class GithubSimulator extends SimRecords {
   private readonly faults: { fault: SimFault; match?: SimFaultMatch }[] = [];
 
   // ── Reviews, checks and merge (the people and the CI) ──
 
-  review(fullName: string, number: number, by: string, state: Exclude<SimReviewState, 'DISMISSED' | 'PENDING'>, body = ''): SimReview {
+  review(fullName: string, number: number, by: string, state: Exclude<SimReviewState, 'DISMISSED'>, body = ''): SimReview {
     const item = this.pull(fullName, number);
     const id = this.id();
     const review: SimReview = { id, nodeId: `PRR_${id}`, user: this.user(by), state, body, commitId: item.pull.headSha, submittedAt: this.now() };
@@ -188,29 +184,12 @@ export class GithubSimulator extends SimContent {
     const blocker = this.mergeBlocker(item);
     if (blocker) throw new SimHttpError(405, blocker);
 
-    return this.recordMerge(item, by);
-  }
-
-  // A person merges it by hand in GitHub, past any rule.
-  mergeByHand(fullName: string, number: number, by: string): void {
-    const item = this.pull(fullName, number);
-    if (item.state !== 'open') return;
-
-    this.recordMerge(item, this.user(by));
-  }
-
-  // A merge commit on the base with the head's tree; the pull request keeps
-  // the base it had, for its diff.
-  private recordMerge(item: SimItem & { pull: SimPull }, by: SimUser): string {
     const repo = this.repo(item.repo);
-    const base = repo.branches.get(item.pull.base) ?? null;
     const sha = this.newSha(repo, `merge-${item.number}`);
     const now = this.now();
-    const tree = new Map(repo.commits.get(item.pull.headSha)?.tree ?? []);
 
-    repo.commits.set(sha, { sha, parent: base, tree, message: `Merge pull request #${item.number}`, author: by, at: now });
     repo.branches.set(item.pull.base, sha);
-    Object.assign(item.pull, { merged: true, mergedAt: now, mergedBy: by, mergeCommitSha: sha, mergeBase: base, autoMerge: null });
+    Object.assign(item.pull, { merged: true, mergedAt: now, mergedBy: by, mergeCommitSha: sha, autoMerge: null });
     item.state = 'closed';
     item.closedAt = now;
     this.touch(item);
@@ -218,89 +197,20 @@ export class GithubSimulator extends SimContent {
     return sha;
   }
 
-  // ── Actions and releases (the CI and the people) ──
+  // A person merges it by hand in GitHub, past any rule.
+  mergeByHand(fullName: string, number: number, by: string): void {
+    const item = this.pull(fullName, number);
+    if (item.state !== 'open') return;
 
-  // A run of GitHub Actions on a commit, for a branch or a tag; each job
-  // also reports its check run, which links to the job. Without a
-  // conclusion, it's still running.
-  addRun(
-    fullName: string,
-    input: {
-      name: string;
-      headSha: string;
-      headBranch?: string;
-      event?: string;
-      conclusion?: SimRun['conclusion'];
-      jobs?: Array<{ name: string; log?: string; outOfMinutes?: boolean }>;
-    },
-  ): SimRun {
     const repo = this.repo(fullName);
-    if (!repo.shas.has(input.headSha)) throw new Error(`simulador: no hay un commit ${input.headSha}`);
+    const sha = this.newSha(repo, `merge-${number}`);
+    const now = this.now();
 
-    const run: SimRun = {
-      id: this.id(),
-      name: input.name,
-      headSha: input.headSha,
-      headBranch: input.headBranch ?? '',
-      event: input.event ?? 'push',
-      status: input.conclusion ? 'completed' : 'in_progress',
-      conclusion: input.conclusion ?? null,
-      jobs: new Map(),
-    };
-    repo.runs.push(run);
-
-    for (const job of input.jobs ?? []) {
-      const id = this.id();
-      run.jobs.set(id, { name: job.name, log: job.log ?? '', outOfMinutes: job.outOfMinutes ?? false });
-      this.setCheck(fullName, input.headSha, {
-        name: job.name,
-        ...(input.conclusion ? { conclusion: input.conclusion } : { status: 'in_progress' as const }),
-        detailsUrl: `https://github.com/${fullName}/actions/runs/${run.id}/job/${id}`,
-      });
-    }
-
-    return run;
-  }
-
-  // As POST /actions/runs/{id}/rerun-failed-jobs: the run and its failed
-  // checks wait again.
-  rerun(repo: SimRepo, run: SimRun): void {
-    if (run.status !== 'completed' || run.conclusion === 'success') throw new SimHttpError(403, 'This workflow run cannot be rerun');
-
-    Object.assign(run, { status: 'queued', conclusion: null });
-    for (const job of run.jobs.values()) {
-      const detailsUrl = repo.checkRuns.get(run.headSha)?.find((c) => c.name === job.name)?.detailsUrl ?? undefined;
-      this.setCheck(repo.fullName, run.headSha, { name: job.name, status: 'queued', detailsUrl });
-    }
-  }
-
-  // A tag pushed on a commit (a branch's head).
-  tag(fullName: string, tag: string, ref: string): string {
-    const repo = this.repo(fullName);
-    const sha = this.shaOf(repo, ref);
-    if (!sha) throw new Error(`simulador: no hay un commit ${ref}`);
-
-    repo.tags.set(tag, sha);
-
-    return sha;
-  }
-
-  // As POST /releases on a tag already pushed.
-  createRelease(repo: SimRepo, input: { tag: string; name?: string; body?: string; prerelease?: boolean }): SimRelease {
-    if (repo.releases.some((r) => r.tag === input.tag)) throw validationFailed([{ resource: 'Release', code: 'already_exists', field: 'tag_name' }]);
-    if (!repo.tags.has(input.tag)) throw validationFailed([{ resource: 'Release', code: 'invalid', field: 'tag_name' }]);
-
-    const release: SimRelease = {
-      id: this.id(),
-      tag: input.tag,
-      name: input.name ?? input.tag,
-      body: input.body ?? '',
-      prerelease: input.prerelease ?? false,
-      createdAt: this.now(),
-    };
-    repo.releases.push(release);
-
-    return release;
+    repo.branches.set(item.pull.base, sha);
+    Object.assign(item.pull, { merged: true, mergedAt: now, mergedBy: this.user(by), mergeCommitSha: sha, autoMerge: null });
+    item.state = 'closed';
+    item.closedAt = now;
+    this.touch(item);
   }
 
   setDraft(item: SimItem & { pull: SimPull }, draft: boolean): void {

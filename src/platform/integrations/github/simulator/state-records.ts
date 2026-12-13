@@ -9,7 +9,6 @@ import {
   type SimRepo,
   type SimRequest,
   type SimReviewComment,
-  type SimReviewCommentInput,
   type SimItem,
   type SimUser,
   type SimulatorOptions,
@@ -98,10 +97,6 @@ export class SimRecords {
       protection: new Map(),
       shas: new Set(),
       workflows: opts.workflows ?? ['.github/workflows/ci.yml'],
-      commits: new Map(),
-      tags: new Map(),
-      releases: [],
-      runs: [],
     };
 
     this.repos.set(fullName, repo);
@@ -118,21 +113,11 @@ export class SimRecords {
   }
 
   // A commit on the branch, creating it; open pull requests from it move
-  // their head. Returns the new sha. A new branch starts from `from` (the
-  // default branch by default); `files` changes the tree (null takes a file
-  // away).
-  push(fullName: string, branch: string, files: Record<string, string | null> = {}, opts: { from?: string; message?: string; author?: string } = {}): string {
+  // their head. Returns the new sha.
+  push(fullName: string, branch: string): string {
     const repo = this.repo(fullName);
-    const parent = repo.branches.get(branch) ?? repo.branches.get(opts.from ?? repo.defaultBranch) ?? null;
-    const tree = new Map(parent ? repo.commits.get(parent)?.tree : []);
-    for (const [path, text] of Object.entries(files)) {
-      if (text === null) tree.delete(path);
-      else tree.set(path, text);
-    }
-
     const sha = this.newSha(repo, branch);
-    const author = opts.author ? this.user(opts.author) : null;
-    repo.commits.set(sha, { sha, parent, tree, message: opts.message ?? `Cambios en ${branch}`, author, at: this.now() });
+
     repo.branches.set(branch, sha);
     for (const item of repo.items.values()) {
       if (item.pull && item.state === 'open' && item.pull.head === branch) {
@@ -250,12 +235,10 @@ export class SimRecords {
       mergedAt: null,
       mergedBy: null,
       mergeCommitSha: null,
-      mergeBase: null,
       mergeable: true,
       autoMerge: null,
       reviews: [],
       reviewComments: [],
-      viewed: new Map(),
     };
 
     return this.newItem(fullName, by, input.title, input.body ?? '', pull);
@@ -332,7 +315,7 @@ export class SimRecords {
   comment(item: SimItem, by: SimUser, body: string): SimComment {
     const id = this.id();
     const now = this.now();
-    const comment: SimComment = { id, nodeId: `IC_${id}`, body, user: by, createdAt: now, updatedAt: now, reactions: [] };
+    const comment: SimComment = { id, nodeId: `IC_${id}`, body, user: by, createdAt: now, updatedAt: now };
 
     item.comments.push(comment);
     this.touch(item);
@@ -340,26 +323,17 @@ export class SimRecords {
     return comment;
   }
 
-  // A comment on the diff, on a commit of the pull request: on a line (or
-  // a range startLine..line), on the whole file, or a reply in a thread.
-  // A new thread only on a file the pull request changes, as GitHub.
-  reviewComment(item: SimItem & { pull: SimPull }, by: SimUser, input: SimReviewCommentInput): SimReviewComment {
-    const replied = input.inReplyTo ? item.pull.reviewComments.find((c) => c.id === input.inReplyTo) : undefined;
-    if (input.inReplyTo && !replied) throw new SimHttpError(404, 'Not Found');
-
-    const thread = replied?.inReplyTo ? item.pull.reviewComments.find((c) => c.id === replied.inReplyTo) : replied;
-    const subjectType = thread?.subjectType ?? input.subjectType ?? 'line';
-    const commitId = thread?.commitId ?? input.commitId ?? item.pull.headSha;
-    const path = thread?.path ?? input.path ?? '';
-    if (!this.repo(item.repo).shas.has(commitId)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'commit_id', code: 'invalid' }]);
-    if (!thread && (!path || (subjectType === 'line' && !((input.line ?? 0) > 0)))) {
-      throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'line', code: 'invalid' }]);
-    }
-    if (!thread && !this.changesPath(item, path)) throw validationFailed(['pull_request_review_thread.path diff too large or not part of the diff']);
+  // A comment on a line of the diff, on a commit of the pull request.
+  reviewComment(
+    item: SimItem & { pull: SimPull },
+    by: SimUser,
+    input: { body: string; path: string; line: number; side?: 'LEFT' | 'RIGHT'; commitId: string },
+  ): SimReviewComment {
+    if (!this.repo(item.repo).shas.has(input.commitId)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'commit_id', code: 'invalid' }]);
+    if (!input.path || !(input.line > 0)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'line', code: 'invalid' }]);
 
     const id = this.id();
     const now = this.now();
-    const onLine = !thread && subjectType === 'line';
     const comment: SimReviewComment = {
       id,
       nodeId: `PRRC_${id}`,
@@ -367,31 +341,16 @@ export class SimRecords {
       user: by,
       createdAt: now,
       updatedAt: now,
-      reactions: [],
-      path,
-      line: thread ? thread.line : onLine ? (input.line ?? null) : null,
-      startLine: thread ? thread.startLine : onLine ? (input.startLine ?? null) : null,
-      side: thread?.side ?? input.side ?? 'RIGHT',
-      subjectType,
-      commitId,
-      inReplyTo: thread?.id ?? null,
-      reviewId: input.reviewId ?? null,
-      resolved: false,
+      path: input.path,
+      line: input.line,
+      side: input.side ?? 'RIGHT',
+      commitId: input.commitId,
     };
 
     item.pull.reviewComments.push(comment);
     this.touch(item);
 
     return comment;
-  }
-
-  // Whether the pull request's diff has the file: not the same in its head
-  // as in its base.
-  changesPath(item: SimItem & { pull: SimPull }, path: string): boolean {
-    const repo = this.repo(item.repo);
-    const tree = (sha: string | null | undefined) => (sha ? repo.commits.get(sha)?.tree : undefined);
-
-    return tree(item.pull.headSha)?.get(path) !== tree(item.pull.mergeBase ?? repo.branches.get(item.pull.base))?.get(path);
   }
 
   protected firstUser(): string {

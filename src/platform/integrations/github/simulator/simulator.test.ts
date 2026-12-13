@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 const open = async (branch: string, extra: { draft?: boolean } = {}) => {
-  gh.sim.push(REPO, branch, { 'src/a.ts': `${branch}\n`.repeat(3) });
+  gh.sim.push(REPO, branch);
 
   return (await ana.rest<Pull>('POST', `/repos/${REPO}/pulls`, { title: `PR de ${branch}`, head: branch, base: 'main', body: 'Cuerpo', ...extra })).data;
 };

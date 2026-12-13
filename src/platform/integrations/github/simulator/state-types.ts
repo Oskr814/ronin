@@ -16,12 +16,6 @@ export interface SimUser {
   permission: 'read' | 'write';
 }
 
-export interface SimReaction {
-  content: string;
-  user: SimUser;
-  createdAt: Date;
-}
-
 export interface SimComment {
   id: number;
   nodeId: string;
@@ -29,70 +23,16 @@ export interface SimComment {
   user: SimUser;
   createdAt: Date;
   updatedAt: Date;
-  reactions: SimReaction[];
 }
 
 export interface SimReviewComment extends SimComment {
   path: string;
-  // null on the whole file.
-  line: number | null;
-  startLine: number | null;
+  line: number;
   side: 'LEFT' | 'RIGHT';
-  subjectType: 'line' | 'file';
   commitId: string;
-  // The thread's first comment, for a reply; its thread is that one's.
-  inReplyTo: number | null;
-  // The review it was written in: while that one is pending, only its
-  // author sees it.
-  reviewId: number | null;
-  // The thread's, kept on its first comment.
-  resolved: boolean;
 }
 
-export interface SimReviewCommentInput {
-  body: string;
-  path?: string;
-  line?: number | null;
-  startLine?: number | null;
-  side?: 'LEFT' | 'RIGHT';
-  subjectType?: 'line' | 'file';
-  commitId?: string;
-  inReplyTo?: number | null;
-  reviewId?: number | null;
-}
-
-export type SimReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING';
-
-// A commit with the whole tree at it: path → text.
-export interface SimCommit {
-  sha: string;
-  parent: string | null;
-  tree: Map<string, string>;
-  message: string;
-  author: SimUser | null;
-  at: Date;
-}
-
-export interface SimRelease {
-  id: number;
-  tag: string;
-  name: string;
-  body: string;
-  prerelease: boolean;
-  createdAt: Date;
-}
-
-// A run of GitHub Actions, with its jobs' logs by job id.
-export interface SimRun {
-  id: number;
-  name: string;
-  headSha: string;
-  headBranch: string;
-  event: string;
-  status: 'queued' | 'in_progress' | 'completed';
-  conclusion: 'success' | 'failure' | 'cancelled' | null;
-  jobs: Map<number, { name: string; log: string; outOfMinutes: boolean }>;
-}
+export type SimReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
 
 export interface SimReview {
   id: number;
@@ -119,15 +59,11 @@ export interface SimPull {
   mergedAt: Date | null;
   mergedBy: SimUser | null;
   mergeCommitSha: string | null;
-  // The base's head when it merged: what its diff was against.
-  mergeBase: string | null;
   // null: GitHub is still working it out.
   mergeable: boolean | null;
   autoMerge: SimAutoMerge | null;
   reviews: SimReview[];
   reviewComments: SimReviewComment[];
-  // login → path → the file's text when they marked it as viewed.
-  viewed: Map<string, Map<string, string | null>>;
 }
 
 export interface SimItem {
@@ -197,10 +133,6 @@ export interface SimRepo {
   shas: Set<string>;
   // Its GitHub Actions workflows, by path; none: the repo runs no CI.
   workflows: string[];
-  commits: Map<string, SimCommit>;
-  tags: Map<string, string>;
-  releases: SimRelease[];
-  runs: SimRun[];
 }
 
 // An HTTP answer the REST handlers throw: GitHub's status and body.

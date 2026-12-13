@@ -23,7 +23,13 @@ El contrato de código (`src/platform/integrations/contract/code.ts`) habla de u
 
 Pasar a borrador se queda en el contrato base (`updateChange({ draft })`): GitLab también lo tiene. Los releases ya publicados se leen con `releases`, que ya estaba (#839).
 
-GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y GraphQL con nombre, sin el CLI `gh`), y la integración falsa en `integrations/fakes/code/`. Las dos corren la misma batería (`contract-tests/code*.ts`), GitHub contra su simulador.
+GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y GraphQL con nombre, sin el CLI `gh`), y la integración falsa en `integrations/fakes/code/`.
+
+## Cómo se prueba
+
+- **La falsa** pasa la batería de lo nuevo (`contract-tests/code-change.ts`, con `code-content.ts`, `code-review.ts` y `code-extras.ts`) en cada configuración: con una app, una cuenta de servicio, el token del dev, sin auto-merge propio y sin nada de lo que es solo de GitHub. Es la que usan quienes llaman al contrato: el tablero, el tick y #497.
+- **GitHub** se prueba con sus respuestas grabadas (`integrations/github/code/*.test.ts`): un `fetch` que contesta con JSON de la forma real de la API (los datos, inventados) y anota lo que se le pidió. Cada test mira la consulta (método, ruta, nombre de la operación GraphQL, variables, con qué token) y lo que la integración hace con la respuesta. No hay un GitHub con estado: el simulador de #501 sigue como estaba, con la batería de antes.
+- **En la etapa 2**, cada pull request que pasa un dominio al contrato se prueba en el sandbox (#507) contra GitHub de verdad, en su repositorio de juguete, antes de mergearse.
 
 ## Inventario por dominio
 

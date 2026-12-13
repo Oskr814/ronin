@@ -3,10 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { operationOf } from '../client.js';
 import { graphqlOperation } from './graphql.js';
-import './graphql-review.js';
 import { matchRoute, type RestResult } from './rest.js';
-import './rest-content.js';
-import './rest-actions.js';
 import { GithubSimulator, SimGraphqlError, SimHttpError, SimPartial, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
 
 // The simulated GitHub over real HTTP (#501, S3 step 1): the adapters'
@@ -146,12 +143,6 @@ function handle(
   try {
     const result = route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api });
     const link = result.page ? linkOf(api, url, result.page) : null;
-
-    if (result.text !== undefined) {
-      res.writeHead(result.status ?? 200, { 'content-type': 'text/plain; charset=utf-8', ...limit.headers });
-      res.end(result.text);
-      return;
-    }
 
     const etag: Record<string, string> = method === 'GET' && (result.status ?? 200) === 200 ? { etag: etagOf(result.body) } : {};
     send(res, result.status ?? 200, result.body, { ...limit.headers, ...(link ? { link } : {}), ...etag });

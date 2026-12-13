@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { IdentityRef } from '../contract/common.js';
-import { describeCodeContract, type CodeHarness } from '../contract-tests/code.js';
+import { describeCodeContract } from '../contract-tests/code.js';
+import { describeChangeContract, type ChangeHarness } from '../contract-tests/code-change.js';
 import { FakeClock } from './common.js';
 import { FakeCode, type FakeCodeOptions } from './code.js';
 
 // The code contract against the fake, with each actor profile and without
-// native auto-merge.
+// native auto-merge; what the dashboard reads and writes of a change (#970)
+// also without anything that's only GitHub's.
 
 const beto: IdentityRef = { id: 'u-beto', login: 'beto' };
 const project = { repo: 'northwind/tienda' };
 
-function harness(opts: FakeCodeOptions = {}): () => Promise<CodeHarness> {
+function harness(opts: FakeCodeOptions = {}): () => Promise<ChangeHarness> {
   return async () => {
     const clock = new FakeClock();
     const fake = new FakeCode({ clock, pageSize: 2, ...opts });
@@ -39,11 +41,19 @@ function harness(opts: FakeCodeOptions = {}): () => Promise<CodeHarness> {
   };
 }
 
-describeCodeContract('falsa, con una app', harness());
-describeCodeContract('falsa, con una cuenta de servicio', harness({ actor: { profile: 'service_account', identity: { id: 'u-bot', login: 'ronin-bot' } } }));
-describeCodeContract('falsa, con el token del dev', harness({ actor: { profile: 'personal', identity: beto } }));
-describeCodeContract('falsa, sin auto-merge propio', harness({ capabilities: { nativeAutoMerge: false } }));
-describeCodeContract(
+const configurations: Array<[string, FakeCodeOptions]> = [
+  ['con una app', {}],
+  ['con una cuenta de servicio', { actor: { profile: 'service_account', identity: { id: 'u-bot', login: 'ronin-bot' } } }],
+  ['con el token del dev', { actor: { profile: 'personal', identity: beto } }],
+  ['sin auto-merge propio', { capabilities: { nativeAutoMerge: false } }],
+];
+
+for (const [name, opts] of configurations) {
+  describeCodeContract(`falsa, ${name}`, harness(opts));
+  describeChangeContract(`falsa, ${name}`, harness(opts));
+}
+
+describeChangeContract(
   'falsa, sin lo que es de GitHub',
   harness({ capabilities: { nativeAutoMerge: false, pendingReview: false, viewedFiles: false, reactions: false, ciJobs: false, publishReleases: false } }),
 );

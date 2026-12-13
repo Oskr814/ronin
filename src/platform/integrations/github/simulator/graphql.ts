@@ -24,8 +24,6 @@ import { SimGraphqlError, SimPartial, type GithubSimulator, type SimAutoMerge, t
 //   EnablePullRequestAutoMerge($pullRequestId, $mergeMethod?)
 //   DisablePullRequestAutoMerge($pullRequestId)
 //       → { <mutation>: { pullRequest } }
-//
-// What a pull request's content and review ask (#970) is in graphql-review.ts.
 
 export interface GraphqlContext {
   sim: GithubSimulator;
@@ -35,27 +33,27 @@ export interface GraphqlContext {
 
 type Operation = (ctx: GraphqlContext) => unknown;
 
-export const operations = new Map<string, Operation>();
+const operations = new Map<string, Operation>();
 
 export function graphqlOperation(name: string): Operation | null {
   return operations.get(name) ?? null;
 }
 
-export function str(ctx: GraphqlContext, name: string): string {
+function str(ctx: GraphqlContext, name: string): string {
   const value = ctx.variables[name];
   if (typeof value !== 'string') throw new SimGraphqlError('INVALID', `Variable $${name} of type String! was provided invalid value`);
 
   return value;
 }
 
-export function repoOf(ctx: GraphqlContext): string {
+function repoOf(ctx: GraphqlContext): string {
   const fullName = `${str(ctx, 'owner')}/${str(ctx, 'name')}`;
   if (!ctx.sim.repos.has(fullName)) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a Repository with the name '${fullName}'.`, ['repository']);
 
   return fullName;
 }
 
-export function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimItem {
+function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimItem {
   const fullName = repoOf(ctx);
   const number = Number(ctx.variables.number);
   const item = ctx.sim.repos.get(fullName)!.items.get(number);
@@ -68,7 +66,7 @@ export function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimI
   return item;
 }
 
-export function pullById(ctx: GraphqlContext, operation: string): SimItem & { pull: SimPull } {
+function pullById(ctx: GraphqlContext, operation: string): SimItem & { pull: SimPull } {
   const id = str(ctx, 'pullRequestId');
   const item = ctx.sim.itemByNodeId(id);
   if (!item?.pull) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a node with the global id of '${id}'`, [operation]);
@@ -78,7 +76,7 @@ export function pullById(ctx: GraphqlContext, operation: string): SimItem & { pu
 }
 
 // A connection's page; the cursor is the position, opaque like GitHub's.
-export function connection<T>(items: T[], ctx: GraphqlContext) {
+function connection<T>(items: T[], ctx: GraphqlContext) {
   const first = Math.min(Number(ctx.variables.first ?? 50) || 50, 100);
   const after = typeof ctx.variables.after === 'string' ? Number(Buffer.from(ctx.variables.after, 'base64').toString().replace('cursor:', '')) : 0;
   const nodes = items.slice(after, after + first);
