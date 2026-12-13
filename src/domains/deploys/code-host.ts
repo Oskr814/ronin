@@ -12,18 +12,15 @@ import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.j
 
 const repoCode = () => codeOf(activeRepo().productRepo);
 
-// Since when the releases are read: all of them, a deploy compares with
-// the last of each kind however old.
-const ALL_RELEASES = new Date(0);
+// The releases a deploy reads, the newest first: the last of each kind is
+// among them, as in the 30 `gh release list` read.
+const RELEASES_READ = 30;
 
 // The merged ones the pending changes look at, as `gh pr list` read them.
 const MERGED_FIRST = 100;
 
 const unsupported = (repo: RepoCode, what: string) =>
   new IntegrationError('unsupported', `La integración de código de ${repo.project.repo} no ${what}: no se puede desplegar desde ronin.`);
-
-// owner/repo#12, !12: the number people call the change by.
-const numberOf = (key: string) => Number(/(\d+)$/.exec(key)?.[1] ?? 0);
 
 // Whether the host reads and publishes releases: without them, nothing
 // here deploys.
@@ -33,12 +30,12 @@ export async function hasReleases(): Promise<boolean> {
   return Boolean(code.releases && code.releasePublishing);
 }
 
-// The published releases, drafts left out.
+// The last published releases, drafts left out, the newest first.
 export async function listReleases(): Promise<Release[]> {
   const repo = await repoCode();
   if (!repo.code.releases) throw unsupported(repo, 'lee releases');
 
-  return repo.code.releases(repo.project, ALL_RELEASES);
+  return repo.code.releases(repo.project, new Date(0), { first: RELEASES_READ });
 }
 
 // The changes merged into `base`, the last first, with the commit their
@@ -48,7 +45,7 @@ export async function listMergedPrs(base: string): Promise<Array<{ number: numbe
   const repo = await repoCode();
   const merged = await repo.code.listChanges(repo.project, { state: 'merged', base, first: MERGED_FIRST });
 
-  return merged.flatMap((c) => (c.mergeCommitSha ? [{ number: numberOf(c.key), title: c.title, mergeCommit: c.mergeCommitSha }] : []));
+  return merged.flatMap((c) => (c.mergeCommitSha ? [{ number: c.number, title: c.title, mergeCommit: c.mergeCommitSha }] : []));
 }
 
 // The release of a tag ronin already pushed: its address.
@@ -57,21 +54,6 @@ export async function createRelease(release: NewRelease): Promise<string> {
   if (!repo.code.releasePublishing) throw unsupported(repo, 'publica releases');
 
   return (await repo.code.releasePublishing.publishRelease(repo.project, release)).url;
-}
-
-// The address of a release someone already published (#462). The contract's
-// releases don't carry it; publishing a tag's release again returns the one
-// there is (code-ci.ts). '' when it can't say.
-export async function releaseUrl(release: Release): Promise<string> {
-  const repo = await repoCode();
-  if (!repo.code.releasePublishing) return '';
-
-  return repo.code.releasePublishing
-    .publishRelease(repo.project, { tag: release.tag, title: release.tag, notes: release.tag, prerelease: release.prerelease })
-    .then(
-      (r) => r.url,
-      () => '',
-    );
 }
 
 // The CI's runs of a tag, the newest first: none when the host doesn't

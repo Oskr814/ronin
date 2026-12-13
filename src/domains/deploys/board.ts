@@ -1,3 +1,4 @@
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '@platform/config/config.js';
 import { withResourceLock } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
@@ -21,14 +22,12 @@ const RELEASES_SHOWN = 8;
 
 const changeView = (c: PendingChange) => ({ sha: c.sha, subject: c.subject, pr: c.pr, apps: c.apps, pedidos: c.pedidos });
 const pendingView = (p: Pending) => ({ base: p.base?.tag ?? null, head: p.head, changes: p.changes.map(changeView) });
-// An automatic batch of the portal's requests (#353) is published by ronin
-// itself, as its account (auto.ts): `by` is that login.
-const byRonin = (by: string) => Boolean(config.githubLogin) && by.toLowerCase() === config.githubLogin.toLowerCase();
+// An automatic batch of the portal's requests (#353) is published by ronin itself.
 const deployView = (d: DeployRecord) => ({
   state: d.state,
   mode: d.mode,
   by: d.by,
-  auto: byRonin(d.by),
+  auto: sameLogin(d.by, config.githubLogin),
   at: d.at,
   pedidos: d.pedidos,
   changes: d.changes.length,
@@ -131,17 +130,15 @@ async function repoView(entry: RepoEntry) {
     ]);
     const releases = [...read.releases].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
     const latest = releases.find((r) => !r.prerelease)?.tag;
-    // The contract's releases don't carry their address: the one ronin
-    // kept when it published or found it.
     const shown = releases.slice(0, RELEASES_SHOWN).map((r) => {
       const record = records.find((d) => d.tag === r.tag);
       return {
         tag: r.tag,
-        name: r.tag,
+        name: r.name,
         at: r.publishedAt.toISOString(),
         prerelease: r.prerelease,
         latest: r.tag === latest,
-        url: record?.url ?? '',
+        url: r.url,
         ...(record ? { deploy: deployView(record) } : {}),
       };
     });

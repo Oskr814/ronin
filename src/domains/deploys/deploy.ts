@@ -9,7 +9,7 @@ import { getDb } from '@platform/db/db.js';
 import { listRequestRecords } from '@domains/model/requests/read.js';
 import { recordRelease } from '@domains/model/releases.js';
 import { writeSoon } from './novedades/launch.js';
-import { createRelease, hasReleases, listMergedPrs, listReleases, releaseUrl } from './code-host.js';
+import { createRelease, hasReleases, listMergedPrs, listReleases } from './code-host.js';
 import { addDeploy, FOUND_BY, listDeploys } from './store.js';
 import type { DeployRecord, Plan, RepoRead, Pending, PendingChange, Problem, ReleaseRequest, PublishRequest } from './types.js';
 import { host } from '@platform/host/host.js';
@@ -387,7 +387,7 @@ export async function recordFoundReleases(now = Date.now()): Promise<number> {
         mode: 'all',
         base: base?.tag ?? null,
         sha,
-        url: await releaseUrl(release),
+        url: release.url,
         changes: changes.map((c) => ({ pr: c.pr, subject: c.subject })),
         pedidos: [...new Set(changes.flatMap((c) => c.pedidos))],
         by: FOUND_BY,

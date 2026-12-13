@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { closingRefs } from '@platform/github/pr-body.js';
+import { closingRefs } from '@platform/integrations/contract/change-body.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
