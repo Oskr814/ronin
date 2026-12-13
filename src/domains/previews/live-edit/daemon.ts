@@ -13,10 +13,10 @@ import type { AddressInfo } from 'node:net';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
-import { getPrHead } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { keepPreviewUp, pointPreviewAt, readPreviewOf } from '@domains/previews/preview.js';
+import { readPreviewChange } from '../preview/change.js';
 import type { LiveDaemonRequest } from './types.js';
 import { createLiveProxy } from './proxy.js';
 import { ChatRelay } from './relay.js';
@@ -50,8 +50,8 @@ async function main(): Promise<void> {
         await fail('la preview no está arriba');
         return;
       }
-      const pr = await getPrHead(prNumber);
-      if (pr.state !== 'OPEN' || pr.isCrossRepository) {
+      const pr = await readPreviewChange(prNumber);
+      if (pr.state !== 'open' || pr.fromFork) {
         await fail('solo se piden cambios en un pull request abierto de este repositorio');
         return;
       }
@@ -60,8 +60,8 @@ async function main(): Promise<void> {
         id: request.session,
         repo: request.repo,
         prNumber,
-        branch: pr.headRefName,
-        head: pr.headRefOid,
+        branch: pr.branch,
+        head: pr.headSha,
         lastCommit: { subject: pr.title, author: '' },
         change: await changeWord(db, request.repo),
         filesUrl: config.dashboard.url ? `${config.dashboard.url.replace(/\/$/, '')}/${request.repo}/pull/${prNumber}?tab=files` : null,
@@ -87,8 +87,8 @@ async function main(): Promise<void> {
       await pointPreviewAt(prNumber, port);
       await updateSession(db, request.session, {
         status: 'open',
-        baseSha: pr.headRefOid,
-        headRef: pr.headRefName,
+        baseSha: pr.headSha,
+        headRef: pr.branch,
         appName: state.appName,
         previewUrl: state.url,
         pid: process.pid,

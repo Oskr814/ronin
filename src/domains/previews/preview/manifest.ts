@@ -1,6 +1,6 @@
 import { join, normalize } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import type { PrHead } from '@platform/github/github.js';
+import type { PreviewChange } from './change.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { APP_MANIFEST_FILE, publicizeTemplate, publicPortsIn, storedManifest } from '@domains/runtime/manifest.js';
@@ -47,14 +47,14 @@ export function chooseManifest(
 
 // From the shared repo, by commit, like every git ronin runs about the PR:
 // never from the checkout, which the agent can write (#257).
-export async function previewManifest(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): Promise<string> {
+export async function previewManifest(pr: Pick<PreviewChange, 'base' | 'headSha'>): Promise<string> {
   const repo = activeRepo().productRepoPath;
-  await host().exec('git', ['fetch', 'origin', pr.baseRefName], { cwd: repo });
-  const baseRef = `origin/${pr.baseRefName}`;
-  const mergeBase = (await host().exec('git', ['merge-base', baseRef, pr.headRefOid], { cwd: repo })).stdout.trim();
+  await host().exec('git', ['fetch', 'origin', pr.base], { cwd: repo });
+  const baseRef = `origin/${pr.base}`;
+  const mergeBase = (await host().exec('git', ['merge-base', baseRef, pr.headSha], { cwd: repo })).stdout.trim();
   // Exit code 1 means there's a difference.
   const changedByPr = await host()
-    .exec('git', ['diff', '--quiet', mergeBase, pr.headRefOid, '--', APP_MANIFEST_FILE], { cwd: repo })
+    .exec('git', ['diff', '--quiet', mergeBase, pr.headSha, '--', APP_MANIFEST_FILE], { cwd: repo })
     .then(
       () => false,
       () => true,
@@ -67,13 +67,11 @@ export async function previewManifest(pr: Pick<PrHead, 'baseRefName' | 'headRefO
         () => null,
       );
   const base = await show(baseRef);
-  const head = await show(pr.headRefOid);
+  const head = await show(pr.headSha);
   const chosen = chooseManifest(changedByPr, base, head, base === null && head === null ? (storedManifest(activeRepo())?.raw ?? null) : null);
   if (!chosen)
-    throw new Error(`ni este pull request ni \`${pr.baseRefName}\` tienen un ${APP_MANIFEST_FILE}, y ronin no guarda uno: no sé cómo levantar la aplicación`);
-  log.info(
-    `preview: ${APP_MANIFEST_FILE} ${chosen.from === 'pr' ? 'del pull request' : chosen.from === 'base' ? `de ${pr.baseRefName}` : 'guardado en ronin'}`,
-  );
+    throw new Error(`ni este pull request ni \`${pr.base}\` tienen un ${APP_MANIFEST_FILE}, y ronin no guarda uno: no sé cómo levantar la aplicación`);
+  log.info(`preview: ${APP_MANIFEST_FILE} ${chosen.from === 'pr' ? 'del pull request' : chosen.from === 'base' ? `de ${pr.base}` : 'guardado en ronin'}`);
   return chosen.raw;
 }
 
@@ -88,12 +86,10 @@ export async function changedFiles(from: string, to: string): Promise<string[]> 
 // What the PR changes against its base (previewManifest already fetched it),
 // to tell which app it's about. Nothing when it can't be compared: then the
 // app has to be named.
-export async function prFiles(pr: Pick<PrHead, 'baseRefName' | 'headRefOid'>): Promise<string[]> {
+export async function prFiles(pr: Pick<PreviewChange, 'base' | 'headSha'>): Promise<string[]> {
   try {
-    const mergeBase = (
-      await host().exec('git', ['merge-base', `origin/${pr.baseRefName}`, pr.headRefOid], { cwd: activeRepo().productRepoPath })
-    ).stdout.trim();
-    return await changedFiles(mergeBase, pr.headRefOid);
+    const mergeBase = (await host().exec('git', ['merge-base', `origin/${pr.base}`, pr.headSha], { cwd: activeRepo().productRepoPath })).stdout.trim();
+    return await changedFiles(mergeBase, pr.headSha);
   } catch {
     return [];
   }

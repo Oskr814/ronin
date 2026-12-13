@@ -8,11 +8,11 @@ import type { LiveSession } from '../types.js';
 // What a closed session kept (#752), applied to the PR or discarded from
 // the dashboard: against a GitHub of its own (a bare repo) and the shared clone.
 
-const pr = { state: 'OPEN', headRefOid: '', headRefName: 'feature' };
+const pr = { state: 'open', headSha: '', branch: 'feature' };
 let repo = '';
 vi.mock('@platform/workers/run.js', () => ({ withProductRepo: (_repo: string, fn: () => unknown) => fn() }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepoPath: repo }) }));
-vi.mock('@platform/github/github.js', () => ({ getPrHead: async () => pr }));
+vi.mock('@domains/previews/preview/change.js', () => ({ readPreviewChange: async () => pr }));
 
 const { applyKept, discardKept, KeptRefused } = await import('../kept.js');
 
@@ -35,7 +35,7 @@ function setup() {
   const sha = git(repo, 'rev-parse', 'HEAD');
   git(repo, 'push', '--quiet', 'origin', 'HEAD:feature-vivo');
   git(repo, 'checkout', '--quiet', '--detach', base);
-  pr.headRefOid = base;
+  pr.headSha = base;
   const session = { repo: 'acme/tienda', prNumber: 42, leftover: { branch: 'feature-vivo', sha, state: 'kept' } } as LiveSession;
 
   return { git, origin, base, sha, session };
@@ -64,7 +64,7 @@ describe('what a closed session kept', () => {
   });
 
   it('is refused once the PR has commits it does not start from', async () => {
-    pr.headRefOid = 'f'.repeat(40);
+    pr.headSha = 'f'.repeat(40);
 
     await expect(applyKept(t.session, 'x')).rejects.toBeInstanceOf(KeptRefused);
 

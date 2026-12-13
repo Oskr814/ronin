@@ -1,7 +1,7 @@
 import { host } from '@platform/host/host.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { getPrHead } from '@platform/github/github.js';
 import { withProductRepo } from '@platform/workers/run.js';
+import { readPreviewChange } from '../preview/change.js';
 import type { LiveSession } from './types.js';
 
 // What a live session kept on its branch apart when it closed without
@@ -18,17 +18,17 @@ const git = async (args: string[]) => (await host().exec('git', args, { cwd: act
 export async function applyKept(session: LiveSession, message: string): Promise<string> {
   const kept = session.leftover!;
   return withProductRepo(session.repo, async () => {
-    const pr = await getPrHead(session.prNumber);
-    if (pr.state !== 'OPEN') throw new KeptRefused('el pull request ya no está abierto');
+    const pr = await readPreviewChange(session.prNumber);
+    if (pr.state !== 'open') throw new KeptRefused('el pull request ya no está abierto');
     await git(['fetch', '--quiet', 'origin', `+refs/heads/${kept.branch}:refs/ronin/live/kept/${kept.branch}`]).catch(() => {});
     const parent = await git(['rev-parse', `${kept.sha}^`]).catch(() => '');
     if (!parent) throw new KeptRefused('los cambios guardados ya no están en el repositorio');
-    if (parent !== pr.headRefOid)
+    if (parent !== pr.headSha)
       throw new KeptRefused('el pull request tiene commits nuevos desde que se guardaron: retómalos en una sesión, que los pone encima');
     const text = message.trim() || (await git(['log', '-1', '--format=%B', kept.sha]));
     const sha = await git(['commit-tree', `${kept.sha}^{tree}`, '-p', parent, '-m', text]);
     try {
-      await git(['push', `--force-with-lease=refs/heads/${pr.headRefName}:${parent}`, 'origin', `${sha}:refs/heads/${pr.headRefName}`]);
+      await git(['push', `--force-with-lease=refs/heads/${pr.branch}:${parent}`, 'origin', `${sha}:refs/heads/${pr.branch}`]);
     } catch {
       throw new KeptRefused('alguien subió un commit al pull request justo ahora: no se subió nada, vuelve a intentarlo');
     }
