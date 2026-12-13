@@ -184,7 +184,9 @@ export function Head({
   // For an issue, what's said about its PR is said with the PR's number.
   const of = item.kind === 'issue' && pr ? `#${pr.number}: ` : '';
   // A run's outcome is in the activity line, not here: "terminó bien" next to "conflictos" would read as the PR's.
-  const chips: Array<[string, string]> = STATE_CHIP[item.status] ? [STATE_CHIP[item.status]] : [];
+  const chips: Array<[string, string]> = STATE_CHIP[item.status] && !(item.paused && item.status === 'waiting') ? [STATE_CHIP[item.status]] : [];
+  // Paused by a person (#973): who and why, in the context column.
+  if (item.paused) chips.push(['idle', 'pausado']);
   if (prDoc?.mergeable === 'CONFLICTING') chips.push(['crit', `${of}conflictos con ${prDoc.baseRefName}`]);
   const checks = checksChip(pr?.checks);
   if (checks) chips.push([checks[0], of + checks[1]]);
@@ -195,7 +197,7 @@ export function Head({
   if (d?.internalReviewFailed) chips.push(['warn', `${of}la review interna no corrió`]);
   const facts: string[] = [];
   if (item.slices?.length) facts.push(`${item.slices.filter((s) => s.status === 'merged').length} de ${item.slices.length} slices mergeadas`);
-  if (item.note && item.status !== 'running') facts.push(item.note);
+  if (item.note && item.status !== 'running' && !item.paused) facts.push(item.note);
   if (item.kind === 'pr' && prDoc?.headRefName) facts.push(`${prDoc.headRefName} → ${prDoc.baseRefName}`);
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);

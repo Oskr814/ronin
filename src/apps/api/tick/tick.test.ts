@@ -234,6 +234,8 @@ vi.mock('@domains/model/writes.js', () => ({
                 if (name === 'stopped') return (model as { stopped?: string }).stopped ?? null;
                 // The work's technical proposal (#839), when a test says.
                 if (name === 'technical') return (model as { technical?: unknown }).technical ?? null;
+                // The work's pause (#973), when a test says.
+                if (name === 'paused') return (model as { paused?: unknown }).paused ?? null;
                 if (model.fail) throw model.fail;
                 if (name === 'quotaWait') quotaWaits.push(args);
                 model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
@@ -413,7 +415,7 @@ beforeEach(() => {
   gate.posted = [];
   quotaWaits.length = 0;
   Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
-  Object.assign(model, { reflect: false, written: true, writes: [], technical: null });
+  Object.assign(model, { reflect: false, written: true, writes: [], technical: null, paused: null });
   setPullRequestBody.mockResolvedValue(undefined);
   listIssueComments.mockResolvedValue([]);
   tableroMentions.mockResolvedValue([]);
@@ -1330,7 +1332,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
   const planned = (actions: unknown[], changes: unknown[] = []) => ({
     workId: 'w1',
     numbers: new Map([[KEY, 230]]),
-    snapshot: { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes, rootBranch: 'main', quota: true },
+    snapshot: { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes, rootBranch: 'main', quota: true, paused: false },
     actions,
   });
 
@@ -1358,6 +1360,21 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
     expect(changeAutonomyStep).toHaveBeenCalledWith({ technical, issueNumber: 228, pr: expect.objectContaining({ number: 230 }) });
+  });
+
+  it('leaves the autonomy alone while the work is paused (#973)', async () => {
+    // Arrange
+    const technical = { proposal: { files: ['src/total.ts'] }, estimate: { scope: 'A1', reasons: [] }, app: 'webapp', at: 'ahora' };
+    Object.assign(model, { technical, paused: { by: 'persona', at: 'ahora' } });
+    planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'paused' }]));
+    changeAutonomyStep.mockClear();
+
+    // Act
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    // Assert
+    expect(changeAutonomyStep).not.toHaveBeenCalled();
+    expect(runAgentTask).not.toHaveBeenCalled();
   });
 
   it('leaves the autonomy alone when the work has no technical proposal', async () => {

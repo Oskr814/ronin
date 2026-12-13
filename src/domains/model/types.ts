@@ -148,3 +148,11 @@ export interface WorkTechnical {
   // Kept in the work's options (`autonomy`), apart from the proposal.
   level?: 'review' | 'shadow' | 'tacit' | 'free';
 }
+
+// A person paused the work (#973): who, when and why. Kept in its options
+// (`paused`); the tick starts nothing of it until someone resumes it.
+export interface WorkPause {
+  by: string | null;
+  at: string;
+  reason?: string;
+}

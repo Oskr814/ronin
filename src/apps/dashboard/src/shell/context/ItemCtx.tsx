@@ -6,6 +6,7 @@ import { type Item, itemRuns, openSlice, S } from '../state.js';
 import { GithubCtx } from './GithubCtx.js';
 import { LinearCtx } from './LinearCtx.js';
 import { CHECK_STATE, prUrl, sliceState } from './model.js';
+import { PausedCtx } from './PausedCtx.js';
 import { Preview } from './Preview.js';
 import { ItemProject } from './ProjectCtx.js';
 import { QuotaWait } from './QuotaWait.js';
@@ -22,6 +23,7 @@ export function ItemCtx({ item }: { item: Item }) {
     <>
       <GithubCtx item={item} />
       <LinearCtx item={item} />
+      <PausedCtx item={item} />
       {item.status === 'blocked' ? (
         <section>
           <h3>Por qué está bloqueado</h3>
@@ -55,7 +57,12 @@ export function ItemCtx({ item }: { item: Item }) {
           <div className="kidsx">
             {item.slices.map((slice) => {
               const now = slice.index === working;
-              const text = now && slice.status === 'pending' ? 'ronin la implementa' : sliceState(w)[slice.status][1];
+              const text =
+                now && slice.status === 'pending'
+                  ? 'ronin la implementa'
+                  : slice.status === 'pending' && item.paused
+                    ? 'en pausa'
+                    : sliceState(w)[slice.status][1];
               const link = slice.prNumber ? prUrl(item.repo, slice.prNumber) : null;
               const detail =
                 slice.status === 'open'

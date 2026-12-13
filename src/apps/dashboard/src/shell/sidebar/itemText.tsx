@@ -28,7 +28,7 @@ export function itemLast(item: Item) {
   // A spec being talked over (#772): where it stands, not the last run's step.
   if (item.spec && item.note) return item.note;
   if (item.status === 'running') return item.lastRun?.lastStep ?? '';
-  if (item.status === 'blocked') return item.block?.reason ?? 'bloqueado';
+  if (item.status === 'blocked') return item.paused ? 'pausado · bloqueado' : (item.block?.reason ?? 'bloqueado');
   if (item.note) return item.note;
   return item.lastRun?.lastStep ?? '';
 }

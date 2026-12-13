@@ -139,12 +139,12 @@ describe('listActions', () => {
 
   it("gives a blocked issue the way to unblock it, and its PR's commands aimed at the PR", () => {
     const actions = listActions({ kind: 'issue', number: 844, pr: 849 }, gh(), undefined, 'Oskr814');
-    expect(ids(actions)).toEqual(['unblock', 'resolve-conflicts', 'preview', 'auto-merge-on', 'finish-work', 'discard-work']);
+    expect(ids(actions)).toEqual(['unblock', 'resolve-conflicts', 'preview', 'auto-merge-on', 'pause-work', 'finish-work', 'discard-work']);
     expect(actions[0]).toMatchObject({ target: 844, text: { required: false }, preview: '…' });
     expect(actions[1]).toMatchObject({ target: 849, label: 'Resolver conflictos en #849' });
-    expect(actions[4]).toMatchObject({ label: 'Marcar como hecho', target: 844, text: { required: false }, preview: '…' });
-    expect(actions[5]).toMatchObject({ label: 'Descartar', target: 844, text: { required: false }, preview: '…' });
-    expect(actions[5].help).toContain('#849 queda abierto');
+    expect(actions[5]).toMatchObject({ label: 'Marcar como hecho', target: 844, text: { required: false }, preview: '…' });
+    expect(actions[6]).toMatchObject({ label: 'Descartar', target: 844, text: { required: false }, preview: '…' });
+    expect(actions[6].help).toContain('#849 queda abierto');
   });
 
   it("offers an issue ronin doesn't manage to assign it, and a spike, a prototype or an exploration on one of the repo's apps", () => {
@@ -213,7 +213,7 @@ describe('listActions', () => {
     expect(ids(listActions(NEW_REF, unmanaged(['ronin']), undefined, 'Oskr814', APPS))).toEqual(['close-issue']);
     expect(
       ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '', labels: [] }] }), undefined, 'Oskr814', APPS)),
-    ).toEqual(['unblock', 'finish-work', 'discard-work']);
+    ).toEqual(['unblock', 'pause-work', 'finish-work', 'discard-work']);
   });
 
   it("offers only discarding a work of ronin's that didn't start yet", () => {
@@ -247,11 +247,11 @@ describe('listActions', () => {
 
     const actions = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814');
 
-    expect(ids(actions)).toEqual(['unblock', 'finish-work', 'discard-work']);
+    expect(ids(actions)).toEqual(['unblock', 'pause-work', 'finish-work', 'discard-work']);
     for (const action of actions) expect(action).not.toHaveProperty('target');
-    for (const action of actions) expect(action).not.toHaveProperty('text');
+    for (const action of actions.filter((a) => a.id !== 'pause-work')) expect(action).not.toHaveProperty('text');
     expect(actions[0].direct).toBeUndefined();
-    expect(actions[2].help).toContain('Linear lo muestra cerrado como no planeado');
+    expect(actions[3].help).toContain('Linear lo muestra cerrado como no planeado');
   });
 
   it('offers a work of another tracker to retry or discard its writes that did not go out, on its PR when it has one', () => {

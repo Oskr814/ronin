@@ -23,7 +23,7 @@ import { MAX_BODY, NO_ITEM, numbersOf } from './shared.js';
 // The actions that close an issue, which a portal request's person hears
 // about with its reason; and the ones that change the sidebar's list.
 const CLOSING = new Set(['close-issue', 'finish-work', 'discard-work']);
-const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-work', 'unblock', 'rerun-checks']);
+const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-work', 'unblock', 'rerun-checks', 'pause-work', 'resume-work']);
 
 const PENDING_ACTIONS = new Set(['assign', 'explore']);
 

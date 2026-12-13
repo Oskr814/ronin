@@ -1,6 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, workItemId } from '@domains/model/keys.js';
+import type { WorkPause } from '@domains/model/types.js';
 import type { IssueView } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
@@ -28,7 +29,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
     .selectFrom('works')
     .innerJoin('projects', 'projects.id', 'works.project_id')
     .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
-    .select(['works.id', 'works.key', 'works.title', 'works.state', 'workspaces.slug', 'workspaces.issues_connection_id'])
+    .select(['works.id', 'works.key', 'works.title', 'works.state', 'works.options', 'workspaces.slug', 'workspaces.issues_connection_id'])
     .where('projects.repo', '=', repo)
     .where('works.state', 'not in', ['done', 'discarded'])
     .orderBy('works.created_at', 'desc')
@@ -113,6 +114,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         .flatMap((c) => linkedView(repo, c.external_id, c.url, c.state === 'merged' ? 'merged' : 'open')),
       ...ended.filter((c) => c.work_id === work.id).flatMap((c) => linkedView(repo, c.external_id, c.url, 'closed', c.payload?.replacement)),
     ];
+    const paused = (work.options as { paused?: WorkPause } | null)?.paused;
 
     return [
       {
@@ -123,6 +125,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         title: work.title,
         url: ref?.url ?? '',
         status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
+        ...(paused ? { paused } : {}),
         slices,
         ...(prs.length ? { prs } : {}),
         ...(linked.length ? { linked } : {}),

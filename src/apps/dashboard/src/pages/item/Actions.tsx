@@ -20,6 +20,7 @@ import {
   previewText,
   saidText,
   SILENT,
+  PAUSES,
   typedText,
   type Asked,
 } from './components/Actions/model.js';
@@ -94,7 +95,7 @@ export function ActionDialog({
     };
     if (action.opens === 'spec' || action.opens === 'spec-stop' || action.opens === 'spec-pr') return toSpec(action.opens);
     if (action.direct) return askRonin(body);
-    if (action.target === undefined) return toModel(body);
+    if (action.target === undefined || PAUSES.has(action.id)) return toModel(body);
     const shown = clickTimer('accion');
     const comments = !SILENT.has(action.id) || Boolean(typed);
     const pending = addPending({

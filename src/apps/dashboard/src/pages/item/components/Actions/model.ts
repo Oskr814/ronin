@@ -15,6 +15,9 @@ export const CLOSES = new Set(['close-issue', 'finish-work', 'discard-work']);
 export const SILENT = new Set(['assign', 'rerun-checks', ...CLOSES]);
 // What's done to an issue of another tracker ronin doesn't have yet (#699): no comment, to the model.
 export const FROM_TRACKER = new Set(['assign', 'spec', 'explore']);
+// Pausing or resuming a work (#973): to the model, on a work of any tracker, without a comment.
+export const PAUSES = new Set(['pause-work', 'resume-work']);
+const pausing = (action: Action) => action.id === 'pause-work';
 
 export interface Asked {
   item: string;
@@ -43,6 +46,10 @@ export function previewText(action: Action, typed: string, app: string): string 
 
 // What the dialog says is done, and as whom.
 export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me: string; tracker: string; pr: string; repo: string; typed: string }): string {
+  if (PAUSES.has(action.id))
+    return pausing(action)
+      ? `Como ${me}, lo pausas: ronin no empieza nada más de este trabajo hasta que alguien lo reanude. No se escribe nada en ${tracker}`
+      : `Como ${me}, lo reanudas: ronin lo retoma en el siguiente tick`;
   const done = (action.id === 'finish-work' ? 'lo marcas como hecho' : 'lo descartas') + ': ronin deja de trabajarlo';
   // Delegating and closing comment only when there's something to say; on a
   // work of another tracker (no number), never.
@@ -91,6 +98,7 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
 
 // What Ctrl Enter does, on the dialog's foot.
 export function hintVerb(action: Action): string {
+  if (PAUSES.has(action.id)) return pausing(action) ? 'pausar' : 'reanudar';
   return action.id === 'assign'
     ? 'delegar'
     : action.id === 'link-pr'
@@ -110,6 +118,7 @@ export function hintVerb(action: Action): string {
 
 // The dialog's button.
 export function confirmLabel(action: Action): string {
+  if (PAUSES.has(action.id)) return pausing(action) ? 'Pausar' : 'Reanudar';
   return action.id === 'assign'
     ? 'Delegar a ronin'
     : action.id === 'link-pr'
@@ -163,6 +172,11 @@ export function modelDoneText(
   }: { pr: number | null; old: number | null; tracker: string; change: string; app: string; existing?: boolean; ref: (n: number) => string },
 ): string {
   const several = (action.linked?.length ?? 0) > 0;
+  if (PAUSES.has(action.id))
+    return pausing(action)
+      ? 'Listo: lo pausaste. ronin no lanza nada más de este trabajo hasta Reanudar.'
+      : 'Listo: lo reanudaste. ronin lo retoma en el siguiente tick.';
+
   return action.id === 'link-pr'
     ? `Listo: vinculaste ${ref(pr!)}. ${several ? `El issue pasa a la siguiente transición de ${tracker} cuando se mergee el último que quede abierto.` : `Cuando se mergee, el issue pasa a la siguiente transición de ${tracker}.`}`
     : action.id === 'replace-pr'

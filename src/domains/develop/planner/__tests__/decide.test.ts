@@ -27,7 +27,7 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
 }
 
 function work(over: Partial<WorkSnapshot> = {}): WorkSnapshot {
-  return { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes: [], rootBranch: 'main', quota: true, ...over };
+  return { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes: [], rootBranch: 'main', quota: true, paused: false, ...over };
 }
 
 const inReview = task(1, { state: 'in_review', changeState: 'open' });
@@ -226,5 +226,26 @@ describe('decide, on a stack', () => {
       { kind: 'wait', reason: 'review', change: KEY },
       { kind: 'start_task', position: 3 },
     ]);
+  });
+});
+
+describe('decide, on a paused work (#973)', () => {
+  const merged = task(1, { state: 'merged', changeState: 'merged' });
+
+  it.each<[string, Partial<WorkSnapshot>, Action]>([
+    ["doesn't start the next task", { tasks: [merged, task(2)] }, { kind: 'wait', reason: 'paused' }],
+    ["doesn't plan again", { hasSpec: true }, { kind: 'wait', reason: 'paused' }],
+    ["doesn't answer what was asked from the tablero", { tasks: [inReview], changes: [change({ requests: 1 })] }, { kind: 'wait', reason: 'paused' }],
+    ["doesn't run the internal review", { tasks: [inReview], changes: [change({ internalReviewDue: true })] }, { kind: 'wait', reason: 'paused' }],
+    [
+      "doesn't fix the checks nor count a pass",
+      { tasks: [inReview], changes: [change({ checks: 'pending', checksPendingCount: 30 })] },
+      { kind: 'wait', reason: 'paused' },
+    ],
+    ['finishes when what was left got merged by hand', { tasks: [merged, task(2, { state: 'merged', changeState: 'merged' })] }, { kind: 'finish' }],
+  ])('%s', (_, snapshot, expected) => {
+    const actions = decide(work({ ...snapshot, paused: true }), LIMITS);
+
+    expect(actions).toEqual([expected]);
   });
 });

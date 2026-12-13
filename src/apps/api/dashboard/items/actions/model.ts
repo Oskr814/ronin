@@ -36,6 +36,17 @@ export async function closeWork(target: WorkTarget, as: ClosedAs, login: string,
   }
 }
 
+// Paused by a person, with why, or resumed: null (#973). The tick starts
+// nothing of it meanwhile (domains/develop/planner/decide.ts).
+export async function pauseWork(target: WorkTarget, login: string, name: string, pause: { reason?: string } | null): Promise<void> {
+  try {
+    await modelWrites('dashboard').pause(target, login, pause);
+  } catch (error) {
+    log.error(`tablero: no se pudo ${pause ? 'pausar' : 'reanudar'} ${name} en el modelo`, error);
+    throw new ActionError(`No se pudo ${pause ? 'pausar' : 'reanudar'} ${name}: el modelo no lo anotó. Vuelve a intentarlo.`);
+  }
+}
+
 // Delegated to ronin (#503; in every mode since B5c): ready in the model,
 // and assigned to ronin's account where it has one to assign
 // (ModelWrites.delegate). The issue gets `ronin` (what the dashboard reads

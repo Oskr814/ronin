@@ -2,7 +2,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { Discussion, PrFile, DiffThread, OpenIssue, OpenPr, GithubState } from '@platform/github/github.js';
 import type { LinearRef } from '@platform/linear/linear.js';
 import type { PrQuestion } from '@platform/github/pr-body.js';
-import type { StuckWrites } from '@domains/model/types.js';
+import type { StuckWrites, WorkPause } from '@domains/model/types.js';
 import type { PreviewUser, PreviewData } from '@domains/previews/types.js';
 import type { SpecView } from '@domains/spec/types.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
@@ -26,6 +26,8 @@ export type ActionId =
   | 'close-issue'
   | 'finish-work'
   | 'discard-work'
+  | 'pause-work'
+  | 'resume-work'
   | 'rerun-checks'
   | 'internal-review'
   | 'retry-writes'
@@ -232,6 +234,8 @@ export interface IssueView {
   // in review, blocked while a person has to act; 'other' while it waits
   // to be taken.
   status: 'in-progress' | 'blocked' | 'other';
+  // A person paused it (#973): the tick starts nothing of it until Reanudar.
+  paused?: WorkPause;
   slices: Slice[];
   // Its PRs outside its slices, open or merged, the newest first: its
   // spec's (#772). A GitHub issue finds the open ones by «Closes #N» or its

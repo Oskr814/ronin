@@ -120,6 +120,24 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'checks_running', change: ref.id, count: 'checks_pending' }]);
   });
 
+  it('reads the pause a person put on the work, and starts nothing of it (#973)', async () => {
+    // Arrange
+    await addTask(1, 'pending');
+    const paused = { by: 'persona', at: '2026-12-13T10:00:00.000Z' };
+    await db
+      .updateTable('works')
+      .set({ options: JSON.stringify({ paused }) })
+      .where('id', '=', work)
+      .execute();
+
+    // Act
+    const planned = await planWork(deps(), 12);
+
+    // Assert
+    expect(planned?.snapshot.paused).toBe(true);
+    expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'paused' }]);
+  });
+
   it("doesn't wait for checks in a repo that runs no CI: the internal review comes next, not a block", async () => {
     const { ref, id } = await addChange(1);
     await addTask(1, 'in_review', id);
