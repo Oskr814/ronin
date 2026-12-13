@@ -241,18 +241,16 @@ function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }
   }
 }
 
-// An issue in the repo's tracker, as ronin: where the tracker numbers its
-// works by repo (GitHub Issues), with that number, which is what the model
-// and Linear's sync take (handOver, queueLinearAssignment).
+// An issue of the repo, as ronin, with its number: what the model and
+// Linear's sync take (handOver, queueLinearAssignment). Where the tracker
+// doesn't number its issues by repo, on the code's GitHub (numbered-issues.ts).
 async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
   const repo = await activeIssues();
-  // tone: keep, an answer to the agent.
-  if (!repo.issues.workRef) throw new ActionRefused('esta corrida no abre issues en el tracker de este repositorio: deja el issue redactado en tu respuesta');
   const work = await repo.issues.createAs({ title, body: signedAs(repo.issues.actor, body), project: repo.project }, null);
   // The number people call it by, the one at the end of its key (#12),
   // when it names the same work again.
   const number = Number(/(\d+)$/.exec(work.key)?.[1]);
-  if (repo.work(number)?.id !== work.ref.id) throw new Error(`issue.create: ${work.key} no tiene un número en ${repo.project.repo}`);
+  if (repo.ref(number).id !== work.ref.id) throw new Error(`issue.create: ${work.key} no tiene un número en ${repo.project.repo}`);
 
   return { number, url: work.url };
 }
@@ -346,9 +344,7 @@ export async function executeAction(
       // tone: keep, an answer to the agent.
       if (issue.number === null) throw new ActionRefused('la descripción de este issue no se cambia desde una corrida');
       const repo = await activeIssues();
-      const work = repo.work(issue.number);
-      // tone: keep, an answer to the agent.
-      if (!work) throw new ActionRefused('la descripción de este issue no se cambia desde una corrida');
+      const work = repo.ref(issue.number);
       const next = issue.body === 'append' ? `${(await repo.issues.get(work)).body.trimEnd()}\n\n${action.input.body}` : action.input.body;
       await repo.issues.updateBody(work, next);
       return {};

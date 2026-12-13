@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
-import { issuesOf, type RepoIssues } from '@platform/integrations/registry/issues-of.js';
+import { numberedIssues, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '../agents/repo-context.js';
 
 // What ronin writes on the active repo as itself (#970): the agent's
@@ -20,9 +20,10 @@ export function activeCode(): Promise<RepoCode> {
   return codeOf(activeRepo().productRepo);
 }
 
-// The issues integration of that repo.
-export function activeIssues(): Promise<RepoIssues> {
-  return issuesOf(activeRepo().productRepo);
+// The issues of that repo by their number: its tracker's, or its code's
+// GitHub ones where the tracker doesn't number them (numbered-issues.ts).
+export function activeIssues(): Promise<NumberedIssues> {
+  return numberedIssues(activeRepo().productRepo);
 }
 
 // A key nobody else writes with: each of these comments is new, on its first try.
@@ -36,16 +37,10 @@ export async function commentAsRonin(number: number, body: string, repo?: RepoCo
   return { url: ref.url ?? '' };
 }
 
-// A comment on the repo's issue with that number. A tracker that doesn't
-// number its works by repo (Linear, JIRA) has no issue #N: the number is the
-// code host's, where issues and changes share them, and it goes on its
-// conversation, as before.
+// A comment on the repo's issue with that number.
 export async function commentOnIssueAsRonin(number: number, body: string): Promise<{ url: string }> {
   const repo = await activeIssues();
-  const work = repo.work(number);
-  if (!work) return await commentAsRonin(number, body);
-
-  const ref = await repo.issues.comment(work, signedAs(repo.issues.actor, body), newKey(), { firstTry: true });
+  const ref = await repo.issues.comment(repo.ref(number), signedAs(repo.issues.actor, body), newKey(), { firstTry: true });
 
   return { url: ref.url ?? '' };
 }

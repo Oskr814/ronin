@@ -17,7 +17,10 @@ const REPO = 'northwind/shoppingcart';
 let code: FakeCode;
 let issues: FakeIssues;
 vi.mock('../integrations/registry/code-of.js', () => ({ codeOf: async (repo: string) => repoCodeOf(code, repo) }));
-vi.mock('../integrations/registry/issues-of.js', () => ({ issuesOf: async (repo: string) => repoIssuesOf(issues, repo) }));
+let tracker: FakeIssues | null;
+vi.mock('../integrations/registry/issues-of.js', () => ({ issuesOf: async (repo: string) => repoIssuesOf(tracker ?? issues, repo) }));
+// Where the tracker doesn't number its issues by repo, the code's GitHub ones (numbered-issues.ts).
+vi.mock('../integrations/registry/registry.js', () => ({ connectionRegistry: () => ({ resolve: async () => issues }) }));
 vi.mock('../agents/repo-context.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../agents/repo-context.js')>()),
   activeRepo: () => ({ productRepo: REPO, productRepoPath: '/tmp' }),
@@ -79,6 +82,7 @@ beforeEach(async () => {
   code.world.push({ repo: REPO }, 'main');
   code.world.push({ repo: REPO }, 'feat/x', { 'src/a.ts': 'a\nb\nc\n' }, { from: 'main' });
   issues = new FakeIssues();
+  tracker = null;
   // Issues and changes share the numbers: #1 to #6 are issues.
   for (let i = 0; i < 6; i++) code.world.issue();
   await code.openChange({ project: { repo: REPO }, branch: 'feat/x', base: 'main', title: 'Feat', body: 'Closes #6' });
@@ -420,6 +424,20 @@ describe('issue actions', () => {
     expect(appended).toBe('Lo de antes\n\n## Spike\nHallazgos');
     expect(replaced).toBe('- [ ] Slice 1: algo — PR: _pending_');
   });
+
+  it("changes it on the code's GitHub where the tracker does not number its issues by repo", async () => {
+    const { checkout, scope } = await setup();
+    const work = await issues.create({ title: 'Spike', body: 'Antes', project: { repo: REPO } }, 'k-1');
+    tracker = new FakeIssues({ connectionId: 'conn-linear' });
+    Object.assign(tracker, { workRef: undefined });
+
+    await executeAction({ ...scope, issue: { number: Number(work.ref.id), body: 'replace' } }, checkout, {
+      name: 'issue.update-body',
+      input: { body: 'Después' },
+    });
+
+    expect((await issues.get(work.ref)).body).toBe('Después');
+  });
 });
 
 describe('git.push from a worktree', () => {
@@ -536,13 +554,15 @@ describe('issue.create (#458)', () => {
     await expect(run(s)).rejects.toThrow('el máximo');
   });
 
-  it('refuses it where the tracker does not number its issues by repo', async () => {
-    Object.assign(issues, { workRef: undefined });
+  it("opens it on the code's GitHub where the tracker does not number its issues by repo (Linear, JIRA)", async () => {
+    tracker = new FakeIssues({ connectionId: 'conn-linear' });
+    Object.assign(tracker, { workRef: undefined });
 
-    const creating = run(scope());
+    const opened = await run(scope());
 
-    await expect(creating).rejects.toThrow('deja el issue redactado');
-    expect(await issues.openWorks()).toEqual([]);
+    expect(opened).toEqual({ number: 1, url: expect.any(String) });
+    expect((await issues.openWorks()).map((w) => w.title)).toEqual(['Backoffice: roles']);
+    expect(await tracker.openWorks()).toEqual([]);
   });
 });
 
