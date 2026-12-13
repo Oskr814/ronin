@@ -1,9 +1,8 @@
 import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { getItemDiscussions } from '@platform/github/github.js';
 import { issueQuestions, questionsIn } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
-import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
@@ -151,11 +150,10 @@ async function trackerName(connectionId: string): Promise<string> {
   return row ? (TRACKER_NAMES[row.integration] ?? row.integration) : 'el tracker';
 }
 
-// A GitHub issue of the repo, by the issues contract (#970). A repo whose
-// workspace has its issues in another tracker (Linear) has no connection
-// that numbers GitHub's: those few are still read from GitHub.
+// An issue of the repo by its number, by the issues contract (#970,
+// issue-doc.ts); none where the repo has no issues by number.
 async function readIssue(entry: RepoEntry, number: number): Promise<Discussion | undefined> {
-  return (await readIssueDoc(entry.productRepo, number)) ?? withActiveRepo(entry, async () => (await getItemDiscussions(number, undefined)).issue);
+  return (await readIssueDoc(entry.productRepo, number)) ?? undefined;
 }
 
 async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> {

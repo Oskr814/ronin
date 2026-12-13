@@ -5,9 +5,12 @@ import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
 // The person's writes on the PR go by the code contract (#970), and
 // closing its issue by the issues contract: the fakes.
-const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./fake-code.js');
+const { fakeRepoCode, fakeRepoIssues, issueNumbered, keyedWorkspace, openPr } = await import('./fake-code.js');
 const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
+// The GitHub issues of the code, for a workspace on Linear (numbered-issues.ts).
+const registry = vi.hoisted(() => ({ resolve: async (_id: string): Promise<unknown> => null }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({ connectionRegistry: () => ({ resolve: (id: string) => registry.resolve(id) }) }));
 const code = vi.hoisted(() => ({ repo: null as unknown as RepoCode }));
 const PERSON = vi.hoisted(() => ({ id: 'u-oskr', login: 'oskr814' }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
@@ -267,9 +270,26 @@ describe('runDecision', () => {
     expect(await commentsSent()).toEqual([]);
   });
 
-  it("closes nothing when the issue can't be closed by its number", async () => {
+  it("closes the code's GitHub issue in a workspace on Linear", async () => {
     // Arrange
-    tracker.repo = { ...tracker.repo, work: () => null };
+    const workspace = keyedWorkspace('acme/product', code.repo);
+    tracker.repo = workspace.linear;
+    registry.resolve = workspace.resolve;
+    const issue = issueNumbered(workspace.github, 912, { title: 'Pedidos' });
+
+    // Act
+    const done = await run({ decision: 'close', closeIssue: true });
+
+    // Assert
+    expect(await workspace.github.get(issue)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
+    expect(done).toEqual({ url: REF.url, issueUrl: (await workspace.github.get(issue)).url });
+  });
+
+  it('closes nothing when the repo has no issues by number', async () => {
+    // Arrange
+    const workspace = keyedWorkspace('acme/product', code.repo);
+    tracker.repo = workspace.linear;
+    code.repo = { ...code.repo, integration: 'gitlab' };
 
     // Act
     const closing = run({ decision: 'close', text: 'otro enfoque', closeIssue: true });

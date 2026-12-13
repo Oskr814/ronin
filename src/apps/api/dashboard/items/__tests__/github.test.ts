@@ -5,10 +5,13 @@ const listOpenIssues = vi.fn();
 vi.mock('@platform/github/github.js', () => ({ listOpenIssues: () => listOpenIssues() }));
 // The PRs come from the code contract (#970), and the closed issues from
 // the issues contract: the fakes.
-const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./fake-code.js');
+const { fakeRepoCode, fakeRepoIssues, issueNumbered, keyedWorkspace, openPr } = await import('./fake-code.js');
 const repo = vi.hoisted(() => ({ code: null as unknown, issues: null as unknown }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo.code }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => repo.issues }));
+// The GitHub issues of the code, for a workspace on Linear (numbered-issues.ts).
+const registry = vi.hoisted(() => ({ resolve: async (_id: string): Promise<unknown> => null }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({ connectionRegistry: () => ({ resolve: (id: string) => registry.resolve(id) }) }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => ({}), getOwnApprovals: async () => ({}), approvedHere: () => false }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 // ronin's works come from the model (#501, B5): works.ts, tested against the database.
@@ -78,16 +81,19 @@ describe('repoGithub', () => {
     expect(fresh?.closed).toEqual({});
   });
 
-  it("leaves out the closed issues where the tracker doesn't number them by repo", async () => {
+  it("keeps how the code's GitHub issues closed in a workspace on Linear", async () => {
     // Arrange
-    repo.issues = { ...(repo.issues as object), work: () => null };
-    tracker.world.close(issueNumbered(tracker, 870, { title: 'Exportar' }));
+    const workspace = keyedWorkspace('acme/product', repo.code as Parameters<typeof keyedWorkspace>[1]);
+    repo.issues = workspace.linear;
+    registry.resolve = workspace.resolve;
+    workspace.github.world.close(issueNumbered(workspace.github, 870, { title: 'Exportar' }), 'not_planned');
 
     // Act
     const read = await repoGithub(ENTRY);
 
     // Assert
-    expect(read?.closed).toEqual({});
+    expect(read?.closed).toEqual({ 870: 'not_planned' });
+    expect(read?.closedTitles).toEqual({ 870: 'Exportar' });
   });
 
   it("lists ronin's works from the model, read again on every call while GitHub's read is fresh", async () => {

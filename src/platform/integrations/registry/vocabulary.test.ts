@@ -7,8 +7,18 @@ describe('the vocabulary of the integrations (#611)', () => {
 
     expect(vocabularyOf('gitlab', 'jira')).toEqual({
       change: { one: 'merge request', many: 'merge requests', article: 'el', prefix: '!' },
-      issue: { one: 'incidencia', many: 'incidencias', article: 'la', prefix: '' },
+      issue: { one: 'incidencia', many: 'incidencias', article: 'la', prefix: '', numbered: '#' },
     });
+  });
+
+  it("gives a numbered issue the code host's prefix where the tracker has keys of its own (#970)", () => {
+    // Act
+    const linear = vocabularyOf('github', 'linear');
+    const github = vocabularyOf('github', 'github');
+
+    // Assert
+    expect(linear.issue).toMatchObject({ prefix: '', numbered: '#' });
+    expect(github.issue).not.toHaveProperty('numbered');
   });
 
   it("says «cambio» where it doesn't know the code's integration", () => {

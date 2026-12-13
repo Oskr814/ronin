@@ -1,5 +1,5 @@
 import { sameLogin } from '@platform/integrations/contract/login.js';
-import { issuesOf } from '@platform/integrations/registry/issues-of.js';
+import { numberedOf } from './issue-doc.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
 import { sameIdentity, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
@@ -142,14 +142,15 @@ function spotOf(spot: Note['spot'], headSha: string): DiffSpot {
 
 // The PR's issue closed along with it, as the person, by the issues
 // contract (#970): its URL. Read before anything is written: a repo whose
-// tracker doesn't number its works by repo can't close it by its number.
+// repo without issues by number (numbered-issues.ts) can't close it.
 async function issueCloser(repo: string, number: number): Promise<(as: IdentityRef | null) => Promise<{ url: string }>> {
-  const tracker = await issuesOf(repo);
-  const ref = tracker.work(number);
-  if (!ref) throw new DecisionError(`el issue #${number} no se puede cerrar desde aquí: el tracker de este repositorio no lo numera así`);
+  const numbered = await numberedOf(repo);
+  if (!numbered) throw new DecisionError(`el issue #${number} no se puede cerrar desde aquí: este repositorio no tiene issues por número`);
+
+  const ref = numbered.ref(number);
 
   return async (as) => {
-    const [, work] = await Promise.all([tracker.issues.close(ref, 'not_planned', as), tracker.issues.get(ref)]);
+    const [, work] = await Promise.all([numbered.issues.close(ref, 'not_planned', as), numbered.issues.get(ref)]);
 
     return { url: work.url };
   };

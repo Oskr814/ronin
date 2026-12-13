@@ -6,8 +6,7 @@ import { listOpenIssues } from '@platform/github/github.js';
 import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
 import type { ListedChange } from '@platform/integrations/contract/code-content.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
-import { issuesOf } from '@platform/integrations/registry/issues-of.js';
-import { workNumber } from './issue-doc.js';
+import { numberedOf, workNumber } from './issue-doc.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -114,7 +113,8 @@ async function openPrs(repo: string): Promise<{ prs: OpenPr[]; closing: Record<n
 // closed: what the dashboard lists that isn't open anymore is what ronin
 // worked on lately. With their titles, and the PR that closed each issue
 // (closedWorks' closedBy), so a closed issue's page keeps its title and its
-// PR. The issues only where the tracker numbers them by repo and says it.
+// PR. The issues people call by a number (numbered-issues.ts: the
+// tracker's, or the GitHub issues of the code in a workspace on Linear).
 export interface RecentlyClosed {
   states: Record<number, GithubState>;
   titles: Record<number, string>;
@@ -124,17 +124,15 @@ export interface RecentlyClosed {
 const RECENTLY_CLOSED = 100;
 
 async function recentlyClosed(repo: string): Promise<RecentlyClosed> {
-  const code = await codeOf(repo);
-  const tracker = await issuesOf(repo);
-  const lists = tracker.issues.closedWorks && tracker.issues.workRef;
+  const [code, numbered] = await Promise.all([codeOf(repo), numberedOf(repo)]);
   const [closed, merged, works] = await Promise.all([
     code.code.listChanges(code.project, { state: 'closed', first: RECENTLY_CLOSED }),
     code.code.listChanges(code.project, { state: 'merged', first: RECENTLY_CLOSED }),
-    lists ? tracker.issues.closedWorks!({ first: RECENTLY_CLOSED, project: tracker.project }) : [],
+    numbered?.issues.closedWorks?.({ first: RECENTLY_CLOSED, project: numbered.project }) ?? [],
   ]);
   const changes = [...closed, ...merged].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, RECENTLY_CLOSED);
   const issues = works.flatMap((w) => {
-    const number = workNumber(tracker, w);
+    const number = workNumber(numbered!, w);
     return number === null ? [] : [{ number, work: w }];
   });
 

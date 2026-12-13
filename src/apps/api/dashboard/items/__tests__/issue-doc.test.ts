@@ -10,8 +10,11 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({
   personIdentity: async (login: string) => ({ id: `u-${login}`, login }),
 }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => repos.issues }));
+// The GitHub issues of the code, for a workspace on Linear (numbered-issues.ts).
+const registry = vi.hoisted(() => ({ resolve: async (_id: string): Promise<unknown> => null }));
+vi.mock('@platform/integrations/registry/registry.js', () => ({ connectionRegistry: () => ({ resolve: (id: string) => registry.resolve(id) }) }));
 
-const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./fake-code.js');
+const { fakeRepoCode, fakeRepoIssues, issueNumbered, keyedWorkspace, openPr } = await import('./fake-code.js');
 const { itemKindOf, readIssueDoc, workNumber } = await import('../issue-doc.js');
 const { closeIssueAs, commentOnIssueAs, createIssueAs } = await import('../issue-writes.js');
 
@@ -51,15 +54,21 @@ describe('readIssueDoc', () => {
     });
   });
 
-  it('says nothing where the tracker does not number its works by repo', async () => {
+  it("reads the GitHub issue of the code in a workspace on Linear, and says nothing where there's none", async () => {
     // Arrange
-    repos.issues = { ...repos.issues, work: () => null };
+    const workspace = keyedWorkspace(REPO, repos.code);
+    repos.issues = workspace.linear;
+    registry.resolve = workspace.resolve;
+    issueNumbered(workspace.github, 26, { title: 'Del portal', by: ANA });
 
     // Act
-    const doc = await readIssueDoc(REPO, 844);
+    const doc = await readIssueDoc(REPO, 26);
+    repos.code = { ...repos.code, integration: 'gitlab' };
+    const none = await readIssueDoc(REPO, 26);
 
     // Assert
-    expect(doc).toBeNull();
+    expect(doc).toMatchObject({ number: 26, title: 'Del portal', author: 'ana', state: 'OPEN' });
+    expect(none).toBeNull();
   });
 });
 
@@ -75,6 +84,20 @@ describe('itemKindOf', () => {
     // Assert
     expect(kinds).toEqual(['pr', 'issue', null]);
   });
+
+  it("opens a GitHub issue by its number in a workspace on Linear, from the code's GitHub", async () => {
+    // Arrange
+    const workspace = keyedWorkspace(REPO, repos.code);
+    repos.issues = workspace.linear;
+    registry.resolve = workspace.resolve;
+    issueNumbered(workspace.github, 26, { title: 'Del portal' });
+
+    // Act
+    const kinds = await Promise.all([26, 900].map((n) => itemKindOf(REPO, n)));
+
+    // Assert
+    expect(kinds).toEqual(['issue', null]);
+  });
 });
 
 describe('workNumber', () => {
@@ -84,8 +107,8 @@ describe('workNumber', () => {
     const work = await tracker.get(ref);
 
     // Act
-    const numbered = workNumber(repos.issues, work);
-    const other = workNumber({ work: () => null }, work);
+    const numbered = workNumber({ ref: (n) => tracker.workRef({ repo: REPO }, n) }, work);
+    const other = workNumber({ ref: () => ({ connectionId: 'conn-linear', kind: 'work', id: 'ENG-12' }) }, work);
 
     // Assert
     expect([numbered, other]).toEqual([12, null]);
@@ -110,14 +133,22 @@ describe('what a person writes on an issue', () => {
     expect(tracker.world.createdBy(tracker.workRef({ repo: REPO }, created.number))).toEqual(ANA);
   });
 
-  it('says it cannot write on an issue where the tracker does not number its works by repo', async () => {
+  it("writes on the code's GitHub issue in a workspace on Linear, and says not_found where there's none", async () => {
     // Arrange
-    repos.issues = { ...repos.issues, work: () => null };
+    const workspace = keyedWorkspace(REPO, repos.code);
+    repos.issues = workspace.linear;
+    registry.resolve = workspace.resolve;
+    const ref = issueNumbered(workspace.github, 26, { title: 'Del portal' });
 
     // Act
-    const writing = commentOnIssueAs('ana', REPO, 844, 'Hola');
+    await commentOnIssueAs('ana', REPO, 26, 'Va con IVA');
+    await closeIssueAs('ana', REPO, 26);
+    repos.code = { ...repos.code, integration: 'gitlab' };
+    const writing = commentOnIssueAs('ana', REPO, 26, 'Hola');
 
     // Assert
-    await expect(writing).rejects.toThrow('no se puede escribir desde aquí');
+    expect(workspace.github.world.comments(ref)).toEqual([expect.objectContaining({ body: 'Va con IVA', author: ANA })]);
+    expect(await workspace.github.get(ref)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
+    await expect(writing).rejects.toMatchObject({ code: 'not_found' });
   });
 });

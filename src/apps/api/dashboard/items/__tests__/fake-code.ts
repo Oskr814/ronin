@@ -53,3 +53,22 @@ export function issueNumbered(fake: FakeIssues, number: number, input: { title: 
 
   return fake.world.createWork(input);
 }
+
+// A workspace whose tracker has keys of its own (Linear): it doesn't number
+// its works by repo (no workRef), so the issues people call by a number are
+// the GitHub ones of the repo's code (numbered-issues.ts), which the
+// registry gives for the code's connection: `github`.
+export function keyedWorkspace(repo: string, code: RepoCode): { linear: RepoIssues; github: FakeIssues; resolve: (id: string) => Promise<FakeIssues> } {
+  const keyed = new FakeIssues({ connectionId: 'conn-linear' });
+  Object.assign(keyed, { workRef: undefined });
+  const github = new FakeIssues({ connectionId: code.connectionId });
+
+  return {
+    linear: { connectionId: 'conn-linear', integration: 'linear', site: '', issues: keyed, project: { repo }, work: () => null },
+    github,
+    resolve: async (id) => {
+      if (id !== code.connectionId) throw new Error(`no hay una conexión ${id}`);
+      return github;
+    },
+  };
+}

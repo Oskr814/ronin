@@ -65,12 +65,16 @@ export const repoParam = (c: Context) => `${c.req.param('owner')}/${c.req.param(
 // What an integration said no to (#970), as the page shows it: a person
 // without an account to write with (409, as the dashboard said it before:
 // reconnect), what the integration doesn't let them do, a thing that isn't
-// there or can't be done now, its limit, and the integration not answering.
+// there or can't be done now, what it can't do at all or was asked wrong
+// (422, with the integration's words), its limit, and the integration not
+// answering.
 const INTEGRATION_STATUS: Partial<Record<IntegrationErrorCode, ContentfulStatusCode>> = {
   unauthorized: 409,
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  invalid: 422,
+  unsupported: 422,
   rate_limited: 429,
   transient: 502,
 };
