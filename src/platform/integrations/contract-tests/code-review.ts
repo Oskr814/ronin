@@ -34,6 +34,22 @@ export function describeChangeReview({ h, open }: CodeContext): void {
     expect(reviews.at(-1)).toMatchObject({ state: 'commented', body: 'Una mirada', commitSha: sha });
   });
 
+  it('lee solo los hilos, y el hilo de un comentario del diff por su número', async () => {
+    const { ref, sha } = await open({ files: FILES });
+    const said = await code().commentAs(ref, h().person, 'En la conversación');
+    const onLine = await code().commentAs(ref, h().person, 'Esta línea', { path: 'src/a.ts', commitSha: sha, lines: { side: 'head', line: 2 } });
+    const number = code().commentNumber(onLine);
+
+    const threads = await code().threads(ref);
+    const byNumber = await code().threadOf(ref, code().commentRef(h().project, number!, true));
+    const ofConversation = await code().threadOf(ref, said);
+
+    expect(threads).toEqual((await code().discussion(ref)).threads);
+    expect(byNumber?.ref).toEqual(threads[0]!.ref);
+    expect(ofConversation).toBeNull();
+    expect(code().commentRef(h().project, code().commentNumber(said)!)).toMatchObject({ connectionId: said.connectionId, kind: said.kind, id: said.id });
+  });
+
   it('comenta un archivo entero y un rango de líneas', async () => {
     const { ref } = await open({ files: FILES });
     await code().commentAs(ref, h().person, 'Todo el archivo', { path: 'src/a.ts' });

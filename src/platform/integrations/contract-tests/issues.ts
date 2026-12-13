@@ -4,6 +4,7 @@ import type { ProjectRef } from '../contract/code.js';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import type { IssuesIntegration, TaskView } from '../contract/issues.js';
 import { expectActorConsistent, expectIntegrationError, expectOptional, readAll } from './common.js';
+import { describeIssuesReads } from './issues-reads.js';
 
 // The issues role's contract battery (#501, §10). It runs against the fake
 // now and, from S3, against each real adapter with its API's recorded
@@ -75,6 +76,8 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     it('expone su actor, y distinctActor sale de su perfil', () => {
       expectActorConsistent(issues);
     });
+
+    describeIssuesReads(() => h);
 
     it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
       expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none');

@@ -27,6 +27,7 @@ import { missingPortalConfig } from '@domains/portal/http.js';
 import { repoGithub } from '../github.js';
 import type { RepoGithub } from '../types.js';
 import { githubVocabularies, repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
+import { codeCapabilities } from '@platform/integrations/registry/code-of.js';
 import { buildItems } from '../list.js';
 import { listedProjects } from '@domains/model/projects/store.js';
 import { projectViews } from '@apps/api/dashboard/projects/view.js';
@@ -183,6 +184,8 @@ export async function snapshot(access: Access, login: string) {
       log.error('tablero: no se pudo leer el vocabulario de las integraciones', error);
       return githubVocabularies(repos);
     }),
+    // What each repo's code integration can do (#970): what it hasn't got isn't offered.
+    capabilities: await codeCapabilities(repos),
     // Each repo's apps (ronin.app.json), for /spike and /spec on a new issue.
     apps: Object.fromEntries(await Promise.all(entries.map(async (entry) => [entry.productRepo, await repoApps(entry)] as const))),
     // Only the repos with a Linear key.

@@ -7,8 +7,12 @@ import type { StoredWork } from './types.js';
 export class FakeIssuesWorld {
   constructor(private readonly fake: FakeIssues) {}
 
-  createWork(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string }): ExternalRef {
-    return this.fake.refOf(this.fake.store(input));
+  // `by`: the person who opens it in the tracker.
+  createWork(input: { title: string; body?: string; assignee?: IdentityRef | null; stateName?: string; by?: IdentityRef | null }): ExternalRef {
+    const work = this.fake.store(input);
+    work.createdBy = input.by ?? null;
+
+    return this.fake.refOf(work);
   }
 
   edit(ref: ExternalRef, patch: { title?: string; body?: string }): void {
@@ -22,7 +26,9 @@ export class FakeIssuesWorld {
     this.fake.touch(work, () => (work.stateName = stateName));
   }
 
-  close(ref: ExternalRef, reason: 'completed' | 'not_planned' = 'completed'): void {
+  // `closedBy`: the key of the change whose merge closed it.
+  close(ref: ExternalRef, reason: 'completed' | 'not_planned' = 'completed', closedBy: string | null = null): void {
+    this.fake.find(ref).closedBy = closedBy;
     this.move(ref, this.fake.closedStateFor(reason));
   }
 

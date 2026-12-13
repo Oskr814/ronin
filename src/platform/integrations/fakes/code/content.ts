@@ -66,7 +66,7 @@ export function changeFiles(fake: FakeCode, change: StoredChange): ChangeFiles {
   const baseSha = baseOf(fake, change);
   const files = treeDiff(fake.commits.get(baseSha)?.tree ?? new Map(), fake.commits.get(headSha)?.tree ?? new Map());
 
-  return { headSha, baseSha, files, truncated: false };
+  return { headSha, baseSha, author: change.author, files, truncated: false };
 }
 
 // From the head back to what the base already had, the oldest first.

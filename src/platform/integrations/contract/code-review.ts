@@ -1,4 +1,5 @@
 import type { ExternalRef, IdentityRef } from './common.js';
+import type { ProjectRef } from './code.js';
 
 // A change's conversation and its review (#970): the comments, the reviews
 // sent, the threads on the diff, and what a person writes there from the
@@ -8,8 +9,9 @@ import type { ExternalRef, IdentityRef } from './common.js';
 // account: ronin's review, its replies.
 //
 // Comments, reviews and threads are refs of the change's connection;
-// what's in their id is each integration's. Every write on one of them
-// takes the change too, where the integration needs it to find it.
+// what's in their id is each integration's, and it stays: the core can keep
+// it to know a comment again. Every write on one of them takes the change
+// too, where the integration needs it to find it.
 
 // The diff's two sides: the base's lines and the head's.
 export type DiffSide = 'base' | 'head';
@@ -125,6 +127,21 @@ export interface PendingReview {
 export interface ChangeConversation {
   // Read with the connection's own credential.
   discussion(ref: ExternalRef): Promise<ChangeDiscussion>;
+  // Only the threads on the diff, as discussion() gives them, without
+  // reading the conversation and the reviews.
+  threads(ref: ExternalRef): Promise<DiffThread[]>;
+  // The thread on the diff a comment of the change is in, as threads()
+  // gives it; null when it's in the conversation, or isn't there.
+  threadOf(ref: ExternalRef, comment: ExternalRef): Promise<DiffThread | null>;
+  // The ref of a comment the integration names by a number (a webhook, an
+  // agent's answer, a run's mentions), without reading it: one of the
+  // conversation or, with `onDiff`, one on the diff (GitHub numbers the two
+  // apart). commentNumber gives the number back. A thread is named by its
+  // first comment's: threadOf(change, commentRef(project, n, true)).
+  commentRef(project: ProjectRef, number: number, onDiff?: boolean): ExternalRef;
+  // The number of a comment's ref, as commentRef takes it; null for a ref
+  // that isn't a comment of this connection's.
+  commentNumber(comment: ExternalRef): number | null;
   // A person's comment, in the conversation or on the diff (a line, a
   // range or the whole file).
   commentAs(ref: ExternalRef, as: IdentityRef, body: string, spot?: DiffSpot): Promise<ExternalRef>;
@@ -165,7 +182,10 @@ export interface ViewedFiles {
   setFileViewed(ref: ExternalRef, as: IdentityRef, path: string, viewed: boolean): Promise<void>;
 }
 
-// Iff capabilities.reactions: as the connection, on a comment of the change.
+// Iff capabilities.reactions: as the connection, on a comment of a change.
+// `on` is the change, or only its project when the caller has the comment
+// and not its change (a comment a webhook named): the integration finds it
+// with what its ref says, or not_found where it needs the change.
 export interface Reaction {
   content: string;
   by: IdentityRef;
@@ -174,6 +194,6 @@ export interface Reaction {
 
 export interface Reactions {
   // Already there: nothing.
-  react(ref: ExternalRef, comment: ExternalRef, content: string): Promise<void>;
-  reactionsOf(ref: ExternalRef, comment: ExternalRef): Promise<Reaction[]>;
+  react(on: ExternalRef | ProjectRef, comment: ExternalRef, content: string): Promise<void>;
+  reactionsOf(on: ExternalRef | ProjectRef, comment: ExternalRef): Promise<Reaction[]>;
 }

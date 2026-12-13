@@ -49,6 +49,10 @@ export interface ChangeActivity {
 
 export interface Release {
   tag: string;
+  // Its title, as published; the tag when it has none.
+  name: string;
+  // Its page in the code host.
+  url: string;
   publishedAt: Date;
   prerelease: boolean;
 }
@@ -61,4 +65,6 @@ export interface ActivityRead {
 // What a role that tells its history has: optional in each contract.
 export type WorkActivityRead = (cursor: Cursor | null, opts: ActivityRead & { project?: ProjectRef }) => Promise<Page<WorkActivity>>;
 export type ChangeActivityRead = (project: ProjectRef, cursor: Cursor | null, opts: ActivityRead) => Promise<Page<ChangeActivity>>;
-export type ReleasesRead = (project: ProjectRef, since: Date) => Promise<Release[]>;
+// The releases published since `since`, the newest first; with `first`,
+// only that many.
+export type ReleasesRead = (project: ProjectRef, since: Date, opts?: { first?: number }) => Promise<Release[]>;

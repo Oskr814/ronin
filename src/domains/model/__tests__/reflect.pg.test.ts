@@ -142,6 +142,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a work's reflection, on its workspace's tra
       stateName: 'Done',
       closedReason: 'completed' as const,
       assignee: null,
+      author: null,
+      createdAt: new Date(),
       blocked: false,
       url: 'https://linear.app/x/issue/DEV-229',
       updatedAt: new Date(),

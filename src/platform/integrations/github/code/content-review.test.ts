@@ -72,7 +72,7 @@ describe('GithubCode: lo que trae un pull request', () => {
     expect(gh.sent[0]!.variables.states).toBeNull();
   });
 
-  it('da los archivos con su diff y los shas de base y head', async () => {
+  it('da los archivos con su diff, los shas de base y head, y quién lo abrió', async () => {
     gh.on(`GET ${PULLS}/7`, { body: restPull(7) });
     gh.on(`GET ${PULLS}/7/files?per_page=100`, {
       body: [
@@ -86,6 +86,7 @@ describe('GithubCode: lo que trae un pull request', () => {
     expect(files).toEqual({
       headSha: 'a'.repeat(40),
       baseSha: 'b'.repeat(40),
+      author: { id: '9001', login: 'ronin[bot]' },
       truncated: false,
       files: [
         { path: 'src/cart.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1,2 +1,3 @@\n-a\n+b\n+c\n d' },

@@ -121,17 +121,44 @@ describe('the activity of a repo on GitHub', () => {
     });
   });
 
-  it('keeps the published releases since the date, not the drafts', async () => {
+  it('keeps the published releases since the date, not the drafts, with their name and page', async () => {
     const gh = client({
       releases: [
-        { tagName: 'v2', createdAt: ago(DAY), publishedAt: ago(DAY), isPrerelease: false, isDraft: false },
-        { tagName: 'v2-rc', createdAt: ago(2 * DAY), publishedAt: null, isPrerelease: true, isDraft: true },
-        { tagName: 'v1', createdAt: ago(200 * DAY), publishedAt: ago(200 * DAY), isPrerelease: false, isDraft: false },
+        {
+          tagName: 'v2',
+          name: 'Versión 2',
+          url: `https://github.com/${REPO.fullName}/releases/tag/v2`,
+          createdAt: ago(DAY),
+          publishedAt: ago(DAY),
+          isPrerelease: false,
+          isDraft: false,
+        },
+        { tagName: 'v2-rc', name: null, url: '', createdAt: ago(2 * DAY), publishedAt: null, isPrerelease: true, isDraft: true },
+        { tagName: 'v1', name: '', url: '', createdAt: ago(200 * DAY), publishedAt: ago(200 * DAY), isPrerelease: false, isDraft: false },
       ],
     });
 
     const releases = await repoReleases(gh, REPO, new Date(NOW - 180 * DAY));
 
-    expect(releases).toEqual([{ tag: 'v2', publishedAt: new Date(ago(DAY)), prerelease: false }]);
+    expect(releases).toEqual([
+      { tag: 'v2', name: 'Versión 2', url: `https://github.com/${REPO.fullName}/releases/tag/v2`, publishedAt: new Date(ago(DAY)), prerelease: false },
+    ]);
+  });
+
+  it('with first, gives only the newest ones, named by their tag when they have no title', async () => {
+    const gh = client({
+      releases: [
+        { tagName: 'v3', name: null, url: 'u3', createdAt: ago(DAY), publishedAt: ago(DAY), isPrerelease: false, isDraft: false },
+        { tagName: 'v2', name: 'Dos', url: 'u2', createdAt: ago(2 * DAY), publishedAt: ago(2 * DAY), isPrerelease: false, isDraft: false },
+        { tagName: 'v1', name: 'Uno', url: 'u1', createdAt: ago(3 * DAY), publishedAt: ago(3 * DAY), isPrerelease: false, isDraft: false },
+      ],
+    });
+
+    const releases = await repoReleases(gh, REPO, new Date(0), 2);
+
+    expect(releases.map((r) => [r.tag, r.name])).toEqual([
+      ['v3', 'v3'],
+      ['v2', 'Dos'],
+    ]);
   });
 });

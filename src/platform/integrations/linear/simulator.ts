@@ -20,6 +20,8 @@ interface SimIssue {
   labelIds: string[];
   projectId?: string | null;
   cycleId?: string | null;
+  // Who opened it: the API key's owner through issueCreate; nobody known otherwise.
+  creatorId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -199,7 +201,9 @@ export class LinearSimulator {
       title: i.title,
       description: i.description,
       url: `https://linear.app/northwind/issue/${i.identifier}`,
+      createdAt: i.createdAt,
       updatedAt: i.updatedAt,
+      creator: i.creatorId ? (this.users.get(i.creatorId) ?? null) : null,
       state: { id: state.id, name: state.name, type: state.type },
       assignee: i.assigneeId ? this.users.get(i.assigneeId)! : null,
       labels: { nodes: team.labels.filter((l) => i.labelIds.includes(l.id)) },
@@ -340,6 +344,7 @@ export class LinearSimulator {
           assigneeId: input.assigneeId ?? null,
           projectId: input.projectId ?? null,
           cycleId: input.cycleId ?? null,
+          creatorId: this.viewerId,
         });
         return reply(200, { data: { issueCreate: { issue: this.node(issue) } } });
       }

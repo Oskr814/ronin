@@ -73,6 +73,7 @@ export interface StoredChange {
   pending: Map<string, { ref: ExternalRef; commitSha: string }>;
   // person id → path → the file's text when they marked it as viewed.
   viewed: Map<string, Map<string, string | null>>;
+  createdAt: Date;
   updatedAt: Date;
   seq: number;
 }

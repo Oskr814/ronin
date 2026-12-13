@@ -110,7 +110,7 @@ export function describeCodeExtras({ h, open }: CodeContext): void {
     expect(await viewed.viewedFiles(ref, h().person)).toEqual([]);
   });
 
-  it('reacciona a un comentario una sola vez por reacción', async (ctx) => {
+  it('reacciona a un comentario una sola vez por reacción, también con solo el proyecto', async (ctx) => {
     const reactions = code().reactions;
     const identity = code().actor.identity;
     if (!reactions || !identity) return ctx.skip();
@@ -119,9 +119,9 @@ export function describeCodeExtras({ h, open }: CodeContext): void {
     const comment = await code().commentAs(ref, h().person, '@ronin, ¿lo ves?');
 
     await reactions.react(ref, comment, 'eyes');
-    await reactions.react(ref, comment, 'eyes');
+    await reactions.react(h().project, comment, 'eyes');
 
-    expect((await reactions.reactionsOf(ref, comment)).map((r) => [r.content, sameIdentity(r.by, identity)])).toEqual([['eyes', true]]);
+    expect((await reactions.reactionsOf(h().project, comment)).map((r) => [r.content, sameIdentity(r.by, identity)])).toEqual([['eyes', true]]);
     expect((await code().discussion(ref)).comments[0]!.reactions).toEqual({ eyes: 1 });
   });
 
@@ -167,7 +167,25 @@ export function describeCodeExtras({ h, open }: CodeContext): void {
     const again = await releases.publishRelease(h().project, release);
 
     expect(again).toEqual(first);
-    expect((await code().releases?.(h().project, new Date(0)))?.map((r) => r.tag)).toEqual(['v2.0.0']);
+    expect((await code().releases?.(h().project, new Date(0)))?.map((r) => [r.tag, r.name, r.url])).toEqual([['v2.0.0', 'v2.0.0', first.url]]);
     await expectIntegrationError(releases.publishRelease(h().project, { ...release, tag: 'v9.9.9' }), 'invalid');
+  });
+
+  it('lee los releases, el más nuevo primero, hasta los que se piden', async (ctx) => {
+    const releases = code().releasePublishing;
+    if (!releases || !code().releases) return ctx.skip();
+
+    await h().world.push(h().base);
+    for (const tag of ['v1', 'v2', 'v3']) {
+      await h().world.tag(tag, h().base);
+      await releases.publishRelease(h().project, { tag, title: `Versión ${tag}`, notes: '', prerelease: false });
+    }
+
+    const last = await code().releases!(h().project, new Date(0), { first: 2 });
+
+    expect(last.map((r) => [r.tag, r.name])).toEqual([
+      ['v3', 'Versión v3'],
+      ['v2', 'Versión v2'],
+    ]);
   });
 }

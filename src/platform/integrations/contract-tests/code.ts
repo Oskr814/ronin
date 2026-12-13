@@ -186,6 +186,25 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
       expect((await code.getChange(ref)).checks).toEqual([expect.objectContaining({ name: 'ronin/review', state: 'success' })]);
     });
 
+    it('un estado de error de ronin se ve como un check fallido', async () => {
+      const { ref } = await open();
+
+      await code.setStatus(ref, { name: 'ronin/review', state: 'error', description: 'La review no terminó' });
+
+      expect((await code.getChange(ref)).checks).toEqual([expect.objectContaining({ name: 'ronin/review', state: 'failure' })]);
+    });
+
+    it('dice el número del cambio, el de su ref por número, cuándo se abrió y cuántos archivos cambia', async () => {
+      const { ref } = await open();
+
+      const change = await code.getChange(ref);
+
+      expect(code.changeRef(h.project, change.number).id).toBe(ref.id);
+      expect(change.createdAt).toBeInstanceOf(Date);
+      expect(change.createdAt.getTime()).toBeLessThanOrEqual(change.updatedAt.getTime());
+      expect(Number.isInteger(change.changedFiles) && change.changedFiles >= 0).toBe(true);
+    });
+
     it('mergea a nombre de una persona, y mergear otra vez no hace nada', async () => {
       const { ref } = await open();
       await h.world.approve(ref, h.person);

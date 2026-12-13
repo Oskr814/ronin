@@ -9,7 +9,7 @@ import type { Check, Review, ReviewDecision } from '../contract/code.js';
 const AUTHOR = `login ... on User { databaseId } ... on Bot { databaseId } ... on Mannequin { databaseId }`;
 
 // What ronin reads of a pull request, in one read or in many at once.
-export const PULL_REQUEST_FIELDS = `id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision updatedAt isCrossRepository
+export const PULL_REQUEST_FIELDS = `id number title body url state isDraft headRefName headRefOid baseRefName mergeable reviewDecision createdAt updatedAt changedFiles isCrossRepository
   author { ${AUTHOR} }
   autoMergeRequest { enabledBy { ${AUTHOR} } }
   latestReviews(first: 100) { nodes { author { ${AUTHOR} } state body submittedAt commit { oid } } }
@@ -81,7 +81,9 @@ export interface PullRequestNode {
   baseRefName: string;
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
+  createdAt: string;
   updatedAt: string;
+  changedFiles: number;
   isCrossRepository: boolean;
   author: ActorNode | null;
   autoMergeRequest: { enabledBy: ActorNode | null } | null;
@@ -104,6 +106,7 @@ export interface RestPull {
   // GitHub's word on merging it now: 'blocked' when the base's rules aren't met.
   mergeable_state?: string;
   html_url: string;
+  user?: { id: number; login: string } | null;
   head: { ref: string; sha: string };
   base: { ref: string; sha: string };
 }

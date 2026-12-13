@@ -2,7 +2,17 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError, isIntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type { ClosedReason, ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, TaskView, WorkComment, WorkReflection } from '../contract/issues.js';
+import type {
+  ClosedReason,
+  ClosedWork,
+  ExternalWork,
+  IssuesCapabilities,
+  IssuesIntegration,
+  NewWork,
+  TaskView,
+  WorkComment,
+  WorkReflection,
+} from '../contract/issues.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { GithubProjects } from './projects.js';
@@ -11,6 +21,7 @@ import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
 import { close, commentAs, createAs, type GithubIssuesCore } from './issues/person.js';
 import { searchIssues } from './issues/search.js';
+import { assigned, closedWorks, openWorks } from './issues/lists.js';
 import {
   commentOnce,
   commentRef,
@@ -331,35 +342,25 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
     return repoWorkActivity(this.client, repo, cursor, opts);
   }
 
-  async openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
-    const first = opts.first ?? 50;
-    const works: ExternalWork[] = [];
-    for (const repo of this.reposFor(opts.project)) {
-      const { data } = await this.client.rest<RestIssue[]>(
-        'GET',
-        `/repos/${repo.fullName}/issues?state=open&sort=updated&direction=desc&per_page=${Math.min(100, first)}`,
-      );
-      works.push(...data.filter((issue) => !issue.pull_request).map((issue) => this.view(repo, issue)));
-    }
-    return works.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, first);
+  // By pages until `first` aren't pull requests (issues/lists.ts).
+  openWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    return openWorks(this, this.client, opts);
   }
 
-  // GitHub assigns people by login, never an app's bot: with an app, none.
-  async assigned(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
-    const login = this.actor.profile === 'app' ? null : this.actor.identity?.login;
-    if (!login) return [];
+  assigned(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
+    return assigned(this, this.client, opts);
+  }
 
-    const first = opts.first ?? 50;
-    const works: ExternalWork[] = [];
-    for (const repo of this.reposFor(opts.project)) {
-      const { data } = await this.client.rest<RestIssue[]>(
-        'GET',
-        `/repos/${repo.fullName}/issues?state=open&assignee=${encodeURIComponent(login)}&sort=updated&direction=desc&per_page=${Math.min(100, first)}`,
-      );
-      works.push(...data.filter((issue) => !issue.pull_request).map((issue) => this.view(repo, issue)));
-    }
+  closedWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ClosedWork[]> {
+    return closedWorks(this, this.client, opts);
+  }
 
-    return works.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, first);
+  // Issues and pull requests share the numbers: get() of a pull request's
+  // is not_found.
+  workRef(project: ProjectRef, number: number): ExternalRef {
+    const id = `${repoOf(project.repo).fullName}#${number}`;
+
+    return { connectionId: this.connectionId, kind: 'work', id };
   }
 
   // A number (#12, or owner/repo#12) is read in each repo; other text goes
@@ -439,6 +440,8 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
       stateName: issue.state,
       closedReason: issue.state === 'closed' ? reasonOf(issue) : null,
       assignee: first ? { id: String(first.id), login: first.login } : null,
+      author: issue.user ? { id: String(issue.user.id), login: issue.user.login } : null,
+      createdAt: new Date(issue.created_at ?? issue.updated_at),
       blocked: this.blockedLabels.every((l) => labelsOf(issue).includes(l)),
       stacked: labelsOf(issue).includes(STACK_LABEL),
       url: issue.html_url,

@@ -445,6 +445,8 @@ export class LinearIssues implements IssuesIntegration {
       stateName: n.state.name,
       closedReason: closed ? (n.state.type === 'completed' ? 'completed' : 'not_planned') : null,
       assignee: n.assignee ? { id: n.assignee.id, login: n.assignee.name } : null,
+      author: n.creator ? { id: n.creator.id, login: n.creator.name } : null,
+      createdAt: new Date(n.createdAt),
       blocked: n.labels.nodes.some((l) => l.name === this.blockedLabel),
       url: n.url,
       updatedAt: new Date(n.updatedAt),

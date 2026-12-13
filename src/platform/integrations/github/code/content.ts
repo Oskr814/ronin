@@ -81,7 +81,9 @@ export async function changeFiles(core: GithubCodeCore, ref: ExternalRef): Promi
     core.client.paginate<RestFile>(`/repos/${repo.fullName}/pulls/${number}/files`),
   ]);
 
-  return { headSha: pull.head.sha, baseSha: pull.base.sha, files: files.map(fileOf), truncated: files.length >= MAX_FILES };
+  const author = pull.user ? { id: String(pull.user.id), login: pull.user.login } : null;
+
+  return { headSha: pull.head.sha, baseSha: pull.base.sha, author, files: files.map(fileOf), truncated: files.length >= MAX_FILES };
 }
 
 export async function changeCommits(core: GithubCodeCore, ref: ExternalRef): Promise<ChangeCommit[]> {

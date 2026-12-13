@@ -17,7 +17,9 @@ export interface LinearIssueNode {
   title: string;
   description: string | null;
   url: string;
+  createdAt: string;
   updatedAt: string;
+  creator: { id: string; name: string } | null;
   state: { id: string; name: string; type: LinearStateType };
   assignee: { id: string; name: string } | null;
   labels: { nodes: Array<{ id: string; name: string }> };
@@ -32,7 +34,8 @@ export interface LinearCommentNode {
   user: { name: string } | null;
 }
 
-const ISSUE_FIELDS = 'id identifier title description url updatedAt state { id name type } assignee { id name } labels { nodes { id name } } cycle { id }';
+const ISSUE_FIELDS =
+  'id identifier title description url createdAt updatedAt creator { id name } state { id name type } assignee { id name } labels { nodes { id name } } cycle { id }';
 
 export interface LinearPlanningNodes {
   projects: {

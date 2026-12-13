@@ -3,6 +3,7 @@ import { docOf as docShown, docTabsOf, hasPreviewTab } from '@apps/dashboard/src
 import { md as markdown } from '@apps/dashboard/src/lib/md.js';
 import { commonWords, wordsOf, type Words } from '@apps/dashboard/src/lib/words.js';
 import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
+import type { CodeCapabilities } from '@platform/integrations/contract/code.js';
 import { type Item, queryClient, detailKey, runsKey, commandsKey, S, changed } from './store.js';
 import { api } from './api.js';
 import { xplOfItem } from './explorations.js';
@@ -163,3 +164,8 @@ export function docOf(item: Item): string | null {
 const vocabularyOf = (repo: string) => (S.snap?.vocabulary as Record<string, Vocabulary> | undefined)?.[repo];
 export const wordsOfRepo = (repo: string): Words => wordsOf(vocabularyOf(repo));
 export const commonWordsOfSnap = (): Words => commonWords((S.snap?.repos ?? []).map(vocabularyOf));
+
+// What a repo's code integration can do (#970), from the snapshot; without
+// it (an older API, an integration not built yet), GitHub's: everything.
+export const capabilitiesOfRepo = (repo: string, snap = S.snap): Partial<CodeCapabilities> =>
+  (snap?.capabilities as Record<string, CodeCapabilities> | undefined)?.[repo] ?? {};

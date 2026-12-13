@@ -22,6 +22,7 @@ export function describeChangeContent({ h, open }: CodeContext): void {
     const byPrefix = await code().listChanges(h().project, { branchPrefix: 'contract/', base: h().base });
 
     expect(open_.map((c) => c.ref.id)).toEqual([a.ref.id]);
+    expect(code().changeRef(h().project, open_[0]!.number).id).toBe(a.ref.id);
     expect(open_[0]).toMatchObject({ closes: [`${h().project.repo}#${issue}`], mergeCommitSha: null, branch: a.branch });
     expect(merged.map((c) => c.ref.id)).toEqual([b.ref.id]);
     expect(merged[0]!.mergeCommitSha).toBeTruthy();
@@ -57,9 +58,12 @@ export function describeChangeContent({ h, open }: CodeContext): void {
     const base = await h().world.push(h().base, { 'src/a.ts': 'uno\ndos\ntres\n', 'src/viejo.ts': 'adiós\n' });
     const { ref, sha } = await open({ files: { 'src/a.ts': 'uno\nDOS\ntres\n', 'src/b.ts': 'nuevo\n', 'src/viejo.ts': null } });
 
-    const { headSha, baseSha, files, truncated } = await code().changeFiles(ref);
+    const { headSha, baseSha, author, files, truncated } = await code().changeFiles(ref);
+    const change = await code().getChange(ref);
 
     expect([headSha, baseSha, truncated]).toEqual([sha, base, false]);
+    expect(author).toEqual(change.author);
+    expect(change.changedFiles).toBe(files.length);
     expect(files.map((f) => [f.path, f.status, f.additions, f.deletions])).toEqual([
       ['src/a.ts', 'modified', 1, 1],
       ['src/b.ts', 'added', 1, 0],

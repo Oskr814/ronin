@@ -4,6 +4,7 @@ import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type {
   ClosedReason,
+  ClosedWork,
   ExternalWork,
   IssuesCapabilities,
   IssuesIntegration,
@@ -215,6 +216,24 @@ export class FakeIssues implements IssuesIntegration {
     return this.openViews(opts.project).slice(0, opts.first ?? this.pageSize);
   }
 
+  // The closed ones, the last changed first, with what world.close said closed them.
+  async closedWorks(opts: { first?: number; project?: ProjectRef } = {}): Promise<ClosedWork[]> {
+    this.failures.check('closedWorks');
+
+    return [...this.works.values()]
+      .filter((w) => !opts.project || !w.project || w.project === opts.project.repo)
+      .map((w) => ({ ...this.view(w), closedBy: w.closedBy, seq: w.seq }))
+      .filter((w) => w.status === 'closed')
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.seq - a.seq)
+      .slice(0, opts.first ?? this.pageSize)
+      .map(({ seq: _seq, ...w }) => w);
+  }
+
+  // The fake numbers its works across projects, as its ids.
+  workRef(_project: ProjectRef, number: number): ExternalRef {
+    return { connectionId: this.connectionId, kind: 'work', id: String(number) };
+  }
+
   async assigned(opts: { first?: number; project?: ProjectRef } = {}): Promise<ExternalWork[]> {
     this.failures.check('assigned');
 
@@ -362,6 +381,8 @@ export class FakeIssues implements IssuesIntegration {
       assignee: input.assignee ?? null,
       comments: [],
       tasks: [],
+      closedBy: null,
+      createdAt: this.clock.now(),
       updatedAt: this.clock.now(),
       seq: this.log.bump(),
     };
@@ -412,6 +433,8 @@ export class FakeIssues implements IssuesIntegration {
       stateName: work.stateName,
       closedReason,
       assignee: work.assignee,
+      author: work.createdBy,
+      createdAt: work.createdAt,
       blocked: work.blocked,
       ...(work.stacked !== undefined ? { stacked: work.stacked } : {}),
       url: this.urlOf(work),
