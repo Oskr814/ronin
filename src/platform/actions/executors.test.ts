@@ -7,29 +7,28 @@ import { promisify } from 'node:util';
 import type { RunScope } from './catalog.js';
 import { withActiveRepo } from '../agents/repo-context.js';
 import { config } from '../config/config.js';
+import { FakeCode } from '../integrations/fakes/code.js';
+import { FakeIssues } from '../integrations/fakes/issues.js';
+import { repoCodeOf, repoIssuesOf } from './testing.js';
 
-const replyToComment = vi.fn();
-const postIssueComment = vi.fn();
-const resolveReviewThread = vi.fn();
-const getPullRequestStatus = vi.fn();
-const setPullRequestBody = vi.fn();
-const createPullRequest = vi.fn(async (..._args: unknown[]) => 51);
-const addIssueAssignees = vi.fn();
-const getIssueBody = vi.fn();
-const setIssueBody = vi.fn();
-const createIssue = vi.fn(async (..._args: unknown[]) => ({ number: 77, url: 'https://github.com/o/r/issues/77' }));
-vi.mock('../github/github.js', () => ({
-  createIssue: (...args: unknown[]) => createIssue(...args),
-  createPullRequest: (...args: unknown[]) => createPullRequest(...args),
-  addIssueAssignees: (...args: unknown[]) => addIssueAssignees(...args),
-  getIssueBody: (...args: unknown[]) => getIssueBody(...args),
-  setIssueBody: (...args: unknown[]) => setIssueBody(...args),
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-  setPullRequestBody: (...args: unknown[]) => setPullRequestBody(...args),
-  replyToComment: (...args: unknown[]) => replyToComment(...args),
-  postIssueComment: (...args: unknown[]) => postIssueComment(...args),
-  resolveReviewThread: (...args: unknown[]) => resolveReviewThread(...args),
+// The repo's code integration: the fake, with the run's PR (#7) open; and
+// its issues integration, another fake.
+const REPO = 'northwind/shoppingcart';
+let code: FakeCode;
+let issues: FakeIssues;
+vi.mock('../integrations/registry/code-of.js', () => ({ codeOf: async (repo: string) => repoCodeOf(code, repo) }));
+let tracker: FakeIssues | null;
+vi.mock('../integrations/registry/issues-of.js', () => ({ issuesOf: async (repo: string) => repoIssuesOf(tracker ?? issues, repo) }));
+// Where the tracker doesn't number its issues by repo, the code's GitHub ones (numbered-issues.ts).
+vi.mock('../integrations/registry/registry.js', () => ({ connectionRegistry: () => ({ resolve: async () => issues }) }));
+vi.mock('../agents/repo-context.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../agents/repo-context.js')>()),
+  activeRepo: () => ({ productRepo: REPO, productRepoPath: '/tmp' }),
 }));
+
+const change = (number: number) => code.changeRef({ repo: REPO }, number);
+const DEV = { id: 'u-dev', login: 'dev' };
+const conversation = async (number: number) => (await code.discussion(change(number))).comments.map((c) => c.body);
 
 const queueLinearAssignment = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('../linear/linear-assign.js', () => ({ queueLinearAssignment: (...args: unknown[]) => queueLinearAssignment(...args) }));
@@ -77,33 +76,79 @@ async function setup() {
   return { origin, repo, clone, startSha, scope, checkout: rootCheckout(clone, repo) };
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(async () => {
+  vi.clearAllMocks();
+  code = new FakeCode();
+  code.world.push({ repo: REPO }, 'main');
+  code.world.push({ repo: REPO }, 'feat/x', { 'src/a.ts': 'a\nb\nc\n' }, { from: 'main' });
+  issues = new FakeIssues();
+  tracker = null;
+  // Issues and changes share the numbers: #1 to #6 are issues.
+  for (let i = 0; i < 6; i++) code.world.issue();
+  await code.openChange({ project: { repo: REPO }, branch: 'feat/x', base: 'main', title: 'Feat', body: 'Closes #6' });
+});
 
 describe('executeAction', () => {
-  it('replies in the thread and resolves it by its GraphQL id', async () => {
+  it('replies in the thread of a comment and resolves it, found by its number, as the connection', async () => {
     const { scope, checkout } = await setup();
-    await executeAction(scope, checkout, { name: 'pr.reply', input: { commentId: 100, body: 'Hecho.' } });
-    await executeAction(scope, checkout, { name: 'pr.resolve-thread', input: { commentId: 100 } });
-    expect(replyToComment).toHaveBeenCalledWith(7, { id: 100, kind: 'review' }, 'Hecho.');
-    expect(resolveReviewThread).toHaveBeenCalledWith('PRRT_a');
+    const asked = await code.commentAs(change(7), DEV, '¿Y el cero?', { path: 'src/a.ts', lines: { side: 'head', line: 3 } });
+    const commentId = code.commentNumber(asked)!;
+    const [listed] = await code.threads(change(7));
+    const withThread = { ...scope, threads: [{ commentId, threadId: listed!.ref.id }] };
+
+    await executeAction(withThread, checkout, { name: 'pr.reply', input: { commentId, body: 'Hecho.' } });
+    await executeAction(withThread, checkout, { name: 'pr.resolve-thread', input: { commentId } });
+
+    const [thread] = await code.threads(change(7));
+
+    expect(thread!.comments.map((c) => [c.body, c.author])).toEqual([
+      ['¿Y el cero?', DEV],
+      ['Hecho.', code.actor.identity],
+    ]);
+    expect(thread!.resolved).toBe(true);
+  });
+
+  it('replies to a review comment outside the listed threads in the thread the diff has it in', async () => {
+    const { scope, checkout } = await setup();
+    const asked = await code.commentAs(change(7), DEV, 'Otro', { path: 'src/a.ts', lines: { side: 'head', line: 1 } });
+    const commentId = code.commentNumber(asked)!;
+
+    await executeAction({ ...scope, triggers: [{ id: commentId, kind: 'review' }] }, checkout, { name: 'pr.reply', input: { commentId, body: 'Listo.' } });
+
+    const [thread] = await code.threads(change(7));
+
+    expect(thread!.comments.map((c) => c.body)).toEqual(['Otro', 'Listo.']);
+  });
+
+  it('refuses to resolve a thread the PR no longer has', async () => {
+    const { scope, checkout } = await setup();
+
+    const resolving = executeAction(scope, checkout, { name: 'pr.resolve-thread', input: { commentId: 100 } });
+
+    await expect(resolving).rejects.toThrow('ya no está en el PR');
   });
 
   // #501, B6a: the issue of a work of another tracker is commented through its tools.
-  it("comments on the run's issue on GitHub by its number, and on another tracker through the run's tools", async () => {
+  it("comments on the run's issue by its number, and on another tracker through the run's tools", async () => {
     const { scope, checkout } = await setup();
-    const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
-    postIssueComment.mockResolvedValue({ url: 'https://github.com/x/y/issues/9#c' });
+    const work = await issues.create({ title: 'Bug', body: '', project: { repo: REPO } }, 'k-9');
+    const number = Number(work.ref.id);
+    const tools = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
 
-    await executeAction({ ...scope, issue: { number: 9 }, allowed: ['issue.comment'] }, checkout, { name: 'issue.comment', input: { body: 'En GitHub' } });
+    const onTracker = await executeAction({ ...scope, issue: { number }, allowed: ['issue.comment'] }, checkout, {
+      name: 'issue.comment',
+      input: { body: 'En el issue' },
+    });
     const other = await executeAction(
       { ...scope, issue: { number: null }, allowed: ['issue.comment'] },
       checkout,
       { name: 'issue.comment', input: { body: 'En Linear' } },
-      { comment },
+      { comment: tools },
     );
 
-    expect(postIssueComment).toHaveBeenCalledWith(9, 'En GitHub');
-    expect(comment).toHaveBeenCalledWith('En Linear');
+    expect((await issues.comments(work.ref)).map((c) => [c.body, c.author])).toEqual([['En el issue', issues.actor.identity!.login]]);
+    expect(onTracker).toEqual({ url: expect.any(String) });
+    expect(tools).toHaveBeenCalledWith('En Linear');
     expect(other).toEqual({ url: 'https://linear.app/x/c1' });
   });
 
@@ -111,18 +156,24 @@ describe('executeAction', () => {
   it('answers a request from the tablero in it, by its id or as the only thing the run answers', async () => {
     const { scope, checkout } = await setup();
     const asked = { ...scope, triggers: [{ id: 12, kind: 'command' as const }] };
+
     await executeAction(asked, checkout, { name: 'pr.reply', input: { commentId: 12, body: 'Agregué el test.' } });
     await executeAction(asked, checkout, { name: 'pr.comment', input: { body: 'Y nada más.' } });
+
     expect(answerTableroMention.mock.calls).toEqual([
       [12, 'Agregué el test.'],
       [12, 'Y nada más.'],
     ]);
-    expect(replyToComment).not.toHaveBeenCalled();
-    expect(postIssueComment).not.toHaveBeenCalled();
+    expect(await conversation(7)).toEqual([]);
+
     // With a mention from GitHub too, a general comment is GitHub's.
-    postIssueComment.mockResolvedValueOnce({ url: 'u' });
-    await executeAction({ ...asked, triggers: [...asked.triggers, { id: 900, kind: 'issue' }] }, checkout, { name: 'pr.comment', input: { body: 'Hecho.' } });
-    expect(postIssueComment).toHaveBeenCalledWith(7, 'Hecho.');
+    const answered = await executeAction({ ...asked, triggers: [...asked.triggers, { id: 900, kind: 'issue' }] }, checkout, {
+      name: 'pr.comment',
+      input: { body: 'Hecho.' },
+    });
+
+    expect(await conversation(7)).toEqual(['Hecho.']);
+    expect(answered).toEqual({ url: expect.stringContaining('/pull/7') });
   });
 
   it("pushes the clone's amend from the shared repo, through a bundle", async () => {
@@ -235,14 +286,15 @@ describe('pr.update-body', () => {
 
   it('saves it only when it does', async () => {
     const { scope, checkout } = await setup();
-    getPullRequestStatus.mockResolvedValue({ body: current });
+    await code.updateChange(change(7), { body: current });
 
     await expect(executeAction(scope, checkout, { name: 'pr.update-body', input: { body: 'Todo nuevo' } })).rejects.toBeInstanceOf(ActionRefused);
-    expect(setPullRequestBody).not.toHaveBeenCalled();
+    expect((await code.getChange(change(7))).body).toBe(current);
 
     const next = 'Closes #228\n\n## Qué cambió\nDespués.\n\n<!-- ronin:help -->\n<sub>ayuda</sub>';
     await executeAction(scope, checkout, { name: 'pr.update-body', input: { body: next } });
-    expect(setPullRequestBody).toHaveBeenCalledWith(7, next);
+
+    expect((await code.getChange(change(7))).body).toBe(next);
   });
 });
 
@@ -295,7 +347,7 @@ describe('git.push on its own branch', () => {
     await expect(executeAction(scope, checkout, { name: 'git.push', input: {} })).rejects.toBeInstanceOf(ActionRefused);
   });
 
-  it('opens the PR only once the branch is on origin, with the base and assignee ronin chose', async () => {
+  it('opens the PR only once the branch is on origin, through the code integration with the base ronin chose', async () => {
     const { clone, scope, checkout } = await ownBranch();
     const pr = { name: 'pr.create' as const, input: { title: 'Slice 1', body: 'Closes #9\n\nCuerpo' } };
     await expect(executeAction(scope, checkout, pr)).rejects.toThrow('súbela con git.push');
@@ -304,9 +356,18 @@ describe('git.push on its own branch', () => {
     await git(clone, 'add', '.');
     await git(clone, 'commit', '-qm', 'slice');
     await executeAction(scope, checkout, { name: 'git.push', input: {} });
-    expect(await executeAction({ ...scope, pr: { ...scope.pr!, draft: true, assignee: 'ronin-agent' } }, checkout, pr)).toEqual({ number: 51 });
-    expect(createPullRequest).toHaveBeenCalledWith({ head: 'ronin/9/slice-1', base: 'main', title: 'Slice 1', body: 'Closes #9\n\nCuerpo', draft: true });
-    expect(addIssueAssignees).toHaveBeenCalledWith(51, ['ronin-agent']);
+    code.world.push({ repo: REPO }, 'ronin/9/slice-1', { 'b.txt': 'uno\n' });
+
+    const opened = await executeAction({ ...scope, pr: { ...scope.pr!, draft: true } }, checkout, pr);
+
+    expect(opened).toEqual({ number: 8, url: expect.stringContaining('/pull/8') });
+    expect(await code.getChange(change(8))).toMatchObject({
+      branch: 'ronin/9/slice-1',
+      base: 'main',
+      title: 'Slice 1',
+      body: 'Closes #9\n\nCuerpo',
+      draft: true,
+    });
   });
 
   it("opens the PR of a work's task through the run, which ties it to its work", async () => {
@@ -316,13 +377,13 @@ describe('git.push on its own branch', () => {
     await git(clone, 'commit', '-qm', 'slice');
     await executeAction(scope, checkout, { name: 'git.push', input: {} });
     const openChange = vi.fn(async () => ({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' }));
-    createPullRequest.mockClear();
+    const direct = vi.spyOn(code, 'openChange');
 
     const opened = await executeAction(scope, checkout, { name: 'pr.create', input: { title: 'Slice 1', body: 'Cuerpo' } }, { openChange });
 
     expect(opened).toEqual({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' });
     expect(openChange).toHaveBeenCalledWith({ title: 'Slice 1', body: 'Cuerpo' });
-    expect(createPullRequest).not.toHaveBeenCalled();
+    expect(direct).not.toHaveBeenCalled();
   });
 });
 
@@ -346,16 +407,36 @@ describe('git.push fast-forward', () => {
 });
 
 describe('issue actions', () => {
-  it("comments on the run's issue, and replaces or appends to its body as the run allows", async () => {
+  it("replaces or appends to the run's issue body as the run allows", async () => {
     const { checkout, scope } = await setup();
-    getIssueBody.mockResolvedValue('Lo de antes\n');
-    await executeAction({ ...scope, issue: { number: 9, body: 'append' } }, checkout, { name: 'issue.update-body', input: { body: '## Spike\nHallazgos' } });
-    expect(setIssueBody).toHaveBeenLastCalledWith(9, 'Lo de antes\n\n## Spike\nHallazgos');
-    await executeAction({ ...scope, issue: { number: 9, body: 'replace' } }, checkout, {
+    const work = await issues.create({ title: 'Spike', body: 'Lo de antes\n', project: { repo: REPO } }, 'k-1');
+    const number = Number(work.ref.id);
+    const body = async () => (await issues.get(work.ref)).body;
+
+    await executeAction({ ...scope, issue: { number, body: 'append' } }, checkout, { name: 'issue.update-body', input: { body: '## Spike\nHallazgos' } });
+    const appended = await body();
+    await executeAction({ ...scope, issue: { number, body: 'replace' } }, checkout, {
       name: 'issue.update-body',
       input: { body: '- [ ] Slice 1: algo — PR: _pending_' },
     });
-    expect(setIssueBody).toHaveBeenLastCalledWith(9, '- [ ] Slice 1: algo — PR: _pending_');
+    const replaced = await body();
+
+    expect(appended).toBe('Lo de antes\n\n## Spike\nHallazgos');
+    expect(replaced).toBe('- [ ] Slice 1: algo — PR: _pending_');
+  });
+
+  it("changes it on the code's GitHub where the tracker does not number its issues by repo", async () => {
+    const { checkout, scope } = await setup();
+    const work = await issues.create({ title: 'Spike', body: 'Antes', project: { repo: REPO } }, 'k-1');
+    tracker = new FakeIssues({ connectionId: 'conn-linear' });
+    Object.assign(tracker, { workRef: undefined });
+
+    await executeAction({ ...scope, issue: { number: Number(work.ref.id), body: 'replace' } }, checkout, {
+      name: 'issue.update-body',
+      input: { body: 'Después' },
+    });
+
+    expect((await issues.get(work.ref)).body).toBe('Después');
   });
 });
 
@@ -431,13 +512,17 @@ describe('issue.create (#458)', () => {
     );
 
   it('opens it as ronin, saying which PR and comment it came from, into the Linear project of the PR’s issue', async () => {
-    expect(await run(scope())).toEqual({ number: 77, url: 'https://github.com/o/r/issues/77' });
-    expect(createIssue).toHaveBeenLastCalledWith(
-      'Backoffice: roles',
-      'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
-      [],
-    );
-    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 77, fromIssue: 40 });
+    const opened = await run(scope());
+
+    const [work] = await issues.openWorks({ project: { repo: REPO } });
+
+    expect(opened).toEqual({ number: 1, url: work!.url });
+    expect(work).toMatchObject({
+      title: 'Backoffice: roles',
+      body: 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
+      author: issues.actor.identity,
+    });
+    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 1, fromIssue: 40 });
   });
 
   it('hands it to ronin in the model only when asked, never by assigning it (#838); one asked for from the tablero has no comment on GitHub', async () => {
@@ -455,9 +540,11 @@ describe('issue.create (#458)', () => {
     await ask(false);
     await ask(true);
 
-    expect(createIssue).toHaveBeenLastCalledWith('Backoffice: roles', 'Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.', []);
+    const works = await issues.openWorks({ project: { repo: REPO } });
+
+    expect(works.map((w) => w.body)).toEqual(Array(2).fill('Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.'));
     expect(handOver).toHaveBeenCalledTimes(1);
-    expect(handOver).toHaveBeenCalledWith(77);
+    expect(handOver).toHaveBeenCalledWith(2);
   });
 
   it('stops at the run’s limit', async () => {
@@ -465,6 +552,17 @@ describe('issue.create (#458)', () => {
     await run(s);
     await run(s);
     await expect(run(s)).rejects.toThrow('el máximo');
+  });
+
+  it("opens it on the code's GitHub where the tracker does not number its issues by repo (Linear, JIRA)", async () => {
+    tracker = new FakeIssues({ connectionId: 'conn-linear' });
+    Object.assign(tracker, { workRef: undefined });
+
+    const opened = await run(scope());
+
+    expect(opened).toEqual({ number: 1, url: expect.any(String) });
+    expect((await issues.openWorks()).map((w) => w.title)).toEqual(['Backoffice: roles']);
+    expect(await tracker.openWorks()).toEqual([]);
   });
 });
 

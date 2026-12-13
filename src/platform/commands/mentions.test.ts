@@ -1,8 +1,28 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
+import { repoCodeOf } from '@platform/actions/testing.js';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { answerTableroMention, claimTableroMentions, refuseTableroMention, issuesWithTableroCommands, replyToAsker, settleTableroMention, tableroConversation, tableroIssueCommands, tableroMentions } from './mentions.js';
+import {
+  answerTableroMention,
+  claimTableroMentions,
+  refuseTableroMention,
+  issuesWithTableroCommands,
+  replyToAsker,
+  settleTableroMention,
+  tableroConversation,
+  tableroIssueCommands,
+  tableroMentions,
+} from './mentions.js';
 import { createCommand, getCommand } from './store.js';
+
+const REPO = 'northwind/shoppingcart';
+let code: FakeCode;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async (repo: string) => repoCodeOf(code, repo) }));
+vi.mock('@platform/agents/repo-context.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/agents/repo-context.js')>()),
+  activeRepo: () => ({ productRepo: REPO }),
+}));
 
 // An adjustment asked from the tablero (#446), as the review-request run
 // sees it: one more mention, taken once, answered back in the command.
@@ -20,11 +40,19 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked in words from the tablero, as
   });
 
   it('hands the waiting ones over as mentions of kind "command", taken by one run only', async () => {
-    const { command } = await createCommand(db, { repo: 'acme/web', number: 42, kind: 'adjust', args: { text: 'Agregá un test para el total en cero' }, requestedBy: 'ana-dev' });
+    const { command } = await createCommand(db, {
+      repo: 'acme/web',
+      number: 42,
+      kind: 'adjust',
+      args: { text: 'Agregá un test para el total en cero' },
+      requestedBy: 'ana-dev',
+    });
     await createCommand(db, { repo: 'acme/web', number: 42, kind: 'preview', requestedBy: 'ana-dev' });
     await createCommand(db, { repo: 'acme/web', number: 43, kind: 'adjust', args: { text: 'otro PR' }, requestedBy: 'ana-dev' });
     const mentions = await tableroMentions('acme/web', 42);
-    expect(mentions).toEqual([expect.objectContaining({ id: Number(command.id), kind: 'command', body: 'Agregá un test para el total en cero', authorLogin: 'ana-dev' })]);
+    expect(mentions).toEqual([
+      expect.objectContaining({ id: Number(command.id), kind: 'command', body: 'Agregá un test para el total en cero', authorLogin: 'ana-dev' }),
+    ]);
     const github = { id: 999, kind: 'issue' as const };
     expect(await claimTableroMentions([github, ...mentions])).toEqual([github, mentions[0]]);
     expect(await claimTableroMentions(mentions)).toEqual([]);
@@ -35,7 +63,10 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked in words from the tablero, as
     const { command } = await createCommand(db, { repo: 'acme/web', number: 42, kind: 'adjust', args: { text: 'Más corto' }, requestedBy: 'ana-dev' });
     const [m] = await claimTableroMentions(await tableroMentions('acme/web', 42));
     await settleTableroMention(m, { error: 'se cortó' });
-    expect(await getCommand(db, command.id)).toMatchObject({ status: 'queued', messages: [expect.objectContaining({ text: expect.stringContaining('se cortó') })] });
+    expect(await getCommand(db, command.id)).toMatchObject({
+      status: 'queued',
+      messages: [expect.objectContaining({ text: expect.stringContaining('se cortó') })],
+    });
     const [again] = await claimTableroMentions(await tableroMentions('acme/web', 42));
     await answerTableroMention(again.id, 'Listo: lo acorté.');
     await settleTableroMention(again);
@@ -63,11 +94,32 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked in words from the tablero, as
   });
 
   it('writes a /spike, /spec or /explore asked from the tablero as the command it would be on the issue, and answers it there', async () => {
-    const { command } = await createCommand(db, { repo: 'acme/web', number: 901, kind: 'spike', args: { app: 'webapp', text: 'cómo se calcula el total' }, requestedBy: 'ana-dev' });
+    const { command } = await createCommand(db, {
+      repo: 'acme/web',
+      number: 901,
+      kind: 'spike',
+      args: { app: 'webapp', text: 'cómo se calcula el total' },
+      requestedBy: 'ana-dev',
+    });
     await createCommand(db, { repo: 'acme/web', number: 902, kind: 'explore', args: { app: 'backoffice' }, requestedBy: 'ana-dev' });
-    expect(await tableroIssueCommands('acme/web', 901, 'ronin-bot')).toEqual([expect.objectContaining({ id: Number(command.id), kind: 'command', body: '@ronin-bot /spike webapp cómo se calcula el total' })]);
+    expect(await tableroIssueCommands('acme/web', 901, 'ronin-bot')).toEqual([
+      expect.objectContaining({ id: Number(command.id), kind: 'command', body: '@ronin-bot /spike webapp cómo se calcula el total' }),
+    ]);
     expect((await issuesWithTableroCommands(() => 'acme/web')).sort()).toEqual([901, 902]);
     await replyToAsker(901, { id: Number(command.id), kind: 'command' }, 'Esto es lo que encontré.');
     expect((await getCommand(db, command.id))!.messages.map((m) => m.text)).toEqual(['Esto es lo que encontré.']);
+  });
+
+  it('answers a mention from GitHub where it was left, through the code integration', async () => {
+    code = new FakeCode();
+    code.world.push({ repo: REPO }, 'main');
+    code.world.push({ repo: REPO }, 'feat/x');
+    await code.openChange({ project: { repo: REPO }, branch: 'feat/x', base: 'main', title: 'Feat', body: '' });
+
+    await replyToAsker(1, { id: 55, kind: 'issue' }, 'Hecho.');
+
+    const { comments } = await code.discussion(code.changeRef({ repo: REPO }, 1));
+
+    expect(comments.map((c) => [c.body, c.author])).toEqual([['Hecho.', code.actor.identity]]);
   });
 });
