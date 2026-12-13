@@ -36,6 +36,12 @@ vi.mock('@domains/model/writes.js', () => ({
   }),
 }));
 
+// What the person writes on a PR goes by the code contract (#970): the fake.
+const { fakeRepoCode, openPr } = await import('./fake-code.js');
+const code = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/code-of.js').RepoCode }));
+const PERSON = vi.hoisted(() => ({ id: 'u-oskr', login: 'oskr814' }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
+
 const { listActions, actionComment, runAction, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
 
 const SESSION = { login: 'oskr814', token: 'gho_user' };
@@ -304,19 +310,36 @@ describe('rerun-checks (#491)', () => {
   });
 
   it('relaunches them as the person, without a comment, and says when none were from Actions', async () => {
+    // Arrange
     const post = vi.fn();
-    const rerun = vi
-      .fn()
-      .mockResolvedValueOnce({ runs: 2, url: 'https://github.com/acme/product/pull/849/checks' })
-      .mockResolvedValueOnce({ runs: 0, url: '' });
-    const run = () => runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post, [], undefined, undefined, undefined, rerun);
+    const { fake, code: repo } = fakeRepoCode('acme/product');
+    code.repo = repo;
+    const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-1');
+    fake.world.setCheck(ref, 'CI', 'failure', undefined, undefined, 'falló');
+    fake.world.setCheck(ref, 'test', 'failure', undefined, undefined, 'falló');
+    const rerun = vi.spyOn(fake.ci!, 'rerunFailedChecks');
+    const listed = () => gh({ prs: [{ ...pr(849), url: 'https://github.com/acme/product/pull/849', checks: [{ name: 'CI', outcome: 'failed' }] }] });
+    const run = () => runAction(ENTRY, PR_REF, listed(), detail, SESSION, 'rerun-checks', undefined, post);
 
+    // Act
     const done = await run();
 
-    expect(done).toEqual({ url: 'https://github.com/acme/product/pull/849/checks', runs: 2 });
-    expect(rerun).toHaveBeenCalledWith('gho_user', 'acme/product', 849);
+    // Assert
+    expect(done).toEqual({ url: 'https://github.com/acme/product/pull/849', runs: 2 });
+    expect(rerun).toHaveBeenCalledWith(expect.objectContaining({ id: ref.id }), PERSON);
     expect(post).not.toHaveBeenCalled();
     await expect(run()).rejects.toBeInstanceOf(ActionError);
+  });
+
+  it("says so where the host doesn't run the checks itself", async () => {
+    // Arrange
+    code.repo = fakeRepoCode('acme/product', { capabilities: { ciJobs: false } }).code;
+
+    // Act
+    const run = runAction(ENTRY, PR_REF, failing(), detail, SESSION, 'rerun-checks', undefined, post);
+
+    // Assert
+    await expect(run).rejects.toThrow('no vuelve a correr sus checks');
   });
 });
 
@@ -501,11 +524,21 @@ describe('runComment', () => {
   const detail = { fetchedAt: '', issue: discussion(844), pr: discussion(849) };
 
   it("comments on the tab's issue or PR as the person, with just what they wrote", async () => {
+    // Arrange
+    const { fake, code: repo } = fakeRepoCode('acme/product');
+    code.repo = repo;
+    const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-1');
+
+    // Act
     await runComment(ENTRY, detail, SESSION, 'issue', '  el caso es con un cliente sin pedidos\n ', post);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'el caso es con un cliente sin pedidos');
     const done = await runComment(ENTRY, detail, SESSION, 'pr', 'se ve bien en el teléfono', post);
-    expect(post).toHaveBeenLastCalledWith('gho_user', 'acme/product', 849, 'se ve bien en el teléfono');
-    expect(done.url).toContain('issuecomment-77');
+
+    // Assert
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 844, 'el caso es con un cliente sin pedidos');
+    const { comments } = await fake.discussion(ref);
+    expect(comments.map((c) => [c.author?.login, c.body])).toEqual([['oskr814', 'se ve bien en el teléfono']]);
+    expect(done).toMatchObject({ url: comments[0]!.url, number: 849, comment: { author: 'oskr814', body: 'se ve bien en el teléfono' } });
   });
 
   it('refuses an empty comment, or a tab the item does not have', async () => {

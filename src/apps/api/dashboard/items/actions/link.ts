@@ -4,7 +4,7 @@ import { connectionRegistry } from '@platform/integrations/registry/registry.js'
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { adoptTrackerWork } from '@domains/model/tracker-work.js';
 import { linkPr, LinkError, replacePr, unlinkPr } from '@domains/model/linked-changes.js';
-import { closePr, commentOnIssue } from '@platform/github/github-as-user.js';
+import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
 import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
 import type { ItemDetail, RepoGithub, WorkItemRef } from '../types.js';
 import { trackerIssue } from '../tracker.js';
@@ -76,12 +76,15 @@ export async function runLinkAction(
   return {};
 }
 
-// The one replaced, closed on GitHub as the person, with a comment that
-// points to the one that replaces it.
-async function closeReplaced(session: { token: string }, repo: string, old: number, by: number): Promise<void> {
+// The one replaced, closed as the person by the code contract (#970), with
+// a comment that points to the one that replaces it.
+async function closeReplaced(session: { login: string }, repo: string, old: number, by: number): Promise<void> {
   try {
-    await commentOnIssue(session.token, repo, old, `Se cierra: lo reemplaza #${by}.`);
-    await closePr(session.token, repo, old);
+    const code = await codeOf(repo);
+    const ref = code.change(old);
+    const as = await personIdentity(session.login, code);
+    await code.code.commentAs(ref, as, `Se cierra: lo reemplaza #${by}.`);
+    await code.code.closeChange(ref, as);
   } catch (error) {
     throw new ActionError(`No se pudo cerrar #${old} en GitHub: ${(error as Error).message.split('\n')[0]}`);
   }

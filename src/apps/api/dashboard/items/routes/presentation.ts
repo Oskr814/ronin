@@ -1,6 +1,6 @@
-import { sameLogin } from '@platform/github/login.js';
 import { Hono } from 'hono';
-import { config } from '@platform/config/config.js';
+import { sameIdentity } from '@platform/integrations/contract/common.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
@@ -41,13 +41,14 @@ export function presentationRoutes() {
 
         const db = getDb();
         const repo = ctx.entry.productRepo;
+        // ronin's PR, the one the connection's account opened, is told from the session that wrote it.
+        const code = await codeOf(repo);
         const { row, existing } = await requestPresentation(db, {
           repo,
           pr: ctx.prNumber,
           headSha: ctx.files.headSha,
           by: c.env.session.login,
-          // ronin's PR is told from the session that wrote it.
-          source: sameLogin(ctx.files.author, config.githubLogin) ? 'run' : 'reading',
+          source: sameIdentity(ctx.files.authorRef ?? null, code.code.actor.identity) ? 'run' : 'reading',
           again: given.again === true,
         });
         if (!existing) {

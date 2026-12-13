@@ -22,7 +22,6 @@ async function fetchFiles(entry: RepoEntry, prNumber: number): Promise<PrFiles> 
 
   return {
     fetchedAt: new Date().toISOString(),
-    prId: '',
     author: author?.login ?? '',
     authorRef: author,
     headSha,
@@ -38,7 +37,7 @@ const cache = new ReadCache<PrFiles>({
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   forgetMs: 30 * 60_000,
   failed: (previous, error) => ({
-    ...(previous ?? { fetchedAt: '', prId: '', author: '', authorRef: null, headSha: '', baseSha: '', files: [], threads: [] }),
+    ...(previous ?? { fetchedAt: '', author: '', authorRef: null, headSha: '', baseSha: '', files: [], threads: [] }),
     error,
   }),
 });

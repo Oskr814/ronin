@@ -1,17 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 
 // The tracker's name is read from the database (#831).
 useTestDb([]);
 
 const getDiscussion = vi.fn();
-// The page's one query (#368), made of what each half reads.
+// A GitHub issue is still read from GitHub; its PR, by the code contract (#970).
 vi.mock('@platform/github/github.js', () => ({
-  getItemDiscussions: async (issue?: number, pr?: number) => ({
-    ...(issue !== undefined ? { issue: await getDiscussion('issue', issue) } : {}),
-    ...(pr !== undefined ? { pr: await getDiscussion('pr', pr) } : {}),
-  }),
+  getItemDiscussions: async (issue?: number, pr?: number) => {
+    if (pr !== undefined) throw new Error('el PR se lee por el contrato');
+    return issue !== undefined ? { issue: await getDiscussion('issue', issue) } : {};
+  },
 }));
+const { fakeRepoCode, openPr } = await import('./fake-code.js');
+const code = vi.hoisted(() => ({ repo: null as unknown as RepoCode, reads: 0 }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({
+  codeOf: async () => {
+    code.reads++;
+    return code.repo;
+  },
+}));
+// Its files are Archivos' read (files.ts).
+const prFiles = vi.fn();
+vi.mock('../files.js', () => ({ prFiles: (...args: unknown[]) => prFiles(...args) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 // A work of another tracker is read by the issues contract (#501, B5b): the fake.
 const { FakeIssues } = await import('@platform/integrations/fakes/issues.js');
@@ -69,9 +81,23 @@ const discussion = (number: number, comments = 0) => ({
   comments: Array.from({ length: comments }, (_, i) => ({ author: 'a', body: `c${i}`, createdAt: '', url: '' })),
 });
 
-beforeEach(() => {
+let fake: ReturnType<typeof fakeRepoCode>['fake'];
+
+// The PRs the tests open: 849, a slice of 844, and 870, anyone's.
+async function openPrs() {
+  const ref = await openPr(fake, 'acme/product', 849, 'ronin/844/slice-2');
+
+  for (let i = 0; i < 3; i++) fake.world.comment(ref, `c${i}`, { id: 'u-a', login: 'a' });
+  await openPr(fake, 'acme/product', 870, 'feature/a-mano');
+}
+
+beforeEach(async () => {
+  ({ fake, code: code.repo } = fakeRepoCode('acme/product'));
+  code.reads = 0;
+  await openPrs();
   resetDetailCache();
   getDiscussion.mockReset().mockImplementation(async (_kind: string, number: number) => discussion(number, 3));
+  prFiles.mockReset().mockResolvedValue({ files: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }] });
 });
 
 describe('movingPr', () => {
@@ -168,9 +194,53 @@ describe('itemDetail', () => {
   it('reads both halves, each with its own comments', async () => {
     const detail = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
     expect(getDiscussion).toHaveBeenCalledWith('issue', 844);
-    expect(getDiscussion).toHaveBeenCalledWith('pr', 849);
     expect(detail.pr?.comments).toHaveLength(3);
     expect(detail.issue?.comments).toHaveLength(3);
+  });
+
+  it('reads the PR by the code contract, as the page showed it from GitHub (#970)', async () => {
+    // Arrange
+    const ref = code.repo.change(849);
+    fake.world.requestChanges(ref, { id: 'u-ana', login: 'ana' }, 'Falta el total');
+    fake.world.approve(ref, { id: 'u-beto', login: 'beto' });
+    fake.world.setMergeable(ref, false);
+
+    // Act
+    const { pr } = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
+
+    // Assert
+    expect(pr).toMatchObject({
+      number: 849,
+      title: 'PR 849',
+      author: 'ronin[bot]',
+      state: 'OPEN',
+      isDraft: false,
+      mergeable: 'CONFLICTING',
+      baseRefName: 'main',
+      headRefName: 'ronin/844/slice-2',
+      reviews: [
+        { author: 'ana', state: 'CHANGES_REQUESTED', body: 'Falta el total' },
+        { author: 'beto', state: 'APPROVED' },
+      ],
+      decisions: [
+        { author: 'ana', state: 'CHANGES_REQUESTED' },
+        { author: 'beto', state: 'APPROVED' },
+      ],
+      files: ['src/a.ts', 'src/b.ts'],
+      changedFiles: 2,
+    });
+  });
+
+  it("opens without the PR's files when Archivos' read fails", async () => {
+    // Arrange
+    prFiles.mockRejectedValue(new Error('HTTP 502'));
+
+    // Act
+    const { pr } = await itemDetail(ENTRY, { kind: 'pr', number: 849 });
+
+    // Assert
+    expect(pr?.number).toBe(849);
+    expect(pr).not.toHaveProperty('files');
   });
 
   it("brings the issue's Linear issue, also on a PR's page", async () => {
@@ -191,7 +261,7 @@ describe('itemDetail', () => {
 
   it("brings the questions of the PR's description, with their options, also on its issue's page", async () => {
     const body = '## Preguntas\n1. ¿Se cobra el envío?\n   <!-- ronin:opciones ["Sí", "No"] -->\n';
-    getDiscussion.mockImplementation(async (kind: string, number: number) => ({ ...discussion(number), ...(kind === 'pr' ? { body } : {}) }));
+    await fake.updateChange(code.repo.change(849), { body });
     expect((await itemDetail(ENTRY, { kind: 'issue', number: 844, pr: 849 })).questions).toEqual([{ text: '¿Se cobra el envío?', options: ['Sí', 'No'] }]);
     resetDetailCache();
     expect(await itemDetail(ENTRY, { kind: 'issue', number: 844 })).not.toHaveProperty('questions');
@@ -216,20 +286,14 @@ describe('itemDetail', () => {
   });
 
   it("keeps a PR's reviews and threads, also on its issue's page", async () => {
-    getDiscussion.mockImplementation(async (kind: string, number: number) => ({
-      ...discussion(number, 1),
-      ...(kind === 'pr'
-        ? {
-            reviews: [{ author: 'a', body: 'ok', state: 'APPROVED', submittedAt: '' }],
-            threads: [{ path: 'a.ts', line: 1, isResolved: false, isOutdated: false, url: '', comments: [] }],
-          }
-        : {}),
-    }));
+    const ref = code.repo.change(849);
+    fake.world.approve(ref, { id: 'u-a', login: 'a' }, 'ok');
+    await fake.commentAs(ref, { id: 'u-a', login: 'a' }, 'Esto no', { path: 'ronin/844/slice-2.txt', lines: { side: 'head', line: 1 } });
     const own = await itemDetail(ENTRY, { kind: 'pr', number: 849, issue: 844 });
-    expect(own.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'a.ts' }] });
+    expect(own.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'ronin/844/slice-2.txt', line: 1, comments: [{ body: 'Esto no' }] }] });
     resetDetailCache();
     const other = await itemDetail(ENTRY, { kind: 'issue', number: 844, pr: 849 });
-    expect(other.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'a.ts' }] });
+    expect(other.pr).toMatchObject({ reviews: [{ state: 'APPROVED' }], threads: [{ path: 'ronin/844/slice-2.txt' }] });
   });
 
   it('reuses a read while it is fresh, and reads again once a run changed after it', async () => {
@@ -267,8 +331,8 @@ describe('a work of another tracker (#501, B5b)', () => {
     expect(detail.work).toMatchObject({ title: 'El total', body: 'Que sume el envío', status: 'open', comments: [{ author: 'ana', body: 'Falta el envío' }] });
     expect(detail.issue).toBeUndefined();
     expect(detail.pr?.number).toBe(849);
-    expect(getDiscussion).toHaveBeenCalledWith('pr', 849);
-    expect(getDiscussion).not.toHaveBeenCalledWith('issue', expect.anything());
+    expect(detail.pr?.comments).toHaveLength(3);
+    expect(getDiscussion).not.toHaveBeenCalled();
   });
 
   it("previews its slices' PR", () => {
@@ -286,7 +350,7 @@ describe('an item page after a write', () => {
   it('has the comment just posted at once, and confirms it with a read nobody waits for', async () => {
     const ref = { kind: 'issue' as const, number: 844, pr: 849 };
     await itemDetail(ENTRY, ref);
-    expect(getDiscussion).toHaveBeenCalledTimes(2);
+    expect(getDiscussion).toHaveBeenCalledTimes(1);
     const comment = { author: 'oskr814', body: 'Ya está', createdAt: '2026-10-23T05:00:00Z', url: 'https://github.com/acme/product/pull/849#issuecomment-9' };
     addDetailComment('acme/product', 849, comment);
     let release = () => {};
@@ -309,9 +373,12 @@ describe('an item page after a write', () => {
     await itemDetail(ENTRY, ref);
     await itemDetail(ENTRY, other);
     getDiscussion.mockClear().mockImplementation(async (_kind: string, number: number) => ({ ...discussion(number, 3), title: 'después' }));
+    code.reads = 0;
     expireDetails('acme/product', 844, { wait: true });
     expect((await itemDetail(ENTRY, ref)).issue?.title).toBe('después');
-    expect(getDiscussion).toHaveBeenCalledTimes(2);
-    expect((await itemDetail(ENTRY, other)).pr?.title).toBe('#870');
+    expect(getDiscussion).toHaveBeenCalledTimes(1);
+    expect(code.reads).toBe(1);
+    expect((await itemDetail(ENTRY, other)).pr?.title).toBe('PR 870');
+    expect(code.reads).toBe(1);
   });
 });

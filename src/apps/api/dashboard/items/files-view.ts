@@ -66,9 +66,6 @@ export type KeptThread = DiffThread & { ref: ExternalRef };
 
 export interface PrFiles {
   fetchedAt: string;
-  // Legacy, until items/decision.ts writes through the contract: always
-  // empty, the contract doesn't give GitHub's node id.
-  prId: string;
   // Who opened the PR: they can't approve it or ask for changes on it.
   author: string;
   authorRef?: IdentityRef | null;

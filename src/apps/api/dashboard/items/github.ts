@@ -2,7 +2,10 @@ import { keptOf, openSessions } from '@domains/previews/live-edit/store.js';
 import { specViews } from '@domains/spec/store.js';
 import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
-import { listOpenIssues, listOpenPrsWithChecks, listPrClosingIssues, listRecentlyClosed, type RecentlyClosed, type OpenPr } from '@platform/github/github.js';
+import { listOpenIssues, listRecentlyClosed, type RecentlyClosed } from '@platform/github/github.js';
+import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
+import type { ListedChange } from '@platform/integrations/contract/code-content.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -10,10 +13,11 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '@domains/previews/preview.js';
 import { modelWorks } from './works.js';
-import type { IssueView, RepoGithub, PreviewView } from './types.js';
+import type { IssueView, OpenPr, RepoGithub, PreviewView } from './types.js';
 
 // What the dashboard reads from GitHub (#65), per repo: every open issue, for
-// the search and to delegate one (#100); every open PR with its checks and the issues it closes; and
+// the search and to delegate one (#100); every open PR with its checks and
+// the issues it closes, by the code contract (#970); and
 // how the latest closed ones closed (#129). Plus what this runner keeps about them: the
 // reasons it blocked them (local state) and the previews it has up.
 //
@@ -54,6 +58,65 @@ export function linkPrs(
   return links;
 }
 
+// Every open PR may be listed: what gh's list read at most.
+const OPEN_PRS_LIMIT = 300;
+
+const OUTCOMES: Record<Check['state'], OpenPr['checks'][number]['outcome']> = { success: 'passed', skipped: 'passed', failure: 'failed', pending: 'pending' };
+
+const DECISIONS: Record<ReviewDecision, OpenPr['reviewDecision']> = {
+  approved: 'APPROVED',
+  changes_requested: 'CHANGES_REQUESTED',
+  review_required: 'REVIEW_REQUIRED',
+};
+
+// An open PR as the dashboard lists it, from the code contract (#970).
+function openPrOf(change: ListedChange, number: number): OpenPr {
+  return {
+    number,
+    title: change.title,
+    url: change.url,
+    author: change.author?.login ?? '',
+    isDraft: change.draft,
+    headRefName: change.branch,
+    baseRefName: change.base,
+    reviewDecision: change.reviewDecision ? DECISIONS[change.reviewDecision] : '',
+    checks: change.checks.map((c) => ({ name: c.name, outcome: OUTCOMES[c.state] })),
+    mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
+    ...(change.headSha ? { headRefOid: change.headSha } : {}),
+  };
+}
+
+// The number people call a change by, at the end of its key (owner/repo#12, !12).
+function changeNumber(key: string): number | null {
+  const n = /(\d+)$/.exec(key)?.[1];
+
+  return n === undefined ? null : Number(n);
+}
+
+// The number of a work of this same repo it closes, by its key (owner/repo#3).
+function closedIn(repo: string, key: string): number | null {
+  const at = key.lastIndexOf('#');
+
+  return at > 0 && key.slice(0, at).toLowerCase() === repo.toLowerCase() ? changeNumber(key) : null;
+}
+
+// Every open PR with its checks, and the issues of the repo each one closes.
+async function openPrs(repo: string): Promise<{ prs: OpenPr[]; closing: Record<number, number[]> }> {
+  const code = await codeOf(repo);
+  const listed = await code.code.listChanges(code.project, { state: 'open', first: OPEN_PRS_LIMIT });
+  const prs: OpenPr[] = [];
+  const closing: Record<number, number[]> = {};
+  for (const change of listed) {
+    const number = changeNumber(change.key);
+    if (number === null) continue;
+
+    prs.push(openPrOf(change, number));
+    closing[number] = change.closes.flatMap((key) => closedIn(repo, key) ?? []);
+  }
+
+  return { prs, closing };
+}
+
 // How the latest closed issues and PRs closed, per repo, as last read.
 const lastClosed = new Map<string, RecentlyClosed>();
 
@@ -66,10 +129,9 @@ export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue' | 's
 
 async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
   return withActiveRepo(entry, async () => {
-    const [openIssues, listed, closing, closed, blocks, own] = await Promise.all([
+    const [openIssues, { prs: listed, closing }, closed, blocks, own] = await Promise.all([
       listOpenIssues(),
-      listOpenPrsWithChecks(),
-      listPrClosingIssues(),
+      openPrs(entry.productRepo),
       // Only for the icons: without it the dashboard still works, with the
       // last one read (GitHub failing for a moment shouldn't forget how they closed).
       listRecentlyClosed().then(

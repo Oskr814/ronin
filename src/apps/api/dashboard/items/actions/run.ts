@@ -2,7 +2,8 @@ import { unblockStuckWrites } from '@domains/model/stuck-writes.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
-import { closeIssue, commentOnIssue, rerunFailedChecks, type Posted } from '@platform/github/github-as-user.js';
+import { closeIssue, commentOnIssue, type Posted } from '@platform/github/github-as-user.js';
+import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, type Command } from '@platform/commands/store.js';
 import { issueResource } from '@platform/locks/locks.js';
@@ -12,6 +13,18 @@ import { askRonin } from './ask.js';
 import { listActions } from './list.js';
 import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
 import { ActionError, actionComment, MAX_TEXT } from './view.js';
+
+// The PR's failed checks run again as the person, by the code contract
+// (#970): how many runs went again. A host without its own CI
+// (CodeCapabilities.ciJobs) has nothing to run again.
+export async function rerunAsPerson(session: Pick<Session, 'login'>, repo: string, prNumber: number): Promise<{ runs: number }> {
+  const code = await codeOf(repo);
+  if (!code.code.ci) throw new ActionError('Este repositorio no vuelve a correr sus checks desde el tablero.');
+
+  const as = await personIdentity(session.login, code);
+
+  return { runs: await code.code.ci.rerunFailedChecks(code.change(prNumber), as) };
+}
 
 export async function runAction(
   entry: RepoEntry,
@@ -26,7 +39,7 @@ export async function runAction(
   rawApp?: unknown,
   close: (token: string, repo: string, number: number) => Promise<{ url: string }> = closeIssue,
   wake?: Wake,
-  rerun: (token: string, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunFailedChecks,
+  rerun: (session: Pick<Session, 'login'>, repo: string, prNumber: number) => Promise<{ runs: number }> = rerunAsPerson,
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = listActions(ref, gh, detail, session.login, apps).find((a) => a.id === id);
   if (!action || action.opens) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
@@ -93,10 +106,12 @@ export async function runAction(
     return posted ? { url: posted.url } : {};
   }
   if (action.id === 'rerun-checks') {
-    const { runs, url } = await rerun(session.token, entry.productRepo, target);
+    const { runs } = await rerun(session, entry.productRepo, target);
     if (runs === 0) throw new ActionError('GitHub no tiene corridas fallidas de Actions en el último commit: el check que falla no es de Actions.');
     log.info(`tablero: ${session.login} relanzó ${runs} ${runs === 1 ? 'corrida' : 'corridas'} de ${entry.productRepo}#${target}`);
-    return { url, runs };
+    const url = gh?.prs.find((p) => p.number === target)?.url;
+
+    return url ? { url, runs } : { runs };
   }
   if (action.id === 'close-issue') {
     // The reason first, so it's on the issue when it closes.
@@ -136,6 +151,8 @@ export async function recordIssueAnswers(entry: RepoEntry, issueNumber: number, 
 // A comment on the item's issue or PR (its tab's), as the person, from the
 // box under its conversation: the same comment they'd leave on GitHub, and
 // ronin reads it as such, when it takes the issue or when it's mentioned.
+// On the PR, by the code contract (#970); on a GitHub issue, still with
+// the person's token (`post`).
 export async function runComment(
   entry: RepoEntry,
   detail: ItemDetail | undefined,
@@ -148,8 +165,16 @@ export async function runComment(
   if (!doc) throw new ActionError(on === 'issue' ? 'Este ítem no tiene un issue.' : 'Este ítem no tiene un pull request.');
   const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (!text) throw new ActionError('Falta el texto.');
-  const posted = await post(session.token, entry.productRepo, doc.number, text);
+  const posted = on === 'pr' ? await commentOnPr(session, entry.productRepo, doc.number, text) : await post(session.token, entry.productRepo, doc.number, text);
   log.info(`tablero: ${session.login} comentó en ${entry.productRepo}#${doc.number} (${posted.url})`);
   // As the item's page shows it, for the dashboard's cache (items/routes.ts).
   return { url: posted.url, number: doc.number, comment: { author: session.login, body: text, createdAt: new Date().toISOString(), url: posted.url } };
+}
+
+async function commentOnPr(session: Pick<Session, 'login'>, repo: string, prNumber: number, text: string): Promise<{ url: string }> {
+  const code = await codeOf(repo);
+  const as = await personIdentity(session.login, code);
+  const comment = await code.code.commentAs(code.change(prNumber), as, text);
+
+  return { url: comment.url ?? '' };
 }

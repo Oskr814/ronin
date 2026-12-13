@@ -1,4 +1,3 @@
-import type { Discussion } from '@platform/github/github.js';
 import { itemKindOf } from '@platform/github/github.js';
 import { approvedHere, getInternalReviews, getOwnApprovals, type OwnApproval } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
@@ -12,7 +11,7 @@ import { stuckWritesOf } from '@domains/model/stuck-writes.js';
 import type { StuckWrites } from '@domains/model/types.js';
 import { readPreviewOf } from '@domains/previews/preview.js';
 import { itemDetail, movingPr, previewPrOf, refNumbers, resolveItem, stuckScope } from '../detail.js';
-import type { ItemRef, PreviewDetail, RepoGithub } from '../types.js';
+import type { Discussion, ItemRef, PreviewDetail, RepoGithub } from '../types.js';
 import { prFiles, warmPrFiles } from '../files.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';

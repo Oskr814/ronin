@@ -36,13 +36,10 @@ export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
             ? await noteClosing(ctx.entry.productRepo, { issue: issueNumber, pr: files.prNumber }, reason, c.env.session.login)
             : null;
         try {
-          // What the dashboard keeps of the person's pending review is the
-          // contract's (#970); items/decision.ts still writes with GitHub's
-          // own, so it reads that one itself until it goes through the contract.
           const pending = await knownPending(c.env.session, ctx.entry.productRepo, files.prNumber);
           const done = await runDecision(
             ctx.entry,
-            { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr },
+            { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr, pending },
             c.env.session,
             given,
             config.githubLogin,

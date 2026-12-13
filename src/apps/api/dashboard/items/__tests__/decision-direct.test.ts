@@ -2,28 +2,24 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { listCommands } from '@platform/commands/store.js';
-import type { Discussion } from '@platform/github/github.js';
+import type { Discussion } from '../types.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 
 // An adjustment in words or the answers to the questions, asked straight to
 // ronin (#446): a command, and the PR's run woken now; nothing on GitHub.
-const pendingReview = vi.fn();
-const submitReview = vi.fn();
-const commentOnIssue = vi.fn();
-vi.mock('@platform/github/github-as-user.js', () => ({
-  pendingReview: (...args: unknown[]) => pendingReview(...args),
-  submitReview: (...args: unknown[]) => submitReview(...args),
-  commentOnIssue: (...args: unknown[]) => commentOnIssue(...args),
-  discardReview: vi.fn(),
-  closePr: vi.fn(),
-  closeIssue: vi.fn(),
-}));
+// The PR, in the fake code integration (#970).
+const { fakeRepoCode, openPr } = await import('./fake-code.js');
+const code = vi.hoisted(() => ({ repo: null as unknown as RepoCode }));
+const PERSON = vi.hoisted(() => ({ id: 'u-ana', login: 'ana-dev' }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
 const { runDecision } = await import('../decision.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const SESSION = { login: 'ana-dev', token: 'gho_user' };
-const FILES = { fetchedAt: '', prId: 'PR_1', author: 'ronin-agent', headSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), files: [], threads: [] };
+const FILES = { fetchedAt: '', author: 'ronin-agent', headSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), files: [], threads: [] };
 const PR: Discussion = {
   number: 918,
   title: 't',
@@ -49,11 +45,20 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     setDb(null);
     await drop();
   });
+  let fake: ReturnType<typeof fakeRepoCode>['fake'];
+  let ref: ExternalRef;
+  const written = async () => {
+    const { comments, reviews } = await fake.discussion(ref);
+
+    return { comments: comments.map((c) => c.body), reviews: reviews.map((r) => r.state) };
+  };
+  const leavePending = () => fake.pendingReviews!.addPendingComment(ref, PERSON, { path: 'src/total.ts', lines: { side: 'head', line: 1 } }, 'Ojo');
+
   beforeEach(async () => {
     setDb(db);
     vi.clearAllMocks();
-    pendingReview.mockResolvedValue(null);
-    commentOnIssue.mockResolvedValue({ url: 'https://github.com/acme/product/pull/918#issuecomment-1' });
+    ({ fake, code: code.repo } = fakeRepoCode('acme/product'));
+    ref = await openPr(fake, 'acme/product', 918, 'ronin/912/slice-1', { files: { 'src/total.ts': 'export const total = 0;\n' } });
     await db.deleteFrom('commands').execute();
   });
 
@@ -68,7 +73,7 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
       status: 'queued',
     });
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(await written()).toEqual({ comments: [], reviews: [] });
     const answered = await runDecision(ENTRY, target(), SESSION, { decision: 'answer', text: '1. Sí' }, 'ronin-agent', wake);
     expect(answered.command?.kind).toBe('answer');
     expect((await listCommands(db, 'acme/product', [918])).map((c) => c.kind)).toEqual(['answer', 'adjust']);
@@ -88,7 +93,7 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
   });
 
   it('asks for a change from a range of Archivos with where it is, leaving the pending review alone (#491)', async () => {
-    pendingReview.mockResolvedValue({ id: 'R_1', threads: [] });
+    await leavePending();
     const files = { ...FILES, files: [{ path: 'src/total.ts', status: 'modified' as const, additions: 1, deletions: 0 }] };
 
     const done = await runDecision(
@@ -101,8 +106,8 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     );
 
     expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'En `src/total.ts`, líneas 12–14:\n\nQue redondee a dos decimales' } });
-    expect(submitReview).not.toHaveBeenCalled();
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(await written()).toEqual({ comments: [], reviews: [] });
+    expect(await fake.pendingReviews!.pendingReview(ref, PERSON)).not.toBeNull();
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
     await expect(
       runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'x', path: 'otro.ts', subject: 'file' }, 'ronin-agent', wake),
@@ -110,12 +115,11 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
   });
 
   it('sends the line comments from Archivos as a review, and asks ronin for them as a command (#831)', async () => {
-    pendingReview.mockResolvedValueOnce({ id: 'PRR_1', threads: [] });
+    await leavePending();
 
     await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Mirá los comentarios' }, 'ronin-agent', wake);
 
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1', event: 'COMMENT' }));
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(await written()).toEqual({ comments: [], reviews: ['commented'] });
     expect((await listCommands(db, 'acme/product', [918])).map((c) => c.args.text)).toEqual(['/fix-comments\n\nMirá los comentarios']);
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
   });
