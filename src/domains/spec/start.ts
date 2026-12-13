@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import type { OwnApproval } from '@platform/state/local-state.js';
-import { activeCode, numberOfChange } from '@domains/model/repo-code.js';
+import { activeCode } from '@domains/model/repo-code.js';
 
 // When a spec's pull request starts its work (docs/DESIGN.md §1), read
 // through the repo's code integration (#970, stage 2).
@@ -37,7 +37,7 @@ export async function readSpecPrs(numbers: number[]): Promise<SpecPrView[]> {
     change
       ? [
           {
-            number: numberOfChange(change),
+            number: change.number,
             state: STATES[change.state],
             isDraft: change.draft,
             headRefName: change.branch,

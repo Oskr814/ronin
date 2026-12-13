@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { FailedCheck } from '@platform/agents/failure-signature.js';
 import { config } from '@platform/config/config.js';
-import type { PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from './types.js';
 import { sameIdentity, type Actor, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
-import { signature, withSignature } from '@platform/integrations/contract/signature.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { recordActionsExhausted } from '@platform/integrations/github/quota.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
@@ -21,16 +22,6 @@ const LIST_LIMIT = 300;
 
 // GitHub cuts a status's description at this length.
 const STATUS_DESCRIPTION_MAX = 140;
-
-// The number people call the change by: the end of its key (owner/repo#12, !12).
-export function numberOfChange(change: Pick<ExternalChange, 'key'>): number {
-  const match = /(\d+)$/.exec(change.key);
-  if (!match) throw new Error(`el cambio ${change.key} no tiene número`);
-
-  return Number(match[1]);
-}
-
-const numberOfRef = (ref: ExternalRef) => Number(/(\d+)$/.exec(ref.id)?.[1] ?? NaN);
 
 // What its CI says of its code, without ronin's own statuses (ronin/review,
 // ronin/fix-comments…), which report ronin's work on it. With none at all,
@@ -52,7 +43,7 @@ const DECISIONS = { approved: 'APPROVED', changes_requested: 'CHANGES_REQUESTED'
 // The change as the tick has always read a pull request.
 export function statusOfChange(change: ExternalChange, runsCi = true): PullRequestStatus {
   return {
-    number: numberOfChange(change),
+    number: change.number,
     state: STATES[change.state],
     reviewDecision: change.reviewDecision ? DECISIONS[change.reviewDecision] : '',
     ...checksOfChange(change, runsCi),
@@ -130,13 +121,12 @@ export async function readPrHead(number: number): Promise<PrHead> {
 }
 
 // What ronin writes with an account that is also a person's (personal
-// mode, #503) carries its signature, as what the outbox sends.
+// mode, #503) carries its signature, as what the outbox sends. Without an
+// identity of its own, the account is the configured login.
 export function signedFor(integration: { actor: Actor }, body: string): string {
-  if (integration.actor.distinctActor) return body;
+  const own = integration.actor.identity ? null : { login: config.githubLogin, name: config.githubLogin };
 
-  const login = integration.actor.identity?.login ?? config.githubLogin;
-
-  return withSignature(body, signature({ login, name: login }));
+  return signedAs(integration.actor, body, own);
 }
 
 // The key of a comment of ronin's: the same text on the same pull request
@@ -261,17 +251,10 @@ export async function mergeSpecPr(number: number): Promise<void> {
 export async function openPr(input: { branch: string; base: string; title: string; body: string; draft: boolean }): Promise<{ number: number; url: string }> {
   const repo = await activeCode();
   const ref = await repo.code.openChange({ project: repo.project, ...input, body: signedFor(repo.code, input.body) });
+  const opened = await repo.code.getChange(ref);
 
-  return { number: numberOfRef(ref), url: ref.url ?? (await repo.code.getChange(ref)).url };
+  return { number: opened.number, url: opened.url };
 }
-
-// A login as GitHub writes it in each API (`ronin[bot]`, `app/ronin`), without case.
-const loginKey = (login: string | undefined) =>
-  (login ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/^app\//, '')
-    .replace(/\[bot\]$/, '');
 
 // Whether the account is the connection's own: ronin's. Without an identity
 // of its own, the configured login.
@@ -281,7 +264,7 @@ function isRonin(code: { actor: Actor }, who: IdentityRef | null): boolean {
   const own = code.actor.identity;
   if (own) return sameIdentity(who, own);
 
-  return loginKey(who.login) !== '' && loginKey(who.login) === loginKey(config.githubLogin);
+  return sameLogin(who.login, config.githubLogin);
 }
 
 // An open thread on the diff, as the agent's actions name it: by its ref's

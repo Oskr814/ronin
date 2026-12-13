@@ -1,7 +1,5 @@
 import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { roninAssignable } from '@platform/github/assignable.js';
-import { addIssueAssignees } from '@platform/github/github.js';
 import { openPr } from '@domains/model/repo-code.js';
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
@@ -14,8 +12,6 @@ import { workTargetOf } from './milestones.js';
 // base, opened as the work's change when the model has the issue (its
 // tracker's line on top, as a slice's), and handed to ronin in the model
 // (#970), which is how the tick finds it approved (discoverAssignedSpecs).
-// On GitHub it's also assigned to ronin's account, for people to see:
-// nothing reads that.
 
 export const PR_NOTE =
   'Para pedirle cambios a ronin, escríbele en la conversación del spec, en la pestaña Issue del tablero, o menciónalo aquí (o **Ajustar** en el tablero). Cuando esté listo, apruébalo: es la señal para que lo mergee y arranque las slices en el mismo issue.';
@@ -32,11 +28,6 @@ export async function openSpecPr(db: Db, session: SpecSession, input: { title: s
     opened = await openPr({ branch: session.branch, base, title: input.title, body, draft: true });
   }
   await setSpecPrState(db, session.repo, opened.number, 'ready');
-  // A GitHub App can't be assigned (#610).
-  if (roninAssignable())
-    await addIssueAssignees(opened.number, [config.githubLogin]).catch((error) =>
-      log.error(`spec ${session.issueKey}: no se pudo asignar a ronin el pull request #${opened.number}`, error),
-    );
 
   return opened;
 }

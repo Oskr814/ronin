@@ -1,6 +1,7 @@
 // The issues in progress and their jobs, and the works that finished outside.
 import { currentCycle, linearKey } from '@platform/linear/linear-api.js';
-import type { TrackingIssue, PullRequestStatus } from '@platform/github/github.js';
+import type { TrackingIssue } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@domains/model/types.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
 import { issueJobPriority } from '@platform/workers/priority.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';

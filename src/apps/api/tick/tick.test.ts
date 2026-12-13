@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
 import type { StackedPr, TickWork } from '@domains/model/types.js';
-import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
+import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
 
 const existsSync = vi.fn();
 vi.mock('node:fs', () => ({

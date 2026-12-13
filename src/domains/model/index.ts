@@ -57,7 +57,19 @@ export {
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
 export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue, otherTracker, repoTracker, workByKey } from './tracker-work.js';
 export type { RepoTracker } from './tracker-work.js';
-export type { BranchId, ClosedAs, ModelSlice, StackedPr, StuckWrites, TickWork, WorkTarget, WorkTechnical, WorkingWork, WorkPause } from './types.js';
+export type {
+  BranchId,
+  ClosedAs,
+  ModelSlice,
+  PullRequestStatus,
+  StackedPr,
+  StuckWrites,
+  TickWork,
+  WorkTarget,
+  WorkTechnical,
+  WorkingWork,
+  WorkPause,
+} from './types.js';
 export { recordEvent } from './work/events.js';
 export { InvalidMoveError } from './work/states.js';
 export type { Querier } from './work/types.js';
@@ -69,7 +81,6 @@ export {
   markPrReady,
   mergeApprovedPr,
   mergeSpecPr,
-  numberOfChange,
   openPr,
   openPrs,
   openRoninPrs,

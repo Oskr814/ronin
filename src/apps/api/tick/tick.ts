@@ -1,6 +1,7 @@
 import { ensureCloned } from '@platform/git/clone.js';
 import { processLinearAssignments } from '@platform/linear/linear-assign.js';
-import type { TrackingIssue, PullRequestStatus } from '@platform/github/github.js';
+import type { TrackingIssue } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@domains/model/types.js';
 import { openRoninPrs } from '@domains/model/repo-code.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
 import { runJobs } from '@platform/workers/concurrency.js';

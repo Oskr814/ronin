@@ -1,13 +1,12 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
-import type { PullRequestStatus } from '@platform/github/github.js';
 import { commentOnPr, prFileStatuses } from '@domains/model/repo-code.js';
 import { log } from '@platform/logger.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { readZones } from '@platform/agents/zones.js';
-import type { WorkTechnical } from '@domains/model/types.js';
+import type { PullRequestStatus, WorkTechnical } from '@domains/model/types.js';
 import { gateOf } from './gate.js';
 import { autonomyDb, LEVEL_NAME, LEVELS, levelOf, lowerLevel, tacitWindowOf } from './levels.js';
 import type { ReviewLevel, Shadowed } from './types.js';

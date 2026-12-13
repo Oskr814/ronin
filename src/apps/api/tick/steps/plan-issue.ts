@@ -1,5 +1,5 @@
 // The issue's pass with the planner deciding, and its error handling.
-import { isTransientGhError, type TrackingIssue, type PullRequestStatus } from '@platform/github/github.js';
+import { isTransientGhError, type TrackingIssue } from '@platform/github/github.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
 import { readRepoIssue } from '@domains/model/repo-issues.js';
@@ -7,7 +7,7 @@ import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
-import type { StackedPr } from '@domains/model/types.js';
+import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';

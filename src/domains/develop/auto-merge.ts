@@ -1,4 +1,5 @@
-import { addIssueLabel, listOpenPrsForAutoMerge, removeIssueLabel, type PullRequestStatus } from '@platform/github/github.js';
+import { addIssueLabel, listOpenPrsForAutoMerge, removeIssueLabel } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@domains/model/types.js';
 import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import {
@@ -13,7 +14,7 @@ import {
   setAutoMergeDefaulted,
   type OwnApproval,
 } from '@platform/state/local-state.js';
-import { openQuestions } from '@platform/github/pr-body.js';
+import { openQuestions } from '@platform/integrations/contract/change-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { workBranchOf } from '../model/stack.js';

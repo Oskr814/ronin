@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import type { WorkTechnical } from '@domains/model/types.js';
-import type { PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@domains/model/types.js';
 import { fakeRepo, type FakeRepo } from '@domains/model/__tests__/fake-repo.js';
 
 const db = useTestDb(['change_autonomy', 'autonomy_levels']);

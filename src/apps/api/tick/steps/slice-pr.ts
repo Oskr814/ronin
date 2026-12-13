@@ -2,15 +2,15 @@
 // was asked from the tablero on it and the slices that merged.
 import { claimTableroMentions, isFixCommentsRequest, releaseTableroMentions, settleTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { linearIdInPr, linearRefFrom, withLinearLink } from '@platform/linear/linear.js';
-import type { TrackingIssue, PullRequestStatus, Comment } from '@platform/github/github.js';
+import type { TrackingIssue } from '@platform/github/github.js';
 import { othersOpenThreads, readPrStatus, retargetDependents, setPrBody, setRoninStatus } from '@domains/model/repo-code.js';
 import { repoIssueComments } from '@domains/model/repo-issues.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import type { StackedPr } from '@domains/model/types.js';
+import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
-import { withDashboardFooter } from '@platform/github/pr-body.js';
+import { withDashboardFooter } from '@platform/integrations/contract/change-body.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { noteMergedChange } from '@domains/develop/autonomy/outcomes.js';
 import { changeAutonomyStep, settleShadowOnMerge } from '@domains/develop/autonomy/changes.js';
@@ -74,7 +74,7 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   // local to this flow, never reach tick()'s catch and put the whole issue
   // in `blocked` (which also emails a human). Each one is taken here:
   // another process may have it.
-  let asked: Comment[] = [];
+  let asked: Awaited<ReturnType<typeof tableroMentions>> = [];
   try {
     asked = await claimTableroMentions(await tableroMentions(activeRepo().productRepo, pr.number));
   } catch (error) {
