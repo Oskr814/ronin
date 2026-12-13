@@ -240,8 +240,8 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
     const { trustedFixCandidates } = await findPrsNeedingReview();
 
     expect(trustedFixCandidates[0].openThreads).toEqual([
-      { id: own.id, body: 'finding ronin itself posted earlier' },
-      { id: person.id, body: 'Debería ir bajo /api' },
+      { id: own.id, commentId: expect.any(Number), body: 'finding ronin itself posted earlier' },
+      { id: person.id, commentId: expect.any(Number), body: 'Debería ir bajo /api' },
     ]);
   });
 

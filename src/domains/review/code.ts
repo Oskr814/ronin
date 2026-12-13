@@ -1,34 +1,18 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { sameIdentity, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
-import type { CodeIntegration } from '@platform/integrations/contract/code.js';
+import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
+import type { ChangeStatus, CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { DiffThread, SubmittedReview } from '@platform/integrations/contract/code-review.js';
-import { signature, withSignature } from '@platform/integrations/contract/signature.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import type { BotThread } from './types.js';
 
 // What the review reads and writes of a PR, through the active repo's code
 // integration (#970): its threads, the last commit ronin reviewed, its
-// status, and the signature of what ronin writes with an account that
-// doesn't tell it from a person.
+// status, and whether an account is ronin's.
 
 export const reviewCode = (): Promise<RepoCode> => codeOf(activeRepo().productRepo);
-
-// The number people call the change by (#12, !12): the end of its key.
-export function changeNumber(key: string): number | null {
-  const match = /[#!](\d+)$/.exec(key);
-
-  return match ? Number(match[1]) : null;
-}
-
-// A login as GitHub writes it in each API (`ronin[bot]`, `app/ronin`), without case.
-const loginKey = (login: string | undefined) =>
-  (login ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/^app\//, '')
-    .replace(/\[bot\]$/, '');
 
 // Whether the account is the connection's own: ronin's. Without an identity
 // of its own, the configured login.
@@ -38,25 +22,7 @@ export function isRonin(code: Pick<CodeIntegration, 'actor'>, who: IdentityRef |
   const own = code.actor.identity;
   if (own) return sameIdentity(who, own);
 
-  const key = loginKey(who.login);
-
-  return key !== '' && key === loginKey(config.githubLogin);
-}
-
-// What ronin writes, signed when its account is the dev's (personal, #503).
-export function signedBy(code: Pick<CodeIntegration, 'actor'>, body: string): string {
-  if (code.actor.distinctActor) return body;
-
-  return withSignature(body, signature({ login: config.githubLogin, name: config.githubLogin }));
-}
-
-// The REST id of a comment on GitHub (`review-comment:123`): how the actions
-// of an agent still name the first comment of a thread (#257). Gone once
-// they take the thread's ref.
-export function restCommentId(ref: ExternalRef): number | undefined {
-  const id = Number(ref.id.slice(ref.id.lastIndexOf(':') + 1));
-
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return sameLogin(who.login, config.githubLogin);
 }
 
 export interface ChangeThread extends BotThread {
@@ -67,13 +33,15 @@ export interface ChangeThread extends BotThread {
 // Every thread on the PR's diff, open and resolved, each with what the
 // review reads of it; each caller filters them.
 export async function threadsOf(repo: RepoCode, prNumber: number): Promise<ChangeThread[]> {
-  return threadsIn(repo.code, (await repo.code.discussion(repo.change(prNumber))).threads);
+  return threadsIn(repo.code, await repo.code.threads(repo.change(prNumber)));
 }
 
-export function threadsIn(code: Pick<CodeIntegration, 'actor'>, threads: DiffThread[]): ChangeThread[] {
+// A thread's `commentId` is its first comment's number (commentNumber): how
+// an agent's actions name it (#257), and find it again with threadOf.
+export function threadsIn(code: Pick<CodeIntegration, 'actor' | 'commentNumber'>, threads: DiffThread[]): ChangeThread[] {
   return threads.map((t) => {
     const [first, ...rest] = t.comments;
-    const commentId = first ? restCommentId(first.ref) : undefined;
+    const commentId = first ? (code.commentNumber(first.ref) ?? undefined) : undefined;
 
     return {
       id: t.ref.id,
@@ -113,7 +81,7 @@ export function lastMarkedReviewSha(code: Pick<CodeIntegration, 'actor'>, review
   return latest?.sha;
 }
 
-export type ReviewStatusState = 'pending' | 'success' | 'error';
+export type ReviewStatusState = ChangeStatus['state'];
 
 // ronin's status on the PR's head (`ronin/review` by default), for whoever
 // watches its checks: running, done, failed. Informational: a failure to
@@ -130,7 +98,7 @@ export async function setReviewStatus(
     const repo = await reviewCode();
     await repo.code.setStatus(repo.change(prNumber), {
       name,
-      state: state === 'error' ? 'failure' : state,
+      state,
       description,
       ...(opts.sha ? { commitSha: opts.sha } : {}),
     });

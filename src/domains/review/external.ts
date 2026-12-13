@@ -6,7 +6,7 @@ import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import type { SubmittedReview } from '@platform/integrations/contract/code-review.js';
-import { changeNumber, isRonin, lastMarkedReviewSha, reviewCode, threadsIn, threadsOf } from './code.js';
+import { isRonin, lastMarkedReviewSha, reviewCode, threadsIn, threadsOf } from './code.js';
 import type { ReviewCandidate, TrustedFixCandidate } from './types.js';
 
 // The last reviewed SHA as the PR shows it (ronin's review marker), else the
@@ -45,10 +45,9 @@ async function openExternalPrs(repo: RepoCode): Promise<ExternalPr[]> {
   if (open.length === OPEN_PR_LIMIT) log.error(`findPrsNeedingReview: alcanzó el límite de ${OPEN_PR_LIMIT}, puede haber pull requests no traídos`);
 
   return open.flatMap((pr) => {
-    const number = changeNumber(pr.key);
-    if (number === null || pr.draft || isRonin(repo.code, pr.author)) return [];
+    if (pr.draft || isRonin(repo.code, pr.author)) return [];
 
-    return [{ number, headRefName: pr.branch, headRefOid: pr.headSha, baseRefName: pr.base, isCrossRepository: pr.fromFork }];
+    return [{ number: pr.number, headRefName: pr.branch, headRefOid: pr.headSha, baseRefName: pr.base, isCrossRepository: pr.fromFork }];
   });
 }
 

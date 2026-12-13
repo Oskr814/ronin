@@ -5,7 +5,7 @@ import { log } from '@platform/logger.js';
 import { reviewTask } from './prompts.js';
 import { reviewPr } from './publish.js';
 import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import { changeNumber, reviewCode, setReviewStatus } from './code.js';
+import { reviewCode, setReviewStatus } from './code.js';
 
 // The internal review of ronin's own PRs (#194): all of their code is
 // written by AI, so before a person reviews one, the same review that ronin
@@ -39,11 +39,7 @@ async function openRoninHeads(): Promise<Array<{ number: number; headRefOid: str
   const repo = await reviewCode();
   const open = await repo.code.listChanges(repo.project, { state: 'open', branchPrefix: 'ronin/', first: OPEN_PR_LIMIT });
 
-  return open.flatMap((pr) => {
-    const number = changeNumber(pr.key);
-
-    return number === null ? [] : [{ number, headRefOid: pr.headSha }];
-  });
+  return open.map((pr) => ({ number: pr.number, headRefOid: pr.headSha }));
 }
 
 // Whether the PR's head still needs its internal review: not done yet, and

@@ -8,7 +8,8 @@ import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { loadReviewCriteria } from './criteria.js';
 import type { ReviewCriteria, ExternalReviewOutput, ReviewFinding, ReviewMode, ClosingState, RenderContext, ReviewCandidate, ReviewThread } from './types.js';
-import { restCommentId, reviewCode, signedBy } from './code.js';
+import { reviewCode } from './code.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { parseReviewOutput } from './output.js';
 import {
   applyScopeRules,
@@ -252,12 +253,12 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
     change,
     {
       verdict: 'comment',
-      body: signedBy(code.code, body),
+      body: signedAs(code.code.actor, body),
       commitSha: candidate.headSha,
       comments: comments.map((c) => ({
         path: c.path,
         lines: { side: 'head', line: c.line, ...(c.startLine != null && c.startLine < c.line ? { startLine: c.startLine } : {}) },
-        body: signedBy(code.code, c.body),
+        body: signedAs(code.code.actor, c.body),
       })),
     },
     null,
@@ -274,10 +275,9 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
 // comment of the PR otherwise (a review's own text has no thread to reply in).
 async function replyToMention(code: RepoCode, prNumber: number, reply: ExternalReviewOutput['mentionReplies'][number]): Promise<void> {
   const change = code.change(prNumber);
-  const body = signedBy(code.code, reply.body);
+  const body = signedAs(code.code.actor, reply.body);
   if (reply.kind === 'review') {
-    const { threads } = await code.code.discussion(change);
-    const thread = threads.find((t) => t.comments.some((c) => restCommentId(c.ref) === reply.commentId));
+    const thread = await code.code.threadOf(change, code.code.commentRef(code.project, reply.commentId, true));
     if (thread) {
       await code.code.reply(change, thread.ref, body, null);
       return;

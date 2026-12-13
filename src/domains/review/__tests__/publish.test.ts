@@ -286,12 +286,15 @@ describe('runExternalReview — publishing', () => {
   });
 
   it('replies to a mention on the diff in its thread', async () => {
-    const thread = { ref: threadRef('T7'), comments: [{ ref: { connectionId: 'conn-code', kind: 'comment', id: 'review-comment:43' } }] };
-    vi.spyOn(repo.code, 'discussion').mockResolvedValue({ comments: [], reviews: [], threads: [thread] } as never);
+    const thread = { ref: threadRef('T7') };
+    const threadOf = vi
+      .spyOn(repo.code, 'threadOf')
+      .mockImplementation(async (_change, comment) => (repo.code.commentNumber(comment) === 43 ? (thread as never) : null));
     agentWrites({ mentionReplies: [{ commentId: 43, kind: 'review', body: 'Hecho' }] });
 
     await runExternalReview({ ...candidate, mentions: [{ id: 43, kind: 'review' as const, body: '@ronin mirá', reactionsEyes: 0, authorLogin: 'dev' }] });
 
+    expect(threadOf).toHaveBeenCalledWith(repo.change(305), repo.code.commentRef(repo.project, 43));
     expect(replyInThread).toHaveBeenCalledWith(repo.change(305), threadRef('T7'), 'Hecho', null);
     expect(comment).not.toHaveBeenCalled();
   });

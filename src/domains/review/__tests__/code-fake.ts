@@ -34,7 +34,7 @@ export async function openPr(
   repo.code.changes.get(ref.id)!.author = opts.author === undefined ? PERSON : opts.author;
   if (opts.fork) repo.code.world.setFromFork(ref);
 
-  return { ref, number: Number(ref.id.split('#')[1]), head };
+  return { ref, number: (await repo.code.getChange(ref)).number, head };
 }
 
 // A thread on src/a.ts: ronin's (a review of its own, as the connection) or a person's.
