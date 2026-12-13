@@ -96,7 +96,7 @@ describe('prFiles', () => {
     // Arrange
     const t = Date.now();
     await prFiles(ENTRY, number, 0, t);
-    const reads = vi.spyOn(fake, 'discussion');
+    const reads = vi.spyOn(fake, 'threads');
     fake.failures.failNext('discussion', new IntegrationError('transient', 'HTTP 502\nmás detalle'));
 
     // Act

@@ -474,6 +474,42 @@ describe('Archivos', () => {
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 
+  it("offers neither Visto nor a review where the repo's integration has neither, and Ctrl+Enter comments at once (#970)", async () => {
+    // Arrange
+    const read = person();
+    read.snap = {
+      ...read.snap,
+      capabilities: {
+        'acme/tienda': {
+          nativeAutoMerge: true,
+          requiredChecks: true,
+          webhooks: true,
+          pendingReview: false,
+          viewedFiles: false,
+          reactions: true,
+          ciJobs: true,
+          publishReleases: true,
+        },
+      },
+    };
+    show(read);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Comentar el archivo' })).toHaveLength(2));
+
+    // Act
+    fireEvent.click(screen.getAllByRole('button', { name: 'Comentar el archivo' })[1]);
+    const offered = screen.queryByRole('button', { name: 'Empezar una revisión' });
+    const box = document.getElementById('fcbox') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'Va en lib/.' } });
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+
+    // Assert
+    expect(offered).toBeNull();
+    expect(screen.queryAllByLabelText('Visto')).toEqual([]);
+    expect(screen.queryByText(/vistos$/)).toBeNull();
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual([FILES, { action: 'comment', path: 'web/src/orden.ts', commitId: 'def5678', subject: 'file', text: 'Va en lib/.' }]);
+  });
+
   it('edits and deletes a pending comment, and sends the review from the toolbar', async () => {
     mine = {
       viewed: [],

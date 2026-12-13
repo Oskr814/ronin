@@ -18,17 +18,13 @@ import { threadView, type PrFiles } from './files-view.js';
 async function fetchFiles(entry: RepoEntry, prNumber: number): Promise<PrFiles> {
   const repo = await codeOf(entry.productRepo);
   const ref = repo.change(prNumber);
-  const [change, { headSha, baseSha, files }, { threads }] = await Promise.all([
-    repo.code.getChange(ref),
-    repo.code.changeFiles(ref),
-    repo.code.discussion(ref),
-  ]);
+  const [{ author, headSha, baseSha, files }, threads] = await Promise.all([repo.code.changeFiles(ref), repo.code.threads(ref)]);
 
   return {
     fetchedAt: new Date().toISOString(),
     prId: '',
-    author: change.author?.login ?? '',
-    authorRef: change.author,
+    author: author?.login ?? '',
+    authorRef: author,
     headSha,
     baseSha,
     files,

@@ -12,6 +12,7 @@ import { AskedThread } from './AskedThread.js';
 import { ChangeThread } from './ChangeThread.js';
 import { MidName } from './MidName.js';
 import { askedLines } from '../ronin.js';
+import { filesCaps } from '../model.js';
 
 const TALK = (
   <svg width="13" height="13" viewBox="0 0 11 11" aria-hidden="true">
@@ -181,9 +182,11 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
       >
         {TALK}
       </button>
-      <label className={`fviewed${seen ? ' on' : ''}`} title={seen ? 'Visto · desmarcar (V)' : 'Marcar como visto (V)'}>
-        <input type="checkbox" checked={seen} onChange={(e) => setViewed(e.target.checked)} /> Visto
-      </label>
+      {filesCaps(ctx.item.repo).viewed && (
+        <label className={`fviewed${seen ? ' on' : ''}`} title={seen ? 'Visto · desmarcar (V)' : 'Marcar como visto (V)'}>
+          <input type="checkbox" checked={seen} onChange={(e) => setViewed(e.target.checked)} /> Visto
+        </label>
+      )}
     </header>
   );
   const comp = c && c.path === file.path && c.subject === 'file' ? <Composer ctx={ctx} file={file} /> : null;

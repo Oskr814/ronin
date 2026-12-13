@@ -48,6 +48,7 @@ export {
   viewOf,
   docOf,
   wordsOfRepo,
+  capabilitiesOfRepo,
 } from './state/items.js';
 export type { TrackerIssue, TrackerQueue } from './state/items.js';
 export { movePr, reviewed, unreviewed } from './state/review.js';
