@@ -66,18 +66,18 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
         </div>
       ))}
       {(t.pending ?? []).map((x) =>
-        c?.edit === x.nodeId ? (
-          <Composer key={x.nodeId} ctx={ctx} file={null} />
+        c?.edit === x.id ? (
+          <Composer key={x.id} ctx={ctx} file={null} />
         ) : (
-          <div key={x.nodeId} className="tc pend" id={`p-${x.nodeId}`}>
+          <div key={x.id} className="tc pend" id={`p-${x.id}`}>
             <Avatar login={me} />
             <div>
               <header>
                 <b>{me}</b>
                 <span className="pendl">Pendiente</span>
                 <span className="pact">
-                  <button onClick={() => ctx.openComposer({ path: t.path, edit: x.nodeId, text: x.body })}>Editar</button>
-                  <button disabled={ctx.busy.has(x.nodeId)} onClick={() => void ctx.deletePending(x.nodeId)}>
+                  <button onClick={() => ctx.openComposer({ path: t.path, edit: x.id, text: x.body })}>Editar</button>
+                  <button disabled={ctx.busy.has(x.id)} onClick={() => void ctx.deletePending(x.id)}>
                     Borrar
                   </button>
                 </span>

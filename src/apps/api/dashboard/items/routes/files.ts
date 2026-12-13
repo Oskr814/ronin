@@ -7,6 +7,7 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { expirePersonFiles, fileContent, knownPending, personFiles } from '../files.js';
 import { runFilesAction } from '../files-actions.js';
+import { pendingView } from '../files-view.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
 import { filesContext } from '../service.js';
@@ -36,16 +37,15 @@ export function filesRoutes({ wake }: { wake?: Wake } = {}) {
           if (text === null) return c.json({ error: 'el archivo es demasiado grande para mostrarlo entero' }, 413);
           return c.json({ sha: ctx.files.headSha, text }, 200);
         } catch (error) {
-          return c.json({ error: `GitHub no respondió: ${(error as Error).message.split('\n')[0]}` }, 502);
+          return c.json({ error: `No se pudo leer el archivo: ${(error as Error).message.split('\n')[0]}` }, 502);
         }
       })
-      // Each person's own: read with their token, cached per person (files.ts).
+      // Each person's own: read as them, cached per person (files.ts).
       .get('/:id/files/mine', async (c) => {
         const ctx = await filesContext(c.env.access, c.req.param('id'));
         if (!ctx) return c.json(NO_PR, 404);
-        const { token, login } = c.env.session;
-        const { viewed, review } = await personFiles(token, login, ctx.entry.productRepo, ctx.prNumber);
-        return c.json({ viewed, review }, 200);
+        const { viewed, review } = await personFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
+        return c.json({ viewed, review: pendingView(review) }, 200);
       })
 
       // { action: comment | reply | resolve | viewed | pending-… | submit, … }

@@ -7,7 +7,7 @@ import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { itemParam } from '@apps/dashboard/src/pages/item/model.js';
 import { showCommand } from '@apps/dashboard/src/pages/item/Commands.js';
 import { linesForSuggestion, SENDING, type PrFile } from './diff.js';
-import { rereadFiles, type FilesRead } from './model.js';
+import { filesCaps, rereadFiles, type FilesRead } from './model.js';
 import { withThreads, type FilesApi } from './useFilesApi.js';
 import type { Composing } from './types.js';
 
@@ -16,6 +16,7 @@ let sendingCount = 0;
 
 interface Args {
   key: string;
+  repo: string;
   decidable: boolean | undefined;
   w: Words;
   read: FilesRead | undefined;
@@ -27,7 +28,7 @@ interface Args {
 
 // Writing a comment: opening the composer with the focus in it, sending it
 // out at once or into the person's review, a suggestion, or asking ronin.
-export function useComposer({ key, decidable, w, read, comp, setComp, api, files }: Args) {
+export function useComposer({ key, repo, decidable, w, read, comp, setComp, api, files }: Args) {
   const shell = useShell();
   const session = useSession();
   const qc = useQueryClient();
@@ -84,7 +85,7 @@ export function useComposer({ key, decidable, w, read, comp, setComp, api, files
   const send = async (how?: 'now' | 'review' | 'edit') => {
     const c = comp;
     if (!c || c.sending || !data) return;
-    const m = how ?? (c.edit ? 'edit' : 'review');
+    const m = how ?? (c.edit ? 'edit' : filesCaps(repo).review ? 'review' : 'now');
     if (!c.text.trim()) return setComp({ ...c, error: 'Falta el texto.' });
     const rev = m === 'review' ? { review: true } : {};
     const body = c.edit
@@ -108,7 +109,7 @@ export function useComposer({ key, decidable, w, read, comp, setComp, api, files
     if (m === 'now') {
       setComp(null);
       const n = ++sendingCount;
-      const comment = { id: -n, author: session.me, body: c.text, createdAt: new Date().toISOString(), url: '' };
+      const comment = { id: `${SENDING}${n}`, author: session.me, body: c.text, createdAt: new Date().toISOString(), url: '' };
       const add = (all: FilesRead['data']['threads']) =>
         c.reply
           ? all.map((t) => (t.id === c.reply ? { ...t, comments: [...t.comments, comment] } : t))

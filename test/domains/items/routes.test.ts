@@ -45,14 +45,25 @@ vi.mock('../../../src/apps/api/dashboard/items/actions.js', async (importOrigina
     },
   };
 });
-vi.mock('@platform/github/github-as-user.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@platform/github/github-as-user.js')>();
+// The repo's code integration (#970): one that no longer takes the person's account.
+vi.mock('@platform/integrations/registry/code-of.js', async () => {
+  const { FakeCode } = await import('@platform/integrations/fakes/code.js');
+  const { IntegrationError } = await import('@platform/integrations/contract/errors.js');
+  const fake = new FakeCode();
+  fake.failures.failNext(
+    'viewedFiles',
+    new IntegrationError('unauthorized', 'Ya no se acepta tu cuenta conectada. Conéctala de nuevo en Ajustes → Perfil → Mis cuentas.'),
+  );
   return {
-    ...original,
-    viewedFiles: async () => {
-      throw new original.GithubUserError(original.ACCOUNT_REFUSED, true);
-    },
-    pendingReview: async () => null,
+    codeOf: async (repo: string) => ({
+      connectionId: fake.connectionId,
+      integration: 'fake',
+      site: '',
+      code: fake,
+      project: { repo },
+      change: (n: number) => fake.changeRef({ repo }, n),
+    }),
+    personIdentity: async () => ({ id: 'u-oskr', login: 'oskr814' }),
   };
 });
 
@@ -89,7 +100,7 @@ describe("the dashboard's items, in Hono", () => {
     expect(await bad.json()).toEqual({ error: 'falta la acción' });
   });
 
-  it('asks to connect the GitHub account again when GitHub no longer takes it, without ending the session', async () => {
+  it('asks to connect the account again when its integration no longer takes it, without ending the session', async () => {
     const res = await call(`/api/items/${encodeURIComponent('acme/tienda#12')}/files/mine`);
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/Mis cuentas/);

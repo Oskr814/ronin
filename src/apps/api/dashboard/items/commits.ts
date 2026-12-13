@@ -1,15 +1,20 @@
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { getCommitFiles, getPrCommits, getPrHead, MAX_PR_COMMITS, type PrCommit, type PrFile } from '@platform/github/github.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { workshopDirFor } from '@platform/agents/workshop.js';
 import { workshopDiff } from '@platform/git/workshop-commits.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { pendingChanges } from '@domains/review/companion/changes-store.js';
+import { commitView, type PrCommit, type PrFile } from './files-view.js';
 
-// A PR's commits in Archivos (#946): the ones on GitHub, and the changes
+// A PR's commits in Archivos (#946): the ones on its host, read through the
+// repo's code integration (#970), and the changes
 // asked of its companion (#898, part 6), committed in its workshop and not
 // sent yet. One of them, or the unsent ones together, shown read only.
+
+// GitHub lists only the first 250 of a pull request.
+const MAX_PR_COMMITS = 250;
 
 export interface UnsentCommit {
   sha: string;
@@ -23,7 +28,7 @@ export interface UnsentCommit {
 export interface CommitsView {
   commits: PrCommit[];
   unsent: UnsentCommit[];
-  // GitHub lists only the first MAX_PR_COMMITS.
+  // The host listed as many as it gives: there may be more.
   more: boolean;
 }
 
@@ -44,7 +49,13 @@ const commitsCache = new ReadCache<PrCommit[]>({
 function prCommits(entry: RepoEntry, pr: number): Promise<PrCommit[]> {
   const key = `${entry.productRepo}#${pr}`;
 
-  return commitsCache.get(key, () => withActiveRepo(entry, () => getPrCommits(pr)), { tags: [entry.productRepo, key] });
+  const read = async () => {
+    const repo = await codeOf(entry.productRepo);
+
+    return (await repo.code.changeCommits(repo.change(pr))).map(commitView);
+  };
+
+  return commitsCache.get(key, read, { tags: [entry.productRepo, key] });
 }
 
 // After a push to the PR (a webhook, the changes sent): read again.
@@ -96,20 +107,26 @@ export async function commitFiles(entry: RepoEntry, pr: number, ref: string): Pr
     const from = ref === UNSENT ? unsent[0]!.sha : ref;
     const to = ref === UNSENT ? unsent.at(-1)!.sha : ref;
 
-    return remembered(`${repo}@${from}^..${to}`, () =>
-      withActiveRepo(entry, async () => {
-        const { headRefName } = await getPrHead(pr);
+    return remembered(`${repo}@${from}^..${to}`, async () => {
+      const code = await codeOf(repo);
+      const { branch } = await code.code.getChange(code.change(pr));
 
-        return workshopDiff(workshopDirFor(headRefName), `${from}^`, to).catch(() => {
+      // The workshop's folder is the active repo's.
+      return withActiveRepo(entry, () =>
+        workshopDiff(workshopDirFor(branch), `${from}^`, to).catch(() => {
           throw new CommitGone('ese commit ya no está en el taller');
-        });
-      }),
-    );
+        }),
+      );
+    });
   }
 
   if (!(await prCommits(entry, pr)).some((c) => c.sha === ref)) throw new CommitGone('ese commit no es del pull request');
 
-  return remembered(`${repo}@${ref}`, () => withActiveRepo(entry, () => getCommitFiles(ref)));
+  return remembered(`${repo}@${ref}`, async () => {
+    const code = await codeOf(repo);
+
+    return code.code.commitFiles(code.project, ref);
+  });
 }
 
 export function resetCommitsCache(): void {

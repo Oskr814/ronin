@@ -11,7 +11,7 @@ import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { CommentsBar, PrCommentsBar } from './DraftComments.js';
 import type { Review } from '../Review.js';
 import { BIG_DIFF_LINES, pendingOf, type PrFile } from './diff.js';
-import type { FilesRead } from './model.js';
+import { filesCaps, type FilesRead } from './model.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { prefs } from './prefs.js';
 import type { Composing, FilesCtx } from './types.js';
@@ -66,6 +66,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const read = q.data;
   const data = read?.data;
   const viewed = new Set(read?.viewed ?? []);
+  const caps = filesCaps(v.item.repo);
   dropOldContents(key, data);
 
   const api = useFilesApi(key);
@@ -95,7 +96,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const files = onlyRonin && roninOn.size ? all.filter((f) => roninOn.has(f.path)) : all;
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;
-  const composer = useComposer({ key, decidable: v.decidable, w, read, comp, setComp, api, files: all });
+  const composer = useComposer({ key, repo: v.item.repo, decidable: v.decidable, w, read, comp, setComp, api, files: all });
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
   // Marked viewed, by its checkbox or with v: the file folds in place, its
@@ -118,7 +119,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     // v: the file in view goes viewed (or back), folded in place.
     viewed() {
       const at = now();
-      if (!files.length || !at) return;
+      if (!files.length || !at || !caps.viewed) return;
       markViewed(at, !viewed.has(at));
     },
     composing: () => Boolean(comp),
@@ -265,7 +266,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             ronin={roninAsked.length}
             roninOpen={roninOpen}
             toggleRonin={() => setRoninList(!roninOpen)}
-            seen={all.filter((f) => viewed.has(f.path)).length}
+            seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
             canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             redraw={redraw}

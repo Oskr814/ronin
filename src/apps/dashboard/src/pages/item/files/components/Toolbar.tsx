@@ -22,8 +22,8 @@ interface Props {
   ronin: number;
   roninOpen: boolean;
   toggleRonin(): void;
-  // How many files were marked viewed.
-  seen: number;
+  // How many files were marked viewed; null where the integration doesn't keep it (#970).
+  seen: number | null;
   canAsk: boolean;
   // What the person's review carries, or how to start one.
   review: ReactNode;
@@ -80,13 +80,15 @@ export function Toolbar({ item, data, files, tree, setTree, present, presentAfte
       {data.error && <span className="bad">GitHub no respondió: {data.error}</span>}
       <span className="m hint-c">Clic en un número de línea para comentarla</span>
       {review}
-      <span
-        className={`seen-c${seen === files.length ? ' done' : ''}`}
-        title={seen === files.length ? 'Todos los archivos vistos' : `Faltan ${files.length - seen}`}
-      >
-        <ProgressRing done={seen} total={files.length} />
-        {seen} / {files.length} vistos
-      </span>
+      {seen !== null && (
+        <span
+          className={`seen-c${seen === files.length ? ' done' : ''}`}
+          title={seen === files.length ? 'Todos los archivos vistos' : `Faltan ${files.length - seen}`}
+        >
+          <ProgressRing done={seen} total={files.length} />
+          {seen} / {files.length} vistos
+        </span>
+      )}
       {url && (
         <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">
           En GitHub ↗

@@ -3,6 +3,7 @@ import { useReducer } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { reread, type ShellActions, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from '../model.js';
+import { capabilitiesOfRepo } from '@apps/dashboard/src/shell/state.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { pendingOf, type DiffThread, type PendingReview, type PrFile, type SeenThread } from './diff.js';
 
@@ -23,6 +24,20 @@ export interface PrFiles {
   threads: DiffThread[];
   error?: string;
 }
+// What the repo's code integration lets a person do in Archivos (#970):
+// keep a review pending until it's sent, and mark files as viewed. What it
+// doesn't say (an older API) is GitHub's: both.
+export interface FilesCaps {
+  review: boolean;
+  viewed: boolean;
+}
+
+export function filesCaps(repo: string): FilesCaps {
+  const caps = capabilitiesOfRepo(repo);
+
+  return { review: caps.pendingReview !== false, viewed: caps.viewedFiles !== false };
+}
+
 export interface FilesRead {
   data: PrFiles;
   viewed: string[];
@@ -98,7 +113,7 @@ export function useFiles(key: string, shown: boolean) {
       subject: t.subject,
       line: t.line,
       isNew: t.isNew,
-      nodeId: c.nodeId,
+      nodeId: c.id,
       body: c.body,
     })),
     load() {

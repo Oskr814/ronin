@@ -1,33 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
 
-const commentOnDiff = vi.fn();
-const replyToReviewComment = vi.fn();
-const setThreadResolved = vi.fn();
-const setFileViewed = vi.fn();
-const pendingReview = vi.fn();
-const startReview = vi.fn();
-const addReviewThread = vi.fn();
-const addReviewReply = vi.fn();
-const editReviewComment = vi.fn();
-const deleteReviewComment = vi.fn();
-const submitReview = vi.fn();
-const discardReview = vi.fn();
-const commentOnIssue = vi.fn();
-vi.mock('@platform/github/github-as-user.js', () => ({
-  pendingReview: (...args: unknown[]) => pendingReview(...args),
-  startReview: (...args: unknown[]) => startReview(...args),
-  addReviewThread: (...args: unknown[]) => addReviewThread(...args),
-  addReviewReply: (...args: unknown[]) => addReviewReply(...args),
-  editReviewComment: (...args: unknown[]) => editReviewComment(...args),
-  deleteReviewComment: (...args: unknown[]) => deleteReviewComment(...args),
-  submitReview: (...args: unknown[]) => submitReview(...args),
-  discardReview: (...args: unknown[]) => discardReview(...args),
-  commentOnIssue: (...args: unknown[]) => commentOnIssue(...args),
-  commentOnDiff: (...args: unknown[]) => commentOnDiff(...args),
-  replyToReviewComment: (...args: unknown[]) => replyToReviewComment(...args),
-  setThreadResolved: (...args: unknown[]) => setThreadResolved(...args),
-  setFileViewed: (...args: unknown[]) => setFileViewed(...args),
+// The repo's code integration is a fake one (#970); a person is who
+// `people` says, and anyone else hasn't connected an account.
+let fake = new FakeCode();
+const people = new Map<string, IdentityRef>();
+vi.mock('@platform/integrations/registry/code-of.js', () => ({
+  codeOf: async (repo: string) => ({
+    connectionId: fake.connectionId,
+    integration: 'fake',
+    site: '',
+    code: fake,
+    project: { repo },
+    change: (n: number) => fake.changeRef({ repo }, n),
+  }),
+  personIdentity: async (login: string) => {
+    const found = people.get(login);
+    if (!found) throw new IntegrationError('unauthorized', 'conecta tu cuenta');
+    return found;
+  },
 }));
+vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
 // What's asked of ronin goes to it straight (#446, the only way since #831).
 const askRonin = vi.fn();
@@ -39,209 +34,297 @@ vi.mock('../decision.js', async (importOriginal) => ({
 vi.mock('../actions.js', () => ({ autoMergeDirect: (...args: unknown[]) => autoMergeDirect(...args) }));
 
 const { FilesActionError, runFilesAction } = await import('../files-actions.js');
+const { prFiles, resetFilesCache } = await import('../files.js');
+
+type Files = Awaited<ReturnType<typeof prFiles>>;
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
-const SESSION = { login: 'oskr814', token: 'gho_user' };
-const SHA = 'b'.repeat(40);
-const FILES = {
-  fetchedAt: '',
-  prId: 'PR_1',
-  author: 'ronin-agent',
-  headSha: SHA,
-  baseSha: 'c'.repeat(40),
-  files: [{ path: 'src/a.ts', status: 'modified' as const, additions: 1, deletions: 1, patch: '' }],
-  threads: [
-    {
-      id: 'PRRT_1',
-      path: 'src/a.ts',
-      subject: 'line' as const,
-      side: 'RIGHT' as const,
-      line: 3,
-      startLine: null,
-      originalLine: 3,
-      isResolved: false,
-      isOutdated: false,
-      url: '',
-      comments: [{ id: 77, author: 'ana', body: 'x', createdAt: '', url: '' }],
-    },
-  ],
-};
-const run = (body: Record<string, unknown>, files = FILES) => runFilesAction(ENTRY, 904, files, SESSION, body, 'ronin-agent');
-const PENDING = {
-  id: 'PRR_1',
-  threads: [
-    {
-      id: 'PRRT_9',
-      path: 'src/a.ts',
-      subject: 'line',
-      side: 'RIGHT',
-      line: 4,
-      startLine: null,
-      originalLine: 4,
-      isNew: true,
-      comments: [{ nodeId: 'PRRC_1', id: 9, body: 'b', createdAt: '' }],
-    },
-  ],
-};
+const PROJECT = { repo: 'acme/product' };
+const SESSION = { login: 'oskr814', token: '' };
+const OSKR: IdentityRef = { id: 'u-oskr', login: 'Oskr814' };
+const BETO: IdentityRef = { id: 'u-beto', login: 'beto-dev' };
 
-beforeEach(() => {
-  for (const mock of [
-    commentOnDiff,
-    replyToReviewComment,
-    setThreadResolved,
-    setFileViewed,
-    addReviewThread,
-    addReviewReply,
-    editReviewComment,
-    deleteReviewComment,
-    discardReview,
-    commentOnIssue,
-  ])
-    mock.mockReset().mockResolvedValue({ id: 1, url: 'u' });
-  pendingReview.mockReset().mockResolvedValue(null);
-  startReview.mockReset().mockResolvedValue('PRR_new');
-  submitReview.mockReset().mockResolvedValue({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1' });
+let pr: ExternalRef;
+let number: number;
+let head: string;
+let files: Files;
+
+const run = (body: Record<string, unknown>, given: Files = files) => runFilesAction(ENTRY, number, given, SESSION, body, 'ronin-agent');
+const kept = (body: Record<string, unknown>, pending: Awaited<ReturnType<NonNullable<FakeCode['pendingReviews']>['pendingReview']>>) =>
+  runFilesAction(ENTRY, number, files, SESSION, body, 'ronin-agent', pending);
+const read = async () => {
+  resetFilesCache();
+  files = await prFiles(ENTRY, number);
+};
+const sent = () => fake.world.comments(pr);
+const reviews = async () => (await fake.discussion(pr)).reviews.map((r) => ({ by: r.author?.login, state: r.state, body: r.body }));
+const mine = () => fake.pendingReviews!.pendingReview(pr, OSKR);
+
+async function openPr(opts: { by?: IdentityRef } = {}): Promise<void> {
+  fake.world.push(PROJECT, 'main', { 'src/a.ts': '1\n2\n3\n4\n5\n' });
+  head = fake.world.push(PROJECT, 'orden', { 'src/a.ts': '1\n2\nx\n4\n5\n' });
+  pr = await fake.openChange({ project: PROJECT, branch: 'orden', base: 'main', title: 'Ordenar', body: '' });
+  number = Number(pr.id.split('#')[1]);
+  if (opts.by) fake.changes.get(pr.id)!.author = opts.by;
+  fake.world.comment(pr, '¿Por qué x?', BETO, { path: 'src/a.ts', line: 3 });
+  await read();
+}
+
+beforeEach(async () => {
+  fake = new FakeCode();
+  people.clear();
+  people.set('oskr814', OSKR);
   askRonin.mockReset().mockResolvedValue({ command: { id: 'C1' } });
   autoMergeDirect.mockReset().mockResolvedValue({ id: 'AM' });
+  await openPr();
 });
 
 describe('runFilesAction', () => {
   it('comments a line, a range or the file, as the person', async () => {
-    await run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 5, startLine: 3, text: ' ok ' });
-    expect(commentOnDiff).toHaveBeenCalledWith(
-      'gho_user',
-      'acme/product',
-      904,
-      { path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 5, startLine: 3 },
-      'ok',
-    );
-    await run({ action: 'comment', path: 'src/a.ts', commitId: SHA, subject: 'file', text: 'todo el archivo' });
-    expect(commentOnDiff).toHaveBeenLastCalledWith('gho_user', 'acme/product', 904, { path: 'src/a.ts', commitId: SHA, subject: 'file' }, 'todo el archivo');
+    // Act
+    await run({ action: 'comment', path: 'src/a.ts', commitId: head, side: 'RIGHT', line: 5, startLine: 3, text: ' ok ' });
+    await run({ action: 'comment', path: 'src/a.ts', commitId: head, subject: 'file', text: 'todo el archivo' });
+
+    // Assert
+    expect(sent().slice(1)).toEqual([
+      { body: 'ok', author: OSKR, line: { path: 'src/a.ts', line: 5 } },
+      { body: 'todo el archivo', author: OSKR, line: null },
+    ]);
   });
 
   it("refuses what isn't this PR's or isn't a line", async () => {
-    await expect(run({ action: 'comment', path: '.env', commitId: SHA, side: 'RIGHT', line: 1, text: 'x' })).rejects.toThrow(FilesActionError);
-    await expect(run({ action: 'comment', path: 'src/a.ts', commitId: 'HEAD', side: 'RIGHT', line: 1, text: 'x' })).rejects.toThrow('commit');
-    await expect(run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'UP', line: 1, text: 'x' })).rejects.toThrow('línea');
-    await expect(run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 2, startLine: 5, text: 'x' })).rejects.toThrow('línea');
-    await expect(run({ action: 'comment', path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 2, text: '  ' })).rejects.toThrow('falta');
-    await expect(run({ action: 'reply', commentId: 5, text: 'x' })).rejects.toThrow('no es de este pull request');
-    await expect(run({ action: 'resolve', threadId: 'PRRT_otro' })).rejects.toThrow('no es de este pull request');
-    await expect(run({ action: 'borrar' })).rejects.toThrow('no existe');
-    expect(commentOnDiff).not.toHaveBeenCalled();
+    // Act
+    const refused = await Promise.all(
+      [
+        { action: 'comment', path: '.env', commitId: head, side: 'RIGHT', line: 1, text: 'x' },
+        { action: 'comment', path: 'src/a.ts', commitId: 'HEAD', side: 'RIGHT', line: 1, text: 'x' },
+        { action: 'comment', path: 'src/a.ts', commitId: head, side: 'UP', line: 1, text: 'x' },
+        { action: 'comment', path: 'src/a.ts', commitId: head, side: 'RIGHT', line: 2, startLine: 5, text: 'x' },
+        { action: 'comment', path: 'src/a.ts', commitId: head, side: 'RIGHT', line: 2, text: '  ' },
+        { action: 'reply', commentId: 'otro', text: 'x' },
+        { action: 'resolve', threadId: 'otro' },
+        { action: 'borrar' },
+      ].map((body) => run(body).catch((e: Error) => e)),
+    );
+
+    // Assert
+    expect(refused.every((e) => e instanceof FilesActionError)).toBe(true);
+    expect(refused.map((e) => (e as Error).message)).toEqual([
+      'el pull request no cambia ese archivo',
+      'falta el commit del diff',
+      'esa línea no es del diff',
+      'esa línea no es del diff',
+      'falta el comentario',
+      'ese comentario no es de este pull request',
+      'esa conversación no es de este pull request',
+      'no existe esa acción',
+    ]);
+    expect(sent()).toHaveLength(1);
   });
 
   it('replies, resolves or reopens, and marks a file viewed', async () => {
-    await run({ action: 'reply', commentId: 77, text: 'dale' });
-    expect(replyToReviewComment).toHaveBeenCalledWith('gho_user', 'acme/product', 904, 77, 'dale');
-    await run({ action: 'resolve', threadId: 'PRRT_1' });
-    await run({ action: 'resolve', threadId: 'PRRT_1', resolved: false });
-    expect(setThreadResolved.mock.calls).toEqual([
-      ['gho_user', 'acme/product', 'PRRT_1', true],
-      ['gho_user', 'acme/product', 'PRRT_1', false],
-    ]);
+    // Arrange
+    const thread = files.threads[0]!;
+
+    // Act
+    await run({ action: 'reply', commentId: thread.comments[0]!.id, text: 'Porque sí.' });
+    await run({ action: 'resolve', threadId: thread.id });
+    const resolved = (await fake.discussion(pr)).threads[0]!.resolved;
+    await run({ action: 'resolve', threadId: thread.id, resolved: false });
     await run({ action: 'viewed', path: 'src/a.ts', viewed: true });
-    expect(setFileViewed).toHaveBeenCalledWith('gho_user', 'acme/product', 'PR_1', 'src/a.ts', true);
+
+    // Assert
+    expect((await fake.discussion(pr)).threads[0]!.comments.map((c) => [c.author?.login, c.body])).toEqual([
+      ['beto-dev', '¿Por qué x?'],
+      ['Oskr814', 'Porque sí.'],
+    ]);
+    expect(resolved).toBe(true);
+    expect((await fake.discussion(pr)).threads[0]!.resolved).toBe(false);
+    expect(await fake.viewed!.viewedFiles(pr, OSKR)).toEqual(['src/a.ts']);
   });
 
-  it('starts the pending review on the commit in view, or adds to the one there is', async () => {
-    await run({ action: 'comment', review: true, path: 'src/a.ts', commitId: SHA, side: 'RIGHT', line: 5, text: 'uno' });
-    expect(startReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PR_1', SHA);
-    expect(addReviewThread).toHaveBeenCalledWith(
-      'gho_user',
-      'acme/product',
-      'PRR_new',
-      { path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 5 },
-      'uno',
-    );
-    pendingReview.mockResolvedValue(PENDING);
-    await run({ action: 'reply', review: true, commentId: 77, text: 'dos' });
-    expect(startReview).toHaveBeenCalledTimes(1);
-    expect(addReviewReply).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_1', 'PRRT_1', 'dos');
-    expect(commentOnDiff).not.toHaveBeenCalled();
+  it('starts the pending review with a comment, and adds a reply to the same one', async () => {
+    // Act
+    await run({ action: 'comment', review: true, path: 'src/a.ts', commitId: head, side: 'RIGHT', line: 5, text: 'uno' });
+    await run({ action: 'reply', review: true, commentId: files.threads[0]!.comments[0]!.id, text: 'dos' });
+
+    // Assert
+    expect((await mine())?.threads.map((t) => ({ new: t.isNew, said: t.comments.map((c) => c.body) }))).toEqual([
+      { new: false, said: ['dos'] },
+      { new: true, said: ['uno'] },
+    ]);
+    expect(sent()).toHaveLength(1);
   });
 
-  it('edits and deletes only what is in the person’s review', async () => {
-    pendingReview.mockResolvedValue(PENDING);
-    await run({ action: 'pending-edit', commentId: 'PRRC_1', text: 'mejor' });
-    expect(editReviewComment).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRRC_1', 'mejor');
-    await run({ action: 'pending-delete', commentId: 'PRRC_1' });
-    expect(deleteReviewComment).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRRC_1');
-    await expect(run({ action: 'pending-delete', commentId: 'PRRC_otro' })).rejects.toThrow('no está en tu revisión');
+  it('edits and deletes only what is in the person’s review, and discards it', async () => {
+    // Arrange
+    await fake.pendingReviews!.addPendingComment(pr, OSKR, { path: 'src/a.ts', lines: { side: 'head', line: 4 } }, 'b');
+    const comment = (await mine())!.threads[0]!.comments[0]!.ref.id;
+
+    // Act
+    await run({ action: 'pending-edit', commentId: comment, text: 'mejor' });
+    const edited = (await mine())!.threads[0]!.comments[0]!.body;
+    const other = await run({ action: 'pending-delete', commentId: 'otro' }).catch((e: Error) => e.message);
+    await run({ action: 'pending-delete', commentId: comment });
     await run({ action: 'discard' });
-    expect(discardReview).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_1');
-    pendingReview.mockResolvedValue(null);
-    await expect(run({ action: 'discard' })).rejects.toThrow('no tienes');
+    const none = await run({ action: 'discard' }).catch((e: Error) => e.message);
+
+    // Assert
+    expect(edited).toBe('mejor');
+    expect(other).toBe('ese comentario no está en tu revisión');
+    expect(await mine()).toBeNull();
+    expect(none).toContain('no tienes');
   });
 
   it('sends the pending review, and asks ronin for its comments after when told to', async () => {
-    pendingReview.mockResolvedValue(PENDING);
-    const sent = await run({ action: 'submit', event: 'REQUEST_CHANGES', text: ' dos cosas ', commitId: SHA, fixComments: true });
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', {
-      prId: 'PR_1',
-      commitId: SHA,
-      pendingId: 'PRR_1',
-      event: 'REQUEST_CHANGES',
-      body: 'dos cosas',
-    });
+    // Arrange
+    await fake.pendingReviews!.addPendingComment(pr, OSKR, { path: 'src/a.ts', lines: { side: 'head', line: 4 } }, 'b');
+
+    // Act
+    const done = await run({ action: 'submit', event: 'REQUEST_CHANGES', text: ' dos cosas ', commitId: head, fixComments: true });
+
+    // Assert
+    expect(await reviews()).toEqual([{ by: 'Oskr814', state: 'changes_requested', body: 'dos cosas' }]);
+    expect(sent().map((c) => c.body)).toEqual(['¿Por qué x?', 'b']);
     expect(askRonin).toHaveBeenCalledWith(
       'acme/product',
-      { prNumber: 904, pr: { author: 'ronin-agent' } },
+      { prNumber: number, pr: { author: 'ronin[bot]' } },
       'oskr814',
       'adjust',
       '/fix-comments',
       expect.any(Function),
       'ronin-agent',
     );
-    expect(commentOnIssue).not.toHaveBeenCalled();
-    expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', fix: { id: 'C1' } });
+    expect(done).toEqual({ url: expect.any(String), fix: { id: 'C1' } });
   });
 
   it('approves with no pending review, and never asks ronin on a PR that is not its own', async () => {
-    await run({ action: 'submit', event: 'APPROVE', fixComments: true }, { ...FILES, author: 'valeria' });
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', { prId: 'PR_1', commitId: SHA, event: 'APPROVE', body: '' });
+    // Arrange
+    fake = new FakeCode();
+    await openPr({ by: BETO });
+
+    // Act
+    await run({ action: 'submit', event: 'APPROVE', fixComments: true });
+
+    // Assert
+    expect(await reviews()).toEqual([{ by: 'Oskr814', state: 'approved', body: '' }]);
     expect(askRonin).not.toHaveBeenCalled();
   });
 
   it('turns the auto-merge on with an approval, on any PR, and only with one', async () => {
-    const sent = await run({ action: 'submit', event: 'APPROVE', autoMerge: true }, { ...FILES, author: 'valeria' });
-    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, 904, 'oskr814', true);
-    expect(sent).toEqual({ url: 'https://github.com/acme/product/pull/904#pullrequestreview-1', autoMerge: { id: 'AM' } });
-    autoMergeDirect.mockClear();
-    await run({ action: 'submit', event: 'COMMENT', text: 'nota', autoMerge: true }, { ...FILES, author: 'valeria' });
-    expect(autoMergeDirect).not.toHaveBeenCalled();
+    // Arrange
+    fake = new FakeCode();
+    await openPr({ by: BETO });
+
+    // Act
+    const done = await run({ action: 'submit', event: 'APPROVE', autoMerge: true });
+    await run({ action: 'submit', event: 'COMMENT', text: 'nota', autoMerge: true });
+
+    // Assert
+    expect(autoMergeDirect).toHaveBeenCalledTimes(1);
+    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, number, 'oskr814', true);
+    expect(done).toEqual({ url: expect.any(String), autoMerge: { id: 'AM' } });
   });
 
-  it("refuses what GitHub would: approving one's own PR, an empty comment review, an unknown event", async () => {
-    await expect(run({ action: 'submit', event: 'APPROVE' }, { ...FILES, author: 'Oskr814' })).rejects.toThrow('tu propio pull request');
-    await expect(run({ action: 'submit', event: 'COMMENT', text: ' ' })).rejects.toThrow('nada para mandar');
-    await expect(run({ action: 'submit', event: 'MERGE' })).rejects.toThrow('falta');
+  it("refuses what the integration would: approving one's own PR, an empty comment review, an unknown event", async () => {
+    // Arrange
+    fake = new FakeCode();
+    await openPr({ by: OSKR });
+
+    // Act
+    const own = await run({ action: 'submit', event: 'APPROVE' }).catch((e: Error) => e.message);
+    const empty = await run({ action: 'submit', event: 'COMMENT', text: ' ' }).catch((e: Error) => e.message);
+    const unknown = await run({ action: 'submit', event: 'MERGE' }).catch((e: Error) => e.message);
     // Commenting on one's own PR is fine.
-    await run({ action: 'submit', event: 'COMMENT', text: 'nota' }, { ...FILES, author: 'oskr814' });
-    expect(submitReview).toHaveBeenCalledTimes(1);
+    await run({ action: 'submit', event: 'COMMENT', text: 'nota' });
+
+    // Assert
+    expect(own).toContain('tu propio pull request');
+    expect(empty).toContain('nada para mandar');
+    expect(unknown).toContain('falta');
+    expect(await reviews()).toEqual([{ by: 'Oskr814', state: 'commented', body: 'nota' }]);
+  });
+
+  it('asks a person without an account connected to connect it', async () => {
+    // Arrange
+    people.clear();
+
+    // Act
+    const refused = await run({ action: 'comment', path: 'src/a.ts', commitId: head, subject: 'file', text: 'x' }).catch((e: unknown) => e);
+
+    // Assert
+    expect(refused).toBeInstanceOf(IntegrationError);
+    expect((refused as IntegrationError).code).toBe('unauthorized');
   });
 });
 
 // With the person's pending review as the dashboard keeps it (#504).
 describe('runFilesAction with the pending review kept', () => {
-  const kept = (body: Record<string, unknown>, pending: typeof PENDING | null) =>
-    runFilesAction(ENTRY, 904, FILES, SESSION, body, 'ronin-agent', pending as never);
+  it('sends the review without reading it again', async () => {
+    // Arrange
+    await fake.pendingReviews!.addPendingComment(pr, OSKR, { path: 'src/a.ts', lines: { side: 'head', line: 4 } }, 'b');
+    const pending = await mine();
+    const reads = vi.spyOn(fake.pendingReviews!, 'pendingReview');
 
-  it('sends the review and adds to it without asking GitHub for it', async () => {
-    await kept({ action: 'submit', event: 'COMMENT', text: '', commitId: SHA }, PENDING);
-    await kept({ action: 'comment', review: true, path: 'src/a.ts', commitId: SHA, subject: 'line', side: 'RIGHT', line: 4, text: 'otro' }, PENDING);
+    // Act
+    await kept({ action: 'submit', event: 'COMMENT', text: '', commitId: head }, pending);
 
-    expect(pendingReview).not.toHaveBeenCalled();
-    expect(submitReview).toHaveBeenCalledWith('gho_user', 'acme/product', expect.objectContaining({ pendingId: 'PRR_1' }));
-    expect(addReviewThread).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRR_1', expect.anything(), 'otro');
-    expect(startReview).not.toHaveBeenCalled();
+    // Assert
+    expect(reads).not.toHaveBeenCalled();
+    expect(await reviews()).toEqual([{ by: 'Oskr814', state: 'commented', body: '' }]);
   });
 
-  it('edits a comment of a review started on github.com meanwhile, read again when the one kept had none', async () => {
-    pendingReview.mockResolvedValue(PENDING);
+  it('edits a comment of a review started elsewhere meanwhile, read again when the one kept had none', async () => {
+    // Arrange
+    await fake.pendingReviews!.addPendingComment(pr, OSKR, { path: 'src/a.ts', lines: { side: 'head', line: 4 } }, 'b');
+    const comment = (await mine())!.threads[0]!.comments[0]!.ref.id;
 
-    await kept({ action: 'pending-edit', commentId: 'PRRC_1', text: 'mejor así' }, null);
+    // Act
+    await kept({ action: 'pending-edit', commentId: comment, text: 'mejor así' }, null);
 
-    expect(editReviewComment).toHaveBeenCalledWith('gho_user', 'acme/product', 'PRRC_1', 'mejor así');
+    // Assert
+    expect((await mine())!.threads[0]!.comments[0]!.body).toBe('mejor así');
+  });
+
+  it('sends the one there is when the one kept was already sent', async () => {
+    // Arrange
+    await fake.pendingReviews!.addPendingComment(pr, OSKR, { path: 'src/a.ts', lines: { side: 'head', line: 4 } }, 'b');
+    const old = await mine();
+    await fake.pendingReviews!.submitPendingReview(pr, OSKR, 'comment', '');
+
+    // Act
+    await kept({ action: 'submit', event: 'APPROVE', text: 'listo' }, old);
+
+    // Assert
+    expect(await reviews()).toEqual([
+      { by: 'Oskr814', state: 'commented', body: '' },
+      { by: 'Oskr814', state: 'approved', body: 'listo' },
+    ]);
+  });
+});
+
+// What only some integrations have (#970): without it, the dashboard doesn't break.
+describe('runFilesAction without a pending review or viewed files', () => {
+  beforeEach(async () => {
+    fake = new FakeCode({ capabilities: { pendingReview: false, viewedFiles: false } });
+    await openPr({ by: BETO });
+  });
+
+  it('sends at once what would have gone into the review, and a review whole', async () => {
+    // Act
+    await run({ action: 'comment', review: true, path: 'src/a.ts', commitId: head, side: 'RIGHT', line: 5, text: 'uno' });
+    await run({ action: 'submit', event: 'APPROVE', text: 'bien' });
+
+    // Assert
+    expect(sent().map((c) => c.body)).toEqual(['¿Por qué x?', 'uno']);
+    expect(await reviews()).toEqual([{ by: 'Oskr814', state: 'approved', body: 'bien' }]);
+  });
+
+  it('refuses to mark a file viewed', async () => {
+    // Act
+    const refused = await run({ action: 'viewed', path: 'src/a.ts', viewed: true }).catch((e: unknown) => e);
+
+    // Assert
+    expect(refused).toBeInstanceOf(FilesActionError);
   });
 });

@@ -1,12 +1,15 @@
 import { useMarkdown, useSession } from '@apps/dashboard/src/shell/hooks.js';
 import type { PrFile } from '../diff.js';
 import type { FilesCtx } from '../types.js';
+import { filesCaps } from '../model.js';
 
 // Writing a comment: on a line or a range, on the file, a reply, or editing a pending one.
 export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
   const session = useSession();
   const markdown = useMarkdown();
   const c = ctx.comp!;
+  // Without a pending review in the integration (#970), a comment goes out at once.
+  const canReview = filesCaps(ctx.item.repo).review;
   const where =
     c.reply || c.edit
       ? ''
@@ -40,11 +43,16 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
       {ask}
       {send('review', 'Sumar a la revisión', true)}
     </>
-  ) : (
+  ) : canReview ? (
     <>
       {ask}
       {send('now', c.reply ? 'Responder ya' : 'Comentar ya', false)}
       {send('review', 'Empezar una revisión', true)}
+    </>
+  ) : (
+    <>
+      {ask}
+      {send('now', c.reply ? 'Responder' : 'Comentar', true)}
     </>
   );
   return (
@@ -80,7 +88,7 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
           id="fcbox"
           ref={ctx.box}
           rows={4}
-          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} como ${session.me}. Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : 'empieza una revisión'}.`}
+          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} como ${session.me}. Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : canReview ? 'empieza una revisión' : 'lo envía'}.`}
           value={c.text}
           onChange={(e) => ctx.setComp({ ...c, text: e.target.value })}
           onKeyDown={(e) => {
