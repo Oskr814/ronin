@@ -14,10 +14,8 @@ const OSKR: IdentityRef = { id: '814', login: 'oskr814' };
 const ANA: IdentityRef = { id: '22', login: 'ana' };
 const RONIN: IdentityRef = { id: 'ronin-app', login: 'ronin-agent' };
 
-const world = vi.hoisted(() => ({ repo: null as unknown, ownAccount: false, people: new Map<string, IdentityRef>() }));
+const world = vi.hoisted(() => ({ repo: null as unknown, people: new Map<string, IdentityRef>() }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/product' }) }));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
-vi.mock('@platform/config/reach.js', () => ({ install: () => ({ ownAccount: world.ownAccount }) }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({
   codeOf: async () => world.repo,
   personIdentity: async (login: string) => {
@@ -27,6 +25,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({
     return person;
   },
 }));
+
+vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
 
 const change = await import('../change.js');
 
@@ -42,7 +42,7 @@ async function openPr(): Promise<number> {
 
 beforeEach(() => {
   repo = fakeRepoCode(REPO, { actor: { profile: 'app', identity: RONIN } });
-  Object.assign(world, { repo, ownAccount: false, people: new Map([['oskr814', OSKR]]) });
+  Object.assign(world, { repo, people: new Map([['oskr814', OSKR]]) });
 });
 
 describe('the exploration PR', () => {
@@ -73,8 +73,9 @@ describe('the exploration PR', () => {
     expect(now.draft).toBe(false);
   });
 
-  it('signs its body when ronin writes with the dev account', async () => {
-    world.ownAccount = true;
+  it("signs its body when ronin writes with the dev's own account", async () => {
+    repo = fakeRepoCode(REPO, { actor: { profile: 'personal', identity: RONIN } });
+    world.repo = repo;
 
     const number = await openPr();
 
@@ -173,13 +174,5 @@ describe('what a person writes from the dashboard', () => {
     await expect(asRonin).rejects.toBeInstanceOf(IntegrationError);
     const { reviews } = await repo.code.discussion(repo.change(number));
     expect(reviews).toEqual([expect.objectContaining({ author: OSKR, state: 'approved', body: 'las de catálogos primero' })]);
-  });
-});
-
-describe('numberOfKey', () => {
-  it('reads the number a change is called by', () => {
-    expect(change.numberOfKey('acme/product#840')).toBe(840);
-    expect(change.numberOfKey('!12')).toBe(12);
-    expect(() => change.numberOfKey('acme/product')).toThrow();
   });
 });

@@ -1,9 +1,7 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { config } from '@platform/config/config.js';
-import { install } from '@platform/config/reach.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
 import type { ChangeComment } from '@platform/integrations/contract/code-review.js';
-import { signature, withSignature } from '@platform/integrations/contract/signature.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf, personIdentity, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import type { ChangeFilter } from '@platform/integrations/contract/code-content.js';
 import { isBot } from './comments.js';
@@ -18,23 +16,15 @@ import type { ExplorationChange, FichaComment, PrComment } from './types.js';
 // The rest of the domain keeps talking of the PR by its number, and of its
 // comments by the number the processed comments and the replies key on.
 
-// The number people call it by, the end of its key (owner/repo#12, !12).
-export function numberOfKey(key: string): number {
-  const match = /(\d+)$/.exec(key);
-  if (!match) throw new Error(`no se entiende el número del cambio ${key}`);
-
-  return Number(match[1]);
-}
-
-// A comment's number, the end of its ref's id: what the processed comments
-// and the replies still key on.
-function commentNumber(comment: ChangeComment): number {
-  return numberOfKey(comment.ref.id);
+// A comment's number, as the processed comments and the replies key on it;
+// null for one the integration doesn't number.
+function numberOf(repo: RepoCode, comment: ChangeComment): number | null {
+  return repo.code.commentNumber(comment.ref);
 }
 
 export function explorationChangeOf(change: ExternalChange): ExplorationChange {
   return {
-    number: numberOfKey(change.key),
+    number: change.number,
     branch: change.branch,
     draft: change.draft,
     approved: change.reviewDecision === 'approved',
@@ -56,26 +46,24 @@ export async function openExplorationChanges(filter: Pick<ChangeFilter, 'branch'
 
 // What ronin writes in a PR body, signed as it always was when its account
 // is the dev's own (personal mode).
-function signedBody(body: string): string {
-  if (!install().ownAccount) return body;
-
-  return withSignature(body, signature({ login: config.githubLogin, name: config.githubLogin }));
+function signedBody(repo: RepoCode, body: string): string {
+  return signedAs(repo.code.actor, body);
 }
 
 // Opened with the connection's account, ready for review; returns its number.
 export async function openExplorationChange(input: { branch: string; base: string; title: string; body: string }): Promise<number> {
   const repo = await productCode();
-  const ref = await repo.code.openChange({ project: repo.project, ...input, body: signedBody(input.body), draft: false });
+  const ref = await repo.code.openChange({ project: repo.project, ...input, body: signedBody(repo, input.body), draft: false });
 
-  return numberOfKey((await repo.code.getChange(ref)).key);
+  return (await repo.code.getChange(ref)).number;
 }
 
 // Its body, refreshed: nothing when it already says that.
 export async function setExplorationBody(change: ExplorationChange, body: string): Promise<void> {
-  const signed = signedBody(body);
+  const repo = await productCode();
+  const signed = signedBody(repo, body);
   if (change.body === signed) return;
 
-  const repo = await productCode();
   await repo.code.updateChange(repo.change(change.number), { body: signed });
 }
 
@@ -88,23 +76,26 @@ export async function markExplorationReady(number: number): Promise<void> {
 // reply pointing at it.
 export async function fileComments(number: number): Promise<FichaComment[]> {
   const repo = await productCode();
-  const { threads } = await repo.code.discussion(repo.change(number));
+  const threads = await repo.code.threads(repo.change(number));
   const comments = threads.flatMap((t) => {
-    const root = t.comments[0] ? commentNumber(t.comments[0]) : undefined;
+    const root = t.comments[0] ? numberOf(repo, t.comments[0]) : null;
 
-    return t.comments.map((c, i): FichaComment => {
-      const id = commentNumber(c);
+    return t.comments.flatMap((c, i): FichaComment[] => {
+      const id = numberOf(repo, c);
+      if (id === null) return [];
 
-      return {
-        id,
-        path: t.path,
-        body: c.body,
-        authorLogin: c.author?.login ?? '',
-        reactionsEyes: c.reactions.eyes ?? 0,
-        createdAt: c.createdAt.toISOString(),
-        ...(i > 0 && root !== undefined ? { inReplyToId: root } : {}),
-        ...(c.url ? { url: c.url } : {}),
-      };
+      return [
+        {
+          id,
+          path: t.path,
+          body: c.body,
+          authorLogin: c.author?.login ?? '',
+          reactionsEyes: c.reactions.eyes ?? 0,
+          createdAt: c.createdAt.toISOString(),
+          ...(i > 0 && root !== null ? { inReplyToId: root } : {}),
+          ...(c.url ? { url: c.url } : {}),
+        },
+      ];
     });
   });
 
@@ -116,14 +107,21 @@ export async function generalComments(number: number): Promise<PrComment[]> {
   const repo = await productCode();
   const { comments } = await repo.code.discussion(repo.change(number));
 
-  return comments.map((c) => ({
-    id: commentNumber(c),
-    kind: 'issue',
-    body: c.body,
-    authorLogin: c.author?.login ?? '',
-    reactionsEyes: c.reactions.eyes ?? 0,
-    createdAt: c.createdAt.toISOString(),
-  }));
+  return comments.flatMap((c): PrComment[] => {
+    const id = numberOf(repo, c);
+    if (id === null) return [];
+
+    return [
+      {
+        id,
+        kind: 'issue',
+        body: c.body,
+        authorLogin: c.author?.login ?? '',
+        reactionsEyes: c.reactions.eyes ?? 0,
+        createdAt: c.createdAt.toISOString(),
+      },
+    ];
+  });
 }
 
 // Who approved it, ronin left out: the findings' reviewers.

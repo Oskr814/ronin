@@ -21,11 +21,14 @@ vi.mock('@platform/config/config.js', () => ({
 const gh = vi.hoisted(() => ({
   hasBotReaction: vi.fn(),
   createIssue: vi.fn(),
-  closeIssueNotPlanned: vi.fn(),
   replyToComment: vi.fn(),
   addReaction: vi.fn(),
 }));
 vi.mock('@platform/github/github.js', () => gh);
+// Closing an issue goes through the issues integration (tracker.ts, tested
+// on its own against Postgres and the fake one).
+const trk = vi.hoisted(() => ({ closeExplorationIssue: vi.fn() }));
+vi.mock('../tracker.js', async (importOriginal) => ({ ...(await importOriginal<object>()), ...trk }));
 const chg = vi.hoisted(() => ({
   fileComments: vi.fn(),
   generalComments: vi.fn(),
@@ -132,7 +135,7 @@ beforeEach(async () => {
   spawn.mockReset().mockReturnValue({ pid: 1, unref: () => {} });
   actions.tasks = [];
   gh.createIssue.mockResolvedValue({ number: 795, url: 'u' });
-  gh.closeIssueNotPlanned.mockResolvedValue(true);
+  trk.closeExplorationIssue.mockReset().mockResolvedValue(true);
   gh.replyToComment.mockResolvedValue(undefined);
   gh.addReaction.mockResolvedValue(undefined);
   prMod.commitAndPush.mockResolvedValue(true);
@@ -299,7 +302,7 @@ describe('processExplorationPr — decisions from the tablero (#446)', () => {
     expect(prMod.commitAndPush).toHaveBeenCalledTimes(1);
     expect(prMod.commitAndPush.mock.calls[0][2].fallback.es).toBe('aprobar F-0002 y rechazar F-0003 del pull request #794');
     expect(decisions.markApplied).toHaveBeenCalledWith({}, 'northwind/shoppingcart', 794, ['backoffice/F-0003', 'backoffice/F-0002']);
-    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(801, expect.stringContaining('Lo resolvemos con otra ficha'));
+    expect(trk.closeExplorationIssue).toHaveBeenCalledWith(801, expect.stringContaining('Lo resolvemos con otra ficha'));
     expect(chg.mergeApproved).toHaveBeenCalledWith(794);
   });
 });
@@ -384,7 +387,7 @@ describe('processExplorationPr feedback — general comments', () => {
     expect(gh.replyToComment).toHaveBeenCalledWith(794, { id: 41, kind: 'issue' }, 'Rechacé F-0002 y lo anoté');
     expect(gh.addReaction).toHaveBeenCalledWith(41, 'issue', 'eyes');
     expect(chg.mergeApproved).toHaveBeenCalledWith(794);
-    expect(gh.closeIssueNotPlanned).not.toHaveBeenCalled();
+    expect(trk.closeExplorationIssue).not.toHaveBeenCalled();
   });
 
   it('closes the issue of a rejected finding that already had one, after committing the rejection', async () => {
@@ -401,12 +404,12 @@ describe('processExplorationPr feedback — general comments', () => {
 
     await processExplorationPr(pr());
 
-    expect(gh.closeIssueNotPlanned).toHaveBeenCalledTimes(1);
-    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(
+    expect(trk.closeExplorationIssue).toHaveBeenCalledTimes(1);
+    expect(trk.closeExplorationIssue).toHaveBeenCalledWith(
       837,
       expect.stringContaining('la ficha F-0002 se rechazó en el pull request de exploración #794. Motivo: No se van a atender ediciones concurrentes'),
     );
-    expect(prMod.commitAndPush.mock.invocationCallOrder[0]).toBeLessThan(gh.closeIssueNotPlanned.mock.invocationCallOrder[0]);
+    expect(prMod.commitAndPush.mock.invocationCallOrder[0]).toBeLessThan(trk.closeExplorationIssue.mock.invocationCallOrder[0]);
   });
 
   it('skips a general comment it already reacted to', async () => {

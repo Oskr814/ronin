@@ -1,8 +1,12 @@
-import { closeIssueNotPlanned, commentOnIssue, createIssue } from '@platform/github/github.js';
+import { createHash } from 'node:crypto';
+import { createIssue } from '@platform/github/github.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
+import { issuesOf, type RepoIssues } from '@platform/integrations/registry/issues-of.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { issueRef } from './memory.js';
 import type { IssueId } from './types.js';
 
@@ -11,7 +15,10 @@ import type { IssueId } from './types.js';
 // its issues in another tracker (Linear) — a work of the model, created in
 // that tracker with origin `exploration` and handed to ronin, and closed and
 // commented on through the model and the issues contract. The finding keeps
-// the issue's number, or the work's key (ENG-12).
+// the issue's number, or the work's key (ENG-12). A GitHub issue is closed
+// and commented on through the repo's issues integration (issuesOf); it's
+// still created by platform/github, with its labels, until ronin stops
+// using them.
 
 export interface NewExplorationIssue {
   title: string;
@@ -59,7 +66,13 @@ async function workOf(key: string) {
 // Closed as not planned (discarded in the model), saying why. Returns false
 // when it was closed already (GitHub's answer; the model takes it as it is).
 export async function closeExplorationIssue(id: IssueId, comment: string): Promise<boolean> {
-  if (typeof id === 'number') return closeIssueNotPlanned(id, comment);
+  if (typeof id === 'number') {
+    const { tracker, ref } = await repoIssue(id);
+    if ((await tracker.issues.get(ref)).status === 'closed') return false;
+
+    await commentOnce(tracker, ref, comment);
+    return tracker.issues.close(ref, 'not_planned', null);
+  }
 
   const { ref } = await workOf(id);
   const writes = modelWrites('exploration');
@@ -69,9 +82,29 @@ export async function closeExplorationIssue(id: IssueId, comment: string): Promi
 }
 
 export async function commentOnExplorationIssue(id: IssueId, body: string): Promise<void> {
-  if (typeof id === 'number') return void (await commentOnIssue(id, body));
+  if (typeof id === 'number') {
+    const { tracker, ref } = await repoIssue(id);
+    return void (await commentOnce(tracker, ref, body));
+  }
 
   await modelWrites('exploration').comment((await workOf(id)).ref, body);
+}
+
+// A GitHub issue of the product repo by its number, in its issues integration.
+async function repoIssue(number: number): Promise<{ tracker: RepoIssues; ref: ExternalRef }> {
+  const repo = activeRepo().productRepo;
+  const tracker = await issuesOf(repo);
+  const ref = tracker.work(number);
+  if (!ref) throw new Error(`los issues de ${repo} no se numeran por repositorio: no se encuentra el #${number}`);
+
+  return { tracker, ref };
+}
+
+// ronin's comment, signed as the outbox signs (personal mode), once per
+// issue and text: a retry finds the one it wrote.
+async function commentOnce(tracker: RepoIssues, ref: ExternalRef, body: string): Promise<void> {
+  const key = `exploration:${ref.id}:${createHash('sha256').update(body).digest('hex').slice(0, 16)}`;
+  await tracker.issues.comment(ref, signedAs(tracker.issues.actor, body), key);
 }
 
 export { issueRef };

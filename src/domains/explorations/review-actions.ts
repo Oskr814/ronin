@@ -1,4 +1,4 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';

@@ -1,4 +1,4 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { config } from '@platform/config/config.js';
 import { settleTableroMention } from '@platform/commands/mentions.js';

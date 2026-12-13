@@ -15,7 +15,10 @@ vi.mock('../run.js', () => ({}));
 vi.mock('../inventory.js', () => ({ explorationOutDir: () => base }));
 const conversation = vi.fn();
 vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ conversation }) }));
+const repoIssues = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => repoIssues.value }));
 
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import {
   acquireExploreLock,
   explorationDay,
@@ -118,6 +121,18 @@ describe('issueFocus', () => {
 
     expect(conversation).toHaveBeenCalledWith(ref);
     expect(focus).toEqual({ issue: 'ENG-12', text: '# El total\n\nQue sume el IVA.\n\nTambién en el carrito.\n\nSobre todo en el teléfono' });
+  });
+
+  it("on a GitHub issue, reads it and all its comments from the repo's issues integration", async () => {
+    const issues = new FakeIssues();
+    const project = { repo: 'northwind/shoppingcart' };
+    repoIssues.value = { issues, project, work: (n: number) => issues.workRef(project, n) };
+    const { ref } = await issues.create({ title: 'El total', body: 'Que sume el IVA.', project }, 'k');
+    await issues.commentAs(ref, 'También en el carrito.', { id: '22', login: 'ana' });
+
+    const focus = await issueFocus({ issueNumber: Number(ref.id), commentIds: [], commands: [3] });
+
+    expect(focus).toEqual({ issue: Number(ref.id), text: '# El total\n\nQue sume el IVA.\n\nTambién en el carrito.' });
   });
 });
 
