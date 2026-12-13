@@ -13,12 +13,16 @@ import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 //   asking for changes waits for Ajustar (#836).
 // - With stackPrs, also the next task while the stack is open.
 // An agent's run waits instead when the agent has no quota (#508).
+// A paused work (#973) waits whole: it runs nothing and counts nothing, and
+// only finishes, when what's left was merged by hand meanwhile.
 // Before all that, what was asked from the tablero on an open change (an
 // adjustment, the answers to its questions, #446) is answered, and nothing
 // else: the run may push, so the rest is decided again after it, as the
 // tick reads the PR again (§8 step 4).
 
 export function decide(work: WorkSnapshot, limits: Limits): Action[] {
+  if (work.paused) return [paused(work)];
+
   // From the bottom up, as the tick. Without quota they wait in line, and
   // the rest is decided as if they weren't there.
   const asked = work.quota ? work.changes.filter((c) => !c.draft && c.requests > 0) : [];
@@ -38,6 +42,12 @@ export function decide(work: WorkSnapshot, limits: Limits): Action[] {
   if (next !== null) actions.push(agent(work, { kind: 'start_task', position: next }));
 
   return actions;
+}
+
+function paused(work: WorkSnapshot): Action {
+  const done = work.tasks.length > 0 && work.tasks.every((t) => t.state === 'merged' || t.state === 'discarded');
+
+  return work.changes.length === 0 && done ? { kind: 'finish' } : { kind: 'wait', reason: 'paused' };
 }
 
 function withoutChanges(work: WorkSnapshot): Action {

@@ -84,6 +84,7 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
       changes,
       rootBranch: deps.rootBranch,
       quota: await deps.quota(),
+      paused: Boolean((work.options as Record<string, unknown>).paused),
     },
   };
 }

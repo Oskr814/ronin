@@ -161,6 +161,29 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect(await model.technical(12)).toBeNull();
   });
 
+  it('pauses a work with who and why, keeps the rest of its options, and resumes it (#973)', async () => {
+    // Arrange
+    await db
+      .updateTable('works')
+      .set({ options: JSON.stringify({ planned: true }) })
+      .where('id', '=', work)
+      .execute();
+
+    // Act
+    await model.pause(12, 'persona', { reason: 'la slice 3 depende de un cambio a mano' });
+    const paused = await model.paused(12);
+    await model.pause(12, 'persona', null);
+
+    // Assert
+    expect(paused).toEqual({ by: 'persona', at: expect.any(String), reason: 'la slice 3 depende de un cambio a mano' });
+    expect(await model.paused(12)).toBeNull();
+    expect((await db.selectFrom('works').select('options').where('id', '=', work).executeTakeFirstOrThrow()).options).toEqual({ planned: true });
+    expect((await kinds()).filter((k) => k.startsWith('tick:work.paused') || k.startsWith('tick:work.resumed'))).toEqual([
+      'tick:work.paused',
+      'tick:work.resumed',
+    ]);
+  });
+
   it("seeds a direct issue's one task, only when it has none", async () => {
     await model.seedTask(12, 'Fix — El total');
     await model.seedTask(12, 'Fix — Otro título');

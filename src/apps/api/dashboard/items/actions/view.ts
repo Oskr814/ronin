@@ -29,7 +29,7 @@ export function askReasonForRequest(actions: ActionView[]): ActionView[] {
 // "Nuevo issue" writes them.
 export function actionComment(action: Pick<ActionView, 'id' | 'command'>, text?: string, app?: string): string {
   if (['unblock', 'assign', 'close-issue', 'finish-work', 'discard-work'].includes(action.id)) return text ?? '';
-  if (action.id === 'rerun-checks' || action.id === 'retry-writes' || action.id === 'discard-writes') return '';
+  if (['rerun-checks', 'retry-writes', 'discard-writes', 'pause-work', 'resume-work'].includes(action.id)) return '';
   // A preview keeps what to prepare below, on its own lines.
   if (app && action.id === 'preview') return `@${config.githubLogin} ${action.command} ${app}${text ? `\n\n${text}` : ''}`;
   if (app) return `@${config.githubLogin} ${action.command} ${app}${text ? ` ${text}` : ''}`;

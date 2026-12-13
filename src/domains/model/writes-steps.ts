@@ -8,7 +8,7 @@ import { InvalidMoveError } from '@domains/model/work/states.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
 import { WORKING } from './constants.js';
-import type { ClosedAs, ModelSlice, WorkRef, WorkTechnical } from './types.js';
+import type { ClosedAs, ModelSlice, WorkPause, WorkRef, WorkTechnical } from './types.js';
 
 // The steps of the model's writes that are more than a line (writes.ts):
 // each runs inside the write's transaction, on the work it found.
@@ -211,4 +211,22 @@ export async function stoppingBlock(db: Db, workId: string): Promise<string | nu
     .executeTakeFirst();
 
   return block?.reason ?? null;
+}
+
+// Paused by a person, or resumed (#973): the work's options, and its event.
+export async function setPaused(trx: Querier, ctx: EventContext, work: WorkRef, pause: WorkPause | null, by: string | null): Promise<void> {
+  const options = pause ? sql<string>`options || ${JSON.stringify({ paused: pause })}::jsonb` : sql<string>`options - 'paused'`;
+  await trx.updateTable('works').set({ options }).where('id', '=', work.id).execute();
+
+  await recordEvent(trx, ctx, {
+    entity: { type: 'work', id: work.id },
+    kind: pause ? 'work.paused' : 'work.resumed',
+    payload: pause ? { ...pause } : { by },
+  });
+}
+
+export async function pauseOf(db: Querier, workId: string): Promise<WorkPause | null> {
+  const row = await db.selectFrom('works').select('options').where('id', '=', workId).executeTakeFirst();
+
+  return (row?.options as { paused?: WorkPause } | undefined)?.paused ?? null;
 }

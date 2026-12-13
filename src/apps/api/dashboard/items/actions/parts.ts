@@ -58,6 +58,39 @@ export function unblockAction(target: number | undefined): Omit<ActionView, 'pre
   };
 }
 
+// Pausing one of ronin's works, or resuming it (#973): once ronin is on
+// it, as the tick decides on it then. Resumed, a blocked one waits for
+// Destrabar still.
+export function pauseActions(work: { status: string; paused?: unknown }, target: number | undefined): Array<Omit<ActionView, 'preview'>> {
+  const at = target !== undefined ? { target } : {};
+  if (work.paused) {
+    const help = work.status === 'blocked' ? 'Vuelve al tick, pero sigue bloqueado hasta Destrabar.' : 'ronin lo retoma en el siguiente tick, donde quedó.';
+
+    return [{ id: 'resume-work', label: 'Reanudar', command: 'reanudar', ...at, primary: true, help }];
+  }
+  if (work.status === 'other') return [];
+
+  return [
+    {
+      id: 'pause-work',
+      label: 'Pausar',
+      command: 'pausar',
+      ...at,
+      help: 'ronin no lanza nada más de este trabajo hasta Reanudar. Lo que ya corre termina, y lo abierto se puede revisar y mergear.',
+      text: {
+        required: false,
+        label: 'Motivo (opcional: lo ve quien abra el trabajo)',
+        placeholder: 'Por ejemplo: la slice 3 depende de un cambio que se hace a mano',
+      },
+    },
+  ];
+}
+
+// A paused work's Destrabar: it closes the block, and the pause stays.
+export function pausedUnblock<T extends Omit<ActionView, 'preview'>>(action: T, paused: unknown): T {
+  return paused ? { ...action, primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' } : action;
+}
+
 // Closing one of ronin's works (B5c): done, once it started, or discarded.
 // `target`, the issue's number where the dashboard comments the reason.
 export function closeWorkActions(

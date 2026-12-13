@@ -4,7 +4,7 @@ import { LABEL_AUTO_MERGE, LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
 import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
-import { closeWorkActions, linkActions, pendingActions, stuckActions, unblockAction } from './parts.js';
+import { closeWorkActions, linkActions, pauseActions, pausedUnblock, pendingActions, stuckActions, unblockAction } from './parts.js';
 import { actionComment } from './view.js';
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -230,7 +230,12 @@ function baseActions(
     actions.push(...link(work));
     actions.unshift(...stuckActions(detail, ref.pr, ''));
     if (work.status === 'blocked')
-      actions.unshift({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' });
+      actions.unshift(
+        pausedUnblock({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' }, work.paused),
+      );
+    const pause = pauseActions(work, undefined);
+    if (work.paused) actions.unshift(...pause);
+    else actions.push(...pause);
     actions.push(...closeWorkActions(work, undefined, tracker, ref.pr));
     return finished(actions);
   }
@@ -300,7 +305,10 @@ function baseActions(
   // Writes about it that didn't go out (#501, §7): nothing after them goes
   // until a person decides.
   actions.unshift(...stuckActions(detail, ref.number, ' a GitHub'));
-  if (issue?.status === 'blocked') actions.unshift(unblockAction(ref.number));
+  if (issue?.status === 'blocked') actions.unshift(pausedUnblock(unblockAction(ref.number), issue.paused));
+  const pause = issue ? pauseActions(issue, ref.number) : [];
+  if (issue?.paused) actions.unshift(...pause);
+  else actions.push(...pause);
   // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
   if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber));
   else if (open) {

@@ -98,7 +98,8 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     await recordSlice(issue, stacked);
     prs.set(stacked.number, stacked);
   }
-  await followAutonomy(issue, [...prs.values()]);
+  // Paused (#973): its PRs wait for a person, the autonomy's merge too.
+  if (!(await modelWrites().paused(targetOf(issue)))) await followAutonomy(issue, [...prs.values()]);
 
   let planned = await planWork(plannerDeps(hasSpec(issue), { requests: true }), targetOf(issue));
   if (!planned) {

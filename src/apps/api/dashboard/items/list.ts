@@ -2,6 +2,7 @@ import { branchIdOf } from '@domains/model/stack.js';
 import type { GithubState, OpenPr } from '@platform/github/github.js';
 import type { LinearIssue } from '@platform/linear/linear-api.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
+import type { WorkPause } from '@domains/model/types.js';
 import { itemKey, workRunKey, type RunState, type RunSummary } from '@platform/agents/runs.js';
 import type { IssueView } from './github.js';
 import type { PreviewView, RepoGithub } from './types.js';
@@ -69,6 +70,8 @@ export interface Item {
   // A spec being talked over on the issue (#772): whether ronin is answering.
   spec?: { id: string; working: boolean };
   block?: BlockRecord;
+  // A person paused it (#973): who, when and why.
+  paused?: WorkPause;
   // Shown in the sidebar without searching.
   listed: boolean;
   // The exploration PR, fixed on top of its repo.
@@ -222,6 +225,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const spec = gh.specs?.find((s) => s.issue === specIssue);
       let note: string | undefined;
       if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
+      else if (!running && !blocked && own?.paused) note = 'pausado';
       else if (!running && !blocked) {
         if (tracked) note = movingPr ? prNote(movingPr) : nextSlice ? `por arrancar la slice ${nextSlice.index + 1}` : 'en curso';
         else if (movingPr) note = prNote(movingPr);
@@ -246,6 +250,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         ...(preview ? { preview } : {}),
         ...(spec ? { spec: { id: spec.id, working: spec.working } } : {}),
         ...(block ? { block } : {}),
+        ...(own?.paused ? { paused: own.paused } : {}),
         listed: own !== undefined || itemRuns.length > 0 || spec !== undefined,
         ...(linked.length ? { prs: linked } : {}),
       });

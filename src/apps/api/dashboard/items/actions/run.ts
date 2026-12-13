@@ -10,7 +10,7 @@ import { stuckScope } from '../detail.js';
 import type { ItemDetail, ItemRef, RepoGithub, Wake } from '../types.js';
 import { askRonin } from './ask.js';
 import { listActions } from './list.js';
-import { closeWork, delegateIssue, unblockIssue } from './model.js';
+import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
 import { ActionError, actionComment, MAX_TEXT } from './view.js';
 
 export async function runAction(
@@ -44,6 +44,19 @@ export async function runAction(
     const handled = await unblockStuckWrites(db, entry.productRepo, stuckScope(ref), action.id === 'retry-writes' ? 'retry' : 'discard', session.login);
     await (wake ?? (async () => {}))(entry.productRepo, [], ['issues']).catch((error) => log.error(`tablero: no se pudo despertar ${ref.id}`, error));
     log.info(`tablero: ${session.login} ${action.id === 'retry-writes' ? 'reintentó' : 'descartó'} ${handled} escritura(s) de ${ref.id}`);
+    return {};
+  }
+  // Paused or resumed (#973), in the model and without a comment, on a work of any tracker.
+  if (action.id === 'pause-work' || action.id === 'resume-work') {
+    const target = action.target ?? (ref.kind === 'work' ? ref.tracker : undefined);
+    if (target === undefined) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    const name = ref.kind === 'work' ? ref.key : `#${String(target)}`;
+    const pause = action.id === 'pause-work' ? (text ? { reason: text } : {}) : null;
+    await withActiveRepo(entry, () => pauseWork(target, session.login, name, pause));
+    await (wake ?? (async () => {}))(entry.productRepo, typeof target === 'number' ? [issueResource(target)] : [], ['issues']).catch((error) =>
+      log.error(`tablero: no se pudo despertar ${name}`, error),
+    );
+    log.info(`tablero: ${session.login} ${pause ? 'pausó' : 'reanudó'} ${name} en ${entry.productRepo}`);
     return {};
   }
   if (action.direct && action.target !== undefined) return askRonin(entry, { ...action, target: action.target }, session.login, text, app, wake, ref);

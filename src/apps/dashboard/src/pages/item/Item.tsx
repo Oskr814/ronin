@@ -255,8 +255,8 @@ export function Item({ id }: { id: string }) {
   // Issue tab what's asked on the issue. Both at once were too many.
   const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
   // Destrabar goes with every tab: a blocked issue opens on its PR's. So do
-  // the writes that didn't go out, the issue's and its PR's.
-  const everyTab = (id: string) => id === 'unblock' || id === 'retry-writes' || id === 'discard-writes';
+  // the writes that didn't go out, the issue's and its PR's, and the work's pause (#973).
+  const everyTab = (id: string) => ['unblock', 'retry-writes', 'discard-writes', 'pause-work', 'resume-work'].includes(id);
   const actions = v.detail?.data?.actions?.filter((a) => everyTab(a.id) || hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;

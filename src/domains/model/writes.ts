@@ -15,7 +15,7 @@ import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
-import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkRef, WorkTechnical } from './types.js';
+import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkPause, WorkRef, WorkTechnical } from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 import {
@@ -28,6 +28,8 @@ import {
   releaseRunner,
   resetWorkAttempts,
   setTechnical,
+  pauseOf,
+  setPaused,
   stoppingBlock,
   syncPlanTasks,
   technicalOf,
@@ -57,21 +59,18 @@ import { WORKING } from './constants.js';
 // - The work's state: in progress is in review when every task still to
 //   merge has its change open and out of draft (settleProgress). Blocked
 //   isn't a state: the block is.
-// - Its tasks (B3): the plan's, or the one task of a direct issue. The
-//   tracker shows them as it can (GitHub Issues, as the checklist of the
-//   description): each write queues them too, when they changed.
+// - Its tasks (B3): the plan's, or the one task of a direct issue. The tracker shows them as it
+//   can (GitHub Issues, as the checklist of the description): each write queues them too, when they changed.
 // - A slice's open PR: its change (created if the model doesn't have it,
 //   with its draft and head) and the task in review; merged, both merged.
-// - The attempts (the work's and each change's), and the runner that holds
-//   the work.
-// - The block a person acts on (`labeled`, today's ronin:blocked) and its
-//   unblocking, and the block of a work whose agent had no quota
-//   (`quota_exhausted`, quota-blocks.ts).
+// - The attempts (the work's and each change's), and the runner that holds the work.
+// - The block a person acts on (`labeled`, today's ronin:blocked) and its unblocking, and the
+//   block of a work whose agent had no quota (`quota_exhausted`, quota-blocks.ts).
+// - Its pause, which a person puts and takes away (#973).
 //
-// A write that fails, fails its caller: the model is what decides, so the
-// step is retried rather than left half written. A move the state machine
-// doesn't allow throws InvalidMoveError. A work the model doesn't have
-// isn't written: it never entered it (#838).
+// A write that fails, fails its caller: the model is what decides, so the step is retried rather
+// than left half written. A move the state machine doesn't allow throws InvalidMoveError. A work
+// the model doesn't have isn't written: it never entered it (#838).
 
 export type { ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkTarget } from './types.js';
 
@@ -353,6 +352,20 @@ export class ModelWrites {
       const user = by ? await userOf(trx, by) : null;
       await closeWork(trx, { ...this.ctx, onBehalfOf: user }, work, as, by, user);
     });
+  }
+
+  // Paused by a person from the dashboard, with why, or resumed: null (#973).
+  async pause(target: WorkTarget, by: string | null, pause: { reason?: string } | null): Promise<void> {
+    await this.on(target, pause ? 'la pausa' : 'la reanudación', async (trx, work) => {
+      const user = by ? await userOf(trx, by) : null;
+      await setPaused(trx, { ...this.ctx, onBehalfOf: user }, work, pause ? { by, at: new Date().toISOString(), ...pause } : null, by);
+    });
+  }
+
+  async paused(target: WorkTarget): Promise<WorkPause | null> {
+    const work = await this.work(target);
+
+    return work ? pauseOf(this.deps.db, work.id) : null;
   }
 
   // Done once every task of the work is merged (or discarded), right when

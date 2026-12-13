@@ -67,9 +67,11 @@ export interface WorkSnapshot {
   rootBranch: string;
   // The agent can run now.
   quota: boolean;
+  // A person paused it (#973): nothing of it starts until they resume it.
+  paused: boolean;
 }
 
-export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review';
+export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review' | 'paused';
 
 // Why it blocks: the causes Métricas groups the blocks by, but the tick's own.
 export type BlockReason = Exclude<BlockCause, 'needs_info' | 'exception'>;
