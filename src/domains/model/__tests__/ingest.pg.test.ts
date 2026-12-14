@@ -223,6 +223,26 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect(reflectedAfter).toBe(false);
   });
 
+  // #970: on GitHub Issues, a person closed an issue seconds after it was
+  // delegated; ronin's ready reflection went out before the read of the
+  // close, and reopened it, and a fix-issue started.
+  it('a reflection that goes out after a person closed the issue, before the model read the close, leaves it closed, and the work ends', async () => {
+    const { id, ref } = await addWork('ready', null);
+    await queueReflection(id, ref, { state: 'ready', blocked: false }, 'pending');
+    tracker.world.close(ref, 'completed');
+
+    // The outbox sends it before the next read of what changed.
+    await tracker.reflectState(ref, { state: 'ready', blocked: false });
+    await db.updateTable('outbox').set({ state: 'done' }).where('entity_id', '=', id).execute();
+    await ingest();
+    const finished = await finishClosedOutside(db, REPO, ref);
+
+    expect(await tracker.get(ref)).toMatchObject({ status: 'closed', closedReason: 'completed' });
+    expect(finished).toBe(true);
+    expect((await db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow()).state).toBe('discarded');
+    expect(await workingIssues(db, REPO)).toEqual(new Set());
+  });
+
   it('a work closed outside ends without its blocks, so the tracker shows it closed and not blocked', async () => {
     const { id, ref } = await addWork('in_progress');
     await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Pregunta', unblock: {} });

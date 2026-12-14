@@ -39,9 +39,10 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesPersonHarnes
         propose: async (ref) => fake.world.propose(ref, ana),
         image: async (url) => fake.images.get(url) ?? null,
         planned: async (ref) => fake.world.planned(ref),
+        // A status of the workflow's own, open, with no transition out.
         noTransition: async () => {
-          const ref = fake.world.createWork({ title: 'Cerrado a mano' });
-          fake.world.close(ref, 'completed');
+          const ref = fake.world.createWork({ title: 'Esperando a QA' });
+          fake.world.move(ref, 'En QA');
 
           return { ref, state: 'in_progress' };
         },

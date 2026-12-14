@@ -947,6 +947,10 @@ export interface FindingIssuesTable {
   finding: string;
   // Its number on GitHub, or the work's key in another tracker.
   issue: string;
+  // The normalized huella of the finding that opened it (0077): a finding
+  // with the same id and another huella isn't its. Null in the rows made
+  // before, which count for any.
+  fingerprint: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Stamp;
 }
 

@@ -295,6 +295,20 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect(await issues.get(discarded)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
     });
 
+    it('no reabre un trabajo que una persona cerró: reflejar un estado abierto no escribe nada', async () => {
+      const ref = await h.world.createWork({ title: 'Cerrado enseguida' });
+      await issues.reflectState(ref, { state: 'ready', blocked: false });
+      await h.world.closeWork(ref);
+      const closed = await issues.get(ref);
+      const cursor = await cursorNow();
+
+      for (const state of ['new', 'ready', 'in_progress', 'in_review'] as const) await issues.reflectState(ref, { state, blocked: false });
+
+      expect(closed.status).toBe('closed');
+      expect(await issues.get(ref)).toMatchObject({ status: 'closed', closedReason: closed.closedReason, stateName: closed.stateName });
+      await nothingNewSince(cursor);
+    });
+
     it('sin camino al estado pedido, dice no_transition y no lo mueve', async (ctx) => {
       if (!issues.capabilities.transitions) return ctx.skip();
       if (!h.world.noTransition) throw new Error('con transitions, el harness tiene que dar noTransition');

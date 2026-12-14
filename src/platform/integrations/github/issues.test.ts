@@ -14,7 +14,7 @@ import type { GithubSimulator } from './simulator/state.js';
 // The issues contract against GithubIssues and the simulated GitHub, with
 // each actor profile; then what's GitHub's own: pull requests left out of
 // the reads, several repos, the cursor's boundary second, a state
-// reflected by closing or reopening, and assigning by login.
+// reflected only by closing, and assigning by login.
 
 const REPO = 'northwind/shoppingcart';
 const OTHER = 'contoso/contoso';
@@ -315,17 +315,17 @@ describe('GithubIssues', () => {
       expect([item.state, item.state === 'closed' ? item.stateReason : null]).toEqual([status, reason]);
     });
 
-    it('closes with one write, and reopens with one', async () => {
+    it('closes with one write, and an open state never reopens it', async () => {
       const s = await setup();
       const ref = s.open('Cerrar');
       const path = `/repos/${REPO}/issues/${numberOf(ref)}`;
       const writes = s.writes();
 
       await s.issues.reflectState(ref, { state: 'done', blocked: false });
-      await s.issues.reflectState(ref, { state: 'in_progress', blocked: false });
+      for (const state of ['new', 'ready', 'in_progress', 'in_review'] as const) await s.issues.reflectState(ref, { state, blocked: false });
 
-      expect(writes()).toEqual([`PATCH ${path}`, `PATCH ${path}`]);
-      expect(s.sim.item(REPO, numberOf(ref)).state).toBe('open');
+      expect(writes()).toEqual([`PATCH ${path}`]);
+      expect(s.sim.item(REPO, numberOf(ref))).toMatchObject({ state: 'closed', stateReason: 'completed' });
     });
 
     it('closed as done and discarded later, changes the reason', async () => {

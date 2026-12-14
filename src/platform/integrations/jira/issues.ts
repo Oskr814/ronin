@@ -2,7 +2,16 @@ import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from '../contract/code.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
-import type { ClosedReason, ExternalWork, IssuesCapabilities, IssuesIntegration, NewWork, WorkComment, WorkReflection } from '../contract/issues.js';
+import {
+  isClosingState,
+  type ClosedReason,
+  type ExternalWork,
+  type IssuesCapabilities,
+  type IssuesIntegration,
+  type NewWork,
+  type WorkComment,
+  type WorkReflection,
+} from '../contract/issues.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
 import { JiraProjects } from './projects.js';
@@ -23,7 +32,9 @@ import { FIELDS, PROPERTY, type JiraCommentNode, type JiraIssueNode, type JiraTr
 // The states move through the workflow's transitions (states.ts). A block
 // is a label (ronin:blocked by default), and so is a work discarded where
 // the project has no canceled status (ronin:discarded): labels don't move
-// the state.
+// the state. A closed issue (its status in the done category) stays
+// closed: an open state doesn't take it back through the workflow, and it
+// keeps ronin:discarded if it has it.
 
 export interface JiraIssuesOptions {
   connectionId: string;
@@ -159,7 +170,8 @@ export class JiraIssues implements IssuesIntegration {
 
   async reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void> {
     const node = await this.node(ref.id);
-    const target = await this.moveTo(node, reflection.state);
+    const stays = node.fields.status.statusCategory.key === 'done' && !isClosingState(reflection.state);
+    const target = stays ? null : await this.moveTo(node, reflection.state);
 
     const labels = new Set(node.fields.labels);
     const add: string[] = [];
@@ -169,7 +181,7 @@ export class JiraIssues implements IssuesIntegration {
       if (!on && labels.has(label)) remove.push(label);
     };
     want(this.blockedLabel, reflection.blocked);
-    want(this.discardedLabel, reflection.state === 'discarded' && !isCanceled(target ?? node.fields.status));
+    if (!stays) want(this.discardedLabel, reflection.state === 'discarded' && !isCanceled(target ?? node.fields.status));
     if (!add.length && !remove.length) return;
 
     await this.client.request('PUT', `/rest/api/3/issue/${node.id}`, {

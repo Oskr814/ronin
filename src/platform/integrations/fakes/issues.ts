@@ -2,18 +2,19 @@ import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type {
-  ClosedReason,
-  ClosedWork,
-  ExternalWork,
-  IssuesCapabilities,
-  IssuesIntegration,
-  NewWork,
-  Planning,
-  Proposal,
-  TaskView,
-  WorkComment,
-  WorkReflection,
+import {
+  isClosingState,
+  type ClosedReason,
+  type ClosedWork,
+  type ExternalWork,
+  type IssuesCapabilities,
+  type IssuesIntegration,
+  type NewWork,
+  type Planning,
+  type Proposal,
+  type TaskView,
+  type WorkComment,
+  type WorkReflection,
 } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 import { FakeIssuesWorld } from './issues/world.js';
@@ -33,8 +34,9 @@ export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
   // with customStates, and open/closed without them.
   stateMap?: Partial<Record<WorkState, string>>;
   // With capabilities.transitions: which states each state can move to. By
-  // default any open state reaches any state, and a closed one none (so a
-  // work closed by hand can't be reopened by reflecting a state).
+  // default any open state reaches any state, and a closed one none.
+  // Reflecting an open state never reopens a closed work, with
+  // transitions or without them (the contract's reflectState).
   transitions?: Record<string, string[]>;
   // The state a new work starts in.
   initialState?: string;
@@ -285,7 +287,11 @@ export class FakeIssues implements IssuesIntegration {
   async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
     this.failures.check('reflectState');
 
-    this.move(this.find(ref), this.stateMap[state], blocked);
+    const work = this.find(ref);
+    // A closed one stays closed: an open state doesn't reopen it.
+    const stays = this.view(work).status === 'closed' && !isClosingState(state);
+
+    this.move(work, stays ? work.stateName : this.stateMap[state], blocked);
   }
 
   private move(work: StoredWork, target: string, shown: boolean): void {
