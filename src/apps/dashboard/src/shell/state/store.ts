@@ -38,6 +38,8 @@ export interface NewIssue {
   instruction: string;
   projectId: string;
   cycleId: string;
+  // The tracker's type (#1022): its default, preselected.
+  type: string;
   tab: 'write' | 'preview';
   sending: boolean;
   error: string | null;

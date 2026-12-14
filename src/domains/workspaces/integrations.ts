@@ -19,6 +19,7 @@ import { loadIdentities } from '@platform/integrations/registry/identities.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
 import { jiraView, removeJira, setJiraCredential, setJiraProject } from './jira.js';
+import { jiraTypes, setJiraType } from './jira-settings.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
 import { readTeam } from '../access/team.js';
@@ -181,8 +182,12 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
     // Linear (#501): its connections and the workspace's team.
     linear: await linearView(db, slug),
-    // JIRA (#501): its connection and the workspace's project.
-    jira: await jiraView(db, slug),
+    // JIRA (#501): its connection and the workspace's project, with the
+    // project's issue types (#1022).
+    jira: await jiraView(db, slug).then(async (jira) => ({
+      ...jira,
+      types: jira.scope ? await jiraTypes(db, jira.scope.connectionId, jira.scope.projectKey) : null,
+    })),
     // Where a GitHub App's webhooks reach ronin, by default (#610).
     publicUrl: config.portal.url,
     mail,
@@ -222,6 +227,11 @@ export async function jiraRemove(login: string, slug?: string | null): Promise<u
 
 export async function jiraProject(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   await setJiraProject(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function jiraType(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setJiraType(login, body, slug);
   return integrationsView(slug);
 }
 

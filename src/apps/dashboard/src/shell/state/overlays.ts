@@ -1,6 +1,6 @@
 import { S, changed } from './store.js';
 import { Unauthorized, api, showLogin } from './api.js';
-import { wordsOfRepo } from './items.js';
+import { trackerOfRepo, wordsOfRepo } from './items.js';
 import { select } from './navigation.js';
 import { refresh } from './reading.js';
 
@@ -46,6 +46,7 @@ export function openNewIssue(repo: string, prefill: { title?: string; body?: str
     instruction: '',
     projectId: '',
     cycleId: '',
+    type: trackerOfRepo(repo)?.types?.find((t) => t.default)?.id ?? '',
     tab: 'write',
     sending: false,
     error: null,
@@ -79,6 +80,8 @@ export async function sendNewIssue() {
         ...(command ? { app: n.app, instruction: n.instruction } : {}),
         ...(n.projectId ? { projectId: n.projectId } : {}),
         ...(n.cycleId ? { cycleId: n.cycleId } : {}),
+        // Only where there was a type to choose: otherwise, the tracker's default.
+        ...(n.type && (trackerOfRepo(n.repo)?.types?.length ?? 0) > 1 ? { type: n.type } : {}),
       }),
     });
     S.newIssue = null;

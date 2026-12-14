@@ -119,7 +119,9 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
           // Its planning is read only when a project or a cycle was chosen.
           const chosen = Boolean(raw.projectId || raw.cycleId);
           const planning = chosen && tracker.issues.capabilities.planning ? await tracker.issues.planning?.() : undefined;
-          const issue = parseNewIssue(raw, apps, { planning, personal, tracker: true });
+          // And its types, only when one was chosen (#1022).
+          const types = raw.type ? await tracker.issues.workTypes?.() : undefined;
+          const issue = parseNewIssue(raw, apps, { planning, types, personal, tracker: true });
           const created = await createInTracker(entry, tracker, c.env.session.login, issue, creationKey(c.env.session.login, raw.key));
           if (issue.after !== 'none')
             await (wake ?? (async () => {}))(

@@ -1,7 +1,7 @@
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
-import type { ExternalWork } from '@platform/integrations/contract/issues.js';
+import type { ExternalWork, WorkType } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { adoptTrackerWork } from '@domains/model/tracker-work.js';
@@ -34,6 +34,8 @@ export interface TrackerQueue {
   // The workspace's repos the person can delegate to.
   repos: string[];
   issues: TrackerIssue[];
+  // What a new issue can be created as (#1022), where the tracker has types.
+  types?: WorkType[];
 }
 
 // How many of the assigned open issues the sidebar shows.
@@ -143,7 +145,13 @@ async function readQueues(repos: RepoEntry[]): Promise<Array<TrackerQueue & { co
     [...bySlug.entries()].map(async ([workspace, q]): Promise<(TrackerQueue & { connectionId: string }) | null> => {
       try {
         const issues = await connectionRegistry().resolve(q.connectionId, 'issues');
-        const open = await openWorksOf(q.connectionId, () => issues.assigned({ first: SHOWN }));
+        const [open, types] = await Promise.all([
+          openWorksOf(q.connectionId, () => issues.assigned({ first: SHOWN })),
+          issues.workTypes?.().catch((error: unknown) => {
+            log.error(`tablero: no se pudieron leer los tipos de ${q.label}`, error);
+            return undefined;
+          }),
+        ]);
         // The ones the model has are already listed by their repo.
         const had = open.length
           ? await db
@@ -166,6 +174,7 @@ async function readQueues(repos: RepoEntry[]): Promise<Array<TrackerQueue & { co
           repos: q.repos,
           connectionId: q.connectionId,
           issues: open.filter((w) => !known.has(w.ref.id)).map(issueOf),
+          ...(types?.length ? { types } : {}),
         };
       } catch (error) {
         log.error(`tablero: no se pudieron leer los issues de ${q.label}`, error);

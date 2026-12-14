@@ -84,6 +84,8 @@ export interface TrackerQueue {
   label: string;
   repos: string[];
   issues: TrackerIssue[];
+  // What a new issue can be created as (#1022), where the tracker has types.
+  types?: Array<{ id: string; name: string; default: boolean }>;
 }
 export const TRACKER_KEY = ['tracker'];
 export const trackerItemId = (queue: TrackerQueue, issue: TrackerIssue) => `${queue.workspace}/${issue.key}`;

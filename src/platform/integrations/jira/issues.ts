@@ -11,6 +11,7 @@ import {
   type NewWork,
   type WorkComment,
   type WorkReflection,
+  type WorkType,
 } from '../contract/issues.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
@@ -51,7 +52,20 @@ export interface JiraIssuesOptions {
   blockedLabel?: string;
   discardedLabel?: string;
   pageSize?: number;
+  // What an admin set in Ajustes (#1022), read again as it changes: the
+  // connection outlives a change of its settings.
+  settings?: () => Promise<JiraSettings>;
 }
+
+// The connection's settings (connections.config.issues).
+export interface JiraSettings {
+  // The issue type's id a work without one is created as.
+  defaultType?: string;
+}
+
+// How long the settings and the project's issue types are kept before reading them again.
+const SETTINGS_TTL_MS = 30_000;
+const TYPES_TTL_MS = 10 * 60_000;
 
 const ISSUE_KEY = /^[a-z][a-z0-9_]*-\d+$/i;
 // How far back create looks for one it made with the key.
@@ -76,7 +90,9 @@ export class JiraIssues implements IssuesIntegration {
   private readonly blockedLabel: string;
   private readonly discardedLabel: string;
   private readonly pageSize: number;
-  private issueType: Promise<string> | null = null;
+  private readonly readSettings: () => Promise<JiraSettings>;
+  private readonly settingsRead = new Fresh<JiraSettings>(SETTINGS_TTL_MS);
+  private readonly typesRead = new Fresh<IssueType[]>(TYPES_TTL_MS);
   // Its epics (#954).
   readonly projects: ProjectsRead;
 
@@ -101,6 +117,7 @@ export class JiraIssues implements IssuesIntegration {
     this.blockedLabel = opts.blockedLabel ?? 'ronin:blocked';
     this.discardedLabel = opts.discardedLabel ?? 'ronin:discarded';
     this.pageSize = opts.pageSize ?? 50;
+    this.readSettings = opts.settings ?? (async () => ({}));
     this.projects = new JiraProjects({
       connectionId: this.connectionId,
       client: this.client,
@@ -114,8 +131,8 @@ export class JiraIssues implements IssuesIntegration {
     return this.toWork(await this.node(ref.id));
   }
 
-  // In the connection's project, as its first standard issue type (a task,
-  // if it has one). The key rides in the issue's property, and is looked
+  // In the connection's project, as `work.type` or the default type
+  // (workTypes). The key rides in the issue's property, and is looked
   // for among the last issues the account created there.
   async create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork> {
     const mine = await searchIssues(this.client, `project = ${quoted(this.project)} AND reporter = currentUser() ORDER BY created DESC`, {
@@ -138,7 +155,7 @@ export class JiraIssues implements IssuesIntegration {
     const created = await this.client.request<{ id: string }>('POST', '/rest/api/3/issue', {
       fields: {
         project: { key: this.project },
-        issuetype: { id: await this.issueTypeId() },
+        issuetype: { id: await this.typeFor(work.type) },
         summary: work.title,
         description: markdownToAdf(work.body),
         ...(work.assignee ? { assignee: { accountId: work.assignee.id } } : {}),
@@ -355,22 +372,40 @@ export class JiraIssues implements IssuesIntegration {
     return { connectionId: this.connectionId, kind: 'comment', id: c.id, url: `${this.site}/browse/${node.key}?focusedCommentId=${c.id}` };
   }
 
-  // The project's first standard type, a task if it has one; read once.
-  private issueTypeId(): Promise<string> {
-    this.issueType ??= this.client
-      .request<{ issueTypes?: IssueType[]; values?: IssueType[] }>('GET', `/rest/api/3/issue/createmeta/${encodeURIComponent(this.project)}/issuetypes`)
-      .then((data) => {
-        const standard = (data.issueTypes ?? data.values ?? []).filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0);
-        const type = standard.find((t) => /^(task|tarea)$/i.test(t.name)) ?? standard[0];
-        if (!type) throw new IntegrationError('invalid', `JIRA: el proyecto ${this.project} no tiene un tipo de incidencia en el que crear`);
-        return type.id;
-      })
-      .catch((error: unknown) => {
-        this.issueType = null;
-        throw error;
-      });
+  // The project's standard types, without epics or subtasks. The default
+  // is the connection's, if the project still has it; else a task, if it
+  // has one, or its first.
+  async workTypes(): Promise<WorkType[]> {
+    const [types, settings] = await Promise.all([this.issueTypes(), this.settings()]);
+    const chosen = types.find((t) => t.id === settings.defaultType) ?? types.find((t) => /^(task|tarea)$/i.test(t.name)) ?? types[0];
 
-    return this.issueType;
+    return types.map((t) => ({ id: t.id, name: t.name, default: t === chosen }));
+  }
+
+  private async typeFor(type: string | undefined): Promise<string> {
+    const types = await this.workTypes();
+    if (type) {
+      if (!types.some((t) => t.id === type)) throw new IntegrationError('invalid', `JIRA: el proyecto ${this.project} ya no tiene ese tipo de incidencia`);
+
+      return type;
+    }
+
+    const chosen = types.find((t) => t.default);
+    if (!chosen) throw new IntegrationError('invalid', `JIRA: el proyecto ${this.project} no tiene un tipo de incidencia en el que crear`);
+
+    return chosen.id;
+  }
+
+  private issueTypes(): Promise<IssueType[]> {
+    return this.typesRead.get(() =>
+      this.client
+        .request<{ issueTypes?: IssueType[]; values?: IssueType[] }>('GET', `/rest/api/3/issue/createmeta/${encodeURIComponent(this.project)}/issuetypes`)
+        .then((data) => (data.issueTypes ?? data.values ?? []).filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0)),
+    );
+  }
+
+  private settings(): Promise<JiraSettings> {
+    return this.settingsRead.get(this.readSettings);
   }
 
   private toWork(n: JiraIssueNode): ExternalWork {
@@ -405,4 +440,24 @@ interface IssueType {
   name: string;
   subtask?: boolean;
   hierarchyLevel?: number;
+}
+
+// A read kept for `ttl` ms; a failed one isn't kept.
+class Fresh<T> {
+  private last: { at: number; value: Promise<T> } | null = null;
+
+  constructor(private readonly ttl: number) {}
+
+  get(read: () => Promise<T>): Promise<T> {
+    if (this.last && Date.now() - this.last.at < this.ttl) return this.last.value;
+
+    const value = read();
+    const last = { at: Date.now(), value };
+    this.last = last;
+    value.catch(() => {
+      if (this.last === last) this.last = null;
+    });
+
+    return value;
+  }
 }

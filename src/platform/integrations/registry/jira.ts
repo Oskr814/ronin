@@ -1,7 +1,7 @@
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { fetchTransport, JiraClient, type JiraTransport } from '@platform/integrations/jira/client.js';
 import { openedJira } from '@platform/integrations/jira/credential.js';
-import { JiraIssues } from '@platform/integrations/jira/issues.js';
+import { JiraIssues, type JiraSettings } from '@platform/integrations/jira/issues.js';
 import type { ConnectionRow, ConnectionStore } from './store.js';
 
 // JIRA's issues (#501), for the project of the workspaces that use the
@@ -11,7 +11,7 @@ export async function jiraRole(
   row: ConnectionRow,
   opened: string,
   role: string,
-  store: Pick<ConnectionStore, 'jiraProjects'>,
+  store: Pick<ConnectionStore, 'jiraProjects' | 'connection'>,
   transport?: (credential: { site: string; email: string; token: string }) => JiraTransport,
 ): Promise<JiraIssues> {
   if (role !== 'issues') throw new IntegrationError('unsupported', `${row.name}: JIRA no tiene el rol ${role}`);
@@ -35,5 +35,13 @@ export async function jiraRole(
     // An API token is a person's: it writes as them.
     profile: row.actor_profile ?? 'personal',
     ...(blockedLabel ? { blockedLabel } : {}),
+    // Read again as Ajustes changes them (#1022): the connection outlives its settings.
+    settings: async () => settingsOf((await store.connection(row.id))?.config.issues),
   });
+}
+
+export function settingsOf(issues: unknown): JiraSettings {
+  const conf = (issues ?? {}) as Record<string, unknown>;
+
+  return typeof conf.defaultType === 'string' && conf.defaultType ? { defaultType: conf.defaultType } : {};
 }
