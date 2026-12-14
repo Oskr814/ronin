@@ -333,6 +333,16 @@ async function removeWorkshop(dir: string, keepSession = false): Promise<boolean
   });
 }
 
+// A branch's workshop, if it has one and nobody is working in it: for a
+// branch that never gets a PR (a plan, a spike, #996), gone once its run
+// ends instead of waiting for the sweep. True if it went.
+export async function removeBranchWorkshop(branch: string): Promise<boolean> {
+  const dir = workshopDirFor(branch);
+  if (!(await host().fs.exists(dir)) && !(await host().fs.exists(homeOf(dir)))) return false;
+
+  return removeWorkshop(dir);
+}
+
 // The tick's, in the active repo: the workshops of branches without an open
 // PR go, once nobody has used them for a while. Returns their branches.
 export async function sweepWorkshops(open: Pick<PullRequestStatus, 'headRefName'>[], now = Date.now()): Promise<string[]> {

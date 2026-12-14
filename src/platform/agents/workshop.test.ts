@@ -58,8 +58,18 @@ vi.mock('@platform/git/agent-clones.js', () => ({
 }));
 
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
-const { inWorkshop, keepReading, markWorkshopApp, markWorkshopChanges, openWorkshop, pruneWorkshops, sweepWorkshops, workshopClone, workshopDirFor } =
-  await import('./workshop.js');
+const {
+  inWorkshop,
+  keepReading,
+  markWorkshopApp,
+  markWorkshopChanges,
+  openWorkshop,
+  pruneWorkshops,
+  removeBranchWorkshop,
+  sweepWorkshops,
+  workshopClone,
+  workshopDirFor,
+} = await import('./workshop.js');
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }).trim();
 const origin = join(root, 'origin');
@@ -225,6 +235,18 @@ describe("a branch's workshop", () => {
     const closed = await sweepWorkshops([], Date.now() + 2 * HOUR);
 
     expect([open, recent, closed]).toEqual([[], [], [BRANCH]]);
+    expect(existsSync(dir)).toBe(false);
+    expect(existsSync(`${dir}.agent`)).toBe(false);
+    expect(leases.has(dir)).toBe(false);
+  });
+
+  it("goes at once, with its session, when its branch's run ends and it never gets a PR (#996)", async () => {
+    const { dir } = await run();
+
+    const removed = await removeBranchWorkshop(BRANCH);
+    const again = await removeBranchWorkshop(BRANCH);
+
+    expect([removed, again]).toEqual([true, false]);
     expect(existsSync(dir)).toBe(false);
     expect(existsSync(`${dir}.agent`)).toBe(false);
     expect(leases.has(dir)).toBe(false);

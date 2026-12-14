@@ -16,7 +16,7 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { getDb } from '@platform/db/db.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { getOwnApprovals, labelsImported, markLabelsImported } from '@platform/state/local-state.js';
-import { removeWorktree } from '@platform/git/worktree.js';
+import { removeBranchCheckout } from '@platform/agents/branch-checkout.js';
 import { sessionsWithPr } from '@domains/spec/store.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { importSpecStates, setSpecPrState, specPrStates, specTaken, type SpecPrState } from '@domains/model/pr-flags.js';
@@ -224,7 +224,7 @@ export async function runPlan(issue: TaskIssue, specPaths: string[]): Promise<vo
   try {
     await runAgentTask(sliceTask({ type: 'plan', issue, specPaths }));
   } finally {
-    await removeWorktree(planBranch(issue.branch));
+    await removeBranchCheckout(planBranch(issue.branch));
     if (locked) await unlockResource(issueResource(issue.branch));
   }
 }
