@@ -15,7 +15,6 @@ async function sessionEnded(response: Response) {
 // Personal mode's way in (#503): there's no button, just the command.
 export const LINK_ENTRY = 'En la carpeta de ronin, corre scripts/local.sh open y abre el enlace que imprime. Vale 10 minutos y una sola vez.';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (response.status === 401) throw new Unauthorized(await sessionEnded(response));

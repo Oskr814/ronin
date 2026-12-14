@@ -16,7 +16,6 @@ export function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K)
   loaders.push(load);
   return lazy(() =>
     load().then(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (module) => ({ default: module[name] as ComponentType<any> }),
       (error: unknown) => (reloadOnce() ? new Promise<never>(() => {}) : Promise.reject(error)),
     ),
