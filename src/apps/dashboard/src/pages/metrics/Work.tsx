@@ -22,7 +22,6 @@ import { Head } from './Head.js';
 // calendar days.
 
 const EVERY_MS = 5 * 60_000;
-const KIND: Record<string, string> = { bug: 'Bugs', feature: 'Features', otro: 'Otros' };
 
 export function Work() {
   const shell = useShell();
@@ -209,19 +208,6 @@ export function Work() {
           <div className="mt-chart">
             <Histogram ranges={m.resolution.tramos} />
           </div>
-          {m.resolution.kinds
-            .filter((k) => k.resolved)
-            .map((k) => (
-              <div key={k.kind} className="mt-hbar">
-                <span className="t">{KIND[k.kind]}</span>
-                <span className="b">
-                  <i style={{ width: `${resolvedN ? (k.resolved / resolvedN) * 100 : 0}%`, background: 'var(--run)' }} />
-                </span>
-                <span className="n">
-                  {k.resolved} · {duration(k.median)}
-                </span>
-              </div>
-            ))}
         </section>
       </div>
       <h2 className="mt-sect">Por persona</h2>

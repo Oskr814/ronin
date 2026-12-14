@@ -157,7 +157,6 @@ export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getD
         reason: w.closedReason,
         // A work ronin carried is ronin's, whoever the tracker has it assigned to.
         assignees: own.works.has(`${r.workspace_id}:${w.key}`) ? [ronin] : w.assignees.map(who),
-        labels: w.labels,
         reopenedAt: w.reopenedAt,
       });
     } else if (r.kind === 'change') {

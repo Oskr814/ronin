@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buckets, computeMetrics, issueKind, median, percentile } from '../compute.js';
+import { buckets, computeMetrics, median, percentile } from '../compute.js';
 import type { MIssue, MPr, MRelease, TeamData } from '../types.js';
 import type { RoninBlock } from '../blocked.js';
 
@@ -17,7 +17,6 @@ const issue = (number: number, over: Partial<MIssue> = {}): MIssue => ({
   closedAt: null,
   reason: null,
   assignees: [],
-  labels: [],
   reopenedAt: [],
   ...over,
 });
@@ -72,16 +71,6 @@ describe('buckets', () => {
     expect(buckets(90, NOW)).toHaveLength(13);
     const last = buckets(30, NOW).at(-1)!;
     expect(last).toEqual({ a: NOW - 7 * DAY, b: NOW });
-  });
-});
-
-describe('issueKind', () => {
-  it('reads the usual labels', () => {
-    expect(issueKind(['bug'])).toBe('bug');
-    expect(issueKind(['Bug: pagos'])).toBe('bug');
-    expect(issueKind(['enhancement'])).toBe('feature');
-    expect(issueKind(['mejora'])).toBe('feature');
-    expect(issueKind(['docs'])).toBe('otro');
   });
 });
 
@@ -142,8 +131,8 @@ describe('people', () => {
         done(1, 6, 2, { assignees: ['ana-dev'] }),
         done(2, 10, 4, { assignees: ['ana-dev', 'beto-dev'] }),
         issue(3, { assignees: ['ana-dev'], updatedAt: ago(20 * DAY) }),
-        // Its label says blocked, but only the model's block counts (#970).
-        issue(4, { assignees: ['ronin-agent'], labels: ['ronin:blocked'] }),
+        // Blocked only by a block of the model that's already resolved (#970).
+        issue(4, { assignees: ['ronin-agent'] }),
         issue(7, { assignees: ['ronin-agent'], updatedAt: ago(2 * DAY) }),
         done(5, 3, 1, { assignees: ['ronin-agent'] }),
         issue(6, { assignees: ['dependabot[bot]'] }),

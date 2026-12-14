@@ -36,7 +36,6 @@ const issue = (number: number, updatedAt: string, over: Record<string, unknown> 
   closedAt: null,
   stateReason: null,
   assignees: { nodes: [] },
-  labels: { nodes: [] },
   timelineItems: { nodes: [] },
   ...over,
 });
@@ -51,7 +50,6 @@ describe('the activity of a repo on GitHub', () => {
             closedAt: ago(DAY),
             stateReason: 'DUPLICATE',
             assignees: { nodes: [{ login: 'ana-dev', databaseId: 7 }] },
-            labels: { nodes: [{ name: 'bug' }] },
             timelineItems: { nodes: [{ __typename: 'ReopenedEvent', createdAt: ago(5 * DAY) }] },
           }),
           issue(2, ago(2 * DAY)),
@@ -68,7 +66,6 @@ describe('the activity of a repo on GitHub', () => {
     expect(page.items[0]).toMatchObject({
       closedReason: 'not_planned',
       assignees: [{ id: '7', login: 'ana-dev' }],
-      labels: ['bug'],
       reopenedAt: [new Date(ago(5 * DAY))],
     });
     expect(page.hasMore).toBe(false);

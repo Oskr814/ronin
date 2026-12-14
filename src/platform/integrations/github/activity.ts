@@ -23,7 +23,6 @@ query($owner: String!, $repo: String!, $after: String) {
       nodes {
         number title url createdAt updatedAt closedAt stateReason
         assignees(first: 10) { nodes { login databaseId } }
-        labels(first: 30) { nodes { name } }
         timelineItems(first: 100, itemTypes: [REOPENED_EVENT]) { nodes { __typename ... on ReopenedEvent { createdAt } } }
       }
       pageInfo { hasNextPage endCursor }
@@ -82,7 +81,6 @@ interface IssueNode {
   closedAt: string | null;
   stateReason: string | null;
   assignees: { nodes: Actor[] };
-  labels: { nodes: Array<{ name: string }> };
   timelineItems: { nodes: Array<{ __typename: string; createdAt?: string }> };
 }
 interface PullNode {
@@ -113,7 +111,6 @@ export function workOf(repo: Repo, n: IssueNode): WorkActivity {
     closedAt: date(n.closedAt),
     closedReason: n.closedAt ? (n.stateReason === 'NOT_PLANNED' || n.stateReason === 'DUPLICATE' ? 'not_planned' : 'completed') : null,
     assignees: n.assignees.nodes.map(identity),
-    labels: n.labels.nodes.map((l) => l.name),
     reopenedAt: n.timelineItems.nodes.filter((e) => e.__typename === 'ReopenedEvent' && e.createdAt).map((e) => new Date(e.createdAt!)),
   };
 }

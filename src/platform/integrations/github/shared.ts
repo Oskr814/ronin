@@ -98,7 +98,6 @@ export interface RestIssue {
   body: string | null;
   state: 'open' | 'closed';
   state_reason: 'completed' | 'not_planned' | 'reopened' | 'duplicate' | null;
-  labels: ({ name: string } | string)[];
   assignees: { id: number; login: string }[] | null;
   // Who opened it; GitHub always says, null for a deleted account.
   user?: { id: number; login: string } | null;
