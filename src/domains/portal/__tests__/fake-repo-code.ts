@@ -1,5 +1,5 @@
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
-import { FakeCode } from '@platform/integrations/fakes/code.js';
+import type { FakeCode } from '@platform/integrations/fakes/code.js';
 
 // The repo's code integration in the portal's tests (#970): the fake code
 // host, as codeOf gives it. `pr` opens a pull request with that number
