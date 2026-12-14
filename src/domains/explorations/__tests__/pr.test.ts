@@ -46,6 +46,7 @@ import {
   renderFindingIssue,
 } from '../pr.js';
 import { findingFileName, parseFinding, serializeFinding } from '../memory.js';
+import { findingWorkKey, fingerprintOf } from '../finding-issues.js';
 import type { Finding, FindingMeta } from '../types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import { fakeRepoCode } from './fake-code.js';
@@ -205,6 +206,25 @@ describe('openFindingIssues', () => {
     expect(createIssue).toHaveBeenCalledTimes(1);
     expect(listIssuesWithLabel).toHaveBeenCalledTimes(1);
     expect(listIssuesWithLabel).toHaveBeenCalledWith('ronin:propuesta');
+  });
+});
+
+describe('findingWorkKey', () => {
+  it("keys a finding's work in another tracker by its id and its huella, so a new finding with an old id gets its own", () => {
+    // Arrange
+    const key = findingIssueKey('backoffice', 'F-0002');
+
+    // Act
+    const same = [
+      findingWorkKey(key, fingerprintOf('pedidos.confirmar|doble-toque|duplicado')),
+      findingWorkKey(key, fingerprintOf('Pedidos.confirmar | Doble toque | Duplicado')),
+    ];
+    const other = findingWorkKey(key, fingerprintOf('pedidos.filtrar|fecha-ignorada|lista-completa'));
+
+    // Assert
+    expect(same[0]).toMatch(/^ronin-ficha:backoffice\/F-0002:[0-9a-f]{8}$/);
+    expect(same[1]).toBe(same[0]);
+    expect(other).not.toBe(same[0]);
   });
 });
 
