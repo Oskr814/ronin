@@ -27,9 +27,11 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, p
   const last: Array<[string, string]> = preview ? [['preview', 'Preview']] : [];
   // Archivos: the PR's "Files changed" (#111), an issue's moving PR's.
   // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
+  // Without an issue or a work to show (a change of a work of a tracker the
+  // workspace no longer uses, #1001), the page has no Issue tab.
   if (item.kind === 'issue')
     return d?.pr
-      ? [...changeTabs(d.pr.number, d.linked ?? [], w), ['issue', 'Issue'], ['files', 'Archivos'], ...last]
+      ? [...changeTabs(d.pr.number, d.linked ?? [], w), ...(d.issue || d.work ? [['issue', 'Issue'] as [string, string]] : []), ['files', 'Archivos'], ...last]
       : item.spec
         ? // A spec being talked over (#772): its draft, before it has a pull request.
           [['issue', 'Issue'], ['files', 'Archivos'], ...last]
