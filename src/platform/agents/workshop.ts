@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { config } from '../config/config.js';
 import { loadRepos } from '../config/repos.js';
-import { agentCloneAt } from '../git/agent-clones.js';
+import { agentCloneAt, resolveCloneRef } from '../git/agent-clones.js';
 import { keepCommits } from '../git/workshop-commits.js';
 import type { OpenHead } from '../git/worktree.js';
 import { host } from '../host/host.js';
@@ -143,7 +143,8 @@ async function ready(dir: string, branch: string, checkout: WorkshopCheckout, pu
 
     await git(['reset', '--quiet', '--hard']);
     await git(['clean', '--quiet', '-fd']);
-    await git(checkout.kind === 'branch' ? ['checkout', '--quiet', '--force', '-B', branch, ref] : ['checkout', '--quiet', '--force', '--detach', ref]);
+    const sha = await resolveCloneRef(git, ref, repo);
+    await git(checkout.kind === 'branch' ? ['checkout', '--quiet', '--force', '-B', branch, sha] : ['checkout', '--quiet', '--force', '--detach', sha]);
 
     return held;
   }
