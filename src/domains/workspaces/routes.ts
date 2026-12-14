@@ -31,8 +31,6 @@ import {
   workspaceAgent,
   workspaceAgentSettings,
   workspacesView,
-  workspaceRef,
-  workspaceRefs,
 } from './manage.js';
 import {
   cancelWorkspaceCodexLogin,

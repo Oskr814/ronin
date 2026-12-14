@@ -2,7 +2,7 @@ import type { ChangeState, WorkOrigin } from '@platform/db/schema.js';
 import type { CodeIntegration, ExternalChange } from '@platform/integrations/contract/code.js';
 import { refOfTarget } from '@domains/model/keys.js';
 import type { WorkTarget } from '@domains/model/types.js';
-import type { ChangeView, ChecksState, Failure, TaskView, WorkSnapshot, SnapshotDeps, ReadWork, Counters } from './types.js';
+import type { ChangeView, ChecksState, Failure, TaskView, SnapshotDeps, ReadWork, Counters } from './types.js';
 
 // The snapshot the planner decides with (#501, S3 step 3): the work, its
 // tasks and its changes from the model; what only the code integration

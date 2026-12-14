@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { log } from '@platform/logger.js';
 import {
+  limitResetOf,
   rateLimitHint,
   recordRateLimit,
   recordUsageLimitHit,
@@ -415,19 +416,20 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       clearTimeout(timer);
       reject(error);
     });
-    child.on('close', async (code) => {
+    const close = async (code: number | null) => {
       clearTimeout(timer);
       await Promise.all(writes);
       const output = finalResult;
       if (code === 0) resolve({ kind: 'succeeded', output });
       else if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });
       else if (usageLimitHit) {
-        const message = `${command} hit its usage/spend limit`;
-        void recordUsageLimitHit(claudeConfigDir, limitHint).then((reset) => resolve({ kind: 'limit', output, reset, message }));
+        const reset = await recordUsageLimitHit(claudeConfigDir, limitHint).catch(() => limitResetOf(null, limitHint));
+        resolve({ kind: 'limit', output, reset, message: `${command} hit its usage/spend limit` });
       } else if (loginLost) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${loginLost.slice(0, 500)}` });
       else
         resolve({ kind: 'failed', output, message: `${command} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}` });
-    });
+    };
+    child.on('close', (code) => void close(code).catch(reject));
   });
 }
 

@@ -30,7 +30,6 @@ import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run
 import { getDb } from '@platform/db/db.js';
 import { createCommand, finishCommand, noteCommand, startCommand } from '@platform/commands/store.js';
 import { install } from '@platform/config/reach.js';
-import { getCommand } from '@platform/commands/store.js';
 import { ensurePreviewChat } from './live-edit/launch.js';
 import { commentOnPreviewChange, readPreviewChange } from './preview/change.js';
 

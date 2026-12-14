@@ -20,8 +20,6 @@ import type { Data } from './Settings.js';
 export function Users({ data }: { data: Data }) {
   const shell = useShell();
   const session = useSession();
-  const queryClient = useQueryClient();
-  const change = useChange();
   const { portalAdmin } = session;
   const [q, setQ] = useViewState('settings.q', '');
   const [adding, setAdding] = useState(false);
@@ -155,7 +153,7 @@ export function User({ data, login }: { data: Data; login: string }) {
   const role = (r: 'admin' | 'member') => {
     if (u.role === r) return;
     if (r === 'admin' && !confirm(`¿Hacer administrador a ${u.name || login}? Va a ver todos los repositorios y a poder cambiar todos los ajustes.`)) return;
-    save({ role: r });
+    void save({ role: r });
   };
   const remove = async () => {
     if (!confirm(`¿Quitar a ${u.name || login} de la lista?`)) return;
@@ -215,7 +213,7 @@ export function User({ data, login }: { data: Data; login: string }) {
               defaultValue={u.name ?? ''}
               placeholder={u.login}
               aria-label="Nombre"
-              ref={onCommit((el) => save({ name: el.value }))}
+              ref={onCommit((el) => void save({ name: el.value }))}
             />
           }
         />
@@ -238,7 +236,7 @@ export function User({ data, login }: { data: Data; login: string }) {
                 defaultValue={u.email ?? ''}
                 placeholder="persona@gmail.com"
                 aria-label="Correo"
-                ref={onCommit((el) => save({ email: el.value }))}
+                ref={onCommit((el) => void save({ email: el.value }))}
               />
             )
           }
@@ -289,7 +287,7 @@ export function User({ data, login }: { data: Data; login: string }) {
       </Sec>
       {u.envAdmin || me ? null : (
         <section className="aj-sec">
-          <button className="btn-s danger" data-ajremove onClick={remove}>
+          <button className="btn-s danger" data-ajremove onClick={() => void remove()}>
             Quitar de la lista
           </button>
           <p className="aj-foot">Deja de poder entrar al tablero. Su cuenta sigue, para el portal si la usa.</p>

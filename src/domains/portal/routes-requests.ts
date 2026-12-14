@@ -27,7 +27,6 @@ import {
   getRequest,
   listRequestsOf,
   MAX_PROTOTYPES,
-  proposalRounds,
   roundsSinceRedirect,
   requestImagePath,
   RequestError,

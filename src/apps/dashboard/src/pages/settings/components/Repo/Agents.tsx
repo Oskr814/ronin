@@ -15,7 +15,7 @@ export function Agents({ d, r, save }: { d: Repos; r: Repo; save: (body: Record<
             data-ajagent="model"
             aria-label="Modelo"
             defaultValue={d.models.includes(r.agent.model) ? r.agent.model : ''}
-            ref={onCommit((el) => save({ agent: { model: el.value || null } }))}
+            ref={onCommit((el) => void save({ agent: { model: el.value || null } }))}
           >
             <option value="">El general ({d.defaults.model})</option>
             {options(d.models)}
@@ -30,7 +30,7 @@ export function Agents({ d, r, save }: { d: Repos; r: Repo; save: (body: Record<
             data-ajagent="effort"
             aria-label="Esfuerzo"
             defaultValue={d.efforts.includes(r.agent.effort) ? r.agent.effort : ''}
-            ref={onCommit((el) => save({ agent: { effort: el.value || null } }))}
+            ref={onCommit((el) => void save({ agent: { effort: el.value || null } }))}
           >
             <option value="">El general ({d.defaults.effort})</option>
             {options(d.efforts)}

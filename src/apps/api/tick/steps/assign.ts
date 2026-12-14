@@ -7,7 +7,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import { delegatedIssues } from '@domains/model/ingest.js';
 import type { TickWork, TrackingIssue } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { targetOf, taskIssueOf, setState, issueUrl, trackingIssueOf } from '../work.js';
+import { targetOf, taskIssueOf, setState, trackingIssueOf } from '../work.js';
 
 // An issue delegated to ronin (see discoverDelegatedIssues below) and a
 // spec's tracking issue share the exact same slice-checklist machinery;

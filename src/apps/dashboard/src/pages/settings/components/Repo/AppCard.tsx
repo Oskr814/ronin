@@ -9,7 +9,7 @@ export function AppCard({ a, r, w, save }: { a: RepoApp; r: Repo; w: Words; save
   const lastInPortal = a.portal && r.apps.filter((x) => x.portal).length === 1;
   const toggle = (key: 'portal' | 'explore' | 'nightly' | 'knowledgePortal' | 'knowledgePreviews', on: boolean) => save({ app: { id: a.id, [key]: !on } });
   const text = (key: 'name' | 'description' | 'project') =>
-    onCommit<HTMLInputElement | HTMLSelectElement>((el) => save({ app: { id: a.id, [key]: el.value || (key === 'project' ? null : el.value) } }));
+    onCommit<HTMLInputElement | HTMLSelectElement>((el) => void save({ app: { id: a.id, [key]: el.value || (key === 'project' ? null : el.value) } }));
 
   return (
     <div className="aj-card aj-appcard">
@@ -27,7 +27,7 @@ export function AppCard({ a, r, w, save }: { a: RepoApp; r: Repo; w: Words; save
             data-f="portal"
             label={`${a.id} en el portal`}
             disabled={lastInPortal || (!a.inManifest && !a.portal)}
-            onToggle={() => toggle('portal', a.portal)}
+            onToggle={() => void toggle('portal', a.portal)}
           />
         }
       />
@@ -74,7 +74,7 @@ export function AppCard({ a, r, w, save }: { a: RepoApp; r: Repo; w: Words; save
                 data-ajapp={a.id}
                 data-f="knowledgePortal"
                 label={`Bitácora de ${a.id} en el portal`}
-                onToggle={() => toggle('knowledgePortal', a.knowledgePortal)}
+                onToggle={() => void toggle('knowledgePortal', a.knowledgePortal)}
               />
             }
           />
@@ -89,21 +89,23 @@ export function AppCard({ a, r, w, save }: { a: RepoApp; r: Repo; w: Words; save
             data-ajapp={a.id}
             data-f="knowledgePreviews"
             label={`Bitácora de ${a.id} en las previews`}
-            onToggle={() => toggle('knowledgePreviews', a.knowledgePreviews)}
+            onToggle={() => void toggle('knowledgePreviews', a.knowledgePreviews)}
           />
         }
       />
       <Row
         label="Exploración"
         desc={`ronin la usa como un QA y propone mejoras en ${w.change.the} de exploración. Aparece en Exploraciones, con «Explorar ahora».`}
-        ctl={<Switch on={a.explore} data-ajapp={a.id} data-f="explore" label={`Explorar ${a.id}`} onToggle={() => toggle('explore', a.explore)} />}
+        ctl={<Switch on={a.explore} data-ajapp={a.id} data-f="explore" label={`Explorar ${a.id}`} onToggle={() => void toggle('explore', a.explore)} />}
       />
       {a.explore ? (
         <Row
           sub
           label="De noche"
           desc="Cada noche, en la ventana de Ajustes → Exploración. Apagada: solo a mano, y la aplicación sigue en Exploraciones."
-          ctl={<Switch on={a.nightly} data-ajapp={a.id} data-f="nightly" label={`Explorar ${a.id} de noche`} onToggle={() => toggle('nightly', a.nightly)} />}
+          ctl={
+            <Switch on={a.nightly} data-ajapp={a.id} data-f="nightly" label={`Explorar ${a.id} de noche`} onToggle={() => void toggle('nightly', a.nightly)} />
+          }
         />
       ) : null}
       {r.linear ? (

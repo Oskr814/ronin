@@ -71,7 +71,7 @@ export function Installation({ data }: { data: Data }) {
             label="Probar"
             desc="Te manda un correo de prueba a ti, al de tu Perfil."
             ctl={
-              <button className="btn-s" data-ajtestmail disabled={busy} onClick={testMail}>
+              <button className="btn-s" data-ajtestmail disabled={busy} onClick={() => void testMail()}>
                 {busy ? 'Mandando…' : 'Mandar prueba'}
               </button>
             }

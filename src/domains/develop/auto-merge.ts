@@ -1,7 +1,6 @@
 import { githubClientOf, openPullsWithLabels } from '@platform/integrations/github/legacy-labels.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
-import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import {
   approvedHere,
@@ -240,7 +239,7 @@ export async function autoMergeNewSlicePrs(candidates: AutoMergeCandidate[], on:
 async function turnOff(prNumber: number, reason: string): Promise<void> {
   try {
     await turnOffAutoMerge(prNumber);
-    await commentOnPr(prNumber, renderAutoMergeDisabled(reason, config.githubLogin), 'auto-merge-off', { again: true });
+    await commentOnPr(prNumber, renderAutoMergeDisabled(reason), 'auto-merge-off', { again: true });
     log.info(`auto-merge pull request #${prNumber}: desactivado, ${reason}`);
   } catch (error) {
     log.error(`auto-merge pull request #${prNumber}: no se pudo desactivar (${reason})`, error);
@@ -250,21 +249,20 @@ async function turnOff(prNumber: number, reason: string): Promise<void> {
 // Turned on or off in the model, and what to answer: asked from the
 // tablero (#446) by `by`, answered there. `refused`: it couldn't be turned on.
 export async function setAutoMerge(prNumber: number, action: AutoMergeAction, by: string | null = null): Promise<{ reply: string; refused: boolean }> {
-  const login = config.githubLogin;
   if (action === 'off') {
     await turnOffAutoMerge(prNumber);
-    return { reply: renderAutoMergeOff(login), refused: false };
+    return { reply: renderAutoMergeOff(), refused: false };
   }
   const candidates = await openPrs();
   const candidate = candidates.find((c) => c.status.number === prNumber);
   const blockers = candidate ? autoMergeBlockers(candidate, headIndex(candidates)) : { disable: 'ya no está abierto', waits: [] };
   if (!blockers.disable) await turnOnAutoMerge(prNumber, by);
-  return { reply: renderAutoMergeOn(blockers, login), refused: Boolean(blockers.disable) };
+  return { reply: renderAutoMergeOn(blockers), refused: Boolean(blockers.disable) };
 }
 
 // --- replies ---
 
-export function renderAutoMergeOn(blockers: AutoMergeBlockers, login: string): string {
+export function renderAutoMergeOn(blockers: AutoMergeBlockers): string {
   const cancel = 'Para cancelarlo, desactívalo desde el tablero.';
   if (blockers.disable) {
     return `⚠️ No activé el auto-merge: este pull request ${blockers.disable}. Cuando esté resuelto, vuelve a pedirlo desde el tablero.`;
@@ -273,7 +271,7 @@ export function renderAutoMergeOn(blockers: AutoMergeBlockers, login: string): s
   return `🔀 Auto-merge activado: mergeo este pull request apenas esté aprobado y con los checks en verde. ${status} ${cancel}`;
 }
 
-export function renderAutoMergeOff(login: string): string {
+export function renderAutoMergeOff(): string {
   return `Auto-merge desactivado: este pull request no se va a mergear solo. Para volver a activarlo, pídelo desde el tablero.`;
 }
 
@@ -281,6 +279,6 @@ export function renderAutoMerged(): string {
   return '✅ Mergeado por auto-merge: estaba aprobado y con los checks en verde.';
 }
 
-export function renderAutoMergeDisabled(reason: string, login: string): string {
+export function renderAutoMergeDisabled(reason: string): string {
   return `⚠️ Desactivé el auto-merge de este pull request: ${reason}. Cuando esté resuelto, vuelve a pedirlo desde el tablero.`;
 }

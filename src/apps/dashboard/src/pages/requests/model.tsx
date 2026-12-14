@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { RequestDetail, RequestRow } from '@apps/dashboard/src/api.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';

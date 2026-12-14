@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { sql } from 'kysely';
 import { extname } from 'node:path';
 import { evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
-import { config } from '@platform/config/config.js';
 import { repoTracker, type RepoTracker } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';

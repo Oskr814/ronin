@@ -11,7 +11,6 @@ import type {
   ExplorationPlan,
   PlannedFunction,
   Candidate,
-  TriedTask,
   RunSummary,
   FunctionOutcome,
 } from './types.js';

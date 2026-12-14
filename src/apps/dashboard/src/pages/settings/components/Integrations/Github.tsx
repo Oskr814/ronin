@@ -52,7 +52,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
             }
             ctl={answers}
             src={
-              <button data-inttest disabled={busy} onClick={test}>
+              <button data-inttest disabled={busy} onClick={() => void test()}>
                 {busy ? 'Probando…' : 'Probar ahora'}
               </button>
             }
@@ -141,7 +141,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                   <small>Con https://. Ahí manda GitHub los webhooks de la App.</small>
                 </label>
                 <div className="actions">
-                  <button className="btn-s primary" disabled={!x.key || !appForm.name.trim() || !appForm.hooks.trim()} onClick={createApp}>
+                  <button className="btn-s primary" disabled={!x.key || !appForm.name.trim() || !appForm.hooks.trim()} onClick={() => void createApp()}>
                     Crear la App en GitHub
                   </button>
                   <button className="btn-s" onClick={() => setAppForm(null)}>
@@ -201,7 +201,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                   placeholder="github_pat_…"
                   aria-label="Token de GitHub"
                   disabled={!x.key}
-                  ref={onCommit(setToken)}
+                  ref={onCommit((el) => void setToken(el))}
                 />
               }
             />
@@ -222,7 +222,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                 label="Dejar de usar"
                 desc="Sin integración de issues, ronin no toma trabajo hasta que se elija otra."
                 ctl={
-                  <button className="btn-s danger" data-intissuesremove onClick={stopIssues}>
+                  <button className="btn-s danger" data-intissuesremove onClick={() => void stopIssues()}>
                     Dejar de usar
                   </button>
                 }
@@ -239,7 +239,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                     : 'Hace falta que el código sea de GitHub, con su credencial.'
               }
               ctl={
-                <button className="btn-s primary" data-intgithubissues disabled={!x.options.github || Boolean(x.issues)} onClick={chooseGithub}>
+                <button className="btn-s primary" data-intgithubissues disabled={!x.options.github || Boolean(x.issues)} onClick={() => void chooseGithub()}>
                   Usar GitHub Issues
                 </button>
               }

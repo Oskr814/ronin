@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import type { FailedCheck } from '@platform/agents/failure-signature.js';
 import { config } from '@platform/config/config.js';
 import type { PullRequestStatus } from './types.js';
-import { sameIdentity, type Actor, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
+import { sameIdentity, type Actor, type IdentityRef } from '@platform/integrations/contract/common.js';
 import type { ChangeStatus, ExternalChange } from '@platform/integrations/contract/code.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
 import { signedAs } from '@platform/integrations/contract/signature.js';

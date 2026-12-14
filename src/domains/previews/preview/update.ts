@@ -12,7 +12,7 @@ import { completeData } from './data.js';
 import { changedFiles, previewManifest } from './manifest.js';
 import { servePort } from './publish.js';
 import { makeRoom } from './room.js';
-import { pausePreview, startPreview, withData } from './start.js';
+import { pausePreview, startPreview } from './start.js';
 import { patchPreview, previewManifestPath, readPreviewOf } from './state.js';
 import type { PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
 

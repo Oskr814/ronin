@@ -1,4 +1,4 @@
-import { FakeCode } from '@platform/integrations/fakes/code.js';
+import type { FakeCode } from '@platform/integrations/fakes/code.js';
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 
 // What codeOf gives for a repo, over a fake code host: for the tests that

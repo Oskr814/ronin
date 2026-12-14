@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { getUser } from '@domains/access/accounts.js';
-import type { Send, PortalConfig } from './types.js';
+import type { PortalConfig } from './types.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { readPortalSession } from '@domains/access/session.js';
 

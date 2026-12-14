@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
-import type { TurnResult } from '@platform/integrations/contract/agent.js';
 import { CHECK_STEP, SpecConversation } from '../conversation.js';
 import { DIR, FakeAgent, fakeOps, newSession, PROTOTYPE, REPO } from './conversation-helpers.js';
 import {

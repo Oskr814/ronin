@@ -1,5 +1,4 @@
 import { autonomyOnApproval } from './autonomy.js';
-import { createHash } from 'node:crypto';
 import { isQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { waitForQuota } from './quota.js';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -25,7 +24,6 @@ import {
   addRoninMessage,
   getRequest,
   prototypePatchPath,
-  proposalRounds,
   roundsSinceRedirect,
   requestImagePath,
   RequestError,

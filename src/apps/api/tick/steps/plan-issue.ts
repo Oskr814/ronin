@@ -22,21 +22,7 @@ import { execute } from '@domains/develop/planner/execute.js';
 import { planWork } from '@domains/develop/planner/planner.js';
 import { log } from '@platform/logger.js';
 import { install } from '@platform/config/reach.js';
-import {
-  targetOf,
-  branchOf,
-  nameOf,
-  keyOf,
-  taskIssueOf,
-  prUrl,
-  setState,
-  finish,
-  countAttempt,
-  uncountAttempt,
-  getSlices,
-  issueUrl,
-  rootBranchName,
-} from '../work.js';
+import { targetOf, branchOf, nameOf, keyOf, taskIssueOf, prUrl, setState, finish, countAttempt, uncountAttempt, getSlices, rootBranchName } from '../work.js';
 import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
 import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';

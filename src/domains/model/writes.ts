@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { sql } from 'kysely';
 import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -10,10 +9,9 @@ import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/int
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { getBlocks } from '@platform/state/local-state.js';
 import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
-import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
-import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
+import { BLOCK_LABELED, refKey } from './keys.js';
 import type { WorkTarget, TickState, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkPause, WorkRef, WorkTechnical } from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';

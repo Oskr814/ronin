@@ -70,7 +70,7 @@ export const listRequests = store.list;
 
 // Newest first.
 export async function listRequestsOf(userId: string): Promise<PortalRequest[]> {
-  return (await store.listWhere('user_id', userId, (r) => r.userId === userId)).reverse();
+  return (await store.listWhere('user_id', userId)).reverse();
 }
 
 // Requests the person started today, by the team's clock (the same as

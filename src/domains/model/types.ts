@@ -1,9 +1,7 @@
 import type { Db } from '@platform/db/db.js';
-import type { WorkState, TaskState, WorkOrigin, ChangeState } from '@platform/db/schema.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { LinearRef } from '@platform/linear/linear.js';
 import type { ScopeReading, TechnicalProposal } from '@platform/agents/scope.js';
 
 // What the model's writes take and give (writes.ts).

@@ -52,7 +52,7 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
   useEffect(() => {
     if (!body.tag || (mode === 'pick' && !sel.size)) return;
     let stale = false;
-    const timer = setTimeout(async () => {
+    const plan = async () => {
       setPlanning(true);
       try {
         const next = await planOf(repo, body);
@@ -69,7 +69,8 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
       } finally {
         if (!stale) setPlanning(false);
       }
-    }, PLAN_MS);
+    };
+    const timer = setTimeout(() => void plan(), PLAN_MS);
     return () => {
       stale = true;
       clearTimeout(timer);

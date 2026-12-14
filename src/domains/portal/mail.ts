@@ -1,7 +1,7 @@
 import type { Mail } from '@platform/notify/notifier.js';
 import { esc, PORTAL_FROM_NAME, portalMailHtml } from '@platform/notify/portal-mail.js';
 import type { PortalApp, PersonMail } from './types.js';
-import type { LinkKind, MailTopic, PortalUser } from '@domains/access/types.js';
+import type { LinkKind, PortalUser } from '@domains/access/types.js';
 import { interviewRecord } from './interview.js';
 import { activePriority, impactLine, type PortalRequest } from './requests.js';
 

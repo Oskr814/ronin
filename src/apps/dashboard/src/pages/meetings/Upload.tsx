@@ -53,7 +53,7 @@ export function Upload({ repos, onClose }: { repos: string[]; onClose: () => voi
       const out = (await ok(client.api.meetings.$post({ json: body }))) as MeetingRow;
       onClose();
       shell.toast(`Listo: subiste las notas como R-${out.number}.`);
-      refresh();
+      void refresh();
       shell.openMeeting(out.number);
     } catch (e) {
       setSending(false);
@@ -185,7 +185,7 @@ export function Upload({ repos, onClose }: { repos: string[]; onClose: () => voi
             <button className="btn-s" id="ru-no" onClick={close}>
               Cancelar
             </button>
-            <button className="btn-s primary" id="ru-yes" disabled={sending || !repo || (!file && !text.trim())} onClick={send}>
+            <button className="btn-s primary" id="ru-yes" disabled={sending || !repo || (!file && !text.trim())} onClick={() => void send()}>
               {sending ? 'Subiendo…' : 'Subir'}
             </button>
           </div>

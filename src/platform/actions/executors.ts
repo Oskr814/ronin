@@ -9,7 +9,6 @@ import { activeCode, activeIssues, commentAsRonin, commentOnIssueAsRonin, replyA
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
 import type { TechnicalProposal } from '../agents/scope.js';
-import { config } from '../config/config.js';
 import { queueLinearAssignment } from '../linear/linear-assign.js';
 import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';

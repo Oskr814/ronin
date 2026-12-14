@@ -48,15 +48,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     await removeRepo(db, repo, 'carla');
     await addRepo(db, repo, slug, '/x', 'carla');
   };
-  const workspaceOfRepo = async (repo: string) =>
-    (
-      await db
-        .selectFrom('projects')
-        .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
-        .select('workspaces.slug')
-        .where('projects.repo', '=', repo)
-        .executeTakeFirstOrThrow()
-    ).slug;
 
   beforeEach(async () => {
     for (const table of [

@@ -119,7 +119,7 @@ export function FichaDialog({ v, asked, close, busy }: { v: ItemView; asked: Fic
             : `Comentaste en ${w.change.the} ${w.change.ref(pr ?? '')}. ronin lo va a aplicar y te responde ahí.`,
           done.url,
         );
-        reread(id);
+        void reread(id);
       } else if (asked.action === 'rechazar' && data?.decisiones) {
         // Kept in ronin (#446): for everyone at once, written into the PR at the end.
         const ficha = asked.ficha!;

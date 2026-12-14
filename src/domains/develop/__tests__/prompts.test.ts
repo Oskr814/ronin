@@ -52,11 +52,9 @@ vi.mock('node:fs/promises', () => ({
 const loadReviewCriteria = vi.fn();
 vi.mock('@domains/review/criteria.js', () => ({ loadReviewCriteria: (...args: unknown[]) => loadReviewCriteria(...args) }));
 
-const { runAgentTask: run } = await import('@platform/agents/agent-task.js');
 const { commandTask } = await import('../prompts.js');
-// Each task runs through the real runAgentTask, with its checkout and
-// `claude -p` mocked: what a test reads is the prompt it was handed.
-const runAgentTask = (task: Parameters<typeof commandTask>[0]) => run(commandTask(task));
+// What a test reads is the prompt each task builds, with its checkout
+// mocked.
 const buildTask = (task: Parameters<typeof commandTask>[0]) => commandTask(task).prepare();
 
 beforeEach(() => {

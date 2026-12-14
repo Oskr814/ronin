@@ -13,20 +13,31 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 beforeEach(() => {
   calls.length = 0;
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), 'http://x').pathname;
-    calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    return (answers[`${init?.method ?? 'GET'} ${path}`] ?? (() => json({ error: 'no existe' }, 404)))();
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return (answers[`${init?.method ?? 'GET'} ${path}`] ?? (() => json({ error: 'no existe' }, 404)))();
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+const wrap = (node: ReactNode) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
 
-const ME = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true }, updates: 0 };
+const ME = {
+  name: 'Ana Pérez',
+  email: 'persona@gmail.com',
+  apps: [],
+  today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 },
+  mails: { answer: false, updates: false, deployed: true },
+  updates: 0,
+};
 
 describe('the login', () => {
   it('says what the server said on a wrong password, keeps the email, and enters with the right one', async () => {
@@ -49,21 +60,52 @@ describe('the login', () => {
 describe('a request in its interview', () => {
   const question = (id: string, kind: string, text: string, extra = {}) => ({ id, kind, text, ...extra });
   const DETAIL = {
-    number: 3, title: 'Un reporte', repo: 'acme/tienda', app: 'backoffice', appName: 'Acme · Backoffice', status: 'interviewing',
-    cancellable: true, adjustmentsLeft: 2, interview: { round: 1, rounds: 2, correctionsLeft: 2 }, createdAt: '2026-10-20T15:00:00Z', updatedAt: '2026-10-20T15:00:00Z',
+    number: 3,
+    title: 'Un reporte',
+    repo: 'acme/tienda',
+    app: 'backoffice',
+    appName: 'Acme · Backoffice',
+    status: 'interviewing',
+    cancellable: true,
+    adjustmentsLeft: 2,
+    interview: { round: 1, rounds: 2, correctionsLeft: 2 },
+    createdAt: '2026-10-20T15:00:00Z',
+    updatedAt: '2026-10-20T15:00:00Z',
     messages: [
       { id: 1, from: 'person', text: 'Un reporte', at: '2026-10-20T15:00:00Z', images: [] },
-      { id: 2, from: 'ronin', text: 'Unas preguntas.', at: '2026-10-20T15:01:00Z', images: [], questions: [
-        question('quien', 'one', '¿Quién lo usa?', { options: ['Administración', 'Gerencia'], other: true }),
-        question('formato', 'many', '¿En qué formato?', { options: ['Excel', 'PDF'] }),
-      ] },
+      {
+        id: 2,
+        from: 'ronin',
+        text: 'Unas preguntas.',
+        at: '2026-10-20T15:01:00Z',
+        images: [],
+        questions: [
+          question('quien', 'one', '¿Quién lo usa?', { options: ['Administración', 'Gerencia'], other: true }),
+          question('formato', 'many', '¿En qué formato?', { options: ['Excel', 'PDF'] }),
+        ],
+      },
     ],
   };
 
   it('follows the answers, asks for the missing one, and sends them as indexes', async () => {
     answers = {
       'GET /api/portal/requests/3': () => json(DETAIL),
-      'POST /api/portal/requests/3/interview': () => json({ ...DETAIL, status: 'thinking', messages: [...DETAIL.messages, { id: 3, from: 'person', text: '', at: '2026-10-20T15:02:00Z', images: [], answers: [{ id: 'quien', question: '¿Quién lo usa?', answer: 'Otra: Contabilidad' }] }] }),
+      'POST /api/portal/requests/3/interview': () =>
+        json({
+          ...DETAIL,
+          status: 'thinking',
+          messages: [
+            ...DETAIL.messages,
+            {
+              id: 3,
+              from: 'person',
+              text: '',
+              at: '2026-10-20T15:02:00Z',
+              images: [],
+              answers: [{ id: 'quien', question: '¿Quién lo usa?', answer: 'Otra: Contabilidad' }],
+            },
+          ],
+        }),
       'GET /api/portal/requests': () => json([]),
     };
     wrap(<RequestView n={3} me={ME} onMenu={() => {}} onZoom={() => {}} onMissing={() => {}} />);
@@ -82,7 +124,10 @@ describe('a request in its interview', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Enviar respuestas' })));
     await waitFor(() => expect(calls.some((c) => c.path === '/api/portal/requests/3/interview')).toBe(true));
     expect(calls.find((c) => c.path === '/api/portal/requests/3/interview')?.body).toEqual({
-      answers: [{ id: 'quien', choices: [], other: 'Contabilidad' }, { id: 'formato', choices: [1] }],
+      answers: [
+        { id: 'quien', choices: [], other: 'Contabilidad' },
+        { id: 'formato', choices: [1] },
+      ],
       note: '',
       images: [],
     });
@@ -92,8 +137,17 @@ describe('a request in its interview', () => {
 
 describe('a request answered by ronin (#372)', () => {
   const DETAIL = {
-    number: 4, title: 'Un botón', repo: 'acme/tienda', app: 'backoffice', appName: 'Acme · Backoffice', status: 'answered',
-    cancellable: true, adjustmentsLeft: 2, interview: { round: 0, rounds: 2, correctionsLeft: 2 }, createdAt: '2026-10-20T15:00:00Z', updatedAt: '2026-10-20T15:00:00Z',
+    number: 4,
+    title: 'Un botón',
+    repo: 'acme/tienda',
+    app: 'backoffice',
+    appName: 'Acme · Backoffice',
+    status: 'answered',
+    cancellable: true,
+    adjustmentsLeft: 2,
+    interview: { round: 0, rounds: 2, correctionsLeft: 2 },
+    createdAt: '2026-10-20T15:00:00Z',
+    updatedAt: '2026-10-20T15:00:00Z',
     messages: [
       { id: 1, from: 'person', text: 'Un botón para exportar', at: '2026-10-20T15:00:00Z', images: [] },
       { id: 2, from: 'ronin', text: 'Ya está en la pantalla de reportes.', at: '2026-10-20T15:01:00Z', images: [] },
@@ -102,9 +156,17 @@ describe('a request answered by ronin (#372)', () => {
 
   it('says a send went, and a message that arrives below what the person reads', async () => {
     const sent = { ...DETAIL, messages: [...DETAIL.messages, { id: 3, from: 'person', text: 'Gracias', at: '2026-10-20T15:02:00Z', images: [] }] };
-    answers = { 'GET /api/portal/requests/4': () => json(DETAIL), 'POST /api/portal/requests/4/messages': () => json(sent), 'GET /api/portal/requests': () => json([]) };
+    answers = {
+      'GET /api/portal/requests/4': () => json(DETAIL),
+      'POST /api/portal/requests/4/messages': () => json(sent),
+      'GET /api/portal/requests': () => json([]),
+    };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><RequestView n={4} me={ME} onMenu={() => {}} onZoom={() => {}} onMissing={() => {}} /></QueryClientProvider>);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RequestView n={4} me={ME} onMenu={() => {}} onZoom={() => {}} onMissing={() => {}} />
+      </QueryClientProvider>,
+    );
     await screen.findByText('Ya está en la pantalla de reportes.');
 
     fireEvent.change(screen.getByPlaceholderText(/Escríbele a ronin/), { target: { value: 'Gracias' } });
@@ -116,7 +178,12 @@ describe('a request answered by ronin (#372)', () => {
     const thread = document.getElementById('thread')!;
     Object.defineProperties(thread, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
     fireEvent.scroll(thread);
-    act(() => queryClient.setQueryData(['request', 4], { ...sent, messages: [...sent.messages, { id: 4, from: 'ronin', text: 'De nada.', at: '2026-10-20T15:03:00Z', images: [] }] }));
+    act(() => {
+      queryClient.setQueryData(['request', 4], {
+        ...sent,
+        messages: [...sent.messages, { id: 4, from: 'ronin', text: 'De nada.', at: '2026-10-20T15:03:00Z', images: [] }],
+      });
+    });
     expect(await screen.findByRole('button', { name: 'Mensaje nuevo ↓' })).toBeTruthy();
     expect(document.querySelector('[aria-live]')?.textContent).toBe('ronin te escribió: De nada.');
   });
@@ -124,8 +191,18 @@ describe('a request answered by ronin (#372)', () => {
 
 describe('a request the team has (#353)', () => {
   const DETAIL = {
-    number: 5, title: 'Un reporte nuevo', repo: 'acme/tienda', app: 'backoffice', appName: 'Acme · Backoffice', status: 'big', replyToTeam: true,
-    cancellable: true, adjustmentsLeft: 3, interview: { round: 0, rounds: 2, correctionsLeft: 2 }, createdAt: '2026-10-20T15:00:00Z', updatedAt: '2026-10-20T15:00:00Z',
+    number: 5,
+    title: 'Un reporte nuevo',
+    repo: 'acme/tienda',
+    app: 'backoffice',
+    appName: 'Acme · Backoffice',
+    status: 'big',
+    replyToTeam: true,
+    cancellable: true,
+    adjustmentsLeft: 3,
+    interview: { round: 0, rounds: 2, correctionsLeft: 2 },
+    createdAt: '2026-10-20T15:00:00Z',
+    updatedAt: '2026-10-20T15:00:00Z',
     messages: [
       { id: 1, from: 'person', text: 'Un reporte de ventas', at: '2026-10-20T15:00:00Z', images: [] },
       { id: 2, from: 'team', text: '¿Por sucursal o en total?', at: '2026-10-20T16:00:00Z', images: [] },
@@ -135,7 +212,11 @@ describe('a request the team has (#353)', () => {
   it("shows the team's message signed as the team, and the answer goes to them", async () => {
     answers = {
       'GET /api/portal/requests/5': () => json(DETAIL),
-      'POST /api/portal/requests/5/messages': () => json({ ...DETAIL, messages: [...DETAIL.messages, { id: 3, from: 'person', to: 'team', text: 'Por sucursal', at: '2026-10-20T16:05:00Z', images: [] }] }),
+      'POST /api/portal/requests/5/messages': () =>
+        json({
+          ...DETAIL,
+          messages: [...DETAIL.messages, { id: 3, from: 'person', to: 'team', text: 'Por sucursal', at: '2026-10-20T16:05:00Z', images: [] }],
+        }),
       'GET /api/portal/requests': () => json([]),
     };
     wrap(<RequestView n={5} me={ME} onMenu={() => {}} onZoom={() => {}} onMissing={() => {}} />);
@@ -150,10 +231,24 @@ describe('a request the team has (#353)', () => {
 
 describe('approving as prioritario (#430)', () => {
   const DETAIL = {
-    number: 5, title: 'Filtrar por sucursal', repo: 'acme/tienda', app: 'backoffice', appName: 'Acme · Backoffice', status: 'proposed',
-    cancellable: true, adjustmentsLeft: 2, worded: false, interview: { round: 0, rounds: 2, correctionsLeft: 2 }, priority: null, prioritized: false,
-    createdAt: '2026-10-20T15:00:00Z', updatedAt: '2026-10-20T15:00:00Z',
-    messages: [{ id: 1, from: 'person', text: 'Filtrar por sucursal', at: '2026-10-20T15:00:00Z', images: [] }, { id: 2, from: 'ronin', text: 'Así quedaría', at: '2026-10-20T15:01:00Z', images: [] }],
+    number: 5,
+    title: 'Filtrar por sucursal',
+    repo: 'acme/tienda',
+    app: 'backoffice',
+    appName: 'Acme · Backoffice',
+    status: 'proposed',
+    cancellable: true,
+    adjustmentsLeft: 2,
+    worded: false,
+    interview: { round: 0, rounds: 2, correctionsLeft: 2 },
+    priority: null,
+    prioritized: false,
+    createdAt: '2026-10-20T15:00:00Z',
+    updatedAt: '2026-10-20T15:00:00Z',
+    messages: [
+      { id: 1, from: 'person', text: 'Filtrar por sucursal', at: '2026-10-20T15:00:00Z', images: [] },
+      { id: 2, from: 'ronin', text: 'Así quedaría', at: '2026-10-20T15:01:00Z', images: [] },
+    ],
   };
 
   it('asks why it can’t wait, and sends it with the approval', async () => {
@@ -171,7 +266,12 @@ describe('approving as prioritario (#430)', () => {
     fireEvent.click(screen.getByLabelText(/Afecta a clientes/));
     fireEvent.change(screen.getByLabelText('Por qué es prioritario'), { target: { value: 'Los clientes no ven su factura' } });
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar como prioritario' }));
-    await waitFor(() => expect(calls.find((c) => c.path === '/api/portal/requests/5/decision')).toEqual({ path: '/api/portal/requests/5/decision', body: { decision: 'aprobar', text: '', priority: { impact: 'customers', reason: 'Los clientes no ven su factura' } } }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === '/api/portal/requests/5/decision')).toEqual({
+        path: '/api/portal/requests/5/decision',
+        body: { decision: 'aprobar', text: '', priority: { impact: 'customers', reason: 'Los clientes no ven su factura' } },
+      }),
+    );
     expect(await screen.findByText('Prioritario')).toBeTruthy();
   });
 

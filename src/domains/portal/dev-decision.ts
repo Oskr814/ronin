@@ -16,8 +16,6 @@ import {
   addRoninMessage,
   getRequest,
   hasIssue,
-  issueName,
-  listRequests,
   proposalRounds,
   RequestError,
   updateRequest,

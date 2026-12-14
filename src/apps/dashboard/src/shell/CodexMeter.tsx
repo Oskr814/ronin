@@ -1,6 +1,6 @@
 import { dayMonth, hhmm, pct, untilShort } from '../lib/format.js';
 import { short } from '@ui/time.js';
-import { S } from './state.js';
+import type { S } from './state.js';
 import { loginLost, outTitle } from './quota-text.js';
 
 // A Codex account in the status bar (#1004), like a Claude account's meter:

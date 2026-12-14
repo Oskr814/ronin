@@ -2,11 +2,10 @@ import { WorkspaceSkills } from './Skills.js';
 import { WorkspaceAutonomy } from './Autonomy.js';
 import { useEffect, useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import { Logo } from '@apps/dashboard/src/lib/logos.js';
 import { IntegrationCards, IntegrationPage, Missing, PAGES } from './Integrations.js';
-import { onCommit, Row, Sec, SectionLink, useChange } from './parts.js';
+import { onCommit, Row, Sec, SectionLink } from './parts.js';
 import type { Page, WorkspaceRow, Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
 import { useWorkspaces } from './WorkspaceRepos.js';
@@ -130,7 +129,7 @@ export function WorkspaceList({ data }: { data: Data }) {
         <Row
           label=""
           ctl={
-            <button className="btn-s primary" data-ajwscreate disabled={!name.trim() || !finalSlug} onClick={create}>
+            <button className="btn-s primary" data-ajwscreate disabled={!name.trim() || !finalSlug} onClick={() => void create()}>
               Crear workspace
             </button>
           }
@@ -283,11 +282,14 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
             <div className="empty">Leyendo las integraciones…</div>
           )}
           <Sec title="Workspace">
-            <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
+            <Row
+              label="Nombre"
+              ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit((el) => void rename(el))} />}
+            />
             <Row
               label="Slug"
               desc="En las direcciones del tablero y en --workspace en la terminal. Minúsculas, números y guiones."
-              ctl={<input className="aj-in mono" aria-label="Slug del workspace" defaultValue={w.slug} ref={onCommit(reslug)} />}
+              ctl={<input className="aj-in mono" aria-label="Slug del workspace" defaultValue={w.slug} ref={onCommit((el) => void reslug(el))} />}
             />
           </Sec>
           <Sec title="Borrar">
@@ -295,7 +297,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
               label="Borrar el workspace"
               desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
               ctl={
-                <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
+                <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={() => void remove()}>
                   Borrar
                 </button>
               }

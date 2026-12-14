@@ -252,16 +252,13 @@ describe('parseAgentResolution', () => {
 
 describe('renderConflictsOutcome', () => {
   it('tells how each file was resolved and what to review', () => {
-    const text = renderConflictsOutcome(
-      {
-        kind: 'resolved',
-        base: 'main',
-        sha: 'abcdef1234',
-        files: ['a.ts'],
-        resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
-      },
-      'ronin',
-    );
+    const text = renderConflictsOutcome({
+      kind: 'resolved',
+      base: 'main',
+      sha: 'abcdef1234',
+      files: ['a.ts'],
+      resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
+    });
     expect(text.split('\n')[0]).toBe('✅ Resolví los conflictos con `main` y subí el merge (abcdef1). Typecheck y tests en verde.');
     expect(text).toContain('**Para revisar antes de mergear**\n- mirá el redondeo');
     expect(text).toContain('<details><summary>Cómo quedó cada archivo (1)</summary>\n\n- `a.ts`: junté los dos');
@@ -269,25 +266,22 @@ describe('renderConflictsOutcome', () => {
 
   // #678: the result and what to look at in a few lines; each file, folded.
   it('stays short with a typical resolution: what is seen before the files is a few lines', () => {
-    const text = renderConflictsOutcome(
-      {
-        kind: 'resolved',
-        base: 'main',
-        sha: 'abcdef1234',
-        files: ['a.ts', 'b.test.ts', 'c.ts'],
-        resolution: {
-          resuelto: true,
-          archivos: [
-            '`a.ts`: conservé la validación del PR después del chequeo de cambios de main',
-            '`b.test.ts`: los dos bloques de tests',
-            '`c.ts`: el import renombrado de main',
-          ],
-          revisar: ['Una entrada sin cambios ya no muestra el error de campo obligatorio.'],
-          verificacion: 'tests, tipos y lint pasan',
-        },
+    const text = renderConflictsOutcome({
+      kind: 'resolved',
+      base: 'main',
+      sha: 'abcdef1234',
+      files: ['a.ts', 'b.test.ts', 'c.ts'],
+      resolution: {
+        resuelto: true,
+        archivos: [
+          '`a.ts`: conservé la validación del PR después del chequeo de cambios de main',
+          '`b.test.ts`: los dos bloques de tests',
+          '`c.ts`: el import renombrado de main',
+        ],
+        revisar: ['Una entrada sin cambios ya no muestra el error de campo obligatorio.'],
+        verificacion: 'tests, tipos y lint pasan',
       },
-      'ronin',
-    );
+    });
 
     const visible = text.slice(0, text.indexOf('<details>'));
     expect(visible.length).toBeLessThan(300);
@@ -295,6 +289,6 @@ describe('renderConflictsOutcome', () => {
   });
 
   it('asks to run it again when the branch moved', () => {
-    expect(renderConflictsOutcome({ kind: 'branch-moved', base: 'main' }, 'ronin')).toContain('Vuelve a pedirlo desde el tablero.');
+    expect(renderConflictsOutcome({ kind: 'branch-moved', base: 'main' })).toContain('Vuelve a pedirlo desde el tablero.');
   });
 });

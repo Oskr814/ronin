@@ -48,9 +48,8 @@ export function documentStore<T extends NumberedDoc>(spec: DocumentStoreSpec<T>)
       return onStore(async (db) => (await table(db).selectFrom(spec.table).select('data').orderBy('number').execute()).map((r) => r.data as T));
     },
 
-    // The ones whose `column` is `value`, by number; `keep` is the same
-    // filter on the files.
-    listWhere(column: string, value: string, keep: (doc: T) => boolean): Promise<T[]> {
+    // The ones whose `column` is `value`, by number.
+    listWhere(column: string, value: string): Promise<T[]> {
       return onStore(async (db) =>
         (
           await table(db)

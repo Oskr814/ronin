@@ -26,7 +26,7 @@ import { SpecConversation } from './conversation.js';
 import type { SpecDaemonRequest } from './types.js';
 import { issueTextOf } from './issue.js';
 import { claimStart, getSession, hasQueued, SPEC_EVENT, updateSession, type SpecSession } from './store.js';
-import { introOf, readerPrompt } from './turn.js';
+import { introOf } from './turn.js';
 import { homeDirFor } from './paths.js';
 import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';

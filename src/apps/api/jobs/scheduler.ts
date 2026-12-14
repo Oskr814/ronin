@@ -284,7 +284,7 @@ export function startScheduler(db: Db): () => void {
       busy = false;
     }
   };
-  const timer = setInterval(pass, CHECK_MS);
+  const timer = setInterval(() => void pass(), CHECK_MS);
   timer.unref();
   void pass();
   log.info(

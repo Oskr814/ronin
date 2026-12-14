@@ -75,7 +75,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
       data-intclaudetoken
       placeholder="sk-ant-oat…"
       aria-label="Token de Claude"
-      ref={onCommit(connect)}
+      ref={onCommit((el) => void connect(el))}
     />
   );
   return (

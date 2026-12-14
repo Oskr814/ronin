@@ -8,7 +8,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import { ensureAppWorktree } from '@domains/runtime/app.js';
 import { memoryDirFor } from './memory.js';
 import { runExploration } from './run.js';
-import type { RunSummary, ExploreFocus, ExploreWorkerRequest, PublishedRun } from './types.js';
+import type { ExploreFocus, ExploreWorkerRequest, PublishedRun } from './types.js';
 import { hasFocus } from './plan.js';
 import { commitAndPush, currentBatch, ensureBatchWorktree, explorationBranch, reconcileApproved, upsertExplorationPr } from './pr.js';
 import { runCommitChange } from './commit-changes.js';

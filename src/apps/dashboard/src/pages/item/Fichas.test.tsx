@@ -97,7 +97,7 @@ const URL_ACTIONS = '/api/items/acme%2Fweb%2312/exploration/actions';
 
 describe('an exploration PR’s Fichas', () => {
   it('lists the findings by where they stand, and goes through them with j and k', async () => {
-    const { container, shell } = show();
+    const { container } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     expect([...container.querySelectorAll('.fgrp span:first-child')].map((s) => s.textContent)).toEqual(['Por decidir', 'Esperando a ronin', 'Rechazadas']);
     expect(container.querySelector('.fprog')!.textContent).toBe('Revisadas 2 de 4');
@@ -215,7 +215,7 @@ describe('an exploration PR’s Fichas', () => {
   });
 
   it('comments on the whole PR and finishes the review from the head', async () => {
-    const { shell } = show();
+    show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     fireEvent.click(screen.getByRole('button', { name: 'Comentario general' }));
     fireEvent.change(document.getElementById('fdlg-text')!, { target: { value: 'Las de búsqueda primero' } });

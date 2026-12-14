@@ -29,7 +29,6 @@ const Request = lazyNamed(() => import('../pages/requests/Request.js'), 'Request
 const Requests = lazyNamed(() => import('../pages/requests/Requests.js'), 'Requests');
 const Settings = lazyNamed(() => import('../pages/settings/Settings.js'), 'Settings');
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const PAGES: Record<string, ComponentType<any>> = {
   deploys: Deploys,
   explorations: Explorations,

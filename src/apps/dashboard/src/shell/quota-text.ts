@@ -1,5 +1,5 @@
 import { hhmm, when } from '../lib/format.js';
-import { S } from './state.js';
+import type { S } from './state.js';
 
 // What the status bar says of a quota that's out (#508), for a Claude or a
 // Codex account's meter and the rest.

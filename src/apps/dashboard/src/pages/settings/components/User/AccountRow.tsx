@@ -69,7 +69,7 @@ export function AccountRow({ login, account, me }: { login: string; account: Ron
               aria-label="Correo de su cuenta"
               onChange={(event) => setEmail(event.target.value)}
             />
-            <button className="btn-s primary" disabled={busy || !email.trim()} onClick={give}>
+            <button className="btn-s primary" disabled={busy || !email.trim()} onClick={() => void give()}>
               Dar cuenta
             </button>
           </div>
@@ -90,7 +90,7 @@ export function AccountRow({ login, account, me }: { login: string; account: Ron
       ctl={
         <div className="aj-inline">
           <span className="mono">{account.email}</span>
-          <button className="btn-s" disabled={busy || account.disabled} onClick={resend}>
+          <button className="btn-s" disabled={busy || account.disabled} onClick={() => void resend()}>
             {account.hasPassword ? 'Enlace para cambiarla' : 'Invitar de nuevo'}
           </button>
           {me ? null : (
