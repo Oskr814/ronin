@@ -4,7 +4,7 @@ import { launchWorker } from '@platform/workers/worker-launch.js';
 import { log } from '@platform/logger.js';
 import { worktreeLock } from '@platform/workers/worktree-lock.js';
 import { settleTableroMention } from '@platform/commands/mentions.js';
-import type { ExploreFocus, RedoItem, ExploreWorkerRequest } from './types.js';
+import type { ExploreWorkerRequest } from './types.js';
 
 // --- the worker process and its lock ---
 

@@ -29,7 +29,7 @@ vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) 
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda' }] }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: async (_e: unknown, fn: () => Promise<unknown>) => fn() }));
 
-const { deciderToken, devDecide, dropDeciderToken, parseDevDecision } = await import('../dev-decision.js');
+const { deciderToken, devDecide, parseDevDecision } = await import('../dev-decision.js');
 const { roundsSinceRedirect } = await import('../requests.js');
 
 async function waiting(over: Partial<PortalRequest> = {}): Promise<number> {

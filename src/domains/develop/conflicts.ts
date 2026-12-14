@@ -221,7 +221,7 @@ export function renderConflictsStarting(base: string): string {
   return `🔀 Traigo \`${base}\` a este pull request y resuelvo los conflictos. Te aviso aquí cuando termine.`;
 }
 
-export function renderConflictsOutcome(outcome: ConflictsOutcome, login: string): string {
+export function renderConflictsOutcome(outcome: ConflictsOutcome): string {
   const base = `\`${outcome.base}\``;
   switch (outcome.kind) {
     case 'up-to-date':

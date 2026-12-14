@@ -1,5 +1,5 @@
 import { TIER_DEFAULTS, tierOf } from './tiers.js';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
 import { readSettings } from './settings-store.js';

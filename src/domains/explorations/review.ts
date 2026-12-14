@@ -2,7 +2,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { EXPLORATION_DIR, parseFinding } from './memory.js';
-import type { FindingMeta, FindingBodyParts, FindingImage, ExplorationPr, ExplorationReview, FindingCard, FindingCardComment } from './types.js';
+import type { FindingImage, ExplorationPr, ExplorationReview, FindingCard, FindingCardComment } from './types.js';
 import { parseFindingBody } from './output.js';
 import { EXPLORATION_BRANCH_PREFIX, findingsAddedOverBase } from './pr.js';
 import { host } from '@platform/host/host.js';

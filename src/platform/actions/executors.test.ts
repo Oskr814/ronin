@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { RunScope } from './catalog.js';
 import { withActiveRepo } from '../agents/repo-context.js';
-import { config } from '../config/config.js';
 import { FakeCode } from '../integrations/fakes/code.js';
 import { FakeIssues } from '../integrations/fakes/issues.js';
 import { repoCodeOf, repoIssuesOf } from './testing.js';

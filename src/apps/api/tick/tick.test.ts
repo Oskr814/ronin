@@ -1104,8 +1104,6 @@ describe('adoptSpecOrigin — the issue a /spec came from', () => {
 describe('without Claude quota', () => {
   const out = () => new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
   const cut = () => new AgentQuotaError('limit', { resetAt: '2099-01-01T05:00:00.000Z' });
-  const failingBottom = () =>
-    pr({ number: 229, sliceIndex: 0, baseRefName: 'main', headRefName: 'ronin/228/slice-1', checksPassing: false, checksPending: false });
 
   it('an issue step counts no attempt and does not block: the work waits, blocked only in the model', async () => {
     const error = cut();

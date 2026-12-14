@@ -60,7 +60,7 @@ export function ActionDialog({
   const [app, setApp] = useState(asked.retry?.app ?? action.app ?? action.apps?.[0] ?? '');
   // Where, among its workspace's repos: an issue of another tracker (#699).
   const [repo, setRepo] = useState(action.repos?.[0] ?? '');
-  const [error, setError] = useState<string | null>(asked.retry?.error ?? null);
+  const [error] = useState<string | null>(asked.retry?.error ?? null);
   const first = useRef<HTMLTextAreaElement & HTMLButtonElement>(null);
   // The pull request to link (#945), and where it's searched; the one of the issue's it replaces or unlinks (#956).
   const [linked, setLinked] = useState<number | null>(null);

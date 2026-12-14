@@ -20,8 +20,6 @@ import type { Data } from './Settings.js';
 export function Users({ data }: { data: Data }) {
   const shell = useShell();
   const session = useSession();
-  const queryClient = useQueryClient();
-  const change = useChange();
   const { portalAdmin } = session;
   const [q, setQ] = useViewState('settings.q', '');
   const [adding, setAdding] = useState(false);

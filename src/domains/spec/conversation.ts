@@ -16,7 +16,7 @@ import {
   type SpecSession,
 } from './store.js';
 import { readAnswer, splitWrites, turnText } from './turn.js';
-import type { ReadAnswer, SpecPrototype, SpecOps } from './types.js';
+import type { ReadAnswer, SpecOps } from './types.js';
 import { CHECK_STEP, SpecPullRequest, type TurnOutcome } from './conversation/pull-request.js';
 import { newKey, teamMessage } from './team-key.js';
 import { LiveText } from './live-text.js';

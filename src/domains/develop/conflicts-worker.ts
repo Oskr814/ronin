@@ -5,7 +5,6 @@
 // asked from the tablero (#446).
 import { readPrHead } from '@domains/model/repo-code.js';
 import { withCommands } from '@platform/commands/run-link.js';
-import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import {
   acquireConflictsLock,
@@ -38,7 +37,7 @@ async function run(): Promise<void> {
   await reply(renderConflictsStarting(pr.baseRefName));
   const outcome = await resolveConflicts(request.prNumber, pr);
   log.info(`conflictos pull request #${request.prNumber}: ${outcome.kind}`);
-  await reply(renderConflictsOutcome(outcome, config.githubLogin), outcome.kind === 'branch-moved' || outcome.kind === 'unresolved');
+  await reply(renderConflictsOutcome(outcome), outcome.kind === 'branch-moved' || outcome.kind === 'unresolved');
 }
 
 async function main(): Promise<void> {

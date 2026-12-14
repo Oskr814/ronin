@@ -8,7 +8,7 @@
 // for it too and gets reproduced (#137). An approved one, or one the
 // team takes, gets its issue in the product repo (issue.ts). Holds the
 // request's lock throughout, so two workers never work the same request.
-import { concurrencyFor, config } from '@platform/config/config.js';
+import { concurrencyFor } from '@platform/config/config.js';
 import { tryLockResource, unlockResource, withSlots } from '@platform/locks/locks.js';
 import { takeAppTurn } from '@domains/runtime/budget.js';
 import { classifyRequest, followUpRequest } from './classify.js';

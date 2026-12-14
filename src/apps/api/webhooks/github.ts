@@ -7,7 +7,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
-import { launchWorker } from '@platform/workers/worker-launch.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from '../jobs/store.js';
 import { EventDebouncer } from './debounce.js';

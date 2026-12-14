@@ -2,7 +2,6 @@ import { signedAs } from '@platform/integrations/contract/signature.js';
 import { commentOnIssueAsRonin } from '@platform/actions/ronin-writes.js';
 import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { config } from '@platform/config/config.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { issueRef } from './memory.js';

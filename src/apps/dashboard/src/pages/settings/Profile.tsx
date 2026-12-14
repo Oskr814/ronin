@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { setTheme, useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
+import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import { events, type Notifications as NotificationsData, type Page } from './model.js';
 
 // Tu cuenta: everyone's own, admin or not.

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 
 // A live edit session on a PR's preview (#752), as the dashboard reads and

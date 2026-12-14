@@ -1,5 +1,5 @@
 import { decide } from './decide.js';
-import type { Action, Failure, Limits, ReadWork, SnapshotDeps, PlannerDeps } from './types.js';
+import type { Action, ReadWork, PlannerDeps } from './types.js';
 import type { WorkTarget } from '@domains/model/types.js';
 import { readSnapshot } from './snapshot.js';
 

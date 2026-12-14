@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostLoad, readTickInfo, summarizeRun, type RunLine } from './runs.js';
@@ -26,11 +26,6 @@ function start(runId: string, extra: Record<string, unknown> = {}): RunLine {
     startedAt: '2026-10-16T10:00:00.000Z',
     ...extra,
   };
-}
-
-function writeRun(day: string, lines: RunLine[]): void {
-  mkdirSync(join(logs, 'runs', day), { recursive: true });
-  writeFileSync(join(logs, 'runs', day, `${lines[0].runId}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 }
 
 describe('summarizeRun', () => {

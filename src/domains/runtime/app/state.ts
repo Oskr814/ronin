@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path';
 import { host } from '@platform/host/host.js';
-import type { AppDefinition, TemplateContext, AppState } from '@domains/runtime/types.js';
+import type { AppState } from '@domains/runtime/types.js';
 
 // Everything appUp starts is recorded in <checkout>/.ronin-app/state.json,
 // so appDown can stop it even from another process (the CLI's `app down`,

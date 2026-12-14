@@ -2,7 +2,6 @@ import { config } from '@platform/config/config.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { openPr } from '@domains/model/repo-code.js';
 import type { Db } from '@platform/db/db.js';
-import { log } from '@platform/logger.js';
 import { modelWrites } from '../model/writes.js';
 import { setSpecPrState } from '../model/pr-flags.js';
 import type { SpecSession } from './store.js';

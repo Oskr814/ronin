@@ -1,4 +1,4 @@
-import type { Action, BlockReason, Count, WorkSnapshot, Effects } from './types.js';
+import type { Action, WorkSnapshot, Effects } from './types.js';
 
 // Carries out what the planner decided (#501, S3 step 3). The order and the bookkeeping are the
 // tick's: what a wait counts, the attempt and the failure counted before

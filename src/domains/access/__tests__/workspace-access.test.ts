@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The team, the workspaces and the Registro, in the database (#831).
-const db = useTestDb(['team_members', 'team_settings', 'person_accounts', 'identity_accounts', 'users', 'settings_log']);
+useTestDb(['team_members', 'team_settings', 'person_accounts', 'identity_accounts', 'users', 'settings_log']);
 
 vi.mock('@platform/config/config.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('@platform/config/config.js')>();

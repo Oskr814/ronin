@@ -1,5 +1,5 @@
 import { commitIdentity } from '@platform/integrations/registry/identities.js';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { activeRepo } from '../agents/repo-context.js';
 import { host } from '../host/host.js';
 import { asAgent, leaseAgentUser, releaseAgentUser, type AgentLease, type AgentUser } from '../agents/agent-user.js';

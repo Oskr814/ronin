@@ -15,7 +15,6 @@ import { listWorkspaces } from '@domains/workspaces/workspaces.js';
 import { decideProposal, listProposals, ProposalError } from '../develop/autonomy/improve.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { appendSettingsLog } from '@platform/config/settings-store.js';
-import { config } from '@platform/config/config.js';
 
 // Métricas (#222, #234) from the dashboard, in Hono (#235, stage 6) —
 // apps/api/routes.ts mounts them under /api/metrics. Admins only:
