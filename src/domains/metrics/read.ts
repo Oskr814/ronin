@@ -1,8 +1,8 @@
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
-import { sameLogin } from '@platform/github/login.js';
 import type { ChangeActivity, Release, WorkActivity } from '@platform/integrations/contract/activity.js';
-import type { IdentityRef } from '@platform/integrations/contract/common.js';
+import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
+import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import type { MIssue, MPr, MRelease, TeamData } from './types.js';
 import type { MetricsWorkspace } from './sync.js';
 
@@ -94,7 +94,26 @@ async function attempts(db: Db, repos: string[]): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.external_id, r.attempts]));
 }
 
-export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getDb()): Promise<TeamData> {
+// Who ronin itself is in a connection: its own account (the App's bot, the
+// service account), never a person's. null with a personal one (ronin
+// writes as the dev, or with someone's Linear key) or when it can't be read.
+export type RoninAccountOf = (connectionId: string, role: 'issues' | 'code') => Promise<IdentityRef | null>;
+
+const registryAccount: RoninAccountOf = (connectionId, role) =>
+  resolveIntegration(connectionId, role).then(
+    ({ actor }) => (actor.distinctActor ? actor.identity : null),
+    () => null,
+  );
+
+// ronin's account in each connection the rows come from, by connection.
+async function roninAccounts(rows: Array<{ kind: string; connection_id: string }>, accountOf: RoninAccountOf): Promise<Map<string, IdentityRef | null>> {
+  const roles = new Map(rows.map((r) => [r.connection_id, r.kind === 'work' ? ('issues' as const) : ('code' as const)]));
+  const accounts = await Promise.all([...roles].map(async ([id, role]) => [id, await accountOf(id, role)] as const));
+
+  return new Map(accounts);
+}
+
+export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getDb(), accountOf: RoninAccountOf = registryAccount): Promise<TeamData> {
   if (!workspaces.length) return { issues: [], prs: [], releases: [] };
 
   const ids = workspaces.map((w) => w.id);
@@ -109,12 +128,13 @@ export async function readTeamData(workspaces: MetricsWorkspace[], db: Db = getD
     roninsOwn(db, ids),
   ]);
   const ronin = roninName();
+  const accounts = await roninAccounts(rows, accountOf);
   const integrationOf = new Map(integrations.map((c) => [c.id, c.integration]));
   const slugOf = new Map(workspaces.map((w) => [w.id, w.slug]));
   const person = (connectionId: string) => (who: IdentityRef | null) => {
     if (!who) return '';
     // ronin's own account is ronin's row.
-    if (who.login && config.githubLogin && sameLogin(who.login, config.githubLogin)) return ronin;
+    if (sameIdentity(who, accounts.get(connectionId) ?? null)) return ronin;
 
     return known.get(`${integrationOf.get(connectionId)}:${who.id}`) ?? who.login ?? who.id;
   };

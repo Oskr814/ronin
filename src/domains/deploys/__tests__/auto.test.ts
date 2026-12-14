@@ -5,14 +5,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const listReleases = vi.fn();
-const createRelease = vi.fn();
-const listMergedPrs = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listReleases: (...args: unknown[]) => listReleases(...args),
-  createRelease: (...args: unknown[]) => createRelease(...args),
-  listMergedPrs: (...args: unknown[]) => listMergedPrs(...args),
-}));
+import { FakeHost } from './fake-host.js';
+
+// The repo's code host: the fake integration (#970).
+let host: FakeHost;
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => host.repoCode() }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('../novedades/launch.js', () => ({ writeSoon: () => {} }));
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
@@ -43,7 +40,8 @@ const db = useTestDb(['locks', 'lock_waits', 'runs', 'deploys', 'change_releases
 
 const execFileAsync = promisify(execFile);
 const git = async (cwd: string, args: string[]) => (await execFileAsync('git', args, { cwd })).stdout.trim();
-const release = (tagName: string) => ({ tagName, name: tagName, url: '', publishedAt: '2026-10-01T00:00:00Z', isDraft: false, isPrerelease: false });
+let publish: ReturnType<typeof vi.spyOn>;
+let readReleases: ReturnType<typeof vi.spyOn>;
 
 let base: string;
 let origin: string;
@@ -86,9 +84,10 @@ beforeEach(async () => {
     { number: 7, repo: 'acme/app', pr: 3, status: 'done', events: [] },
     { number: 9, repo: 'acme/app', pr: 2, status: 'done', events: [] },
   ];
-  listReleases.mockResolvedValue([release('v1.4.7')]);
-  listMergedPrs.mockResolvedValue([]);
-  createRelease.mockResolvedValue('https://github.com/acme/app/releases/tag/v1.4.8');
+  host = new FakeHost();
+  await host.release('v1.4.7', '2026-10-01T00:00:00Z');
+  publish = vi.spyOn(host.fake.releasePublishing!, 'publishRelease');
+  readReleases = vi.spyOn(host.fake, 'releases');
 });
 
 afterEach(async () => {
@@ -101,8 +100,8 @@ describe('the automatic deploy of the requests (#353)', () => {
   it("publishes the requests' PRs that apply, leaves out the one that doesn't (once), and nothing else", async () => {
     await run();
 
-    expect(createRelease).toHaveBeenCalledOnce();
-    expect(createRelease.mock.calls[0][0]).toMatchObject({ tag: 'v1.4.8', prerelease: false });
+    expect(publish).toHaveBeenCalledOnce();
+    expect(publish.mock.calls[0][1]).toMatchObject({ tag: 'v1.4.8', prerelease: false });
     expect(await git(origin, ['show', 'v1.4.8:b.txt'])).toBe('b');
     expect(await git(origin, ['show', 'v1.4.8:a.txt'])).toBe('uno');
     const [record] = await listDeploys('acme/app');
@@ -120,22 +119,23 @@ describe('the automatic deploy of the requests (#353)', () => {
 
     await run();
 
-    expect(listReleases).not.toHaveBeenCalled();
-    expect(createRelease).not.toHaveBeenCalled();
+    expect(readReleases).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("doesn't deploy when the last release doesn't fit the pattern, and says why", async () => {
     await git(origin, ['tag', 'release-42', 'v1.4.7']);
-    listReleases.mockResolvedValue([release('release-42')]);
+    await host.release('release-42', '2026-10-02T00:00:00Z');
+    publish.mockClear();
     await run();
-    expect(createRelease).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
     expect(autoState?.problem).toMatch(/no encaja con el patrón/);
   });
 
   it('needs deploy.selective', async () => {
     entry.deploy = { auto: { tag: 'v{major}.{minor}.{patch+1}' } };
     await run();
-    expect(createRelease).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
     expect(autoState?.problem).toMatch(/Solo lo que elijas/);
   });
 });

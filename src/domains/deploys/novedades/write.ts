@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { getPullRequestStatus } from '@platform/github/github.js';
-import { closingRefs } from '@platform/github/pr-body.js';
+import { closingRefs } from '@platform/integrations/contract/change-body.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { listRequestRecords } from '@domains/model/requests/read.js';
 import { manifestAt } from '@domains/runtime/manifest.js';
 import { recordFoundReleases } from '../deploy.js';
+import { prBody } from '../code-host.js';
 import { getDeploy, listDeploys } from '../store.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
 import { announceUpdate } from './announce.js';
@@ -101,10 +101,7 @@ async function withImages(repo: string, tag: string, items: ParsedUpdate['items'
 async function prIssuesOf(prs: number[]): Promise<Record<string, number[]>> {
   const out: Record<string, number[]> = {};
   for (const pr of prs) {
-    const body = await getPullRequestStatus(pr).then(
-      (p) => p.body ?? '',
-      () => '',
-    );
+    const body = await prBody(pr);
     const issues = new Set<number>();
     for (const ref of closingRefs(body)) if (/^#\d+$/.test(ref)) issues.add(Number(ref.slice(1)));
     for (const m of body.matchAll(/\bParte de #(\d+)\b/gi)) issues.add(Number(m[1]));

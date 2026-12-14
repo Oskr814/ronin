@@ -1,4 +1,3 @@
-import { sameLogin } from '@platform/github/login.js';
 import type { MIssue, MPr, Period, TeamData } from './types.js';
 import type { RoninBlock } from './blocked.js';
 
@@ -27,7 +26,7 @@ type Pr = MPr;
 export interface MetricsInput {
   data: TeamData;
   blocks: RoninBlock[];
-  // ronin's GitHub account: its row, and the ronin section.
+  // ronin's name (read.ts, roninName): its row, and the ronin section.
   ronin: string;
   days: Period;
   now: number;
@@ -57,7 +56,8 @@ const resolved = (i: Issue, a: number, b: number) => i.reason === 'completed' &&
 const resolution = (i: Issue) => t(i.closedAt) - t(i.createdAt);
 // Open at instant `at`: created before, and not closed yet then.
 const openAt = (i: Issue, at: number) => t(i.createdAt) < at && !(i.closedAt && t(i.closedAt) < at);
-const isBot = (login: string, ronin: string) => !sameLogin(login, ronin) && (login.endsWith('[bot]') || login === '');
+// ronin's account is already ronin's name here (read.ts): only names are compared.
+const isBot = (login: string, ronin: string) => login !== ronin && (login.endsWith('[bot]') || login === '');
 
 // When a PR started waiting for a review: its first request, but not
 // before it left draft; with no request, when it was ready (or opened).
@@ -188,7 +188,7 @@ export function computeMetrics(input: MetricsInput) {
           return { wait: asked.length ? t(first.at) - Math.max(...asked) : null };
         })
         .filter((x): x is { wait: number | null } => x !== null);
-      const isRonin = sameLogin(login, ronin);
+      const isRonin = login === ronin;
       return {
         login,
         agent: isRonin,
@@ -281,7 +281,7 @@ export function computeMetrics(input: MetricsInput) {
   // --- ronin
   const roninDone = done.filter((i) => i.assignees.includes(ronin));
   const peopleDone = done.filter((i) => !i.assignees.includes(ronin));
-  const roninMerged = mergedNow.filter((p) => sameLogin(p.author, ronin));
+  const roninMerged = mergedNow.filter((p) => p.author === ronin);
   // The blocks in the period, by their cause; a work finished without
   // blocking had none ever.
   const recorded = input.blocks.filter((e) => within(e.at, a, now));
