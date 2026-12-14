@@ -5,10 +5,31 @@ import { host } from '@platform/host/host.js';
 import { markWorkshopChanges, whileWorkshopFree, workshopChanges, type Reading } from '@platform/agents/workshop.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { headSha, type LiveCheckout } from '@platform/git/live-checkout.js';
-import { commitChange, discardCommits, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit } from '@platform/git/workshop-commits.js';
+import {
+  bringCommits,
+  commitChange,
+  discardCommits,
+  dropBranch,
+  dropEdits,
+  keepCommits,
+  SendRefused,
+  sendCommits,
+  undoCommit,
+} from '@platform/git/workshop-commits.js';
 import { log } from '@platform/logger.js';
 import { changeReply, changeText } from './prompts.js';
-import { closeChanges, finishAction, finishChange, pendingChanges, undoneChange, type StoredAction, type StoredChange } from './changes-store.js';
+import {
+  broughtBack,
+  closeChanges,
+  closeKept,
+  finishAction,
+  finishChange,
+  keptChanges,
+  pendingChanges,
+  undoneChange,
+  type StoredAction,
+  type StoredChange,
+} from './changes-store.js';
 
 // The changes asked of a PR's companion (#898, part 6), in its process: the
 // agent edits the workshop and ronin commits what it wrote, one commit per
@@ -16,7 +37,9 @@ import { closeChanges, finishAction, finishChange, pendingChanges, undoneChange,
 // holding the workshop, so no run works in it meanwhile; while one does,
 // the change or the action waits for it ('busy'). The workshop says it has
 // changes (markWorkshopChanges) from the first one until they're sent,
-// discarded or kept apart: nothing brings it back to origin meanwhile.
+// discarded or kept apart: nothing brings it back to origin meanwhile. They
+// go apart only when a run of ronin needs the workshop (#1028), and come
+// back when their owner asks.
 
 export const keptBranch = (headRef: string) => `${headRef}-vivo`;
 
@@ -49,7 +72,7 @@ export function changeHandlers(deps: ChangeDeps) {
 
   const change = async (c: StoredChange): Promise<Done> => {
     const free = await whileWorkshopFree(reading.dir, async () => {
-      if (!(await workshopChanges(reading.dir))) await markWorkshopChanges(reading.dir, { owner: c.askedBy, base: await headSha(checkout) });
+      if (!(await workshopChanges(reading.dir))) await markWorkshopChanges(reading.dir, { owner: c.askedBy, base: await headSha(checkout), pr });
 
       const edited = new Set<string>();
       try {
@@ -98,7 +121,50 @@ export function changeHandlers(deps: ChangeDeps) {
     return 'busy';
   };
 
+  // The PR's head on origin now, fetched into the shared repo.
+  const prHead = async () => {
+    await host().exec('git', ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: activeRepo().productRepoPath });
+    const code = await codeOf(repo);
+
+    return (await code.code.getChange(code.change(pr))).headSha;
+  };
+
+  // What's done with the ones kept apart (#1028).
+  const onKept = async (a: StoredAction): Promise<string | null> => {
+    const kept = await keptChanges(db, repo, pr);
+    if (!kept.length) throw new SendRefused('no hay cambios apartados');
+
+    const apart = keptBranch(branch);
+    switch (a.action) {
+      case 'bring': {
+        if (await workshopChanges(reading.dir)) throw new SendRefused('hay cambios sin enviar: antes de traer los apartados, se envían o se descartan');
+
+        const brought = await bringCommits(checkout, { branch, kept: apart, shas: kept.map((c) => c.commitSha!) });
+        await markWorkshopChanges(reading.dir, { owner: kept[0]!.askedBy, base: brought.base, pr });
+        await broughtBack(db, repo, pr, new Map(kept.map((c, i) => [c.id, brought.shas[i]!])));
+        await dropBranch(activeRepo().productRepoPath, apart).catch((error) => log.error(`compañero ${repo}#${pr}: no se pudo borrar ${apart}`, error));
+        log.info(`compañero ${repo}#${pr}: ${a.askedBy} trajo de vuelta ${kept.length} cambios de ${apart}`);
+
+        return null;
+      }
+      case 'redo':
+        await closeKept(db, repo, pr, { headSha: await prHead() });
+        await dropBranch(activeRepo().productRepoPath, apart).catch((error) => log.error(`compañero ${repo}#${pr}: no se pudo borrar ${apart}`, error));
+        log.info(`compañero ${repo}#${pr}: ${a.askedBy} pidió de nuevo ${kept.length} cambios apartados`);
+
+        return null;
+      default:
+        await dropBranch(activeRepo().productRepoPath, apart);
+        await closeKept(db, repo, pr, null);
+        log.info(`compañero ${repo}#${pr}: ${a.askedBy} descartó ${kept.length} cambios apartados`);
+
+        return null;
+    }
+  };
+
   const doAction = async (a: StoredAction): Promise<string | null> => {
+    if (a.action === 'bring' || a.action === 'drop' || a.action === 'redo') return onKept(a);
+
     const marks = await workshopChanges(reading.dir);
     const pending = await pendingChanges(db, repo, pr);
     if (!marks || !pending.length) {
@@ -108,19 +174,18 @@ export function changeHandlers(deps: ChangeDeps) {
 
     switch (a.action) {
       case 'send': {
-        const repoDir = activeRepo().productRepoPath;
-        await host().exec('git', ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: repoDir });
-        const code = await codeOf(repo);
-        const head = (await code.code.getChange(code.change(pr))).headSha;
         const sha = await sendCommits(checkout, {
           base: marks.base,
-          head,
+          head: await prHead(),
           headRef: branch,
-          squash: a.squash ? { message: a.message ?? pending[0]!.subject ?? 'Cambios pedidos desde el tablero' } : null,
+          squash: a.squash && !a.intoSha ? { message: a.message ?? pending[0]!.subject ?? 'Cambios pedidos desde el tablero' } : null,
+          into: a.intoSha,
         });
         await closeChanges(db, repo, pr, 'sent');
         await markWorkshopChanges(reading.dir, null);
-        log.info(`compañero ${repo}#${pr}: ${a.askedBy} envió ${pending.length} cambios, ${sha.slice(0, 7)}`);
+        log.info(
+          `compañero ${repo}#${pr}: ${a.askedBy} envió ${pending.length} cambios${a.intoSha ? ` dentro de ${a.intoSha.slice(0, 7)}` : ''}, ${sha.slice(0, 7)}`,
+        );
 
         return sha;
       }
@@ -147,7 +212,7 @@ export function changeHandlers(deps: ChangeDeps) {
         await keepCommits(checkout, { base: marks.base, branch: kept });
         await closeChanges(db, repo, pr, 'kept', `pasó a la rama ${kept}`);
         await markWorkshopChanges(reading.dir, null);
-        log.info(`compañero ${repo}#${pr}: ${pending.length} cambios sin enviar pasaron a ${kept}`);
+        log.info(`compañero ${repo}#${pr}: ${pending.length} cambios sin enviar pasaron a ${kept}${a.message ? `, para ${a.message}` : ''}`);
 
         return kept;
       }

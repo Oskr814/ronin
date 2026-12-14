@@ -12274,21 +12274,102 @@ select.cv-pill {
 .dthread .tfoot:has(> .btn-s:first-child) {
   justify-content: flex-end;
 }
-/* Sending: a comment's box (.dcomp), with «Un solo commit» on the left of its buttons. */
-.chg-send .dfoot label {
-  display: flex;
+/* Sending (#1028): a comment's box (.dcomp) with how they go to the PR:
+   into one of its commits, as a new one or one per change. */
+.chg-how {
+  display: grid;
   gap: var(--s-1);
-  align-items: center;
-  margin-right: auto;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.chg-send > .m {
-  margin: 0;
   padding: var(--s-2) var(--s-3);
 }
-/* Which commits Archivos shows (#946): a menu over the toolbar, and a band
-   under it with the one shown. */
+.chg-how > label {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.chg-how > label.on {
+  color: var(--ink);
+}
+.chg-how .sub {
+  display: grid;
+  gap: var(--s-1);
+  padding: 0 0 var(--s-2) var(--s-5);
+}
+.chg-how .sub .m {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.chg-how .sub .warn {
+  color: var(--warn);
+}
+.chg-how select,
+.chg-how textarea {
+  width: 100%;
+  min-height: 0;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: var(--s-1) var(--s-2);
+}
+/* ronin's commits not sent yet (#1028), as git marks them: ahead of the PR. */
+.ahead {
+  font:
+    600 11px 'JetBrains Mono',
+    monospace;
+  color: var(--warn);
+}
+.doctab .ahead {
+  margin-left: var(--s-1);
+}
+.ffile .ahead {
+  cursor: pointer;
+}
+.ffile .ahead:hover {
+  text-decoration: underline;
+}
+/* A commit shown in Archivos (#1028): its nav and what's done with it, in
+   the toolbar, which stays on top while scrolling. */
+.ftool .cmt-nav {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.ftool .cmt-nav .subj {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.ftool .btn-s.ico {
+  padding: var(--s-1) var(--s-2);
+}
+.ftool .cmt-acts {
+  position: relative;
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.ftool .cmt-send {
+  position: absolute;
+  top: calc(100% + var(--s-2));
+  right: 0;
+  z-index: 30;
+  width: min(520px, 80vw);
+}
+.ftool .cmt-send .dcomp {
+  margin: 0;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+/* Which commits Archivos shows (#946): a menu in the toolbar. */
 .cmt-pick {
   position: relative;
 }
@@ -12365,33 +12446,6 @@ select.cv-pill {
   margin: 0;
   padding: var(--s-2);
   font-size: 12px;
-}
-.cmt-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-  padding: var(--s-3) var(--s-4);
-  border-bottom: 1px solid var(--rule);
-  background: var(--panel);
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.cmt-bar .subj {
-  flex: 1 1 0;
-  min-width: 120px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--ink);
-  font-weight: 500;
-}
-.cmt-bar .who {
-  white-space: nowrap;
-}
-.cmt-bar .note {
-  flex-basis: 100%;
-  margin: 0;
 }
 /* The toolbar's hint goes before anything wraps (#946): with the commits'
    menu, there's room for it only on a wide view. */

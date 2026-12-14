@@ -1,15 +1,29 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 
 vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: vi.fn(() => 123) }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
+vi.mock('@platform/agents/workshop.js', () => ({ wantedWorkshops: vi.fn(async () => []), setAsideClosed: vi.fn(async () => null) }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: vi.fn() }));
 
 const { launchWorker } = await import('@platform/workers/worker-launch.js');
-const { askChange, askChangeAction, claimNextAction, claimNextChange, closeChanges, finishChange, listChanges, ChangeRefused } =
-  await import('../changes-store.js');
-const { keepIdleChanges } = await import('../launch.js');
+const { wantedWorkshops, setAsideClosed } = await import('@platform/agents/workshop.js');
+const { codeOf } = await import('@platform/integrations/registry/code-of.js');
+const {
+  askChange,
+  askChangeAction,
+  broughtBack,
+  claimNextAction,
+  claimNextChange,
+  closeChanges,
+  closeKept,
+  finishAction,
+  finishChange,
+  listChanges,
+  ChangeRefused,
+} = await import('../changes-store.js');
+const { closeChangesOfClosed, keepWantedChanges } = await import('../launch.js');
 const { somethingWaits } = await import('../store.js');
 
 const AT = { repo: 'northwind/shoppingcart', pr: 12, headSha: 'aaa111', path: null, from: null, to: null, quote: '', request: 'El botón en naranja' };
@@ -42,7 +56,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the changes asked of a PR's companion", () 
     expect(claimed?.id).toBe(first.id);
     expect(other).toBeInstanceOf(ChangeRefused);
     expect(view.owner).toBe('ana-dev');
-    expect(view.keepsAt).not.toBeNull();
+    expect(view.kept).toBeNull();
     expect(view.changes.map((c) => [c.id, c.status, c.commitSha])).toEqual([
       [first.id, 'done', 'bbb222'],
       [mine.id, 'pending', null],
@@ -57,8 +71,9 @@ describe.skipIf(!TEST_DATABASE_URL)("the changes asked of a PR's companion", () 
 
     // Act
     const stranger = await askChangeAction(db, AT.repo, AT.pr, 'discard', 'luis-dev').catch((e: unknown) => e);
-    const noMessage = await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { message: ' ' }).catch((e: unknown) => e);
-    await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { message: 'Botón naranja', squash: true });
+    const noMessage = await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { how: { squash: ' ' } }).catch((e: unknown) => e);
+    const notASha = await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { how: { into: 'main; rm -rf' } }).catch((e: unknown) => e);
+    await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { how: { squash: 'Botón naranja' } });
     const action = await claimNextAction(db, AT.repo, AT.pr);
     await closeChanges(db, AT.repo, AT.pr, 'sent');
     const after = await listChanges(db, AT.repo, AT.pr);
@@ -67,28 +82,108 @@ describe.skipIf(!TEST_DATABASE_URL)("the changes asked of a PR's companion", () 
     // Assert
     expect(stranger).toBeInstanceOf(ChangeRefused);
     expect(noMessage).toBeInstanceOf(ChangeRefused);
-    expect(action).toMatchObject({ action: 'send', message: 'Botón naranja', squash: true, askedBy: 'ana-dev' });
+    expect(notASha).toBeInstanceOf(ChangeRefused);
+    expect(action).toMatchObject({ action: 'send', message: 'Botón naranja', squash: true, intoSha: null, askedBy: 'ana-dev' });
     expect(after.changes[0]?.status).toBe('sent');
-    expect(after.keepsAt).toBeNull();
     expect(luis.askedBy).toBe('luis-dev');
   });
 
-  it('keeps apart the changes nobody touched for an hour, once', async () => {
+  it('sends into a commit of the PR, or one per change', async () => {
     // Arrange
     const asked = await askChange(db, AT, 'ana-dev');
     await finishChange(db, asked.id, DONE);
-    const fresh = await askChange(db, { ...AT, pr: 13 }, 'ana-dev');
-    await finishChange(db, fresh.id, DONE);
-    await sql`update pr_companions set changes_at = now() - interval '61 minutes' where pr = 12`.execute(db);
 
     // Act
-    const kept = await keepIdleChanges(db, AT.repo);
-    const again = await keepIdleChanges(db, AT.repo);
+    await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { how: { into: 'abc1234' } });
+    const into = await claimNextAction(db, AT.repo, AT.pr);
+    await askChangeAction(db, AT.repo, AT.pr, 'send', 'ana-dev', { how: { each: true } });
+    const each = await claimNextAction(db, AT.repo, AT.pr);
+
+    // Assert
+    expect(into).toMatchObject({ action: 'send', intoSha: 'abc1234', message: null });
+    expect(each).toMatchObject({ action: 'send', intoSha: null, squash: false });
+  });
+
+  it('keeps apart only the changes of a workshop a run of ronin waits for, once', async () => {
+    // Arrange
+    const asked = await askChange(db, AT, 'ana-dev');
+    await finishChange(db, asked.id, DONE);
+    const other = await askChange(db, { ...AT, pr: 13 }, 'ana-dev');
+    await finishChange(db, other.id, DONE);
+    vi.mocked(wantedWorkshops).mockResolvedValue([{ pr: 12, by: 'fix-findings ronin/12/slice-1' }]);
+
+    // Act
+    const kept = await keepWantedChanges(db, AT.repo);
+    const again = await keepWantedChanges(db, AT.repo);
 
     // Assert
     expect(kept).toEqual([12]);
     expect(again).toEqual([]);
-    expect(await claimNextAction(db, AT.repo, 12)).toMatchObject({ action: 'keep', askedBy: 'ronin' });
+    expect(await claimNextAction(db, AT.repo, 12)).toMatchObject({ action: 'keep', askedBy: 'ronin', message: 'fix-findings ronin/12/slice-1' });
+    expect(await claimNextAction(db, AT.repo, 13)).toBeNull();
     expect(launchWorker).toHaveBeenCalledWith('domains/review/companion/worker', { repo: AT.repo, pr: 12 });
+  });
+
+  it('shows the kept ones with their branch until their owner brings them back', async () => {
+    // Arrange
+    const asked = await askChange(db, AT, 'ana-dev');
+    await finishChange(db, asked.id, DONE);
+    await askChangeAction(db, AT.repo, AT.pr, 'keep', 'ronin', { why: 'fix-findings' });
+    const keep = (await claimNextAction(db, AT.repo, AT.pr))!;
+    await closeChanges(db, AT.repo, AT.pr, 'kept', 'pasó a la rama x-vivo');
+    await finishAction(db, AT.repo, AT.pr, keep.id, { result: 'feature-vivo' });
+
+    // Act
+    const view = await listChanges(db, AT.repo, AT.pr);
+    const newOne = await askChange(db, { ...AT, request: 'Otro' }, 'ana-dev').catch((e: unknown) => e);
+    const stranger = await askChangeAction(db, AT.repo, AT.pr, 'bring', 'luis-dev').catch((e: unknown) => e);
+    await askChangeAction(db, AT.repo, AT.pr, 'bring', 'ana-dev');
+    await broughtBack(db, AT.repo, AT.pr, new Map([[asked.id, 'ccc333']]));
+    const after = await listChanges(db, AT.repo, AT.pr);
+
+    // Assert
+    expect(view.kept).toEqual({ branch: 'feature-vivo', why: 'fix-findings' });
+    expect(newOne).toBeInstanceOf(ChangeRefused);
+    expect(stranger).toBeInstanceOf(ChangeRefused);
+    expect(after.kept).toBeNull();
+    expect(after.changes.map((c) => [c.status, c.commitSha])).toEqual([['done', 'ccc333']]);
+  });
+
+  it('asks the kept ones again as new changes on the head', async () => {
+    // Arrange
+    const asked = await askChange(db, { ...AT, path: 'app.css', from: 3, to: 4 }, 'ana-dev');
+    await finishChange(db, asked.id, DONE);
+    await closeChanges(db, AT.repo, AT.pr, 'kept');
+
+    // Act
+    await closeKept(db, AT.repo, AT.pr, { headSha: 'fff999' });
+    const view = await listChanges(db, AT.repo, AT.pr);
+
+    // Assert
+    expect(view.changes.map((c) => [c.status, c.headSha, c.path, c.request])).toEqual([
+      ['discarded', 'aaa111', 'app.css', AT.request],
+      ['pending', 'fff999', 'app.css', AT.request],
+    ]);
+  });
+
+  it('closes what was left on a PR that closed, on its branch apart', async () => {
+    // Arrange
+    const asked = await askChange(db, AT, 'ana-dev');
+    await finishChange(db, asked.id, DONE);
+    const open = await askChange(db, { ...AT, pr: 13 }, 'ana-dev');
+    await finishChange(db, open.id, DONE);
+    const getChange = vi.fn(async (n: number) => ({ state: n === 12 ? 'closed' : 'open' }));
+    vi.mocked(codeOf).mockResolvedValue({ code: { getChange }, change: (n: number) => n } as never);
+    vi.mocked(setAsideClosed).mockResolvedValue('feature-vivo');
+
+    // Act
+    const closed = await closeChangesOfClosed(db, AT.repo);
+    const view = await listChanges(db, AT.repo, 12);
+
+    // Assert
+    expect(closed).toEqual([12]);
+    expect(setAsideClosed).toHaveBeenCalledWith(12);
+    expect(view.changes[0]).toMatchObject({ status: 'discarded', error: 'el pull request se cerró: quedaron en la rama feature-vivo' });
+    expect((await listChanges(db, AT.repo, 13)).changes[0]?.status).toBe('done');
   });
 });

@@ -6,9 +6,10 @@ import type { ChangedFile } from '@platform/integrations/contract/code-content.j
 // The commits of changes asked of a PR's companion (#898, part 6), in the
 // PR's workshop: one per change, made by the clone's own user with the
 // files the agent wrote, and none pushed until someone sends them. Sending
-// pushes them as they are or as one commit, on top of the PR's head as it is
-// then; discarding takes the clone back to where they started; keeping
-// them apart pushes them to a branch of their own.
+// pushes them as they are, as one commit on top of the PR's head as it is
+// then, or folded into one of the PR's commits (#1028); discarding takes the
+// clone back to where they started; keeping them apart pushes them to a
+// branch of their own, and bringing them back takes them from there.
 
 export class SendRefused extends Error {}
 
@@ -70,6 +71,9 @@ export interface SendOptions {
   headRef: string;
   // One commit with this message, or the changes' commits as they are.
   squash: { message: string } | null;
+  // Folded into this commit of the PR instead (a fixup and a rebase from it):
+  // the branch's history from it on is rewritten.
+  into?: string | null;
 }
 
 // The changes on the PR: rebased onto its head if someone pushed since they
@@ -79,7 +83,10 @@ export interface SendOptions {
 export async function sendCommits(c: LiveCheckout, opts: SendOptions): Promise<string> {
   const before = await headSha(c);
   try {
-    if (opts.squash) {
+    if (opts.into) {
+      await git(c, ['reset', '--quiet', '--soft', opts.base]);
+      await git(c, ['commit', '--quiet', `--fixup=${opts.into}`]);
+    } else if (opts.squash) {
       await git(c, ['reset', '--quiet', '--soft', opts.base]);
       await git(c, ['commit', '--quiet', '-m', opts.squash.message]);
     }
@@ -91,6 +98,7 @@ export async function sendCommits(c: LiveCheckout, opts: SendOptions): Promise<s
         throw new SendRefused('los cambios chocan con un commit nuevo del pull request: no se subió nada');
       }
     }
+    if (opts.into) await foldInto(c, opts.into, opts.head);
 
     const sha = await takeHead(c, opts.head);
     try {
@@ -109,6 +117,27 @@ export async function sendCommits(c: LiveCheckout, opts: SendOptions): Promise<s
   }
 }
 
+// The fixup on top folded into `into`, which has to be one of the head's
+// commits: a rebase from its parent (or from the root), keeping merges.
+async function foldInto(c: LiveCheckout, into: string, head: string): Promise<void> {
+  const inHead = await git(c, ['merge-base', '--is-ancestor', into, head]).then(
+    () => true,
+    () => false,
+  );
+  if (!inHead) throw new SendRefused('ese commit ya no está en el pull request: no se subió nada');
+
+  const parent = await git(c, ['rev-parse', '--verify', '--quiet', `${into}^`]).then(
+    (out) => out.trim(),
+    () => null,
+  );
+  try {
+    await git(c, ['-c', 'sequence.editor=true', 'rebase', '--quiet', '--interactive', '--autosquash', '--rebase-merges', ...(parent ? [parent] : ['--root'])]);
+  } catch {
+    await git(c, ['rebase', '--abort']).catch(() => {});
+    throw new SendRefused('al meter los cambios en ese commit, chocan con los que vienen después: no se subió nada');
+  }
+}
+
 // The changes on a branch of their own (forced: it's theirs), and the clone
 // back to `base`. The PR isn't touched. Returns the branch's commit.
 export async function keepCommits(c: LiveCheckout, opts: { base: string; branch: string }): Promise<string> {
@@ -117,6 +146,53 @@ export async function keepCommits(c: LiveCheckout, opts: { base: string; branch:
   await discardCommits(c, opts.base);
 
   return sha;
+}
+
+// The kept changes back in the clone (#1028), on top of the branch as origin
+// has it now: `shas`, the commits on `kept`, picked in order. Refused, with
+// the clone back on the branch, if they clash. Returns their new commits,
+// in the same order, and where they start.
+export async function bringCommits(c: LiveCheckout, opts: { branch: string; kept: string; shas: string[] }): Promise<{ base: string; shas: string[] }> {
+  await rootGit(c.repo, [
+    'fetch',
+    '--quiet',
+    '--no-tags',
+    'origin',
+    `+refs/heads/${opts.branch}:refs/remotes/origin/${opts.branch}`,
+    `+refs/heads/${opts.kept}:refs/remotes/origin/${opts.kept}`,
+  ]);
+  await git(c, [
+    'fetch',
+    '--quiet',
+    '--no-tags',
+    c.repo,
+    `+refs/remotes/origin/${opts.branch}:refs/remotes/origin/${opts.branch}`,
+    `+refs/remotes/origin/${opts.kept}:refs/remotes/origin/${opts.kept}`,
+  ]);
+  await git(c, ['checkout', '--quiet', '--force', '--detach', `refs/remotes/origin/${opts.branch}`]);
+  const base = await headSha(c);
+  const shas: string[] = [];
+  try {
+    for (const sha of opts.shas) {
+      await git(c, ['cherry-pick', '--allow-empty', sha]);
+      shas.push(await headSha(c));
+    }
+  } catch {
+    await git(c, ['cherry-pick', '--abort']).catch(() => {});
+    await discardCommits(c, base);
+    throw new SendRefused(`los cambios chocan con lo nuevo del pull request: siguen en la rama ${opts.kept}`);
+  }
+
+  return { base, shas };
+}
+
+// A branch of kept changes gone from origin; nothing if it already was.
+export async function dropBranch(repo: string, branch: string): Promise<void> {
+  try {
+    await rootGit(repo, ['push', '--quiet', 'origin', '--delete', branch]);
+  } catch (error) {
+    if (!/remote ref does not exist|unable to delete/.test(String((error as { stderr?: string }).stderr ?? error))) throw error;
+  }
 }
 
 // What the commits between `from` and `to` changed, file by file, read from

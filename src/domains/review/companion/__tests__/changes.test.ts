@@ -86,7 +86,7 @@ describe("a PR companion's changes", () => {
     expect(done).toBe('done');
     expect(commits.commitChange).toHaveBeenCalledWith(expect.anything(), ['app.css'], 'Botón naranja', expect.stringContaining('Pedido por @ana-dev'));
     expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done', commitSha: 'c1', reply: 'Listo.' }));
-    expect(state.marks).toEqual({ owner: 'ana-dev', base: 'base0' });
+    expect(state.marks).toEqual({ owner: 'ana-dev', base: 'base0', pr: 12 });
   });
 
   it('leaves the workshop free when the agent changed nothing, and waits while a run has it', async () => {
@@ -110,7 +110,7 @@ describe("a PR companion's changes", () => {
     pending.push({ id: '1', askedBy: 'ana-dev', request: 'Naranja', commitSha: 'c1', subject: 'Botón naranja' });
 
     // Act
-    await handlers([]).action({ id: '9', action: 'send', message: 'Botón naranja', squash: true, askedBy: 'ana-dev' } as never);
+    await handlers([]).action({ id: '9', action: 'send', message: 'Botón naranja', squash: true, intoSha: null, askedBy: 'ana-dev' } as never);
 
     // Assert
     expect(commits.sendCommits).toHaveBeenCalledWith(expect.anything(), {
@@ -118,6 +118,7 @@ describe("a PR companion's changes", () => {
       head: pr.head,
       headRef: 'feature',
       squash: { message: 'Botón naranja' },
+      into: null,
     });
     expect(store.closeChanges).toHaveBeenCalledWith(expect.anything(), 'northwind/shoppingcart', 12, 'sent');
     expect(store.finishAction).toHaveBeenCalledWith(expect.anything(), 'northwind/shoppingcart', 12, '9', { result: 'sent1' });

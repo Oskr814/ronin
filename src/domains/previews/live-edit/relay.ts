@@ -109,11 +109,11 @@ function round(view: ChangesView): PrChange[] {
 const NOTICE: Record<string, (result: string | null) => string> = {
   send: (sha) => `Cambios enviados al pull request${sha ? `: ${sha.slice(0, 7)}` : ''}. Ahora siguen la review interna y el CI.`,
   discard: () => 'Cambios descartados: el taller volvió al commit del pull request.',
-  keep: (branch) => `Nadie los envió en una hora: los cambios quedaron en la rama ${branch ?? 'aparte'}.`,
+  keep: (branch) => `ronin necesitó el taller: los cambios sin enviar quedaron en la rama ${branch ?? 'aparte'}.`,
 };
 
 export class ChatRelay {
-  private changes: ChangesView = { changes: [], actions: [], owner: null, keepsAt: null };
+  private changes: ChangesView = { changes: [], actions: [], owner: null, kept: null };
   private shown = '';
   private status: LiveView['status'] = 'open';
   private ended: LiveView['ended'] = null;
@@ -267,7 +267,7 @@ export class ChatRelay {
     if (!this.open) throw new LiveRefused('el chat ya se cerró');
 
     await this.refused(async () => {
-      await askChangeAction(this.init.db, this.init.repo, this.init.prNumber, action, by, { ...(message ? { message } : {}), squash: true });
+      await askChangeAction(this.init.db, this.init.repo, this.init.prNumber, action, by, action === 'send' ? { how: { squash: message ?? '' } } : {});
       await ensureCompanion(this.init.db, { repo: this.init.repo, pr: this.init.prNumber });
     });
     await this.refresh();

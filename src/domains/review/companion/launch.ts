@@ -2,7 +2,9 @@ import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { companionAges, somethingWaits, stampCompanion } from './store.js';
-import { askChangeAction, idleChanges } from './changes-store.js';
+import { setAsideClosed, wantedWorkshops } from '@platform/agents/workshop.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { askChangeAction, closeOrphanChanges, keepAsked, prsWithChanges } from './changes-store.js';
 import type { CompanionRequest } from './types.js';
 
 // The companion's process says it's up this often (daemon.ts); one that
@@ -34,15 +36,48 @@ export async function keepCompanion(db: Db, request: CompanionRequest): Promise<
   if (await somethingWaits(db, request.repo, request.pr)) await ensureCompanion(db, request);
 }
 
-// The tick's (#898, part 6): pending changes nobody touched for an hour go
-// to a branch apart, and the workshop is free for ronin's runs again. The
-// companion does it, launched if it isn't up.
-export async function keepIdleChanges(db: Db, repo: string): Promise<number[]> {
-  const idle = await idleChanges(db, repo);
-  for (const pr of idle) {
-    await askChangeAction(db, repo, pr, 'keep', 'ronin');
+// The tick's (#1028): the changes not sent of a PR whose workshop a run of
+// ronin waits for go to a branch apart, and the workshop is free for it.
+// Only then: nobody needing the workshop, they stay until they're sent or
+// discarded. The companion does it, launched if it isn't up. Returns the PRs.
+export async function keepWantedChanges(db: Db, repo: string): Promise<number[]> {
+  const kept: number[] = [];
+  for (const { pr, by } of await wantedWorkshops()) {
+    if (await keepAsked(db, repo, pr)) continue;
+
+    try {
+      await askChangeAction(db, repo, pr, 'keep', 'ronin', { why: by });
+    } catch (error) {
+      log.error(`compañero ${repo}#${pr}: no se pudo pedir que aparte los cambios`, error);
+      continue;
+    }
     await ensureCompanion(db, { repo, pr });
+    kept.push(pr);
   }
 
-  return idle;
+  return kept;
+}
+
+// The tick's: what was left unsent on a PR that closed goes to its branch
+// apart and leaves the list; its companion won't work on a closed PR.
+// Returns those PRs.
+export async function closeChangesOfClosed(db: Db, repo: string): Promise<number[]> {
+  const prs = await prsWithChanges(db, repo);
+  if (!prs.length) return [];
+
+  const code = await codeOf(repo);
+  const closed: number[] = [];
+  for (const pr of prs) {
+    const state = (await code.code.getChange(code.change(pr))).state;
+    if (state === 'open') continue;
+
+    const kept = await setAsideClosed(pr).catch((error) => {
+      log.error(`compañero ${repo}#${pr}: no se pudieron apartar los cambios sin enviar`, error);
+      return null;
+    });
+    await closeOrphanChanges(db, repo, pr, kept ? `el pull request se cerró: quedaron en la rama ${kept}` : 'el pull request se cerró');
+    closed.push(pr);
+  }
+
+  return closed;
 }

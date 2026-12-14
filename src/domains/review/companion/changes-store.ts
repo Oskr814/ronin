@@ -1,18 +1,19 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import type { ChangeActionKind, ChangeAsked, ChangePick, ChangesView, PrChange, PrChangeAction, PrChangeStatus } from './types.js';
+import { keptChanges, keptWhere } from './kept-store.js';
+import type { ChangeActionKind, ChangeAsked, ChangePick, ChangesView, PrChange, PrChangeAction, PrChangeStatus, SendHow } from './types.js';
 
 // The changes asked of a PR's companion (#898, part 6) and what's asked of
 // them, for everyone who opens the PR. One person at a time asks for
-// changes: whoever has some not sent yet is their owner until they're sent,
-// discarded or kept apart.
+// changes: whoever has some not sent yet is their owner until they're sent
+// or discarded. Kept apart by ronin (#1028), they're still theirs: brought
+// back, dropped or asked again (`kept-store.ts`).
+
+export { broughtBack, closeKept, closeOrphanChanges, keptChanges, prsWithChanges } from './kept-store.js';
 
 export const MAX_CHANGE_REQUEST = 2000;
 export const MAX_CHANGE_REPLY = 6000;
-// Without a request or an action of their owner for this long, the pending
-// changes go to a branch apart and the workshop is free again.
-export const CHANGES_IDLE_MS = 60 * 60_000;
 // A change or an action still going long after: its process went.
 const STALE_MS = 20 * 60_000;
 
@@ -95,7 +96,7 @@ function toChange(row: Row, now = Date.now()): StoredChange {
   };
 }
 
-const ACTION_COLUMNS = ['id', 'action', 'status', 'result', 'error', 'asked_by', 'asked_at', 'message', 'squash'] as const;
+const ACTION_COLUMNS = ['id', 'action', 'status', 'result', 'error', 'asked_by', 'asked_at', 'message', 'squash', 'into_sha'] as const;
 type ActionRow = {
   id: string;
   action: string;
@@ -106,9 +107,11 @@ type ActionRow = {
   asked_at: Date;
   message: string | null;
   squash: boolean;
+  into_sha: string | null;
 };
 
-export type StoredAction = PrChangeAction & { message: string | null; squash: boolean };
+// `message`: the commit's, sending; ronin's run that needed the workshop, keeping.
+export type StoredAction = PrChangeAction & { message: string | null; squash: boolean; intoSha: string | null };
 
 const toAction = (row: ActionRow): StoredAction => ({
   id: String(row.id),
@@ -120,16 +123,16 @@ const toAction = (row: ActionRow): StoredAction => ({
   askedAt: row.asked_at.toISOString(),
   message: row.message,
   squash: row.squash,
+  intoSha: row.into_sha,
 });
 
-export const toldChanges = (db: Db, repo: string, pr: number) => publishQuietly(db, { type: 'pr-changes', repo, number: pr });
+const asView = (row: ActionRow): PrChangeAction => {
+  const { message: _, squash: __, intoSha: ___, ...view } = toAction(row);
 
-const touch = (db: Db, repo: string, pr: number, at: 'now' | null = 'now') =>
-  db
-    .insertInto('pr_companions')
-    .values({ repo, pr, changes_at: at ? sql<string>`now()` : null })
-    .onConflict((oc) => oc.columns(['repo', 'pr']).doUpdateSet({ changes_at: at ? sql<string>`now()` : null }))
-    .execute();
+  return view;
+};
+
+export const toldChanges = (db: Db, repo: string, pr: number) => publishQuietly(db, { type: 'pr-changes', repo, number: pr });
 
 // Who has changes going or not sent on the PR; null if nobody.
 export async function changesOwner(db: Db, repo: string, pr: number): Promise<string | null> {
@@ -151,6 +154,10 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
   const owner = await changesOwner(db, asked.repo, asked.pr);
   if (owner && owner !== by)
     throw new ChangeRefused(`${owner} tiene cambios sin enviar en este pull request: hasta que los envíe o los descarte, solo esa persona pide cambios`);
+
+  // One set apart at a time (#1028): their branch holds only those.
+  if ((await keptChanges(db, asked.repo, asked.pr)).length)
+    throw new ChangeRefused('hay cambios apartados en este pull request: antes de pedir otro, se traen de vuelta o se descartan');
 
   // What ronin offered in a thread is made once.
   if (asked.questionId && (await db.selectFrom('pr_changes').select('id').where('question_id', '=', asked.questionId).executeTakeFirst()))
@@ -175,7 +182,6 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
     })
     .returning(COLUMNS)
     .executeTakeFirstOrThrow();
-  await touch(db, asked.repo, asked.pr);
   toldChanges(db, asked.repo, asked.pr);
 
   return toChange(row);
@@ -192,29 +198,24 @@ export async function listChanges(db: Db, repo: string, pr: number): Promise<Cha
     .limit(10)
     .execute();
   const owner = await changesOwner(db, repo, pr);
-  const stamp = await db.selectFrom('pr_companions').select('changes_at').where('repo', '=', repo).where('pr', '=', pr).executeTakeFirst();
   const changes = rows.map((row) => toChange(row)).reverse();
-  const pending = changes.some((c) => c.status === 'done');
 
-  return {
-    changes,
-    actions: actions.map((row) => {
-      const { message: _, squash: __, ...action } = toAction(row);
-      return action;
-    }),
-    owner,
-    keepsAt: pending && stamp?.changes_at ? new Date(stamp.changes_at.getTime() + CHANGES_IDLE_MS).toISOString() : null,
-  };
+  return { changes, actions: actions.map(asView), owner, kept: changes.some((c) => c.status === 'kept') ? await keptWhere(db, repo, pr) : null };
 }
 
 // The committed changes not sent yet, oldest first.
 export async function pendingChanges(db: Db, repo: string, pr: number): Promise<StoredChange[]> {
+  return changesIn(db, repo, pr, 'done');
+}
+
+// The ones of the PR in `status`, oldest first.
+export async function changesIn(db: Db, repo: string, pr: number, status: 'done' | 'kept'): Promise<StoredChange[]> {
   const rows = await db
     .selectFrom('pr_changes')
     .select(COLUMNS)
     .where('repo', '=', repo)
     .where('pr', '=', pr)
-    .where('status', '=', 'done')
+    .where('status', '=', status)
     .orderBy('asked_at')
     .execute();
 
@@ -274,7 +275,6 @@ export async function finishChange(db: Db, id: string, outcome: ChangeOutcome): 
     .executeTakeFirst();
   if (!row) return;
 
-  if (outcome.status !== 'pending') await touch(db, row.repo, row.pr);
   toldChanges(db, row.repo, row.pr);
 }
 
@@ -287,7 +287,6 @@ export async function closeChanges(db: Db, repo: string, pr: number, status: 'se
     .where('pr', '=', pr)
     .where('status', '=', 'done')
     .execute();
-  await touch(db, repo, pr, null);
   toldChanges(db, repo, pr);
 }
 
@@ -295,31 +294,61 @@ export async function undoneChange(db: Db, id: string): Promise<void> {
   await db.updateTable('pr_changes').set({ status: 'undone' }).where('id', '=', id).execute();
 }
 
-// What's asked of the pending changes. Their owner only; `keep` is ronin's.
+// What's asked of the pending changes, or of the ones kept apart (#1028).
+// Their owner only; `keep` is ronin's, with the run that needs the workshop.
 export async function askChangeAction(
   db: Db,
   repo: string,
   pr: number,
   action: ChangeActionKind,
   by: string,
-  opts: { message?: string; squash?: boolean } = {},
+  opts: { how?: SendHow; why?: string } = {},
 ): Promise<PrChangeAction> {
-  const pending = await pendingChanges(db, repo, pr);
-  if (!pending.length) throw new ChangeRefused('no hay cambios sin enviar');
-  if (action !== 'keep' && pending[0]!.askedBy !== by)
-    throw new ChangeRefused(`los cambios sin enviar son de ${pending[0]!.askedBy}: solo esa persona los envía o los descarta`);
-  if (action === 'send' && opts.squash !== false && !opts.message?.trim()) throw new ChangeRefused('falta el mensaje del commit');
+  const onKept = action === 'bring' || action === 'drop' || action === 'redo';
+  const changes = onKept ? await keptChanges(db, repo, pr) : await pendingChanges(db, repo, pr);
+  if (!changes.length) throw new ChangeRefused(onKept ? 'no hay cambios apartados' : 'no hay cambios sin enviar');
+  if (action !== 'keep' && changes[0]!.askedBy !== by)
+    throw new ChangeRefused(`los cambios ${onKept ? 'apartados' : 'sin enviar'} son de ${changes[0]!.askedBy}: solo esa persona decide qué hacer con ellos`);
+  if (action === 'bring' && (await pendingChanges(db, repo, pr)).length)
+    throw new ChangeRefused('hay cambios sin enviar: antes de traer los apartados, se envían o se descartan');
+
+  const how = action === 'send' ? (opts.how ?? null) : null;
+  if (action === 'send' && !how) throw new ChangeRefused('falta cómo se envían');
+  if (how && 'squash' in how && !how.squash.trim()) throw new ChangeRefused('falta el mensaje del commit');
+  if (how && 'into' in how && !/^[0-9a-f]{7,40}$/.test(how.into)) throw new ChangeRefused('ese commit no es del pull request');
 
   const row = await db
     .insertInto('pr_change_actions')
-    .values({ repo, pr, action, message: opts.message?.trim() ?? null, squash: opts.squash !== false, status: 'pending', asked_by: by })
+    .values({
+      repo,
+      pr,
+      action,
+      message: how && 'squash' in how ? how.squash.trim() : action === 'keep' ? (opts.why ?? null) : null,
+      squash: !how || !('each' in how),
+      into_sha: how && 'into' in how ? how.into : null,
+      status: 'pending',
+      asked_by: by,
+    })
     .returning(ACTION_COLUMNS)
     .executeTakeFirstOrThrow();
-  if (action !== 'keep') await touch(db, repo, pr);
   toldChanges(db, repo, pr);
-  const { message: _, squash: __, ...view } = toAction(row);
 
-  return view;
+  return asView(row);
+}
+
+// Whether a keep is already asked and not done.
+export async function keepAsked(db: Db, repo: string, pr: number): Promise<boolean> {
+  const row = await db
+    .selectFrom('pr_change_actions')
+    .select('id')
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('action', '=', 'keep')
+    .where('status', 'in', ['pending', 'running'])
+    .limit(1)
+    .executeTakeFirst();
+
+  return Boolean(row);
 }
 
 export async function claimNextAction(db: Db, repo: string, pr: number): Promise<StoredAction | null> {
@@ -420,39 +449,4 @@ export async function failWaitingChanges(db: Db, repo: string, pr: number, error
     .where('status', 'in', ['pending', 'running'])
     .execute();
   toldChanges(db, repo, pr);
-}
-
-// The PRs of `repo` whose pending changes nobody touched for CHANGES_IDLE_MS.
-export async function idleChanges(db: Db, repo: string): Promise<number[]> {
-  const rows = await db
-    .selectFrom('pr_companions')
-    .select('pr')
-    .where('repo', '=', repo)
-    .where('changes_at', '<', sql<Date>`now() - ${`${CHANGES_IDLE_MS / 1000} seconds`}::interval`)
-    .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom('pr_changes')
-          .select('id')
-          .whereRef('pr_changes.repo', '=', 'pr_companions.repo')
-          .whereRef('pr_changes.pr', '=', 'pr_companions.pr')
-          .where('pr_changes.status', '=', 'done'),
-      ),
-    )
-    // Not while an action is waiting: a keep asked already, or the owner's.
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('pr_change_actions')
-            .select('id')
-            .whereRef('pr_change_actions.repo', '=', 'pr_companions.repo')
-            .whereRef('pr_change_actions.pr', '=', 'pr_companions.pr')
-            .where('pr_change_actions.status', 'in', ['pending', 'running']),
-        ),
-      ),
-    )
-    .execute();
-
-  return rows.map((row) => row.pr);
 }

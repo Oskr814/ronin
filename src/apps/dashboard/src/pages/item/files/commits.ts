@@ -97,10 +97,28 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 
-export function chooseCommit(item: string, ref: string | null): void {
+// Where a commit was opened from (#1028): a change's thread in Archivos,
+// which the whole PR scrolls back to when the commit closes.
+export interface CommitFrom {
+  path: string;
+  thread: string;
+}
+const cameFrom = new Map<string, CommitFrom>();
+
+export function chooseCommit(item: string, ref: string | null, from?: CommitFrom | null): void {
   if (ref) chosen.set(item, ref);
   else chosen.delete(item);
+  if (ref && from) cameFrom.set(item, from);
+  if (ref && from === null) cameFrom.delete(item);
   for (const fn of listeners) fn();
+}
+
+// The thread to go back to, once: taken when the whole PR shows again.
+export function takeCameFrom(item: string): CommitFrom | null {
+  const from = cameFrom.get(item) ?? null;
+  cameFrom.delete(item);
+
+  return from;
 }
 
 // The one chosen, while it's still there: sent or discarded, or gone with a

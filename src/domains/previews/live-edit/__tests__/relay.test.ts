@@ -6,7 +6,7 @@ import type { ChangesView, PrChange } from '@domains/review/companion/types.js';
 // shows to each, and ending with the preview.
 // Invented data.
 
-const store = { view: { changes: [], actions: [], owner: null, keepsAt: null } as ChangesView };
+const store = { view: { changes: [], actions: [], owner: null, kept: null } as ChangesView };
 vi.mock('@domains/review/companion/changes-store.js', () => {
   class ChangeRefused extends Error {}
   return {
@@ -57,7 +57,7 @@ const relay = () =>
 describe('the chat over a preview, on the companion', () => {
   let chat: InstanceType<typeof ChatRelay>;
   beforeEach(() => {
-    store.view = { changes: [], actions: [], owner: null, keepsAt: null };
+    store.view = { changes: [], actions: [], owner: null, kept: null };
     vi.clearAllMocks();
     chat = relay();
   });
@@ -91,7 +91,7 @@ describe('the chat over a preview, on the companion', () => {
       changes: [change({ id: '1', status: 'sent' }), change({ id: '2', request: 'En negrita' }), change({ id: '3', request: 'Más grande', status: 'working' })],
       actions: [{ action: 'send', status: 'done', result: 'abc1234def', askedAt: '2026-12-08T09:00:00Z' } as never],
       owner: 'luis-dev',
-      keepsAt: null,
+      kept: null,
     };
     await chat.start();
 
@@ -113,7 +113,7 @@ describe('the chat over a preview, on the companion', () => {
 
   it('refuses a request while the last one is going, and sends with the message', async () => {
     // Arrange
-    store.view = { changes: [change({ status: 'pending' })], actions: [], owner: 'ana-dev', keepsAt: null };
+    store.view = { changes: [change({ status: 'pending' })], actions: [], owner: 'ana-dev', kept: null };
     await chat.start();
 
     // Act
@@ -123,8 +123,7 @@ describe('the chat over a preview, on the companion', () => {
     // Assert
     expect(busy).toBeInstanceOf(LiveRefused);
     expect(changes.askChangeAction).toHaveBeenCalledWith(expect.anything(), 'northwind/shoppingcart', 12, 'send', 'ana-dev', {
-      message: 'Botón naranja',
-      squash: true,
+      how: { squash: 'Botón naranja' },
     });
   });
 

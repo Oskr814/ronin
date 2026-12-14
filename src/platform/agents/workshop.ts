@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { config } from '../config/config.js';
 import { loadRepos } from '../config/repos.js';
 import { agentCloneAt } from '../git/agent-clones.js';
+import { keepCommits } from '../git/workshop-commits.js';
 import type { OpenHead } from '../git/worktree.js';
 import { host } from '../host/host.js';
 import { withResourceLock } from '../locks/locks.js';
@@ -54,8 +55,9 @@ interface WorkshopState {
   app?: boolean;
   // Changes asked of the PR's companion (#898, part 6), committed in the
   // clone and not pushed yet: nothing brings it back to origin while there
-  // are, and a run waits for them to be sent, discarded or kept apart.
-  changes?: { owner: string; base: string };
+  // are, and a run waits for them to be sent, discarded or kept apart. `pr`,
+  // the PR they're on (#1028; missing in a workshop from before).
+  changes?: { owner: string; base: string; pr?: number };
   // The last run was cut before it finished (#950): the next one starts in
   // the tree it left, unpushed changes and all, and goes on with its session.
   interrupted?: boolean;
@@ -75,6 +77,11 @@ export const workshopDirFor = (branch: string) => join(activeRepo().worktreeBase
 
 const homeOf = (dir: string) => `${dir}.agent`;
 const stateFile = (dir: string) => join(homeOf(dir), 'workshop.json');
+// A run of ronin waits for the workshop's unsent changes (#1028): the tick
+// asks the companion to keep them apart, and only then, so they stay as long
+// as nobody needs the workshop. Its own file: the run writes it while the
+// companion writes workshop.json.
+const wantedFile = (dir: string) => join(homeOf(dir), 'wanted.json');
 const lockOf = (dir: string) => `workshop:${activeRepo().productRepo}:${dir.slice(dir.lastIndexOf('/') + 1)}`;
 
 // The lock a run holds while it works in the clone, for whoever else
@@ -172,11 +179,17 @@ const CHANGES_POLL_MS = 30_000;
 
 // Runs `fn` in the branch's workshop, one run at a time: the next one waits.
 // So does a run while the workshop has changes nobody sent yet (part 6):
-// ronin's own run would throw them away.
+// ronin's own run would throw them away. It says so in the workshop
+// (`wanted`, #1028), and the tick has them kept apart.
 export async function inWorkshop<T>(branch: string, checkout: WorkshopCheckout, purpose: string, fn: (workshop: Workshop) => Promise<T>): Promise<T> {
   const dir = workshopDirFor(branch);
-  for (let told = false; (await readState(dir))?.changes; told = true) {
-    if (!told) log.info(`taller ${branch}: ${purpose} espera a que se envíen o descarten los cambios pedidos al compañero`);
+  for (let told = false; ; told = true) {
+    const state = await readState(dir);
+    if (!state?.changes) break;
+
+    if (!told) log.info(`taller ${branch}: ${purpose} espera a que se aparten los cambios sin enviar del compañero`);
+    // Said again on each look: a run that went (a restart) stops asking.
+    await writeFile(wantedFile(dir), JSON.stringify({ by: purpose, at: new Date().toISOString() }), { mode: 0o600 }).catch(() => {});
     await sleep(CHANGES_POLL_MS);
   }
 
@@ -263,6 +276,25 @@ export async function workshopChanges(dir: string): Promise<WorkshopState['chang
 export async function markWorkshopChanges(dir: string, changes: WorkshopState['changes'] | null): Promise<void> {
   const { changes: _, ...rest } = (await readState(dir)) ?? { branch: '', at: new Date().toISOString() };
   await writeState(dir, changes ? { ...rest, changes } : rest);
+  if (!changes) await host().fs.rm(wantedFile(dir), { force: true });
+}
+
+// The PRs of the active repo whose workshop a run of ronin waits for, held
+// by changes not sent (#1028), with the run.
+export async function wantedWorkshops(): Promise<Array<{ pr: number; by: string }>> {
+  const wanted: Array<{ pr: number; by: string }> = [];
+  for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
+    const state = await readState(dir);
+    if (!state?.changes?.pr) continue;
+
+    const asked = await readFile(wantedFile(dir), 'utf8').then(
+      (text) => JSON.parse(text) as { by: string; at: string },
+      () => null,
+    );
+    if (asked && Date.now() - Date.parse(asked.at) < 4 * CHANGES_POLL_MS) wanted.push({ pr: state.changes.pr, by: asked.by });
+  }
+
+  return wanted;
 }
 
 // `fn` holding the workshop, if no run is working in it: false if one is.
@@ -343,6 +375,25 @@ export async function removeBranchWorkshop(branch: string): Promise<boolean> {
   return removeWorkshop(dir);
 }
 
+// What the companion left unsent on PR `pr`, which closed (#1028): on its
+// branch apart, and the workshop free for the sweep. Returns that branch,
+// or null if no workshop of the active repo had them.
+export async function setAsideClosed(pr: number): Promise<string | null> {
+  for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
+    const state = await readState(dir);
+    if (state?.changes?.pr !== pr) continue;
+
+    const kept = `${state.branch}-vivo`;
+    const user = await checkoutLease(dir);
+    await keepCommits({ dir, repo: activeRepo().productRepoPath, user }, { base: state.changes.base, branch: kept });
+    await markWorkshopChanges(dir, null);
+
+    return kept;
+  }
+
+  return null;
+}
+
 // The tick's, in the active repo: the workshops of branches without an open
 // PR go, once nobody has used them for a while. Returns their branches.
 export async function sweepWorkshops(open: OpenHead[], now = Date.now()): Promise<string[]> {
@@ -351,7 +402,9 @@ export async function sweepWorkshops(open: OpenHead[], now = Date.now()): Promis
   for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {
     const state = await readState(dir);
     const idle = !state || now - Date.parse(state.at) > graceOf(state);
-    if ((state && branches.has(state.branch)) || !idle || state?.app) continue;
+    // Unsent changes (part 6) stay until they're sent or discarded, or their
+    // PR closes (setAsideClosed); `open` has only ronin's PRs.
+    if ((state && branches.has(state.branch)) || !idle || state?.app || state?.changes) continue;
 
     if (await removeWorkshop(dir)) swept.push(state?.branch ?? dir);
   }

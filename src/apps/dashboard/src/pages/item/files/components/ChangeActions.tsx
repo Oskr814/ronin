@@ -2,16 +2,28 @@ import { useState } from 'react';
 import { useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { ThreadMsg } from './ThreadMsg.js';
-import { changeGoing, currentRound, proposedMessage, useChangeAction, usePrChanges, type ChangeAction, type ChangesView } from '../changes.js';
+import { changeGoing, currentRound, keptCount, useChangeAction, usePrChanges, type ChangeAction, type ChangesView } from '../changes.js';
+import { SendBox } from './SendBox.js';
 
 // What's done with the changes asked of a PR's companion (#898, part 6),
 // once made: what became of the last action, and, for their owner, undoing
-// the last, discarding them or sending them. At the foot of the list of
-// what was asked of ronin in Archivos (#960) and of the panel of the
-// Preview tab.
+// the last, discarding them or sending them. Kept apart by ronin (#1028),
+// they show until their owner brings them back, drops them or asks them
+// again. At the foot of the list of what was asked of ronin in Archivos
+// (#960) and of the panel of the Preview tab.
 
-// What became of the last ones (sent, kept apart) shows for a while after.
+// What became of the last ones sent shows for a while after.
 const TOLD_MS = 30 * 60 * 1000;
+
+const BUSY: Record<string, string> = {
+  send: 'enviando…',
+  discard: 'descartando…',
+  undo: 'deshaciendo…',
+  keep: 'apartando…',
+  bring: 'trayéndolos de vuelta…',
+  drop: 'descartando…',
+  redo: 'pidiéndolos de nuevo…',
+};
 
 const lastActionOf = (data: ChangesView | undefined) => data?.actions?.[0];
 const actingOf = (data: ChangesView | undefined) => {
@@ -22,13 +34,21 @@ const actingOf = (data: ChangesView | undefined) => {
 const toldOf = (data: ChangesView | undefined) => {
   const last = lastActionOf(data);
 
-  return last?.status === 'done' && Date.now() - Date.parse(last.askedAt) < TOLD_MS ? last : null;
+  return last?.status === 'done' && last.action === 'send' && Date.now() - Date.parse(last.askedAt) < TOLD_MS ? last : null;
 };
 
-// Whether there's anything to say about the changes: some in the round, an
-// action going, one that failed or one just done.
+// Whether there's anything to say about the changes: some in the round or
+// kept apart, an action going, one that failed or one just done.
 export function changesShown(data: ChangesView | undefined): boolean {
-  return currentRound(data).length > 0 || actingOf(data) || Boolean(toldOf(data)) || lastActionOf(data)?.status === 'failed';
+  return currentRound(data).length > 0 || keptCount(data) > 0 || actingOf(data) || Boolean(toldOf(data)) || lastActionOf(data)?.status === 'failed';
+}
+
+// Ronin's words on the ones it kept apart.
+export function keptSaid(data: ChangesView | undefined): string | null {
+  const n = keptCount(data);
+  if (!n || !data?.kept) return null;
+
+  return `ronin necesitó el taller para otra corrida: ${n === 1 ? 'el cambio sin enviar quedó' : `los ${n} cambios sin enviar quedaron`} en la rama ${data.kept.branch}.`;
 }
 
 export function ChangeActions({ item, repo, can }: { item: string; repo: string; can: boolean }) {
@@ -38,13 +58,14 @@ export function ChangeActions({ item, repo, can }: { item: string; repo: string;
   const { data } = usePrChanges(item, true);
   const act = useChangeAction(item);
   const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [squash, setSquash] = useState(true);
+  const [composing, setComposing] = useState(false);
 
   const round = currentRound(data);
   const done = round.filter((c) => c.status === 'done');
   const owner = data?.owner ?? null;
   const mine = !owner || owner === me;
+  const kept = data?.changes?.filter((c) => c.status === 'kept') ?? [];
+  const keptMine = kept[0]?.askedBy === me;
   const lastAction = lastActionOf(data);
   const acting = actingOf(data);
   const going = round.some(changeGoing);
@@ -58,7 +79,7 @@ export function ChangeActions({ item, repo, can }: { item: string; repo: string;
     setSending(true);
     try {
       await act(a);
-      setMessage(null);
+      setComposing(false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) shell.unauthorized(e.message);
       else shell.toast(`No se pudo: ${(e as Error).message}`);
@@ -69,39 +90,49 @@ export function ChangeActions({ item, repo, can }: { item: string; repo: string;
 
   return (
     <>
-      {acting && lastAction && (
-        <ThreadMsg
-          login={null}
-          busy={
-            lastAction.action === 'send'
-              ? 'enviando…'
-              : lastAction.action === 'discard'
-                ? 'descartando…'
-                : lastAction.action === 'undo'
-                  ? 'deshaciendo…'
-                  : 'guardando aparte…'
-          }
-        />
-      )}
+      {acting && lastAction && <ThreadMsg login={null} busy={BUSY[lastAction.action] ?? 'trabajando…'} />}
       {lastAction?.status === 'failed' && (
         <ThreadMsg login={null} at={lastAction.askedAt}>
           <p className="bad">{lastAction.error ?? 'No se pudo.'}</p>
         </ThreadMsg>
       )}
-      {!round.length && told?.action === 'send' && told.result && (
+      {!round.length && told?.result && (
         <ThreadMsg login={null} at={told.askedAt}>
           <p>
             Enviados {w.change.to}: <span className="mono">{told.result.slice(0, 7)}</span>.
           </p>
         </ThreadMsg>
       )}
-      {!round.length && told?.action === 'keep' && (
-        <ThreadMsg login={null} at={told.askedAt}>
-          <p>Nadie los envió en una hora: quedaron en la rama {told.result}.</p>
+      {kept.length > 0 && (
+        <ThreadMsg login={null}>
+          <p title={data?.kept?.why ?? undefined}>{keptSaid(data)}</p>
         </ThreadMsg>
       )}
+      {can && kept.length > 0 && keptMine && !acting && (
+        <div className="tfoot">
+          <button
+            type="button"
+            className="btn-s"
+            disabled={off}
+            onClick={() => {
+              if (window.confirm(`¿Descartar ${kept.length === 1 ? 'el cambio apartado' : `los ${kept.length} cambios apartados`} y borrar su rama?`))
+                void action({ action: 'drop' });
+            }}
+          >
+            Descartar
+          </button>
+          {lastAction?.action === 'bring' && lastAction.status === 'failed' && (
+            <button type="button" className="btn-s" disabled={off} onClick={() => void action({ action: 'redo' })}>
+              Pedir de nuevo
+            </button>
+          )}
+          <button type="button" className="btn-s primary" disabled={off} onClick={() => void action({ action: 'bring' })}>
+            Traer de vuelta
+          </button>
+        </div>
+      )}
       {can && !mine && <p className="tnote m">Los cambios sin enviar son de {owner}: hasta que los envíe o los descarte, solo esa persona pide cambios.</p>}
-      {can && owner === me && done.length > 0 && message === null && (
+      {can && owner === me && done.length > 0 && !composing && (
         <div className="tfoot">
           {lastDone?.askedBy === me && (
             <button type="button" className="btn-s" disabled={off} onClick={() => void action({ action: 'undo' })}>
@@ -119,36 +150,20 @@ export function ChangeActions({ item, repo, can }: { item: string; repo: string;
           >
             Descartar
           </button>
-          <button type="button" className="btn-s primary" disabled={off} onClick={() => setMessage(proposedMessage(done))}>
+          <button type="button" className="btn-s primary" disabled={off} onClick={() => setComposing(true)}>
             Enviar…
           </button>
         </div>
       )}
-      {message !== null && (
-        // The same box as a comment's: its text, and its buttons below.
-        <div className="dcomp chg-send">
-          {squash ? (
-            <textarea value={message} rows={3} aria-label="Mensaje del commit" placeholder="Mensaje del commit" onChange={(e) => setMessage(e.target.value)} />
-          ) : (
-            <p className="m">Van los {done.length} commits como están, uno por pedido.</p>
-          )}
-          <div className="dfoot">
-            <label>
-              <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} /> Un solo commit
-            </label>
-            <button type="button" className="btn-s" onClick={() => setMessage(null)}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="btn-s primary"
-              disabled={sending || (squash && !message.trim())}
-              onClick={() => void action({ action: 'send', message, squash })}
-            >
-              Enviar {w.change.to}
-            </button>
-          </div>
-        </div>
+      {composing && (
+        <SendBox
+          item={item}
+          repo={repo}
+          done={done}
+          sending={sending}
+          send={(how) => void action({ action: 'send', how })}
+          cancel={() => setComposing(false)}
+        />
       )}
     </>
   );

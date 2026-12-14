@@ -30,7 +30,7 @@ describe("the changes asked of a PR's companion, in the tablero", () => {
       changes: [change('1', 'sent'), change('2', 'discarded'), change('3', 'done'), change('4', 'working')],
       actions: [],
       owner: 'ana-dev',
-      keepsAt: null,
+      kept: null,
     };
 
     // Act

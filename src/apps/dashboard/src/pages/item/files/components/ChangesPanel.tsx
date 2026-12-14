@@ -1,8 +1,8 @@
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
-import { hhmm } from '@apps/dashboard/src/lib/format.js';
 import { showDoc, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { ThreadMsg } from './ThreadMsg.js';
-import { chooseCommit } from '../commits.js';
+import { chooseCommit, type CommitFrom } from '../commits.js';
+import { changeThread } from '../ronin.js';
 import { changeGoing, currentRound, usePrChanges, type PrChange } from '../changes.js';
 import { ChangeActions, changesShown } from './ChangeActions.js';
 
@@ -19,9 +19,10 @@ const STATUS: Partial<Record<PrChange['status'], string>> = {
   undone: 'Deshecho',
 };
 
-// Archivos on that commit, from its top: from the Preview tab too.
-export function showCommit(item: string, sha: string): void {
-  chooseCommit(item, sha);
+// Archivos on that commit, from its top: from the Preview tab too. Closed,
+// the whole PR goes back to `from`, the thread it was opened from.
+export function showCommit(item: string, sha: string, from: CommitFrom | null = null): void {
+  chooseCommit(item, sha, from);
   showDoc(item, 'files');
   const diffs = document.getElementById('fdiffs');
   if (diffs) diffs.scrollTop = 0;
@@ -51,7 +52,12 @@ export function ChangeMsgs({ c, repo, item, onLines = false }: { c: PrChange; re
           {(sha || made) && (
             <p className="m">
               {sha && c.status === 'done' ? (
-                <button type="button" className="link mono" title="Ver el commit" onClick={() => showCommit(item, c.commitSha!)}>
+                <button
+                  type="button"
+                  className="link mono"
+                  title="Ver el commit"
+                  onClick={() => showCommit(item, c.commitSha!, c.path ? { path: c.path, thread: changeThread(c.id) } : null)}
+                >
                   {sha}
                 </button>
               ) : (
@@ -72,6 +78,8 @@ export function ChangesPanel({ item, repo, can }: { item: string; repo: string; 
   const { data } = usePrChanges(item, true);
   const round = currentRound(data);
   const done = round.filter((c) => c.status === 'done');
+  // Kept apart by ronin (#1028): they show until someone decides.
+  const kept = (data?.changes ?? []).filter((c) => c.status === 'kept');
   if (!changesShown(data)) return null;
 
   return (
@@ -81,11 +89,11 @@ export function ChangesPanel({ item, repo, can }: { item: string; repo: string; 
         {done.length > 0 && (
           <span className="n">
             {done.length} sin enviar {w.change.to}, ya en la preview
-            {data?.keepsAt ? ` · si nadie los envía, a las ${hhmm(data.keepsAt)} pasan a una rama aparte` : ''}
           </span>
         )}
+        {kept.length > 0 && <span className="n warn">{kept.length === 1 ? '1 apartado' : `${kept.length} apartados`} en otra rama</span>}
       </summary>
-      {round.map((c) => (
+      {[...kept, ...round].map((c) => (
         <ChangeMsgs key={c.id} c={c} repo={repo} item={item} />
       ))}
       <ChangeActions item={item} repo={repo} can={can} />

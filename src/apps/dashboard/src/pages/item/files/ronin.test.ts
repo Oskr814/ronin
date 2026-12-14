@@ -55,7 +55,7 @@ describe('what was asked of ronin', () => {
     // Assert
     expect(entries.map((e) => [e.kind, e.path, e.text, e.tone, e.state, e.sha, e.thread])).toEqual([
       ['pregunta', 'src/app.js', '¿Por qué filtrar en memoria?', 'run', 'en curso', null, '[data-question="1"]'],
-      ['pedido', 'src/app.js', 'Que lleve el total', 'ok', 'hecho', 'b5c6d7e', '[data-change="9"]'],
+      ['pedido', 'src/app.js', 'Que lleve el total', 'warn', 'sin enviar', 'b5c6d7e', '[data-change="9"]'],
       ['pedido', null, 'El botón en azul', 'run', 'en curso', null, '[data-change="10"]'],
     ]);
   });
