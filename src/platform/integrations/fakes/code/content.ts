@@ -35,6 +35,7 @@ export function listChanges(fake: FakeCode, project: ProjectRef, filter: ChangeF
     .filter((c) => filter.base === undefined || c.base === filter.base)
     .filter((c) => filter.branch === undefined || c.branch === filter.branch)
     .filter((c) => filter.branchPrefix === undefined || c.branch.startsWith(filter.branchPrefix))
+    .filter((c) => !filter.branchMatch || filter.branchMatch(c.branch))
     .filter((c) => filter.author === undefined || c.author?.id === filter.author.id)
     .sort((a, b) => b.seq - a.seq)
     .slice(0, filter.first ?? DEFAULT_FIRST)

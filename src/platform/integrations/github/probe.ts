@@ -1,4 +1,5 @@
 import type { GithubClient } from './client.js';
+import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
 // Whether something changed in a repo, as cheap as GitHub lets ask it (#503):
 // for an installation without webhooks, which can't read every issue and PR
@@ -97,7 +98,7 @@ async function openPrsPrint(client: GithubClient, repo: string, linked: Set<numb
   const data = await client.graphql<{ repository: { pullRequests: { nodes: PrNode[] } } }>(OPEN_PRS, { owner, name, first: 100, states: ['OPEN'] });
 
   return data.repository.pullRequests.nodes
-    .filter((pr) => pr.headRefName.startsWith('ronin/') || linked.has(pr.number))
+    .filter((pr) => roninBranchOf(pr.headRefName, repo).startsWith('ronin/') || linked.has(pr.number))
     .map((pr) => [pr.number, pr.headRefOid, pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? '', pr.reviewDecision ?? '', pr.mergeable ?? ''].join(':'))
     .sort()
     .join('\n');

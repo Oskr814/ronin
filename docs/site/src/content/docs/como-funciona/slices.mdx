@@ -19,7 +19,7 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 
 4. **El plan:** un agente lee el spec y el código, y parte el trabajo en slices. ronin las guarda como las tareas del trabajo y las muestra en el issue como un checklist, en la sección `## Slices`. En el issue de donde salió el spec, agrega esa sección al final, sin tocar la descripción. El checklist lo escribe ronin: si lo editas a mano, ronin lo vuelve a escribir en el siguiente cambio de una slice.
 
-5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`. ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Cada pull request sale con el [auto-merge](/ronin/referencia/acciones/#auto-merge) activado: aprobado y en verde, se mergea solo.
+5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`, o con el nombre que piden las reglas del repositorio, si las tiene (ver [El nombre de la rama](#el-nombre-de-la-rama)). ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Cada pull request sale con el [auto-merge](/ronin/referencia/acciones/#auto-merge) activado: aprobado y en verde, se mergea solo.
 
 6. **Al mergearse la última**, el issue pasa a `ronin:done` y ronin lo cierra como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que su pedido está resuelto.
 
@@ -28,6 +28,12 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 Si una persona **cierra el issue a mano** antes de terminar, ronin lo pasa a `ronin:done` en el siguiente tick, salvo que le quede un pull request abierto: en ese caso espera a ese pull request. Si después se reabre, ronin no lo retoma solo: para eso hay que volver a ponerle `ronin:in-progress`.
 
 Un **issue asignado directamente** sigue el mismo camino con una sola slice: el issue es su propio issue de tracking.
+
+## El nombre de la rama
+
+Si el repositorio dice cómo se nombran las ramas, ronin lo respeta sin que haga falta configurarlo. Antes del primer commit, el agente busca la regla en los hooks de git y los scripts a los que apuntan (`.pre-commit-config.yaml`, `.husky/`, `lefthook.yml`), en un documento de convenciones de git, en `CONTRIBUTING.md`, `AGENTS.md` o `CLAUDE.md`, y nombra la rama con ella: por ejemplo, `feat/eng-12-exportar-pedidos-a-csv`. Si el trabajo va en varias slices, la descripción distingue cada rama. Si nada lo dice, la rama queda `ronin/<issue>/slice-<n>`.
+
+ronin sube la rama con ese nombre y guarda de qué trabajo y de qué slice es: el tablero, el auto-merge y la limpieza la siguen reconociendo como suya. Una vez subida, conserva el nombre. Las ramas del spec, del plan y de un spike siguen siendo `ronin/<issue>/…`.
 
 ## En secuencia o apiladas
 

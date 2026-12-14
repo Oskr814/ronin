@@ -17,6 +17,7 @@ import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
 import { pendingTrackerIssue } from '../tracker.js';
 import { closedWork } from '../works.js';
+import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
 // An item by its dashboard id, with what GitHub and ronin have on it.
 
@@ -245,7 +246,7 @@ async function internalReviewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: Repo
     const { reviewed, failed, seeded } = await withActiveRepo(ctx.entry, () => getInternalReviews());
     if (failed[prNumber] === pr.headRefOid) return 'failed';
 
-    return seeded && reviewed[prNumber] !== pr.headRefOid && reviewedBranch(pr.headRefName) ? 'pending' : null;
+    return seeded && reviewed[prNumber] !== pr.headRefOid && reviewedBranch(roninBranchOf(pr.headRefName, ctx.entry.productRepo)) ? 'pending' : null;
   } catch (error) {
     log.error(`tablero: no se pudo leer la review interna de ${ctx.entry.productRepo}#${prNumber}`, error);
     return null;
@@ -253,5 +254,5 @@ async function internalReviewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: Repo
 }
 
 // The branches of ronin's PRs that get an internal review: the code of an
-// issue, not its spec, its spike or its plan.
+// issue, not its spec, its spike or its plan. By ronin's name (#991).
 const reviewedBranch = (branch: string) => branch.startsWith('ronin/') && !/\/(spec|spike|plan)$/.test(branch);

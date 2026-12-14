@@ -1,7 +1,8 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
 import { readPrHead } from '@domains/model/repo-code.js';
-import { COMMIT_STYLE_RULE, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
+import { branchNameRule, COMMIT_STYLE_RULE, fence, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
+import { remoteBranchOf } from '@platform/git/ronin-branch.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
 import { baseBranchFor, planBranch, sliceBranch } from '@domains/model/stack.js';
@@ -42,6 +43,9 @@ async function conversationOf(issue: TaskIssue): Promise<string> {
     ...(said ? [fence('COMENTARIOS', said)] : []),
   ].join('\n\n');
 }
+
+// The work's key as people write it: #12 on GitHub Issues, ENG-12 elsewhere.
+const workKeyOf = (issue: TaskIssue) => (issue.number !== null ? `#${issue.number}` : issue.key);
 
 // Where a run leaves its work's technical proposal (work.propose, #839):
 // in the work, with its estimate, for the autonomy to read.
@@ -93,16 +97,21 @@ function implementTask(task: {
     ...(task.issue.number === null ? { comment: (body: string) => modelWrites().comment(task.issue.target, body) } : {}),
     openChange: ({ title, body }) =>
       modelWrites().openChange(task.issue.target, task.sliceIndex, {
-        branch: task.branch,
+        // As the repository calls it, if the agent renamed it (#991).
+        branch: remoteBranchOf(task.branch),
         base: stripOrigin(task.base),
         title,
         body,
         draft: false,
         closes: task.closes,
       }),
-    prompt: [...task.prompt, `Reglas de la descripción del PR (confiables, de ronin):\n${PR_BODY_RULE}`, `Reglas de los commits:\n${COMMIT_STYLE_RULE}`].join(
-      '\n\n',
-    ),
+    prompt: [
+      ...task.prompt,
+      // Named once (#991): a branch already on the repository keeps its name.
+      ...(remoteBranchOf(task.branch) === task.branch ? [`Nombre de la rama:\n${branchNameRule(task.branch, workKeyOf(task.issue))}`] : []),
+      `Reglas de la descripción del PR (confiables, de ronin):\n${PR_BODY_RULE}`,
+      `Reglas de los commits:\n${COMMIT_STYLE_RULE}`,
+    ].join('\n\n'),
   });
 }
 
@@ -149,6 +158,8 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       if (worktreeBase !== rootBaseRef && !(await remoteBranchExists(worktreeBase))) {
         worktreeBase = rootBaseRef;
       }
+      // The previous slice's branch as the repository calls it (#991): the PR's base.
+      worktreeBase = remoteBranchOf(worktreeBase);
       const branch = sliceBranch(task.issue.branch, task.sliceIndex);
       return implementTask({
         branch,
@@ -161,7 +172,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         prompt: [
           `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, cuyo plan está partido en slices. Implementa esta slice, y solo esta: ${fence('SLICE', task.sliceTitle)}`,
           ...(task.issue.number === null ? [await conversationOf(task.issue)] : []),
-          `Trabajas en la rama "${branch}", sobre "${stripOrigin(worktreeBase)}". La descripción del PR no cierra el issue: ronin le pone en la primera línea la referencia al issue, y lo cierra cuando se mergea la última slice.`,
+          `Trabajas en la rama "${remoteBranchOf(branch)}", sobre "${stripOrigin(worktreeBase)}". La descripción del PR no cierra el issue: ronin le pone en la primera línea la referencia al issue, y lo cierra cuando se mergea la última slice.`,
         ],
       });
     }
@@ -188,7 +199,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
           task.issue.number !== null
             ? `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, que te asignaron directo: implementa lo que pide. Léelo entero, con sus comentarios: \`gh issue view ${task.issue.number} --comments\`.`
             : `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, que te asignaron directo: implementa lo que pide. Está en su tracker, no en GitHub: \`gh\` no lo muestra.\n\n${await conversationOf(task.issue)}`,
-          `Trabajas en la rama "${branch}", sobre "${stripOrigin(base)}". ronin le pone a la descripción del PR, en su primera línea, la referencia que cierra el issue al mergearse.`,
+          `Trabajas en la rama "${remoteBranchOf(branch)}", sobre "${stripOrigin(base)}". ronin le pone a la descripción del PR, en su primera línea, la referencia que cierra el issue al mergearse.`,
           'Si la descripción del issue tiene una clave "ronin-ficha:", viene de un hallazgo de una exploración que una persona ya aprobó: el diagnóstico y la propuesta están en el issue (y en su archivo de hallazgo, enlazado como "Ficha"), y puede estar también el cambio borrador que se usó para la captura del "después" (el diff "Cambio borrador usado para el después"). Empieza por ahí en lugar de investigar desde cero: confirma el diagnóstico contra el código y luego implementa la propuesta —el borrador es un punto de partida, no necesariamente el cambio final— sin agrandar su alcance. Investiga más solo donde el código contradiga el hallazgo.',
           'Si el issue muestra imágenes (por ejemplo, el "después" de un hallazgo), ponlas también en la descripción del PR, bajo "## Qué cambió", con las mismas URLs y leyendas que tiene el issue: nunca digas solo que están en el issue. Deja afuera el "antes" de un hallazgo (su URL termina en "/antes-<n>.<ext>", por ejemplo "antes-1.png?raw=true", y muestra el problema como era): el PR muestra lo que trae, no el problema.',
           'Esta corrida pide estado: termina con result.report con status "done" si abriste el PR, o "needs-info" si te detuviste a preguntar.',

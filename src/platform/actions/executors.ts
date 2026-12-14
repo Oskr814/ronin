@@ -13,6 +13,8 @@ import { config } from '../config/config.js';
 import { queueLinearAssignment } from '../linear/linear-assign.js';
 import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
+import { remoteBranchOf } from '../git/ronin-branch.js';
+import { pushTarget } from './push-target.js';
 
 // What each action does, once catalog.ts accepted it: as ronin, with its
 // write token — the agent only ever sees the result. Called inside the
@@ -200,10 +202,10 @@ async function commitsWithout(repo: string, from: string, to: string, trailer: s
 // What the branch on origin must still be for the push to go: the commit
 // the run started from (amend, fast-forward), or what the branch had when
 // the run started, nothing included (its own branch).
-function leaseOf(scope: RunScope): string {
+function leaseOf(scope: RunScope, branch: string): string {
   const push = scope.push;
-  if (push?.mode === 'branch') return `--force-with-lease=refs/heads/${scope.headRef}:${push.remoteSha ?? ''}`;
-  return `--force-with-lease=refs/heads/${scope.headRef}:${scope.startSha}`;
+  if (push?.mode === 'branch') return `--force-with-lease=refs/heads/${branch}:${push.remoteSha ?? ''}`;
+  return `--force-with-lease=refs/heads/${branch}:${scope.startSha}`;
 }
 
 // What a new description must keep of the current one: its "Closes #N"
@@ -307,7 +309,8 @@ export async function executeAction(
       const pr = scope.pr!;
       // Only once its branch is on origin: GitHub won't open it otherwise,
       // and the agent should hear why.
-      const pushed = await rootGit(checkout.repo, ['ls-remote', 'origin', `refs/heads/${scope.headRef}`]);
+      const branch = remoteBranchOf(scope.headRef!);
+      const pushed = await rootGit(checkout.repo, ['ls-remote', 'origin', `refs/heads/${branch}`]);
       // tone: keep, an answer to the agent.
       if (!pushed) throw new ActionRefused('la rama no está en GitHub todavía: súbela con git.push antes de abrir el PR');
       if (openChange) return await openChange({ title: action.input.title, body: action.input.body });
@@ -315,7 +318,7 @@ export async function executeAction(
       const repo = await activeCode();
       const ref = await repo.code.openChange({
         project: repo.project,
-        branch: scope.headRef!,
+        branch,
         base: pr.base,
         title: action.input.title,
         body: signedAs(repo.code.actor, action.input.body),
@@ -371,10 +374,12 @@ export async function executeAction(
     }
     case 'git.push': {
       const sha = await takeHead(scope, checkout);
+      // With the name the repository's rules asked for, if the agent gave it one (#991).
+      const branch = await pushTarget(scope, checkout);
       // Leased on the commit the run started from: if someone pushed to the
       // branch meanwhile, their work stays and the agent is told.
       try {
-        await rootGit(checkout.repo, ['push', leaseOf(scope), 'origin', `${sha}:refs/heads/${scope.headRef}`]);
+        await rootGit(checkout.repo, ['push', leaseOf(scope, branch), 'origin', `${sha}:refs/heads/${branch}`]);
       } catch (error) {
         const refusal = pushRefusal(String((error as { stderr?: string }).stderr ?? error));
         if (refusal) throw new ActionRefused(refusal);

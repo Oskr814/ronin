@@ -1,4 +1,5 @@
 import type { PullRequestStatus } from './types.js';
+import { roninBranchOf } from '@platform/git/ronin-branch.js';
 import type { BranchId, StackedPr } from './types.js';
 
 export function branchIdOf(key: string): string {
@@ -65,20 +66,21 @@ const SLICE_ISSUE_RE = /^ronin\/(\d+)\/slice-\d+$/;
 
 // The issue a slice branch belongs to: `ronin/350/slice-1` → 350.
 export function issueFromSliceBranch(branch: string): number | null {
-  const match = branch.match(SLICE_ISSUE_RE);
+  const match = roninBranchOf(branch).match(SLICE_ISSUE_RE);
   return match ? Number(match[1]) : null;
 }
 
 const WORK_SLICE_RE = /^ronin\/([a-z0-9-]+)\/slice-\d+$/;
 
 // The id of the work a slice branch belongs to, on any tracker (#501, B6a):
-// `ronin/350/slice-1` → '350', `ronin/eng-12/slice-2` → 'eng-12'.
+// `ronin/350/slice-1` → '350', `ronin/eng-12/slice-2` → 'eng-12'. A branch
+// the repository's rules renamed (#991) is read by ronin's name for it.
 export function workBranchOf(branch: string): string | null {
-  return WORK_SLICE_RE.exec(branch)?.[1] ?? null;
+  return WORK_SLICE_RE.exec(roninBranchOf(branch))?.[1] ?? null;
 }
 
 export function sliceIndexFromBranch(branch: string): number | null {
-  const match = branch.match(SLICE_BRANCH_RE);
+  const match = roninBranchOf(branch).match(SLICE_BRANCH_RE);
   return match ? Number(match[1]) - 1 : null;
 }
 
@@ -90,7 +92,7 @@ export function sliceIndexFromBranch(branch: string): number | null {
 // so it needs no mocking to test.
 export function prsForIssue(allPrs: PullRequestStatus[], issueNumber: BranchId): PullRequestStatus[] {
   const prefix = `ronin/${issueNumber}/`;
-  return allPrs.filter((pr) => pr.headRefName.startsWith(prefix));
+  return allPrs.filter((pr) => roninBranchOf(pr.headRefName).startsWith(prefix));
 }
 
 // Ordena por índice de slice; descarta cualquier PR cuyo branch no matchee el

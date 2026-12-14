@@ -6,6 +6,7 @@ import { issueResource, withResourceLock } from '../locks/locks.js';
 import type { PullRequestStatus } from '../github/github.js';
 import { host } from '../host/host.js';
 import { fetchPrHead } from './product-git.js';
+import { remoteBranchOf, roninBranchOf } from './ronin-branch.js';
 import { branchFromWorktreeDirName, externalReviewWorktreeDirFor, worktreeDirFor } from './worktree-dirs.js';
 
 // The naming of the checkouts is in worktree-dirs.ts, the product repo's
@@ -39,7 +40,7 @@ async function branchExists(branch: string): Promise<boolean> {
 // (see final review Fix 3).
 export async function remoteBranchExists(branch: string): Promise<boolean> {
   return host()
-    .exec('git', ['ls-remote', '--exit-code', '--heads', 'origin', branch], { cwd: activeRepo().productRepoPath })
+    .exec('git', ['ls-remote', '--exit-code', '--heads', 'origin', remoteBranchOf(branch)], { cwd: activeRepo().productRepoPath })
     .then(() => true)
     .catch(() => false);
 }
@@ -47,9 +48,13 @@ export async function remoteBranchExists(branch: string): Promise<boolean> {
 // Reuses an existing worktree for `branch` if one is already checked out —
 // a retried task (fix-review, fix-e2e) picks up where the previous attempt
 // left off instead of starting from a clean tree each time.
-export async function ensureWorktree(branch: string, baseRef = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef): Promise<string> {
-  const dir = worktreeDirFor(branch);
+export async function ensureWorktree(name: string, baseRef = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef): Promise<string> {
+  const dir = worktreeDirFor(name);
   if (await host().fs.exists(dir)) return dir;
+
+  // By either of its names, the branch as git knows it: the one the
+  // repository's rules gave it, if the agent renamed it (#991).
+  const branch = remoteBranchOf(roninBranchOf(name));
 
   await host().fs.mkdir(activeRepo().worktreeBasePath, { recursive: true });
   const local = await branchExists(branch);
@@ -308,7 +313,8 @@ export async function removeTrustedFixWorktree(branch: string): Promise<void> {
 // branch and everything reviewable stays on GitHub, which is where a human
 // actually looks when something's blocked, not this filesystem).
 export function branchesToSweep(dirNames: string[], allPrs: PullRequestStatus[]): string[] {
-  const openBranches = new Set(allPrs.map((pr) => pr.headRefName));
+  // By ronin's name, as the directories are (#991).
+  const openBranches = new Set(allPrs.map((pr) => roninBranchOf(pr.headRefName)));
   return dirNames.flatMap((name) => {
     const branch = branchFromWorktreeDirName(name);
     if (!branch) return []; // not a ronin worktree dir — leave it alone

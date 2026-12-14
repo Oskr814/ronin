@@ -37,6 +37,7 @@ import { getDb } from '../db/db.js';
 import { workspaceOf } from '../integrations/registry/credentials.js';
 import type { AgentTask, PreparedTask, TaskCheckout } from './agent-task-types.js';
 import { inWorkshop, isWorkshopCheckout } from './workshop.js';
+import { remoteBranchOf } from '../git/ronin-branch.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -453,11 +454,10 @@ async function startRunActions(
   const { push, ...rest } = scope;
   const runScope: RunScope = { ...rest, startSha: await checkout.git(['rev-parse', 'HEAD']), ...(trailer ? { trailer } : {}) };
   if (push?.mode === 'branch') {
-    // Its base as a commit, and what its branch had on origin, if anything:
-    // a push may replace only that.
+    // Its base as a commit, and what its branch had on origin, if anything (the only thing a push may replace).
     const base = push.baseRef.startsWith('origin/') ? push.baseRef : `origin/${push.baseRef}`;
     const remoteSha = await host()
-      .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${scope.headRef}`], { cwd: checkout.repo })
+      .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remoteBranchOf(scope.headRef!)}`], { cwd: checkout.repo })
       .then(
         ({ stdout }) => stdout.trim(),
         () => null,

@@ -1,13 +1,16 @@
 import { join } from 'node:path';
 import { activeRepo } from '../agents/repo-context.js';
+import { roninBranchOf } from './ronin-branch.js';
 
 // Where each of ronin's checkouts goes on disk, and back from a directory's
 // name to its branch (worktree.ts).
 
 // Exported so callers that need to find an already-created worktree's files
 // can derive the same path without duplicating the naming scheme.
+// A branch the repository's rules renamed (#991) keeps the directory of
+// ronin's name for it.
 export function worktreeDirFor(branch: string): string {
-  return join(activeRepo().worktreeBasePath, branch.replaceAll('/', '-'));
+  return join(activeRepo().worktreeBasePath, roninBranchOf(branch).replaceAll('/', '-'));
 }
 
 // External PRs are reviewed by commit SHA, not by branch name: a fork's head

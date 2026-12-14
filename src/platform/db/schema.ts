@@ -940,6 +940,14 @@ export interface PrFlagsTable {
   updated_at: Stamp;
 }
 
+// A branch of ronin with another name on the repository (#991, platform/git/branch-names.ts).
+export interface BranchNamesTable {
+  repo: string;
+  ronin_branch: string;
+  branch: string;
+  created_at: Stamp;
+}
+
 export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
@@ -1009,4 +1017,5 @@ export interface Database {
   tracker_projects: TrackerProjectsTable;
   work_project_checks: WorkProjectChecksTable;
   pr_flags: PrFlagsTable;
+  branch_names: BranchNamesTable;
 }
