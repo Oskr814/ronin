@@ -12,7 +12,7 @@ import type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidat
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { spikeBranch, branchIdOf } from '@domains/model/stack.js';
 import { answerSpecCandidate, answerWorkSpecs } from '@domains/spec/spec-flow.js';
-import { removeWorktree } from '@platform/git/worktree.js';
+import { removeBranchCheckout } from '@platform/agents/branch-checkout.js';
 import { explorationPrs, exploreWorkerBusy, launchExploreWorker, processExplorationPr } from '@domains/explorations/flow.js';
 import type { DeployRecord } from '@domains/deploys/types.js';
 import { updatesToWrite, writeUpdate } from '@domains/deploys/novedades/write.js';
@@ -59,7 +59,7 @@ export async function processSpikeCandidate(candidate: SpikeCandidate): Promise<
     // 'spike' never opens a PR (see domains/develop/prompts.ts) so it never goes through
     // the merge-time worktree cleanup below — same reasoning as
     // discoverAssignedSpecs's own cleanup of planBranch.
-    await removeWorktree(spikeBranch(candidate.issueNumber)).catch(() => {});
+    await removeBranchCheckout(spikeBranch(candidate.issueNumber)).catch(() => {});
   }
 }
 

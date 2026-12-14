@@ -160,6 +160,12 @@ vi.mock('@platform/git/worktree.js', () => ({
   removeWorktree: (...args: unknown[]) => removeWorktree(...args),
 }));
 
+// Where a plan's or a spike's run left its checkout (#996).
+const removeBranchCheckout = vi.fn();
+vi.mock('@platform/agents/branch-checkout.js', () => ({
+  removeBranchCheckout: (...args: unknown[]) => removeBranchCheckout(...args),
+}));
+
 // What was asked from the tablero on a PR (#446), by its number.
 const tableroMentions = vi.fn();
 vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
@@ -452,6 +458,7 @@ beforeEach(() => {
   ingest.delegated = [];
   setLastReviewedSha.mockResolvedValue(undefined);
   removeWorktree.mockResolvedValue(undefined);
+  removeBranchCheckout.mockResolvedValue(undefined);
   activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
   readFile.mockResolvedValue('body\n{{spec_links}}\n');
 });
@@ -743,12 +750,12 @@ describe('processSpikeCandidate', () => {
     expect(addReaction).toHaveBeenCalledWith(7, 'issue', 'eyes');
   });
 
-  it('cleans up the spike worktree on success', async () => {
+  it('cleans up the spike checkout on success', async () => {
     runAgentTask.mockResolvedValue(undefined);
 
     await processSpikeCandidate(candidate);
 
-    expect(removeWorktree).toHaveBeenCalledWith('ronin/571/spike');
+    expect(removeBranchCheckout).toHaveBeenCalledWith('ronin/571/spike');
   });
 
   it('does not react to the trigger when the agent task throws, so the next tick retries it', async () => {
@@ -759,12 +766,12 @@ describe('processSpikeCandidate', () => {
     expect(addReaction).not.toHaveBeenCalled();
   });
 
-  it('still cleans up the worktree when the agent task throws', async () => {
+  it('still cleans up the checkout when the agent task throws', async () => {
     runAgentTask.mockRejectedValue(new Error('boom'));
 
     await processSpikeCandidate(candidate);
 
-    expect(removeWorktree).toHaveBeenCalledWith('ronin/571/spike');
+    expect(removeBranchCheckout).toHaveBeenCalledWith('ronin/571/spike');
   });
 
   it('swallows the error instead of propagating it', async () => {
