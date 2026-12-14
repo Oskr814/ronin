@@ -53,13 +53,17 @@ export function rangeCommits(view: CommitsView, ref: string): PrCommit[] | null 
 export const FILTER_FROM = 10;
 
 // The unsent ones as the changes say: a new one, one undone or sent reads the commits again.
+// With the last action done: after a send there are none again, as before
+// the changes were read, and that read of the commits is old (#1028).
 function useUnsentSign(key: string, shown: boolean): string {
-  const changes = usePrChanges(key, shown).data?.changes ?? [];
-
-  return changes
+  const data = usePrChanges(key, shown).data;
+  const unsent = (data?.changes ?? [])
     .filter((c) => c.status === 'done' && c.commitSha)
     .map((c) => c.commitSha!.slice(0, 7))
     .join();
+  const last = data?.actions?.find((a) => a.status === 'done' || a.status === 'failed');
+
+  return `${unsent}|${last?.id ?? ''}`;
 }
 
 export function useCommits(key: string, shown: boolean) {

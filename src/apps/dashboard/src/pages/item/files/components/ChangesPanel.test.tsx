@@ -41,7 +41,7 @@ const show = (view: unknown) =>
   showPage(<ChangesPanel item="i1" repo="acme/tienda" can />, {
     data: [
       [prChangesKey('i1'), view],
-      [['pr-commits', 'i1', 'c0ffee1'], COMMITS],
+      [['pr-commits', 'i1', 'c0ffee1|'], COMMITS],
     ],
   });
 const posted = () =>
