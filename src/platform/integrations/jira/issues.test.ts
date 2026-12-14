@@ -14,7 +14,7 @@ import { JiraSimulator } from './simulator.js';
 
 const PROJECT = 'APP';
 
-async function setup(opts: { review?: boolean; canceled?: boolean; pageSize?: number } = {}) {
+async function setup(opts: { review?: boolean; canceled?: boolean; pageSize?: number; defaultType?: string } = {}) {
   const sim = new JiraSimulator(opts);
   sim.addProject(PROJECT);
   sim.addProject('OTRO');
@@ -25,6 +25,7 @@ async function setup(opts: { review?: boolean; canceled?: boolean; pageSize?: nu
     project: PROJECT,
     profile: 'personal',
     ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
+    ...(opts.defaultType ? { settings: async () => ({ defaultType: opts.defaultType }) } : {}),
   });
   const ref = (id: string): ExternalRef => ({ connectionId: 'conn-jira', kind: 'work', id });
   const open = (summary: string, project = PROJECT) => ref(sim.createIssue(project, { summary }).id);
@@ -90,6 +91,40 @@ describe('JiraIssues', () => {
       planning: false,
       personWrites: false,
     });
+  });
+
+  it('offers the standard issue types, a task by default, and creates as the one asked', async () => {
+    const { sim, issues } = await setup();
+
+    const types = await issues.workTypes();
+    const asTask = await issues.createAs({ title: 'Exportar', body: '', project: { repo: 'northwind/shoppingcart' } }, null);
+    const asStory = await issues.createAs({ title: 'Importar', body: '', project: { repo: 'northwind/shoppingcart' }, type: '2' }, null);
+
+    expect(types).toEqual([
+      { id: '2', name: 'Historia', default: false },
+      { id: '3', name: 'Tarea', default: true },
+    ]);
+    expect(sim.issues.get(asTask.ref.id)?.type).toBe('3');
+    expect(sim.issues.get(asStory.ref.id)?.type).toBe('2');
+  });
+
+  it("creates as the connection's default type, and refuses one the project doesn't have", async () => {
+    const { sim, issues } = await setup({ defaultType: '2' });
+
+    const made = await issues.create({ title: 'Exportar', body: '', project: { repo: 'northwind/shoppingcart' } }, 'k-1');
+    const types = await issues.workTypes();
+
+    expect(sim.issues.get(made.ref.id)?.type).toBe('2');
+    expect(types.find((t) => t.default)?.name).toBe('Historia');
+    await expectIntegrationError(issues.createAs({ title: 'Épica', body: '', project: { repo: 'northwind/shoppingcart' }, type: '1' }, null), 'invalid');
+  });
+
+  it('a default type the project no longer has falls back to a task', async () => {
+    const { issues } = await setup({ defaultType: '99' });
+
+    const types = await issues.workTypes();
+
+    expect(types.find((t) => t.default)?.name).toBe('Tarea');
   });
 
   it("moves the workflow's statuses by category, and in review to its review status", async () => {

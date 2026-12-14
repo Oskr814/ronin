@@ -169,6 +169,8 @@ export interface JiraCheck {
 export interface JiraIntegration {
   connections: Array<{ id: string; name: string; site: string | null; credential: boolean; check: JiraCheck | null }>;
   scope: { connectionId: string; projectKey: string; projectName: string } | null;
+  // The project's issue types (#1022); null when JIRA didn't answer.
+  types?: Array<{ id: string; name: string; default: boolean }> | null;
 }
 
 export interface Plan {

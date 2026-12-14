@@ -68,6 +68,21 @@ describe('parseNewIssue with Linear', () => {
 });
 
 describe('parseNewIssue with the issues in another tracker', () => {
+  it("keeps one of the tracker's types, and refuses one it doesn't have (#1022)", () => {
+    const types = [
+      { id: '2', name: 'Historia', default: false },
+      { id: '3', name: 'Tarea', default: true },
+    ];
+
+    const kept = parseNewIssue({ title: 'x', type: '2' }, [], { types, tracker: true });
+    const unknown = () => parseNewIssue({ title: 'x', type: '1' }, [], { types, tracker: true });
+    const none = parseNewIssue({ title: 'x' }, [], { types, tracker: true });
+
+    expect(kept).toMatchObject({ type: '2' });
+    expect(unknown).toThrow('tipo');
+    expect(none.type).toBeUndefined();
+  });
+
   it('refuses a /spike, which a work of the tracker has no way to take, and keeps a /spec', () => {
     const spike = () => parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice' }, ['backoffice'], { tracker: true });
 

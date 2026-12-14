@@ -47,6 +47,16 @@ export function Jira({ x }: { x: IntegrationsData }) {
       put(next);
       shell.toast(`Guardado: el proyecto es ${next.jira?.scope?.projectName ?? ''}.`);
     });
+  const setType = (type: string) =>
+    change(async () => {
+      if (!current || !type) return;
+      const next = (await ok(
+        client.api.settings.integrations.jira.type.$post({ ...queryOf(workspace), json: { connection: current.id, type } }),
+      )) as unknown as IntegrationsData;
+      put(next);
+      shell.toast(`Guardado: ronin crea las incidencias como ${next.jira?.types?.find((t) => t.default)?.name ?? ''}.`);
+    });
+  const types = jira.types ?? [];
   const inUse = x.issues?.integration === 'jira';
   const chooseJira = () =>
     change(async () => {
@@ -176,6 +186,29 @@ export function Jira({ x }: { x: IntegrationsData }) {
             label="Proyecto"
             desc={current.site ? `De ${current.site}.` : undefined}
             ctl={<JiraProject projects={current.check.projects} value={jira.scope?.projectKey ?? null} onChoose={(key) => void setProject(key)} />}
+          />
+        </Sec>
+      ) : null}
+      {jira.scope && types.length ? (
+        <Sec title="Tipo de incidencia" lead={`Los tipos que el proyecto deja crear: ${types.map((t) => t.name).join(', ')}. Sin épicas ni subtareas.`}>
+          <Row
+            label="Tipo por defecto"
+            desc="El de las incidencias que crea ronin: un pedido del portal, un hallazgo de una exploración, lo que pide una reunión. Al crear una en el tablero se puede elegir otro."
+            ctl={
+              <select
+                className="aj-in"
+                aria-label="Tipo por defecto"
+                data-intjiratype
+                value={types.find((t) => t.default)?.id ?? ''}
+                onChange={(event) => void setType(event.target.value)}
+              >
+                {types.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            }
           />
         </Sec>
       ) : null}

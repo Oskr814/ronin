@@ -628,6 +628,41 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(location.pathname).toBe('/tienda/issues/ENG-13'));
   });
 
+  it("offers the tracker's types with its default chosen, and sends the one picked (#1022)", async () => {
+    const types = [
+      { id: '2', name: 'Historia', default: false },
+      { id: '3', name: 'Tarea', default: true },
+    ];
+    const before = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/tracker')
+        return json({ queues: [{ workspace: 'tienda', name: 'Tienda', label: 'JIRA · SHOP', repos: ['acme/tienda'], issues: [], types }] });
+      if (init?.method === 'POST') {
+        posts.push({ path, body: init.body as string | undefined });
+        return json({ id: 'tienda/SHOP-13', key: 'SHOP-13', url: 'https://northwind.atlassian.net/browse/SHOP-13', workId: 'w1' });
+      }
+      return before(input, init);
+    });
+    const { container } = await open('/');
+    const { queryClient, TRACKER_KEY } = await import('./state.js');
+    await waitFor(() => expect(queryClient.getQueryData(TRACKER_KEY)).toBeTruthy());
+
+    fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
+    const select = container.ownerDocument.getElementById('ni-type') as HTMLSelectElement;
+    const preselected = select.value;
+    fireEvent.change(select, { target: { value: '2' } });
+    await act(async () => {
+      fireEvent.click(container.ownerDocument.getElementById('ni-yes')!);
+    });
+
+    expect(preselected).toBe('3');
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(JSON.parse(posts[0].body!)).toMatchObject({ title: 'El cupón no se aplica', type: '2' });
+  });
+
   it('in personal mode, delegates the new issue and offers no /spike or /spec (#503)', async () => {
     snap = { ...SNAP, install: { preset: 'personal', people: 'one', ownAccount: true, takes: 'delegated', webhooks: false, probe: true, previews: 'local' } };
     const { container } = await open('/');

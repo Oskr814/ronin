@@ -26,6 +26,8 @@ interface SimIssue {
   reporter: string;
   labels: string[];
   property: { key?: string } | null;
+  // The issue type's id it was created as (#1022).
+  type?: string;
   created: string;
   updated: string;
 }
@@ -210,6 +212,7 @@ export class JiraSimulator {
       issue.labels = labels;
       issue.assignee = b.fields.assignee?.accountId ?? null;
       issue.property = (b.properties ?? []).find((x: { key: string }) => x.key === 'ronin')?.value ?? null;
+      issue.type = b.fields.issuetype.id;
       return reply(201, { id: issue.id, key: issue.key });
     }
 

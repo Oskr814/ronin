@@ -131,6 +131,19 @@ export interface NewWork {
   // With capabilities.planning: the tracker's project and cycle it goes in.
   projectId?: string;
   cycleId?: string;
+  // Where the tracker has types (workTypes): one of their ids. Without it,
+  // the default one.
+  type?: string;
+}
+
+// A type a work can be created as (#1022): JIRA's issue types (Task, Bug,
+// Story), without the ones that group or split others (epics, subtasks).
+export interface WorkType {
+  id: string;
+  name: string;
+  // The one a work without a type is created as: the connection's default
+  // (configured per connection), else the tracker's own pick.
+  default: boolean;
 }
 
 // An image ronin puts in a work's description (#501, B7d): a capture of
@@ -162,6 +175,8 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // (a hidden marker in the description) and is looked for before writing,
   // so creating it again returns the one there is.
   create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork>;
+  // The types a work can be created as, where the tracker has them (#1022).
+  workTypes?(): Promise<WorkType[]>;
   // Replaces its description, keeping the key it was created with. Already
   // like that: nothing.
   updateBody(ref: ExternalRef, body: string): Promise<void>;

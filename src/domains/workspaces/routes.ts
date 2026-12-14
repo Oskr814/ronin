@@ -12,6 +12,7 @@ import {
   linearTeam,
   jiraKey,
   jiraProject,
+  jiraType,
   jiraRemove,
   chooseJiraIssues,
   removeCodeCredential,
@@ -83,6 +84,7 @@ const inWorkspace = zValidator(
 //   POST /integrations/jira/key        { site, email, token }: the workspace's JIRA, checked and sealed (workspaces/jira.ts)
 //   POST /integrations/jira/remove     the workspace's JIRA out
 //   POST /integrations/jira/project    { connection, project }: the workspace's JIRA project
+//   POST /integrations/jira/type       { connection, type }: the issue type ronin creates with (jira-settings.ts)
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
 //   GET  /workspaces              the workspaces, their repos and agents (#501, workspaces/manage.ts)
 //   POST /workspaces              { name, slug }: a new one
@@ -146,6 +148,9 @@ export function settingsRoutes() {
       )
       .post('/integrations/jira/project', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
         c.json(await jiraProject(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/jira/type', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await jiraType(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
       )
       .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
         c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),

@@ -1,10 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ExploreNow } from '../pages/explorations/ExploreNow.js';
-import { LinearIcon } from '../lib/github.js';
-import { dayMonth } from '../lib/format.js';
-import { endDay } from './context/model.js';
-import { cycleName } from './sidebar/Scope.js';
+import { TrackerFields } from './NewIssueFields.js';
 import { useCommonWords, useWords } from './hooks.js';
 import { capital, type Words } from '../lib/words.js';
 import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, md, repoShort, S, sendNewIssue, toggleKeysHelp, trackerOfRepo } from './state.js';
@@ -202,10 +199,6 @@ export function NewIssue() {
   const w = words(n.repo);
   const tracker = trackerOfRepo(n.repo)?.label ?? null;
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[n.repo] ?? [];
-  // With Linear (#101): the project and the cycle it goes in, both optional.
-  const planning = linearRepos().find((l) => l.repo === n.repo)?.planning;
-  const cycleLabel = (c: { name?: string; number: number; current?: boolean; startsAt: string; endsAt: string }) =>
-    `${cycleName(c)}${c.current ? ', el actual' : ''} (${dayMonth(c.startsAt)} – ${endDay(c.endsAt)})`;
   const set = (patch: Partial<typeof n>) => {
     Object.assign(n, patch);
     changed();
@@ -269,50 +262,7 @@ export function NewIssue() {
               dangerouslySetInnerHTML={preview ? { __html: n.body.trim() ? md(n.body, n.repo) : '<p class="note">Sin descripción.</p>' } : undefined}
             />
           </div>
-          {planning ? (
-            <div className="ni-linear">
-              <label className="field">
-                <span>
-                  <LinearIcon /> Proyecto
-                </span>
-                <select
-                  id="ni-project"
-                  value={n.projectId}
-                  onChange={(e) => {
-                    n.projectId = e.target.value;
-                    changed();
-                  }}
-                >
-                  <option value="">Sin proyecto</option>
-                  {planning.projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>
-                  <LinearIcon /> Ciclo
-                </span>
-                <select
-                  id="ni-cycle"
-                  value={n.cycleId}
-                  onChange={(e) => {
-                    n.cycleId = e.target.value;
-                    changed();
-                  }}
-                >
-                  <option value="">Sin ciclo</option>
-                  {planning.cycles.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {cycleLabel(c)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          ) : null}
+          <TrackerFields n={n} />
           <fieldset className="ni-after">
             <legend>Después de crearlo</legend>
             {afterOptions(w, S.snap?.install?.takes === 'delegated', tracker).map(([id, label, help]) => {

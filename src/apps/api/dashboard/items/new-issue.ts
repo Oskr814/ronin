@@ -42,6 +42,8 @@ export interface NewIssue {
   // Linear's ids, from the repo's planning.
   projectId?: string;
   cycleId?: string;
+  // The tracker's type (JIRA's issue types, #1022), from its workTypes.
+  type?: string;
 }
 
 export class NewIssueError extends DomainError {}
@@ -59,7 +61,12 @@ interface Planning {
 export function parseNewIssue(
   raw: Record<string, unknown>,
   apps: string[],
-  { planning, personal = false, tracker = false }: { planning?: Planning | undefined; personal?: boolean; tracker?: boolean } = {},
+  {
+    planning,
+    types,
+    personal = false,
+    tracker = false,
+  }: { planning?: Planning | undefined; types?: Array<{ id: string }> | undefined; personal?: boolean; tracker?: boolean } = {},
 ): NewIssue {
   if (personal && (raw.after === 'spike' || raw.after === 'spec'))
     throw new NewIssueError(`En modo personal, /${raw.after} no se pide al crear el issue: créalo y pide el spike desde Acciones del issue.`);
@@ -74,7 +81,13 @@ export function parseNewIssue(
     if (!planning?.cycles.some((c) => c.id === raw.cycleId)) throw new NewIssueError('Ese ciclo de Linear ya terminó.');
     linear.cycleId = raw.cycleId;
   }
-  return { ...parseNew(raw, apps), ...linear };
+  const typed: Pick<NewIssue, 'type'> = {};
+  if (typeof raw.type === 'string' && raw.type) {
+    if (!types?.some((t) => t.id === raw.type)) throw new NewIssueError('Ese tipo de incidencia ya no está en el proyecto.');
+    typed.type = raw.type;
+  }
+
+  return { ...parseNew(raw, apps), ...linear, ...typed };
 }
 
 function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
@@ -171,6 +184,7 @@ export async function createInTracker(
       body: issue.body ? `${issue.body}\n\n${footer}` : footer,
       ...(planning && issue.projectId ? { projectId: issue.projectId } : {}),
       ...(planning && issue.cycleId ? { cycleId: issue.cycleId } : {}),
+      ...(issue.type ? { type: issue.type } : {}),
     },
     key,
     { origin: issue.after === 'spec' ? 'spec' : 'assigned', by: login },
