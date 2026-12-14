@@ -29,6 +29,8 @@ export interface FakeCodexScenario {
   // app-server: the thread it opens, and each turn.
   thread?: string;
   turns?: FakeCodexTurn[];
+  // exec: the session file it leaves in its CODEX_HOME, under this id, with these lines.
+  session?: { id: string; lines: unknown[] };
 }
 
 export interface FakeCodexCall {
@@ -106,6 +108,11 @@ if (process.argv[2] === 'app-server') {
   process.stdin.on('data', (c) => { stdin += c; });
   process.stdin.on('end', () => {
     record(stdin);
+    if (scenario.session) {
+      const dir = path.join(home, 'sessions', '2026', '12', '14');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'rollout-2026-12-14T00-00-00-' + scenario.session.id + '.jsonl'), scenario.session.lines.map((l) => JSON.stringify(l)).join('\\n') + '\\n');
+    }
     for (const line of scenario.stdout ?? []) process.stdout.write(line + '\\n');
     for (const line of scenario.stderr ?? []) process.stderr.write(line + '\\n');
     setTimeout(() => process.exit(scenario.exitCode ?? 0), scenario.sleepMs ?? 0);

@@ -178,6 +178,25 @@ describe("Codex's live agent", () => {
     expect(decisions).toEqual(['accept', 'decline', 'decline']);
   });
 
+  it("keeps the account's windows codex sends during a turn (#1004)", async () => {
+    // Arrange
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    const rateLimits = { limitId: 'codex', primary: { usedPercent: 7, windowDurationMins: 300, resetsAt: reset }, secondary: null, planType: 'plus' };
+    scriptCodex(cwd, { turns: [{ notifications: [{ method: 'account/rateLimits/updated', params: { rateLimits } }, said('Listo.')] }] });
+    const agent = live();
+
+    // Act
+    await agent.start();
+    await agent.ask('Hola', () => {});
+    await agent.stop();
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Assert
+    const quota = await quotaFor(codexQuotaKey('equipo'));
+    expect(quota).toMatchObject({ state: 'available', source: 'codex-app-server', plan: 'plus' });
+    expect(quota.windows).toEqual([{ utilization: 0.07, minutes: 300, resetsAt: new Date(reset * 1000).toISOString() }]);
+  });
+
   it("answers not ok with codex's words when the usage limit stops a turn, and the account waits for its quota", async () => {
     // Arrange
     scriptCodex(cwd, {

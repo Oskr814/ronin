@@ -5,7 +5,7 @@ import { textStep } from '@platform/agents/live-steps.js';
 import type { LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
 import { withCodexHome, CodexLoginMissingError } from './home.js';
 import { CODEX_LIMIT_PATTERN, CODEX_LOGIN_PATTERN, codexEnv, codexLimitReset, spawnCodexProcess, type CodexChild } from './process.js';
-import { recordCodexLimit } from './quota.js';
+import { codexRateLimitsOf, recordCodexLimit, recordCodexUsage } from './quota.js';
 import { commandDecision } from './commands.js';
 
 export { allowedCommand, commandDecision, innerCommand } from './commands.js';
@@ -324,6 +324,11 @@ export class LiveCodex implements LiveAgent {
     const turn = this.turn;
     const item = params.item;
     if (method === 'item/started' && item?.type === 'fileChange') this.patches.set(String(item.id), item.changes ?? []);
+    // The account's windows, as OpenAI gave them with a response (#1004).
+    if (method === 'account/rateLimits/updated') {
+      const limits = codexRateLimitsOf(params.rateLimits);
+      if (limits) void recordCodexUsage(this.opts.account, limits, 'codex-app-server', { sparse: true });
+    }
     if (!turn) return;
     if (method === 'turn/started' && params.turn?.id) turn.id ??= params.turn.id;
 
