@@ -115,8 +115,10 @@ En un pull request de ronin, los ajustes y las respuestas a sus preguntas se pid
 ### Un ajuste en un pull request
 
 - **En un pull request de ronin:** si el pedido es concreto (borrar un archivo, renombrar una variable, arreglar una línea), lo aplica con amend y force-push. Si es ambiguo o requiere una decisión de diseño, no toca el código y responde por qué.
-- **En el pull request de una persona (no fork):** lo aplica en su rama, junto con los hilos de review abiertos.
+- **En el pull request de una persona (no fork):** lo aplica en su rama.
 - **En un fork:** no puede subir a su rama, y lo dice donde se pidió.
+
+Un ajuste solo con texto también lleva los hilos de review abiertos del pull request: ronin contesta y resuelve los que toca el pedido, y deja los demás como están.
 
 Mientras trabaja, el pull request muestra el check `ronin/review`, el mismo para todo lo que ronin hace en el pull request. Es informativo y nunca bloquea el merge.
 

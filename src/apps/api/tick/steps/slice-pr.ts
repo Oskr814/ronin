@@ -1,6 +1,6 @@
 // What the tick does with a slice's PR before deciding: its record, what
 // was asked from the tablero on it and the slices that merged.
-import { claimTableroMentions, isFixCommentsRequest, releaseTableroMentions, settleTableroMention, tableroMentions } from '@platform/commands/mentions.js';
+import { claimTableroMentions, releaseTableroMentions, settleTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { linearIdInPr, linearRefFrom, withLinearLink } from '@platform/linear/linear.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import { othersOpenThreads, readPrStatus, retargetDependents, setPrBody, setRoninStatus } from '@domains/model/repo-code.js';
@@ -67,7 +67,7 @@ export async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<
 
 // What was asked from the tablero on the PR (#446), which the tick answers
 // before deciding anything about it, in one fix-findings run (#836): every
-// request, and with Ajustar the open review threads. Returns the PR as it is
+// request, and the open review threads (#995). Returns the PR as it is
 // after it: the run may have pushed.
 export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promise<StackedPr> {
   // The read itself is wrapped on purpose: a transient failure must stay
@@ -92,8 +92,9 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   }
 
   try {
-    // Ajustar asks for the review's threads too.
-    const openThreads = asked.some(isFixCommentsRequest) ? await othersOpenThreads(pr.number) : [];
+    // Every request carries the open threads (#995): with Ajustar they're
+    // what's asked, otherwise the agent answers the ones the request touches.
+    const openThreads = await othersOpenThreads(pr.number);
     await setRoninStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…');
     await runAgentTask(reviewTask({ type: 'fix-findings', from: 'person', pr: 'own', ...reviewIssueOf(issue), prNumber: pr.number, asked, openThreads }));
     await setRoninStatus(pr.number, 'success', 'Pedidos atendidos');

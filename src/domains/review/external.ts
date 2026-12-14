@@ -1,6 +1,6 @@
 import { isCommitAvailable, fetchCommit, pruneReviewedPins } from '@platform/git/worktree.js';
 import { getLastReviewedSha, pruneLastReviewedSha } from '@platform/state/local-state.js';
-import { isFixCommentsRequest, refuseTableroMention, tableroMentions } from '@platform/commands/mentions.js';
+import { refuseTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
@@ -92,17 +92,15 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
         // on a fork's branch it can't, and says so where it was asked.
         if (pr.isCrossRepository) for (const m of asked) await refuseTableroMention(m, 'Este pull request viene de un fork: no puedo subir commits a su rama.');
         else if (asked.length > 0) {
-          // Only Ajustar goes over the threads (#836), as on ronin's own PR:
-          // a question or a request in words is answered where it was asked.
-          // Then every open thread, including ones ronin itself opened in an
-          // earlier automatic review — the person asking gets to decide the
-          // bot's own past findings are fair game too, unlike on ronin's own
-          // PR (which only ever sees threads it didn't open itself).
-          const openThreads = asked.some(isFixCommentsRequest)
-            ? (await threadsOf(repo, pr.number))
-                .filter((t) => !t.isResolved)
-                .map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }))
-            : [];
+          // Every open thread goes with what was asked (#995), including ones
+          // ronin itself opened in an earlier automatic review — the person
+          // asking gets to decide the bot's own past findings are fair game
+          // too, unlike on ronin's own PR (which only ever sees threads it
+          // didn't open itself). With Ajustar they're what's asked; with a
+          // request in words, the agent answers the ones it touches.
+          const openThreads = (await threadsOf(repo, pr.number))
+            .filter((t) => !t.isResolved)
+            .map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }));
           results[index].fix = { prNumber: pr.number, headRefName: pr.headRefName, trigger: asked, openThreads };
           return;
         }
