@@ -21,6 +21,9 @@ export function agentOf(
     async quota() {
       return null;
     },
+    async models() {
+      return [];
+    },
     live() {
       throw new Error('agentOf: sin agente en vivo');
     },

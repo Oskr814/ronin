@@ -9,6 +9,7 @@ import { host } from '@platform/host/host.js';
 import type {
   AgentCapabilities,
   AgentIntegration,
+  AgentModel,
   AgentResult,
   AgentStats,
   AgentTask,
@@ -21,6 +22,7 @@ import type { ActorProfile } from '@platform/db/schema.js';
 import { claudeArgs, claudeEnv, ClaudeTokenMissingError, spawnClaude, withClaudeConfig, type ClaudeOutcome } from './process.js';
 import { claudeQuotaKey } from './quota.js';
 import { LiveClaude } from './live.js';
+import { readClaudeModels } from './models.js';
 
 // The Claude agent behind the agent role's contract (#501, §4): a Claude
 // account, a subscription, running `claude -p` (process.ts). Everything
@@ -132,6 +134,16 @@ export class ClaudeAgent implements AgentIntegration {
     const used = windows.length > 0 ? Math.max(...windows.map((w) => w!.utilization)) : null;
 
     return { exhausted: false, used, resetAt: null };
+  }
+
+  // What `initialize` of a claude in stream-json answers (#1019), before
+  // any turn: no quota spent.
+  async models(): Promise<AgentModel[]> {
+    try {
+      return await readClaudeModels({ account: this.account, claudeConfigDir: this.claudeConfigDir, command: this.command, baseEnv: this.baseEnv });
+    } catch (error) {
+      throw new IntegrationError('unsupported', `no se pudieron leer los modelos de ${this.account}: ${(error as Error).message}`, { cause: error });
+    }
   }
 
   live(opts: LiveAgentOptions): LiveAgent {

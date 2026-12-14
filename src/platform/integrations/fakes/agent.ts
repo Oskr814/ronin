@@ -1,5 +1,5 @@
 import type { Actor, QuotaView } from '../contract/common.js';
-import type { AgentCapabilities, AgentIntegration, AgentResult, AgentTask, AgentWorkspace, LiveAgent } from '../contract/agent.js';
+import type { AgentCapabilities, AgentIntegration, AgentModel, AgentResult, AgentTask, AgentWorkspace, LiveAgent } from '../contract/agent.js';
 import { IntegrationError } from '../contract/errors.js';
 import { Failures, FakeClock, fakeActor, type FakeOptions } from './common.js';
 
@@ -16,6 +16,14 @@ export type ScriptedRun = Partial<AgentResult> | ((task: AgentTask, workspace: A
 
 const DEFAULT_CAPS: AgentCapabilities = { sealed: true, actions: true, plugins: true, subagents: true };
 
+// What models() answers until the test says otherwise (#1019).
+const EFFORTS = ['low', 'medium', 'high'];
+export const FAKE_MODELS: AgentModel[] = [
+  { value: 'opus', name: 'Opus', default: true, efforts: EFFORTS },
+  { value: 'sonnet', name: 'Sonnet', efforts: EFFORTS },
+  { value: 'haiku', name: 'Haiku', efforts: [] },
+];
+
 export class FakeAgent implements AgentIntegration {
   readonly kind = 'fake';
   readonly projectFiles = [] as const;
@@ -30,6 +38,7 @@ export class FakeAgent implements AgentIntegration {
   /** @internal */ readonly runs: { task: AgentTask; workspace: AgentWorkspace }[] = [];
   /** @internal */ exhaustedUntil: Date | null = null;
   /** @internal */ used = 0;
+  /** @internal */ modelList: AgentModel[] = FAKE_MODELS;
   private readonly reportsQuota: boolean;
 
   constructor(opts: FakeAgentOptions = {}) {
@@ -75,6 +84,12 @@ export class FakeAgent implements AgentIntegration {
     return { exhausted: this.exhaustedUntil !== null, used: this.exhaustedUntil ? 1 : this.used, resetAt: this.exhaustedUntil };
   }
 
+  async models(): Promise<AgentModel[]> {
+    this.failures.check('models');
+
+    return this.modelList.map((m) => ({ ...m, efforts: [...m.efforts] }));
+  }
+
   // A conversation isn't scripted here: the tests of one script its turns (conversation/__tests__).
   live(): LiveAgent {
     throw new IntegrationError('unsupported', 'el agente falso no conversa');
@@ -110,6 +125,11 @@ export class FakeAgentWorld {
 
   setUsage(used: number): void {
     this.fake.used = used;
+  }
+
+  // What models() answers from now on.
+  setModels(models: AgentModel[]): void {
+    this.fake.modelList = models;
   }
 
   // What it was asked to run.

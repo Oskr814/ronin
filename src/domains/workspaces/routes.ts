@@ -34,6 +34,7 @@ import {
   workspaceRefs,
 } from './manage.js';
 import { accountsView, probeAccountQuota, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
+import { agentModelsView, askAgentModels } from './agent-models.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
@@ -94,6 +95,8 @@ const inWorkspace = zValidator(
 //   POST /accounts/<account>      sets an account's plan
 //   POST /accounts/<account>/token          sets the token its runs go on
 //   POST /accounts/<account>/token/remove   takes it out
+//   GET  /models                  the models of each agent account (#1019, workspaces/agent-models.ts)
+//   POST /models/<integration>/<account>    asks an account's models again
 //   Usuarios, Mi perfil, the person's emails and «Mis cuentas»: access/routes.ts, mounted next to these
 //   POST /tasks                   a task type's model and effort
 //   POST /values                  one setting's value
@@ -213,6 +216,11 @@ export function settingsRoutes() {
       )
       .post('/accounts/:account/quota/probe', accounts, onlyJson, async (c) =>
         c.json(await probeAccountQuota(c.env.session.login, c.req.param('account'), await loadRepos()), 200),
+      )
+
+      .get('/models', accounts, async (c) => c.json(await agentModelsView(), 200))
+      .post('/models/:integration/:account', accounts, onlyJson, async (c) =>
+        c.json(await askAgentModels(c.env.session.login, c.req.param('integration'), c.req.param('account')), 200),
       )
 
       .post('/tasks', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setTask(c.env.session.login, c.req.valid('json')), 200))

@@ -7,6 +7,9 @@ import { onCommit, Row, Sec, useChange } from '@apps/dashboard/src/pages/setting
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 import { TIER_HELP, TIER_NAME } from '@apps/dashboard/src/pages/settings/tiers.js';
 import { AgentModels } from '@apps/dashboard/src/pages/settings/Values.js';
+import { EffortSelect, ModelSelect, modelName } from '../Models/ModelSelect.js';
+import { ModelsRow, StaleModels } from '../Models/ModelsRow.js';
+import { useAgentModels } from '../Models/useAgentModels.js';
 import { Missing } from './Missing.js';
 import { keyOf, queryOf } from './query.js';
 
@@ -59,7 +62,9 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
     change(async () => {
       queryClient.setQueryData(['settings', 'workspaces'], await ok(client.api.settings.workspaces[':slug'].agent.$post({ param: { slug }, json })));
     });
-  const { models, efforts, model, effort } = d.agente;
+  const { model, effort } = d.agente;
+  // The models the account has, as ronin read them last (#1019).
+  const list = useAgentModels('claude', mine?.account);
   const tokenInput = (
     <input
       className="aj-in mono"
@@ -112,12 +117,20 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
         )}
       </Sec>
       {w ? (
+        <StaleModels list={list} values={[w.agent?.model ?? '', w.agent?.tiers?.normal?.model ?? '', w.agent?.tiers?.fast?.model ?? '']} agent="Claude" />
+      ) : null}
+      {w ? (
         <Sec
           title={`Modelo en ${w.name}`}
-          lead="Cada tarea corre con el de su nivel. Vacío: el que ronin trae, para el profundo y para cada tarea de los otros."
+          lead="Los modelos que la cuenta tiene, según Claude. Cada tarea corre con el de su nivel. Vacío: el que ronin trae, para el profundo y para cada tarea de los otros."
         >
+          {mine?.account ? <ModelsRow integration="claude" account={mine.account} agent="Claude" list={list} /> : null}
           {(['deep', 'normal', 'fast'] as const).map((tier) => {
             const now = tier === 'deep' ? w.agent : w.agent?.tiers?.[tier];
+            const name = `del nivel ${TIER_NAME[tier].toLowerCase()} en ${w.name}`;
+            const data = (key: string) => ({ 'data-ajwsmodel': tier === 'deep' ? key : `${tier}.${key}` });
+            const set = (key: 'model' | 'effort') => (value: string | null) =>
+              void setAgent(tier === 'deep' ? { [key]: value } : { tiers: { [tier]: { [key]: value } } });
             return (
               <Row
                 key={tier}
@@ -125,31 +138,23 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
                 desc={TIER_HELP[tier]}
                 ctl={
                   <span className="aj-ctl-row">
-                    {(
-                      [
-                        ['model', 'Modelo', model, models],
-                        ['effort', 'Esfuerzo', effort, efforts],
-                      ] as const
-                    ).map(([key, label, fallback, options]) => (
-                      <select
-                        key={key}
-                        className="aj-in"
-                        aria-label={`${label} del nivel ${TIER_NAME[tier].toLowerCase()} en ${w.name}`}
-                        data-ajwsmodel={tier === 'deep' ? key : `${tier}.${key}`}
-                        value={now?.[key] ?? ''}
-                        onChange={(event) => {
-                          const value = event.target.value || null;
-                          void setAgent(tier === 'deep' ? { [key]: value } : { tiers: { [tier]: { [key]: value } } });
-                        }}
-                      >
-                        <option value="">{tier === 'deep' ? `Por defecto (${fallback})` : 'El de cada tarea'}</option>
-                        {options.map((o) => (
-                          <option key={o} value={o}>
-                            {o}
-                          </option>
-                        ))}
-                      </select>
-                    ))}
+                    <ModelSelect
+                      models={list?.models}
+                      value={now?.model ?? ''}
+                      empty={tier === 'deep' ? `Por defecto (${modelName(list?.models, model)})` : 'El de cada tarea'}
+                      label={`Modelo ${name}`}
+                      onChange={set('model')}
+                      {...data('model')}
+                    />
+                    <EffortSelect
+                      models={list?.models}
+                      model={now?.model || (tier === 'deep' ? model : '')}
+                      value={now?.effort ?? ''}
+                      empty={tier === 'deep' ? `Por defecto (${effort})` : 'El de cada tarea'}
+                      label={`Esfuerzo ${name}`}
+                      onChange={set('effort')}
+                      {...data('effort')}
+                    />
                   </span>
                 }
               />
@@ -158,7 +163,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
         </Sec>
       ) : null}
       {mine?.account ? <AccountCards d={data.accounts} only={[mine.account]} tokens={false} /> : null}
-      <AgentModels d={d} />
+      <AgentModels d={d} models={list?.models} />
     </>
   );
 }

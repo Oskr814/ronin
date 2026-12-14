@@ -16,6 +16,8 @@ const at = vi.hoisted(() => ({
 vi.mock('@domains/access/team.js', async (original) => ({ ...(await original<object>()), readTeam: async () => ({ people: at.team }) }));
 // A repo added here isn't cloned.
 vi.mock('@platform/git/clone.js', () => ({ cloneIfMissing: async () => 'there' }));
+// Nor are an account's models asked when it's connected (#1019).
+vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: () => undefined }));
 vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
 vi.mock('../settings.js', async (original) => ({
   ...(await original<object>()),
