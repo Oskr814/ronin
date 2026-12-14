@@ -25,6 +25,8 @@ const { workspaceAgentSettings } = await import('../manage.js');
 const { setTask } = await import('../settings.js');
 const { agentModelsOf, readAgentModels, recordAgentModels } = await import('@platform/agents/agent-models.js');
 const { FakeAgent } = await import('@platform/integrations/fakes/agent.js');
+const { useCodexAgent } = await import('../connections.js');
+const { loadRepos } = await import('@platform/config/repos.js');
 const { IntegrationError } = await import('@platform/integrations/contract/errors.js');
 
 const ENTRIES = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' }];
@@ -116,5 +118,34 @@ describe('a model chosen in Ajustes', () => {
 
     expect(saved.tareas.find((t) => t.task === 'fix-issue')!.model).toBe('claude-opus-8');
     expect(refused).toBe('Ese modelo no existe.');
+  });
+});
+
+// Last: it puts the workspace on Codex.
+describe("a Codex workspace's levels (#1019)", () => {
+  it("are chosen in its account's models, apart from Claude's, and its runs go with them", async () => {
+    // Arrange
+    await workspaceAgentSettings('jefa', 'default', { model: 'opus', tiers: { fast: { model: 'haiku' } } });
+    await useCodexAgent(db(), 'jefa', 'default', { account: 'equipo', codexHome: '/codex/equipo' });
+    await recordAgentModels('codex', 'equipo', { models: [{ value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: ['low', 'medium'] }] }, NOW);
+
+    // Act
+    const saved = (await workspaceAgentSettings('jefa', 'default', { agent: 'codex', model: 'gpt-9-luna', tiers: { fast: { effort: 'low' } } })) as {
+      workspaces: Array<{ agent: unknown }>;
+    };
+    const claude = await workspaceAgentSettings('jefa', 'default', { agent: 'codex', model: 'opus' }).catch((error: Error) => error.message);
+    const effort = await workspaceAgentSettings('jefa', 'default', { agent: 'codex', effort: 'max' }).catch((error: Error) => error.message);
+    const [entry] = await loadRepos();
+
+    // Assert
+    expect(saved.workspaces[0]!.agent).toMatchObject({
+      model: 'opus',
+      tiers: { fast: { model: 'haiku' } },
+      codex: { model: 'gpt-9-luna', tiers: { fast: { effort: 'low' } } },
+    });
+    expect(claude).toBe('Ese modelo no existe.');
+    expect(effort).toBe('Ese esfuerzo no existe.');
+    expect(entry!.codex).toEqual({ account: 'equipo', home: '/codex/equipo' });
+    expect(entry!.agent).toEqual({ model: 'gpt-9-luna', tiers: { fast: { effort: 'low' } } });
   });
 });

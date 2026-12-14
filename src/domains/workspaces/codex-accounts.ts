@@ -11,6 +11,8 @@ import { codexQuotaKey, recordCodexUsage, type CodexWindow } from '@platform/int
 import { listWorkspaces, setWorkspaceAgent } from './workspaces.js';
 import { useCodexAgent } from './connections.js';
 import { record, SettingsError } from './settings.js';
+import { readModelsOnConnect } from './agent-models.js';
+import { recordAgentModels } from '@platform/agents/agent-models.js';
 
 // Ajustes → a workspace → Codex (#1019), admins only:
 //   GET  /api/settings/codex                          the installation's Codex accounts: login, plan, windows
@@ -19,7 +21,7 @@ import { record, SettingsError } from './settings.js';
 //   POST /api/settings/codex/<account>/login/cancel   stops it
 //   POST /api/settings/workspaces/<slug>/codex        { account }: an account already signed in, into the workspace
 //   POST /api/settings/workspaces/<slug>/codex/remove the workspace's Codex out: its other agent runs its tasks
-//   POST /api/settings/codex/<account>/quota          its windows asked again to codex, without spending quota
+//   POST /api/settings/codex/<account>/quota          its windows and its models asked again to codex, without spending quota
 //
 // A Codex account is the installation's, like a Claude one: its login is a
 // folder (its CODEX_HOME, in the /codex volume with Docker), and any
@@ -152,6 +154,8 @@ export async function startWorkspaceCodexLogin(login: string, slug: string, body
     onDone: async () => {
       await intoWorkspace(login, slug, account, codexHome);
       await loginBack('codex', account);
+      // Its models, with the login it has now (#1019).
+      await readModelsOnConnect('codex', account);
       notifyChange({ type: 'workspaces' });
     },
   }).catch((error: Error) => {
@@ -186,6 +190,7 @@ export async function useWorkspaceCodex(login: string, slug: string, body: Recor
   await refuseAnother(slug, account);
 
   await intoWorkspace(login, slug, account, row.codexHome);
+  await readModelsOnConnect('codex', account);
   return codexAccountsView();
 }
 
@@ -214,6 +219,7 @@ export async function measureCodexAccount(login: string, account: string): Promi
     const read = await readCodexAccount({ command: config.codexCommand, account, codexHome: row.codexHome });
     if (read.limits) await recordCodexUsage(account, read.limits, 'codex-ajustes');
     else await loginBack('codex', account);
+    await recordAgentModels('codex', account, read.models);
   } catch (error) {
     if (error instanceof CodexLoginMissingError)
       throw new SettingsError(`La cuenta de Codex ${account} no tiene sesión: inicia sesión otra vez.`, { status: 409 });

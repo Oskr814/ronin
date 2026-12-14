@@ -95,7 +95,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/codex/login     { account }: `codex login --device-auth` for its Codex (#1019, workspaces/codex-accounts.ts)
 //   POST /workspaces/<slug>/codex           { account }: a Codex account already signed in; …/codex/remove takes it out
 //   GET  /codex                   the installation's Codex accounts; GET|POST /codex/<account>/login[/cancel], POST /codex/<account>/quota
-//   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
+//   POST /workspaces/<slug>/agent           { agent?, model?, effort?, tiers? }: its runs' (#713), null for the general; agent 'codex': with Codex (#1019)
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET|POST /workspaces/<slug>/autonomy  its Autonomía (#739): develop/autonomy/routes.ts, mounted next to these
 //   GET  /workspaces/<slug>/access          its Acceso: access/routes.ts, mounted next to these

@@ -16,7 +16,24 @@ import { staleModels } from './ModelSelect.js';
 const POLL_MS = 3_000;
 const GIVE_UP_MS = 2 * 60_000;
 
-export function ModelsRow({ integration, account, agent, list }: { integration: string; account: string; agent: string; list: AgentModels | null }) {
+// `button`: whether it has its own Actualizar; Codex's page reads them with
+// the one of Uso ahora, which asks codex for both at once.
+export function ModelsRow({
+  integration,
+  account,
+  agent,
+  list,
+  button = true,
+  none = 'Todavía no se leyeron: se ofrecen opus, sonnet y haiku.',
+}: {
+  integration: string;
+  account: string;
+  agent: string;
+  list: AgentModels | null;
+  button?: boolean;
+  // What it says before the first read.
+  none?: string;
+}) {
   const shell = useShell();
   const queryClient = useQueryClient();
   const [askedAt, setAskedAt] = useState<string | null>(null);
@@ -62,16 +79,18 @@ export function ModelsRow({ integration, account, agent, list }: { integration: 
     ? `Preguntándole a ${agent}, sin gastar cuota…`
     : list?.measuredAt
       ? `Los que tiene la cuenta, según ${agent}, ${ago(list.measuredAt)}.${failed}`
-      : `Todavía no se leyeron: se ofrecen opus, sonnet y haiku.${failed}`;
+      : `${none}${failed}`;
 
   return (
     <Row
       label="Modelos de la cuenta"
       desc={desc}
       ctl={
-        <button className="btn-s" data-ajmodelsread={account} disabled={askedAt !== null} onClick={() => void ask()}>
-          Actualizar
-        </button>
+        button ? (
+          <button className="btn-s" data-ajmodelsread={account} disabled={askedAt !== null} onClick={() => void ask()}>
+            Actualizar
+          </button>
+        ) : null
       }
     />
   );

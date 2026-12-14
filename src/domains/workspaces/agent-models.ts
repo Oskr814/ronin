@@ -3,7 +3,7 @@ import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { loadRepos } from '@platform/config/repos.js';
-import { agentModelsOf, anyChoices, listAgentModels, modelChoices, type ModelChoices } from '@platform/agents/agent-models.js';
+import { agentModelsOf, anyChoices, codexLevelChoices, listAgentModels, modelChoices, type ModelChoices } from '@platform/agents/agent-models.js';
 import { listWorkspaces } from './workspaces.js';
 import { SettingsError } from '@platform/config/settings-store.js';
 
@@ -79,15 +79,15 @@ export async function askAgentModels(login: string, integration: string, account
   return { askedAt: now.toISOString() };
 }
 
-// What a workspace's runs may be given (Ajustes → Claude): its Claude
-// account's list, when there is one.
-export async function workspaceModelChoices(slug: string): Promise<ModelChoices> {
+// What a workspace's runs may be given, with that agent: Claude's (its
+// page) or Codex's (its page, #1019), its account's list when there is one.
+export async function workspaceModelChoices(slug: string, kind: AgentKind = 'claude'): Promise<ModelChoices> {
   const w = (await listWorkspaces(getDb())).find((x) => x.slug === slug);
-  const claude = w?.agents.filter((a) => a.integration === 'claude') ?? [];
-  const mine = claude.find((a) => a.default) ?? claude[0];
-  const list = mine?.account ? await agentModelsOf('claude', mine.account) : null;
+  const agents = w?.agents.filter((a) => a.integration === kind) ?? [];
+  const mine = agents.find((a) => a.default) ?? agents[0];
+  const list = mine?.account ? await agentModelsOf(kind, mine.account) : null;
 
-  return modelChoices('claude', list?.models);
+  return kind === 'codex' ? codexLevelChoices(list?.models) : modelChoices('claude', list?.models);
 }
 
 // What a repo's runs may be given: its account's list.

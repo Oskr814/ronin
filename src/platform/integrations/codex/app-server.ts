@@ -1,5 +1,7 @@
+import { tmpdir } from 'node:os';
 import { log } from '@platform/logger.js';
-import { spawnCodexProcess } from './process.js';
+import { withCodexHome } from './home.js';
+import { codexEnv, spawnCodexProcess } from './process.js';
 
 // A `codex app-server` for a few questions and gone (#1019): what an
 // account has, asked without a turn, so without spending its quota. The
@@ -102,4 +104,37 @@ export function withAppServer<T>(opts: AppServerOptions, fn: (server: AppServerC
       );
     });
   });
+}
+
+export interface AccountServerOptions {
+  command: string;
+  account: string;
+  // The account's CODEX_HOME, where its login is.
+  codexHome: string;
+  // Where it runs: nothing of a repo's around it.
+  cwd?: string;
+  baseEnv?: NodeJS.ProcessEnv;
+  // Only what the agent needs of ronin's environment (sealed), as a run.
+  sealed?: boolean;
+  timeoutMs?: number;
+}
+
+// An app-server with the account's login (#1019): in a CODEX_HOME made for
+// it, which a refreshed token goes back to the account from (home.ts).
+// Throws CodexLoginMissingError without a login.
+export function withAccountAppServer<T>(opts: AccountServerOptions, fn: (server: AppServerCalls) => Promise<T>): Promise<T> {
+  const label = `codex ${opts.account}`;
+
+  return withCodexHome({ account: opts.account, home: opts.codexHome, label, setup: { sandbox: 'read-only' } }, (codexHome) =>
+    withAppServer(
+      {
+        command: opts.command,
+        cwd: opts.cwd ?? tmpdir(),
+        env: codexEnv(opts.baseEnv ?? process.env, { CODEX_HOME: codexHome }, opts.sealed ?? true),
+        label,
+        ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+      },
+      fn,
+    ),
+  );
 }

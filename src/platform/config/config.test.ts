@@ -57,6 +57,32 @@ describe('agentModelFor / agentEffortFor', () => {
   });
 });
 
+describe('a workspace on Codex (#1019)', () => {
+  it("runs on its level's Codex model, not a task type's Claude choice, which Codex doesn't take", async () => {
+    // Arrange
+    (config as unknown as { taskOverrides: unknown }).taskOverrides = {
+      'preview-data-delta': { model: 'sonnet', effort: 'max' },
+      'prepare-preview-data': { model: 'gpt-8-sol', effort: 'low' },
+    };
+    const repo = {
+      productRepo: 'Contoso/contoso',
+      productRepoPath: '/tmp/contoso',
+      codex: { account: 'equipo', home: '' },
+      agent: { model: 'gpt-9-luna', tiers: { fast: { model: 'gpt-8-sol', effort: 'medium' } } },
+    };
+
+    // Act
+    const chosen = await withActiveRepo(repo, async () => ({
+      fast: [agentModelFor('preview-data-delta'), agentEffortFor('preview-data-delta')],
+      own: [agentModelFor('prepare-preview-data'), agentEffortFor('prepare-preview-data')],
+      deep: agentModelFor('implement-slice'),
+    }));
+
+    // Assert
+    expect(chosen).toEqual({ fast: ['gpt-8-sol', 'medium'], own: ['gpt-8-sol', 'low'], deep: 'gpt-9-luna' });
+  });
+});
+
 describe('per-account defaults (repos.json agent block)', () => {
   it("replaces the global default with the repo's own, but keeps the per-task defaults", async () => {
     await withActiveRepo(limitedAccount, async () => {

@@ -9,6 +9,11 @@ import type { CodexAccountRead } from '@platform/integrations/codex/account.js';
 const at = vi.hoisted(() => ({
   log: [] as Array<{ what: string; from: string; to: string }>,
   read: null as null | (() => Promise<CodexAccountRead>),
+  launched: [] as Array<[string, unknown]>,
+}));
+// Its models are asked in the runner (#1019): here, only that they were.
+vi.mock('@platform/workers/worker-launch.js', () => ({
+  launchWorker: (name: string, request: unknown) => void at.launched.push([name, request]),
 }));
 vi.mock('../settings.js', async (original) => ({
   ...(await original<object>()),
@@ -20,12 +25,13 @@ vi.mock('@platform/integrations/codex/account.js', async (original) => ({
   readCodexAccount: async () => at.read!(),
 }));
 
-const getDb = useTestDb(['events', 'quotas', 'workspace_agents', 'projects', 'workspaces', 'connections']);
+const getDb = useTestDb(['events', 'quotas', 'workspace_agents', 'projects', 'workspaces', 'connections', 'agent_models']);
 const { codexAccountsView, measureCodexAccount, removeWorkspaceCodex, startWorkspaceCodexLogin, useWorkspaceCodex, codexLoginState } =
   await import('../codex-accounts.js');
 const { workspaceAgent } = await import('../manage.js');
 const { listWorkspaces } = await import('../workspaces.js');
 const { recordLoginLost } = await import('@platform/agents/agent-login.js');
+const { agentModelsOf } = await import('@platform/agents/agent-models.js');
 const { recordCodexLimit } = await import('@platform/integrations/codex/quota.js');
 const { forgetCodexLogins } = await import('@platform/integrations/codex/login.js');
 const { installFakeCodex, scriptCodex } = await import('@platform/integrations/codex/simulator/fake-codex.js');
@@ -73,6 +79,7 @@ async function codexAccount(account: string, codexHome: string): Promise<string>
 
 beforeEach(async () => {
   at.log.length = 0;
+  at.launched.length = 0;
   codexDir = mkdtempSync(join(tmpdir(), 'ronin-codex-accounts-'));
   process.env.CODEX_HOME = join(codexDir, 'default');
   mutable.codexCommand = fake;
@@ -163,6 +170,7 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     expect(connected).toContainEqual(expect.objectContaining({ id: equipo, default: true }));
     expect(await agentsOf('northwind')).toEqual([expect.objectContaining({ id: claude, default: true })]);
     expect(accounts).toEqual([expect.objectContaining({ account: 'equipo', workspaces: ['contoso'] })]);
+    expect(at.launched).toEqual([['domains/workspaces/agent-models-worker', { integration: 'codex', account: 'equipo', dir: join(codexDir, 'equipo') }]]);
   });
 
   it('measures the windows with Actualizar, and an account out of quota takes tasks again when codex says it has some', async () => {
@@ -171,7 +179,11 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     await recordCodexLimit('equipo', new Date(Date.now() + 3_600_000).toISOString());
     const out = (await codexAccountsView()).accounts[0]!.quota;
     const resets = new Date(Date.now() + 2 * 3_600_000).toISOString();
-    at.read = async () => ({ info: { email: null, plan: 'plus' }, limits: { windows: [{ utilization: 0.03, minutes: 300, resetsAt: resets }], plan: 'plus' } });
+    at.read = async () => ({
+      info: { email: null, plan: 'plus' },
+      limits: { windows: [{ utilization: 0.03, minutes: 300, resetsAt: resets }], plan: 'plus' },
+      models: { models: [{ value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: ['low'] }] },
+    });
 
     // Act
     const { accounts } = await measureCodexAccount('ana-dev', 'equipo');
@@ -183,6 +195,7 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
       quota: { state: 'available', windows: [{ utilization: 0.03, minutes: 300, resetsAt: resets }] },
     });
     expect(accounts[0]!.quota!.measuredAt).toBeTruthy();
+    expect((await agentModelsOf('codex', 'equipo'))?.models.map((m) => m.value)).toEqual(['gpt-9-luna']);
   });
 
   it('shows since when it lost its session, and a measurement that works brings it back', async () => {
@@ -191,7 +204,7 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     const lostAt = new Date('2026-12-14T10:00:00Z');
     await recordLoginLost('codex', 'equipo', 'Vuelve a iniciar sesión.', lostAt);
     const lost = (await codexAccountsView()).accounts[0]!;
-    at.read = async () => ({ info: { email: null, plan: 'pro' }, limits: null });
+    at.read = async () => ({ info: { email: null, plan: 'pro' }, limits: null, models: { error: 'sin lista' } });
 
     // Act
     const { accounts } = await measureCodexAccount('ana-dev', 'equipo');

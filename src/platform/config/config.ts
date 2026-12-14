@@ -407,10 +407,25 @@ const tierChoice = (taskType: string) => {
   return tier === 'deep' ? undefined : currentRepo()?.agent?.tiers?.[tier];
 };
 
+// A task type's own choice (Ajustes → Claude, Avanzado) names Claude's
+// models and efforts: in a workspace that runs on Codex (#1019), what Codex
+// doesn't take gives way to its level's, chosen on its page.
+const CLAUDE_MODEL = /^(opus|sonnet|haiku|fable)$|^claude-/i;
+const CODEX_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+const taskOverride = (taskType: string) => {
+  const own = config.taskOverrides[taskType];
+  if (!own || !currentRepo()?.codex) return own;
+
+  return {
+    ...(own.model && !CLAUDE_MODEL.test(own.model) ? { model: own.model } : {}),
+    ...(own.effort && CODEX_EFFORTS.includes(own.effort) ? { effort: own.effort } : {}),
+  };
+};
+
 export function agentModelFor(taskType: string): string {
   return (
     currentRepo()?.agent?.models?.[taskType] ??
-    config.taskOverrides[taskType]?.model ??
+    taskOverride(taskType)?.model ??
     tierChoice(taskType)?.model ??
     TASK_MODEL_DEFAULTS[taskType] ??
     TIER_DEFAULTS[tierOf(taskType)].model ??
@@ -421,7 +436,7 @@ export function agentModelFor(taskType: string): string {
 export function agentEffortFor(taskType: string): string {
   return (
     currentRepo()?.agent?.efforts?.[taskType] ??
-    config.taskOverrides[taskType]?.effort ??
+    taskOverride(taskType)?.effort ??
     tierChoice(taskType)?.effort ??
     TASK_EFFORT_DEFAULTS[taskType] ??
     TIER_DEFAULTS[tierOf(taskType)].effort ??
