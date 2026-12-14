@@ -17,7 +17,7 @@ import type {
 import { IntegrationError } from '../contract/errors.js';
 import type { ActorProfile } from '@platform/db/schema.js';
 import { accountHome, CodexLoginMissingError, withCodexHome } from './home.js';
-import { loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
+import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
 import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
 import { LiveCodex } from './live.js';
@@ -160,7 +160,7 @@ export class CodexAgent implements AgentIntegration {
         },
       );
     } catch (error) {
-      if (error instanceof CodexLoginMissingError) throw loginLostError('codex', this.account, await this.loginLost(), error);
+      if (error instanceof CodexLoginMissingError) throw await this.loginLostFor(task, error);
       throw new IntegrationError('unsupported', `no se pudo arrancar ${this.command}: ${(error as Error).message}`, { cause: error });
     }
     const durationMs = Math.max(0, this.now().getTime() - started);
@@ -173,7 +173,7 @@ export class CodexAgent implements AgentIntegration {
       const reset = await recordCodexLimit(this.account, outcome.resetAt, this.now());
       throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} se quedó sin cuota`, { resetAt: new Date(reset.resetAt) });
     }
-    if (outcome.kind === 'login') throw loginLostError('codex', this.account, await this.loginLost());
+    if (outcome.kind === 'login') throw await this.loginLostFor(task);
 
     return {
       status: outcome.kind,
@@ -214,6 +214,13 @@ export class CodexAgent implements AgentIntegration {
   loginHint(): string {
     const home = accountHome(this.codexHome);
     return `Vuelve a iniciar sesión con \`codex login --device-auth\` y CODEX_HOME=${home}: con Docker, \`docker compose exec -e CODEX_HOME=${home} ronin codex login --device-auth\`; en modo personal, \`scripts/local.sh codex-login ${this.account}\`.`;
+  }
+
+  // A run's lost login waits on the account; a call aside's only fails (#994).
+  private async loginLostFor(task: AgentTask, cause?: unknown) {
+    if (task.aside) return asideLoginError('codex', this.account, cause);
+
+    return loginLostError('codex', this.account, await this.loginLost(), cause);
   }
 
   private loginLost() {

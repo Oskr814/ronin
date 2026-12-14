@@ -314,6 +314,21 @@ describe('a Codex run that ends badly', () => {
     expect(quota.windows).toHaveLength(1);
   });
 
+  it("a call aside (#994) without a working login fails, but the account doesn't wait", async () => {
+    // Arrange
+    scriptCodex(worktree, {
+      stdout: [ev.thread('t'), ev.turnFailed('unexpected status 401 Unauthorized: Your access token could not be refreshed.')],
+      exitCode: 1,
+    });
+
+    // Act
+    const error = await expectIntegrationError(agentFor().run({ runId: 'commit', prompt: 'x', aside: true }, { path: worktree }), 'unauthorized');
+
+    // Assert
+    expect(error.resetAt).toBeNull();
+    expect((await quotaFor(codexQuotaKey('equipo'))).state).not.toBe('exhausted');
+  });
+
   it('without a working login (#921): unauthorized, the account waits for a new one, and a run that works clears it', async () => {
     // Arrange
     scriptCodex(worktree, {

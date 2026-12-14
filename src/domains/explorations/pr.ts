@@ -5,8 +5,7 @@ import { log } from '@platform/logger.js';
 import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConvention } from '@platform/git/commit-style.js';
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
-import { runOn } from '@platform/agents/agent-task.js';
-import { repoAgent } from '@platform/agents/repo-agent.js';
+import { askAside } from '@platform/agents/aside.js';
 import { getDb } from '@platform/db/db.js';
 import { openExplorationChange, openExplorationChanges, setExplorationBody } from './change.js';
 import { EXPLORATION_DIR, findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
@@ -113,17 +112,14 @@ function commitSubjectPrompt(prefix: string, convention: CommitConvention, descr
 // The subject of a commit to the exploration memory: written by a small
 // model from what changed, in the repo's convention and language, or the
 // change's own fallback when that fails. A plain call to the model, with no
-// tools: not an agent run, so it leaves no run record.
+// tools, with the account a run would use: not an agent run, so it leaves no
+// run record, and a lost login only means the fallback (#994).
 export async function explorationCommitSubject(dir: string, change: CommitChange): Promise<string> {
   const convention = await repoCommitConvention(dir, baseRef());
   const prefix = subjectPrefix(convention);
   try {
     const prompt = commitSubjectPrompt(prefix, convention, change.description);
-    const raw = await runOn(
-      repoAgent(),
-      { runId: 'commit', label: 'commit', prompt, model: 'haiku', effort: defaultAgentEffort(), tools: 'none' },
-      { path: dir },
-    );
+    const raw = await askAside({ label: 'commit', prompt, model: 'haiku', effort: defaultAgentEffort(), tools: 'none' }, dir);
     const subject = acceptSubject(raw, prefix);
     if (subject) return subject;
     log.info(`exploración: el asunto propuesto no sirve (${raw.trim().slice(0, 120)}), uso el de respaldo`);
