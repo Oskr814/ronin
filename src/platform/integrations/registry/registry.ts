@@ -31,7 +31,7 @@ import { fetchTransport, LinearClient, type LinearTransport } from '@platform/in
 import { LinearIssues } from '@platform/integrations/linear/issues.js';
 import type { JiraTransport } from '@platform/integrations/jira/client.js';
 import { jiraRole } from './jira.js';
-import { dashboardTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
+import { connectedTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
 
 // The connection registry (#501, S3 step 1, docs/INTEGRATIONS.md §4, §7):
 // a connection's id and a role in, that connection's adapter out, built
@@ -271,7 +271,10 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
 
     const token = await opts.personTokens.tokenOf(person);
     if (!token)
-      throw new IntegrationError('unauthorized', `${who} no tiene una sesión abierta en el tablero: tiene que entrar al tablero para hacerlo a su nombre`);
+      throw new IntegrationError(
+        'unauthorized',
+        `${who} no tiene su cuenta conectada en Ajustes → Perfil → Mis cuentas: tiene que conectarla para hacerlo a su nombre`,
+      );
 
     return clientWith(token, false);
   }
@@ -411,27 +414,25 @@ function objectOf(value: unknown): Record<string, unknown> {
 }
 
 // The registry over ronin's database: its connections, and the people's
-// tokens from the dashboard's sessions.
-export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions> & { sessionSecret: string; sessionDays: number }): ConnectionRegistry {
+// tokens from the accounts they connected in «Mis cuentas».
+export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions>): ConnectionRegistry {
   return createConnectionRegistry({
     store: dbConnectionStore(db),
-    personTokens: dashboardTokens(db, { secret: opts.sessionSecret, sessionDays: opts.sessionDays, connectionsKey: opts.credentialSecret }),
+    personTokens: connectedTokens(db, opts.credentialSecret ?? ''),
     ...opts,
   });
 }
 
 let shared: ConnectionRegistry | undefined;
 
-// The process's registry, over getDb(), with the dashboard's secret to open
-// people's tokens and RONIN_CONNECTIONS_KEY to open the connections'.
+// The process's registry, over getDb(), with RONIN_CONNECTIONS_KEY to open
+// the connections' credentials and the people's tokens.
 export function connectionRegistry(): ConnectionRegistry {
   if (shared) return shared;
 
   const db = getDb();
 
   shared = dbConnectionRegistry(db, {
-    sessionSecret: config.dashboard.sessionSecret,
-    sessionDays: config.dashboard.sessionDays,
     credentialSecret: config.connectionsKey,
     // The same installation tokens the process works with (boot.ts).
     installations: installationTokens,

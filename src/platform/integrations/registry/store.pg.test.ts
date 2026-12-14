@@ -2,11 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seal } from '@platform/crypto/sealed.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { DASHBOARD_TOKEN_PURPOSE, dashboardTokens, dbConnectionStore } from './store.js';
+import { PERSON_ACCOUNT_PURPOSE } from './purpose.js';
+import { connectedTokens, dbConnectionStore } from './store.js';
 
 // What the connection registry reads from ronin's database, against a real
 // Postgres: the row, the repos of the workspaces that use a connection, the
-// person behind an account and their token from the dashboard's session.
+// person behind an account and the token of the account they connected.
 
 const SECRET = 'una-clave-de-prueba-de-32-caracteres-o-mas';
 
@@ -21,16 +22,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
   afterAll(async () => drop?.());
 
   beforeEach(async () => {
-    for (const table of [
-      'projects',
-      'workspaces',
-      'connections',
-      'identity_accounts',
-      'person_accounts',
-      'users',
-      'dashboard_sessions',
-      'dashboard_tokens',
-    ] as const) {
+    for (const table of ['projects', 'workspaces', 'connections', 'identity_accounts', 'person_accounts', 'users'] as const) {
       await db.deleteFrom(table).execute();
     }
 
@@ -124,44 +116,23 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
     expect(otherAccount).toBeNull();
   });
 
-  it('returns the token of the open dashboard session, and nothing without one', async () => {
-    const tokens = dashboardTokens(db, { secret: SECRET, sessionDays: 7 });
-    const ana = { userId: '1', login: 'ana' };
+  it('returns the token of the account the person connected, and nothing without one or with another key', async () => {
+    const tokens = connectedTokens(db, SECRET);
+    const person = { userId: ana, login: 'ana' };
 
-    const before = await tokens.tokenOf(ana);
-    await keep('ana', 'gho_viejo', '2020-01-01T00:00:00Z');
+    const before = await tokens.tokenOf(person);
     await db
-      .insertInto('dashboard_sessions')
-      .values({ session_hash: 'h1', login: 'ana', expires_at: new Date(Date.now() + 86_400_000).toISOString() })
+      .insertInto('person_accounts')
+      .values({ user_id: ana, integration: 'github', account_id: '7', account_login: 'ana', token_sealed: seal('ghp_de_ana', SECRET, PERSON_ACCOUNT_PURPOSE) })
       .execute();
-    await keep('ana', 'gho_actual');
-    const during = await tokens.tokenOf(ana);
-    await db.deleteFrom('dashboard_sessions').execute();
-    const after = await tokens.tokenOf(ana);
+    const connected = await tokens.tokenOf(person);
+    const otherKey = await connectedTokens(db, 'otra-clave-de-prueba-de-32-caracteres!').tokenOf(person);
+    const withoutKey = await connectedTokens(db, '').tokenOf(person);
 
     expect(before).toBeNull();
-    expect(during).toBe('gho_actual');
-    expect(after).toBeNull();
-  });
-
-  it('an expired session or a token sealed with another key does not count', async () => {
-    const tokens = dashboardTokens(db, { secret: SECRET, sessionDays: 7 });
-    await db
-      .insertInto('dashboard_sessions')
-      .values({ session_hash: 'h1', login: 'ana', expires_at: new Date(Date.now() + 86_400_000).toISOString() })
-      .execute();
-    await db
-      .insertInto('dashboard_tokens')
-      .values({ token_hash: 'x', login: 'ana', token: seal('gho_otro', 'otra-clave-de-prueba-de-32-caracteres!', DASHBOARD_TOKEN_PURPOSE) })
-      .execute();
-
-    const otherKey = await tokens.tokenOf({ userId: '1', login: 'ana' });
-    await keep('ana', 'gho_actual');
-    await db.updateTable('dashboard_sessions').set({ expires_at: '2020-01-01T00:00:00Z' }).execute();
-    const expired = await tokens.tokenOf({ userId: '1', login: 'ana' });
-
+    expect(connected).toBe('ghp_de_ana');
     expect(otherKey).toBeNull();
-    expect(expired).toBeNull();
+    expect(withoutKey).toBeNull();
   });
 
   async function workspace(slug: string, issues: string, code: string): Promise<string> {
@@ -172,12 +143,5 @@ describe.skipIf(!TEST_DATABASE_URL)('the registry over the database', () => {
       .executeTakeFirstOrThrow();
 
     return row.id;
-  }
-
-  async function keep(login: string, token: string, at?: string): Promise<void> {
-    await db
-      .insertInto('dashboard_tokens')
-      .values({ token_hash: token, login, token: seal(token, SECRET, DASHBOARD_TOKEN_PURPOSE), ...(at ? { created_at: at } : {}) })
-      .execute();
   }
 });

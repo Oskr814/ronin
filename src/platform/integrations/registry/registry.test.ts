@@ -276,7 +276,7 @@ describe('the connection registry', () => {
       expect(s.gh.sim.pull(REPO, numberOf(ref)).pull.mergedBy?.login).toBe('ana');
     });
 
-    it('without an open session, is unauthorized and asks to sign in to the dashboard', async () => {
+    it('without a connected account, is unauthorized and asks to connect it', async () => {
       const s = await setup([rowOf()]);
       s.people.set('beto', { userId: 'u-beto', login: 'beto' });
       const code = await s.registry.resolve('1', 'code');
@@ -284,7 +284,7 @@ describe('the connection registry', () => {
 
       const error = await expectIntegrationError(code.merge(ref, { id: '0', login: 'beto' }), 'unauthorized');
 
-      expect(error.message).toContain('tablero');
+      expect(error.message).toContain('Mis cuentas');
       expect(s.gh.sim.requests.filter((r) => r.method === 'PUT')).toEqual([]);
     });
 

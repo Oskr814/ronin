@@ -589,14 +589,6 @@ export interface PrPreviewsTable {
   changed_at: Stamp;
 }
 
-// The GitHub tokens the dashboard handed out, sealed (apps/api/http/tokens.ts).
-export interface DashboardTokensTable {
-  token_hash: string;
-  login: string;
-  token: string;
-  created_at: ColumnType<Date, string | undefined, never>;
-}
-
 // The dashboard's sessions (apps/api/http/sessions.ts), by their id's hash.
 export interface DashboardSessionsTable {
   session_hash: string;
@@ -999,7 +991,6 @@ export interface Database {
   pr_changes: PrChangesTable;
   pr_change_actions: PrChangeActionsTable;
   pr_previews: PrPreviewsTable;
-  dashboard_tokens: DashboardTokensTable;
   dashboard_sessions: DashboardSessionsTable;
   person_accounts: PersonAccountsTable;
   users: UsersTable;
