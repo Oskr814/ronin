@@ -1,4 +1,4 @@
-import type { PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from './types.js';
 import type { BranchId, StackedPr } from './types.js';
 
 export function branchIdOf(key: string): string {

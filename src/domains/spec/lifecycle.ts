@@ -5,7 +5,8 @@ import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { pidAlive } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import { getPrHead, handMergedSpecPr } from '@platform/github/github.js';
+import { readPrHead } from '@domains/model/repo-code.js';
+import { handMergedSpecPr } from './start.js';
 import { modelWrites } from '../model/writes.js';
 import { specPrStateOf, specTaken } from '../model/pr-flags.js';
 import { workTargetOf } from './milestones.js';
@@ -77,7 +78,7 @@ export async function endWithPr(db: Db, session: SpecSession, merged: boolean): 
 export async function sweepSpecs(db: Db): Promise<void> {
   const repo = activeRepo().productRepo;
   for (const s of await sessionsWithPr(db, repo)) {
-    const state = await getPrHead(s.prNumber!)
+    const state = await readPrHead(s.prNumber!)
       .then((pr) => pr.state)
       .catch(() => 'OPEN');
     if (state === 'OPEN') continue;

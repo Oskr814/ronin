@@ -4,7 +4,7 @@
 // argument, waits for the per-repo prototype lock (shared with the portal's)
 // and answers on the issue: the comment that asked, or a comment of its own
 // when it was asked from the tablero (#446), whose command gets the same.
-import { commentOnIssue, replyToComment } from '@platform/github/github.js';
+import { commentOnRepoIssue } from '@domains/model/repo-issues.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { finishCommand, getCommand, noteCommand } from '@platform/commands/store.js';
 import { config } from '@platform/config/config.js';
@@ -22,9 +22,9 @@ const tag = `prototipo issue #${request.issueNumber}`;
 // On the issue: under the comment that asked, or on its own. A failure asked
 // only from the tablero is said there, not on the issue.
 async function answerIssue(body: string, failed: boolean): Promise<void> {
+  // An issue's conversation has no threads: the answer goes after the comment that asked.
   const comment = request.trigger.commentIds[0];
-  if (comment !== undefined) await replyToComment(request.issueNumber, { id: comment, kind: 'issue' }, body);
-  else if (!failed) await commentOnIssue(request.issueNumber, body);
+  if (comment !== undefined || !failed) await commentOnRepoIssue(request.issueNumber, body, 'prototype');
 }
 
 async function answerCommands(body: string, error?: string): Promise<void> {

@@ -2,23 +2,15 @@
 // was asked from the tablero on it and the slices that merged.
 import { claimTableroMentions, isFixCommentsRequest, releaseTableroMentions, settleTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { linearIdInPr, linearRefFrom, withLinearLink } from '@platform/linear/linear.js';
-import {
-  retargetDependents,
-  getPullRequestStatus,
-  setReviewStatus,
-  setPullRequestBody,
-  listExternalOpenReviewThreads,
-  listIssueComments,
-  type TrackingIssue,
-  type PullRequestStatus,
-  type Comment,
-} from '@platform/github/github.js';
+import type { TrackingIssue } from '@platform/github/github.js';
+import { othersOpenThreads, readPrStatus, retargetDependents, setPrBody, setRoninStatus } from '@domains/model/repo-code.js';
+import { repoIssueComments } from '@domains/model/repo-issues.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import type { StackedPr } from '@domains/model/types.js';
+import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
-import { withDashboardFooter } from '@platform/github/pr-body.js';
+import { withDashboardFooter } from '@platform/integrations/contract/change-body.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { noteMergedChange } from '@domains/develop/autonomy/outcomes.js';
 import { changeAutonomyStep, settleShadowOnMerge } from '@domains/develop/autonomy/changes.js';
@@ -34,7 +26,7 @@ async function withLinearLinkFor(issue: TrackingIssue, pr: StackedPr): Promise<s
   // A work of another tracker carries its reference from openChange (B4).
   if (issue.number === null) return pr.body;
   try {
-    const id = linearIdInPr(pr.body) ?? linearRefFrom((await listIssueComments(issue.number)).map((c) => ({ author: c.authorLogin, body: c.body })))?.id;
+    const id = linearIdInPr(pr.body) ?? linearRefFrom((await repoIssueComments(issue.number)).map((c) => ({ author: c.author ?? '', body: c.body })))?.id;
     if (!id) return pr.body;
     const slices = await getSlices(targetOf(issue));
     return withLinearLink(pr.body, id, pr.sliceIndex === slices.length - 1);
@@ -66,7 +58,7 @@ export async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<
   );
   if (bodyWithHelp !== pr.body) {
     try {
-      await setPullRequestBody(pr.number, bodyWithHelp);
+      await setPrBody(pr.number, bodyWithHelp);
     } catch (error) {
       log.error(`no se pudo actualizar la descripción del pull request #${pr.number}`, error);
     }
@@ -82,7 +74,7 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   // local to this flow, never reach tick()'s catch and put the whole issue
   // in `blocked` (which also emails a human). Each one is taken here:
   // another process may have it.
-  let asked: Comment[] = [];
+  let asked: Awaited<ReturnType<typeof tableroMentions>> = [];
   try {
     asked = await claimTableroMentions(await tableroMentions(activeRepo().productRepo, pr.number));
   } catch (error) {
@@ -101,15 +93,15 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
 
   try {
     // Ajustar asks for the review's threads too.
-    const openThreads = asked.some(isFixCommentsRequest) ? await listExternalOpenReviewThreads(pr.number, config.githubLogin) : [];
-    await setReviewStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…');
+    const openThreads = asked.some(isFixCommentsRequest) ? await othersOpenThreads(pr.number) : [];
+    await setRoninStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…');
     await runAgentTask(reviewTask({ type: 'fix-findings', from: 'person', pr: 'own', ...reviewIssueOf(issue), prNumber: pr.number, asked, openThreads }));
-    await setReviewStatus(pr.number, 'success', 'Pedidos atendidos');
+    await setRoninStatus(pr.number, 'success', 'Pedidos atendidos');
     for (const m of asked) await settleTableroMention(m);
     // `pr` was read before a claude -p run that can take up to 30 minutes
     // and may itself push a commit, so its checks/review fields can be stale
     // now — re-read before the planner decides on it.
-    return { ...pr, ...(await getPullRequestStatus(pr.number)) };
+    return { ...pr, ...(await readPrStatus(pr.number)) };
   } catch (error) {
     // Local failure, not the issue-wide catch in tick(): a request that
     // doesn't land shouldn't block the slice loop.
@@ -120,7 +112,7 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
       logQuotaWait(`fix-findings PR #${pr.number}`, error);
       await releaseTableroMentions(asked.map((m) => m.id)).catch(() => {});
     } else {
-      await setReviewStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick');
+      await setRoninStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick');
       log.error(`fix-findings failed for PR #${pr.number}`, error);
       for (const m of asked) await settleTableroMention(m, { error: (error as Error).message.slice(0, 200) }).catch(() => {});
     }
@@ -144,7 +136,7 @@ export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequest
   let prs = allPrs;
   for (const slice of await getSlices(targetOf(issue))) {
     if (slice.checked || slice.prNumber === null || open.has(slice.prNumber)) continue;
-    const merged = await getPullRequestStatus(slice.prNumber);
+    const merged = await readPrStatus(slice.prNumber);
     if (merged.state === 'CLOSED') await modelWrites().sliceClosed(targetOf(issue), merged.number);
     if (merged.state !== 'MERGED') continue;
 

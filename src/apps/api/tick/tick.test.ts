@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TrackingIssue } from '@platform/github/github.js';
 import type { StackedPr, TickWork } from '@domains/model/types.js';
-import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
+import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
 
 const existsSync = vi.fn();
 vi.mock('node:fs', () => ({
@@ -73,50 +73,60 @@ vi.mock('@platform/agents/repo-context.js', () => ({
 const getSlices = vi.fn();
 
 const addReaction = vi.fn();
-const retargetDependents = vi.fn();
-const getIssueBody = vi.fn(async (..._args: unknown[]) => '');
-const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
-const getPullRequestStatus = vi.fn();
 const addIssueLabel = vi.fn();
-const listExternalOpenReviewThreads = vi.fn();
 const setReviewStatus = vi.fn();
-const setPullRequestBody = vi.fn();
-const listIssueComments = vi.fn();
 const isTransientGhError = vi.fn();
-const getFailedChecks = vi.fn();
 const listTrackingIssues = vi.fn();
-const viewSpecPrs = vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []);
-const listAllOpenRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
 const reflectSpecPrState = vi.fn(async (..._args: unknown[]) => {});
-const getSpecPathsFromPr = vi.fn();
-const mergeSpecPr = vi.fn();
 vi.mock('@platform/github/github.js', () => ({
-  viewSpecPrs: (...args: unknown[]) => viewSpecPrs(...args),
-  specPrsToStart: (raw: Array<{ number: number; state?: string; isDraft: boolean; headRefName: string }>) =>
-    raw.filter((pr) => (pr.state ?? 'OPEN') === 'OPEN').map(({ number, isDraft, headRefName }) => ({ number, isDraft, headRefName })),
-  handMergedToStart: (pr: { number: number; state?: string; headRefName: string }) =>
-    pr.state === 'MERGED' && /^ronin\/[a-z0-9-]+\/spec$/.test(pr.headRefName) ? { number: pr.number, headRefName: pr.headRefName, isDraft: false } : null,
   legacySpecPrStates: async () => new Map(),
-  getSpecPathsFromPr: (...args: unknown[]) => getSpecPathsFromPr(...args),
-  mergeSpecPr: (...args: unknown[]) => mergeSpecPr(...args),
-  listAllOpenRoninPrs: (...args: unknown[]) => listAllOpenRoninPrs(...(args as [])),
   reflectSpecPrState: (...args: unknown[]) => reflectSpecPrState(...args),
   listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
   attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
   isTransientGhError: (...args: unknown[]) => isTransientGhError(...args),
   getIssueLabels: async () => ['ronin', 'ronin:in-progress'],
   addReaction: (...args: unknown[]) => addReaction(...args),
-  retargetDependents: (...args: unknown[]) => retargetDependents(...args),
-  getIssueBody: (...args: unknown[]) => getIssueBody(...args),
-  setIssueBody: (...args: unknown[]) => setIssueBody(...args),
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
   addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
-  listExternalOpenReviewThreads: (...args: unknown[]) => listExternalOpenReviewThreads(...args),
   setReviewStatus: (...args: unknown[]) => setReviewStatus(...args),
-  setPullRequestBody: (...args: unknown[]) => setPullRequestBody(...args),
-  listIssueComments: (...args: unknown[]) => listIssueComments(...args),
   changesRequestedOnHead: (...args: unknown[]) => changesRequestedOnHead(...args),
-  getFailedChecks: (...args: unknown[]) => getFailedChecks(...args),
+}));
+
+// The repo's pull requests and issues through its integrations (#970,
+// repo-code.ts and repo-issues.ts, tested with the fake on their own).
+const openRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
+const readPrStatus = vi.fn();
+const retargetDependents = vi.fn();
+const setPrBody = vi.fn();
+const setRoninStatus = vi.fn();
+const failedChecksOf = vi.fn();
+const othersOpenThreads = vi.fn();
+const mergeSpecPr = vi.fn();
+const issueBody = vi.fn(async (..._args: unknown[]) => '');
+const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
+const repoIssueComments = vi.fn();
+vi.mock('@domains/model/repo-code.js', () => ({
+  openRoninPrs: () => openRoninPrs(),
+  readPrStatus: (...args: unknown[]) => readPrStatus(...args),
+  retargetDependents: (...args: unknown[]) => retargetDependents(...args),
+  setPrBody: (...args: unknown[]) => setPrBody(...args),
+  setRoninStatus: (...args: unknown[]) => setRoninStatus(...args),
+  failedChecksOf: (...args: unknown[]) => failedChecksOf(...args),
+  othersOpenThreads: (...args: unknown[]) => othersOpenThreads(...args),
+  mergeSpecPr: (...args: unknown[]) => mergeSpecPr(...args),
+  markPrReady: async () => {},
+  commentOnPr: async () => {},
+}));
+vi.mock('@domains/model/repo-issues.js', () => ({
+  readRepoIssue: async (n: number) => ({ body: await issueBody(n) }),
+  setRepoIssueBody: (...args: unknown[]) => setIssueBody(...args),
+  repoIssueComments: (...args: unknown[]) => repoIssueComments(...args),
+}));
+const readSpecPrs = vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []);
+const specPathsOfPr = vi.fn();
+vi.mock('@domains/spec/start.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readSpecPrs: (...args: unknown[]) => readSpecPrs(...args),
+  specPathsOfPr: (...args: unknown[]) => specPathsOfPr(...args),
 }));
 
 // Done-ness lives in the local state now (processed-comments.ts, tested on
@@ -436,12 +446,12 @@ beforeEach(() => {
   quotaWaits.length = 0;
   Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
   Object.assign(model, { reflect: false, written: true, writes: [], technical: null, paused: null });
-  setPullRequestBody.mockResolvedValue(undefined);
-  listIssueComments.mockResolvedValue([]);
+  setPrBody.mockResolvedValue(undefined);
+  repoIssueComments.mockResolvedValue([]);
   tableroMentions.mockResolvedValue([]);
-  listExternalOpenReviewThreads.mockResolvedValue([]);
+  othersOpenThreads.mockResolvedValue([]);
   worktreeDirFor.mockReturnValue('/tmp/worktree');
-  getFailedChecks.mockResolvedValue([{ name: 'CI', log: '##[error]boom' }]);
+  failedChecksOf.mockResolvedValue([{ name: 'CI', log: '##[error]boom' }]);
   recordFailureSignature.mockResolvedValue(1);
   changesRequestedOnHead.mockResolvedValue(true);
   existsSync.mockReturnValue(true);
@@ -497,7 +507,7 @@ describe('finishClosedIssues — the works whose issue was closed outside', () =
   it('finishes one closed by hand with a slice never merged and no PR open, its PR noted closed in the model (#838)', async () => {
     ingest.closedOutside = [228];
     getSlices.mockResolvedValue([slice(0, true, 229), slice(1, false, 230), slice(2, false, null)]);
-    getPullRequestStatus.mockResolvedValue(pr({ number: 230, state: 'CLOSED' }));
+    readPrStatus.mockResolvedValue(pr({ number: 230, state: 'CLOSED' }));
 
     await finishClosedIssues([]);
 
@@ -514,7 +524,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
     Object.assign(model, { finishedWork: 'w228' });
     outbox.dispatched = [];
     getSlices.mockResolvedValue([slice(0, false, 229)]);
-    getPullRequestStatus.mockResolvedValue(pr({ number: 229, state: 'MERGED', headRefName: 'ronin/228/slice-1', baseRefName: 'main' }));
+    readPrStatus.mockResolvedValue(pr({ number: 229, state: 'MERGED', headRefName: 'ronin/228/slice-1', baseRefName: 'main' }));
   });
 
   afterEach(() => {
@@ -552,7 +562,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
   });
 
   it('finishes one with a block, as one closed outside by that merge (a Linear issue its integration closed)', async () => {
-    getPullRequestStatus.mockResolvedValue(pr({ number: 251, state: 'MERGED', headRefName: 'ronin/250/slice-2', baseRefName: 'main' }));
+    readPrStatus.mockResolvedValue(pr({ number: 251, state: 'MERGED', headRefName: 'ronin/250/slice-2', baseRefName: 'main' }));
     Object.assign(model, { finishedWork: 'w250' });
 
     await finishMergedWorks([251], []);
@@ -571,7 +581,7 @@ describe('finishMergedWorks — the works a merge just finished', () => {
   });
 
   it('leaves a PR that was closed without merging to the planner', async () => {
-    getPullRequestStatus.mockResolvedValue(pr({ number: 229, state: 'CLOSED', headRefName: 'ronin/228/slice-1' }));
+    readPrStatus.mockResolvedValue(pr({ number: 229, state: 'CLOSED', headRefName: 'ronin/228/slice-1' }));
 
     await finishMergedWorks([229], []);
 
@@ -874,7 +884,7 @@ describe('renderTrackingIssueBody', () => {
 
 // Wiring coverage for the extraction in final review Fix 4: external review
 // used to live inline in tickOneRepo, after an early `return` on an
-// unrelated listAllOpenRoninPrs failure — untestable on its own, and
+// unrelated openRoninPrs failure — untestable on its own, and
 // silently skipped for a whole tick whenever that unrelated call flaked.
 describe('runScoped', () => {
   const candidate = (prNumber: number) => ({
@@ -1102,7 +1112,7 @@ describe('primarySpecPath — which file is the spec', () => {
 
 describe('adoptSpecOrigin — the issue a /spec came from', () => {
   it("keeps the person's description and adds the spec's links at the end, managed by ronin", async () => {
-    getIssueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
+    issueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
     const issue = await adoptSpecOrigin(300, ['docs/ronin/specs/2026-10-23-direcciones-design.md']);
     expect(issue).toEqual({ number: 300, url: 'https://github.com/contoso/contoso/issues/300' });
     expect(setIssueBody).toHaveBeenCalledWith(
@@ -1175,7 +1185,7 @@ describe('without Claude quota', () => {
     // Arrange
     specFlags.clear();
     specFlags.set(40, 'ready');
-    viewSpecPrs.mockResolvedValueOnce([{ number: 40, state: 'OPEN', isDraft: false, headRefName: 'spec/x' }]);
+    readSpecPrs.mockResolvedValueOnce([{ number: 40, state: 'OPEN', isDraft: false, headRefName: 'spec/x' }]);
     gate.wait = out();
 
     // Act
@@ -1183,7 +1193,7 @@ describe('without Claude quota', () => {
 
     // Assert
     expect(started).toEqual([]);
-    expect(viewSpecPrs).toHaveBeenLastCalledWith([40]);
+    expect(readSpecPrs).toHaveBeenLastCalledWith([40]);
     expect(specFlags.get(40)).toBe('ready');
     expect(reflectSpecPrState).not.toHaveBeenCalled();
   });
@@ -1191,11 +1201,11 @@ describe('without Claude quota', () => {
   it('takes a spec merged by hand even while the quota is out, without merging it again', async () => {
     // Arrange
     specFlags.clear();
-    viewSpecPrs.mockResolvedValueOnce([
+    readSpecPrs.mockResolvedValueOnce([
       { number: 41, state: 'MERGED', isDraft: false, headRefName: 'ronin/9/spec' },
       { number: 42, state: 'OPEN', isDraft: true, headRefName: 'ronin/8/spec' },
     ]);
-    getSpecPathsFromPr.mockRejectedValueOnce(new Error('cut here'));
+    specPathsOfPr.mockRejectedValueOnce(new Error('cut here'));
     gate.wait = out();
     setSpecPrState.mockClear();
 
@@ -1205,7 +1215,7 @@ describe('without Claude quota', () => {
     // Assert
     expect(setSpecPrState).toHaveBeenNthCalledWith(1, ingest.db, 'contoso/contoso', 41, 'in-progress');
     expect(reflectSpecPrState).toHaveBeenCalledWith(41, 'in-progress');
-    expect(getSpecPathsFromPr).toHaveBeenCalledWith(41);
+    expect(specPathsOfPr).toHaveBeenCalledWith(41);
     expect(mergeSpecPr).not.toHaveBeenCalled();
   });
 
@@ -1214,20 +1224,20 @@ describe('without Claude quota', () => {
     // Arrange
     specFlags.clear();
     specFlags.set(43, 'done');
-    viewSpecPrs.mockClear();
+    readSpecPrs.mockClear();
 
     // Act
     await discoverAssignedSpecs([43]);
 
     // Assert
-    expect(viewSpecPrs).not.toHaveBeenCalled();
+    expect(readSpecPrs).not.toHaveBeenCalled();
   });
 
   it('forgets a spec PR handed to ronin that was closed without merging', async () => {
     // Arrange
     specFlags.clear();
     specFlags.set(44, 'ready');
-    viewSpecPrs.mockResolvedValueOnce([{ number: 44, state: 'CLOSED', isDraft: false, headRefName: 'ronin/7/spec' }]);
+    readSpecPrs.mockResolvedValueOnce([{ number: 44, state: 'CLOSED', isDraft: false, headRefName: 'ronin/7/spec' }]);
 
     // Act
     await discoverAssignedSpecs();
@@ -1316,7 +1326,7 @@ describe('the issues in progress, from the model', () => {
     activeRepo.mockReturnValue({ productRepo: 'acme/product' });
     slotTurns.length = 0;
     findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [] });
-    listAllOpenRoninPrs.mockResolvedValue([]);
+    openRoninPrs.mockResolvedValue([]);
   });
   afterEach(() => {
     ingest.db = null;
@@ -1382,7 +1392,7 @@ describe('the order of the pool', () => {
   });
 
   it("puts someone else's PR review ahead of an issue's new work", async () => {
-    listAllOpenRoninPrs.mockResolvedValue([]);
+    openRoninPrs.mockResolvedValue([]);
 
     await runScoped({ flows: ['issues', 'review'], resources: ['issue-228', 'pr-41'] });
 
@@ -1393,7 +1403,7 @@ describe('the order of the pool', () => {
   });
 
   it('puts an issue whose PR has changes requested first', async () => {
-    listAllOpenRoninPrs.mockResolvedValue([
+    openRoninPrs.mockResolvedValue([
       pr({ number: 229, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main', reviewDecision: 'CHANGES_REQUESTED' }),
     ]);
 
@@ -1494,7 +1504,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(runAgentTask).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'fix-findings', from: 'person', pr: 'own', prNumber: 230, asked: [asked, question] }),
     );
-    expect(listExternalOpenReviewThreads).toHaveBeenCalledWith(230, expect.anything());
+    expect(othersOpenThreads).toHaveBeenCalledWith(230);
   });
 
   it('sweeps the auto-merge after the internal review, but not in personal mode, where the dev merges (#592)', async () => {
@@ -1521,8 +1531,8 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     planWork.mockResolvedValue(planned([{ kind: 'internal_review', change: KEY }]));
     const prs = [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })];
     presentOwnPr.mockClear();
-    getPullRequestStatus.mockResolvedValueOnce(pr({ number: 230, state: 'OPEN', headRefOid: 'abc1234' }));
-    getPullRequestStatus.mockResolvedValueOnce(pr({ number: 230, state: 'MERGED', headRefOid: 'abc1234' }));
+    readPrStatus.mockResolvedValueOnce(pr({ number: 230, state: 'OPEN', headRefOid: 'abc1234' }));
+    readPrStatus.mockResolvedValueOnce(pr({ number: 230, state: 'MERGED', headRefOid: 'abc1234' }));
 
     // Act
     await planIssue(issue(), prs);

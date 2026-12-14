@@ -1,4 +1,3 @@
-import type { PullRequestStatus } from '@platform/github/github.js';
 import type { Db } from '@platform/db/db.js';
 import type { WorkState, TaskState, WorkOrigin, ChangeState } from '@platform/db/schema.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
@@ -129,6 +128,26 @@ export interface StuckWrites {
 // is owner/repo#552 and the id its number, as always (`ronin/552/…`); on
 // another tracker, its key in lowercase (ENG-12 → `ronin/eng-12/…`).
 export type BranchId = number | string;
+
+// A pull request as the tick and the work's flows decide on it: read from
+// the code integration's change (statusOfChange in repo-code.ts, #970),
+// with the shape the tick always had (GitHub's words for its states).
+export interface PullRequestStatus {
+  number: number;
+  state: 'OPEN' | 'CLOSED' | 'MERGED';
+  reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | '';
+  checksPassing: boolean;
+  // CI hasn't finished: not done running, as opposed to failed (checksPassing is false for both).
+  checksPending: boolean;
+  mergeable: boolean;
+  headRefName: string;
+  // The head commit: the internal review (#194) and auto-merge go by it.
+  headRefOid: string;
+  // The branch it merges into: a stack's bottom whose base never moved to the root shows here.
+  baseRefName: string;
+  isDraft: boolean;
+  body: string;
+}
 
 export interface StackedPr extends PullRequestStatus {
   sliceIndex: number;

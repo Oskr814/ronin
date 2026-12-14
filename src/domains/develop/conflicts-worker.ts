@@ -3,7 +3,7 @@
 // conflicts and running tests takes minutes. Takes the request as a JSON
 // argument, holds the PR's lock while it runs, and answers its command,
 // asked from the tablero (#446).
-import { getPrHead } from '@platform/github/github.js';
+import { readPrHead } from '@domains/model/repo-code.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -25,7 +25,7 @@ const answer = answerer(request.command, () => Promise.resolve(), `conflictos pu
 const reply = (body: string, failed = false) => answer.say(body, failed);
 
 async function run(): Promise<void> {
-  const pr = await getPrHead(request.prNumber);
+  const pr = await readPrHead(request.prNumber);
   if (pr.state !== 'OPEN') {
     await reply('Este pull request ya no está abierto, no resuelvo sus conflictos.', true);
     return;

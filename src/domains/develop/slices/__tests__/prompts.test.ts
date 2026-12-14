@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fakeRepo } from '@domains/model/__tests__/fake-repo.js';
 import { AGENT_NOTES_REMINDER, COMMIT_STYLE_RULE, PR_BODY_RULE, PR_BODY_SECTIONS } from '@platform/agents/prompts.js';
 
 vi.mock('@platform/config/config.js', () => ({
@@ -66,12 +67,9 @@ vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
   };
 });
 
-const getPullRequestStatus = vi.fn();
-const addIssueAssignees = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-  addIssueAssignees: (...args: unknown[]) => addIssueAssignees(...args),
-}));
+// The repo's code integration, the fake (#970): pull request #229 is slice 1 of #228.
+const fake = vi.hoisted(() => ({ repo: null as unknown }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => fake.repo }));
 
 const rm = vi.fn();
 const writeFile = vi.fn();
@@ -90,7 +88,7 @@ const { githubTaskIssue, sliceTask } = await import('../prompts.js');
 const runAgentTask = (task: Parameters<typeof sliceTask>[0]) => run(sliceTask(task));
 const buildTask = (task: Parameters<typeof sliceTask>[0]) => sliceTask(task).prepare();
 
-beforeEach(() => {
+beforeEach(async () => {
   loadReviewCriteria.mockResolvedValue({ text: '# Criterio\n## No marcar\n- sin constantes en migraciones', blobHash: 'h' });
   vi.clearAllMocks();
   activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' });
@@ -100,7 +98,9 @@ beforeEach(() => {
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
   runAgent.mockResolvedValue(undefined);
-  getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
+  const repo = fakeRepo('contoso/contoso');
+  fake.repo = repo;
+  await repo.open({ branch: 'ronin/228/slice-1', number: 229 });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
 });

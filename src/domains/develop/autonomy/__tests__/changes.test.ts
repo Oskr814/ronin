@@ -1,18 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import type { WorkTechnical } from '@domains/model/types.js';
-import type { PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from '@domains/model/types.js';
+import { fakeRepo, type FakeRepo } from '@domains/model/__tests__/fake-repo.js';
 
 const db = useTestDb(['change_autonomy', 'autonomy_levels']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-const files = { now: [{ path: 'apps/backoffice/src/Orders.tsx', added: false }] };
-const commentOnIssue = vi.fn(async () => {});
-vi.mock('@platform/github/github.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/github/github.js')>()),
-  getPrFileStatuses: async () => files.now,
-  commentOnIssue: (...args: unknown[]) => commentOnIssue(...(args as [])),
-}));
+// The repo's code integration, the fake (#970): pull request #41 touches `paths`.
+const fake = vi.hoisted(() => ({ repo: null as unknown }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => fake.repo }));
+let repo: FakeRepo;
+async function touching(paths: string[]): Promise<void> {
+  repo = fakeRepo('northwind/shoppingcart');
+  fake.repo = repo;
+  const files = Object.fromEntries(paths.map((path) => [path, 'antes']));
+  repo.code.world.push(repo.project, 'main', files);
+  await repo.open({ branch: 'ronin/7/slice-1', files: Object.fromEntries(paths.map((path) => [path, 'después'])), number: 41 });
+}
+const said = () => repo.code.world.comments(repo.change(41)).map((c) => c.body);
 vi.mock('@platform/agents/zones.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/agents/zones.js')>()),
   readZones: async () => [],
@@ -57,9 +63,8 @@ const open = (over: Partial<PullRequestStatus> = {}) => ({
 const step = (pr = open(), now = new Date('2026-12-05T10:00:00Z'), t = technical) => changeAutonomyStep({ technical: t, issueNumber: 7, pr, now });
 const level = (l: 'shadow' | 'tacit' | 'free') => setLevel(db(), { repo: REPO, app: 'backoffice', scope: 'A1', level: l, by: 'oskr814' });
 
-beforeEach(() => {
-  files.now = [{ path: 'apps/backoffice/src/Orders.tsx', added: false }];
-  commentOnIssue.mockClear();
+beforeEach(async () => {
+  await touching(['apps/backoffice/src/Orders.tsx']);
   recordOwnApproval.mockClear();
 });
 
@@ -108,7 +113,7 @@ describe('the autonomy of a work change', () => {
 
   it('in shadow, merged without a review, agrees with what ronin would have done', async () => {
     await level('shadow');
-    files.now = [{ path: 'apps/backoffice/src/Other.tsx', added: false }];
+    await touching(['apps/backoffice/src/Other.tsx']);
     await step();
 
     await settleShadowOnMerge(41);
@@ -135,20 +140,18 @@ describe('the autonomy of a work change', () => {
     const after = await step(open(), new Date(start.getTime() + 25 * HOUR));
 
     expect([waiting, still, after]).toEqual(['window', 'window', 'approved']);
-    expect(commentOnIssue).toHaveBeenCalledTimes(1);
-    expect(commentOnIssue).toHaveBeenCalledWith(41, expect.stringContaining('24 horas'));
+    expect(said()).toEqual([expect.stringContaining('24 horas')]);
   });
 
   it('goes back to review when the diff touches what the proposal did not name', async () => {
     await level('free');
-    files.now = [{ path: 'apps/backoffice/src/Other.tsx', added: false }];
+    await touching(['apps/backoffice/src/Other.tsx']);
 
     const result = await step();
     const again = await step();
 
     expect([result, again]).toEqual(['fallback', 'fallback']);
-    expect(commentOnIssue).toHaveBeenCalledTimes(1);
-    expect(commentOnIssue).toHaveBeenCalledWith(41, expect.stringContaining('Queda para revisión'));
+    expect(said()).toEqual([expect.stringContaining('Queda para revisión')]);
     expect(recordOwnApproval).not.toHaveBeenCalled();
   });
 

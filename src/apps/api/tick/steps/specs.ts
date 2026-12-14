@@ -1,22 +1,10 @@
 // A merged spec: its tracking issue, its links and its plan.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  viewSpecPrs,
-  specPrsToStart,
-  handMergedToStart,
-  legacySpecPrStates,
-  addIssueLabel,
-  reflectSpecPrState,
-  getSpecPathsFromPr,
-  mergeSpecPr,
-  commentOnSpecPr,
-  getIssueBody,
-  setIssueBody,
-  markPrReady,
-  type SpecPr,
-  type TrackingIssue,
-} from '@platform/github/github.js';
+import { legacySpecPrStates, addIssueLabel, reflectSpecPrState, type TrackingIssue } from '@platform/github/github.js';
+import { commentOnPr, markPrReady, mergeSpecPr } from '@domains/model/repo-code.js';
+import { readRepoIssue, setRepoIssueBody } from '@domains/model/repo-issues.js';
+import { handMergedToStart, readSpecPrs, specPathsOfPr, specPrsToStart, type SpecPr } from '@domains/spec/start.js';
 import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/spec/spec-content.js';
 import { githubTaskIssue, sliceTask } from '@domains/develop/slices/prompts.js';
 import type { TaskIssue } from '@domains/develop/slices/types.js';
@@ -68,8 +56,8 @@ export function primarySpecPath(specPaths: string[]): string {
 // it closes when the last slice merges — for a portal request, that's when
 // its person hears it was solved. Exported for direct unit testing.
 export async function adoptSpecOrigin(origin: number, specPaths: string[]): Promise<{ number: number; url: string }> {
-  const body = (await getIssueBody(origin)).trimEnd();
-  await setIssueBody(origin, `${body ? `${body}\n\n` : ''}## Spec\n\n${specLinks(specPaths)}\n`);
+  const body = (await readRepoIssue(origin)).body.trimEnd();
+  await setRepoIssueBody(origin, `${body ? `${body}\n\n` : ''}## Spec\n\n${specLinks(specPaths)}\n`);
   await addIssueLabel(origin, LABEL_MANAGED);
   return { number: origin, url: issueUrl(origin) };
 }
@@ -134,7 +122,7 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
   const states = await specPrStates(db, repo);
   const handed = [...states].filter(([, state]) => state === 'ready').map(([n]) => n);
   const looked = [...new Set([...handed, ...handMerged.filter((n) => !specTaken(states.get(n)))])];
-  const read = looked.length ? await viewSpecPrs(looked) : [];
+  const read = looked.length ? await readSpecPrs(looked) : [];
   const approved = specPrsToStart(read, await getOwnApprovals());
   const merged = read.map(handMergedToStart).filter((pr): pr is SpecPr => pr !== null);
   // Closed, or merged by hand without being one ronin wrote: it never starts, and isn't read again.
@@ -152,10 +140,10 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // failure partway through doesn't leave it silently re-picked-up
       // (or silently ignored) on a later tick.
       await markSpecPr(pr.number, 'in-progress');
-      const specPaths = await getSpecPathsFromPr(pr.number);
+      const specPaths = await specPathsOfPr(pr.number);
       const primaryPath = primarySpecPath(specPaths);
 
-      // Deliberately skips the approval gate mergePullRequest enforces for
+      // Deliberately skips the approval gate mergeApprovedPr enforces for
       // implementation PRs — this is documentation, and the human already
       // signaled readiness: approving a spec ronin wrote, marking ready one
       // they wrote, merging it. See docs/DESIGN.md §1.
@@ -177,7 +165,7 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // The spec PR itself is merged and mostly done at this point — this
       // is the one place a human watching that PR (not the tracking issue)
       // finds out where the actual work moved to.
-      await commentOnSpecPr(pr.number, `🚀 Started: tracked in ${issue.url}`);
+      await commentOnPr(pr.number, `🚀 Started: tracked in ${issue.url}`, 'spec-started');
       // The plan leaves the work's tasks, which the issue shows as its checklist.
       await runPlan(issue.task, specPaths);
       if (issue.task.number !== null)

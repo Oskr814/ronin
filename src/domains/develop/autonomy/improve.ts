@@ -5,13 +5,13 @@ import { repoUrl } from '@platform/agents/prompts.js';
 import { currentInstructions, saveInstruction } from '@platform/agents/skills.js';
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
-import { createIssue } from '@platform/github/github.js';
 import { removeWorktreeDir } from '@platform/git/worktree.js';
 import { host } from '@platform/host/host.js';
 import { workspaceOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
 import { listRequestRecords } from '@domains/model/requests/read.js';
 import type { RequestRecord } from '@domains/model/requests/types.js';
+import { openRepoIssue } from '@domains/model/repo-issues.js';
 import { listOutcomes } from './outcomes.js';
 import type { Outcome } from './types.js';
 
@@ -197,19 +197,21 @@ export async function decideProposal(
       result = saved ? `versión ${saved.version} de ${p.target}` : 'ya estaba';
     } else if (p.kind === 'guideline') {
       const issue = await inRepo(p.repo, () =>
-        createIssue(
-          `Lineamientos: ${p.target}`,
-          [
-            `La revisión periódica de ronin propone este cambio a \`${p.target}\`:`,
-            '',
-            p.change,
-            '',
-            `**Por qué:** ${p.why}`,
-            ...(p.cases.length ? ['', `**Los casos:** ${p.cases.join(', ')}`] : []),
-            '',
-            `Lo aplicó desde Métricas → Autonomía: ${by}.`,
-          ].join('\n'),
-          [],
+        openRepoIssue(
+          {
+            title: `Lineamientos: ${p.target}`,
+            body: [
+              `La revisión periódica de ronin propone este cambio a \`${p.target}\`:`,
+              '',
+              p.change,
+              '',
+              `**Por qué:** ${p.why}`,
+              ...(p.cases.length ? ['', `**Los casos:** ${p.cases.join(', ')}`] : []),
+              '',
+              `Lo aplicó desde Métricas → Autonomía: ${by}.`,
+            ].join('\n'),
+          },
+          `improve:${p.id}`,
         ),
       );
       result = issue.url;

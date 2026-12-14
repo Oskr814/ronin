@@ -1,6 +1,6 @@
 import { extname } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { getItemDiscussions } from '@platform/github/github.js';
+import { readRepoIssue } from '@domains/model/repo-issues.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { evidenceUrl, publishEvidence } from '../runtime/evidence-store.js';
@@ -108,7 +108,7 @@ async function publishImages(issueNumber: number, draft: PrototypeDraft): Promis
 // for the comment that says so (PrototypeDeclined: the agent said no).
 export async function runIssuePrototype(request: Pick<PrototypeWorkerRequest, 'issueNumber' | 'appName' | 'instruction'>): Promise<PrototypeResult> {
   const { issueNumber, appName } = request;
-  const issue = (await getItemDiscussions(issueNumber, undefined)).issue;
+  const issue = await readRepoIssue(issueNumber).catch(() => null);
   return makePrototype(
     {
       key: `issue-${issueNumber}`,

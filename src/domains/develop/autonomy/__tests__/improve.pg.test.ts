@@ -2,11 +2,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 
-const createIssue = vi.fn(async () => ({ number: 12, url: 'https://github.com/northwind/shoppingcart/issues/12' }));
-vi.mock('@platform/github/github.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@platform/github/github.js')>()),
-  createIssue: (...a: unknown[]) => createIssue(...(a as [])),
-}));
+// The issue goes out through the repo's issues integration (#970, repo-issues.ts).
+const openRepoIssue = vi.fn(async () => ({ url: 'https://github.com/northwind/shoppingcart/issues/12' }));
+vi.mock('@domains/model/repo-issues.js', () => ({ openRepoIssue: (...a: unknown[]) => openRepoIssue(...(a as [])) }));
 
 const { decideProposal, listProposals, ProposalError, saveProposals } = await import('../improve.js');
 const { currentInstructions } = await import('@platform/agents/skills.js');
@@ -34,7 +32,10 @@ describe.skipIf(!TEST_DATABASE_URL)('improvement_proposals (#739)', () => {
     expect(added).toMatchObject({ status: 'applied', result: 'versión 1 de read-request' });
     expect((await currentInstructions(db, 'tienda')).map((i) => i.text)).toEqual(['Propón primero lo que existe.']);
     expect(issue.result).toBe('https://github.com/northwind/shoppingcart/issues/12');
-    expect(createIssue).toHaveBeenCalledWith('Lineamientos: DESIGN.md', expect.stringContaining('- Sin colores fuera de la paleta.'), []);
+    expect(openRepoIssue).toHaveBeenCalledWith(
+      { title: 'Lineamientos: DESIGN.md', body: expect.stringContaining('- Sin colores fuera de la paleta.') },
+      `improve:${guideline.id}`,
+    );
     expect(dropped.status).toBe('dismissed');
     expect(await listProposals(db, ['northwind/shoppingcart'])).toEqual([]);
     await expect(decideProposal(db, ronin.id, 'apply', 'ana', inRepo)).rejects.toThrow(ProposalError);
