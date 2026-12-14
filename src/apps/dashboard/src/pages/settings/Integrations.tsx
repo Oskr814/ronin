@@ -1,4 +1,5 @@
 import { Claude } from './components/Integrations/Claude.js';
+import { Codex } from './components/Integrations/Codex.js';
 import { Github } from './components/Integrations/Github.js';
 import { Jira } from './components/Integrations/Jira.js';
 import { Linear } from './components/Integrations/Linear.js';
@@ -22,6 +23,7 @@ export { Missing } from './components/Integrations/Missing.js';
 export const PAGES: Record<string, { name: string; logo: string }> = {
   github: { name: 'GitHub', logo: 'github' },
   claude: { name: 'Claude', logo: 'claude' },
+  codex: { name: 'Codex', logo: 'openai' },
   linear: { name: 'Linear', logo: 'linear' },
   jira: { name: 'JIRA', logo: 'jira' },
 };
@@ -38,6 +40,7 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
     );
   if (page === 'github') return <Github x={x} data={data} slug={slug} />;
   if (page === 'claude') return <Claude d={d} data={data} slug={slug} />;
+  if (page === 'codex') return <Codex data={data} slug={slug} />;
   if (page === 'linear') return <Linear x={x} />;
   if (page === 'jira') return <Jira x={x} />;
   return <p className="bad">Esa integración no está en ronin.</p>;

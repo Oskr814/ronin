@@ -42,7 +42,7 @@ const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: stri
     lead: 'Al menos uno, obligatorio: quienes corren las tareas.',
     cards: [
       { id: 'claude', name: 'Claude', logo: 'claude', page: 'claude' },
-      { id: 'codex', name: 'Codex', logo: 'openai' },
+      { id: 'codex', name: 'Codex', logo: 'openai', page: 'codex' },
     ],
   },
 ];
@@ -57,8 +57,9 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   // installation: another workspace's isn't connected here.
   const own = data.workspaces?.workspaces.find((w) => w.slug === slug)?.agents ?? [];
   const mine = new Set(own.filter((a) => a.integration === 'claude').map((a) => a.account));
-  // A Codex account, connected from the terminal while it has no page (#921).
+  // Its Codex account (#1019), and whether it still has its session.
   const codex = own.find((a) => a.integration === 'codex');
+  const codexAccount = codex ? data.codex?.accounts?.find((a) => a.account === codex.account) : undefined;
   const agents = data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0;
   const github = x.code?.github ?? null;
 
@@ -74,7 +75,11 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
       return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
     }
     if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
-    if (r === 'agent' && id === 'codex' && codex) return [true, codex.default ? '● En uso' : '● Conectada'];
+    if (r === 'agent' && id === 'codex') {
+      if (!codex) return [null, 'Disponible'];
+      if (codexAccount && (codexAccount.lostAt || !codexAccount.signedIn)) return [false, '○ Sin sesión'];
+      return [true, codex.default ? '● En uso' : '● Conectada'];
+    }
     if (r === 'issues' && id === 'linear') {
       const scope = x.linear?.scope;
       if (x.issues?.integration === 'linear') return [true, `● En uso · ${scope?.teamKey ?? ''}`];

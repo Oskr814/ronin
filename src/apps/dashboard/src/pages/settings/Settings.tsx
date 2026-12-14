@@ -15,6 +15,7 @@ import { accessKey } from './WorkspaceAccess.js';
 import type {
   Access,
   Accounts as AccountsData,
+  CodexAccounts,
   Connections as ConnectionsData,
   Integrations as IntegrationsData,
   LogEntry,
@@ -39,6 +40,8 @@ export interface Data {
   repos?: Repos;
   connections?: ConnectionsData;
   accounts?: AccountsData;
+  // The Codex accounts (#1019): its card and its page.
+  codex?: CodexAccounts;
   integrations?: IntegrationsData;
   workspaces?: WorkspacesData;
   // A workspace's Acceso (#713).
@@ -115,6 +118,11 @@ export function Settings() {
     enabled: ready && inWorkspace,
     queryFn: () => ok(client.api.settings.accounts.$get()) as Promise<unknown> as Promise<AccountsData>,
   });
+  const codex = useQuery({
+    queryKey: ['settings', 'codex'],
+    enabled: ready && inWorkspace,
+    queryFn: () => ok(client.api.settings.codex.$get()) as Promise<unknown> as Promise<CodexAccounts>,
+  });
   const workspace = view.workspace || null;
   const integrations = useQuery({
     queryKey: ['settings', 'integrations', workspace ?? ''],
@@ -149,7 +157,7 @@ export function Settings() {
     queryFn: () => ok(client.api['portal-admin'].$get()) as Promise<unknown> as Promise<Portal>,
   });
 
-  const queries = [main, log, repos, connections, accounts, integrations, workspaces, access, user, team, portal];
+  const queries = [main, log, repos, connections, accounts, codex, integrations, workspaces, access, user, team, portal];
   const error = queries.find((q) => q.error)?.error;
   useEffect(() => {
     if (error instanceof ApiError && error.status === 401) shell.unauthorized(error.message);
@@ -162,6 +170,7 @@ export function Settings() {
     repos: repos.data,
     connections: connections.data,
     accounts: accounts.data,
+    codex: codex.data,
     integrations: integrations.data,
     access: access.data,
     workspaces: workspaces.data,

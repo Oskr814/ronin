@@ -238,7 +238,7 @@ export class CodexAgent implements AgentIntegration {
   // How this account signs in again (agent-login.ts), where it keeps its login.
   loginHint(): string {
     const home = accountHome(this.codexHome);
-    return `Vuelve a iniciar sesión con \`codex login --device-auth\` y CODEX_HOME=${home}: con Docker, \`docker compose exec -e CODEX_HOME=${home} ronin codex login --device-auth\`; en modo personal, \`scripts/local.sh codex-login ${this.account}\`.`;
+    return `Vuelve a iniciar sesión en Ajustes, en la página de Codex de su workspace, o con \`codex login --device-auth\` y CODEX_HOME=${home}: con Docker, \`docker compose exec -e CODEX_HOME=${home} ronin codex login --device-auth\`; en modo personal, \`scripts/local.sh codex-login ${this.account}\`.`;
   }
 
   // A run's lost login waits on the account; a call aside's only fails (#994).
