@@ -49,7 +49,7 @@ Los demás comandos del asistente:
 | `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
 | `scripts/local.sh logs` | Sigue su log. |
 | `scripts/local.sh connections` | Sus integraciones y qué le falta para trabajar; con `use-github-issues`, elige GitHub Issues. |
-| `scripts/local.sh codex-login [cuenta]` | Inicia sesión en una cuenta de Codex (sin nombre, `default`) con un código en el navegador. La primera vez, la elige como el agente del workspace, en vez de Claude. Si después pierde su sesión, el mismo comando la vuelve a iniciar y lo que esperaba sigue. |
+| `scripts/local.sh codex-login [cuenta]` | Inicia sesión en una cuenta de Codex (sin nombre, `default`) con un código en el navegador. La primera vez, la elige como el agente del workspace, en vez de Claude. Cada vez lee los modelos que tiene la cuenta, los que ofrece **Modelo en** en Ajustes. Si después pierde su sesión, el mismo comando la vuelve a iniciar y lo que esperaba sigue. |
 | `scripts/local.sh manifest <owner/nombre> [archivo \| --quitar]` | El [`ronin.app.json` que ronin guarda](/ronin/referencia/app-json/#si-el-repositorio-no-puede-tenerlo) para un repositorio que no puede tener el suyo: guarda el archivo, lo quita con `--quitar` o, sin nada, lo muestra. También se edita en Ajustes, en la página del repositorio. |
 | `scripts/local.sh stop` | Lo para. Antes espera a que terminen las corridas en curso, hasta 30 minutos: no las corta. Lo que sabe queda en sus volúmenes, y lo que esté en cola sigue cuando lo levantes. |
 

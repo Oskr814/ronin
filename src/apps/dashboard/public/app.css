@@ -8110,6 +8110,17 @@ button.chip.goped:hover {
   min-width: 0;
   flex: 1 1 140px;
 }
+/* A level's model and effort: two columns of the same width in every level,
+   whatever its empty option says. */
+.aj-ctl-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 190px));
+  gap: var(--s-2);
+}
+.aj-ctl-pair .aj-in {
+  width: 100%;
+  min-width: 0;
+}
 .aj-ro {
   font:
     12.5px 'JetBrains Mono',

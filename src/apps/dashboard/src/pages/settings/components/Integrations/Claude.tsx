@@ -139,7 +139,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
                 label={TIER_NAME[tier]}
                 desc={TIER_HELP[tier]}
                 ctl={
-                  <span className="aj-ctl-row">
+                  <span className="aj-ctl-pair">
                     <ModelSelect
                       models={list?.models}
                       value={now?.model ?? ''}

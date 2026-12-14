@@ -17,7 +17,8 @@
 //                                        or ~/.codex without it)
 //   pnpm connections use-claude          back to a Claude account as its agent: --account <name>
 //   pnpm connections signed-in           an agent account signed in again (#921): what waited
-//                                        on its login goes on now: --agent codex --account <name>
+//                                        on its login goes on now: --agent codex --account <name>;
+//                                        its models are read again, as with use-codex
 //   pnpm connections next                the steps left, one per line (exit 3 before
 //                                        the first import: there's no workspace yet)
 //
@@ -44,6 +45,7 @@ import {
   workspacesReadiness,
 } from '@platform/integrations/registry/credentials.js';
 import { useClaudeAgent, useCodexAgent, useGithubIssues, useJiraIssues, useLinearIssues } from '@domains/workspaces/connections.js';
+import { readModelsOnConnect } from '@domains/workspaces/agent-models.js';
 import { nextSteps } from './next-steps.js';
 import { install } from '@platform/config/reach.js';
 
@@ -155,6 +157,8 @@ switch (positionals[0]) {
   case 'use-codex': {
     if (!values.account) throw new Error('Falta la cuenta: pnpm connections use-codex --account <nombre> [--codex-home <carpeta>]');
     await useCodexAgent(db, by, slug, { account: values.account, codexHome: values['codex-home'] ?? '' });
+    // Its models, as when it signs in from Ajustes: without them its selectors offer nothing.
+    await readModelsOnConnect('codex', values.account);
     const workspace = await workspaceBySlug(db, slug);
     console.log(`Listo: el agente del workspace ${workspace?.name ?? ''} es la cuenta de Codex ${values.account}.`);
     break;
@@ -162,6 +166,8 @@ switch (positionals[0]) {
   case 'signed-in': {
     if (!values.agent || !values.account) throw new Error('Faltan el agente y la cuenta: pnpm connections signed-in --agent codex --account <nombre>');
     await loginBack(values.agent, values.account);
+    if (values.agent === 'codex' || values.agent === 'claude') await readModelsOnConnect(values.agent, values.account);
+
     console.log(`Listo: lo que esperaba la sesión de ${agentAccountText(values.agent, values.account)} sigue ahora.`);
     break;
   }
