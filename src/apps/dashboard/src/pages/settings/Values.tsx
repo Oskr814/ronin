@@ -34,7 +34,7 @@ function SettingRow({ s }: { s: Setting }) {
       <>
         <span className="aj-ov">● Cambiado en el tablero</span>
         <span>por defecto {word(s.base)}</span>
-        <button data-ajreset={s.key} onClick={() => save(s.key, null)}>
+        <button data-ajreset={s.key} onClick={() => void save(s.key, null)}>
           Volver al de por defecto
         </button>
       </>
@@ -43,9 +43,9 @@ function SettingRow({ s }: { s: Setting }) {
     );
   const ctl =
     s.type === 'bool' ? (
-      <Switch on={s.value as boolean} data-ajkey={s.key} label={label} onToggle={() => save(s.key, !s.value)} />
+      <Switch on={s.value as boolean} data-ajkey={s.key} label={label} onToggle={() => void save(s.key, !s.value)} />
     ) : s.type === 'text' ? (
-      <input className="aj-in mono" data-ajkey={s.key} defaultValue={String(s.value)} aria-label={label} ref={onCommit((el) => save(s.key, el.value))} />
+      <input className="aj-in mono" data-ajkey={s.key} defaultValue={String(s.value)} aria-label={label} ref={onCommit((el) => void save(s.key, el.value))} />
     ) : (
       <>
         <input
