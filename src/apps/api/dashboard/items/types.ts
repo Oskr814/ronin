@@ -294,6 +294,9 @@ export interface IssueView {
   status: 'in-progress' | 'blocked' | 'other';
   // A person paused it (#973): the tick starts nothing of it until Reanudar.
   paused?: WorkPause;
+  // Why it's blocked, from the model's open block: what the dashboard shows
+  // when the repo's state has no record of it.
+  block?: { reason: string; url: string; at: string };
   slices: Slice[];
   // Its PRs outside its slices, open or merged, the newest first: its
   // spec's (#772). A GitHub issue finds the open ones by «Closes #N» or its

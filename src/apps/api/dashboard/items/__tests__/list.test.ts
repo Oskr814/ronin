@@ -330,6 +330,15 @@ describe('buildItems', () => {
     expect(item).toMatchObject({ id: 'tienda/ENG-12', status: 'blocked', block });
   });
 
+  it("shows the model's block sentence when the repo's state kept none", () => {
+    const block = { reason: 'Excepción no manejada procesando el issue', url: 'https://northwind.atlassian.net/browse/PYT-12', at: '2026-12-14T09:00:00Z' };
+    const work = { id: 'tienda/PYT-12', key: 'PYT-12', title: 'El total', url: block.url, status: 'blocked' as const, block, slices: [] };
+
+    const [item] = buildItems([REPO], [], [github({ issues: [work] })]);
+
+    expect(item).toMatchObject({ status: 'blocked', block });
+  });
+
   it('ignores a block reason once the issue is not blocked anymore', () => {
     const [item] = buildItems([REPO], [], [github({ issues: [ISSUE_879], blocks: { 879: { reason: 'viejo', url: 'u', at: 'x' } } })]);
     expect(item.block).toBeUndefined();

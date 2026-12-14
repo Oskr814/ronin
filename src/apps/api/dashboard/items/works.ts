@@ -47,7 +47,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .execute(),
     db
       .selectFrom('blocks')
-      .select('entity_id')
+      .select(['entity_id', 'detail', 'created_at'])
       .where('entity_type', '=', 'work')
       .where('entity_id', 'in', ids)
       .where('reason', 'in', REFLECTED_BLOCK_REASONS)
@@ -91,7 +91,9 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .orderBy('changes.created_at', 'desc')
       .execute(),
   ]);
-  const blocked = new Set(blocks.map((b) => b.entity_id));
+  // Its open block (one at most, blocks_open): its sentence is what the
+  // dashboard shows, with or without email (#503).
+  const blockOf = new Map(blocks.map((b) => [b.entity_id, b]));
 
   return works.flatMap((work) => {
     const own = refs.filter((r) => r.entity_id === work.id);
@@ -115,6 +117,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       ...ended.filter((c) => c.work_id === work.id).flatMap((c) => linkedView(repo, c.external_id, c.url, 'closed', c.payload?.replacement)),
     ];
     const paused = (work.options as { paused?: WorkPause } | null)?.paused;
+    const block = blockOf.get(work.id);
 
     return [
       {
@@ -124,8 +127,9 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         ...(number !== undefined ? { number } : {}),
         title: work.title,
         url: ref?.url ?? '',
-        status: blocked.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
+        status: blockOf.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         ...(paused ? { paused } : {}),
+        ...(block?.detail ? { block: { reason: block.detail, url: ref?.url ?? '', at: new Date(block.created_at).toISOString() } } : {}),
         slices,
         ...(prs.length ? { prs } : {}),
         ...(linked.length ? { linked } : {}),
