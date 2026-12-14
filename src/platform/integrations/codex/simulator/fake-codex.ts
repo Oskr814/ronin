@@ -35,6 +35,12 @@ export interface FakeCodexScenario {
   // each; or the error it answers with.
   models?: unknown[][];
   modelsError?: string;
+  // app-server: what account/read and account/rateLimits/read answer (#1019).
+  account?: unknown;
+  rateLimits?: unknown;
+  // login --device-auth: what it prints, how long it waits for the browser,
+  // and how it ends; with code 0 it leaves `auth` as the account's auth.json.
+  login?: { stdout: string[]; waitMs?: number; exitCode?: number; auth?: unknown };
 }
 
 export interface FakeCodexCall {
@@ -111,10 +117,21 @@ if (process.argv[2] === 'app-server') {
           send({ id: m.id, result: { data: pages[at] ?? [], nextCursor: at + 1 < pages.length ? String(at + 1) : null } });
         }
       }
+      else if (m.method === 'account/read') send({ id: m.id, result: { account: scenario.account ?? null, requiresOpenaiAuth: true } });
+      else if (m.method === 'account/rateLimits/read') send(scenario.rateLimits ? { id: m.id, result: scenario.rateLimits } : { id: m.id, error: { message: 'not logged in' } });
       else if (m.id !== undefined) send({ id: m.id, result: {} });
     }
   });
   process.stdin.on('end', () => process.exit(0));
+} else if (process.argv[2] === 'login') {
+  record('');
+  const login = scenario.login ?? { stdout: [] };
+  for (const line of login.stdout) process.stdout.write(line + '\\n');
+  setTimeout(() => {
+    const code = login.exitCode ?? 0;
+    if (code === 0) fs.writeFileSync(path.join(home, 'auth.json'), JSON.stringify(login.auth ?? {}));
+    process.exit(code);
+  }, login.waitMs ?? 0);
 } else {
   let stdin = '';
   process.stdin.on('data', (c) => { stdin += c; });

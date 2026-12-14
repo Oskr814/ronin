@@ -10,6 +10,7 @@ import { AgentModels } from '@apps/dashboard/src/pages/settings/Values.js';
 import { EffortSelect, ModelSelect, modelName } from '../Models/ModelSelect.js';
 import { ModelsRow, StaleModels } from '../Models/ModelsRow.js';
 import { useAgentModels } from '../Models/useAgentModels.js';
+import { DefaultAgent } from './DefaultAgent.js';
 import { Missing } from './Missing.js';
 import { keyOf, queryOf } from './query.js';
 
@@ -116,6 +117,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
           <Row label="Conectar" desc="Con el token, la cuenta corre las tareas de sus repositorios." ctl={tokenInput} />
         )}
       </Sec>
+      <DefaultAgent data={data} slug={slug} />
       {w ? (
         <StaleModels list={list} values={[w.agent?.model ?? '', w.agent?.tiers?.normal?.model ?? '', w.agent?.tiers?.fast?.model ?? '']} agent="Claude" />
       ) : null}

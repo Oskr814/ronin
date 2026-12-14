@@ -33,6 +33,15 @@ import {
   workspaceRef,
   workspaceRefs,
 } from './manage.js';
+import {
+  cancelWorkspaceCodexLogin,
+  codexAccountsView,
+  codexLoginState,
+  measureCodexAccount,
+  removeWorkspaceCodex,
+  startWorkspaceCodexLogin,
+  useWorkspaceCodex,
+} from './codex-accounts.js';
 import { accountsView, probeAccountQuota, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
 import { agentModelsView, askAgentModels } from './agent-models.js';
 import { notifyChange } from '@platform/events/changes.js';
@@ -83,6 +92,9 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/repos/remove    { repo }: takes it out of ronin
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out; { connection, default: true }: the one that runs its tasks
 //   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
+//   POST /workspaces/<slug>/codex/login     { account }: `codex login --device-auth` for its Codex (#1019, workspaces/codex-accounts.ts)
+//   POST /workspaces/<slug>/codex           { account }: a Codex account already signed in; …/codex/remove takes it out
+//   GET  /codex                   the installation's Codex accounts; GET|POST /codex/<account>/login[/cancel], POST /codex/<account>/quota
 //   POST /workspaces/<slug>/agent           { model?, effort? }: its runs' (#713), null for the general
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET|POST /workspaces/<slug>/autonomy  its Autonomía (#739): develop/autonomy/routes.ts, mounted next to these
@@ -179,6 +191,22 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/claude/remove', workspaces, onlyJson, async (c) =>
         c.json(await removeWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? ''), 200),
       )
+      // A workspace's Codex (#1019).
+      .post('/workspaces/:slug/codex/login', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await startWorkspaceCodexLogin(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/workspaces/:slug/codex/remove', workspaces, onlyJson, async (c) =>
+        c.json(await removeWorkspaceCodex(c.env.session.login, c.req.param('slug') ?? ''), 200),
+      )
+      .post('/workspaces/:slug/codex', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await useWorkspaceCodex(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .get('/codex', workspaces, async (c) => c.json(await codexAccountsView(), 200))
+      .get('/codex/:account/login', workspaces, async (c) => c.json(codexLoginState(c.req.param('account')), 200))
+      .post('/codex/:account/login/cancel', workspaces, onlyJson, async (c) =>
+        c.json(cancelWorkspaceCodexLogin(c.env.session.login, c.req.param('account')), 200),
+      )
+      .post('/codex/:account/quota', workspaces, onlyJson, async (c) => c.json(await measureCodexAccount(c.env.session.login, c.req.param('account')), 200))
       // A workspace's instructions for ronin's skills (#739).
       .get('/workspaces/:slug/skills', workspaces, async (c) => c.json(await skillsView(c.req.param('slug') ?? ''), 200))
       .post('/workspaces/:slug/skills', workspaces, onlyJson, json(), anyObject(), async (c) =>
