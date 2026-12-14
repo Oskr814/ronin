@@ -67,8 +67,8 @@ export function Item({ id }: { id: string }) {
 
   // The keys, before the shell's (which has what it opens on top): what
   // the page takes doesn't reach the shell.
-  const live = useRef({ v, menu, asked, decide, review, fasked });
-  live.current = { v, menu, asked, decide, review, fasked };
+  const live = useRef({ v, menu, asked, decide, review, fasked, pick });
+  live.current = { v, menu, asked, decide, review, fasked, pick };
   useEffect(() => {
     const navigate = (event: KeyboardEvent, v: ItemPage): boolean => {
       const prev = seq.current.key;
@@ -127,7 +127,7 @@ export function Item({ id }: { id: string }) {
       return false;
     };
     const onKey = (event: KeyboardEvent) => {
-      const { v, menu, asked, decide, review, fasked } = live.current;
+      const { v, menu, asked, decide, review, fasked, pick } = live.current;
       if (!v || document.getElementById('keys-help')) return;
       if (shellLayer()) return;
       const taken = () => event.stopPropagation();

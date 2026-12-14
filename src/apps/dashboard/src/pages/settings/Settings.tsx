@@ -69,7 +69,7 @@ export function Settings() {
   const [chosen, setChosen] = useState(false);
   useEffect(() => {
     if (view.filter) keep(view.filter);
-  }, []);
+  }, [view.filter, keep]);
   const filter = chosen ? kept : (view.filter ?? kept);
   const chooseFilter = (f: string) => {
     setChosen(true);

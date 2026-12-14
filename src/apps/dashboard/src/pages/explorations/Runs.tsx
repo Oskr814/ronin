@@ -122,7 +122,7 @@ export function ExplorationRuns({ repo, app }: { repo: string; app: string }) {
   const open = kept?.key === key ? kept.runId : null;
   useEffect(() => {
     if (kept && kept.key !== key) keep(null);
-  }, [key]);
+  }, [key, kept, keep]);
 
   const query = useQuery({ queryKey: ['exploration-runs', repo, app], queryFn: () => runsOf(repo, app), refetchInterval: RUNS_EVERY_MS });
   const run = useQuery({

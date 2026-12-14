@@ -52,6 +52,8 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
   // A run asked for from elsewhere (Hoy's timeline), on Corridas.
   useEffect(() => {
     if (run) setView({ ...view, tab: 'runs', run });
+    // Only when a run is asked for: with `view`, changing tabs would go back to Corridas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run]);
 
   const query = useQuery({

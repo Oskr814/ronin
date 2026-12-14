@@ -133,6 +133,8 @@ export function MdView({ text, repo, onSelect, slots }: { text: string; repo: st
       next.set(i, holder);
     }
     setHolders(next);
+    // `wanted` stands for `slots`: its blocks, not the Map drawn anew each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, wanted]);
 
   const selected = () => {

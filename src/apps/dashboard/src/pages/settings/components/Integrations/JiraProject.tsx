@@ -10,9 +10,10 @@ const labelOf = (p: Project) => `${p.name} (${p.key})`;
 export function JiraProject({ projects, value, onChoose }: { projects: Project[]; value: string | null; onChoose: (key: string) => void }) {
   const list = useId();
   const current = projects.find((p) => p.key === value);
-  const [text, setText] = useState(current ? labelOf(current) : '');
+  const label = current ? labelOf(current) : '';
+  const [text, setText] = useState(label);
 
-  useEffect(() => setText(current ? labelOf(current) : ''), [current?.key, current?.name]);
+  useEffect(() => setText(label), [label]);
 
   // A whole option, as the list writes it, or a project's exact key.
   const match = (raw: string) => {

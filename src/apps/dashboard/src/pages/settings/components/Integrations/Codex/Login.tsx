@@ -78,6 +78,8 @@ export function LoginRow({ login, workspace, onEnd }: { login: CodexLogin; works
     else if (state.step === 'expired') shell.toast('El código venció sin que se ingresara. Se puede volver a intentar.');
     else if (state.step === 'failed') shell.toast(`No se pudo iniciar sesión en Codex. ${state.error ?? ''}`.trim());
     void read().then(onEnd);
+    // Once, when the login ends: the rest is what it ended with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.step]);
 
   const cancel = async () => {
