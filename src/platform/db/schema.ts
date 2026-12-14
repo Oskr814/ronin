@@ -947,6 +947,15 @@ export interface PrFlagsTable {
   updated_at: Stamp;
 }
 
+// The head of a PR a person last saw in Archivos (#955, apps/api/dashboard/items/visits.ts).
+export interface PrVisitsTable {
+  login: string;
+  repo: string;
+  pr: number;
+  head_sha: string;
+  visited_at: Stamp;
+}
+
 // A branch of ronin with another name on the repository (#991, platform/git/branch-names.ts).
 export interface BranchNamesTable {
   repo: string;
@@ -1038,6 +1047,7 @@ export interface Database {
   tracker_projects: TrackerProjectsTable;
   work_project_checks: WorkProjectChecksTable;
   pr_flags: PrFlagsTable;
+  pr_visits: PrVisitsTable;
   branch_names: BranchNamesTable;
   finding_issues: FindingIssuesTable;
 }

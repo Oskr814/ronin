@@ -101,3 +101,31 @@ describe('a PR’s commits in Archivos', () => {
     expect(reads).not.toHaveBeenCalled();
   });
 });
+
+describe('what came since the last visit (#955)', () => {
+  it('reads the PR’s files from one of its commits to a later one, once', async () => {
+    // Arrange
+    const B = fake.world.push(PROJECT, 'orden', { 'src/b.ts': 'nuevo\n' }, { message: 'Sumar b' });
+    const reads = vi.spyOn(fake, 'compareFiles');
+
+    // Act
+    const files = await commitFiles(ENTRY, PR, `${A}..${B}`);
+    await commitFiles(ENTRY, PR, `${A}..${B}`);
+
+    // Assert
+    expect(files.map((f) => [f.path, f.status])).toEqual([['src/b.ts', 'added']]);
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a range with a commit that isn’t the PR’s', async () => {
+    // Arrange
+    const reads = vi.spyOn(fake, 'compareFiles');
+
+    // Act
+    const other = await commitFiles(ENTRY, PR, `${'f'.repeat(40)}..${A}`).catch((e: unknown) => e);
+
+    // Assert
+    expect(other).toBeInstanceOf(CommitGone);
+    expect(reads).not.toHaveBeenCalled();
+  });
+});

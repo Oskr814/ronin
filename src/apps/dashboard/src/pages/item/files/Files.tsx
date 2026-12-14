@@ -1,6 +1,6 @@
 import { SourceSwitch } from './LiveFiles.js';
-import type { UseQueryResult } from '@tanstack/react-query';
-import { useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
 import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
@@ -11,7 +11,9 @@ import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { CommentsBar, PrCommentsBar } from './DraftComments.js';
 import type { Review } from '../Review.js';
 import { BIG_DIFF_LINES, pendingOf, type PrFile } from './diff.js';
-import { filesCaps, type FilesRead } from './model.js';
+import { filesCaps, filesKey, reloadFiles, type FilesRead } from './model.js';
+import { useArrived, useVisit } from './heads.js';
+import { rangeCommits, useCommits } from './commits.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { prefs } from './prefs.js';
 import type { Composing, FilesCtx } from './types.js';
@@ -68,6 +70,16 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const viewed = new Set(read?.viewed ?? []);
   const caps = filesCaps(v.item.repo);
   dropOldContents(key, data);
+  // Commits that arrived while it's shown wait for Recargar (#955); what changed
+  // since the person's last visit goes back to not viewed.
+  const qc = useQueryClient();
+  const arrivedHead = useArrived(key);
+  const commitsView = useCommits(key, Boolean(arrivedHead)).data;
+  const unview = useCallback(
+    (paths: string[]) => qc.setQueryData<FilesRead>(filesKey(key), (old) => old && { ...old, viewed: old.viewed.filter((p) => !paths.includes(p)) }),
+    [qc, key],
+  );
+  useVisit(key, data?.headSha, unview);
 
   const api = useFilesApi(key);
   // The PR's companion (#898): what was asked of it, and Archivos keeping it up while it's open.
@@ -147,6 +159,13 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       </div>
     );
 
+  const newCommits = arrivedHead && commitsView ? rangeCommits(commitsView, `${data.headSha}..${arrivedHead}`) : null;
+  const arrived = arrivedHead
+    ? {
+        title: newCommits?.length ? newCommits.map((c) => `${c.sha.slice(0, 7)} ${c.subject}`).join('\n') : 'Llegaron commits nuevos',
+        reload: () => reloadFiles(qc, key),
+      }
+    : null;
   const review0 = read?.review ?? null;
   const pending = pendingOf(review0);
   const live: FilesCtx = {
@@ -269,6 +288,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
             canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
+            arrived={arrived}
             redraw={redraw}
           />
           {present.shown && (

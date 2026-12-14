@@ -85,6 +85,20 @@ export function describeChangeContent({ h, open }: CodeContext): void {
     expect(files.map((f) => [f.path, f.status])).toEqual([['src/b.ts', 'added']]);
   });
 
+  it('da lo que cambió de un commit a otro más nuevo', async () => {
+    const { branch, sha: first } = await open({ files: { 'src/a.ts': 'uno\n' } });
+    await h().world.push(branch, { 'src/b.ts': 'dos\n' });
+    const third = await h().world.push(branch, { 'src/a.ts': 'UNO\n', 'src/c.ts': 'tres\n' });
+
+    const files = await code().compareFiles(h().project, first, third);
+
+    expect(files.map((f) => [f.path, f.status])).toEqual([
+      ['src/a.ts', 'modified'],
+      ['src/b.ts', 'added'],
+      ['src/c.ts', 'added'],
+    ]);
+  });
+
   it('da el texto de un archivo en un commit, y not_found si no está', async () => {
     const { sha } = await open({ files: { 'docs/léeme.md': '# Hola\n\nCon tildes: ñandú\n' } });
 

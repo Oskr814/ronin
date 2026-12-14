@@ -35,6 +35,10 @@ export interface CommitsView {
 // What a commit view shows: «unsent» is the unsent ones together.
 export const UNSENT = 'unsent';
 
+// The PR's commits after one up to a later one (<from>..<to>): what came
+// since the person's last visit (#955).
+export const RANGE = /^(\w+)\.\.(\w+)$/;
+
 export class CommitGone extends Error {}
 
 const commitsCache = new ReadCache<PrCommit[]>({
@@ -95,8 +99,9 @@ function remembered(key: string, fn: () => Promise<PrFile[]>): Promise<PrFile[]>
   return reading;
 }
 
-// The files of `ref`: one of the PR's commits, one not sent yet, or the
-// unsent ones together. Only those: never any commit of the repo.
+// The files of `ref`: one of the PR's commits, one not sent yet, the
+// unsent ones together, or the PR's from one of its commits to another.
+// Only those: never any commit of the repo.
 export async function commitFiles(entry: RepoEntry, pr: number, ref: string): Promise<PrFile[]> {
   const unsent = await unsentOf(entry, pr);
   const repo = entry.productRepo;
@@ -117,6 +122,20 @@ export async function commitFiles(entry: RepoEntry, pr: number, ref: string): Pr
           throw new CommitGone('ese commit ya no está en el taller');
         }),
       );
+    });
+  }
+
+  const range = RANGE.exec(ref);
+  if (range) {
+    const from = range[1]!;
+    const to = range[2]!;
+    const shas = new Set((await prCommits(entry, pr)).map((c) => c.sha));
+    if (!shas.has(from) || !shas.has(to)) throw new CommitGone('esos commits no son del pull request');
+
+    return remembered(`${repo}@${from}..${to}`, async () => {
+      const code = await codeOf(repo);
+
+      return code.code.compareFiles(code.project, from, to);
     });
   }
 

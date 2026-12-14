@@ -33,6 +33,22 @@ export interface CommitsView {
 // The unsent ones together.
 export const UNSENT = 'unsent';
 
+// The PR's commits after one up to another (#955): what came since the
+// person's last visit, as heads.ts's useSinceRange says.
+const RANGE = /^(\w+)\.\.(\w+)$/;
+
+// The commits a range takes, the oldest first; null when it isn't one, or
+// one of its ends is no longer the PR's (a force-push).
+export function rangeCommits(view: CommitsView, ref: string): PrCommit[] | null {
+  const range = RANGE.exec(ref);
+  if (!range) return null;
+
+  const from = view.commits.findIndex((c) => c.sha === range[1]);
+  const to = view.commits.findIndex((c) => c.sha === range[2]);
+
+  return from >= 0 && to > from ? view.commits.slice(from + 1, to + 1) : null;
+}
+
 // Past this many commits, the menu has a filter.
 export const FILTER_FROM = 10;
 
@@ -88,11 +104,12 @@ export function chooseCommit(item: string, ref: string | null): void {
 }
 
 // The one chosen, while it's still there: sent or discarded, or gone with a
-// force-push, Archivos goes back to the whole PR.
+// force-push, Archivos goes back to the whole PR. A range, while its ends are.
 export function useChosenCommit(item: string, view: CommitsView | undefined): string | null {
   const ref = useSyncExternalStore(subscribe, () => chosen.get(item) ?? null);
   if (!ref || !view) return null;
   if (ref === UNSENT) return view.unsent.length ? ref : null;
+  if (RANGE.test(ref)) return rangeCommits(view, ref) ? ref : null;
 
   return view.unsent.some((c) => c.sha === ref) || view.commits.some((c) => c.sha === ref) ? ref : null;
 }

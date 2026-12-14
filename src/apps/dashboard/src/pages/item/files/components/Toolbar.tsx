@@ -27,13 +27,48 @@ interface Props {
   canAsk: boolean;
   // What the person's review carries, or how to start one.
   review: ReactNode;
+  // Commits that arrived while the page is shown (#955): what they are, and how to show them.
+  arrived: { title: string; reload(): void } | null;
   redraw(): void;
 }
 
+const RELOAD = (
+  <svg
+    width="13"
+    height="13"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+    <path d="M21 3v6h-6" />
+  </svg>
+);
+
 // Above the diffs: the tree's button on a phone, which commits (#946), where the files come from,
 // unified or side by side, the presentation, what was asked of ronin, the count, the review,
-// and how many files were viewed.
-export function Toolbar({ item, data, files, tree, setTree, present, presentAfterReview, ronin, roninOpen, toggleRonin, seen, canAsk, review, redraw }: Props) {
+// how many files were viewed, and Recargar when commits arrived.
+export function Toolbar({
+  item,
+  data,
+  files,
+  tree,
+  setTree,
+  present,
+  presentAfterReview,
+  ronin,
+  roninOpen,
+  toggleRonin,
+  seen,
+  canAsk,
+  review,
+  arrived,
+  redraw,
+}: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? `https://github.com/${item.repo}/pull/${data.pr}` : null;
@@ -88,6 +123,12 @@ export function Toolbar({ item, data, files, tree, setTree, present, presentAfte
           <ProgressRing done={seen} total={files.length} />
           {seen} / {files.length} vistos
         </span>
+      )}
+      {arrived && (
+        <button type="button" className="btn-s reload" title={arrived.title} onClick={arrived.reload}>
+          {RELOAD}
+          Recargar
+        </button>
       )}
       {url && (
         <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">

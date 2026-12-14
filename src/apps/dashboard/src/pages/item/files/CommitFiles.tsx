@@ -2,10 +2,10 @@ import { ago } from '@ui/time.js';
 import { useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { DraftFiles, type DraftFile } from './LiveFiles.js';
 import { CommitPicker } from './components/CommitPicker.js';
-import { chooseCommit, placeOf, UNSENT, useCommitFiles, type CommitsView } from './commits.js';
+import { chooseCommit, placeOf, rangeCommits, UNSENT, useCommitFiles, type CommitsView } from './commits.js';
 
-// Archivos on one of the PR's commits, or on the changes asked of ronin not
-// sent yet (#946): read only, as a live session's (#752). A commit's lines
+// Archivos on one of the PR's commits, on what came since the person's last
+// visit (#955), or on the changes asked of ronin not sent yet (#946): read only, as a live session's (#752). A commit's lines
 // aren't the head's, where a comment goes; the unsent ones aren't on GitHub.
 
 const asDraft = (f: { path: string; status: string; additions: number; deletions: number; patch?: string }): DraftFile => ({
@@ -33,6 +33,20 @@ function CommitBar({ item, view, refName }: { item: SnapshotItem; view: CommitsV
           Ver todos
         </button>
         <p className="note">No están en {w.change.the}: no se comentan.</p>
+      </div>
+    );
+
+  // What came since the person's last visit (#955).
+  const since = rangeCommits(view, refName);
+  if (since)
+    return (
+      <div className="cmt-bar">
+        <span className="subj">Desde tu última visita</span>
+        <span className="who">{since.length === 1 ? '1 commit' : `${since.length} commits`}</span>
+        <button type="button" className="btn-s" onClick={() => go(null)}>
+          Ver todos
+        </button>
+        <p className="note">Para comentar, en «Todos los commits».</p>
       </div>
     );
 
@@ -76,9 +90,15 @@ export function CommitFiles({ item, view, refName }: { item: SnapshotItem; view:
     <DraftFiles
       item={item}
       anchor={`files-commit-${refName}`}
-      base={refName}
+      base={refName.split('..').at(-1)!}
       loading={q.isLoading}
-      empty={q.error ? `No se pudo leer el commit: ${q.error.message}` : 'El commit no cambia ningún archivo.'}
+      empty={
+        q.error
+          ? `No se pudo leer ${rangeCommits(view, refName) ? 'lo que cambió' : 'el commit'}: ${q.error.message}`
+          : rangeCommits(view, refName)
+            ? 'Esos commits no cambian ningún archivo.'
+            : 'El commit no cambia ningún archivo.'
+      }
       files={files}
       tool={<CommitPicker item={item.id} repo={item.repo} />}
       band={<CommitBar item={item} view={view} refName={refName} />}

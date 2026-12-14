@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useReducer } from 'react';
+import { useEffect, useReducer } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { reread, type ShellActions, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from '../model.js';
 import { capabilitiesOfRepo } from '@apps/dashboard/src/shell/state.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { pendingOf, type DiffThread, type PendingReview, type PrFile, type SeenThread } from './diff.js';
+import { keepShown, takeArrived, watchHead } from './heads.js';
 
 // A PR's "Files changed" (#111), as an item's page reads it: the files with
 // their patches and threads, read with ronin's token, and what's only the
@@ -13,6 +14,7 @@ import { pendingOf, type DiffThread, type PendingReview, type PrFile, type SeenT
 // theirs. Read when Archivos is first shown, or when something that carries
 // the pending review (the review panel, Ajustar) asks; again once old while
 // Archivos is shown, and after each write. An issue's is its moving PR's.
+// A read with another head while Archivos is shown waits for Recargar (#955, heads.ts).
 
 const EVERY_MS = 30_000;
 
@@ -83,7 +85,16 @@ async function read(qc: QueryClient, shell: ShellActions, key: string): Promise<
       ok(client.api.items[':id'].files.mine.$get({ param })).catch((e) => (e instanceof ApiError && e.status === 401 ? Promise.reject(e) : null)),
     ]);
     const before = qc.getQueryData<FilesRead>(filesKey(key));
-    return { data, viewed: mine ? mine.viewed : (before?.viewed ?? []), review: mine ? (mine.review as PendingReview | null) : (before?.review ?? null) };
+    const read: FilesRead = {
+      data,
+      viewed: mine ? mine.viewed : (before?.viewed ?? []),
+      review: mine ? (mine.review as PendingReview | null) : (before?.review ?? null),
+    };
+    const { shown, fresh } = keepShown(key, before, read);
+    // What arrived, for Recargar's list of them.
+    if (fresh) void qc.invalidateQueries({ queryKey: ['pr-commits', key] });
+
+    return shown;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) shell.unauthorized(e.message);
     throw e;
@@ -103,6 +114,19 @@ export function useFiles(key: string, shown: boolean) {
     gcTime: Infinity,
     refetchInterval: shown ? EVERY_MS : false,
   });
+  // Shown, a read with another head waits for Recargar, unless it's the
+  // opening's of what was read a while ago. Not shown any more, what
+  // arrived meanwhile is what it shows next.
+  useEffect(() => {
+    if (!shown) return;
+
+    watchHead(key, true, Date.now() - (qc.getQueryState(filesKey(key))?.dataUpdatedAt ?? 0) >= EVERY_MS);
+
+    return () => {
+      const next = watchHead(key, false);
+      if (next) qc.setQueryData(filesKey(key), next);
+    };
+  }, [qc, key, shown]);
   const files = q.data;
   const view: FilesView = {
     data: files ? { pr: files.data.pr, author: files.data.author, headSha: files.data.headSha, count: files.data.files.length } : null,
@@ -124,6 +148,13 @@ export function useFiles(key: string, shown: boolean) {
     reread: () => rereadFiles(qc, shell, key),
   };
   return { q, view };
+}
+
+// Recargar (#955): the files with the head that arrived, and its commits.
+export function reloadFiles(qc: QueryClient, key: string): void {
+  const next = takeArrived(key);
+  if (next) qc.setQueryData(filesKey(key), next);
+  void qc.invalidateQueries({ queryKey: ['pr-commits', key] });
 }
 
 // After writing on GitHub: the files and the item's comments are read again.

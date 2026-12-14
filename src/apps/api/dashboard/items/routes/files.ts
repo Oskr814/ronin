@@ -2,7 +2,8 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { config } from '@platform/config/config.js';
-import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
+import { getDb } from '@platform/db/db.js';
+import { anyObject, body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { expirePersonFiles, fileContent, knownPending, personFiles } from '../files.js';
@@ -13,6 +14,7 @@ import { expireGithub } from '../github.js';
 import { filesContext } from '../service.js';
 import { MAX_BODY, NO_PR } from './shared.js';
 import type { Wake } from '../types.js';
+import { visitFiles } from '../visits.js';
 
 // A PR's changed files and review threads, as "Files changed" (#111), and
 // what's done on them as the person.
@@ -47,6 +49,20 @@ export function filesRoutes({ wake }: { wake?: Wake } = {}) {
         const { viewed, review } = await personFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
         return c.json({ viewed, review: pendingView(review) }, 200);
       })
+      // The head the person sees now in Archivos (#955): what changed since
+      // their last visit goes back to not viewed, and where that visit was.
+      .post(
+        '/:id/files/visit',
+        onlyJson,
+        jsonBody(1024, 'falta el commit'),
+        body(z.object({ headSha: z.string().regex(/^[0-9a-f]{40}$/, 'falta el commit') })),
+        async (c) => {
+          const ctx = await filesContext(c.env.access, c.req.param('id'));
+          if (!ctx) return c.json(NO_PR, 404);
+
+          return c.json(await visitFiles(getDb(), ctx.entry, ctx.prNumber, c.env.session.login, c.req.valid('json').headSha), 200);
+        },
+      )
 
       // { action: comment | reply | resolve | viewed | pending-… | submit, … }
       .post('/:id/files/actions', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {

@@ -22,7 +22,7 @@ import { IntegrationError } from '../contract/errors.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 import type { FakeCi, StoredChange, StoredComment, StoredCommit } from './code/types.js';
 import { FakeCodeWorld } from './code/world.js';
-import { changeCommits, changeFiles, commitFiles, fileAt, listChanges, latestReviews } from './code/content.js';
+import { changeCommits, changeFiles, commitFiles, compareFiles, fileAt, listChanges, latestReviews } from './code/content.js';
 import { closeChange, commentAs, commentNumber, commentRef, discussion, reply, resolveThread, review, threadOf } from './code/review.js';
 import { FakePendingReviews, FakeReactions, FakeViewedFiles } from './code/person.js';
 import { FakeCiJobs, FakeReleases } from './code/ci.js';
@@ -30,12 +30,11 @@ import { FakeCiJobs, FakeReleases } from './code/ci.js';
 export { FakeCodeWorld } from './code/world.js';
 
 // An in-memory code host that keeps the code role's contract (#501, §10):
-// branches with their files, changes, checks per commit, the conversation
-// and the threads on the diff, reviews (also pending ones), merges, the CI
-// and releases. `world` plays the people (push, approve, merge or close by
-// hand) and the CI (checks). The parts are in code/: what a change carries
-// (content.ts), its conversation (review.ts), what's a person's own
-// (person.ts) and the CI and releases (ci.ts).
+// branches with their files, changes, checks per commit, the conversation and
+// the threads on the diff, reviews (also pending ones), merges, the CI and
+// releases. `world` plays the people (push, approve, merge or close by hand)
+// and the CI (checks). The parts are in code/: what a change carries (content.ts),
+// its conversation (review.ts), what's a person's own (person.ts) and the CI and releases (ci.ts).
 
 export type FakeCodeOptions = FakeOptions<CodeCapabilities>;
 
@@ -269,6 +268,12 @@ export class FakeCode implements CodeIntegration {
     this.failures.check('commitFiles');
 
     return commitFiles(this, project, sha);
+  }
+
+  async compareFiles(project: ProjectRef, from: string, to: string): Promise<ChangedFile[]> {
+    this.failures.check('compareFiles');
+
+    return compareFiles(this, project, from, to);
   }
 
   async fileAt(project: ProjectRef, sha: string, path: string): Promise<string> {

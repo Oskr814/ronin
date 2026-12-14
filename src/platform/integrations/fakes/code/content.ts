@@ -87,6 +87,10 @@ export function commitFiles(fake: FakeCode, project: ProjectRef, sha: string): C
   return treeDiff(commit.parent ? (fake.commits.get(commit.parent)?.tree ?? new Map()) : new Map(), commit.tree);
 }
 
+export function compareFiles(fake: FakeCode, project: ProjectRef, from: string, to: string): ChangedFile[] {
+  return treeDiff(commitOf(fake, project, from).tree, commitOf(fake, project, to).tree);
+}
+
 export function fileAt(fake: FakeCode, project: ProjectRef, sha: string, path: string): string {
   const text = commitOf(fake, project, sha).tree.get(path);
   if (text === undefined) throw new IntegrationError('not_found', `${path} no está en ${sha}`);
