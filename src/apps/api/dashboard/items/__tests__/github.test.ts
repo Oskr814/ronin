@@ -21,6 +21,7 @@ const listPreviewStates = vi.fn();
 vi.mock('@domains/previews/preview.js', () => ({ listPreviewStates: () => listPreviewStates() }));
 
 const { linkPrs, repoGithub, resetGithubCache } = await import('../github.js');
+const { setBranchNames, clearBranchNames } = await import('@platform/git/branch-names.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
 const WORK_879 = {
@@ -230,5 +231,46 @@ describe('linkPrs', () => {
         open,
       ),
     ).toEqual({});
+  });
+
+  it("doesn't take the number of a work's key in its branch as an issue (#1000)", () => {
+    // Arrange
+    const prs = [
+      { number: 950, headRefName: 'ronin/san-30/slice-1' },
+      { number: 951, headRefName: 'feat/san-405-algo' },
+    ];
+
+    // Act
+    const links = linkPrs(prs, {}, issues, new Set([...open, 30]));
+
+    // Assert
+    expect(links).toEqual({});
+  });
+
+  it('leaves a PR of a work of another tracker with its work, whatever it closes (#1000)', () => {
+    // Arrange
+    const works = [...issues, { slices: [{ index: 0, title: 's', checked: false, prNumber: 952 }], prs: [953] }];
+    const prs = [
+      { number: 952, headRefName: 'ronin/san-30/slice-1' },
+      { number: 953, headRefName: 'ronin/san-30/spec' },
+    ];
+
+    // Act
+    const links = linkPrs(prs, { 952: [405] }, works, open);
+
+    // Assert
+    expect(links).toEqual({});
+  });
+
+  it("reads a renamed branch by ronin's name for it (#991)", () => {
+    // Arrange
+    setBranchNames('acme/product', { 'ronin/san-30/slice-1': '30-validar-stock' });
+
+    // Act
+    const links = linkPrs([{ number: 954, headRefName: '30-validar-stock' }], {}, issues, new Set([30]), 'acme/product');
+
+    // Assert
+    expect(links).toEqual({});
+    clearBranchNames();
   });
 });
