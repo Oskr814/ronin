@@ -71,10 +71,19 @@ export async function closeChangesOfClosed(db: Db, repo: string): Promise<number
     const state = (await code.code.getChange(code.change(pr))).state;
     if (state === 'open') continue;
 
-    const kept = await setAsideClosed(pr).catch((error) => {
-      log.error(`compañero ${repo}#${pr}: no se pudieron apartar los cambios sin enviar`, error);
-      return null;
-    });
+    // If they can't go to their branch, they stay as they are, and the next
+    // tick tries again: closed without that, the workshop would keep them
+    // marked, and a run of ronin would wait on it forever.
+    let kept: string | null;
+    try {
+      kept = await setAsideClosed(pr);
+    } catch (error) {
+      log.error(
+        `compañero ${repo}#${pr}: no se pudieron apartar los cambios sin enviar del pull request cerrado; se vuelve a intentar en el próximo tick`,
+        error,
+      );
+      continue;
+    }
     await closeOrphanChanges(db, repo, pr, kept ? `el pull request se cerró: quedaron en la rama ${kept}` : 'el pull request se cerró');
     closed.push(pr);
   }

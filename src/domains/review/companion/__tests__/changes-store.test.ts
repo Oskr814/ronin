@@ -186,4 +186,20 @@ describe.skipIf(!TEST_DATABASE_URL)("the changes asked of a PR's companion", () 
     expect(view.changes[0]).toMatchObject({ status: 'discarded', error: 'el pull request se cerró: quedaron en la rama feature-vivo' });
     expect((await listChanges(db, AT.repo, 13)).changes[0]?.status).toBe('done');
   });
+
+  it('leaves them as they are when they cannot go to their branch, for the next tick', async () => {
+    // Arrange
+    const asked = await askChange(db, AT, 'ana-dev');
+    await finishChange(db, asked.id, DONE);
+    vi.mocked(codeOf).mockResolvedValue({ code: { getChange: async () => ({ state: 'closed' }) }, change: (n: number) => n } as never);
+    vi.mocked(setAsideClosed).mockRejectedValueOnce(new Error('push refused'));
+
+    // Act
+    const closed = await closeChangesOfClosed(db, AT.repo);
+    const view = await listChanges(db, AT.repo, 12);
+
+    // Assert
+    expect(closed).toEqual([]);
+    expect(view.changes[0]?.status).toBe('done');
+  });
 });
