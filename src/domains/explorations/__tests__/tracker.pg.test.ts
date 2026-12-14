@@ -6,8 +6,6 @@ import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 const gh = {
-  closeIssueNotPlanned: vi.fn(async (..._args: unknown[]) => true),
-  commentOnIssue: vi.fn(async (..._args: unknown[]) => {}),
   createIssue: vi.fn(async (..._args: unknown[]) => ({ number: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' })),
 };
 vi.mock('@platform/github/github.js', () => gh);
@@ -19,6 +17,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 }));
 
 const { closeExplorationIssue, commentOnExplorationIssue, openExplorationIssue } = await import('../tracker.js');
+const { forgetIssuesOf } = await import('@platform/integrations/registry/issues-of.js');
 
 // What an exploration opens, closes and writes on (#501, B7e), against a
 // real Postgres: a work of the model when the repo's issues are in Linear,
@@ -55,6 +54,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     ] as const)
       await db.deleteFrom(table).execute();
     for (const fn of Object.values(gh)) fn.mockClear();
+    forgetIssuesOf();
     linear = (
       await db
         .insertInto('connections')
@@ -102,7 +102,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
       expect.stringContaining('Se aprobó el pull request de exploración #7.'),
       expect.stringContaining('la ficha F-0003 se rechazó'),
     ]);
-    expect(gh.closeIssueNotPlanned).not.toHaveBeenCalled();
     await expect(closeExplorationIssue('ENG-9', 'no')).rejects.toThrow('ENG-9 no está en el modelo');
   });
 
@@ -110,13 +109,32 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
 
     const opened = await openExplorationIssue(issue);
-    await closeExplorationIssue(41, 'Cierro este issue.');
-    await commentOnExplorationIssue(41, 'Aprobado.');
 
     expect(opened).toEqual({ id: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' });
     expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body, issue.labels);
-    expect(gh.closeIssueNotPlanned).toHaveBeenCalledWith(41, 'Cierro este issue.');
-    expect(gh.commentOnIssue).toHaveBeenCalledWith(41, 'Aprobado.');
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+
+  it("with GitHub Issues, closes and comments through the installation's GitHub connection", async () => {
+    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
+    const github = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'github', name: 'GitHub', roles: ['code', 'issues'], actor_profile: 'app', credential_kind: 'token', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    fake = new FakeIssues({ connectionId: github });
+    tracker.issues = fake;
+    const { ref } = await fake.create({ title: 'F-0003', body: 'la ficha', project: { repo: REPO } }, 'k');
+    const number = Number(ref.id);
+
+    await commentOnExplorationIssue(number, 'Aprobado.');
+    const closed = await closeExplorationIssue(number, 'Cierro este issue.');
+    const again = await closeExplorationIssue(number, 'Cierro este issue.');
+
+    expect([closed, again]).toEqual([true, false]);
+    expect((await fake.get(ref)).closedReason).toBe('not_planned');
+    expect(fake.world.comments(ref).map((c) => c.body)).toEqual(['Aprobado.', 'Cierro este issue.']);
   });
 });

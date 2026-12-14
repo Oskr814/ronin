@@ -46,7 +46,7 @@ describe('runFindingCardAction', () => {
       post,
     );
     expect(post).toHaveBeenCalledWith(
-      'gho_user',
+      'oskr814',
       'acme/product',
       840,
       'docs/exploration/backoffice/findings/F-0017-x.md',
@@ -57,7 +57,7 @@ describe('runFindingCardAction', () => {
 
   it('sends a finding to development with or without context, never one already decided', async () => {
     await runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'desarrollar', ficha: 'backoffice/F-0017' }, post);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 840, 'docs/exploration/backoffice/findings/F-0017-x.md', 'Desarrollar ya.');
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 840, 'docs/exploration/backoffice/findings/F-0017-x.md', 'Desarrollar ya.');
     await expect(runFindingCardAction(ENTRY, PR, REVIEW, SESSION, { action: 'desarrollar', ficha: 'backoffice/F-0015' }, post)).rejects.toThrow(
       'ya está rechazada',
     );
@@ -87,7 +87,7 @@ describe('runGeneralComment', () => {
   it('comments on the PR as the person, mentioning ronin so the exploration flow reads it', async () => {
     expect(generalComment('los de mobile se resuelven con F-0003')).toBe('@ronin-agent los de mobile se resuelven con F-0003');
     await runGeneralComment(ENTRY, PR, SESSION, { text: ' los de mobile se resuelven con F-0003 ' }, post);
-    expect(post).toHaveBeenCalledWith('gho_user', 'acme/product', 840, '@ronin-agent los de mobile se resuelven con F-0003');
+    expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 840, '@ronin-agent los de mobile se resuelven con F-0003');
     await expect(runGeneralComment(ENTRY, PR, SESSION, { text: '  ' }, post)).rejects.toBeInstanceOf(FindingCardActionError);
   });
 });
@@ -114,9 +114,9 @@ describe('runApprove', () => {
     const approve = vi.fn().mockResolvedValue({ id: 3, url: 'https://github.com/acme/product/pull/840#pullrequestreview-3' });
     const review = { ...REVIEW, fichas: [{ ...ficha('F-0017'), comments: [] }] };
     await runApprove(ENTRY, PR, review as any, SESSION, { text: ' las de catálogos primero ' }, approve);
-    expect(approve).toHaveBeenCalledWith('gho_user', 'acme/product', 840, 'las de catálogos primero');
+    expect(approve).toHaveBeenCalledWith('oskr814', 'acme/product', 840, 'las de catálogos primero');
     await runApprove(ENTRY, PR, review as any, SESSION, {}, approve);
-    expect(approve).toHaveBeenLastCalledWith('gho_user', 'acme/product', 840, undefined);
+    expect(approve).toHaveBeenLastCalledWith('oskr814', 'acme/product', 840, undefined);
   });
 
   it('does not approve while ronin is still applying a comment', async () => {

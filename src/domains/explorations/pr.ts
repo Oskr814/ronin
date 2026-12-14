@@ -7,7 +7,8 @@ import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConv
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { runOn } from '@platform/agents/agent-task.js';
 import { repoAgent } from '@platform/agents/repo-agent.js';
-import { createPullRequest, findOpenPrByHead, listIssuesWithLabel, listOpenPrsByHeadPrefix, setPullRequestBody } from '@platform/github/github.js';
+import { listIssuesWithLabel } from '@platform/github/github.js';
+import { openExplorationChange, openExplorationChanges, setExplorationBody } from './change.js';
 import { EXPLORATION_DIR, findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
 import type { ExplorationMemory, Finding, FindingMeta, IssueId } from './types.js';
 import { host } from '@platform/host/host.js';
@@ -61,8 +62,8 @@ async function remoteBranchExists(branch: string): Promise<boolean> {
 // somehow there are more), or a new one named after today — "<today>-2" and
 // on when a merged PR already used that name.
 export async function currentBatch(today: string): Promise<{ batch: string; prNumber?: number }> {
-  const open = (await listOpenPrsByHeadPrefix(EXPLORATION_BRANCH_PREFIX)).sort((a, b) => a.number - b.number)[0];
-  const openBatch = open && batchOfBranch(open.headRefName);
+  const open = (await openExplorationChanges({ branchPrefix: EXPLORATION_BRANCH_PREFIX })).sort((a, b) => a.number - b.number)[0];
+  const openBatch = open && batchOfBranch(open.branch);
   if (open && openBatch) return { batch: openBatch, prNumber: open.number };
   await git(activeRepo().productRepoPath, ['fetch', 'origin']);
   for (let n = 1; ; n++) {
@@ -370,13 +371,13 @@ export async function renderDigestFor(batch: string, batchDir: string): Promise<
 export async function upsertExplorationPr(batch: string, batchDir: string): Promise<number> {
   const branch = explorationBranch(batch);
   const body = await renderDigestFor(batch, batchDir);
-  const open = await findOpenPrByHead(branch);
+  const [open] = await openExplorationChanges({ branch });
   if (open) {
-    if (open.body !== body) await setPullRequestBody(open.number, body);
+    await setExplorationBody(open, body);
     return open.number;
   }
   const convention = await repoCommitConvention(batchDir, baseRef());
   const text = convention.language === 'es' ? `exploración de ronin desde ${batch}` : `ronin exploration since ${batch}`;
   const title = convention.style === 'conventional' ? `docs(exploration): ${text}` : `${text[0].toUpperCase()}${text.slice(1)}`;
-  return createPullRequest({ head: branch, base: baseBranchName(), title, body, draft: false });
+  return openExplorationChange({ branch, base: baseBranchName(), title, body });
 }

@@ -1,19 +1,19 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
 import type { ExplorationPr, ExplorationReview, FindingCard } from './types.js';
 import type { FindingDecision } from '@domains/knowledge/types.js';
-import { approvePr, commentOnFile, commentOnIssue, type Posted } from '@platform/github/github-as-user.js';
+import { approveAs, commentOnChangeAs, commentOnFileAs, type Posted } from './change.js';
 import { DomainError } from '@platform/errors.js';
 import type { Db } from '@platform/db/db.js';
 import { decide, listDecisions, undecide } from '../knowledge/decisions.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 
 // Deciding on a finding from the dashboard (#93): a comment on its file in
-// the exploration PR, written as whoever is logged in — what they'd write in
-// "Files changed". domains/explorations/flow.ts reads it like any other comment on a
+// the exploration PR, written as whoever is logged in (their account in the
+// repo's code integration, #970) — what they'd write in "Files changed". domains/explorations/flow.ts reads it like any other comment on a
 // finding (pendingFeedback) and classifies it: reject, edit (and redo the
 // after), open an issue, answer. So the comment says what it asks for in
 // plain words, and needs no mention: a new comment on a finding is feedback.
@@ -77,7 +77,7 @@ export async function runFindingCardAction(
   review: ExplorationReview,
   session: Session,
   request: FindingCardActionRequest,
-  post: (token: string, repo: string, prNumber: number, path: string, body: string) => Promise<Posted> = commentOnFile,
+  post: (login: string, repo: string, prNumber: number, path: string, body: string) => Promise<Posted> = commentOnFileAs,
   ask?: AskRonin,
 ): Promise<(Posted | { command: Command }) & { ficha: string }> {
   const action = ACTIONS.find((a) => a === request.action);
@@ -102,7 +102,7 @@ export async function runFindingCardAction(
     log.info(`tablero: ${session.login} pidió ${action} en ${card.id} de ${entry.productRepo}#${pr.number} (comando ${command.id})`);
     return { command, ficha: `${card.app}/${card.id}` };
   }
-  const posted = await post(session.token, entry.productRepo, pr.number, card.path, body);
+  const posted = await post(session.login, entry.productRepo, pr.number, card.path, body);
   log.info(`tablero: ${session.login} comentó ${action} en ${card.id} de ${entry.productRepo}#${pr.number} (${posted.url})`);
   return { ...posted, ficha: `${card.app}/${card.id}` };
 }
@@ -119,13 +119,13 @@ export async function runGeneralComment(
   pr: ExplorationPr,
   session: Session,
   request: { text?: unknown },
-  post: (token: string, repo: string, number: number, body: string) => Promise<Posted> = commentOnIssue,
+  post: (login: string, repo: string, number: number, body: string) => Promise<Posted> = commentOnChangeAs,
   ask?: AskRonin,
 ): Promise<Posted | { command: Command }> {
   const text = typeof request.text === 'string' ? request.text.trim().slice(0, MAX_TEXT) : '';
   if (!text) throw new FindingCardActionError('Falta el texto.');
   if (ask) return { command: await asked(ask, entry.productRepo, pr.number, 'explore-general', { text }, session.login) };
-  const posted = await post(session.token, entry.productRepo, pr.number, generalComment(text));
+  const posted = await post(session.login, entry.productRepo, pr.number, generalComment(text));
   log.info(`tablero: ${session.login} dejó un comentario general en ${entry.productRepo}#${pr.number} (${posted.url})`);
   return posted;
 }
@@ -186,14 +186,14 @@ export async function runApprove(
   review: ExplorationReview,
   session: Session,
   request: { text?: unknown },
-  approve: (token: string, repo: string, prNumber: number, body?: string) => Promise<Posted> = approvePr,
+  approve: (login: string, repo: string, prNumber: number, body?: string) => Promise<Posted> = approveAs,
   pedidos: Array<Pick<Command, 'args' | 'status'>> = [],
 ): Promise<Posted> {
   const waiting = waitingOnRonin(review, config.githubLogin, pedidos);
   if (waiting.length > 0)
     throw new FindingCardActionError(`ronin todavía está aplicando comentarios en ${waiting.map((f) => f.id).join(', ')}. Aprueba cuando responda.`);
   const text = typeof request.text === 'string' ? request.text.trim().slice(0, MAX_TEXT) : '';
-  const posted = await approve(session.token, entry.productRepo, pr.number, text || undefined);
+  const posted = await approve(session.login, entry.productRepo, pr.number, text || undefined);
   log.info(`tablero: ${session.login} aprobó ${entry.productRepo}#${pr.number} (${posted.url})`);
   return posted;
 }

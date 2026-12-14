@@ -168,6 +168,8 @@ Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y 
 | `domains/explorations/tracker.ts` | `createIssue`, `commentOnIssue`, `closeIssueNotPlanned` | | Contrato de issues |
 | `domains/explorations/{board,comments}.ts` | `sameLogin` | | `sameIdentity` |
 
+Hecho en la etapa 2 (E): lo del PR pasa por `domains/explorations/change.ts`, con `codeOf` y, para lo que escribe una persona, `personIdentity`; mergear va con la cuenta de la conexión, después de comprobar otra vez que el PR está aprobado. El número del PR es `ExternalChange.number`, y el de un comentario, `commentNumber` (lo que guardan los comentarios procesados y las respuestas). Los issues que la exploración cierra, comenta y lee (`tracker.ts`, el issue de un `/explore`) van por `numberedIssues(repo)` y `commentOnIssueAsRonin`, y `sameLogin` viene del núcleo (`contract/login.ts`). Quedan en `platform/github/` crear el issue de una ficha (`createIssue`) y buscar los que ya abrió (`listIssuesWithLabel`): los dos dependen del label `ronin:propuesta`, que se va con el resto de los labels.
+
 ### Pedidos, portal y reuniones
 
 | Archivo | Función | Qué hace | Contrato |

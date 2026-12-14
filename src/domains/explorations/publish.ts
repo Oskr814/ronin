@@ -1,8 +1,9 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
-import { getDiscussion } from '@platform/github/github.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { ensureAppWorktree } from '@domains/runtime/app.js';
 import { memoryDirFor } from './memory.js';
@@ -128,6 +129,18 @@ export async function issueFocus(trigger: NonNullable<ExploreWorkerRequest['trig
     return text ? { text, issue: trigger.work.key } : undefined;
   }
   if (trigger.issueNumber === null) return undefined;
-  const text = issueRequest(await getDiscussion('issue', trigger.issueNumber));
+
+  const text = issueRequest(await repoIssue(trigger.issueNumber));
   return text ? { text, issue: trigger.issueNumber } : undefined;
+}
+
+// An issue of the product repo by its number, with all its comments, from
+// the repo's numbered issues (numbered-issues.ts).
+async function repoIssue(number: number): Promise<{ title: string; body: string; comments: Array<{ author: string | null; body: string }> }> {
+  const tracker = await numberedIssues(activeRepo().productRepo);
+  const ref = tracker.ref(number);
+
+  const [work, comments] = await Promise.all([tracker.issues.get(ref), tracker.issues.comments(ref)]);
+
+  return { title: work.title, body: work.body, comments };
 }

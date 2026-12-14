@@ -2,7 +2,6 @@ import { withCommands } from '@platform/commands/run-link.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { listFileReviewComments, listOpenPrsByHeadPrefix, markPullRequestReady, type Comment, type PullRequestStatus } from '@platform/github/github.js';
 import {
   claimTableroMentions,
   releaseTableroMentions,
@@ -17,7 +16,8 @@ import { batchOfBranch, commitAndPush, ensureBatchWorktree, explorationBranch, E
 import { redoAfterImages } from './redo.js';
 import { redoCommitChange } from './commit-changes.js';
 import { developRequest } from './comments.js';
-import type { FichaComment, ExploreWorkerRequest } from './types.js';
+import type { ExplorationChange, FichaComment, ExploreWorkerRequest, PrComment } from './types.js';
+import { fileComments, markExplorationReady, openExplorationChanges } from './change.js';
 import { applyFeedback } from './feedback.js';
 import { approveAndMerge } from './approve.js';
 import { developNow } from './develop.js';
@@ -25,8 +25,8 @@ import { exploreWorkerBusy, launchExploreWorker } from './worker-launch.js';
 
 // --- exploration PR maintenance, run from the tick ---
 
-export async function processExplorationPr(pr: PullRequestStatus): Promise<void> {
-  const batch = batchOfBranch(pr.headRefName);
+export async function processExplorationPr(pr: ExplorationChange): Promise<void> {
+  const batch = batchOfBranch(pr.branch);
   if (!batch) return;
   // While the worker writes this branch, only what needs no commit: the
   // issue of a finding sent to development.
@@ -36,7 +36,7 @@ export async function processExplorationPr(pr: PullRequestStatus): Promise<void>
   const repo = activeRepo().productRepo;
   const askedFicha = await claimTableroMentions((await tableroFichaComments(repo, pr.number)).filter((c) => !busy || developRequest(c.body) !== null));
   const askedGeneral = busy ? [] : await claimTableroMentions(await tableroGeneralComments(repo, pr.number, config.githubLogin));
-  const comments: FichaComment[] = [...(await listFileReviewComments(pr.number)), ...askedFicha];
+  const comments: FichaComment[] = [...(await fileComments(pr.number)), ...askedFicha];
   try {
     await developNow(pr, batch, comments, !busy).catch((error) =>
       log.error(`exploración: no se pudo mandar a desarrollar desde el pull request #${pr.number}`, error),
@@ -55,19 +55,19 @@ export async function processExplorationPr(pr: PullRequestStatus): Promise<void>
   }
 }
 
-async function feedbackAndMerge(pr: PullRequestStatus, batch: string, comments: FichaComment[], askedGeneral: Comment[]): Promise<void> {
+async function feedbackAndMerge(pr: ExplorationChange, batch: string, comments: FichaComment[], askedGeneral: PrComment[]): Promise<void> {
   const redo = await applyFeedback(pr, batch, comments, askedGeneral);
   if (redo.length > 0) {
     launchExploreWorker({ repo: activeRepo().productRepo, appName: redo[0].app, redo: { prNumber: pr.number, batch, items: redo } });
     return; // the worker now owns the branch; merging waits for the next tick
   }
   // PRs opened as drafts before batches were rolling.
-  if (pr.isDraft) {
-    await markPullRequestReady(pr.number);
+  if (pr.draft) {
+    await markExplorationReady(pr.number);
     log.info(`exploración: pull request #${pr.number} listo para revisar`);
     return;
   }
-  if (pr.reviewDecision === 'APPROVED') await approveAndMerge(pr, batch);
+  if (pr.approved) await approveAndMerge(pr, batch);
 }
 
 // The redo half of the feedback, in the worker: new after images for the
@@ -100,6 +100,6 @@ export async function redoAndPublish(redo: NonNullable<ExploreWorkerRequest['red
   }
 }
 
-export async function explorationPrs(): Promise<PullRequestStatus[]> {
-  return listOpenPrsByHeadPrefix(EXPLORATION_BRANCH_PREFIX);
+export async function explorationPrs(): Promise<ExplorationChange[]> {
+  return openExplorationChanges({ branchPrefix: EXPLORATION_BRANCH_PREFIX });
 }

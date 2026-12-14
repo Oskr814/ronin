@@ -2,14 +2,16 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main', githubLogin: 'ronin-agent' } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBaseRef: 'origin/develop' }) }));
-const listOpenPrsByHeadPrefix = vi.hoisted(() => vi.fn());
 const listIssuesWithLabel = vi.hoisted(() => vi.fn());
 const createIssue = vi.hoisted(() => vi.fn());
 vi.mock('@platform/github/github.js', () => ({
-  listOpenPrsByHeadPrefix: (...a: unknown[]) => listOpenPrsByHeadPrefix(...a),
   listIssuesWithLabel: (...a: unknown[]) => listIssuesWithLabel(...a),
   createIssue: (...a: unknown[]) => createIssue(...a),
 }));
+// The PRs are the fake code integration's (#970).
+const code = vi.hoisted(() => ({ repo: null as unknown }));
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo }));
+vi.mock('@platform/config/reach.js', () => ({ install: () => ({ ownAccount: false }) }));
 vi.mock('@platform/linear/linear-assign.js', () => ({ queueExplorationProject: vi.fn() }));
 const delegateRepoIssue = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => true));
 vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
@@ -35,6 +37,7 @@ import {
 import { findingFileName, parseFinding, serializeFinding } from '../memory.js';
 import type { Finding, FindingMeta } from '../types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import { fakeRepoCode } from './fake-code.js';
 
 // The quotas, the locks and the runs are in the database (#831).
 useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
@@ -69,11 +72,17 @@ describe('batches', () => {
 
 describe('currentBatch', () => {
   it('goes to the open exploration PR, the oldest if there are more', async () => {
-    listOpenPrsByHeadPrefix.mockResolvedValue([
-      { number: 801, headRefName: 'ronin/exploration/2026-10-14' },
-      { number: 794, headRefName: 'ronin/exploration/2026-W42' },
-    ]);
-    expect(await currentBatch('2026-10-15')).toEqual({ batch: '2026-W42', prNumber: 794 });
+    const repo = fakeRepoCode('northwind/shoppingcart');
+    code.repo = repo;
+    repo.code.world.push(repo.project, 'develop', { 'README.md': 'hola' });
+    for (const branch of ['ronin/exploration/2026-W42', 'ronin/exploration/2026-10-14', 'ronin/42/slice-1']) {
+      repo.code.world.push(repo.project, branch, { [`${branch}.md`]: 'x' }, { from: 'develop' });
+      await repo.code.openChange({ project: repo.project, branch, base: 'develop', title: branch, body: '' });
+    }
+
+    const batch = await currentBatch('2026-10-15');
+
+    expect(batch).toEqual({ batch: '2026-W42', prNumber: 1 });
   });
 });
 

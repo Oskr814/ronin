@@ -1,5 +1,4 @@
 import { config } from '@platform/config/config.js';
-import { listFileReviewComments } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { EXPLORATION_DIR, parseFinding } from './memory.js';
@@ -7,6 +6,7 @@ import type { FindingMeta, FindingBodyParts, FindingImage, ExplorationPr, Explor
 import { parseFindingBody } from './output.js';
 import { EXPLORATION_BRANCH_PREFIX, findingsAddedOverBase } from './pr.js';
 import { host } from '@platform/host/host.js';
+import { fileComments } from './change.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 
 // The review of an exploration PR on the dashboard (#93): the findings the
@@ -17,7 +17,7 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 //
 // The findings are read from the product repo's own clone, at the PR's
 // branch, as runtime/evidence.ts reads the screenshots; the threads come
-// from GitHub. Cached like an item's page (items/detail.ts).
+// from the repo's code integration (#970). Cached like an item's page (items/detail.ts).
 
 export const isExplorationPr = (pr: { headRefName: string }) => pr.headRefName.startsWith(EXPLORATION_BRANCH_PREFIX);
 
@@ -114,7 +114,7 @@ async function readFindingCards(entry: RepoEntry, pr: ExplorationPr): Promise<Om
   const byFindingCard = new Map<string, FindingCardComment[]>();
   let error: string | undefined;
   try {
-    const all = await withActiveRepo(entry, () => listFileReviewComments(pr.number));
+    const all = await withActiveRepo(entry, () => fileComments(pr.number));
     for (const c of all) {
       const m = FINDING_PATH_RE.exec(c.path);
       if (!m) continue;

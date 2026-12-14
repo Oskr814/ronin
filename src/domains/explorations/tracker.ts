@@ -1,4 +1,6 @@
-import { closeIssueNotPlanned, commentOnIssue, createIssue } from '@platform/github/github.js';
+import { createIssue } from '@platform/github/github.js';
+import { commentOnIssueAsRonin } from '@platform/actions/ronin-writes.js';
+import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
@@ -11,7 +13,10 @@ import type { IssueId } from './types.js';
 // its issues in another tracker (Linear) — a work of the model, created in
 // that tracker with origin `exploration` and handed to ronin, and closed and
 // commented on through the model and the issues contract. The finding keeps
-// the issue's number, or the work's key (ENG-12).
+// the issue's number, or the work's key (ENG-12). A GitHub issue is closed
+// and commented on through its issues integration (numberedIssues,
+// commentOnIssueAsRonin); it's still created by platform/github, with its
+// labels, until ronin stops using them.
 
 export interface NewExplorationIssue {
   title: string;
@@ -59,7 +64,14 @@ async function workOf(key: string) {
 // Closed as not planned (discarded in the model), saying why. Returns false
 // when it was closed already (GitHub's answer; the model takes it as it is).
 export async function closeExplorationIssue(id: IssueId, comment: string): Promise<boolean> {
-  if (typeof id === 'number') return closeIssueNotPlanned(id, comment);
+  if (typeof id === 'number') {
+    const { issues, ref } = await numberedIssues(activeRepo().productRepo);
+    const issue = ref(id);
+    if ((await issues.get(issue)).status === 'closed') return false;
+
+    await commentOnIssueAsRonin(id, comment);
+    return issues.close(issue, 'not_planned', null);
+  }
 
   const { ref } = await workOf(id);
   const writes = modelWrites('exploration');
@@ -69,7 +81,7 @@ export async function closeExplorationIssue(id: IssueId, comment: string): Promi
 }
 
 export async function commentOnExplorationIssue(id: IssueId, body: string): Promise<void> {
-  if (typeof id === 'number') return void (await commentOnIssue(id, body));
+  if (typeof id === 'number') return void (await commentOnIssueAsRonin(id, body));
 
   await modelWrites('exploration').comment((await workOf(id)).ref, body);
 }

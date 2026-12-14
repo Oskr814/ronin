@@ -4,8 +4,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const gh = vi.hoisted(() => ({ listFileReviewComments: vi.fn() }));
-vi.mock('@platform/github/github.js', () => gh);
+// The threads come from the code integration (change.ts, tested on its own against the fake one).
+const chg = vi.hoisted(() => ({ fileComments: vi.fn() }));
+vi.mock('../change.js', async (importOriginal) => ({ ...(await importOriginal<object>()), ...chg }));
 vi.mock('@platform/agents/repo-context.js', () => ({
   withActiveRepo: (_entry: unknown, fn: () => unknown) => fn(),
   activeRepo: () => ({ productRepo: 'acme/product' }),
@@ -117,7 +118,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   resetExplorationCache();
-  gh.listFileReviewComments.mockReset().mockResolvedValue([
+  chg.fileComments.mockReset().mockResolvedValue([
     {
       id: 2,
       inReplyToId: 1,
@@ -189,7 +190,7 @@ describe('explorationReview', () => {
   });
 
   it('still shows the findings when GitHub fails for the threads', async () => {
-    gh.listFileReviewComments.mockRejectedValueOnce(new Error('HTTP 502'));
+    chg.fileComments.mockRejectedValueOnce(new Error('HTTP 502'));
     const review = await explorationReview(entry(), pr);
     expect(review.fichas).toHaveLength(2);
     expect(review.error).toContain('HTTP 502');
@@ -199,10 +200,10 @@ describe('explorationReview', () => {
     const now = Date.now();
     await explorationReview(entry(), pr, 0, now);
     await explorationReview(entry(), pr, 0, now + 1000);
-    expect(gh.listFileReviewComments).toHaveBeenCalledTimes(1);
+    expect(chg.fileComments).toHaveBeenCalledTimes(1);
     // Stale: the old copy answers right away and a new read starts behind it.
     expect((await explorationReview(entry(), pr, now + 5000, now + 6000)).fichas).toHaveLength(2);
-    await vi.waitFor(() => expect(gh.listFileReviewComments).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(chg.fileComments).toHaveBeenCalledTimes(2));
   });
 
   it('tells an exploration PR by its branch', () => {

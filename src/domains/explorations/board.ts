@@ -1,4 +1,4 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '@platform/config/config.js';
 import { getNightlyExploration, setNightlyExploration } from '@platform/state/local-state.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
