@@ -68,11 +68,17 @@ El mismo compañero hace cambios. Selecciona las líneas, elige **Pedir un cambi
 
 - **Cada cambio** queda en la lista con lo que pediste, lo que ronin respondió, su commit y cuántos archivos tocó. El commit abre su diff en *Archivos* ([Ver un commit](#ver-un-commit)). Si ronin no cambió nada (el pedido ya estaba hecho o no convenía), lo dice.
 - **Deshacer el último** quita el commit del último cambio, si es tuyo. El siguiente pedido le dice a ronin qué se deshizo.
-- **Enviar…** sube los cambios al pull request: en un solo commit, con el mensaje que propone ronin y que puedes editar, o uno por pedido. Si alguien subió un commit mientras tanto, van encima; si chocan, no se sube nada y se avisa.
+- **Enviar…** sube los cambios al pull request, de una de tres maneras:
+  - **Dentro de un commit del pull request** (la que viene elegida, con el último): los cambios se suman a ese commit, como un `commit --amend` si es el último o un rebase si es uno anterior. Se reescriben ese commit y los que vienen después, y se sube con push forzado; si alguien subió algo mientras tanto, no se sube nada. La caja dice cuántos commits se reescriben, y avisa si alguno es de otra persona.
+  - **Un commit nuevo**, con el mensaje que propone ronin y que puedes editar.
+  - **Uno por pedido**, cada commit como está, si hay más de uno.
+
+  Si alguien subió un commit mientras tanto, van encima; si chocan, no se sube nada y se avisa.
 - **Descartar** los quita todos, y el taller vuelve al commit del pull request.
 - **Una persona a la vez:** quien tiene cambios sin enviar es la única que pide cambios, los envía o los descarta. Los demás ven la lista.
 - **Mientras haya cambios sin enviar,** ronin no trabaja en ese pull request (corregir comentarios, arreglar el CI): espera, porque prepararía el taller desde GitHub y los perdería.
-- **Si nadie los toca durante una hora,** pasan a una rama aparte, `<rama del pull request>-vivo`, y el taller queda libre. La lista dice a qué hora pasa.
+- **Los cambios esperan** a que su dueño decida, sin límite de tiempo. Solo si una corrida de ronin necesita el taller (corregir comentarios, arreglar el CI), pasan a una rama aparte, `<rama del pull request>-vivo`, y el taller queda libre. Siguen en la lista, *apartados*, hasta que su dueño los **trae de vuelta** (sobre el último commit del pull request; si chocan, siguen en la rama y **Pedir de nuevo** le vuelve a pedir a ronin lo mismo) o los **descarta** (también se borra la rama).
+- **Si el pull request se cierra** con cambios sin enviar, quedan en la rama `-vivo` y salen de la lista.
 
 Pedir cambios necesita el permiso de *acciones*. Se pide en un pull request abierto de este repositorio que no es draft.
 
@@ -81,6 +87,8 @@ Pedir cambios necesita el permiso de *acciones*. Se pide en un pull request abie
 En el árbol, cada archivo lleva el sello de ronin con cuántas preguntas y pedidos tiene, aparte del globo de las conversaciones de GitHub. Arriba del árbol, **Todos** y **Con ronin · N** eligen si se ven todos los archivos o solo esos.
 
 **ronin · N**, en la barra, abre la lista de todo lo que se le preguntó o pidió a ronin en el pull request, por archivo: el tipo (*pregunta* o *pedido*), las líneas, el texto y el estado (*respondida*, *hecho* con su commit, *en curso*, *no se pudo*, *enviado*, *descartado*…). Un clic en una fila lleva a su hilo y lo resalta, aunque el archivo esté visto y plegado. Lo pedido desde el chat de la preview va al final: lleva a su commit, o a la preview mientras no lo tiene. Mientras hay cambios sin enviar, la lista se abre sola, y al pie tiene **Deshacer el último**, **Descartar** y **Enviar…** ([Pedir cambios al compañero](#pedir-cambios-al-compañero)).
+
+Un archivo con commits de ronin sin enviar lleva en el árbol **↑N**, como marca git los commits que todavía no se subieron, y un clic ahí abre el primero. La pestaña *Archivos* lleva la misma marca con el total.
 
 ### Ver un commit
 
@@ -91,7 +99,7 @@ En el árbol, cada archivo lleva el sello de ronin con cuántas preguntas y pedi
 - **Los del pull request**, del más nuevo al más viejo.
 - **Con más de 10 commits,** el menú trae arriba un filtro por título, SHA o autor.
 
-Con un commit elegido, el árbol y los diffs muestran solo lo que cambió ese commit, y una barra arriba dice cuál es. **← Anterior** y **Siguiente →** pasan al commit de al lado, y **Ver todos** vuelve al pull request entero. Un commit se ve sin comentarios ni *Visto*: sus líneas no son las del último commit, que es donde va un comentario, y los cambios sin enviar no están en GitHub. GitHub lista hasta 250 commits de un pull request.
+Con un commit elegido, el árbol y los diffs muestran solo lo que cambió ese commit, y la barra de arriba, que se queda al bajar, dice cuál es. **←** y **→** pasan al commit de al lado, y **✕** o `Esc` vuelven al pull request entero; si el commit se abrió desde el hilo de un pedido, vuelven a ese hilo. En uno sin enviar, la misma barra tiene **Descartar** y **Enviar…**. Un commit se ve sin comentarios ni *Visto*: sus líneas no son las del último commit, que es donde va un comentario, y los cambios sin enviar no están en GitHub. GitHub lista hasta 250 commits de un pull request.
 
 ### Commits nuevos
 

@@ -580,6 +580,7 @@ export interface PrChangeActionsTable {
   action: string;
   message: string | null;
   squash: Generated<boolean>;
+  into_sha: string | null;
   status: string;
   result: string | null;
   error: string | null;

@@ -33,13 +33,13 @@ const QUESTION: Record<PrQuestion['status'], [string, string]> = {
 export const CHANGE: Record<PrChange['status'], [string, string]> = {
   pending: ['run', 'en curso'],
   working: ['run', 'en curso'],
-  done: ['ok', 'hecho'],
+  done: ['warn', 'sin enviar'],
   nothing: ['idle', 'sin cambios'],
   failed: ['crit', 'no se pudo'],
   undone: ['idle', 'deshecho'],
   sent: ['ok', 'enviado'],
   discarded: ['idle', 'descartado'],
-  kept: ['idle', 'en otra rama'],
+  kept: ['warn', 'apartado'],
 };
 
 // A thread's anchor in the page: the list takes to it.

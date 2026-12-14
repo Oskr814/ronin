@@ -62,7 +62,7 @@ Para iterar sobre algo visual (un margen, un color, un orden) mirando la aplicac
 
 3. **Deshacer,** en el último pedido, quita su commit. **Ver cambios** abre la pestaña Archivos del pull request en el tablero.
 
-4. **Enviar…** sube los cambios al pull request en un commit, con un mensaje que resume lo pedido y se puede editar. Si alguien subió otro commit mientras tanto, van encima; si chocan, no se sube nada y se dice. Después siguen la review, el CI y la actualización de la preview, como con cualquier commit. **Descartar** deja la preview como está el pull request.
+4. **Enviar…** sube los cambios al pull request en un commit, con un mensaje que resume lo pedido y se puede editar. Desde *Archivos* también se pueden sumar a un commit que ya está en el pull request ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Si alguien subió otro commit mientras tanto, van encima; si chocan, no se sube nada y se dice. Después siguen la review, el CI y la actualización de la preview, como con cualquier commit. **Descartar** deja la preview como está el pull request.
 
 </Steps>
 
@@ -75,7 +75,7 @@ Lo que conviene saber:
 - **Con cambios sin enviar,** la URL muestra la aplicación con ellos, no como está el pull request.
 - **Un pedido cuenta como uso:** la hora de la preview vuelve a correr desde ahí, así que no se pausa mientras alguien trabaja en ella. Cuando se pausa o se baja, el chat se va con ella, y vuelve cuando se reanuda.
 - **El agente solo lee y edita archivos:** no corre comandos ni instala nada; ronin hace el commit de cada pedido. Para editar usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
-- **Si nadie envía los cambios en una hora,** pasan a una rama aparte, la del pull request con `-vivo` al final, y el pull request queda libre para los trabajos de ronin.
+- **Los cambios esperan** a que su dueño los envíe o los descarte, sin límite de tiempo. Si una corrida de ronin necesita el pull request, pasan a una rama aparte, la del pull request con `-vivo` al final, y su dueño los trae de vuelta o los descarta después.
 - **Los pull requests que vienen de un fork** no tienen chat: su código no corre aquí.
 - **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en la pestaña Preview hasta que su dueño los aplica al pull request o los descarta.
 - **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).

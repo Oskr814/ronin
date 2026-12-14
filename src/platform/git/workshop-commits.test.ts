@@ -4,7 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LiveCheckout } from './live-checkout.js';
-import { commitChange, discardCommits, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit, workshopDiff } from './workshop-commits.js';
+import {
+  bringCommits,
+  commitChange,
+  discardCommits,
+  dropBranch,
+  dropEdits,
+  keepCommits,
+  SendRefused,
+  sendCommits,
+  undoCommit,
+  workshopDiff,
+} from './workshop-commits.js';
 
 // A GitHub of its own (a bare repo), the shared clone, and the PR's
 // workshop as a worktree of it: the layout without agent users.
@@ -129,6 +140,72 @@ describe('the commits of changes asked of a PR', () => {
     expect(t.git(t.origin, 'rev-parse', 'feature-vivo')).toBe(mine.sha);
     expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
     expect(readFileSync(join(t.dir, 'list.ts'), 'utf8')).toBe('export const n = 1;\n');
+  });
+
+  it('folds them into a commit of the PR, rewriting the ones after it, and pushes with a lease (#1028)', async () => {
+    // Arrange
+    t.git(t.repo, 'checkout', '--quiet', '-b', 'pr', t.base);
+    writeFileSync(join(t.repo, 'list.ts'), 'export const n = 2;\n');
+    t.git(t.repo, 'commit', '--quiet', '-am', 'Dos');
+    const head = t.git(t.repo, 'rev-parse', 'HEAD');
+    t.git(t.repo, 'push', '--quiet', 'origin', 'pr:feature');
+    t.git(t.dir, 'checkout', '--quiet', '--detach', head);
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    await commitChange(t.c, ['app.css'], 'Naranja', '');
+
+    // Act
+    const sha = await sendCommits(t.c, { base: head, head, headRef: 'feature', squash: null, into: t.base });
+
+    // Assert
+    expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(sha);
+    expect(t.git(t.origin, 'log', '--format=%s', 'feature')).toBe('Dos\nFiltro por fecha');
+    expect(t.git(t.origin, 'show', 'feature~1:app.css')).toBe('.a { color: orange; }');
+    expect(t.git(t.origin, 'show', 'feature:list.ts')).toBe('export const n = 2;');
+  });
+
+  it('sends nothing into a commit the PR no longer has', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+
+    // Act
+    const sent = sendCommits(t.c, { base: t.base, head: t.base, headRef: 'feature', squash: null, into: mine.sha });
+
+    // Assert
+    await expect(sent).rejects.toThrow('ya no está');
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(mine.sha);
+    expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(t.base);
+  });
+
+  it('brings the kept ones back on top of the new head, or leaves them on their branch when they clash (#1028)', async () => {
+    // Arrange
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    await keepCommits(t.c, { base: t.base, branch: 'feature-vivo' });
+    t.git(t.repo, 'checkout', '--quiet', '-b', 'pr', t.base);
+    writeFileSync(join(t.repo, 'list.ts'), 'export const n = 2;\n');
+    t.git(t.repo, 'commit', '--quiet', '-am', 'Dos');
+    const head = t.git(t.repo, 'rev-parse', 'HEAD');
+    t.git(t.repo, 'push', '--quiet', 'origin', 'pr:feature');
+
+    // Act
+    const brought = await bringCommits(t.c, { branch: 'feature', kept: 'feature-vivo', shas: [mine.sha] });
+    await discardCommits(t.c, brought.base);
+    writeFileSync(join(t.repo, 'app.css'), '.a { color: blue; }\n');
+    t.git(t.repo, 'commit', '--quiet', '-am', 'Azul');
+    t.git(t.repo, 'push', '--quiet', 'origin', 'pr:feature');
+    const clash = await bringCommits(t.c, { branch: 'feature', kept: 'feature-vivo', shas: [mine.sha] }).catch((e: unknown) => e);
+    await dropBranch(t.repo, 'feature-vivo');
+    await dropBranch(t.repo, 'feature-vivo');
+
+    // Assert
+    expect(brought.base).toBe(head);
+    expect(brought.shas).toHaveLength(1);
+    expect(t.git(t.dir, 'rev-parse', `${brought.shas[0]}^`)).toBe(head);
+    expect(clash).toBeInstanceOf(SendRefused);
+    expect(String(clash)).toContain('siguen en la rama feature-vivo');
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('');
+    expect(t.git(t.origin, 'branch', '--list', 'feature-vivo')).toBe('');
   });
 
   it('reads what one commit changed, and what several together did, without touching the clone (#946)', async () => {

@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { FILE_STATUS, type DiffThread, type pendingOf, type PrFile } from '../diff.js';
 import { byFolder } from '../folders.js';
 import { MidName } from './MidName.js';
+import type { PrChange } from '../changes.js';
 
 const TALK = (
   <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
@@ -25,11 +26,30 @@ interface Props {
   ronin: Map<string, number>;
   onlyRonin: boolean;
   setOnlyRonin(on: boolean): void;
+  // The commits of ronin not sent yet on each file (#1028), and opening one.
+  unsent?: Map<string, PrChange[]>;
+  openCommit?(change: PrChange): void;
 }
 
 // The files on the left, by folder: what's said on each in GitHub, what's in
 // the person's review, what was asked of ronin, and whether it was viewed.
-export function FileTree({ files, threads, pending, viewed, shown, filter, setFilter, tree, setTree, go, ronin, onlyRonin, setOnlyRonin }: Props) {
+export function FileTree({
+  files,
+  threads,
+  pending,
+  viewed,
+  shown,
+  filter,
+  setFilter,
+  tree,
+  setTree,
+  go,
+  ronin,
+  onlyRonin,
+  setOnlyRonin,
+  unsent,
+  openCommit,
+}: Props) {
   const open = (path: string) => threads.filter((t) => t.path === path && !t.isResolved).length;
   const pendingIn = (path: string) => pending.filter((x) => x.t.path === path).length;
   const lower = filter.toLowerCase();
@@ -47,6 +67,7 @@ export function FileTree({ files, threads, pending, viewed, shown, filter, setFi
         const seen = viewed.has(f.path);
         const pd = pendingIn(f.path);
         const rn = ronin.get(f.path) ?? 0;
+        const ahead = unsent?.get(f.path) ?? [];
 
         return (
           <button
@@ -62,6 +83,20 @@ export function FileTree({ files, threads, pending, viewed, shown, filter, setFi
             </span>
             <MidName name={f.path.split('/').pop()!} />
             <span className="fbadges">
+              {ahead.length > 0 && (
+                // Ahead of the PR, as git marks commits not pushed: its first one opens.
+                <span
+                  className="ahead"
+                  role="link"
+                  title={`${ahead.length === 1 ? '1 commit de ronin sin enviar' : `${ahead.length} commits de ronin sin enviar`}: ${ahead.map((c) => c.commitSha!.slice(0, 7)).join(', ')}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openCommit?.(ahead[0]!);
+                  }}
+                >
+                  ↑{ahead.length}
+                </span>
+              )}
               {rn > 0 && (
                 <span className="rnk" title={`${rn} con ronin: preguntas y pedidos`}>
                   <img src="/favicon.svg" alt="" />

@@ -6,10 +6,22 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { ensureCompanion, keepCompanion } from '@domains/review/companion/launch.js';
 import { askPrQuestion, listPrQuestions, MAX_PR_QUESTION, MAX_PR_QUOTE, prQuestion, stampCompanion, threadOpener } from '@domains/review/companion/store.js';
-import type { Asked, ChangeAsked } from '@domains/review/companion/types.js';
+import type { Asked, ChangeActionKind, ChangeAsked, SendHow } from '@domains/review/companion/types.js';
 import { askChange, askChangeAction, ChangeRefused, listChanges, MAX_CHANGE_REQUEST } from '@domains/review/companion/changes-store.js';
 import { prOfItem } from '../service.js';
 import { MAX_BODY, NO_PR } from './shared.js';
+
+// How the changes go to the PR, as the tablero says it; null if it doesn't.
+function sendHow(given: unknown): SendHow | null {
+  if (!given || typeof given !== 'object') return null;
+
+  const how = given as Record<string, unknown>;
+  if (typeof how.into === 'string') return { into: how.into.trim().toLowerCase() };
+  if (typeof how.squash === 'string') return { squash: how.squash.slice(0, 5000) };
+  if (how.each === true) return { each: true };
+
+  return null;
+}
 
 const line = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 ? (n as number) : null);
 
@@ -139,7 +151,8 @@ export function companionRoutes() {
           throw error;
         }
       })
-      // { action: send | discard | undo, message?, squash? }: done by the companion, which starts if it isn't up.
+      // { action: send | discard | undo | bring | drop | redo }; send with how: { into: sha } | { squash: message } | { each: true }.
+      // Done by the companion, which starts if it isn't up.
       .post('/:id/changes/actions', onlyJson, jsonBody(MAX_BODY, 'falta el cuerpo'), anyObject(), async (c) => {
         const given = c.req.valid('json');
         const ctx = await prOfItem(c.env.access, c.req.param('id'));
@@ -148,15 +161,13 @@ export function companionRoutes() {
         if (refused) return refused;
 
         const action = given.action;
-        if (action !== 'send' && action !== 'discard' && action !== 'undo') return c.json({ error: 'acción desconocida' }, 400);
-        const message = typeof given.message === 'string' ? given.message.slice(0, 5000) : undefined;
+        if (!['send', 'discard', 'undo', 'bring', 'drop', 'redo'].includes(action as string)) return c.json({ error: 'acción desconocida' }, 400);
+        const how = sendHow(given.how);
+        if (action === 'send' && !how) return c.json({ error: 'falta cómo se envían' }, 400);
         const db = getDb();
         const repo = ctx.entry.productRepo;
         try {
-          const asked = await askChangeAction(db, repo, ctx.prNumber, action, c.env.session.login, {
-            ...(message !== undefined ? { message } : {}),
-            squash: given.squash !== false,
-          });
+          const asked = await askChangeAction(db, repo, ctx.prNumber, action as ChangeActionKind, c.env.session.login, how ? { how } : {});
           await ensureCompanion(db, { repo, pr: ctx.prNumber });
           log.info(`tablero: ${c.env.session.login} pidió ${action} de los cambios de ${repo}#${ctx.prNumber}`);
 

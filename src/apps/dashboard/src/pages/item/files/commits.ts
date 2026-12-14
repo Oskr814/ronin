@@ -53,13 +53,17 @@ export function rangeCommits(view: CommitsView, ref: string): PrCommit[] | null 
 export const FILTER_FROM = 10;
 
 // The unsent ones as the changes say: a new one, one undone or sent reads the commits again.
+// With the last action done: after a send there are none again, as before
+// the changes were read, and that read of the commits is old (#1028).
 function useUnsentSign(key: string, shown: boolean): string {
-  const changes = usePrChanges(key, shown).data?.changes ?? [];
-
-  return changes
+  const data = usePrChanges(key, shown).data;
+  const unsent = (data?.changes ?? [])
     .filter((c) => c.status === 'done' && c.commitSha)
     .map((c) => c.commitSha!.slice(0, 7))
     .join();
+  const last = data?.actions?.find((a) => a.status === 'done' || a.status === 'failed');
+
+  return `${unsent}|${last?.id ?? ''}`;
 }
 
 export function useCommits(key: string, shown: boolean) {
@@ -97,10 +101,28 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 
-export function chooseCommit(item: string, ref: string | null): void {
+// Where a commit was opened from (#1028): a change's thread in Archivos,
+// which the whole PR scrolls back to when the commit closes.
+export interface CommitFrom {
+  path: string;
+  thread: string;
+}
+const cameFrom = new Map<string, CommitFrom>();
+
+export function chooseCommit(item: string, ref: string | null, from?: CommitFrom | null): void {
   if (ref) chosen.set(item, ref);
   else chosen.delete(item);
+  if (ref && from) cameFrom.set(item, from);
+  if (ref && from === null) cameFrom.delete(item);
   for (const fn of listeners) fn();
+}
+
+// The thread to go back to, once: taken when the whole PR shows again.
+export function takeCameFrom(item: string): CommitFrom | null {
+  const from = cameFrom.get(item) ?? null;
+  cameFrom.delete(item);
+
+  return from;
 }
 
 // The one chosen, while it's still there: sent or discarded, or gone with a

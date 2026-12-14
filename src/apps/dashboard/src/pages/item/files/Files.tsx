@@ -1,6 +1,6 @@
 import { SourceSwitch } from './LiveFiles.js';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useCallback, useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
 import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
@@ -13,7 +13,7 @@ import type { Review } from '../Review.js';
 import { BIG_DIFF_LINES, pendingOf, type PrFile } from './diff.js';
 import { filesCaps, filesKey, reloadFiles, type FilesRead } from './model.js';
 import { useArrived, useVisit } from './heads.js';
-import { rangeCommits, useCommits } from './commits.js';
+import { chooseCommit, rangeCommits, takeCameFrom, useCommits } from './commits.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { prefs } from './prefs.js';
 import type { Composing, FilesCtx } from './types.js';
@@ -31,10 +31,10 @@ import { Toolbar } from './components/Toolbar.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
-import { useAskChange, usePrChanges } from './changes.js';
+import { unsentByFile, useAskChange, usePrChanges } from './changes.js';
 import { changesShown } from './components/ChangeActions.js';
 import { RoninList } from './components/RoninList.js';
-import { roninByFile, roninEntries, type RoninEntry } from './ronin.js';
+import { changeThread, roninByFile, roninEntries, type RoninEntry } from './ronin.js';
 
 // A PR's Archivos (#111): the files on the left, their diffs on the right,
 // each review thread under the line it's on. Commenting, replying,
@@ -95,6 +95,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const changes = usePrChanges(key, companionOn).data;
   const roninAsked = useMemo(() => roninEntries(asked, changes?.changes), [asked, changes]);
   const roninOn = useMemo(() => roninByFile(roninAsked), [roninAsked]);
+  const unsent = useMemo(() => unsentByFile(changes), [changes]);
   const [onlyRonin, setOnlyRonin] = useViewState(`files:${key}:ronin`, false);
   // The list opens by itself while there are changes to send or discard: it took the place of their panel.
   const [roninList, setRoninList] = useViewState<boolean | null>(`files:${key}:rn`, null);
@@ -121,6 +122,14 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   // React sets the tree's mark against what it drew last, not against what
   // scrolling left on the page: after each drawing, the mark where it is now.
   useLayoutEffect(() => nav.markInView(now() ?? null));
+  // Back from a commit opened from a change's thread (#1028): to that thread,
+  // once the files are there. Only then: `go` changes on every drawing.
+  const ready = Boolean(data);
+  useEffect(() => {
+    const from = ready ? takeCameFrom(key) : null;
+    if (from) go(from.path, undefined, from.thread);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, key]);
   keys.current = {
     // j/k: the next file or the one before.
     move(step) {
@@ -272,6 +281,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           ronin={roninOn}
           onlyRonin={onlyRonin}
           setOnlyRonin={setOnlyRonin}
+          unsent={unsent}
+          openCommit={(c) => chooseCommit(key, c.commitSha!, c.path ? { path: c.path, thread: changeThread(c.id) } : null)}
         />
         <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll}>
           <Toolbar

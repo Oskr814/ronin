@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import type { ChangesView, PrChange } from '@domains/review/companion/types.js';
+import type { ChangesView, PrChange, SendHow } from '@domains/review/companion/types.js';
 import { itemParam } from '../model.js';
 
 // The changes asked of a PR's companion (#898, part 6): each one a commit in
 // the PR's workshop, which the preview shows, not pushed until its owner
 // sends them. One person at a time asks for them.
 
-export type { ChangesView, PrChange };
+export type { ChangesView, PrChange, SendHow };
 
 export const prChangesKey = (key: string) => ['pr-changes', key];
 
@@ -48,7 +48,8 @@ export function useAskChange(key: string) {
   };
 }
 
-export type ChangeAction = { action: 'send'; message: string; squash: boolean } | { action: 'discard' } | { action: 'undo' };
+// Sending says how (#1028); bring, drop and redo are for the ones ronin kept apart.
+export type ChangeAction = { action: 'send'; how: SendHow } | { action: 'discard' | 'undo' | 'bring' | 'drop' | 'redo' };
 
 export function useChangeAction(key: string) {
   const qc = useQueryClient();
@@ -60,7 +61,7 @@ export function useChangeAction(key: string) {
 }
 
 // The changes of the current round: since the last one sent, discarded or
-// kept apart, those asked after it.
+// kept apart, those asked after it. The kept ones show apart (`kept`).
 export function currentRound(v: ChangesView | undefined): PrChange[] {
   if (!v?.changes) return [];
 
@@ -81,3 +82,19 @@ export function proposedMessage(done: PrChange[]): string {
 
   return `Cambios pedidos desde el tablero\n\n${subjects.map((s) => `- ${s}`).join('\n')}`;
 }
+
+// The commits not sent yet, by file (#1028): the tree marks each file with
+// how many, and its mark opens the first.
+export function unsentByFile(v: ChangesView | undefined): Map<string, PrChange[]> {
+  const by = new Map<string, PrChange[]>();
+  for (const c of v?.changes ?? []) {
+    if (c.status !== 'done' || !c.commitSha) continue;
+
+    for (const path of c.files) by.set(path, [...(by.get(path) ?? []), c]);
+  }
+
+  return by;
+}
+
+export const unsentCount = (v: ChangesView | undefined) => (v?.changes ?? []).filter((c) => c.status === 'done').length;
+export const keptCount = (v: ChangesView | undefined) => (v?.changes ?? []).filter((c) => c.status === 'kept').length;

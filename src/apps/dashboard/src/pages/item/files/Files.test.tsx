@@ -83,7 +83,7 @@ beforeEach(() => {
       if (url.includes('/commits/files')) return json({ files: COMMIT_FILES[new URL(url, 'http://x').searchParams.get('ref') ?? ''] ?? [] });
       // The PR's companion (#898): Archivos says it's open, and what was asked of it.
       if (url.endsWith('/files/watch')) return json({ ok: true });
-      if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner: null, keepsAt: null });
+      if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner: null, kept: null });
       if (url.endsWith('/files/questions') && (!init?.method || init.method === 'GET')) return json({ questions });
       // A change made from what ronin offered in a thread: done at once here.
       if (url.endsWith('/changes') && init?.method === 'POST') {
@@ -741,7 +741,7 @@ describe('Archivos', () => {
       expect(found).toBeTruthy();
       return found!;
     });
-    expect(thread.querySelector('summary')?.textContent).toBe('Pedido a ronin, líneas 2–3hecho');
+    expect(thread.querySelector('summary')?.textContent).toBe('Pedido a ronin, líneas 2–3sin enviar');
     expect(within(thread).getByRole('button', { name: 'c0ffee0' })).toBeTruthy();
     expect([...document.querySelectorAll('tr.ln.asked')].map((r) => r.getAttribute('data-k'))).toEqual(['n2', 'n3']);
     expect(row('web/src/Lista.tsx')?.querySelector('.rnk')?.textContent).toBe('1');
@@ -772,7 +772,7 @@ describe('Archivos', () => {
       ]),
     ).toEqual([
       ['pregunta', 'línea 3', 'respondida'],
-      ['pedido', 'líneas 2–3', 'hecho · c0ffee0'],
+      ['pedido', 'líneas 2–3', 'sin enviar · c0ffee0'],
     ]);
     expect(list.querySelector('.rn-file')?.textContent).toBe('web/src/Lista.tsx');
     expect(screen.getByRole('button', { name: 'ronin · 2' }).getAttribute('aria-pressed')).toBe('true');
@@ -861,10 +861,10 @@ describe('Archivos, with the files far from the view', () => {
     // Assert
     expect(items).toEqual(['Todos los commits', 'Poner 5', 'Agregar el orden', 'Ordenar la lista']);
     expect(await screen.findByText('Commit 2 de 2 ▾')).toBeTruthy();
-    expect(screen.getByText('Para comentar, en «Todos los commits».')).toBeTruthy();
+    expect(screen.getByText('Agregar el orden', { selector: '.subj' }).getAttribute('title')).toContain('Para comentar, en «Todos los commits».');
     await waitFor(() => expect(document.querySelectorAll('.fcard')).toHaveLength(1));
     expect(screen.queryByRole('button', { name: 'Comentar el archivo' })).toBeNull();
-    expect((screen.getByRole('button', { name: 'Siguiente →' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('opens an unsent change from the chat over the preview on its commit, from the list «ronin · N», and goes back to all of them (#946)', async () => {
@@ -883,11 +883,53 @@ describe('Archivos, with the files far from the view', () => {
 
     // Assert
     expect(await screen.findByText('Sin enviar · 1 de 1 ▾')).toBeTruthy();
-    expect(screen.getByText('No está en el pull request: no se comenta.')).toBeTruthy();
+    expect(screen.getByText('Poner 5', { selector: '.subj' }).getAttribute('title')).toContain('No está en el pull request: no se comenta.');
     await waitFor(() => expect(document.querySelector('.fcard')?.textContent).toContain('const c = 5;'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver todos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todos los commits' }));
 
     expect(await screen.findByText('0 / 2 vistos')).toBeTruthy();
+  });
+
+  it('marks a file with the commits of ronin not sent, opens the first from the tree and goes back to its thread (#1028)', async () => {
+    // Arrange
+    const sha = 'c0ffee'.padEnd(40, '0');
+    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
+    changes = [
+      {
+        id: '9',
+        status: 'done',
+        commitSha: sha,
+        subject: 'Poner 5',
+        request: 'Que c sea 5',
+        askedBy: 'carla-dev',
+        askedAt: at,
+        files: ['web/src/Lista.tsx'],
+        path: 'web/src/Lista.tsx',
+        from: 3,
+        to: 3,
+      },
+    ];
+    commits = { ...ONE_COMMIT, unsent: [{ sha, subject: 'Poner 5', by: 'carla-dev', at, files: 1 }] };
+    COMMIT_FILES[sha] = [{ path: 'web/src/Lista.tsx', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3,1 +3,1 @@\n-const c = 4;\n+const c = 5;' }];
+    show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
+    const mark = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.ffile[data-path="web/src/Lista.tsx"] .ahead');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView);
+
+    // Act
+    fireEvent.click(mark);
+    const opened = await screen.findByText('Sin enviar · 1 de 1 ▾');
+    scrolled.mockClear();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Assert
+    expect(mark.textContent).toBe('↑1');
+    expect(opened).toBeTruthy();
+    expect(await screen.findByText('0 / 2 vistos')).toBeTruthy();
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(document.querySelector('.dthread[data-change="9"]')));
   });
 });

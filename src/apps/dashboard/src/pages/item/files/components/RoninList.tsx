@@ -1,4 +1,3 @@
-import { hhmm } from '@apps/dashboard/src/lib/format.js';
 import { showDoc, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { Chip } from '@ui/components/Chip.js';
 import { currentRound, usePrChanges } from '../changes.js';
@@ -33,7 +32,6 @@ export function RoninList({ item, repo, entries, order, can, jump }: Props) {
         {unsent > 0 && (
           <span className="n">
             {unsent} sin enviar {w.change.to}, ya en la preview
-            {data?.keepsAt ? ` · si nadie los envía, a las ${hhmm(data.keepsAt)} pasan a una rama aparte` : ''}
           </span>
         )}
       </summary>

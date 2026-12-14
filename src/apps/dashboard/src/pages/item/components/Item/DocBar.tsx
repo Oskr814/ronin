@@ -7,6 +7,7 @@ import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
 import { useExploration } from '@apps/dashboard/src/pages/item/fichas.js';
 import type { ItemPage } from '@apps/dashboard/src/pages/item/model.js';
+import { keptCount, unsentCount, usePrChanges } from '@apps/dashboard/src/pages/item/files/changes.js';
 
 // The item's tabs, with what each has, the keys they take and when GitHub was read.
 export function DocBar({ v }: { v: ItemPage }) {
@@ -17,6 +18,9 @@ export function DocBar({ v }: { v: ItemPage }) {
   const { data: commands } = useQuery({ queryKey: commandsKey(v.item.id), queryFn: async () => itemCommands(v.item.id), enabled: false });
   const { data: spec } = useSpec(v.item.id, Boolean(v.item.spec));
   const cur = v.doc;
+  // ronin's commits not sent yet, or kept apart (#1028): on Archivos, as git marks them.
+  const changes = usePrChanges(v.item.id, d.pr?.state === 'OPEN').data;
+  const ahead = unsentCount(changes) || keptCount(changes);
   const count = (k: string) => {
     const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
     return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
@@ -48,6 +52,11 @@ export function DocBar({ v }: { v: ItemPage }) {
             +{live}
           </span>
         ) : null}
+        {k === 'files' && ahead > 0 && (
+          <span className="ahead" title={unsentCount(changes) ? `Commits de ronin sin enviar: ${ahead}` : `Commits de ronin apartados en otra rama: ${ahead}`}>
+            ↑{ahead}
+          </span>
+        )}
       </>
     );
   };

@@ -96,7 +96,9 @@ export interface ChangeAsked {
   questionId?: string | null;
 }
 
-export type ChangeActionKind = 'send' | 'discard' | 'undo' | 'keep';
+// keep: ronin puts them on a branch apart when a run of its needs the
+// workshop (#1028); bring, drop and redo are what's done with those then.
+export type ChangeActionKind = 'send' | 'discard' | 'undo' | 'keep' | 'bring' | 'drop' | 'redo';
 
 export interface PrChangeAction {
   id: string;
@@ -109,12 +111,16 @@ export interface PrChangeAction {
   askedAt: string;
 }
 
-// A PR's changes, for the tablero: the ones asked, the last actions, and
-// who owns the pending ones (one person at a time) and until when they wait
-// before going to a branch apart.
+// How the changes go to the PR (#1028): into one of its commits (folded in
+// with a fixup, rewriting the branch), as one new commit, or one per change.
+export type SendHow = { into: string } | { squash: string } | { each: true };
+
+// A PR's changes, for the tablero: the ones asked, the last actions, who
+// owns the pending ones (one person at a time) and, while ronin has them
+// apart (#1028), on which branch and for what run.
 export interface ChangesView {
   changes: PrChange[];
   actions: PrChangeAction[];
   owner: string | null;
-  keepsAt: string | null;
+  kept: { branch: string; why: string | null } | null;
 }
