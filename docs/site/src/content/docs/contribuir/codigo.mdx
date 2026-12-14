@@ -1,6 +1,6 @@
 ---
 title: "Ordenar el código"
-description: "Dónde va cada archivo del tablero, del portal y del servidor, y el tamaño máximo de un archivo."
+description: "Dónde va cada archivo del tablero, del portal y del servidor, el tamaño máximo de un archivo y lo que revisa el lint."
 ---
 
 La estructura completa del código, con sus capas (`apps` → `domains` → `platform`), está en `docs/ARCHITECTURE.md`, en «Estructura del código». Esta página cuenta lo que se aplica al escribir un cambio.
@@ -77,3 +77,14 @@ pages/requests/
   ```
 
   Las que cruzan capas, como el HTTP del tablero a través de la API entera, van en `test/`, con la misma estructura que `src/`. `test/structure.test.ts` falla si un test de un dominio queda fuera de `__tests__/`.
+
+## El lint
+
+`pnpm lint` corre ESLint sobre `src/` y `test/`, con los tipos de TypeScript. Tiene que pasar antes de subir un cambio, y el CI lo corre entre `typecheck` y los tests. Revisa:
+
+- **Promesas:** una promesa que no se espera lleva `void` cuando se lanza a propósito (`onClick={() => void save()}`), y una función `async` no se pasa donde se espera una que no devuelve nada (un handler, un `setInterval`) sin ese `void`.
+- **Lo que sobra:** imports, variables y parámetros sin usar. Un parámetro que hace falta por la forma de una interfaz o un callback empieza con `_`.
+- **Los tipos:** lo que solo es un tipo se importa con `import type`. `pnpm lint --fix` lo arregla solo.
+- **Los hooks de React,** en el tablero y el portal: dónde se llaman y, como aviso, sus dependencias.
+
+Una directiva `eslint-disable` que ya no apaga nada también falla.
