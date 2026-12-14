@@ -48,6 +48,7 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
       # The targets of docs/PERFORMANCE.md (#504): what the dashboard weighs
