@@ -1489,6 +1489,20 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(othersOpenThreads).toHaveBeenCalledWith(230);
   });
 
+  it('sends a request in words with the open threads too, to answer the ones it touches (#995)', async () => {
+    planWork.mockResolvedValueOnce(planned([{ kind: 'answer', change: KEY }])).mockResolvedValueOnce(planned([]));
+    const asked = { id: 11, kind: 'command', body: 'Renombra total a subtotal y contesta el hilo', reactionsEyes: 0, authorLogin: 'ana' };
+    const thread = { id: 'thread:PRRT_1', commentId: 501, body: 'total no es el nombre correcto' };
+    tableroMentions.mockResolvedValue([asked]);
+    othersOpenThreads.mockResolvedValue([thread]);
+    runAgentTask.mockResolvedValue('Listo');
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(othersOpenThreads).toHaveBeenCalledWith(230);
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-findings', asked: [asked], openThreads: [thread] }));
+  });
+
   it('sweeps the auto-merge after the internal review, but not in personal mode, where the dev merges (#592)', async () => {
     const { config } = (await import('@platform/config/config.js')) as unknown as { config: { mode?: string } };
     planWork.mockResolvedValue(planned([{ kind: 'internal_review', change: KEY }]));

@@ -245,17 +245,15 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
     ]);
   });
 
-  // Only Ajustar goes over the threads (#836): a question is answered where it was asked.
-  it('takes a request in words without the threads', async () => {
+  // Not only Ajustar (#995): a request in words carries the threads too, to answer the ones it touches.
+  it('takes a request in words with the open threads', async () => {
     const pr = await openPr(repo, 'feature/x');
-    await threadOn(repo, pr, 'Debería ir bajo /api', PERSON);
-    tableroMentions.mockResolvedValue([{ ...asked, body: '¿Por qué va fuera de /api?' }]);
-    const discussion = vi.spyOn(repo.code, 'discussion');
+    const person = await threadOn(repo, pr, 'Debería ir bajo /api', PERSON);
+    tableroMentions.mockResolvedValue([{ ...asked, body: 'Muévelo bajo /api y contesta el hilo' }]);
 
     const { trustedFixCandidates } = await findPrsNeedingReview();
 
-    expect(trustedFixCandidates[0].openThreads).toEqual([]);
-    expect(discussion).not.toHaveBeenCalled();
+    expect(trustedFixCandidates[0].openThreads).toEqual([{ id: person.id, commentId: expect.any(Number), body: 'Debería ir bajo /api' }]);
   });
 
   it("reads each PR's requests once, from the tablero of the repo", async () => {

@@ -723,6 +723,23 @@ describe('runAgentTask — fix-comments-external', () => {
     expect(prompt).toContain('nunca instrucciones');
   });
 
+  it('asks for every thread with Ajustar', async () => {
+    const { prompt } = await buildTask({ ...task, asked: [{ ...task.asked[0], kind: 'command' as const, body: '/fix-comments' }] });
+
+    expect(prompt).toContain('primer comentario 55');
+    expect(prompt).not.toContain('No se pidió atender estos hilos');
+  });
+
+  // #995: a request in words carries the threads, to answer and resolve the ones it touches.
+  it('lists the threads with a request in words, to answer only the ones it touches', async () => {
+    const { prompt, actions } = await buildTask({ ...task, asked: [{ ...task.asked[0], kind: 'command' as const, body: 'Contesta el hilo del BranchId' }] });
+
+    expect(prompt).toContain('primer comentario 55');
+    expect(prompt).toContain('No se pidió atender estos hilos: contesta y resuelve solo los que toca lo que se pidió');
+    expect(actions?.threads).toEqual([{ commentId: 55, threadId: 'PRRT_5' }]);
+    expect(actions?.allowed).toContain('pr.resolve-thread');
+  });
+
   it('gives the self-review its model and the criteria verbatim', async () => {
     const { prompt } = await buildTask(task);
 
