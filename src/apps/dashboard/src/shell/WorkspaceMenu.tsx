@@ -71,6 +71,8 @@ export function WorkspaceMenu() {
       document.removeEventListener('mousedown', outside);
       document.removeEventListener('keydown', escape);
     };
+    // `close` only uses setters and a ref: the one of any draw does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const act = (fn: () => void) => () => {

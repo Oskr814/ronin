@@ -85,6 +85,6 @@ pages/requests/
 - **Promesas:** una promesa que no se espera lleva `void` cuando se lanza a propósito (`onClick={() => void save()}`), y una función `async` no se pasa donde se espera una que no devuelve nada (un handler, un `setInterval`) sin ese `void`.
 - **Lo que sobra:** imports, variables y parámetros sin usar. Un parámetro que hace falta por la forma de una interfaz o un callback empieza con `_`.
 - **Los tipos:** lo que solo es un tipo se importa con `import type`. `pnpm lint --fix` lo arregla solo.
-- **Los hooks de React,** en el tablero y el portal: dónde se llaman y, como aviso, sus dependencias.
+- **Los hooks de React,** en el tablero y el portal: dónde se llaman y sus dependencias. Un efecto que se salta una a propósito lleva `// eslint-disable-next-line react-hooks/exhaustive-deps` con el motivo en la línea de antes.
 
 Una directiva `eslint-disable` que ya no apaga nada también falla.

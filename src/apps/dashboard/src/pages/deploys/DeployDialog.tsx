@@ -75,6 +75,8 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
       stale = true;
       clearTimeout(timer);
     };
+    // `key` sums up the repository, the body, the mode and the selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const send = async () => {

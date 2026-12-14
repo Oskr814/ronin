@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 // A page's view (its filters, its sort, what's open) kept while the person
 // is elsewhere: coming back finds it as it was.
@@ -17,11 +17,14 @@ export function forgetViews(): void {
 
 export function useViewState<T>(key: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
-  return [
-    value,
+  // The same setter on every draw, so it can go in an effect's dependencies.
+  const keep = useCallback(
     (next: T) => {
       kept.set(key, next);
       setValue(next);
     },
-  ];
+    [key],
+  );
+
+  return [value, keep];
 }

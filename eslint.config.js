@@ -60,8 +60,9 @@ export default tseslint.config(
     },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
-      // Como aviso: arreglarlas pide mirar cada efecto a mano (#478).
-      'react-hooks/exhaustive-deps': 'warn',
+      // Un efecto que se salta una dependencia a propósito lo dice con un
+      // eslint-disable-next-line y el motivo en la línea de antes (#478).
+      'react-hooks/exhaustive-deps': 'error',
     },
   },
 );

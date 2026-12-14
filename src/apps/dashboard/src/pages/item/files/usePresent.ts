@@ -29,6 +29,8 @@ export function usePresent(key: string, data: PrFiles | undefined, failed: (e: u
 
   // Asked here and done: said once.
   const wasMaking = useRef(making(row));
+  // After every draw, on purpose: it compares with the draw before.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const now = making(row);
     if (wasMaking.current && !now && asking) {

@@ -240,7 +240,12 @@ export function useItem(key: string): ItemView | null {
   const run = useQuery({ ...runQuery(shown?.runId ?? ''), enabled: Boolean(shown) });
   const read = shown && run.data?.runId === shown.runId ? run.data : null;
   const going = read?.summary.state === 'running';
-  useEffect(() => (read && going ? follow(key, read.runId, read.from) : undefined), [key, read?.runId, going, read?.from]);
+  const followed = read && going ? { runId: read.runId, from: read.from } : null;
+  useEffect(
+    () => (followed ? follow(key, followed.runId, followed.from) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, followed?.runId, followed?.from],
+  );
   return useMemo(() => {
     if (!item) return null;
     const d = detail.data;
@@ -259,7 +264,9 @@ export function useItem(key: string): ItemView | null {
       reviewable: Boolean(d) && reviewable(item, d!),
       exploration,
     };
-  }, [version, snap, item, detail.data, detail.error, runs.data, commands.data, read]);
+    // `detail` and `listed` are read through detail.data, detail.error, runs.data and item.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, snap, key, item, detail.data, detail.error, runs.data, commands.data, read]);
 }
 
 // An item shown outside of its page (a request's issue or PR, #158): what
@@ -272,7 +279,9 @@ export function useWatchedItem(key: string, kind: 'issue' | 'pr', repo?: string)
     if (itemOf(snap, key)) return;
     knowItem(key, kind, repo);
     changed();
-  }, [key, kind]);
+    // Once per item: with `snap`, every change of the sidebar would run it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, kind, repo]);
   const item = itemOf(snap, key);
   const detail = useQuery({ ...detailQuery(key), enabled: Boolean(item), refetchInterval: DETAIL_EVERY_MS });
   return item ? { item, detail: detailOf(detail) } : null;

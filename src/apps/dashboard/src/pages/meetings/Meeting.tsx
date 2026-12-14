@@ -37,7 +37,7 @@ export function Meeting({ n, run }: { n: number; run?: string | null }) {
     const view = kept?.n === n ? kept : { n, tab: null, run: null, open: {} };
     return run ? { ...view, tab: 'runs', run } : view;
   });
-  useEffect(() => keep(shown), [shown]);
+  useEffect(() => keep(shown), [shown, keep]);
   const set = (patch: Partial<View>) => setShown({ ...shown, ...patch });
   const [flash, setFlash] = useState<number | null>(null);
   const [retrying, setRetrying] = useState(false);
