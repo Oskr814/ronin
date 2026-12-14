@@ -12,8 +12,8 @@ useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 // all of it goes there through the issues contract, against the fake as
 // Linear (with its projects and cycles). GitHub Issues as the person and
 // the old Linear key aren't touched.
-const asUser = { issuesOf: vi.fn() };
-vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: (...args: unknown[]) => asUser.issuesOf(...args) }));
+const asUser = { numberedIssues: vi.fn() };
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({ numberedIssues: (...args: unknown[]) => asUser.numberedIssues(...args) }));
 const linearApi = { linearKey: vi.fn(() => 'lin_key'), teamContext: vi.fn(), createProject: vi.fn() };
 vi.mock('@platform/linear/linear-api.js', () => linearApi);
 vi.mock('@platform/linear/linear-assign.js', () => ({ queueLinearAssignment: vi.fn(), applyLinearSoon: vi.fn() }));
@@ -121,7 +121,7 @@ describe('approveMeeting, with the issues in Linear', () => {
     expect(fake.world.comments(open.ref).map((c) => c.body)).toEqual([expect.stringContaining(`Prioridad acordada.\n\n${footer}`)]);
     expect(fake.world.planned(open.ref)).toEqual({ cycleId: 'c18' });
     expect(results.c1).toMatchObject({ ok: true, key: open.key });
-    expect(asUser.issuesOf).not.toHaveBeenCalled();
+    expect(asUser.numberedIssues).not.toHaveBeenCalled();
     expect(linearApi.createProject).not.toHaveBeenCalled();
   });
 

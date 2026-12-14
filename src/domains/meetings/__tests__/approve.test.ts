@@ -17,15 +17,8 @@ useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 const VALERIA = { id: '31', login: 'valeria' };
 let issues = new FakeIssues();
 let accounts = new Map<string, IdentityRef>();
-vi.mock('@platform/integrations/registry/issues-of.js', () => ({
-  issuesOf: async (repo: string) => ({
-    connectionId: issues.connectionId,
-    integration: 'github',
-    site: '',
-    issues,
-    project: { repo },
-    work: (n: number) => issues.workRef({ repo }, n),
-  }),
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({
+  numberedIssues: async (repo: string) => ({ issues, project: { repo }, ref: (n: number) => issues.workRef({ repo }, n) }),
 }));
 vi.mock('@platform/integrations/registry/code-of.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/integrations/registry/code-of.js')>()),

@@ -11,7 +11,7 @@ import { DomainError } from '@platform/errors.js';
 import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
-import { issuesOf, type RepoIssues } from '@platform/integrations/registry/issues-of.js';
+import { numberedIssues, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 
 // Someone approves what they chose of a meeting's proposals (#62), with
@@ -29,18 +29,18 @@ import { otherTracker } from '@domains/model/tracker-work.js';
 
 export class ApproveError extends DomainError {}
 
-// The repo's GitHub Issues and who approves in them: their account, or
-// unauthorized without one (the page asks to connect it).
+// The repo's issues by number (GitHub Issues, numberedIssues) and who
+// approves in them: their account, or unauthorized without one (the page
+// asks to connect it).
 interface GithubAs {
-  github: RepoIssues;
+  github: NumberedIssues;
   as: IdentityRef;
 }
 
 async function githubAs(repo: string, login: string): Promise<GithubAs> {
-  const github = await issuesOf(repo);
-  if (github.integration !== 'github') throw new Error(`Los issues de ${repo} no están en GitHub.`);
+  const [github, as] = await Promise.all([numberedIssues(repo), codeOf(repo).then((code) => personIdentity(login, code))]);
 
-  return { github, as: await personIdentity(login, await codeOf(repo)) };
+  return { github, as };
 }
 
 // The number of a GitHub issue, from its key (owner/repo#12).
@@ -277,8 +277,7 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
       }
       if (typeof comment.issue !== 'number') throw new Error(`${comment.issue} no es un issue de GitHub.`);
       const { github: gh, as } = await github();
-      const ref = gh.work(comment.issue);
-      if (!ref) throw new Error(`#${comment.issue} no es un issue de GitHub.`);
+      const ref = gh.ref(comment.issue);
       const posted = await gh.issues.commentAs(ref, body, as);
       if (cycle) {
         await queueLinearAssignment({ number: comment.issue, cycleId: cycle });
