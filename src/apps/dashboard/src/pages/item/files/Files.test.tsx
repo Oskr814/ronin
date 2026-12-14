@@ -78,6 +78,7 @@ beforeEach(() => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       const url = String(input);
       if (url.endsWith('/files/mine')) return json(mine);
+      if (url.endsWith('/files/visit')) return json({ since: null, unviewed: [] });
       if (url.endsWith('/commits')) return json(commits);
       if (url.includes('/commits/files')) return json({ files: COMMIT_FILES[new URL(url, 'http://x').searchParams.get('ref') ?? ''] ?? [] });
       // The PR's companion (#898): Archivos says it's open, and what was asked of it.

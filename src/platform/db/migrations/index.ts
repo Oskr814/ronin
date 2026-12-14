@@ -77,6 +77,7 @@ import * as m0075 from './0075_finding_issues.js';
 import * as m0076 from './0076_drop_dashboard_tokens.js';
 import * as m0077 from './0077_finding_issue_fingerprint.js';
 import * as m0078 from './0078_agent_models.js';
+import * as m0079 from './0079_pr_visits.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -161,4 +162,5 @@ export const migrations: Record<string, Migration> = {
   '0076_drop_dashboard_tokens': m0076,
   '0077_finding_issue_fingerprint': m0077,
   '0078_agent_models': m0078,
+  '0079_pr_visits': m0079,
 };

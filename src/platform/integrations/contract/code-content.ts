@@ -79,6 +79,9 @@ export interface ChangeContent {
   changeCommits(ref: ExternalRef): Promise<ChangeCommit[]>;
   // What one commit changed, against its parent.
   commitFiles(project: ProjectRef, sha: string): Promise<ChangedFile[]>;
+  // What changed from one commit to a later one (#955): the diff between
+  // them, as a change's files are between its base and its head.
+  compareFiles(project: ProjectRef, from: string, to: string): Promise<ChangedFile[]>;
   // A file's text at a commit, for the lines around a hunk. not_found when
   // it isn't there at that commit.
   fileAt(project: ProjectRef, sha: string, path: string): Promise<string>;

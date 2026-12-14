@@ -111,6 +111,16 @@ export async function commitFiles(core: GithubCodeCore, project: ProjectRef, sha
 
 // The contents API gives a file up to 1 MB in base64; a bigger one comes
 // without them, and is read raw.
+// From one commit to a later one (#955), as GitHub's compare gives it: the
+// first 300 files, against where the two meet.
+export async function compareFiles(core: GithubCodeCore, project: ProjectRef, from: string, to: string): Promise<ChangedFile[]> {
+  const repo = repoOf(project.repo);
+  const range = `${encodeURIComponent(from)}...${encodeURIComponent(to)}`;
+  const { data } = await core.client.rest<{ files?: RestFile[] }>('GET', `/repos/${repo.fullName}/compare/${range}`);
+
+  return (data.files ?? []).map(fileOf);
+}
+
 export async function fileAt(core: GithubCodeCore, project: ProjectRef, sha: string, path: string): Promise<string> {
   const repo = repoOf(project.repo);
   const at = `/repos/${repo.fullName}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(sha)}`;

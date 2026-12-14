@@ -12,6 +12,7 @@ La pestaña **Archivos** de la ficha de un pull request es el *Files changed* de
 - **A la izquierda**, los archivos por carpeta, con filtro, sus `+`/`−`, las conversaciones sin resolver en GitHub (el globo), lo que tienes pendiente (✎) y lo que se le preguntó o pidió a ronin (su sello, con cuántas): ver [Lo que se le pidió a ronin](#lo-que-se-le-pidió-a-ronin). Un archivo visto queda atenuado, con un ✓. Un nombre largo se corta por el medio y conserva el final, con la extensión; la ruta completa se ve al pasar el cursor.
 - **A la derecha**, el diff de cada archivo, en el mismo orden que la lista, unificado o lado a lado, con cada conversación bajo su línea. El código va con colores en TypeScript, JavaScript, JSON, CSS, SQL, shell, YAML, Markdown, Python y Ruby; los demás archivos, sin colores. *Mostrar más líneas* abre el código de alrededor. Los diffs muy grandes y los archivos vistos empiezan plegados. En un pull request con muchos archivos, cada uno se dibuja cuando te acercas a él, así que la búsqueda del navegador (Ctrl+F) encuentra solo los que ya se dibujaron: los que pasaste y los que tienes cerca. Para ir a uno, usa el filtro de la izquierda.
 - **En la barra,** a la derecha, cuántos archivos marcaste como vistos («3 / 7 vistos»), con un anillo que se completa en verde.
+- **Recargar,** en ámbar, justo antes de **En GitHub ↗**: aparece si llegan commits mientras miras *Archivos* (un push desde otra máquina, por ejemplo). La página no cambia sola; al pasar el cursor se ven los commits que llegaron, y al recargar se muestran y el botón se va. Ver [Commits nuevos](#commits-nuevos).
 - `j`/`k` pasa de archivo, `v` lo marca como visto y lo pliega en su lugar, `r` abre la revisión.
 - **Presentar** hace que ronin te cuente el cambio en pocas líneas: ver abajo.
 
@@ -85,11 +86,16 @@ En el árbol, cada archivo lleva el sello de ronin con cuántas preguntas y pedi
 
 *Archivos* muestra todo el pull request. Si tiene más de un commit, o cambios pedidos al compañero sin enviar, el menú **Todos los commits** de la barra elige qué ver:
 
+- **Desde tu última visita**, si llegaron commits desde la última vez que viste *Archivos*: lo que cambiaron, todos juntos.
 - **Sin enviar**, primero: los cambios pedidos al compañero que están en el taller y todavía no se enviaron, todos juntos o uno por uno. Es lo que ya muestra la preview.
 - **Los del pull request**, del más nuevo al más viejo.
 - **Con más de 10 commits,** el menú trae arriba un filtro por título, SHA o autor.
 
 Con un commit elegido, el árbol y los diffs muestran solo lo que cambió ese commit, y una barra arriba dice cuál es. **← Anterior** y **Siguiente →** pasan al commit de al lado, y **Ver todos** vuelve al pull request entero. Un commit se ve sin comentarios ni *Visto*: sus líneas no son las del último commit, que es donde va un comentario, y los cambios sin enviar no están en GitHub. GitHub lista hasta 250 commits de un pull request.
+
+### Commits nuevos
+
+Tu última visita es el último commit que viste en *Archivos*, con todos los commits: el que había al abrirlo, o al que llegaste con **Recargar**. Al recargar, o al abrir el pull request después de commits nuevos, los archivos que cambiaron desde entonces vuelven a quedar sin ver; no llevan otra marca. En el menú de commits, **Desde tu última visita** muestra solo lo que cambió desde entonces.
 
 Un comentario que mandas ya, una respuesta, resolver o reabrir una conversación y borrar un comentario de tu revisión se ven en el momento, sin esperar a GitHub: lo que se está mandando dice *enviando…*. Si GitHub no lo toma, vuelve como estaba y el editor se abre con tu texto.
 

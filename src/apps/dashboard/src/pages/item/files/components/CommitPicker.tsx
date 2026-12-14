@@ -3,11 +3,13 @@ import { ago } from '@ui/time.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
-import { chooseCommit, FILTER_FROM, matches, placeOf, UNSENT, useChosenCommit, useCommits } from '../commits.js';
+import { chooseCommit, FILTER_FROM, matches, placeOf, rangeCommits, UNSENT, useChosenCommit, useCommits } from '../commits.js';
+import { useSinceRange } from '../heads.js';
 
-// Above Archivos (#946): what it shows, the whole PR, one of its commits, or
-// the changes asked of ronin not sent yet, one or together. Without more
-// than one commit to choose from, nothing.
+// Above Archivos (#946): what it shows, the whole PR, what came since the
+// person's last visit (#955), one of its commits, or the changes asked of
+// ronin not sent yet, one or together. Without more than one commit to
+// choose from, nothing.
 
 function Item({ on, title, k, small, pick }: { on: boolean; title: string; k: string; small: string; pick: () => void }) {
   return (
@@ -23,6 +25,7 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
   const w = useWords()(repo);
   const { data } = useCommits(item, true);
   const ref = useChosenCommit(item, data);
+  const sinceRef = useSinceRange(item);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const box = useRef<HTMLSpanElement>(null);
@@ -51,14 +54,18 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
   if (!data || data.commits.length + data.unsent.length < 2) return null;
 
   const { commits, unsent } = data;
-  const place = ref ? placeOf(data, ref) : null;
+  const since = sinceRef ? rangeCommits(data, sinceRef) : null;
+  const chosenSince = ref ? rangeCommits(data, ref) : null;
+  const place = ref && !chosenSince ? placeOf(data, ref) : null;
   const label = !ref
     ? 'Todos los commits'
-    : ref === UNSENT
-      ? `Sin enviar · ${unsent.length}`
-      : place!.unsent
-        ? `Sin enviar · ${place!.at + 1} de ${unsent.length}`
-        : `Commit ${place!.at + 1} de ${commits.length}`;
+    : chosenSince
+      ? `Desde tu última visita · ${chosenSince.length}`
+      : ref === UNSENT
+        ? `Sin enviar · ${unsent.length}`
+        : place!.unsent
+          ? `Sin enviar · ${place!.at + 1} de ${unsent.length}`
+          : `Commit ${place!.at + 1} de ${commits.length}`;
   const pick = (to: string | null) => {
     chooseCommit(item, to);
     setOpen(false);
@@ -101,6 +108,15 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
             </div>
           )}
           {!q && <Item on={!ref} title="Todos los commits" k={String(commits.length)} small="Lo que está en GitHub" pick={() => pick(null)} />}
+          {!q && since && sinceRef && (
+            <Item
+              on={ref === sinceRef}
+              title="Desde tu última visita"
+              k={String(since.length)}
+              small={since.length === 1 ? 'El commit que llegó desde entonces' : `Los ${since.length} commits que llegaron desde entonces`}
+              pick={() => pick(sinceRef)}
+            />
+          )}
           {unsentShown.length > 0 && (
             <>
               <h4>

@@ -3835,6 +3835,25 @@ details.sec li {
 .ftool .seen-c + .gh {
   margin-left: 0;
 }
+/* Commits that arrived while Archivos is shown (#955): before En GitHub, its size, in amber. */
+.ftool .btn-s.reload {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  white-space: nowrap;
+}
+.ftool .btn-s.reload:hover {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+}
+.ftool .seen-c + .btn-s.reload,
+.ftool .btn-s.reload + .gh {
+  margin-left: 0;
+}
 .ftool .bad,
 .fgap .bad {
   color: var(--crit);

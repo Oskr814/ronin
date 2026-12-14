@@ -74,6 +74,7 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
       const url = String(input);
+      if (url.endsWith('/files/visit')) return json({ since: null, unviewed: [] });
       if (!init?.method || init.method === 'GET') {
         if (url.startsWith('/api/spec?')) return json({ session: { ...session, ...served }, messages: answered });
         if (url.endsWith('/api/spec/sp1/files'))

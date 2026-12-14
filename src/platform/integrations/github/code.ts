@@ -42,7 +42,7 @@ import type { ActivityRead, ChangeActivity, Release } from '../contract/activity
 import type { PendingReviews, Reactions, ViewedFiles } from '../contract/code-review.js';
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
-import { changeCommits, changeFiles, commitFiles, fileAt, listChanges } from './code/content.js';
+import { changeCommits, changeFiles, commitFiles, compareFiles, fileAt, listChanges } from './code/content.js';
 import {
   closeChange,
   commentAs,
@@ -183,6 +183,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
   readonly changeFiles: CodeIntegration['changeFiles'] = (ref) => changeFiles(this, ref);
   readonly changeCommits: CodeIntegration['changeCommits'] = (ref) => changeCommits(this, ref);
   readonly commitFiles: CodeIntegration['commitFiles'] = (project, sha) => commitFiles(this, project, sha);
+  readonly compareFiles: CodeIntegration['compareFiles'] = (project, from, to) => compareFiles(this, project, from, to);
   readonly fileAt: CodeIntegration['fileAt'] = (project, sha, path) => fileAt(this, project, sha, path);
   readonly discussion: CodeIntegration['discussion'] = (ref) => discussion(this, ref);
   readonly threads: CodeIntegration['threads'] = (ref) => threads(this, ref);
