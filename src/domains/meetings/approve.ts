@@ -145,12 +145,16 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   const p = meeting.proposals!;
   const tracker = await otherTracker(entry.productRepo);
   const key = tracker ? null : linearKey(entry);
+  // GitHub Issues with a Linear key: its team is the one the sync brings
+  // this repo's issues to. None (a team chosen for Linear's own issues, and
+  // the workspace back on GitHub Issues, #998): no Linear planning, as when
+  // the meeting was read; the issues and comments still go to GitHub.
   const ctx: Pick<LinearContext, 'projects' | 'cycles' | 'people'> | null = tracker
     ? ((await tracker.issues.planning?.()) ?? null)
     : key
       ? await teamContext(entry, key)
       : null;
-  if (key && !ctx) throw new ApproveError('No se pudo leer el equipo de Linear del repositorio.', { status: 502 });
+  if (key && !ctx) log.info(`reuniones: R-${n}: Linear no tiene issues de ${entry.productRepo}, sin proyectos ni ciclos`);
   // Once per proposal: the meeting's number and the proposal's id.
   const once = (id: string) => `meeting:R-${n}:${id}`;
   // The tracker's open issues, by key, for the comments: read once.
