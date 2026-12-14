@@ -19,7 +19,7 @@ import type { ActorProfile } from '@platform/db/schema.js';
 import { accountHome, CodexLoginMissingError, withCodexHome } from './home.js';
 import { loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
-import { codexQuotaKey, recordCodexLimit } from './quota.js';
+import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
 import { LiveCodex } from './live.js';
 
 // The Codex agent behind the agent role's contract (#921): a Codex account
@@ -124,6 +124,8 @@ export class CodexAgent implements AgentIntegration {
     const started = this.now().getTime();
 
     let outcome: CodexOutcome;
+    // What the run's session measured of the account (#1004), read before its home goes.
+    const measured: { limits?: CodexRateLimits | null } = {};
     try {
       outcome = await withCodexHome(
         {
@@ -135,8 +137,8 @@ export class CodexAgent implements AgentIntegration {
           mapModel: (m) => codexModel(m, this.models),
           ...(task.session ? { keep: { dir: task.session.dir } } : {}),
         },
-        (codexHome) =>
-          spawnCodex({
+        async (codexHome) => {
+          const ended = await spawnCodex({
             command: this.command,
             cwd: workspace.path,
             args,
@@ -151,7 +153,11 @@ export class CodexAgent implements AgentIntegration {
               Object.assign(stats, s);
               task.onStats?.(s);
             },
-          }),
+          });
+          if (stats.sessionId) measured.limits = await readSessionRateLimits(codexHome, stats.sessionId);
+
+          return ended;
+        },
       );
     } catch (error) {
       if (error instanceof CodexLoginMissingError) throw loginLostError('codex', this.account, await this.loginLost(), error);
@@ -159,12 +165,15 @@ export class CodexAgent implements AgentIntegration {
     }
     const durationMs = Math.max(0, this.now().getTime() - started);
 
+    if (outcome.kind === 'succeeded') await loginBack('codex', this.account, this.now());
+    // After its login came back, which this measurement would otherwise
+    // hide; before a limit, which keeps its windows.
+    if (measured.limits) await recordCodexUsage(this.account, measured.limits, 'codex-run', { now: this.now() });
     if (outcome.kind === 'limit') {
       const reset = await recordCodexLimit(this.account, outcome.resetAt, this.now());
       throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} se quedó sin cuota`, { resetAt: new Date(reset.resetAt) });
     }
     if (outcome.kind === 'login') throw loginLostError('codex', this.account, await this.loginLost());
-    if (outcome.kind === 'succeeded') await loginBack('codex', this.account, this.now());
 
     return {
       status: outcome.kind,

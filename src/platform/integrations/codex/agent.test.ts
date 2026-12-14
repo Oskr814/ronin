@@ -278,6 +278,42 @@ describe('a Codex run that ends badly', () => {
     expect(codexCallsIn(worktree)).toHaveLength(1);
   });
 
+  it("measures the account's windows from the run's session (#1004)", async () => {
+    // Arrange
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    const limits = { limit_id: 'codex', primary: { used_percent: 42, window_minutes: 300, resets_at: reset }, secondary: null, plan_type: 'plus' };
+    scriptCodex(worktree, {
+      stdout: succeeding('t'),
+      session: { id: 't', lines: [{ type: 'event_msg', payload: { type: 'token_count', info: null, rate_limits: limits } }] },
+    });
+
+    // Act
+    await agentFor().run({ runId: 'r', prompt: 'x' }, { path: worktree });
+
+    // Assert
+    const quota = await quotaFor(codexQuotaKey('equipo'));
+    expect(quota).toMatchObject({ state: 'available', source: 'codex-run', plan: 'plus' });
+    expect(quota.windows).toEqual([{ utilization: 0.42, minutes: 300, resetsAt: new Date(reset * 1000).toISOString() }]);
+  });
+
+  it('cut by the usage limit after measuring: out until its reset, with the windows it measured (#1004)', async () => {
+    // Arrange
+    const limits = { limit_id: 'codex', primary: { used_percent: 100, window_minutes: 300, resets_at: Math.floor(Date.now() / 1000) + 3600 } };
+    scriptCodex(worktree, {
+      stdout: [ev.thread('t'), ev.turnFailed("You've hit your usage limit.")],
+      exitCode: 1,
+      session: { id: 't', lines: [{ type: 'event_msg', payload: { type: 'token_count', rate_limits: limits } }] },
+    });
+
+    // Act
+    await expectIntegrationError(agentFor().run({ runId: 'r', prompt: 'x' }, { path: worktree }), 'quota_exhausted');
+
+    // Assert
+    const quota = await quotaFor(codexQuotaKey('equipo'));
+    expect(quota.state).toBe('exhausted');
+    expect(quota.windows).toHaveLength(1);
+  });
+
   it('without a working login (#921): unauthorized, the account waits for a new one, and a run that works clears it', async () => {
     // Arrange
     scriptCodex(worktree, {
