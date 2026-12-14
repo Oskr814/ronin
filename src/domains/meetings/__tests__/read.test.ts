@@ -24,8 +24,11 @@ useTestDb([
 // what ronin gives the agent and what it makes of its answer.
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (task: unknown) => runAgentTask(task) }));
-const listOpenIssues = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ listOpenIssues: () => listOpenIssues() }));
+// The workspace's tracker is GitHub Issues: its open works, keyed owner/repo#N.
+const openWorks = vi.fn();
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({
+  issuesOf: async (repo: string) => ({ integration: 'github', project: { repo }, issues: { openWorks: (opts: unknown) => openWorks(opts) } }),
+}));
 const teamContext = vi.fn();
 vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (e: RepoEntry) => (e.linear ? 'lin_key' : null), teamContext: () => teamContext() }));
 const sendMail = vi.fn();
@@ -86,7 +89,7 @@ const read = (n: number, entry = ENTRY) => withActiveRepo(entry, () => readMeeti
 beforeEach(async () => {
   await rm(config.meetings.dataDir, { recursive: true, force: true });
   vi.clearAllMocks();
-  listOpenIssues.mockResolvedValue([{ number: 915, title: 'Buscar sin tilde no encuentra clientes', url: '', labels: ['bug'] }]);
+  openWorks.mockResolvedValue([{ key: `${SC}#915`, title: 'Buscar sin tilde no encuentra clientes' }]);
   teamContext.mockResolvedValue({
     team: 'ENG',
     projects: [{ id: 'p', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
@@ -113,7 +116,7 @@ describe('readMeeting', () => {
       '[5] Precios de llantas con el proveedor.',
     ]);
     expect(seen!.context).toEqual({
-      openIssues: [{ number: 915, title: 'Buscar sin tilde no encuentra clientes', labels: ['bug'] }],
+      openIssues: [{ number: 915, title: 'Buscar sin tilde no encuentra clientes' }],
       linear: {
         projects: [{ name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
         cycles: [{ number: 17, startsAt: '', endsAt: '', current: true }],
@@ -121,6 +124,8 @@ describe('readMeeting', () => {
       },
       pending: [],
     });
+    // As many of GitHub's as it read before the contract.
+    expect(openWorks).toHaveBeenCalledWith({ first: 500, project: { repo: SC } });
     expect(seen!.task).toMatchObject({ type: 'meeting-read', meetingNumber: m.number, title: 'Seguimiento', linear: true });
     // A detached checkout of the base branch.
     expect(git).toHaveBeenCalledWith('git', 'worktree', 'add', '--detach', expect.stringContaining(`meeting-R-${m.number}`), 'origin/main');

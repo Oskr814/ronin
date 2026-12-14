@@ -158,7 +158,7 @@ async function decideBig(seen: PortalRequest, input: DevDecisionInput): Promise<
   if (input.decision === 'redirect') throw new RequestError('Un pedido grande no tiene una propuesta que rehacer.');
   if (input.decision !== 'decline') throw new RequestError('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
 
-  const closed = await teamClose(seen.number, { reason: input.reason!, by: input.by, ...(input.token ? { token: input.token } : {}) });
+  const closed = await teamClose(seen.number, { reason: input.reason!, by: input.by });
   await stopSpecOf(seen, input.by).catch((error: unknown) => log.error(`portal: no se pudo detener el spec del pedido P-${seen.number}`, error));
 
   return closed;

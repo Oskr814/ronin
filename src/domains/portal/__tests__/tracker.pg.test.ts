@@ -7,6 +7,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {}) }));
@@ -24,8 +25,6 @@ const gh = {
   listPrClosingIssues: vi.fn(async (..._args: unknown[]) => ({})),
 };
 vi.mock('@platform/github/github.js', () => gh);
-const asUser = { closeIssue: vi.fn(async (..._args: unknown[]) => {}), commentOnIssue: vi.fn(async (..._args: unknown[]) => {}), approvePr: vi.fn() };
-vi.mock('@platform/github/github-as-user.js', () => asUser);
 const publishEvidence = vi.fn(async (..._args: unknown[]) => 'abc123');
 vi.mock('@domains/runtime/evidence-store.js', () => ({ publishEvidence, evidenceUrl: (sha: string, path: string) => `https://github.com/${sha}/${path}` }));
 
@@ -44,7 +43,16 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => tracker.issues, forget: () => {} }),
 }));
 
+// The repo's code integration: the fake host, with the PR 77.
+const fakeCode = vi.hoisted(() => ({ code: null as FakeCode | null }));
+vi.mock('@platform/integrations/registry/code-of.js', async () => {
+  const { repoCodeOf } = await import('./fake-repo-code.js');
+
+  return { codeOf: async (repo: string) => repoCodeOf(fakeCode.code!, repo), personIdentity: async (login: string) => ({ id: login, login }) };
+});
+
 const { createUser } = await import('@domains/access/accounts.js');
+const { pr } = await import('./fake-repo-code.js');
 const { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest } = await import('../requests.js');
 const { cancelComment, issueMarker, openPortalIssue } = await import('../issue.js');
 const { syncRequestProgress } = await import('../progress.js');
@@ -92,7 +100,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     ] as const)
       await db.deleteFrom(table).execute();
     await rm(config.portal.dataDir, { recursive: true, force: true });
-    for (const fn of [...Object.values(gh), ...Object.values(asUser), publishEvidence]) fn.mockClear();
+    for (const fn of [...Object.values(gh), publishEvidence]) fn.mockClear();
 
     const linear = (
       await db
@@ -200,6 +208,8 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
   });
 
   it("follows the PR ronin opened for its work, from the model's change", async () => {
+    fakeCode.code = new FakeCode();
+    await pr(fakeCode.code, REPO, 77);
     const n = await request('approved');
     await openPortalIssue(n);
     const work = await workOf(n);
@@ -334,7 +344,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     const [comment] = fake.world.comments(work.ref);
     expect(comment.body).toContain('> Lo cubre el próximo trimestre.');
     expect(comment.body).toContain('_A pedido de @ana._');
-    expect(asUser.closeIssue).not.toHaveBeenCalled();
   });
 
   it('a dev declines the big one: it closes as the team closes it, its work discarded', async () => {

@@ -4,6 +4,8 @@ import { config } from '@platform/config/config.js';
 import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { addPersonMessage, createRequest, getRequest, updateRequest, type PortalRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 
 // The portal, the meetings, the deploys and the sessions are in the database (#831).
 useTestDb([
@@ -24,8 +26,19 @@ useTestDb([
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
-const commentOnIssue = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('@platform/github/github.js', () => ({ commentOnIssue: (...args: unknown[]) => commentOnIssue(...args) }));
+// A request's GitHub issue from before #838, through the issues contract:
+// the fake tracker, one work per issue number.
+let issues = new FakeIssues();
+const legacy = new Map<number, ExternalRef>();
+vi.mock('../tracker.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../tracker.js')>()),
+  legacyIssue: async (_repo: string, number: number) => {
+    if (!legacy.has(number)) legacy.set(number, issues.world.createWork({ title: `#${number}` }));
+
+    return { issues, ref: legacy.get(number)! };
+  },
+}));
+const commentsOn = (number: number) => (legacy.has(number) ? issues.world.comments(legacy.get(number)!).map((c) => c.body) : []);
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/repo' }] }));
 
 const { canReplyToTeam, replyToTeam, seenByTeam, writeToPerson } = await import('../team-conversation.js');
@@ -48,7 +61,8 @@ async function teams(over: Partial<PortalRequest> = {}): Promise<number> {
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   sendMail.mockClear();
-  commentOnIssue.mockClear();
+  issues = new FakeIssues();
+  legacy.clear();
 });
 
 describe('the team and the person write to each other (#353)', () => {
@@ -69,15 +83,15 @@ describe('the team and the person write to each other (#353)', () => {
     expect(mail.text).toContain('¿Lo necesitas por sucursal o en total?');
     expect(mail.text).not.toContain('ana-dev');
     // No issue yet: nothing to copy; it goes in its body when it opens.
-    expect(commentOnIssue).not.toHaveBeenCalled();
+    expect(legacy.size).toBe(0);
     expect(canReplyToTeam(r)).toBe(true);
   });
 
   it('the person answers the team: the team hears it, the issue gets both, and ronin is not woken', async () => {
     const n = await teams({ status: 'approved', issue: { number: 31, url: 'u' } });
     await writeToPerson(n, { text: 'Hola @alguien', images: [], by: 'ana-dev' });
-    expect(commentOnIssue).toHaveBeenCalledWith(31, expect.stringContaining('**Equipo → persona (ana-dev, desde el tablero)**'));
-    expect(commentOnIssue.mock.calls[0][1]).toContain('> Hola @​alguien');
+    expect(commentsOn(31)).toEqual([expect.stringContaining('**Equipo → persona (ana-dev, desde el tablero)**')]);
+    expect(commentsOn(31)[0]).toContain('> Hola @​alguien');
     sendMail.mockClear();
     const r = await replyToTeam(n, 'Por sucursal.', []);
     expect(r).toMatchObject({ status: 'approved', personReplied: expect.any(String) });
@@ -88,10 +102,20 @@ describe('the team and the person write to each other (#353)', () => {
       subject: expect.stringContaining(`Ana Pérez respondió sobre el pedido P-${n}`),
       text: expect.stringContaining('Por sucursal.'),
     });
-    expect(commentOnIssue).toHaveBeenLastCalledWith(31, expect.stringContaining('**Persona → equipo (Ana Pérez, desde el portal)**'));
+    expect(commentsOn(31)).toHaveLength(2);
+    expect(commentsOn(31)[1]).toContain('**Persona → equipo (Ana Pérez, desde el portal)**');
     // Opened from the tablero, or answered: it's seen.
     await seenByTeam(n);
     expect((await getRequest(n))?.personReplied).toBeUndefined();
+  });
+
+  it('signs the copy on the issue in a personal install', async () => {
+    issues = new FakeIssues({ actor: { profile: 'personal', identity: { id: '9', login: 'dev-ejemplo' } } });
+    const n = await teams({ status: 'approved', issue: { number: 33, url: 'u' } });
+
+    await writeToPerson(n, { text: 'Hola', images: [], by: 'ana-dev' });
+
+    expect(commentsOn(33)[0]).toMatch(/---\n🤖 ronin, a pedido de @dev-ejemplo$/);
   });
 
   it('the list says the team wrote last, until the person answers', async () => {

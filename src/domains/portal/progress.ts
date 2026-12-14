@@ -3,8 +3,7 @@ import { noteMergedChange } from '../develop/autonomy/outcomes.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { getPrFileNames } from '@platform/github/github.js';
-import { approvePr } from '@platform/github/github-as-user.js';
+import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import { teamTo } from '@platform/notify/notifications.js';
 import { getUser } from '@domains/access/accounts.js';
@@ -25,7 +24,7 @@ import { requestWorkProgress } from './tracker.js';
 //     once a dev approves it and CI is green, auto-merge.ts) and the team
 //     hears it waits for them; merged, the person hears it goes out in the
 //     next release. When the dev who decided chose to deploy it (#353),
-//     ronin approves it as them right away (their token, sealed until then).
+//     ronin approves it as them right away, with the account they connected.
 //     Closed without merging, it's forgotten: the next change is the one.
 //   - The team's (and an approved one the team closed without its PR): when
 //     the work ends, the person hears it was solved (done) or that the team
@@ -72,6 +71,14 @@ async function close(request: PortalRequest, status: 'done' | 'resolved' | 'decl
   if (user) await sendPortalMails(closed, [status === 'done' ? doneMail(closed, user, config.portal.url) : closedMail(closed, user, config.portal.url)]);
 }
 
+// The paths a request's PR touched, through the repo's code integration.
+async function changedPaths(repo: string, pr: number): Promise<string[]> {
+  const code = await codeOf(repo);
+  const { files } = await code.code.changeFiles(code.change(pr));
+
+  return files.map((f) => f.path);
+}
+
 // Its PR merged: the app's bitácora notes what it was about and the files
 // it touched (#412), and the autonomy what came of it. A failure only
 // costs that line.
@@ -80,7 +87,7 @@ async function noteMerged(request: PortalRequest, pr: number): Promise<void> {
     await saveResolved(request.app, {
       request: request.number,
       summary: request.title,
-      files: await getPrFileNames(pr),
+      files: await changedPaths(request.repo, pr),
       pr,
       mergedAt: new Date().toISOString(),
     });
@@ -100,19 +107,23 @@ async function noteMerged(request: PortalRequest, pr: number): Promise<void> {
 
 // The PR of a request a dev chose to deploy (#353), approved as them: then
 // auto-merge merges it on green CI. Null when nobody chose that; false when
-// their token no longer works (they logged out, it was revoked): the PR
-// waits for an approval like any other. The token goes either way.
+// they can't write anymore (their account was revoked or
+// disconnected): the PR waits for an approval like any other. The sealed
+// token says they decided it with their session; the approval goes through
+// the code integration as their account (personIdentity), and the token
+// goes either way.
 async function approveAsDecider(request: PortalRequest, pr: number): Promise<boolean | null> {
   if (request.devDecision?.kind !== 'deploy') return null;
   const token = deciderToken(request);
   let ok = false;
   if (token) {
     try {
-      await approvePr(
-        token,
-        activeRepo().productRepo,
-        pr,
-        `Aprobado desde el tablero al decidir el pedido P-${request.number} del portal (Aprobar y desplegar).`,
+      const repo = await codeOf(request.repo);
+      const as = await personIdentity(request.devDecision.by, repo);
+      await repo.code.review(
+        repo.change(pr),
+        { verdict: 'approve', body: `Aprobado desde el tablero al decidir el pedido P-${request.number} del portal (Aprobar y desplegar).` },
+        as,
       );
       ok = true;
       log.info(`portal: el pull request #${pr} del pedido P-${request.number} quedó aprobado a nombre de ${request.devDecision.by}`);
@@ -127,7 +138,10 @@ async function approveAsDecider(request: PortalRequest, pr: number): Promise<boo
 }
 
 // The PR ronin opened for it: auto-merge on, the person and the team hear it.
+// Its link is read first: failing, nothing is done and the next pass tries again.
 async function opened(request: PortalRequest, pr: number): Promise<void> {
+  const code = await codeOf(request.repo);
+  const { url } = await code.code.getChange(code.change(pr));
   await turnOnAutoMerge(pr, null);
   const approved = await approveAsDecider(request, pr);
   const updated = await updateRequest(request.number, (r) => {
@@ -141,12 +155,7 @@ async function opened(request: PortalRequest, pr: number): Promise<void> {
   if (!updated) return;
 
   log.info(`portal: el pedido P-${request.number} tiene el pull request #${pr}, con auto-merge`);
-  await sendPortalMails(updated, [
-    {
-      ...teamPrMail(updated, await getUser(updated.userId), await teamTo('pedido-revisar'), `https://github.com/${request.repo}/pull/${pr}`),
-      team: true,
-    },
-  ]);
+  await sendPortalMails(updated, [{ ...teamPrMail(updated, await getUser(updated.userId), await teamTo('pedido-revisar'), url), team: true }]);
 }
 
 // One request, by what its work is now. Returns whether it moved.

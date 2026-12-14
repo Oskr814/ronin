@@ -1,6 +1,9 @@
 import { getDb, type Db } from '@platform/db/db.js';
 import type { ChangeState, WorkState } from '@platform/db/schema.js';
-import type { ExternalWork } from '@platform/integrations/contract/issues.js';
+import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { ExternalWork, IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
+import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
 export { otherTracker } from '@domains/model/tracker-work.js';
@@ -19,6 +22,16 @@ import type { PortalRequest, RequestWork } from './requests.js';
 // the connection, with a footer saying whose it was. A request whose issue
 // was made on GitHub before #838 has only `issue`, and keeps its GitHub
 // path until it ends.
+
+// The GitHub issue of a request made before #838 (only `issue`, no work):
+// through the issues contract, the issue the repo calls by that number
+// (numberedIssues), written as the connection. `code`, to find who someone
+// is there.
+export async function legacyIssue(repo: string, number: number): Promise<{ issues: IssuesIntegration; ref: ExternalRef; code: RepoCode }> {
+  const [numbered, code] = await Promise.all([numberedIssues(repo), codeOf(repo)]);
+
+  return { issues: numbered.issues, ref: numbered.ref(number), code };
+}
 
 // The model's request of P-n: the portal keeps it on each change
 // (keepPortalRequest, #839), and here it's made if it isn't there yet, so
