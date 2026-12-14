@@ -1,24 +1,18 @@
 // The GitHub calls, by topic (#798): every caller imports them from here.
 export { roninAssignable } from './assignable.js';
 export { signed, ghGraphql, isTransientGhError } from './gh-call.js';
-export { getIssueLabels, addIssueLabel, addIssueLabels, removeIssueLabel, attemptCountFromLabels } from './labels.js';
 export {
   getIssueAssignees,
   getIssueState,
   getIssueText,
   getIssueBody,
   setIssueBody,
-  listTrackingIssues,
-  listManagedIssues,
-  createTrackingIssue,
-  listOpenUnmanagedIssues,
   addIssueAssignees,
   closeIssueNotPlanned,
   createIssue,
   listIssuesWithLabel,
   commentOnIssue,
 } from './issues.js';
-export type { TrackingIssue, BugIssue } from './issues.js';
 export { checksStatus, readRepoCi, repoRunsCi, getFailedChecks, OUT_OF_MINUTES, getPullRequestStatus } from './checks.js';
 export type { PullRequestStatus, RollupEntry } from './checks.js';
 export { listAllOpenRoninPrs, listOpenPrsWithChecks, listOpenIssues, listPrClosingIssues, closedState, listRecentlyClosed, itemKindOf } from './snapshot.js';
@@ -49,7 +43,6 @@ export {
   specStateOfLabels,
   legacySpecPrStates,
   markPrReady,
-  reflectSpecPrState,
   getSpecPathsFromPr,
   mergeSpecPr,
   commentOnSpecPr,

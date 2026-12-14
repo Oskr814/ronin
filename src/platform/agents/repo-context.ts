@@ -61,8 +61,8 @@ export interface RepoEntry {
   // ronin's own model (#501, docs/INTEGRATIONS.md §8). With a database the
   // import, the model written as ronin goes and the planner are always on
   // (plan B, B2a): `import`, `write` and `decide` are still read, and do
-  // nothing. `reflect`: the state labels and ronin:blocked out from the
-  // model by the outbox, as its reflection. `commentOrders` decides nothing
+  // nothing. `reflect`: the work's state out from the model to the
+  // tracker by the outbox, as its reflection. `commentOrders` decides nothing
   // since #831: no order is read in a comment.
   model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean; commentOrders?: boolean };
   // The ronin.app.json ronin keeps for the repo (#925), for a repo that

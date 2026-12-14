@@ -28,11 +28,11 @@ describe('createAs', () => {
   it('crea el issue con el token de la persona, sin la marca de una clave', async () => {
     gh.on(`POST /repos/${REPO}/issues`, { status: 201, body: restIssue(13, { title: 'Exportar pedidos', body: 'Con su fecha.', user: { login: 'ana' } }) });
 
-    const made = await recordedIssues().createAs({ title: 'Exportar pedidos', body: 'Con su fecha.', project: { repo: REPO }, labels: ['ronin'] }, ANA);
+    const made = await recordedIssues().createAs({ title: 'Exportar pedidos', body: 'Con su fecha.', project: { repo: REPO } }, ANA);
 
     expect(made).toMatchObject({ key: `${REPO}#13`, title: 'Exportar pedidos', status: 'open' });
     expect(gh.sent.map((s) => s.token)).toEqual(['token-de-ana']);
-    expect(gh.one(`POST /repos/${REPO}/issues`).body).toEqual({ title: 'Exportar pedidos', body: 'Con su fecha.', labels: ['ronin'] });
+    expect(gh.one(`POST /repos/${REPO}/issues`).body).toEqual({ title: 'Exportar pedidos', body: 'Con su fecha.' });
   });
 
   it('con null, con el token de la conexión', async () => {

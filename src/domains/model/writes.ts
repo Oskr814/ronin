@@ -8,14 +8,13 @@ import type { WorkState } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
 import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import type { SpecStatus } from '@platform/config/config.js';
 import { getBlocks } from '@platform/state/local-state.js';
 import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
 import { BLOCK_LABELED, NON_STOPPING_BLOCK_REASONS, refKey } from './keys.js';
-import type { WorkTarget, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkPause, WorkRef, WorkTechnical } from './types.js';
+import type { WorkTarget, TickState, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkPause, WorkRef, WorkTechnical } from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 import {
@@ -50,8 +49,8 @@ import { WORKING } from './constants.js';
 // What the tick and the dashboard write of a work (#501, plan B, B2c): the
 // model, and only the model. Each write goes through the core's state
 // machines, in a transaction that also queues the work's reflection in the
-// outbox (reflect.ts): the state labels and ronin:blocked go out from the
-// model to the tracker, in every installation. What isn't reflected stays
+// outbox (reflect.ts): the state and the block go out from the model to
+// the tracker, in every installation, as the tracker can show them. What isn't reflected stays
 // in the model only: the attempts, the runner that holds the work and the
 // wait for the quota.
 //
@@ -64,7 +63,7 @@ import { WORKING } from './constants.js';
 // - A slice's open PR: its change (created if the model doesn't have it,
 //   with its draft and head) and the task in review; merged, both merged.
 // - The attempts (the work's and each change's), and the runner that holds the work.
-// - The block a person acts on (`labeled`, today's ronin:blocked) and its unblocking, and the
+// - The block a person acts on (`labeled`, it was ronin:blocked) and its unblocking, and the
 //   block of a work whose agent had no quota (`quota_exhausted`, quota-blocks.ts).
 // - Its pause, which a person puts and takes away (#973).
 //
@@ -82,7 +81,7 @@ export class ModelWrites {
   }
 
   // The state the tick moves the issue to.
-  async state(target: WorkTarget, label: SpecStatus): Promise<void> {
+  async state(target: WorkTarget, label: TickState): Promise<void> {
     if (label === 'blocked') return this.blocked(target);
 
     await this.on(target, `estado ${label}`, async (trx, work) => {
@@ -265,7 +264,7 @@ export class ModelWrites {
     await this.on(target, 'runner', (trx, work) => releaseRunner(trx, this.ctx, work, runnerId));
   }
 
-  // Blocked for a person: the block ronin:blocked shows, with the record
+  // Blocked for a person: the block the tablero shows (it was ronin:blocked), with the record
   // notifyBlocker kept (repo_state).
   async blocked(target: WorkTarget): Promise<void> {
     await this.on(target, 'bloqueo', async (trx, work) => {

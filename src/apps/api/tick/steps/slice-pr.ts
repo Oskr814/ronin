@@ -2,7 +2,7 @@
 // was asked from the tablero on it and the slices that merged.
 import { claimTableroMentions, isFixCommentsRequest, releaseTableroMentions, settleTableroMention, tableroMentions } from '@platform/commands/mentions.js';
 import { linearIdInPr, linearRefFrom, withLinearLink } from '@platform/linear/linear.js';
-import type { TrackingIssue } from '@platform/github/github.js';
+import type { TrackingIssue } from '@domains/model/types.js';
 import { othersOpenThreads, readPrStatus, retargetDependents, setPrBody, setRoninStatus } from '@domains/model/repo-code.js';
 import { repoIssueComments } from '@domains/model/repo-issues.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';

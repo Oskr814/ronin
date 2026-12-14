@@ -36,7 +36,6 @@ export function workDoc(work: ItemDetail['work']): Doc | undefined {
       createdAt: '',
       url: work.url,
       state: work.status === 'open' ? 'OPEN' : 'CLOSED',
-      labels: [],
       comments: work.comments,
     }
   );

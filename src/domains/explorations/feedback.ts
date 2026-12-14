@@ -228,7 +228,6 @@ export async function applyFeedback(pr: ExplorationChange, batch: string, fileCo
     const created = await openExplorationIssue({
       title: clean(action.issue.titulo.trim()).slice(0, 200),
       body: `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`,
-      labels: [],
       key: `exploration-comment:${pr.number}:${action.commentId}`,
     }).catch((error) => {
       log.error(`exploración: no se pudo crear el issue pedido en el comentario ${action.commentId}`, error);

@@ -21,7 +21,7 @@ const REASONS = [BLOCK_WRITE_FAILED, BLOCK_WRITE_EXPIRED] as const;
 
 // What each operation is, in the words of the page.
 const WHAT: Record<string, string> = {
-  'issues.reflectState': 'el estado del issue (sus labels)',
+  'issues.reflectState': 'el estado del issue',
   'issues.comment': 'un comentario en el issue',
   'issues.assign': 'el asignado del issue',
   'issues.reflectTasks': 'las tareas del issue',

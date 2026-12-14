@@ -48,7 +48,6 @@ async function harness(): Promise<IssuesHarness & { sim: JiraSimulator }> {
       closeWork: async (r) => sim.edit(r.id, { statusId: sim.statusNamed('Finalizada').id }),
       editWork: async (r, patch) => sim.edit(r.id, { summary: patch.title }),
       commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
-      labels: async (r) => sim.issues.get(r.id)!.labels,
       commentAsPerson: async (r, body) => {
         sim.addComment(r.id, beto.id, body);
         return 'Beto';
@@ -139,15 +138,11 @@ describe('JiraIssues', () => {
   it('keeps the key in a property, not in the description, and the body as Markdown', async () => {
     const { sim, issues } = await setup();
 
-    const work = await issues.create(
-      { title: 'Pedido', body: '## Qué\n\n- **CSV**\n- `PDF`', project: { repo: 'northwind/shoppingcart' }, labels: ['ronin:portal pedido'] },
-      'k-1',
-    );
+    const work = await issues.create({ title: 'Pedido', body: '## Qué\n\n- **CSV**\n- `PDF`', project: { repo: 'northwind/shoppingcart' } }, 'k-1');
 
     const stored = sim.issues.get(work.ref.id)!;
     expect(stored.property).toEqual({ key: 'k-1' });
     expect(JSON.stringify(stored.description)).not.toContain('k-1');
-    expect(stored.labels).toEqual(['ronin:portal-pedido']);
     expect(work.body).toBe('## Qué\n\n- **CSV**\n- `PDF`');
     expect(work.url).toBe(`${sim.site}/browse/${work.key}`);
   });

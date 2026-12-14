@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { config, LABEL_AUTO_MERGE, LABEL_PORTAL } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
+import { autoMergeOf } from '@domains/model/pr-flags.js';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
@@ -14,14 +15,12 @@ vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {})
 
 // GitHub's issues aren't touched: the repo's tracker is Linear.
 const gh = {
-  addIssueLabel: vi.fn(async (..._args: unknown[]) => {}),
   closeIssueNotPlanned: vi.fn(async (..._args: unknown[]) => true),
   commentOnIssue: vi.fn(async (..._args: unknown[]) => {}),
   createIssue: vi.fn(async (..._args: unknown[]) => ({ number: 1, url: '' })),
   getIssueAssignees: vi.fn(async (..._args: unknown[]) => []),
   getIssueState: vi.fn(async (..._args: unknown[]) => ({ state: 'OPEN', stateReason: '' })),
   getPullRequestStatus: vi.fn(async (..._args: unknown[]) => ({ state: 'OPEN' })),
-  listIssuesWithLabel: vi.fn(async (..._args: unknown[]) => []),
   listPrClosingIssues: vi.fn(async (..._args: unknown[]) => ({})),
 };
 vi.mock('@platform/github/github.js', () => gh);
@@ -97,6 +96,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
       'connections',
       'portal_requests',
       'portal_users',
+      'pr_flags',
     ] as const)
       await db.deleteFrom(table).execute();
     await rm(config.portal.dataDir, { recursive: true, force: true });
@@ -181,7 +181,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect(body).not.toMatch(/<details>|<img/);
     expect(body).toMatch(/!\[Después: en negrita\]\(https:\/\/tracker\.example\.com\/uploads\/\d+\/P-\d+-despues-1\.png\)/);
     expect(fake.images.size).toBe(3);
-    expect(fake.world.created(r.work!.ref).labels).toEqual([LABEL_PORTAL]);
+    expect(fake.world.created(r.work!.ref).project).toBe(REPO);
     const modelRequest = await db.selectFrom('requests').select(['id', 'legacy_portal_number']).executeTakeFirstOrThrow();
     const work = await db.selectFrom('works').select(['id', 'origin', 'state', 'request_id', 'options']).executeTakeFirstOrThrow();
     expect(work).toEqual({ id: r.work!.id, origin: 'request', state: 'ready', request_id: modelRequest.id, options: { portal: n, autonomy: 'review' } });
@@ -228,7 +228,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     await syncRequestProgress();
 
     expect((await getRequest(n))!.pr).toBe(77);
-    expect(gh.addIssueLabel).toHaveBeenCalledWith(77, LABEL_AUTO_MERGE);
+    expect(await autoMergeOf(db, REPO, 77)).toBe(true);
     expect(gh.listPrClosingIssues).not.toHaveBeenCalled();
   });
 

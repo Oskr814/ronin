@@ -37,7 +37,9 @@ GitHub lo implementa en `integrations/github/code/` con `GithubClient` (REST y G
 - **Al núcleo:** `sameLogin` y `loginKey` (`contract/login.ts`), lo que ronin escribe y lee en la descripción de un cambio (`contract/change-body.ts`: `HELP_FOOTER_MARKER`, `closingRefs`, las preguntas…) y la firma del modo personal para lo que no pasa por el outbox (`signedAs(actor, texto, persona?)`, `contract/signature.ts`). `platform/github/login.ts` y `pr-body.ts` los reexportan mientras alguien los importe.
 - **Las capacidades al tablero:** el snapshot trae `capabilities`, las de la integración de código de cada repositorio (`codeCapabilities(repos)`), y el tablero las lee con `capabilitiesOfRepo(repo)`, para no ofrecer lo que la integración no tiene (Visto, una revisión pendiente).
 
-Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y asignar un cambio. ronin deja de usar labels; lo que hoy decide un label pasa al modelo, en un pull request aparte.
+Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y asignar un cambio. ronin deja de usar labels; lo que decidía un label pasa al modelo.
+
+**Hecho (L): ronin no usa labels.** Ni el contrato de issues (`NewWork` sin `labels`, `ExternalWork` sin `stacked`, y `blocked` opcional: GitHub Issues no lo dice), ni `platform/github/` (`labels.ts` y `config/labels.ts` borrados), ni los webhooks (`labeled` y `unlabeled` no despiertan nada). GitHub Issues refleja el estado solo abriendo o cerrando el issue, con un mapeo fijo, y la conexión pierde `states` y `blockedLabels`. Lo que decidía un label es del modelo: un issue directo y sus intentos, del trabajo (`TrackingIssue.direct` y `attempts`, en `domains/model/types.ts`); si ronin gestiona un issue, de que tenga trabajo (`openUnmanagedIssues`); apilar, de `works.options.stackPrs`, que la importación ya había traído (todavía sin control en el tablero); el bloqueo, de `blocks`, que el tablero muestra y destraba; el auto-merge y el estado del PR de un spec, de `pr_flags` (0073), y el issue de cada ficha de exploración, de `finding_issues` (migración 0075). La primera pasada después de actualizar trae una vez, por repo, lo que decían `ronin:auto-merge`, el estado del PR de un spec y `ronin:propuesta` (`labelsImported`); de ahí en adelante solo `listIssuesWithLabel`, `listOpenPrsForAutoMerge` y `legacySpecPrStates` leen un label, para esa importación. Linear y JIRA siguen mostrando un bloqueo con su etiqueta `ronin:blocked`: es del tracker, no de GitHub. Tampoco se leen los labels de las personas: la actividad de un issue (`WorkActivity`, Métricas) ya no trae `labels`, y Métricas dejó el desglose de los resueltos por tipo (`issueKind`), que salía de los labels `bug` y `feature`.
 
 **Lo que escribe una persona en un issue** (`contract/issues.ts`): `createAs(trabajo, persona)`, `commentAs(ref, texto, persona)` y `close(ref, 'completed' | 'not_planned', persona)`, con `null` para la conexión, como en el contrato de código. `close` devuelve si lo cerró (ya cerrado: nada y `false`). Escribir como la persona depende de la capacidad `personWrites`: GitHub Issues la tiene (con la cuenta de «Mis cuentas», por el mismo `clientFor` del registro que usa el merge; `integrations/github/issues/person.ts`), y sin ella todo va con la cuenta de la conexión, sea quien sea la persona. Linear y JIRA no la tienen: «Mis cuentas» solo conecta GitHub, así que escriben con la key o el token de la conexión. Quien llama puede mirar `capabilities.personWrites` para dejar «a pedido de @persona» en el texto. La identidad es la de `personIdentity(login, repo)`, que con GitHub Issues es la misma cuenta que en el código.
 
@@ -108,7 +110,7 @@ Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y 
 | `apps/api/dashboard/items/actions/link.ts` | `closePr`, `commentOnIssue` (persona) | Escribe, persona | `closeChange`, `commentAs`; el issue, contrato de issues |
 | `apps/api/dashboard/items/actions/run.ts` | `rerunFailedChecks` (persona) | Escribe, persona: vuelve a correr lo que falló | `ci.rerunFailedChecks(ref, persona)` (capacidad) |
 | | `closeIssue`, `commentOnIssue` (persona) | Escribe, persona | Contrato de issues |
-| `apps/api/dashboard/items/actions/model.ts` | `addIssueLabels` | Escribe, ronin | Contrato de issues |
+| `apps/api/dashboard/items/actions/model.ts` | `addIssueLabels` | Escribe, ronin | Ya no se usa: ronin no usa labels (L) |
 | `platform/actions/executors.ts` | `createPullRequest`, `setPullRequestBody`, `getPullRequestStatus` | Escribe y lee, ronin | `openChange`, `updateChange`, `getChange` |
 | | `postIssueComment`, `replyToComment`, `resolveReviewThread` | Escribe, ronin | `comment` (con clave), `reply`, `resolveThread` |
 | | `createIssue`, `getIssueBody`, `setIssueBody`, `addIssueAssignees` | | Contrato de issues |
@@ -123,21 +125,21 @@ Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y 
 | `apps/api/tick/tick.ts` | `listAllOpenRoninPrs` | Lee, ronin | `listChanges({ branchPrefix })` |
 | `apps/api/tick/planner-deps.ts` | `getFailedChecks` | Lee, ronin: los checks fallidos con su log | `ci.failedChecks` (capacidad); `recordActionsExhausted` queda en quien llama |
 | `apps/api/tick/steps/{issues,linked,plan-issue}.ts`, `domains/develop/slices/prompts.ts`, `domains/deploys/novedades/write.ts` | `getPullRequestStatus` | Lee, ronin | `getChange` |
-| `apps/api/tick/steps/plan-issue.ts` | `getIssueBody`, `attemptCountFromLabels` | | Contrato de issues y modelo |
+| `apps/api/tick/steps/plan-issue.ts` | `getIssueBody`, `attemptCountFromLabels` | | Contrato de issues; los intentos, del modelo (L) |
 | `apps/api/tick/steps/slice-pr.ts` | `retargetDependents` | Escribe, ronin: cambia la base de los PRs apilados | `listChanges({ base })` + `updateChange({ base })` |
 | | `setPullRequestBody`, `setReviewStatus` | Escribe, ronin | `updateChange`, `setStatus` |
 | | `listExternalOpenReviewThreads`, `listIssueComments` | Lee, ronin | `discussion()` |
-| `apps/api/tick/steps/specs.ts`, `domains/spec/lifecycle.ts` | `listAssignedSpecPrs`, `handMergedSpecPr` | Lee, ronin: PRs de spec por rama y label | `listChanges({ branchPrefix })`; el label, al modelo (dudoso, abajo) |
+| `apps/api/tick/steps/specs.ts`, `domains/spec/lifecycle.ts` | `listAssignedSpecPrs`, `handMergedSpecPr` | Lee, ronin: PRs de spec por rama y label | `listChanges({ branchPrefix })`; el label, al modelo (0073), y ya no se pone (L) |
 | | `getSpecPathsFromPr` | Lee, ronin | `changeFiles` |
 | | `markPrReady` | Escribe, ronin | `updateChange({ draft: false })` |
 | | `mergeSpecPr` | Escribe, ronin | `merge(ref, null)`: con la conexión |
 | | `commentOnSpecPr` | Escribe, ronin | `comment` (con clave) |
-| | `setPrState`, `addIssueLabel`, `getIssueBody`, `setIssueBody` | Labels y descripción del issue | El estado del PR, al modelo (pull request aparte, abajo); lo del issue, contrato de issues |
-| `apps/api/tick/steps/assign.ts` | `addIssueLabel` | | Contrato de issues |
+| | `setPrState`, `addIssueLabel`, `getIssueBody`, `setIssueBody` | Labels y descripción del issue | El estado del PR, al modelo (0073); los labels ya no se ponen (L); la descripción, contrato de issues |
+| `apps/api/tick/steps/assign.ts` | `addIssueLabel` | | Ya no se usa: ronin no usa labels (L) |
 | `domains/develop/auto-merge.ts` | `listOpenPrsForAutoMerge` | Lee, ronin | `listChanges` |
 | | `mergePullRequest` | Escribe, ronin | `merge(ref, null, { overrideRules })`: con la conexión; `overrideRules` es el `--admin` de `mergeAsAdmin`. Después, `retargetDependents` con `listChanges({ base })` + `updateChange({ base })` |
 | | `commentOnSpecPr` | Escribe, ronin | `comment` |
-| | `addIssueLabel`, `removeIssueLabel` | El label `ronin:auto-merge` de un PR | Al modelo (pull request aparte, abajo) |
+| | `addIssueLabel`, `removeIssueLabel` | El label `ronin:auto-merge` de un PR | Al modelo (0073); el label ya no se pone (L) |
 | `domains/develop/autonomy/{changes,outcomes}.ts` | `getPrFileStatuses` | Lee, ronin | `changeFiles` |
 | | `commentOnIssue` | Escribe, ronin | `comment` |
 | `domains/develop/autonomy/improve.ts` | `createIssue` | | Contrato de issues |
@@ -155,7 +157,7 @@ Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y 
 | Archivo | Función | Qué hace | Contrato |
 |---|---|---|---|
 | `domains/explorations/pr.ts` | `createPullRequest`, `findOpenPrByHead`, `listOpenPrsByHeadPrefix`, `setPullRequestBody` | Escribe y lee, ronin | `openChange`, `listChanges({ branch \| branchPrefix })`, `updateChange` |
-| | `listIssuesWithLabel` | | Contrato de issues |
+| | `listIssuesWithLabel` | | Al modelo, `finding_issues` (L); el label solo se lee una vez, para importarlo |
 | `domains/explorations/pr-jobs.ts` | `listFileReviewComments` | Lee, ronin: los comentarios de cada ficha | `discussion().threads` |
 | | `listOpenPrsByHeadPrefix`, `markPullRequestReady` | | `listChanges`, `updateChange({ draft: false })` |
 | `domains/explorations/review.ts` | `listFileReviewComments` | Lee, ronin | `discussion().threads` |
@@ -168,7 +170,7 @@ Fuera del contrato, por decisión: los labels (leerlos, ponerlos o quitarlos) y 
 | `domains/explorations/tracker.ts` | `createIssue`, `commentOnIssue`, `closeIssueNotPlanned` | | Contrato de issues |
 | `domains/explorations/{board,comments}.ts` | `sameLogin` | | `sameIdentity` |
 
-Hecho en la etapa 2 (E): lo del PR pasa por `domains/explorations/change.ts`, con `codeOf` y, para lo que escribe una persona, `personIdentity`; mergear va con la cuenta de la conexión, después de comprobar otra vez que el PR está aprobado. El número del PR es `ExternalChange.number`, y el de un comentario, `commentNumber` (lo que guardan los comentarios procesados y las respuestas). Los issues que la exploración cierra, comenta y lee (`tracker.ts`, el issue de un `/explore`) van por `numberedIssues(repo)` y `commentOnIssueAsRonin`, y `sameLogin` viene del núcleo (`contract/login.ts`). Quedan en `platform/github/` crear el issue de una ficha (`createIssue`) y buscar los que ya abrió (`listIssuesWithLabel`): los dos dependen del label `ronin:propuesta`, que se va con el resto de los labels.
+Hecho en la etapa 2 (E): lo del PR pasa por `domains/explorations/change.ts`, con `codeOf` y, para lo que escribe una persona, `personIdentity`; mergear va con la cuenta de la conexión, después de comprobar otra vez que el PR está aprobado. El número del PR es `ExternalChange.number`, y el de un comentario, `commentNumber` (lo que guardan los comentarios procesados y las respuestas). Los issues que la exploración cierra, comenta y lee (`tracker.ts`, el issue de un `/explore`) van por `numberedIssues(repo)` y `commentOnIssueAsRonin`, y `sameLogin` viene del núcleo (`contract/login.ts`). Queda en `platform/github/` crear el issue de una ficha (`createIssue`, sin labels desde L). Qué issue abrió cada ficha está en `finding_issues` (L); `listIssuesWithLabel` solo se usa para traer, una vez, los que tenían `ronin:propuesta`.
 
 ### Pedidos, portal y reuniones
 
@@ -176,7 +178,7 @@ Hecho en la etapa 2 (E): lo del PR pasa por `domains/explorations/change.ts`, co
 |---|---|---|---|
 | `domains/portal/progress.ts` | `getPrFileNames` | Lee, ronin | `changeFiles` |
 | | `approvePr` (persona) | Escribe, persona | `review(ref, { verdict: 'approve' }, persona)` |
-| | `addIssueLabel` | | Contrato de issues |
+| | `addIssueLabel` | | Ya no se usa: ronin no usa labels (L) |
 | `domains/portal/{cancel,team-close,team-conversation}.ts` | `closeIssueNotPlanned`, `getIssueAssignees`, `closeIssue`, `commentOnIssue` | Issues | Contrato de issues |
 | `domains/meetings/{approve,read}.ts` | `createIssue`, `commentOnIssue`, `listOpenIssues`, `GithubUserError` | Issues | Contrato de issues |
 
@@ -261,7 +263,7 @@ Ningún archivo está en dos filas. Lo que es de issues (crear, cerrar, labels, 
 
 ## Lo dudoso
 
-- **Labels en pull requests.** `ronin:auto-merge` (auto-merge), el estado del PR de spec (`setPrState`) y el asignado del PR de spec no están en el contrato de código: GitLab tiene labels, pero ronin no guarda su estado ahí. Decidido: se mueven al modelo de ronin, en un pull request aparte, antes de migrar D.
+- **Labels en pull requests.** `ronin:auto-merge` (auto-merge), el estado del PR de spec (`setPrState`) y el asignado del PR de spec no están en el contrato de código: GitLab tiene labels, pero ronin no guarda su estado ahí. Hecho: están en el modelo de ronin (0073), y desde L ronin tampoco los pone.
 - **Con qué token se mergea.** Decidido: con la cuenta de la conexión (arriba, «Mergear con la cuenta de la conexión»).
 - **Claves de idempotencia.** `postReview`, `replyToComment` y `resolveReviewThread` de ronin no llevan clave en el contrato (`review`, `reply`). Un reintento podría duplicar una review; hoy pasa lo mismo con `gh`.
 - **Más llamadas al abrir un ítem.** `getItemDiscussions` era una consulta; ahora son `getChange`, `discussion` (que lee todos los comentarios, no los últimos 50) y la del issue. Puede hacer falta un caché o una lectura combinada si la latencia del tablero (#368) sube. En B van todas a la vez: el PR (`getChange` y `discussion`), sus archivos (la lectura de Archivos, que abrir la página ya pide, así que es una sola) y el issue (`numberedIssues(repo)`: el tracker si numera por repositorio, si no los issues de GitHub del código; `get` y sus comentarios); todo queda en el caché del ítem como antes. La barra lateral suma dos `listChanges` (cerrados y mergeados) y `closedWorks` (de `numberedIssues`) en lugar de la consulta de los cerrados de GitHub.

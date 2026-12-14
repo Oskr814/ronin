@@ -24,29 +24,23 @@ export function verifyAnySignature(rawBody: Buffer, signatureHeader: string | un
 import type { Flow, Scope } from '../tick/tick.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
-// config.ts's LABEL_AUTO_MERGE — not imported: this module stays free of
-// config.ts, which requires the runner's env vars just to load.
-const LABEL_AUTO_MERGE = 'ronin:auto-merge';
-const LABEL_IN_PROGRESS = 'ronin:in-progress';
-
 // The flows each event/action can move — tick.ts runs only those, and only
 // for the event's issue or PR (see Scope). Everything else (push, label,
 // etc.) is noise nothing reacts to.
 const PR_ACTIVITY: Flow[] = ['issues', 'review', 'exploration'];
 const FLOWS: Record<string, Record<string, Flow[]>> = {
   // An issue closing ends its work in the model, which tells a portal
-  // request's person (#838, portal/progress.ts).
-  // ronin:in-progress put back by hand: the issue is taken up again right then.
-  // Assigning one to ronin's account starts nothing (#838): it's delegated
-  // from the dashboard, in the model.
-  issues: { closed: ['issues'], labeled: ['issues'] },
+  // request's person (#838, portal/progress.ts). Assigning one to ronin's
+  // account starts nothing (#838), nor does a label (#970): it's delegated
+  // and taken up again from the dashboard, in the model.
+  issues: { closed: ['issues'] },
   pull_request: {
     // A slice PR out of draft, an external PR ready for review. A spec PR
     // is handed to ronin in the model (#970), not by assigning it.
     assigned: ['assign', 'issues', 'review'],
     ready_for_review: ['assign', 'issues', 'review'],
     // Ronin's own slice PR gets auto-merge right away
-    // (auto-merge.ts's labelNewSlicePrs).
+    // (auto-merge.ts's autoMergeNewSlicePrs).
     opened: ['issues', 'review', 'exploration', 'auto-merge'],
     // A new commit also moves the PR's /preview to it.
     synchronize: ['previews', 'issues', 'review', 'exploration'],
@@ -56,7 +50,6 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
     // auto-merge now. A spec ronin wrote, merged by hand, starts its work
     // (#772).
     closed: ['assign', 'sweeps', 'issues', 'auto-merge'],
-    labeled: ['auto-merge'],
   },
   issue_comment: { created: PR_ACTIVITY },
   pull_request_review_comment: { created: PR_ACTIVITY },
@@ -77,7 +70,8 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
 };
 
 // stack.ts's ronin/<issue>/... branches — a PR on one belongs to that
-// issue's stack. Repeated here for the same reason as LABEL_AUTO_MERGE.
+// issue's stack. Repeated here: this module stays free of config.ts, which
+// requires the runner's env vars just to load.
 const RONIN_BRANCH_RE = /^ronin\/(\d+)\//;
 
 interface PrRef {
@@ -102,7 +96,6 @@ export interface EventPayload {
   comment?: PayloadComment;
   review?: { id?: number; body?: string | null; user?: { login?: string } | null; submitted_at?: string; state?: string };
   repository?: { full_name?: string };
-  label?: { name?: string };
   issue?: { number?: number; pull_request?: unknown };
   pull_request?: PrRef;
   check_suite?: { pull_requests?: PrRef[] };
@@ -140,7 +133,7 @@ const mentions = (body: string, botLogin: string): boolean => new RegExp(`\\B@${
 // Whether a delivery comes in a burst, and so waits the long debounce window
 // for the rest of it (debounce.ts, #370): each workflow's check_suite and
 // workflow_run come 5 to 15 s apart. Everything else — a comment, a command,
-// a mention, an approval, a label — is a person waiting on ronin, and waits
+// a mention, an approval — is a person waiting on ronin, and waits
 // the short one, as before.
 const BURST_EVENTS = new Set(['check_suite', 'workflow_run']);
 
@@ -164,20 +157,6 @@ export function scopeForEvent(eventName: string, payload: EventPayload, trackedR
   // (ronin reads that link later, in the issue's own run). A bot's review
   // still counts: it may matter to auto-merge.
   if (BOT_COMMENT_EVENTS.includes(eventName) && payload.sender?.type === 'Bot' && !mentions(payload.comment?.body ?? '', botLogin)) return null;
-  // Only ronin:auto-merge going on: ronin writes it when the tablero turns
-  // auto-merge on (#970: the model's, the label its reflection), and the
-  // sweep runs right then. Put by hand, the sweep finds nothing new. ronin
-  // changes other labels on its own PRs as it works, and each of those
-  // would start another run.
-  if (eventName === 'pull_request' && payload.action === 'labeled' && payload.label?.name !== LABEL_AUTO_MERGE) return null;
-  // Only ronin:in-progress on an issue, put back by a person: ronin moves it itself as it works.
-  if (
-    eventName === 'issues' &&
-    payload.action === 'labeled' &&
-    (payload.label?.name !== LABEL_IN_PROGRESS || payload.sender?.type === 'Bot' || sameLogin(payload.sender?.login, botLogin))
-  )
-    return null;
-
   const flows = payload.action === undefined ? undefined : FLOWS[eventName]?.[payload.action];
   if (!flows) return null;
   // A comment on an issue (not a PR) asks nothing: orders go by the tablero (#831).

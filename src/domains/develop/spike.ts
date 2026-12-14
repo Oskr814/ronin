@@ -1,4 +1,5 @@
-import { listOpenUnmanagedIssues, type Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/github/github.js';
+import { openUnmanagedIssues } from '@domains/model/repo-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { asIssueCommand, issuesWithTableroCommands, tableroIssueCommands } from '@platform/commands/mentions.js';
 import { log } from '@platform/logger.js';
@@ -54,7 +55,7 @@ export async function findIssueCommands(only?: number[]): Promise<IssueCommandCa
   const found: IssueCommandCandidates = { spikes: [], explores: [], specs: [], prototypes: [] };
   if (asked.length === 0) return found;
 
-  const open = new Set((await listOpenUnmanagedIssues()).map((issue) => issue.number));
+  const open = await openUnmanagedIssues(asked);
   for (const number of asked.filter((n) => open.has(n))) {
     // Per-issue isolation: one that fails must not leave out every other
     // candidate of this tick.

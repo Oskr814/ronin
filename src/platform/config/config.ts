@@ -6,9 +6,6 @@ import { readSettings } from './settings-store.js';
 import { personalIdentity } from './personal.js';
 import { settingsFrom } from './install.js';
 
-// The labels are in labels.ts.
-export { LABEL_AUTO_MERGE, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_PORTAL, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from './labels.js';
-
 const logins = (value: string | undefined) =>
   (value ?? '')
     .split(',')

@@ -37,8 +37,6 @@ export function issueDocOf(number: number, work: ExternalWork, comments: WorkCom
     url: work.url,
     state: closed ? 'CLOSED' : 'OPEN',
     ...(closed && work.closedReason ? { stateReason: work.closedReason === 'not_planned' ? 'NOT_PLANNED' : 'COMPLETED' } : {}),
-    // ronin stops using labels (#970): the page doesn't show them.
-    labels: [],
     comments: comments.map((c) => ({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString(), url: c.ref.url ?? work.url })),
   };
 }

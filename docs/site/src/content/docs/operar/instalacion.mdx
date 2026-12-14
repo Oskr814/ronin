@@ -37,7 +37,6 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
 
 4. **Comprueba el token:** `pnpm smoke-test` confirma que autentica como `RONIN_GITHUB_LOGIN` y que puede leer cada repositorio.
 
-5. **Crea los labels:** `pnpm init-labels` crea los [`ronin:*`](/ronin/referencia/labels/) en cada repositorio de ronin (los de su base).
 
 6. **Compila:** `pnpm build`. El cron corre el `dist/` compilado y nunca recompila solo: hay que volver a correrlo después de cada cambio.
 

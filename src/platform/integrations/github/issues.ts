@@ -1,6 +1,6 @@
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
-import { IntegrationError, isIntegrationError } from '../contract/errors.js';
+import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
 import type {
   ClosedReason,
@@ -43,51 +43,33 @@ import {
 } from './shared.js';
 
 // The issues role on GitHub Issues (#501, S3 step 1, docs/INTEGRATIONS.md
-// §4, §6, §10). A connection covers every issue of its repos, labeled
-// `ronin` or not; pull requests share the issues' number space and lists,
-// and are left out (they're the code role's).
+// §4, §6, §10). A connection covers every issue of its repos; pull requests
+// share the issues' number space and lists, and are left out (they're the
+// code role's).
 //
 // Refs: a work is `owner/repo#N`, which is also its key; a comment is its
 // GitHub id. A comment's idempotency key rides in a hidden marker, as in
-// GithubCode. GitHub has no states of its own beyond open and closed: ronin's
-// state is reflected with labels and with closing or reopening the issue,
-// through a mapping per connection (DEFAULT_STATE_MAPPING reproduces today's
-// labels), and a block with labels of its own (today's ronin:blocked). A
-// work's tasks show as the slice checklist of its description
-// (checklist.ts): no sub-issues.
+// GithubCode. GitHub has no states of its own beyond open and closed, and
+// ronin doesn't use its labels (#970): a state is reflected only by closing
+// or reopening the issue (STATES), and a block isn't shown, the model and
+// the dashboard keep it. A work's tasks show as the slice checklist of its
+// description (checklist.ts): no sub-issues.
 
-// What one WorkState looks like on GitHub: the labels the issue has, open or
-// closed, and why it was closed. Every label some state maps to is the
-// mapping's: moving to a state takes off the ones it doesn't have. Any other
-// label (a person's) is left alone.
-export interface GithubStateReflection {
-  labels: string[];
+// What one WorkState looks like on GitHub: open or closed, and why it was closed.
+interface GithubStateReflection {
   state: 'open' | 'closed';
   // Only when closed; completed if not given.
-  reason?: 'completed' | 'not_planned';
+  reason?: ClosedReason;
 }
 
-export type GithubStateMapping = Record<WorkState, GithubStateReflection>;
-
-// Today's labels (src/platform/config/config.ts LABEL_MANAGED and
-// LABEL_STATES): in review keeps ronin:in-progress, as the labels do now (it
-// was deduced from the PRs), and discarded is closed without ronin:done.
-export const DEFAULT_STATE_MAPPING: GithubStateMapping = {
-  new: { labels: ['ronin'], state: 'open' },
-  ready: { labels: ['ronin', 'ronin:ready'], state: 'open' },
-  in_progress: { labels: ['ronin', 'ronin:in-progress'], state: 'open' },
-  in_review: { labels: ['ronin', 'ronin:in-progress'], state: 'open' },
-  done: { labels: ['ronin', 'ronin:done'], state: 'closed', reason: 'completed' },
-  discarded: { labels: ['ronin'], state: 'closed', reason: 'not_planned' },
+export const STATES: Record<WorkState, GithubStateReflection> = {
+  new: { state: 'open' },
+  ready: { state: 'open' },
+  in_progress: { state: 'open' },
+  in_review: { state: 'open' },
+  done: { state: 'closed', reason: 'completed' },
+  discarded: { state: 'closed', reason: 'not_planned' },
 };
-
-// The labels of a blocked work that is still open: they take the place of
-// its state's, as today, where ronin:blocked replaces ronin:in-progress. A
-// closed work shows its state's: a block doesn't reopen it.
-export const DEFAULT_BLOCKED_LABELS = ['ronin', 'ronin:blocked'];
-
-// What a person puts on an issue to stack its slices (config's LABEL_STACK_PRS).
-const STACK_LABEL = 'ronin:stack-prs';
 
 export interface GithubIssuesOptions {
   connectionId: string;
@@ -103,8 +85,6 @@ export interface GithubIssuesOptions {
   // Crear issue, one the model imported) is still a work it writes to, but
   // its feed and its open issues don't read them.
   writable?: string[];
-  states?: GithubStateMapping;
-  blockedLabels?: string[];
   // Whether the core gets the repos' webhooks; on by default.
   webhooks?: boolean;
   // Items per REST page when reading what changed.
@@ -135,10 +115,6 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
   private readonly repos: Repo[];
   // What it writes to: its repos and the writable ones.
   private readonly known: Repo[];
-  private readonly states: GithubStateMapping;
-  private readonly blockedLabels: readonly string[];
-  // Every label of the mapping, the block's too.
-  private readonly mappedLabels: ReadonlySet<string>;
   private readonly pageSize: number;
   // Its parent issues and milestones (#954).
   readonly projects: ProjectsRead;
@@ -162,9 +138,6 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
       ...this.repos,
       ...(opts.writable ?? []).map(repoOf).filter((r) => !this.repos.some((own) => own.fullName.toLowerCase() === r.fullName.toLowerCase())),
     ];
-    this.states = opts.states ?? DEFAULT_STATE_MAPPING;
-    this.blockedLabels = opts.blockedLabels ?? DEFAULT_BLOCKED_LABELS;
-    this.mappedLabels = new Set([...Object.values(this.states).flatMap((s) => s.labels), ...this.blockedLabels]);
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
     this.projects = new GithubProjects({ connectionId: this.connectionId, client: this.client, repos: this.repos });
   }
@@ -204,7 +177,6 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
     const { data } = await this.client.rest<RestIssue>('POST', `/repos/${repo.fullName}/issues`, {
       title: work.title,
       body: withMarker(work.body, marker),
-      ...(work.labels?.length ? { labels: work.labels } : {}),
       ...(work.assignee ? { assignees: [work.assignee.login] } : {}),
     });
 
@@ -243,38 +215,18 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
     return { items, next: encodeCursor({ v: 1, repos } satisfies CursorState), hasMore };
   }
 
-  // Only the difference: labels added and taken off one by one (a label a
-  // person put meanwhile stays), and the issue closed or reopened. Closing
-  // goes after the labels and reopening before them, so the issue is never
-  // closed with an open state's label, which today's tick would read as
-  // finished.
-  //
-  // A DELETE per label taken off, on purpose (#548): GitHub's REST has no
-  // way to take off several, and the ones that write the whole list (PUT
-  // /labels, PATCH with labels) would drop a label a person put between the
-  // read and the write. A move takes off one label, two at most.
-  async reflectState(ref: ExternalRef, { state, blocked }: WorkReflection): Promise<void> {
+  // Closed or reopened, only when it isn't already like that. The block
+  // isn't shown on GitHub (#970): nothing is written for it.
+  async reflectState(ref: ExternalRef, { state }: WorkReflection): Promise<void> {
     const { repo, number } = this.parseRef(ref);
-    const want = this.states[state];
-    const labels = blocked && want.state === 'open' ? [...this.blockedLabels] : want.labels;
+    const want = STATES[state];
     const issue = await this.readIssue(repo, number);
-    const has = labelsOf(issue);
-    const add = labels.filter((l) => !has.includes(l));
-    const remove = has.filter((l) => this.mappedLabels.has(l) && !labels.includes(l));
     const reason = want.reason ?? 'completed';
     const close = want.state === 'closed' && (issue.state !== 'closed' || reasonOf(issue) !== reason);
     const reopen = want.state === 'open' && issue.state === 'closed';
     const path = `/repos/${repo.fullName}/issues/${number}`;
 
     if (reopen) await this.client.rest('PATCH', path, { state: 'open' });
-    // Adding a label the repo doesn't have yet creates it.
-    if (add.length > 0) await this.client.rest('POST', `${path}/labels`, { labels: add });
-    for (const label of remove) {
-      await this.client.rest('DELETE', `${path}/labels/${encodeURIComponent(label)}`).catch((e: unknown) => {
-        // Someone took it off meanwhile: that's what was wanted.
-        if (!isIntegrationError(e, 'not_found')) throw e;
-      });
-    }
     if (close) await this.client.rest('PATCH', path, { state: 'closed', state_reason: reason });
   }
 
@@ -445,8 +397,6 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
       assignee: first ? { id: String(first.id), login: first.login } : null,
       author: issue.user ? { id: String(issue.user.id), login: issue.user.login } : null,
       createdAt: new Date(issue.created_at ?? issue.updated_at),
-      blocked: this.blockedLabels.every((l) => labelsOf(issue).includes(l)),
-      stacked: labelsOf(issue).includes(STACK_LABEL),
       url: issue.html_url,
       updatedAt: new Date(issue.updated_at),
     };
@@ -467,10 +417,6 @@ function changeLink(repo: Repo, key: string): string {
   const parsed = parseKey(key);
 
   return parsed && parsed.repo.fullName.toLowerCase() === repo.fullName.toLowerCase() ? `#${parsed.number}` : key;
-}
-
-function labelsOf(issue: RestIssue): string[] {
-  return issue.labels.map((l) => (typeof l === 'string' ? l : l.name));
 }
 
 // Closed as a duplicate is closed without doing it; closed without a

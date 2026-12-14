@@ -38,7 +38,10 @@ export function withGithubMemo<T>(fn: () => Promise<T>, comments?: EventComment[
 // The comments an event brought for this issue or PR; undefined when it
 // brought none, and its comments are read as usual.
 export function eventCommentsFor(number: number): Comment[] | undefined {
-  const found = eventStore.getStore()?.filter((c) => c.number === number).map((c) => c.comment);
+  const found = eventStore
+    .getStore()
+    ?.filter((c) => c.number === number)
+    .map((c) => c.comment);
   return found?.length ? found : undefined;
 }
 
@@ -71,13 +74,11 @@ export function forgetGithubMemo(): void {
 }
 
 // Whether a gh command changes something on GitHub. `gh pr list`, `view`,
-// `checks`… only read; `gh label create` writes, but no label it creates
-// changes a PR, and ensureLabel runs it every tick.
+// `checks`… only read.
 const READ_VERBS = new Set(['list', 'view', 'status', 'checks', 'diff']);
 
 export function ghWrites(args: readonly string[]): boolean {
   if (args[0] === 'api') return ghApiWrites(args);
-  if (args[0] === 'label' && args[1] === 'create') return false;
   return !READ_VERBS.has(args[1] ?? '');
 }
 

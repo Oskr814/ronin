@@ -1,7 +1,7 @@
 // What the import and the model's writes share without loading the rest of
 // the import (#501): the key of a GitHub issue or PR in external_refs, and
-// the reasons of the blocks the import opens and resolves: ronin:blocked,
-// with the reason repo_state kept (detail), and a work no person is
+// the reasons of the blocks the import opens and resolves: a person's
+// (it was ronin:blocked), with the reason repo_state kept (detail), and a work no person is
 // responsible for (§5).
 import type { WorkTarget } from './types.js';
 
@@ -28,8 +28,8 @@ export const BLOCK_MISSING_RESPONSIBLE = 'missing_responsible';
 // The core's: GitHub never shows it.
 export const BLOCK_QUOTA = 'quota_exhausted';
 
-// The blocks the tracker shows (§8 step 3, reflect.ts): today, the one of
-// ronin:blocked.
+// The blocks the tracker shows (§8 step 3, reflect.ts), where it can
+// (Linear and JIRA; not GitHub Issues, #970): the one a person acts on.
 export const REFLECTED_BLOCK_REASONS = [BLOCK_LABELED];
 
 // The issue was closed outside while a PR of its is still open: it waits

@@ -55,7 +55,6 @@ const PR: Discussion = {
   url: '',
   state: 'OPEN',
   isDraft: false,
-  labels: [],
   comments: [],
   mergeable: 'MERGEABLE',
 };
@@ -176,7 +175,7 @@ describe('runDecision', () => {
     // Assert
     expect(done).toEqual({ url: expect.any(String), command: { id: 'AM' } });
     expect(await reviewsSent()).toEqual([{ by: 'oskr814', state: 'approved', commitSha: FILES.headSha }]);
-    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, 918, 'oskr814', true);
+    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, 918, 'oskr814', true, expect.any(Function));
     expect(await commentsSent()).toEqual([]);
   });
 

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { TrackingIssue } from '@platform/github/github.js';
-import type { StackedPr, TickWork } from '@domains/model/types.js';
+import type { StackedPr, TickWork, TrackingIssue } from '@domains/model/types.js';
 import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
 
 const existsSync = vi.fn();
@@ -29,10 +28,6 @@ vi.mock('@platform/config/config.js', () => ({
     externalReviewConcurrency: 1,
   },
   concurrencyFor: () => 3,
-  LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
-  LABEL_MANAGED: 'ronin',
-  LABEL_STACK_PRS: 'ronin:stack-prs',
-  LABEL_STATES: { ready: 'ronin:ready', 'in-progress': 'ronin:in-progress', blocked: 'ronin:blocked', done: 'ronin:done' },
 }));
 
 // The repo is there: each pass doesn't clone it (#688, git/clone.ts).
@@ -73,20 +68,12 @@ vi.mock('@platform/agents/repo-context.js', () => ({
 const getSlices = vi.fn();
 
 const addReaction = vi.fn();
-const addIssueLabel = vi.fn();
 const setReviewStatus = vi.fn();
 const isTransientGhError = vi.fn();
-const listTrackingIssues = vi.fn();
-const reflectSpecPrState = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/github/github.js', () => ({
   legacySpecPrStates: async () => new Map(),
-  reflectSpecPrState: (...args: unknown[]) => reflectSpecPrState(...args),
-  listTrackingIssues: (...args: unknown[]) => listTrackingIssues(...args),
-  attemptCountFromLabels: (labels: string[]) => Number(labels.map((l) => l.match(/^ronin:attempts-(\d+)$/)?.[1]).find(Boolean) ?? 0),
   isTransientGhError: (...args: unknown[]) => isTransientGhError(...args),
-  getIssueLabels: async () => ['ronin', 'ronin:in-progress'],
   addReaction: (...args: unknown[]) => addReaction(...args),
-  addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
   setReviewStatus: (...args: unknown[]) => setReviewStatus(...args),
   changesRequestedOnHead: (...args: unknown[]) => changesRequestedOnHead(...args),
 }));
@@ -267,6 +254,12 @@ vi.mock('@domains/model/writes.js', () => ({
                 // The work's pause (#973), when a test says.
                 if (name === 'paused') return (model as { paused?: unknown }).paused ?? null;
                 if (model.fail) throw model.fail;
+                // One write that fails, and the rest go through.
+                const once = (model as { failOnce?: Error | null }).failOnce;
+                if (once) {
+                  (model as { failOnce?: Error | null }).failOnce = null;
+                  throw once;
+                }
                 if (name === 'quotaWait') quotaWaits.push(args);
                 model.writes.push([String(name), ...args.filter((a) => typeof a !== 'function')].join(' '));
                 if (name === 'claim') return model.claimed;
@@ -415,7 +408,7 @@ function workOf(number: number, overrides: Partial<(typeof ingest.working)[numbe
 }
 
 function issue(overrides: Partial<TrackingIssue> = {}): TrackingIssue {
-  return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', labels: [], ...overrides };
+  return { number: 228, title: 'Test issue', url: 'https://github.com/x/y/issues/228', direct: false, attempts: 0, ...overrides };
 }
 
 function pr(overrides: Partial<StackedPr> = {}): StackedPr {
@@ -444,7 +437,7 @@ beforeEach(() => {
   gate.github = null;
   gate.posted = [];
   quotaWaits.length = 0;
-  Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null });
+  Object.assign(model, { writes: [], attempts: 1, claimed: true, fail: null, failOnce: null });
   Object.assign(model, { reflect: false, written: true, writes: [], technical: null, paused: null });
   setPrBody.mockResolvedValue(undefined);
   repoIssueComments.mockResolvedValue([]);
@@ -494,13 +487,12 @@ describe('finishClosedIssues — the works whose issue was closed outside', () =
     ingest.db = null;
   });
 
-  it('finishes them once no PR of theirs is open, from the model and without reading the labels', async () => {
+  it('finishes them once no PR of theirs is open, from the model', async () => {
     getSlices.mockImplementation(async (n: number) => (n === 228 ? [slice(0, true, 229)] : [slice(0, false, 241)]));
 
     await finishClosedIssues([pr({ number: 241 })]);
 
     expect(ingest.finished).toEqual([228]);
-    expect(listTrackingIssues).not.toHaveBeenCalled();
     expect(model.writes).toEqual([]);
   });
 
@@ -591,8 +583,8 @@ describe('finishMergedWorks — the works a merge just finished', () => {
 });
 
 describe('agentTaskFor', () => {
-  it('routes to implement-slice for a spec tracking issue without the direct-issue label', () => {
-    expect(agentTaskFor(issue({ labels: [] }), 2, 'Tabla de citas')).toEqual(
+  it("routes to implement-slice for a spec's tracking issue", () => {
+    expect(agentTaskFor(issue({ direct: false }), 2, 'Tabla de citas')).toEqual(
       expect.objectContaining({
         type: 'implement-slice',
         issueNumber: 228,
@@ -602,8 +594,8 @@ describe('agentTaskFor', () => {
     );
   });
 
-  it('routes to fix-issue for an issue labeled ronin:issue-fix', () => {
-    expect(agentTaskFor(issue({ labels: ['ronin:issue-fix'] }), 0, 'Fix — Login redirects to 404')).toEqual(
+  it('routes to fix-issue for a direct issue', () => {
+    expect(agentTaskFor(issue({ direct: true }), 0, 'Fix — Login redirects to 404')).toEqual(
       expect.objectContaining({
         type: 'fix-issue',
         issueNumber: 228,
@@ -629,27 +621,21 @@ describe('needsMoreInfo', () => {
 });
 
 describe('discoverDelegatedIssues', () => {
-  it('labels, seeds, and starts an issue delegated to ronin', async () => {
+  it('seeds and starts an issue delegated to ronin, without labeling it (#970)', async () => {
     ingest.delegated = [{ number: 500, title: 'Login redirects to 404' }];
 
     const started = await discoverDelegatedIssues();
 
-    expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin');
-    expect(addIssueLabel).toHaveBeenCalledWith(500, 'ronin:issue-fix');
     expect(model.writes).toEqual(['seedTask 500 Fix — Login redirects to 404', 'state 500 in-progress']);
     // Returned so tickOneRepo can start this issue's first slice the same
-    // tick, instead of waiting for a listTrackingIssues re-read that can lag
-    // behind the label just applied above — see the function's doc comment.
-    expect(started).toEqual([
-      { number: 500, title: 'Login redirects to 404', url: expect.stringContaining('/issues/500'), labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'] },
-    ]);
+    // tick — see the function's doc comment.
+    expect(started).toEqual([{ number: 500, title: 'Login redirects to 404', url: expect.stringContaining('/issues/500'), direct: true, attempts: 0 }]);
   });
 
   it('does nothing when nothing was delegated', async () => {
     const started = await discoverDelegatedIssues();
 
     expect(started).toEqual([]);
-    expect(addIssueLabel).not.toHaveBeenCalled();
     expect(model.writes).toEqual([]);
   });
 
@@ -658,7 +644,7 @@ describe('discoverDelegatedIssues', () => {
   // abort the whole tick — it must escalate that one issue and move on.
   it('escalates instead of throwing when starting a delegated issue fails', async () => {
     ingest.delegated = [{ number: 501, title: 'Crashes on load' }];
-    addIssueLabel.mockRejectedValueOnce(new Error('gh: HTTP 500'));
+    Object.assign(model, { failOnce: new Error('el modelo no respondió') });
 
     await expect(discoverDelegatedIssues()).resolves.toEqual([]);
 
@@ -668,13 +654,12 @@ describe('discoverDelegatedIssues', () => {
 
   // A JIRA issue's id is a number (`249363`); treating it as GitHub's labeled
   // `/issues/249363` and 404'd, then blocked the work.
-  it('starts a delegated issue of another tracker without labeling GitHub', async () => {
+  it('starts a delegated issue of another tracker', async () => {
     const ref = { connectionId: 'c1', kind: 'work' as const, id: '249363' };
     ingest.delegated = [{ number: null, title: 'El total', ref, key: 'APP-12', url: 'https://contoso.atlassian.net/browse/APP-12' }];
 
     const started = await discoverDelegatedIssues();
 
-    expect(addIssueLabel).not.toHaveBeenCalled();
     expect(model.writes).toEqual(['seedTask [object Object] Fix — El total', 'state [object Object] in-progress']);
     expect(started).toEqual([
       {
@@ -682,7 +667,8 @@ describe('discoverDelegatedIssues', () => {
         title: 'El total',
         url: 'https://contoso.atlassian.net/browse/APP-12',
         work: { ref, key: 'APP-12' },
-        labels: ['ronin', 'ronin:issue-fix', 'ronin:in-progress'],
+        direct: true,
+        attempts: 0,
       },
     ]);
   });
@@ -901,7 +887,6 @@ describe('runScoped', () => {
   beforeEach(() => {
     activeRepo.mockReturnValue({ productRepo: 'acme/product' });
     runExternalReview.mockReset().mockResolvedValue(undefined);
-    listTrackingIssues.mockReset();
     findPrsNeedingReview.mockReset();
   });
 
@@ -931,8 +916,6 @@ describe('runScoped', () => {
     expect(findPrsNeedingReview).toHaveBeenCalledWith([41]);
     expect(runExternalReview).toHaveBeenCalledTimes(1);
     expect(runExternalReview).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 41 }));
-    // The issue pipeline isn't one of the event's flows: not even listed.
-    expect(listTrackingIssues).not.toHaveBeenCalled();
   });
 });
 
@@ -1056,7 +1039,7 @@ describe('runExternalReviews', () => {
 
 describe('runIssueStep', () => {
   // Its attempts, from the work (trackingIssueOf).
-  const issue = { number: 350, title: 't', url: 'u', labels: ['ronin', 'ronin:attempts-3'] };
+  const issue = { number: 350, title: 't', url: 'u', direct: true, attempts: 3 };
 
   beforeEach(() => {
     isTransientGhError.mockReset().mockReturnValue(false);
@@ -1069,7 +1052,7 @@ describe('runIssueStep', () => {
   });
 
   it('leaves an issue without a counter alone', async () => {
-    await runIssueStep({ ...issue, labels: ['ronin'] }, async () => {});
+    await runIssueStep({ ...issue, attempts: 0 }, async () => {});
 
     expect(model.writes).toEqual(['release 350 runner-1']);
   });
@@ -1111,7 +1094,7 @@ describe('primarySpecPath — which file is the spec', () => {
 });
 
 describe('adoptSpecOrigin — the issue a /spec came from', () => {
-  it("keeps the person's description and adds the spec's links at the end, managed by ronin", async () => {
+  it("keeps the person's description and adds the spec's links at the end, without a label (#970)", async () => {
     issueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
     const issue = await adoptSpecOrigin(300, ['docs/ronin/specs/2026-10-23-direcciones-design.md']);
     expect(issue).toEqual({ number: 300, url: 'https://github.com/contoso/contoso/issues/300' });
@@ -1119,7 +1102,6 @@ describe('adoptSpecOrigin — the issue a /spec came from', () => {
       300,
       'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n',
     );
-    expect(addIssueLabel).toHaveBeenCalledWith(300, 'ronin');
   });
 });
 
@@ -1195,7 +1177,6 @@ describe('without Claude quota', () => {
     expect(started).toEqual([]);
     expect(readSpecPrs).toHaveBeenLastCalledWith([40]);
     expect(specFlags.get(40)).toBe('ready');
-    expect(reflectSpecPrState).not.toHaveBeenCalled();
   });
 
   it('takes a spec merged by hand even while the quota is out, without merging it again', async () => {
@@ -1214,7 +1195,6 @@ describe('without Claude quota', () => {
 
     // Assert
     expect(setSpecPrState).toHaveBeenNthCalledWith(1, ingest.db, 'contoso/contoso', 41, 'in-progress');
-    expect(reflectSpecPrState).toHaveBeenCalledWith(41, 'in-progress');
     expect(specPathsOfPr).toHaveBeenCalledWith(41);
     expect(mergeSpecPr).not.toHaveBeenCalled();
   });
@@ -1287,13 +1267,10 @@ describe('trackSpec', () => {
     const tracked = await trackSpec({ number: 41, headRefName: 'docs/total' }, ['docs/ronin/specs/a.md'], 'El total');
 
     expect(tracked).toEqual({ task: expect.objectContaining({ number: 88 }), url: 'https://github.com/acme/product/issues/88' });
-    expect(trackers.createTrackerWork).toHaveBeenCalledWith(
-      {},
-      'acme/product',
-      expect.objectContaining({ title: '[spec] El total', labels: ['ronin'] }),
-      'spec:pr-41',
-      { origin: 'spec', by: null },
-    );
+    expect(trackers.createTrackerWork).toHaveBeenCalledWith({}, 'acme/product', { title: '[spec] El total', body: expect.any(String) }, 'spec:pr-41', {
+      origin: 'spec',
+      by: null,
+    });
   });
 
   it('with Linear, the spec a person wrote is a Linear work', async () => {
@@ -1304,7 +1281,13 @@ describe('trackSpec', () => {
     const tracked = await trackSpec({ number: 42, headRefName: 'docs/total' }, ['docs/ronin/specs/a.md'], 'El total');
 
     expect(tracked).toEqual({ task: { number: null, target: ref, branch: 'eng-13', key: 'ENG-13', workId: '10' }, url: 'https://linear.app/x/issue/ENG-13' });
-    expect(trackers.createTrackerWork).toHaveBeenLastCalledWith({}, 'acme/product', expect.objectContaining({ labels: [] }), 'spec:pr-42', expect.anything());
+    expect(trackers.createTrackerWork).toHaveBeenLastCalledWith(
+      {},
+      'acme/product',
+      expect.objectContaining({ title: '[spec] El total' }),
+      'spec:pr-42',
+      expect.anything(),
+    );
   });
 });
 
@@ -1334,7 +1317,7 @@ describe('the issues in progress, from the model', () => {
     ingest.closedInTracker = [];
   });
 
-  it("takes the model's works, without the labels, and leaves out one closed in the tracker", async () => {
+  it("takes the model's works, and leaves out one closed in the tracker", async () => {
     ingest.working = [workOf(228), workOf(229)];
     ingest.closedInTracker = [229];
 
@@ -1344,21 +1327,21 @@ describe('the issues in progress, from the model', () => {
     expect(slotTurns.map(([kind]) => kind)).toEqual(['issue']);
     // Its closed_outside block, although the read of what changed missed the close.
     expect(ingest.tracked).toEqual(['x/y#229']);
-    expect(listTrackingIssues).not.toHaveBeenCalledWith('in-progress');
   });
 
-  it("says what the tick used to read in an issue's labels from its work", () => {
+  it("says what the tick used to read in an issue's labels from its work (#970)", () => {
     const direct = trackingIssueOf(workOf(228, { attempts: 2 }));
     const spec = trackingIssueOf(workOf(230, { origin: 'spec', options: { stackPrs: true }, url: null }));
 
-    expect(direct.labels).toEqual(['ronin', 'ronin:in-progress', 'ronin:issue-fix', 'ronin:attempts-2']);
-    expect(spec).toMatchObject({ url: expect.stringContaining('/issues/230'), labels: ['ronin', 'ronin:in-progress', 'ronin:stack-prs'] });
+    expect(direct).toMatchObject({ direct: true, attempts: 2 });
+    expect(spec).toMatchObject({ url: expect.stringContaining('/issues/230'), direct: false, attempts: 0 });
+    expect(spec).not.toHaveProperty('labels');
   });
 
   it('takes a planned request as a spec, not as a direct issue', () => {
     const planned = trackingIssueOf(workOf(231, { origin: 'request', options: { planned: true } }));
 
-    expect(planned.labels).toEqual(['ronin', 'ronin:in-progress']);
+    expect(planned.direct).toBe(false);
     expect(agentTaskFor(planned, 0, 'API').type).toBe('implement-slice');
   });
 });
@@ -1387,7 +1370,6 @@ describe('the order of the pool', () => {
     activeRepo.mockReturnValue({ productRepo: 'acme/product' });
     slotTurns.length = 0;
     runExternalReview.mockResolvedValue(undefined);
-    listTrackingIssues.mockResolvedValue([issue()]);
     findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [review], trustedFixCandidates: [] });
   });
 
@@ -1433,7 +1415,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     ]);
     runAgentTask.mockResolvedValue('Abrí el PR');
 
-    await planIssue(issue({ labels: ['ronin:issue-fix'] }), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+    await planIssue(issue({ direct: true }), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
     expect(model.writes[0]).toBe('slicePr 228 0 [object Object]');
     expect(planWork).toHaveBeenCalledWith({ opts: { requests: true } }, 228);
@@ -1548,7 +1530,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     getSlices.mockResolvedValue([{ index: 0, title: 'Fix — el total', checked: false, prNumber: null }]);
     runAgentTask.mockResolvedValue('Pregunté en el issue.\nRONIN_STATUS: needs-info');
 
-    await planIssue(issue({ labels: ['ronin:issue-fix'] }), []);
+    await planIssue(issue({ direct: true }), []);
 
     expect(notifyBlocker).toHaveBeenCalledWith(expect.objectContaining({ reason: 'ronin necesita información para seguir con este issue' }));
     expect(model.writes).toContain('state 228 blocked');

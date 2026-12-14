@@ -91,11 +91,6 @@ export function GitHub({ d, show, setShow }: { d: Detail; show: 'issue' | 'pr'; 
         <div className="state">
           <GhPill item={item} d={dd} />
           <Chips chips={chips} />
-          {doc.labels.map((l) => (
-            <span key={l} className="chip plain">
-              {l}
-            </span>
-          ))}
           {facts.map((f) => (
             <span key={f}>{f}</span>
           ))}

@@ -202,7 +202,6 @@ describe('perResult', () => {
     closedAt: closedAt === null ? null : iso(closedAt),
     reason,
     assignees: [],
-    labels: [],
     reopenedAt: [],
   });
   const pr = (number: number, mergedAt: number | null, closes: number[]) => ({

@@ -28,7 +28,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's work in Métricas", () => {
     closedAt: null,
     closedReason: null,
     assignees: [],
-    labels: [],
     reopenedAt: [],
     ...over,
   });

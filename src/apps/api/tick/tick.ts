@@ -1,6 +1,6 @@
 import { ensureCloned } from '@platform/git/clone.js';
 import { processLinearAssignments } from '@platform/linear/linear-assign.js';
-import type { TrackingIssue } from '@platform/github/github.js';
+import type { TrackingIssue } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { openRoninPrs } from '@domains/model/repo-code.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
@@ -190,14 +190,14 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   );
   // Before the flows, so a merge doesn't wait behind a long review run. In
   // personal mode (#503) the PRs are the dev's: only the ones they approved
-  // in ronin (#658), never the label's.
+  // in ronin (#658), never the ones with auto-merge on.
   await repoStep(
     scope,
     'auto-merge',
     () =>
       personal
         ? sweepOwnApproved().catch((error) => log.error('aprobado en ronin: no se pudieron revisar los pull requests aprobados', error))
-        : sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con el label', error)),
+        : sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con auto-merge', error)),
     steps,
   );
   // The releases published from the dashboard (#158): how their workflow ended.
@@ -220,11 +220,9 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // What a person did in the tracker, before deciding with the model.
       await ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error));
       inProgress = await inProgressIssues();
-      // Merge in whatever this same run just moved to in-progress — GitHub's
-      // issue-list-by-label query can lag a few seconds behind a label applied
-      // moments earlier by discoverAssignedSpecs/discoverDelegatedIssues above,
-      // so a freshly-assigned issue could otherwise sit unstarted until the
-      // *next* tick noticed it. See both functions' own doc comments.
+      // Merge in whatever this same run just moved to in-progress
+      // (discoverAssignedSpecs/discoverDelegatedIssues above), so a
+      // freshly-assigned issue starts this tick and not the next one.
       // By its branch: a work of another tracker (Linear, its issue synced
       // to GitHub) comes from the model without a number, and the spec that
       // just started it has its number. Both were one issue and two jobs

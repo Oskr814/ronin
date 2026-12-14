@@ -70,12 +70,9 @@ export interface ExternalWork {
   author: IdentityRef | null;
   createdAt: Date;
   // Whether it shows as blocked: what ronin reflected, or what a person put
-  // or took off by hand.
-  blocked: boolean;
-  // Whether a person asked for its slices stacked, one PR on another
-  // without waiting for the merge (GitHub: the ronin:stack-prs label).
-  // Undefined where the tracker has no such mark.
-  stacked?: boolean;
+  // or took off by hand. Undefined where the tracker doesn't show a block
+  // (GitHub Issues: ronin doesn't use its labels, #970).
+  blocked?: boolean;
   url: string;
   updatedAt: Date;
 }
@@ -100,7 +97,8 @@ export interface WorkComment {
 
 // What the tracker shows of a work (§6): its state, and whether it's
 // blocked (§3: an open block a person has to act on). How it shows the
-// block is each integration's: GitHub with a label.
+// block is each integration's (Linear and JIRA with a label of their own);
+// GitHub Issues doesn't show it: ronin doesn't use its labels (#970).
 export interface WorkReflection {
   state: WorkState;
   blocked: boolean;
@@ -123,8 +121,6 @@ export interface NewWork {
   // Issues: its repos) creates it in that one; one scope (a Linear team)
   // ignores it.
   project: ProjectRef;
-  // By name, where the tracker has labels: made the first time one is needed.
-  labels?: string[];
   assignee?: IdentityRef | null;
   // With capabilities.planning: the tracker's project and cycle it goes in.
   projectId?: string;

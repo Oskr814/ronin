@@ -137,14 +137,6 @@ const AGE_BUCKETS: Array<[number, number, string]> = [
 const inRanges = (ms: number[], edges: Array<[number, number, string]>) =>
   edges.map(([lo, hi, label]) => ({ label, count: ms.filter((v) => v / DAY >= lo && v / DAY < hi).length }));
 
-// An issue's kind, from its labels; repos label differently, so only the usual names.
-export function issueKind(labels: string[]): 'bug' | 'feature' | 'otro' {
-  const names = labels.map((l) => l.toLowerCase());
-  if (names.some((l) => l === 'bug' || l.startsWith('bug') || l === 'error')) return 'bug';
-  if (names.some((l) => ['enhancement', 'feature', 'mejora', 'feat'].includes(l) || l.startsWith('feature'))) return 'feature';
-  return 'otro';
-}
-
 export function computeMetrics(input: MetricsInput) {
   const { days, now, ronin } = input;
   const a = now - days * DAY,
@@ -157,13 +149,10 @@ export function computeMetrics(input: MetricsInput) {
   const series = bks.map((bk) => ({ from: new Date(bk.a).toISOString(), to: new Date(bk.b).toISOString(), ...totals(issues, prs, bk.a, bk.b) }));
 
   const done = issues.filter((i) => resolved(i, a, now));
-  const kinds = (['bug', 'feature', 'otro'] as const).map((kind) => {
-    const of = done.filter((i) => issueKind(i.labels) === kind);
-    return { kind, resolved: of.length, median: median(of.map(resolution)) };
-  });
 
   // --- per person: whoever has something assigned, merged or reviewed
   const open = issues.filter((i) => !i.closedAt);
+  const blockedNow = new Set(input.blocks.filter((b) => b.open).map((b) => b.key));
   const logins = new Set<string>();
   for (const i of issues) if (!i.closedAt || resolved(i, a, now)) i.assignees.forEach((l) => logins.add(l));
   for (const p of prs) {
@@ -210,7 +199,8 @@ export function computeMetrics(input: MetricsInput) {
             key: i.key,
             title: i.title,
             updatedAt: i.updatedAt,
-            blocked: i.labels.includes('ronin:blocked'),
+            // Blocked in the model (#970), not by a label.
+            blocked: blockedNow.has(i.key),
           })),
       };
     })
@@ -308,7 +298,7 @@ export function computeMetrics(input: MetricsInput) {
     current,
     previous,
     series,
-    resolution: { tramos: inRanges(done.map(resolution), RESOLUTION_BUCKETS), kinds },
+    resolution: { tramos: inRanges(done.map(resolution), RESOLUTION_BUCKETS) },
     people,
     health,
     deploys,

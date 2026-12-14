@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@platform/github/github.js', () => ({
-  addIssueLabels: async (issue: number, labels: string[]) => model.writes.push(`labels ${issue} ${labels.join(' ')}`),
-}));
 // With a database only to delegate: without one, what goes straight to ronin is a comment.
 const db = vi.hoisted(() => ({ on: false }));
 vi.mock('@domains/model/tracker-work.js', () => ({
@@ -11,13 +8,10 @@ vi.mock('@domains/model/tracker-work.js', () => ({
 vi.mock('@platform/db/db.js', () => ({ getDb: () => (db.on ? {} : null) }));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent' },
-  LABEL_AUTO_MERGE: 'ronin:auto-merge',
-  LABEL_MANAGED: 'ronin',
-  LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
 }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
-// The model's writes (#501, B2c): the labels are their reflection.
+// The model's writes (#501, B2c): the tracker shows their reflection.
 const model = vi.hoisted(() => ({ fail: false, writes: [] as string[] }));
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
@@ -80,12 +74,11 @@ const discussion = (number: number, extra: Record<string, unknown> = {}) => ({
   createdAt: '',
   url: '',
   state: 'OPEN',
-  labels: [],
   comments: [],
   ...extra,
 });
 const NEW_REF = { kind: 'issue' as const, number: 901 };
-const unmanaged = (labels: string[] = []) => gh({ openIssues: [{ number: 901, title: '', url: '', labels }] });
+const unmanaged = () => gh({ openIssues: [{ number: 901, title: '', url: '' }] });
 const close = vi.fn();
 const APPS = ['webapp', 'backoffice'];
 const PR_REF = { kind: 'pr' as const, number: 849, issue: 844 };
@@ -178,7 +171,7 @@ describe('listActions', () => {
   it('offers to stop a spec under way instead of asking for another or delegating, before closing', () => {
     // Arrange
     const talking = gh({
-      openIssues: [{ number: 901, title: '', url: '', labels: [] }],
+      openIssues: [{ number: 901, title: '', url: '' }],
       specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true }],
     });
     const linear = gh({
@@ -200,11 +193,11 @@ describe('listActions', () => {
   it("offers neither opening nor stopping a spec whose pull request is open: it's like any issue with its pull request", () => {
     // Arrange
     const withPr = gh({
-      openIssues: [{ number: 901, title: '', url: '', labels: [] }],
+      openIssues: [{ number: 901, title: '', url: '' }],
       specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: 212, prState: 'open', drafted: true }],
     });
     const asked = gh({
-      openIssues: [{ number: 901, title: '', url: '', labels: [] }],
+      openIssues: [{ number: 901, title: '', url: '' }],
       specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: true, prNumber: null, prState: 'requested', drafted: true }],
     });
 
@@ -217,12 +210,14 @@ describe('listActions', () => {
     expect(opening).toEqual(['spike', 'prototype', 'explore', 'spec-stop', 'close-issue']);
   });
 
-  it('offers only delegating in a repo without apps, and only closing once ronin manages the issue', () => {
+  it("offers only delegating in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
     expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'close-issue']);
-    expect(ids(listActions(NEW_REF, unmanaged(['ronin']), undefined, 'Oskr814', APPS))).toEqual(['close-issue']);
-    expect(
-      ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '', labels: [] }] }), undefined, 'Oskr814', APPS)),
-    ).toEqual(['unblock', 'pause-work', 'finish-work', 'discard-work']);
+    expect(ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '' }] }), undefined, 'Oskr814', APPS))).toEqual([
+      'unblock',
+      'pause-work',
+      'finish-work',
+      'discard-work',
+    ]);
   });
 
   it("offers only discarding a work of ronin's that didn't start yet", () => {
@@ -430,7 +425,7 @@ describe('runAction', () => {
     await runAction(ENTRY, NEW_REF, unmanaged(), undefined, SESSION, 'assign', ' el caso es un cliente sin pedidos ', post, APPS);
 
     expect(post).toHaveBeenCalledWith('oskr814', 'acme/product', 901, 'el caso es un cliente sin pedidos', 'issue');
-    expect(model.writes).toEqual(['comment', 'labels 901 ronin ronin:issue-fix', 'adopt 901', 'delegate 901 oskr814']);
+    expect(model.writes).toEqual(['comment', 'adopt 901', 'delegate 901 oskr814']);
   });
 
   it('delegates without commenting when there is no context', async () => {

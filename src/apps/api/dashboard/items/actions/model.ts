@@ -1,5 +1,3 @@
-import { LABEL_DIRECT_ISSUE, LABEL_MANAGED } from '@platform/config/config.js';
-import { addIssueLabels } from '@platform/github/github.js';
 import { adoptRepoIssue } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { ClosedAs, WorkTarget } from '@domains/model/types.js';
@@ -12,8 +10,8 @@ import { ActionError } from './view.js';
 // What an action writes in the model: unblocking, closing and delegating a work.
 
 // Back in the pipeline, in the model (#501, plan B, B2c): the block
-// resolves with who did it, the work is in progress again, and the labels
-// follow by the outbox.
+// resolves with who did it, the work is in progress again, and the tracker
+// follows by the outbox.
 export async function unblockIssue(target: WorkTarget, login: string, name = `#${String(target)}`): Promise<void> {
   try {
     await modelWrites('dashboard').unblock(target, login);
@@ -49,16 +47,14 @@ export async function pauseWork(target: WorkTarget, login: string, name: string,
 
 // Delegated to ronin (#503; in every mode since B5c): ready in the model,
 // and assigned to ronin's account where it has one to assign
-// (ModelWrites.delegate). The issue gets `ronin` (what the dashboard reads
-// as ronin's) and `ronin:issue-fix` (a work of its own fix), enters the
-// model if it isn't there (adoptRepoIssue, #838), and its work goes to
-// ready: the next pass starts it (discoverDelegatedIssues), and its
-// reflection puts ronin:ready.
+// (ModelWrites.delegate). The issue enters the model if it isn't there
+// (adoptRepoIssue, #838), and its work goes to ready: the next pass starts
+// it (discoverDelegatedIssues) as a work of its own fix, since it didn't
+// come from a spec. No label goes on it (#970).
 export async function delegateIssue(entry: RepoEntry, issue: number, login: string): Promise<void> {
   const db = getDb();
 
   await withActiveRepo(entry, async () => {
-    await addIssueLabels(issue, [LABEL_MANAGED, LABEL_DIRECT_ISSUE]);
     try {
       await adoptRepoIssue(db, entry.productRepo, issue, { by: login });
       await modelWrites('dashboard').delegate(issue, login);

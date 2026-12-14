@@ -113,7 +113,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
       (r) => (r.payload as { reflection: WorkReflection }).reflection,
     );
 
-  it('a person taking ronin:blocked off unblocks the work, and its reflection puts the state back', async () => {
+  it('a person taking the block off in the tracker unblocks the work, and its reflection puts the state back', async () => {
     const { id, ref } = await addWork('in_progress', { state: 'in_progress', blocked: true });
     await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Los checks fallan', unblock: {} });
     tracker.world.setBlocked(ref, false);
@@ -125,7 +125,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect(await pendingReflections(id)).toEqual([{ state: 'in_progress', blocked: false }]);
   });
 
-  it('a person putting ronin:blocked blocks the work', async () => {
+  it('a person putting the block in the tracker blocks the work', async () => {
     const { id, ref } = await addWork('in_progress');
     tracker.world.setBlocked(ref, true);
 
@@ -133,6 +133,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
 
     expect(await openBlocks(id)).toEqual(['labeled']);
     expect(await workingIssues(db, REPO)).toEqual(new Set());
+  });
+
+  it("with a tracker that doesn't show a block (GitHub Issues, #970), a block stays as the model has it", async () => {
+    tracker = new FakeIssues({ connectionId: conn, capabilities: { tasks: 'checklist', customStates: false }, blocks: false });
+    const { id, ref } = await addWork('in_progress', { state: 'in_progress', blocked: true });
+    await openBlock(db, { source: 'tick' }, { on: { type: 'work', id }, reason: 'labeled', detail: 'Los checks fallan', unblock: {} });
+    tracker.world.edit(ref, { title: 'El total, otra vez' });
+
+    await ingest();
+
+    expect(await openBlocks(id)).toEqual(['labeled']);
+    expect(await pendingReflections(id)).toEqual([]);
   });
 
   it('what ronin reflected comes back without changing anything', async () => {
@@ -157,23 +169,23 @@ describe.skipIf(!TEST_DATABASE_URL)('the ingest of what changed outside', () => 
     expect(await openBlocks(id)).toEqual(['labeled']);
   });
 
-  it('takes the title a person gave it and whether they want its slices stacked, also while a reflection waits (#838)', async () => {
+  it('takes the title a person gave it, also while a reflection waits, and keeps whether its slices go stacked (#838, #970)', async () => {
     const { id, ref } = await addWork('in_progress');
+    await db
+      .updateTable('works')
+      .set({ options: JSON.stringify({ stackPrs: true }) })
+      .where('id', '=', id)
+      .execute();
     await queueReflection(id, ref, { state: 'in_progress', blocked: false }, 'pending');
     tracker.world.edit(ref, { title: 'El total, en negrita' });
-    tracker.world.setStacked(ref, true);
 
     const first = await ingest();
-    const stacked = await db.selectFrom('works').select(['title', 'options']).where('id', '=', id).executeTakeFirstOrThrow();
-    tracker.world.setStacked(ref, false);
-    await ingest();
     const again = await ingest();
-    const unstacked = await db.selectFrom('works').select('options').where('id', '=', id).executeTakeFirstOrThrow();
+    const work = await db.selectFrom('works').select(['title', 'options']).where('id', '=', id).executeTakeFirstOrThrow();
 
     expect(first.applied).toBe(1);
-    expect(stacked).toEqual({ title: 'El total, en negrita', options: { stackPrs: true } });
-    expect(unstacked.options).toEqual({});
     expect(again.applied).toBe(0);
+    expect(work).toEqual({ title: 'El total, en negrita', options: { stackPrs: true } });
   });
 
   it('closed outside, the work stops waiting for its PR and then ends as it was closed', async () => {

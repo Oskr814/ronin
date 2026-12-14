@@ -45,8 +45,8 @@ beforeEach(() => {
   resetGithubCache();
   modelWorks.mockReset().mockResolvedValue([WORK_879]);
   listOpenIssues.mockReset().mockResolvedValue([
-    { number: 879, title: 'Validar stock', url: 'u', labels: ['ronin'] },
-    { number: 405, title: 'Otro', url: 'v', labels: [] },
+    { number: 879, title: 'Validar stock', url: 'u' },
+    { number: 405, title: 'Otro', url: 'v' },
   ]);
   listPreviewStates.mockReset().mockResolvedValue([]);
 });

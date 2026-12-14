@@ -16,9 +16,8 @@ export interface StoredWork {
   key: string;
   title: string;
   body: string;
-  // The key ronin created it with, and the labels it was created with.
+  // The key ronin created it with.
   createdWith: IdempotencyKey | null;
-  labels: string[];
   // Who wrote it: a person in the tracker, the connection's account or the
   // person createAs wrote it as.
   createdBy: IdentityRef | null;
@@ -28,8 +27,6 @@ export interface StoredWork {
   planned: { projectId?: string; cycleId?: string };
   stateName: string;
   blocked: boolean;
-  // A person asked for its slices stacked (GitHub's ronin:stack-prs); undefined: never said.
-  stacked?: boolean;
   assignee: IdentityRef | null;
   comments: StoredComment[];
   // The tasks as the tracker shows them.

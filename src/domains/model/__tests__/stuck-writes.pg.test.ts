@@ -72,7 +72,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the stuck writes of an issue', () => {
 
     // The reflection goes to the fake's own ref of the work, and it refuses it.
     await db.transaction().execute((trx) => reflectWork(trx, { id: work, connectionId: conn, externalId: ref.id }));
-    tracker.failures.failNext('reflectState', new IntegrationError('forbidden', 'el token no puede poner labels'));
+    tracker.failures.failNext('reflectState', new IntegrationError('forbidden', 'el token no puede escribir el issue'));
     await dispatchOutbox(db, { registry });
   });
 
@@ -86,7 +86,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the stuck writes of an issue', () => {
       {
         number: 12,
         expired: false,
-        writes: [{ operation: 'issues.reflectState', what: 'el estado del issue (sus labels)', error: 'forbidden: el token no puede poner labels' }],
+        writes: [{ operation: 'issues.reflectState', what: 'el estado del issue', error: 'forbidden: el token no puede escribir el issue' }],
       },
     ]);
   });

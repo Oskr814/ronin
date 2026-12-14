@@ -14,6 +14,9 @@ export interface RoninBlock {
   // What Métricas shows it under.
   cause: string;
   at: string;
+  // Still waiting for a person: the work shows as blocked (#970, it was
+  // the ronin:blocked label).
+  open: boolean;
 }
 
 const COUNTED = ['labeled', 'write_failed', 'write_expired'];
@@ -37,7 +40,7 @@ export function causeName(reason: string, cause: string | null): string {
   // A write to the tracker that failed: the outbox's.
   if (reason !== 'labeled') return 'Escritura en el tracker que falla';
 
-  // ronin:blocked put by hand, or by ronin before it said why.
+  // A block a person put (it was ronin:blocked by hand), or one ronin put before it said why.
   return 'Sin motivo registrado';
 }
 
@@ -46,8 +49,8 @@ export function causeName(reason: string, cause: string | null): string {
 export async function listRoninBlocks(repos: string[], db: Db = getDb()): Promise<RoninBlock[]> {
   if (!repos.length) return [];
 
-  const rows = await sql<{ repo: string; key: string | null; reason: string; cause: string | null; created_at: Date }>`
-    select p.repo, w.key, b.reason, b.cause, b.created_at
+  const rows = await sql<{ repo: string; key: string | null; reason: string; cause: string | null; created_at: Date; resolved_at: Date | null }>`
+    select p.repo, w.key, b.reason, b.cause, b.created_at, b.resolved_at
     from blocks b
     left join changes c on b.entity_type = 'change' and c.id = b.entity_id
     join works w on w.id = case when b.entity_type = 'work' then b.entity_id else c.work_id end
@@ -55,5 +58,11 @@ export async function listRoninBlocks(repos: string[], db: Db = getDb()): Promis
     where p.repo in (${sql.join(repos)}) and b.reason in (${sql.join(COUNTED)})
     order by b.created_at`.execute(db);
 
-  return rows.rows.map((r) => ({ repo: r.repo, key: r.key, cause: causeName(r.reason, r.cause), at: new Date(r.created_at).toISOString() }));
+  return rows.rows.map((r) => ({
+    repo: r.repo,
+    key: r.key,
+    cause: causeName(r.reason, r.cause),
+    at: new Date(r.created_at).toISOString(),
+    open: r.resolved_at === null,
+  }));
 }

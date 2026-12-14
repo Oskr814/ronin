@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
-import { verifyAnySignature, verifySignature, scopeForEvent, commentOf } from './events.js';
+import { verifyAnySignature, verifySignature, scopeForEvent, commentOf, type EventPayload } from './events.js';
 
 const SECRET = 'test-secret';
 
@@ -160,14 +160,20 @@ describe('scopeForEvent', () => {
     expect(scopeForEvent('workflow_run', { action: 'requested', repository, workflow_run: { event: 'push' } }, tracked, 'ronin-agent')).toBeNull();
   });
 
-  it('reacts when ronin:auto-merge goes on a PR, and only that label', () => {
-    expect(
-      scopeForEvent('pull_request', { action: 'labeled', label: { name: 'ronin:auto-merge' }, pull_request: slicePr, repository }, tracked, 'ronin-agent')
-        ?.scope.flows,
-    ).toEqual(['auto-merge']);
-    expect(
-      scopeForEvent('pull_request', { action: 'labeled', label: { name: 'ronin:attempts-2' }, pull_request: slicePr, repository }, tracked, 'ronin-agent'),
-    ).toBeNull();
+  it("doesn't react to a label on a PR or an issue, not even one of ronin's (#970)", () => {
+    // Arrange
+    // GitHub sends the label too, which ronin doesn't read anymore.
+    const labeled = (payload: EventPayload, name: string) => ({ ...payload, label: { name } }) as EventPayload;
+    const onPr = (name: string) =>
+      scopeForEvent('pull_request', labeled({ action: 'labeled', pull_request: slicePr, repository }, name), tracked, 'ronin-agent');
+    const onIssue = (name: string) =>
+      scopeForEvent('issues', labeled({ action: 'labeled', sender: { login: 'ana-dev' }, issue: { number: 7 }, repository }, name), tracked, 'ronin-agent');
+
+    // Act
+    const read = [onPr('ronin:auto-merge'), onPr('bug'), onIssue('ronin:in-progress'), onIssue('ronin:stack-prs')];
+
+    // Assert
+    expect(read).toEqual([null, null, null, null]);
   });
 
   it('scopes CI finishing to every PR of the suite, and ignores a branch without one', () => {
@@ -179,15 +185,6 @@ describe('scopeForEvent', () => {
     });
     expect(scopeForEvent('check_suite', { action: 'completed', check_suite: { pull_requests: [] }, repository }, tracked, 'ronin-agent')).toBeNull();
     expect(scopeForEvent('check_suite', { action: 'requested', check_suite: { pull_requests: [slicePr] }, repository }, tracked, 'ronin-agent')).toBeNull();
-  });
-
-  it('takes an issue up again when a person puts ronin:in-progress back, not when ronin does (#491)', () => {
-    const labeled = (login: string, name = 'ronin:in-progress') =>
-      scopeForEvent('issues', { action: 'labeled', label: { name }, sender: { login }, issue: { number: 7 }, repository }, tracked, 'ronin-agent');
-
-    expect(labeled('ana-dev')?.scope).toMatchObject({ flows: ['issues'] });
-    expect(labeled('Ronin-Agent')).toBeNull();
-    expect(labeled('ana-dev', 'ronin:blocked')).toBeNull();
   });
 
   it('ignores a repo not in repos.json, a payload with no repository, the ping event and irrelevant events', () => {

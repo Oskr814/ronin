@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { sql } from 'kysely';
 import { extname } from 'node:path';
 import { evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
-import { config, LABEL_PORTAL } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { repoTracker, type RepoTracker } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -27,8 +27,8 @@ import {
 } from './requests.js';
 import { closeRequestWork, createRequestWork } from './tracker.js';
 
-// The issue a portal request (#114) becomes in its product repo, with label
-// ronin:portal: what the person asked, the conversation, the prototype and
+// The issue a portal request (#114) becomes in its product repo (the model
+// knows it's a request's by its work, #970): what the person asked, the conversation, the prototype and
 // its diff if there was one.
 //   - Approved, or a reported error's small fix (#137): delegated to ronin
 //     in the model (#838), which takes it like any work handed to it
@@ -414,7 +414,7 @@ export async function openPortalIssue(n: number): Promise<void> {
     .where(sql<boolean>`options @> ${JSON.stringify({ portal: n })}::jsonb`)
     .executeTakeFirst();
   const body = existing ? '' : await issueBody(request, tracker);
-  const work = await createRequestWork(tracker, request, body, [LABEL_PORTAL], approved);
+  const work = await createRequestWork(tracker, request, body, approved);
   const github = tracker.integration === 'github';
   const updated = await updateRequest(n, (r) => {
     r.work = work;

@@ -2,12 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Pausing a work and resuming it (#973): in the model, without a comment, on a work of any tracker.
 vi.mock('@platform/db/db.js', () => ({ getDb: () => null }));
-vi.mock('@platform/config/config.js', () => ({
-  config: { githubLogin: 'ronin-agent' },
-  LABEL_AUTO_MERGE: 'ronin:auto-merge',
-  LABEL_MANAGED: 'ronin',
-  LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
-}));
+vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
 const model = vi.hoisted(() => ({ fail: false, writes: [] as string[] }));

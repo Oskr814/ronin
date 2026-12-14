@@ -61,8 +61,6 @@ export function prDocOf(change: ExternalChange, talk: ChangeDiscussion, paths: s
     url: change.url,
     state: STATES[change.state],
     isDraft: change.draft,
-    // ronin stops using labels (#970): the page doesn't show them.
-    labels: [],
     comments: talk.comments.map(commentOf),
     mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
     baseRefName: change.base,

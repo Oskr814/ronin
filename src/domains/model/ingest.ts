@@ -11,10 +11,11 @@ import type { WorkTarget, TickWork, WorkingWork } from './types.js';
 import { reflectWork } from './reflect.js';
 
 // What happened outside, in the tracker, to the works of a repo, whose
-// labels are the model's reflection (#501, §8 step 3), read with the issues connection's cursor
+// state there is the model's reflection (#501, §8 step 3), read with the issues connection's cursor
 // (changedSince, sync_cursors) and applied to the model:
-// - A person took ronin:blocked off, or put it: the `labeled` block
-//   resolves or opens, as when the labels were the state.
+// - A person took the block off, or put it, where the tracker shows one
+//   (Linear's and JIRA's label; GitHub Issues doesn't, #970): the `labeled`
+//   block resolves or opens.
 // - The issue was closed while being worked: a `closed_outside` block,
 //   which stops the planner. The tick finishes it as it always did, once
 //   no PR of its is open (finishClosedOutside): done, or discarded when it
@@ -22,9 +23,9 @@ import { reflectWork } from './reflect.js';
 // - A work never delegated (a team's portal request, #838) closed there: it
 //   ends right away, done or discarded as it was closed. Nothing of ronin's
 //   waits on it.
-// - A person renamed it, or put or took off ronin:stack-prs: its title and
-//   its stackPrs option follow (what the hourly import brought, #838).
-//   ronin never writes either, so nothing of its own comes back here.
+// - A person renamed it: its title follows (what the hourly import
+//   brought, #838). ronin never writes it, so nothing of its own comes
+//   back here.
 // What ronin itself wrote comes back too: a change is a person's only when
 // the tracker differs from the last reflection that went out, and none is
 // waiting to go (that one wins: §6).
@@ -290,13 +291,14 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
   let changed = false;
 
   if (ext.status === 'open') {
-    if (ext.blocked !== shown && ext.blocked && !has(BLOCK_LABELED)) {
-      log.info(`modelo: ${where}: una persona le puso ronin:blocked, queda bloqueado`);
+    // A tracker that doesn't show a block (GitHub Issues) doesn't say: nothing to follow.
+    if (ext.blocked !== undefined && ext.blocked !== shown && ext.blocked && !has(BLOCK_LABELED)) {
+      log.info(`modelo: ${where}: una persona lo marcó como bloqueado en el tracker, queda bloqueado`);
       await openBlock(trx, CTX, { on, reason: BLOCK_LABELED, detail: null, unblock: { source: 'tracker' } });
       changed = true;
     }
-    if (ext.blocked !== shown && !ext.blocked && has(BLOCK_LABELED)) {
-      log.info(`modelo: ${where}: una persona le sacó ronin:blocked, se destraba`);
+    if (ext.blocked !== undefined && ext.blocked !== shown && !ext.blocked && has(BLOCK_LABELED)) {
+      log.info(`modelo: ${where}: una persona le sacó el bloqueo en el tracker, se destraba`);
       await resolveBlock(trx, CTX, on, BLOCK_LABELED, { payload: { source: 'tracker' } });
       changed = true;
     }
@@ -330,31 +332,17 @@ async function apply(trx: Querier, repo: string, connectionId: string, ext: Exte
   return changed || kept;
 }
 
-// What only a person changes in the tracker: the title, and whether its
-// slices go stacked. Returns whether it changed.
-async function keepPersonFields(trx: Querier, work: { id: string; title: string; options: unknown }, ext: ExternalWork): Promise<boolean> {
-  const options = (work.options ?? {}) as Record<string, unknown>;
-  const stacked = ext.stacked === undefined || ext.stacked === (options.stackPrs === true) ? null : ext.stacked;
+// What only a person changes in the tracker: the title. Whether its slices
+// go stacked was ronin:stack-prs, read here until ronin stopped using
+// labels (#970): the work's stackPrs option keeps what it last said.
+// Returns whether it changed.
+async function keepPersonFields(trx: Querier, work: { id: string; title: string }, ext: ExternalWork): Promise<boolean> {
   const title = ext.title && ext.title !== work.title ? ext.title : null;
-  if (stacked === null && title === null) return false;
+  if (title === null) return false;
 
-  const { stackPrs: _, ...rest } = options;
-  await trx
-    .updateTable('works')
-    .set({
-      ...(title !== null ? { title } : {}),
-      ...(stacked !== null ? { options: JSON.stringify(stacked ? { ...rest, stackPrs: true } : rest) } : {}),
-    })
-    .where('id', '=', work.id)
-    .execute();
-  await recordEvent(trx, CTX, {
-    entity: { type: 'work', id: work.id },
-    kind: 'work.updated',
-    payload: { ...(title !== null ? { title } : {}), ...(stacked !== null ? { stackPrs: stacked } : {}) },
-  });
-  log.info(
-    `modelo: ${ext.ref.id}: una persona ${title !== null ? 'le cambió el título' : ''}${title !== null && stacked !== null ? ' y ' : ''}${stacked !== null ? (stacked ? 'pidió las slices apiladas' : 'quitó las slices apiladas') : ''}`,
-  );
+  await trx.updateTable('works').set({ title }).where('id', '=', work.id).execute();
+  await recordEvent(trx, CTX, { entity: { type: 'work', id: work.id }, kind: 'work.updated', payload: { title } });
+  log.info(`modelo: ${ext.ref.id}: una persona le cambió el título`);
 
   return true;
 }

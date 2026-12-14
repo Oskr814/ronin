@@ -377,7 +377,7 @@ describe('an item’s page', () => {
   it("offers, on every tab, sending again or discarding the writes that didn't go out to GitHub", () => {
     const write = (id: 'retry-writes' | 'discard-writes', label: string) => ({ id, label, command: 'outbox', help: '', target: 41, preview: '', direct: true });
     const stuckWrites = [
-      { number: 41, expired: false, writes: [{ operation: 'issues.reflectState', what: 'el estado del issue (sus labels)', error: 'forbidden: sin permiso' }] },
+      { number: 41, expired: false, writes: [{ operation: 'issues.reflectState', what: 'el estado del issue', error: 'forbidden: sin permiso' }] },
     ];
 
     const { container } = show({
@@ -386,7 +386,7 @@ describe('an item’s page', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
-    expect(container.querySelector('.blockbar')?.textContent).toContain('No salió a GitHub. el estado del issue (sus labels): forbidden: sin permiso.');
+    expect(container.querySelector('.blockbar')?.textContent).toContain('No salió a GitHub. el estado del issue: forbidden: sin permiso.');
     expect(screen.getByRole('button', { name: 'Descartar' })).not.toBeNull();
     expect(document.getElementById('dlg-yes')?.textContent).toBe('Reintentar');
   });

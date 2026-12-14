@@ -15,7 +15,6 @@ export interface MIssue {
   reason: 'completed' | 'not_planned' | null;
   // Who they are in ronin, where it knows them; if not, as the tracker names them.
   assignees: string[];
-  labels: string[];
   reopenedAt: string[];
 }
 

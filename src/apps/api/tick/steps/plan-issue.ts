@@ -1,5 +1,5 @@
 // The issue's pass with the planner deciding, and its error handling.
-import { isTransientGhError, type TrackingIssue } from '@platform/github/github.js';
+import { isTransientGhError } from '@platform/github/github.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
 import { readRepoIssue } from '@domains/model/repo-issues.js';
@@ -7,13 +7,13 @@ import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
-import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
+import type { PullRequestStatus, StackedPr, TrackingIssue } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
-import { config, LABEL_DIRECT_ISSUE } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { WorkTarget } from '@domains/model/types.js';
 import { plannerDeps } from '../planner-deps.js';
@@ -47,7 +47,7 @@ import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from '.
 function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
   // A spec's tracking issue is one of the repo's on GitHub (B7 brings the rest).
   const number = issue.number;
-  return async () => number !== null && !issue.labels.includes(LABEL_DIRECT_ISSUE) && specPathsOf((await readRepoIssue(number)).body).length > 0;
+  return async () => number !== null && !issue.direct && specPathsOf((await readRepoIssue(number)).body).length > 0;
 }
 
 // Why the planner blocks, in the words the tick uses for each case
@@ -77,7 +77,7 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
 // happened outside: merged slices and the stack's PRs in the checklist and
 // the model. Then the planner reads the model and decides, and
 // domains/develop/planner/execute.ts carries it out: the model is written (B2c),
-// and the labels go out from it by the outbox.
+// and the tracker shows it by the outbox.
 //
 // What's asked on a PR comes only from the tablero (#831), and the planner
 // sees it: it answers that first, and then reads and decides again, as the
@@ -216,9 +216,6 @@ async function onPr(work: WorkTarget, prNumber: number, run: () => Promise<unkno
   }
 }
 
-// The work's errors in a row, as trackingIssueOf names them (ronin:attempts-N).
-const ATTEMPTS_LABEL = /^ronin:attempts-[1-9]\d*$/;
-
 // Shared error handling for a unit of per-issue work: transient Claude quota
 // retries forever, any other unhandled exception counts against
 // issueErrorRetryLimit before escalating to a human block. Used by both
@@ -230,7 +227,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
   try {
     await step();
     // Its attempts come from the work (trackingIssueOf).
-    if (issue.labels.some((label) => ATTEMPTS_LABEL.test(label))) {
+    if (issue.attempts > 0) {
       await modelWrites()
         .resetAttempts(targetOf(issue))
         .catch((error) => log.info(`${nameOf(issue)}: no se pudo reiniciar el contador de errores (${(error as Error).message.split('\n')[0]})`));

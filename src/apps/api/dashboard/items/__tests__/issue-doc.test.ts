@@ -49,7 +49,6 @@ describe('readIssueDoc', () => {
       createdAt: work.createdAt.toISOString(),
       state: 'CLOSED',
       stateReason: 'NOT_PLANNED',
-      labels: [],
       comments: [{ author: 'beto', body: 'Va con IVA' }],
     });
   });

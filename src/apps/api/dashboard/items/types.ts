@@ -100,7 +100,6 @@ export interface Discussion {
   stateReason?: string;
   // A PR's.
   isDraft?: boolean;
-  labels: string[];
   comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   baseRefName?: string;
@@ -146,7 +145,6 @@ export interface OpenIssue {
   number: number;
   title: string;
   url: string;
-  labels: string[];
 }
 
 // How an issue or PR stands (#129): open (a PR maybe a draft), an issue

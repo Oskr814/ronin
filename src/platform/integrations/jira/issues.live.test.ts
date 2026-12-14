@@ -22,7 +22,7 @@ describe.skipIf(!SITE || !EMAIL || !TOKEN || !PROJECT)('JiraIssues against a rea
   beforeAll(async () => {
     issues = await JiraIssues.connect({ connectionId: 'conn-live', client, site: SITE!, project: PROJECT!, profile: 'personal' });
     const made = await issues.create(
-      { title: 'ronin: prueba del adaptador (se borra sola)', body: 'En **CSV**', project: { repo: 'northwind/shoppingcart' }, labels: ['ronin:portal'] },
+      { title: 'ronin: prueba del adaptador (se borra sola)', body: 'En **CSV**', project: { repo: 'northwind/shoppingcart' } },
       `k-live-${Date.now()}`,
     );
     ref = made.ref;

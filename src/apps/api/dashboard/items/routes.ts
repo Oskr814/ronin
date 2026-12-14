@@ -145,10 +145,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         // Listed right away, so it can be opened; the read that follows brings the rest.
         updateGithub(entry.productRepo, (gh) => ({
           ...gh,
-          openIssues: [
-            { number: created.number, title: issue.title, url: created.url, labels: [] },
-            ...gh.openIssues.filter((i) => i.number !== created.number),
-          ],
+          openIssues: [{ number: created.number, title: issue.title, url: created.url }, ...gh.openIssues.filter((i) => i.number !== created.number)],
         }));
         expireGithub(entry.productRepo);
         return c.json(created, 200);

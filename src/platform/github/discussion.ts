@@ -18,7 +18,6 @@ export interface Discussion {
   stateReason?: string;
   // A PR's.
   isDraft?: boolean;
-  labels: string[];
   comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   baseRefName?: string;
@@ -39,7 +38,7 @@ export interface Discussion {
   // says it before reading them, #656).
   changedFiles?: number;
   // A PR's: ronin's auto-merge is on. The model's (#970), added by the
-  // dashboard (items/service/context.ts), never read from the label.
+  // dashboard (items/service/context.ts).
   autoMerge?: boolean;
 }
 
@@ -120,14 +119,13 @@ async function getDiscussionThreads(prNumber: number): Promise<DiscussionThread[
 
 export async function getDiscussion(kind: 'issue' | 'pr', number: number): Promise<Discussion> {
   const fields =
-    'number,title,body,author,createdAt,url,state,labels,comments' +
+    'number,title,body,author,createdAt,url,state,comments' +
     (kind === 'pr' ? ',mergeable,baseRefName,headRefName,reviews,isDraft,reviewDecision,files,changedFiles' : '');
-  type Raw = Omit<Discussion, 'author' | 'comments' | 'body' | 'labels' | 'reviews' | 'threads' | 'reviewDecision' | 'decisions' | 'files'> & {
+  type Raw = Omit<Discussion, 'author' | 'comments' | 'body' | 'reviews' | 'threads' | 'reviewDecision' | 'decisions' | 'files'> & {
     files?: Array<{ path: string }>;
     reviewDecision?: Discussion['reviewDecision'] | null;
     body: string | null;
     author: { login: string } | null;
-    labels: Array<{ name: string }>;
     comments: Array<{ author: { login: string } | null; body: string; createdAt: string; url: string }>;
     reviews?: Array<{ author: { login: string } | null; body: string; state: string; submittedAt: string }>;
   };
@@ -150,7 +148,6 @@ export async function getDiscussion(kind: 'issue' | 'pr', number: number): Promi
     ...(files ? { files: files.map((f) => f.path) } : {}),
     body: raw.body ?? '',
     author: raw.author?.login ?? '',
-    labels: raw.labels.map((l) => l.name),
     comments: raw.comments.map((c) => ({ author: c.author?.login ?? '', body: c.body, createdAt: c.createdAt, url: c.url })),
   };
 }
@@ -162,7 +159,7 @@ export async function getDiscussion(kind: 'issue' | 'pr', number: number): Promi
 // shows.
 const MAX_PAGE_COMMENTS = 50;
 
-const DISCUSSION_FIELDS = `number title body createdAt url state author { login } labels(first: 100) { nodes { name } }
+const DISCUSSION_FIELDS = `number title body createdAt url state author { login }
       comments(last: ${MAX_PAGE_COMMENTS}) { nodes { author { login } body createdAt url } }`;
 
 const ITEM_DISCUSSIONS_QUERY = `
@@ -191,7 +188,6 @@ interface RawItemDiscussion {
   url: string;
   state: string;
   author: RawLogin;
-  labels: { nodes: Array<{ name: string }> };
   comments: { nodes: RawDiscussionComment[] };
   stateReason?: string | null;
   mergeable?: Discussion['mergeable'];
@@ -248,7 +244,6 @@ export function discussionOf(kind: 'issue' | 'pr', raw: RawItemDiscussion): Disc
     ...(kind === 'pr' && raw.changedFiles !== undefined ? { changedFiles: raw.changedFiles } : {}),
     body: raw.body ?? '',
     author: raw.author?.login ?? '',
-    labels: raw.labels.nodes.map((l) => l.name),
     comments: raw.comments.nodes.map(commentOf),
   };
 }

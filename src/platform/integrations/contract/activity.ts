@@ -21,7 +21,6 @@ export interface WorkActivity {
   // How it closed; null while open. A duplicate counts as not planned.
   closedReason: 'completed' | 'not_planned' | null;
   assignees: IdentityRef[];
-  labels: string[];
   // Each time it was opened again, where the tracker says.
   reopenedAt: Date[];
 }
