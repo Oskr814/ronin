@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { log } from '@platform/logger.js';
 import {
+  limitResetOf,
   rateLimitHint,
   recordRateLimit,
   recordUsageLimitHit,
@@ -415,20 +416,29 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       clearTimeout(timer);
       reject(error);
     });
+    const limitReset = async (): Promise<LimitReset> => {
+      try {
+        return await recordUsageLimitHit(claudeConfigDir, limitHint);
+      } catch (error) {
+        // The quota couldn't be written: the run still ends as a limit,
+        // with the reset its output gives, instead of never settling.
+        log.error('no se pudo guardar la cuota de la cuenta de Claude', error);
+
+        return limitResetOf(null, limitHint);
+      }
+    };
     const close = async (code: number | null) => {
       clearTimeout(timer);
       await Promise.all(writes);
       const output = finalResult;
       if (code === 0) resolve({ kind: 'succeeded', output });
       else if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });
-      else if (usageLimitHit) {
-        const message = `${command} hit its usage/spend limit`;
-        void recordUsageLimitHit(claudeConfigDir, limitHint).then((reset) => resolve({ kind: 'limit', output, reset, message }));
-      } else if (loginLost) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${loginLost.slice(0, 500)}` });
+      else if (usageLimitHit) resolve({ kind: 'limit', output, reset: await limitReset(), message: `${command} hit its usage/spend limit` });
+      else if (loginLost) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${loginLost.slice(0, 500)}` });
       else
         resolve({ kind: 'failed', output, message: `${command} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}` });
     };
-    child.on('close', (code) => void close(code));
+    child.on('close', (code) => void close(code).catch(reject));
   });
 }
 
