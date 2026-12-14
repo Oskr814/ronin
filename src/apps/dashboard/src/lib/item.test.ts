@@ -7,7 +7,7 @@ import { docTabsOf } from './item.js';
 
 const ISSUE = { id: 'tienda/APP-123', kind: 'issue', repo: 'northwind/shoppingcart' } as Snapshot['items'][number];
 const linked = (...numbers: Array<[number, 'open' | 'merged' | 'closed']>) => numbers.map(([number, state]) => ({ number, url: '', state }));
-const detail = (list: ReturnType<typeof linked>) => ({ pr: { number: list[0].number }, linked: list }) as unknown as ItemDetail;
+const detail = (list: ReturnType<typeof linked>) => ({ issue: { number: 123 }, pr: { number: list[0].number }, linked: list }) as unknown as ItemDetail;
 
 describe('docTabsOf', () => {
   it('gives each linked change open or merged its tab, next to the one the page opens on', () => {
@@ -29,5 +29,13 @@ describe('docTabsOf', () => {
       ['issue', 'Issue'],
       ['files', 'Archivos'],
     ]);
+  });
+
+  it('leaves out the Issue tab when there is neither an issue nor a work to show (#1001)', () => {
+    const d = { pr: { number: 212 } } as unknown as ItemDetail;
+
+    const tabs = docTabsOf(ISSUE, d, false);
+
+    expect(tabs.map(([k]) => k)).toEqual(['pr', 'files']);
   });
 });

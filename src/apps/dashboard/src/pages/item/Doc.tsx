@@ -64,15 +64,39 @@ function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
 
 // The issue's or the PR's tab: the other one's link when it's not the
 // item itself, its body and its conversation.
+// Nothing to show (#1001): an issue the tab no longer has, or a change not read.
 export function DocPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; tab: 'issue' | 'pr' }) {
   if (tab === 'issue' && !d.issue && d.work) return <WorkPage item={item} d={d} />;
-  return <DiscussionPage item={item} d={d} tab={tab} />;
+
+  const doc = tab === 'issue' ? d.issue : d.pr;
+  if (!doc) return <NoDoc item={item} tab={tab} />;
+
+  return <DiscussionPage item={item} d={d} doc={doc} tab={tab} />;
 }
 
-function DiscussionPage({ item, d, tab }: { item: SnapshotItem; d: ItemDetail; tab: 'issue' | 'pr' }) {
+function NoDoc({ item, tab }: { item: SnapshotItem; tab: 'issue' | 'pr' }) {
+  const w = useWords()(item.repo);
+
+  return (
+    <div className="page">
+      <p className="m">Sin {tab === 'pr' ? w.change.one : w.issue.one} que mostrar.</p>
+    </div>
+  );
+}
+
+function DiscussionPage({
+  item,
+  d,
+  doc,
+  tab,
+}: {
+  item: SnapshotItem;
+  d: ItemDetail;
+  doc: NonNullable<ItemDetail['issue'] | ItemDetail['pr']>;
+  tab: 'issue' | 'pr';
+}) {
   const session = useSession();
   const w = useWords()(item.repo);
-  const doc = (tab === 'issue' ? d.issue : d.pr)!;
   const other = (tab === 'issue') !== (item.kind === 'issue');
   useShellVersion();
   const asked = useAsked(item.id, doc.number);

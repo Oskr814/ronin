@@ -688,6 +688,37 @@ describe('an item’s page', () => {
     expect(document.getElementById('dcomment')).toBeNull();
   });
 
+  it('opens the PR of a work whose tracker the workspace no longer uses, without an Issue tab (#1001)', () => {
+    // Arrange
+    const orphan = detail({
+      ref: { kind: 'work', id: 'tienda/SAN-30', key: 'SAN-30', tracker: { connectionId: 'c', kind: 'work', id: 'x' }, pr: 42 },
+      issue: undefined,
+    });
+
+    // Act
+    const { container } = show({
+      item: { id: 'tienda/SAN-30', number: undefined, key: 'SAN-30', title: 'El total del carrito' },
+      detail: orphan,
+      doc: 'issue',
+    });
+
+    // Assert
+    expect([...container.querySelectorAll('.doctab')].map((t) => t.textContent)).toEqual(['Pull request #42', 'Archivos']);
+    expect(tab()).toBe('Pull request #42');
+    expect([...container.querySelectorAll('.psec h3')].map((h) => h.textContent)).toEqual(['Qué se pidió', 'Decisiones propias']);
+  });
+
+  it('says there is no issue when its tab has none to show (#1001)', () => {
+    // Arrange
+    const empty = detail({ ref: { kind: 'issue', number: 41 }, issue: undefined, pr: undefined });
+
+    // Act
+    show({ detail: empty, doc: 'issue' });
+
+    // Assert
+    expect(screen.getByText('Sin issue que mostrar.')).toBeTruthy();
+  });
+
   it('opens an issue of another tracker that ronin does not have yet, and delegates it from Acciones in the repo chosen (#699)', async () => {
     const assign = {
       id: 'assign' as const,
