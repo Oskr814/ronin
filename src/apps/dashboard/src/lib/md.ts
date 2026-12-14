@@ -4,10 +4,11 @@ import DOMPurify from '@apps/dashboard/vendor/purify.esm.js';
 // Markdown from GitHub. Whatever comes from there (a PR from anyone, a
 // comment) is untrusted: it's parsed by marked and then cleaned by DOMPurify
 // before it reaches the page. Images become links (the CSP wouldn't load
-// them anyway), except the screenshots ronin publishes, which the server
-// reads from its own clone (/api/evidence); links open outside, and a #123
-// carries the item it is (data-ref), which opens here when the sidebar has
-// it (lib/markdown.tsx).
+// them anyway), except the screenshots ronin publishes (/api/evidence) and
+// the ones of hosts the server proxies (/api/md-images: Sonar, and any extra
+// in DASHBOARD_MD_IMAGE_HOSTS). Links open outside, and a #123 carries the
+// item it is (data-ref), which opens here when the sidebar has it
+// (lib/markdown.tsx).
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
@@ -37,40 +38,80 @@ export function evidenceSrc(repos: string[], src: string | null | undefined): st
   return `/api/evidence/${m[1]}/${m[2]}/${m[3]}`;
 }
 
+export function proxiedSrc(hosts: string[], src: string | null | undefined): string | null {
+  let url: URL;
+
+  try {
+    url = new URL(src ?? '');
+  } catch {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) return null;
+  if (!hosts.some((h) => host === h || host.endsWith(`.${h}`))) return null;
+
+  return `/api/md-images?url=${encodeURIComponent(url.toString())}`;
+}
+
+export interface MdOpts {
+  repos: string[];
+  // Hosts whose images /api/md-images will fetch (the snapshot's mdImageHosts).
+  imageHosts?: string[];
+}
+
 // `repos`: the dashboard's, whose screenshots it shows.
-export function md(text: string | null | undefined, repo: string, repos: string[]): string {
-  const key = `${repo}\n${text}`;
+export function md(text: string | null | undefined, repo: string, repos: string[] | MdOpts): string {
+  const opts: MdOpts = Array.isArray(repos) ? { repos } : repos;
+  const key = `${repo}\n${(opts.imageHosts ?? []).join(',')}\n${text}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const clean = DOMPurify.sanitize(marked.parse(text ?? '', { gfm: true, breaks: true }), PURIFY);
   const tpl = document.createElement('template');
   tpl.innerHTML = clean;
-  for (const img of tpl.content.querySelectorAll('img')) {
-    const link = document.createElement('a');
-    link.href = img.getAttribute('src') ?? '#';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    const label = `[imagen${img.alt ? `: ${img.alt}` : ''}]`;
-    const local = evidenceSrc(repos, img.getAttribute('src'));
-    if (local) {
-      // The link still opens it on GitHub; if it doesn't load here, the label
-      // takes its place (the shell's 'error' listener).
-      img.src = local;
-      img.className = 'ev';
-      img.loading = 'lazy';
-      img.dataset.label = label;
-      img.replaceWith(link);
-      link.append(img);
-    } else {
-      link.textContent = label;
-      img.replaceWith(link);
-    }
-  }
+  for (const img of tpl.content.querySelectorAll('img')) replaceImage(img, opts);
   if (safeRepo(repo)) linkRefs(tpl.content, repo);
   const html = tpl.innerHTML;
   if (cache.size > 200) cache.clear();
   cache.set(key, html);
   return html;
+}
+
+// An image the CSP won't load becomes a link (`[imagen]`, or its alt). A
+// badge already inside a link (`[![alt](src)](href)`) keeps that link:
+// nesting another `<a>` splits the markup and the heading goes empty.
+function replaceImage(img: HTMLImageElement, opts: MdOpts) {
+  const src = img.getAttribute('src') ?? '#';
+  const label = `[imagen${img.alt ? `: ${img.alt}` : ''}]`;
+  const local = evidenceSrc(opts.repos, img.getAttribute('src')) ?? proxiedSrc(opts.imageHosts ?? [], img.getAttribute('src'));
+  const wrapping = img.closest('a');
+
+  if (local) {
+    img.src = local;
+    img.className = 'ev';
+    img.loading = 'lazy';
+    img.dataset.label = label;
+    if (wrapping) return;
+    const link = document.createElement('a');
+    link.href = src;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    img.replaceWith(link);
+    link.append(img);
+    return;
+  }
+
+  if (wrapping) {
+    img.replaceWith(label);
+    return;
+  }
+
+  const link = document.createElement('a');
+  link.href = src;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = label;
+  img.replaceWith(link);
 }
 
 // Each #123 in the text, a link to it on GitHub that knows which item it is.

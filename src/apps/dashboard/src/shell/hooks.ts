@@ -148,7 +148,10 @@ export function useRepoColor() {
 // whether the sidebar has an item, so a #123 opens it here, not on GitHub.
 export function useMarkdown() {
   const snap = useSnapshot();
-  return { html: (text: string, repo: string) => md(text, repo, snap.repos), hasItem: (key: string) => Boolean(itemOf(snap, key)) };
+  return {
+    html: (text: string, repo: string) => md(text, repo, { repos: snap.repos, imageHosts: snap.mdImageHosts ?? [] }),
+    hasItem: (key: string) => Boolean(itemOf(snap, key)),
+  };
 }
 
 // The sidebar's Linear project, '' for all of them, and choosing another.

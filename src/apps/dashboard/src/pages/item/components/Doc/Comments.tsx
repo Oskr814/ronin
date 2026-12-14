@@ -1,12 +1,20 @@
-import { useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
-import { pendingOn, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { Event, PersonNode, RequestEvent, When } from '@apps/dashboard/src/pages/item/Timeline.js';
+import { useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
+import { pendingOn, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
+import { visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import type { Doc } from '@apps/dashboard/src/pages/item/model.js';
 import { Clipped } from './Clipped.js';
 import { conversation, type Entry } from './model.js';
 import { ThreadEntry } from './ThreadEntry.js';
 import type { Asked } from './useAsked.js';
+
+function entryKey(e: Entry): string {
+  if (e.kind === 'command') return `cmd:${e.cmd.id}`;
+  if (e.kind === 'comment') return `c:${e.c.url}`;
+  if (e.kind === 'review') return `r:${e.r.author}:${e.r.submittedAt}:${e.r.state}`;
+  return `t:${e.t.url}`;
+}
 
 const REVIEW_SAID: Record<string, string> = {
   APPROVED: 'aprobó',
@@ -50,7 +58,7 @@ function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: st
           </>
         }
       >
-        {e.r.body.trim() ? (
+        {visibleMarkdown(e.r.body) ? (
           <div className="ev-box">
             <Clipped id={`r:${e.r.author}:${e.r.submittedAt}`} text={e.r.body} repo={repo} />
           </div>
@@ -71,7 +79,7 @@ export function Comments({ doc, repo, asked, item }: { doc: Doc; ronin?: string;
         <PendingEntry key={w.id} w={w} repo={repo} />
       ))}
       {conversation(doc, asked?.commands).map((e) => (
-        <EntryView key={e.kind === 'command' ? `cmd:${e.cmd.id}` : `${e.kind}:${e.at}`} e={e} doc={doc} repo={repo} item={item} asked={asked} />
+        <EntryView key={entryKey(e)} e={e} doc={doc} repo={repo} item={item} asked={asked} />
       ))}
     </div>
   );

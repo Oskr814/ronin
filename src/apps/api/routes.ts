@@ -10,6 +10,7 @@ import { boardRoutes, itemsRoutes } from '@apps/api/dashboard/items/routes.js';
 import { meetingsRoutes } from '@domains/meetings/routes.js';
 import { metricsRoutes } from '@domains/metrics/routes.js';
 import { requestsRoutes, portalAdminRoutes } from '@apps/api/dashboard/portal.js';
+import { mdImageRoutes } from '@apps/api/dashboard/md-images.js';
 import { evidenceRoutes, runsRoutes } from '@apps/api/dashboard/runs.js';
 import { eventsRoutes } from './dashboard/events.js';
 import { liveRoutes } from '@apps/api/dashboard/live-edit.js';
@@ -47,6 +48,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/runs', runsRoutes())
   .route('/api/events', eventsRoutes())
   .route('/api/evidence', evidenceRoutes())
+  .route('/api/md-images', mdImageRoutes())
   .route('/api/live', liveRoutes())
   .route('/api/spec', specRoutes())
   .route('/api/spec', specLiveRoutes())

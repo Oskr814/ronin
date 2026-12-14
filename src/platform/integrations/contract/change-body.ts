@@ -54,9 +54,21 @@ export const QUESTIONS_SECTION = 'Preguntas';
 // What the «Preguntas» section of a PR body says, up to the next section or
 // the footer, without its hidden options; empty when there is none.
 export function openQuestions(body: string): string {
-  return questionsSection(body)
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .trim();
+  return visibleMarkdown(questionsSection(body));
+}
+
+// What GitHub shows of a comment or a review: HTML comments (`<!-- … -->`)
+// are markers, not the text. A review that is only one of those is empty.
+export function visibleMarkdown(text: string): string {
+  return text.replace(/<!--[\s\S]*?-->/g, '').trim();
+}
+
+const DECIDED = ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'];
+
+// A review GitHub shows: it decided something, or it has words besides an
+// HTML comment. An empty COMMENT review is the wrapper of inline comments.
+export function reviewSaysSomething(body: string, state: string): boolean {
+  return Boolean(visibleMarkdown(body) || DECIDED.includes(state));
 }
 
 function questionsSection(body: string): string {

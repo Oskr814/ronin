@@ -1839,6 +1839,15 @@ a.ev-when:hover {
 .ev-box .md > :last-child {
   margin-bottom: 0;
 }
+.ev-box .md.clip {
+  max-height: 320px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 75%, transparent);
+  mask-image: linear-gradient(#000 75%, transparent);
+}
+.ev-box .more {
+  justify-self: start;
+}
 .ev-box > p {
   margin: 0;
 }

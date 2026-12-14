@@ -1,5 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { closingRefs, commentQuestions, HELP_FOOTER_MARKER, issueQuestions, openQuestions, questionsIn } from './change-body.js';
+import {
+  closingRefs,
+  commentQuestions,
+  HELP_FOOTER_MARKER,
+  issueQuestions,
+  openQuestions,
+  questionsIn,
+  reviewSaysSomething,
+  visibleMarkdown,
+} from './change-body.js';
+
+describe('visibleMarkdown', () => {
+  it('is empty when the text is only an HTML comment', () => {
+    expect(visibleMarkdown('<!-- agentic-hub:request-full-review:review:abc -->')).toBe('');
+    expect(visibleMarkdown('  <!-- x -->\n')).toBe('');
+  });
+
+  it('keeps the words around a hidden marker', () => {
+    expect(visibleMarkdown('LGTM! 🚀\n<!-- pipeline: https://example.com/job/1 -->\n')).toBe('LGTM! 🚀');
+  });
+});
+
+describe('reviewSaysSomething', () => {
+  it('drops a comment-only review whose body is an HTML comment', () => {
+    expect(reviewSaysSomething('<!-- marker -->', 'COMMENTED')).toBe(false);
+  });
+
+  it('keeps words around a hidden marker, and a decision without a body', () => {
+    expect(reviewSaysSomething('LGTM\n<!-- marker -->', 'COMMENTED')).toBe(true);
+    expect(reviewSaysSomething('', 'APPROVED')).toBe(true);
+  });
+});
 
 describe('openQuestions', () => {
   it('reads the «Preguntas» section up to the next one', () => {

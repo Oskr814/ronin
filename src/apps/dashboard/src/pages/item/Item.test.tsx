@@ -522,6 +522,39 @@ describe('an item’s page', () => {
     expect(onIssue).toEqual(['pedido: destrabarlo']);
   });
 
+  it('does not show a review that is only an HTML comment, and keeps one with words around the marker', () => {
+    const read = detail();
+    const { container } = show({
+      detail: {
+        ...read,
+        pr: {
+          ...read.pr!,
+          comments: [],
+          reviews: [
+            {
+              author: 'review-bot',
+              body: '<!-- agentic-hub:request-full-review:review:abc -->',
+              state: 'COMMENTED',
+              submittedAt: '2026-10-21T14:00:00Z',
+            },
+            {
+              author: 'review-bot',
+              body: 'LGTM! 🚀\n<!-- pipeline: https://example.com/job/1 -->',
+              state: 'COMMENTED',
+              submittedAt: '2026-10-21T14:01:00Z',
+            },
+          ],
+        },
+      },
+      doc: 'pr',
+    });
+
+    const articles = [...container.querySelectorAll('.conv .comments > article')];
+
+    expect(articles).toHaveLength(1);
+    expect(articles[0]?.querySelector('.md')?.textContent?.trim()).toBe('LGTM! 🚀');
+  });
+
   it('shows only the latest of what was asked again in the conversation: a preview up and down is one entry, Historial keeps all', () => {
     const asked = (id: string, kind: string, minute: number) => ({
       id,
