@@ -266,6 +266,9 @@ export const config = {
     sessionDays: 7 as number,
     // How long a repo's GitHub read is reused (apps/api/dashboard/items/github.ts).
     githubTtlSeconds: 60,
+    // Extra hosts the markdown image proxy may fetch (md-images.ts). The
+    // Sonar ones are always on; this only adds. Comma-separated hostnames.
+    mdImageHosts: logins(process.env.DASHBOARD_MD_IMAGE_HOSTS),
   },
   // The request portal (#114): people without GitHub ask for small changes,
   // with their email and a password, on the public listener. Off unless its

@@ -37,4 +37,46 @@ describe('md', () => {
 
     expect(hrefs).toEqual([null, 'https://example.com']);
   });
+
+  it('keeps a linked image as one link, with its alt', () => {
+    const div = render("## [![Quality Gate Passed](https://example.com/qg.png 'Quality Gate Passed')](https://example.com/dashboard) **Quality Gate passed**");
+
+    const links = [...div.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent]);
+
+    expect(links).toEqual([['https://example.com/dashboard', '[imagen: Quality Gate Passed]']]);
+    expect(div.querySelector('h2')?.textContent).toContain('Quality Gate passed');
+  });
+
+  it('turns a bare image into a link to its source', () => {
+    const div = render('![](https://example.com/i.png)');
+
+    expect(div.querySelector('a')?.textContent).toBe('[imagen]');
+    expect(div.querySelector('a')?.getAttribute('href')).toBe('https://example.com/i.png');
+  });
+
+  it('loads a proxied host as an image through ronin', () => {
+    const src = 'https://sonarsource.github.io/v2/qg-passed-20px.png';
+    const div = document.createElement('div');
+    div.innerHTML = md(`![](${src})`, 'northwind/shoppingcart', { repos: [], imageHosts: ['sonarsource.github.io'] });
+
+    const img = div.querySelector('img');
+
+    expect(img?.getAttribute('src')).toBe(`/api/md-images?url=${encodeURIComponent(src)}`);
+    expect(img?.className).toBe('ev');
+  });
+
+  it('keeps a linked badge as one link, with the image through ronin', () => {
+    const src = 'https://sonarsource.github.io/v2/qg-passed-20px.png';
+    const div = document.createElement('div');
+    div.innerHTML = md(`## [![Quality Gate Passed](${src})](https://sonarcloud.io/dashboard) **Quality Gate passed**`, 'northwind/shoppingcart', {
+      repos: [],
+      imageHosts: ['sonarsource.github.io'],
+    });
+
+    const links = [...div.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+
+    expect(links).toEqual(['https://sonarcloud.io/dashboard']);
+    expect(div.querySelector('img')?.getAttribute('src')).toBe(`/api/md-images?url=${encodeURIComponent(src)}`);
+    expect(div.querySelector('h2')?.textContent).toContain('Quality Gate passed');
+  });
 });

@@ -121,7 +121,7 @@ export async function readTracker(): Promise<{ queues: TrackerQueue[] }> {
 }
 
 export const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
-export const md = (text: string, repo: string) => markdown(text, repo, S.snap?.repos ?? []);
+export const md = (text: string, repo: string) => markdown(text, repo, { repos: S.snap?.repos ?? [], imageHosts: S.snap?.mdImageHosts ?? [] });
 
 // ---------- Linear (#101)
 export const linearRepos = () => S.snap?.linear ?? [];

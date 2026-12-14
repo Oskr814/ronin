@@ -33,6 +33,7 @@ import { listedProjects } from '@domains/model/projects/store.js';
 import { projectViews } from '@apps/api/dashboard/projects/view.js';
 import { cycleView, repoLinear } from '../linear.js';
 import { repoApps } from '@domains/runtime/manifest.js';
+import { mdImageHosts } from '@apps/api/dashboard/md-images.js';
 import { today, WEEK_DAYS } from '../today.js';
 
 // The sidebar and the status bar (snapshot), and Hoy.
@@ -140,6 +141,8 @@ export async function snapshot(access: Access, login: string) {
     // The meetings that wait on someone to review what ronin proposed (#62).
     reunionesPorRevisar: (await visibleMeetings(access)).filter((m) => m.status === 'review').length,
     repos,
+    // Hosts whose comment images the tablero fetches through /api/md-images.
+    mdImageHosts: mdImageHosts(),
     // The queue and the Claude accounts, only of the repos it sees.
     // Issues, code and an agent: what's missing, for the dashboard's notice (#501).
     integrations: await integrations(repos, access.admin),
