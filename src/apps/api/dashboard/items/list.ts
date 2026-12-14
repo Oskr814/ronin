@@ -218,7 +218,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const blocked = own?.status === 'blocked';
       // Why, kept by its number, or another tracker's work by its key (ENG-12).
       const blockKey = issue.number ?? own?.key;
-      const block = blocked && blockKey !== undefined ? gh.blocks[blockKey] : undefined;
+      const block = blocked ? ((blockKey !== undefined ? gh.blocks[blockKey] : undefined) ?? own?.block) : undefined;
       const nextSlice = slices.find((s) => s.status === 'pending');
       const preview = previewFor([...slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...linked]);
       const specIssue = issue.number !== undefined ? String(issue.number) : own ? branchIdOf(own.key) : undefined;

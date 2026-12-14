@@ -138,6 +138,21 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     expect(Object.fromEntries(works.map((w) => [w.number, w.status]))).toEqual({ 5: 'blocked', 6: 'in-progress', 7: 'in-progress' });
   });
 
+  it('carries the sentence of its open block, not of a solved one, for a dashboard with no email', async () => {
+    const work = await addWork(`${REPO}#8`, 'in_progress');
+    await db
+      .insertInto('blocks')
+      .values([
+        { entity_type: 'work', entity_id: work, reason: 'labeled', detail: 'el de antes', unblock: '{}', resolved_at: new Date('2026-12-01T00:00:00Z') },
+        { entity_type: 'work', entity_id: work, reason: 'labeled', detail: 'Excepción no manejada', unblock: '{}', created_at: '2026-12-02T00:00:00Z' },
+      ])
+      .execute();
+
+    const [view] = await modelWorks(db, REPO);
+
+    expect(view).toMatchObject({ status: 'blocked', block: { reason: 'Excepción no manejada', at: '2026-12-02T00:00:00.000Z' } });
+  });
+
   it("names a work of another tracker by its workspace and key, with no issue number and its tracker's link", async () => {
     await db.updateTable('workspaces').set({ issues_connection_id: linear }).where('id', '=', workspace).execute();
     const work = await addWork('ENG-12', 'in_progress', { connection: linear, url: 'https://linear.app/northwind/issue/ENG-12' });
