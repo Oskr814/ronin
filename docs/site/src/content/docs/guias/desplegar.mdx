@@ -11,8 +11,8 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 Cada repositorio con `deploy` en su [configuración del repositorio](/ronin/referencia/repositorio/) tiene su tarjeta:
 
-- **Lo mergeado sin desplegar,** un cambio por pull request, con las aplicaciones que toca y «del pedido P-n» si salió del portal. Donde el repositorio lo permite, cada pull request tiene **Desplegar solo este**.
-- **Los últimos releases,** con *Latest*, *Pre-release*, *Solo elegidos* o *Pedidos, automático*, cuándo se publicaron y quién.
+- **Lo mergeado sin desplegar,** un cambio por pull request, con su título (aunque se haya mergeado con un merge commit), las aplicaciones que toca y «del pedido P-n» si salió del portal. Donde el repositorio lo permite, cada pull request tiene **Desplegar solo este**.
+- **Los últimos releases,** por su nombre (o su tag, si no tiene), con *Latest*, *Pre-release*, *Solo elegidos* o *Pedidos, automático*, cuándo se publicaron y quién.
 - **Si los pedidos no se despliegan solos** donde está prendido (abajo), por qué: el último release no encaja con el patrón del tag, por ejemplo. Los que publicó ronin muestran el estado de su workflow (en curso, desplegado, falló), con un enlace a cada run, y qué pedidos llevaron.
 
 ## Publicar uno

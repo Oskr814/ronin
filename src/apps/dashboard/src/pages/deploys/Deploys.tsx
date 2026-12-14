@@ -166,10 +166,10 @@ function ReleaseRow({ x, now }: { x: Release; now: number }) {
         <span className="dep-tag">
           {x.url ? (
             <a href={x.url} target="_blank" rel="noopener">
-              {x.tag}
+              {x.name || x.tag}
             </a>
           ) : (
-            x.tag
+            x.name || x.tag
           )}
         </span>
         {x.latest && <span className="chip ok">Latest</span>}
