@@ -60,7 +60,7 @@ export function CodexModels({ w, account, effort }: { w: WorkspaceRow; account: 
               label={TIER_NAME[tier]}
               desc={TIER_HELP[tier]}
               ctl={
-                <span className="aj-ctl-row">
+                <span className="aj-ctl-pair">
                   <ModelSelect
                     models={models}
                     fallback={[]}
