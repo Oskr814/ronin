@@ -42,7 +42,10 @@ export const COMMIT_STYLE_RULE =
 
 // The body of a PR ronin opens: the same sections every time, so a reviewer
 // can decide from the description alone (#195) and the dashboard can find
-// each one by its heading. The repo's own PR template doesn't apply.
+// each one by its heading. A repo with its own PR template gets that instead
+// (#990): the agent fills it and only adds «Cómo probar», which the preview
+// needs, and what ronin decided or asks; the dashboard shows such a body as
+// it is (PrBody.tsx).
 export const PR_BODY_SECTIONS = ['Qué se pidió', 'Qué cambió', 'Cómo se verificó', 'Decisiones propias', 'Fuera de alcance'] as const;
 
 // How to try the PR (#193), collapsed at the end of «Cómo se verificó»: the
@@ -52,7 +55,7 @@ export const PR_BODY_SECTIONS = ['Qué se pidió', 'Qué cambió', 'Cómo se ver
 export const TEST_STEPS_TITLE = 'Cómo probar';
 
 export const PR_BODY_RULE =
-  'Write the PR body in Spanish with exactly these sections, in this order, each as a "## " heading spelled exactly like this — the dashboard finds them by heading, so do not follow this repo\'s pull request template (.github/pull_request_template.md) even if it has one: ' +
+  'Unless this repo has a pull request template (see the end of these rules), write the PR body in Spanish with exactly these sections, in this order, each as a "## " heading spelled exactly like this — the dashboard finds them by heading: ' +
   '"## Qué se pidió" (what was asked — the issue, or this slice of the spec — in two or three sentences); ' +
   '"## Qué cambió" (the changes, as a short list someone can follow without reading the diff); ' +
   '"## Cómo se verificó" (each check you actually ran and its result — tests, a build, the app opened in a preview — and, said plainly, what you did not verify; ' +
@@ -67,7 +70,10 @@ export const PR_BODY_RULE =
   '"## Fuera de alcance" (what you noticed but left alone on purpose, e.g. the same problem somewhere else; "Nada." if nothing). ' +
   'No other sections, and no closing reference ("Closes #N", "Fixes #N"): ronin puts the line that ties the PR to its issue on top. Screenshots go under "## Qué cambió". ' +
   // The tone of what people read (#611, AGENTS.md «El tono»).
-  'People read it: impersonal first and, when you address someone, «tú» without voseo; whole words («repositorio», «aplicación», «pull request»), never «repo», «app» or «PR».';
+  'People read it: impersonal first and, when you address someone, «tú» without voseo; whole words («repositorio», «aplicación», «pull request»), never «repo», «app» or «PR». ' +
+  // #990: a repo that asks for its own template gets it.
+  `If this repo has a pull request template on the base branch (.github/pull_request_template.md, pull_request_template.md or docs/pull_request_template.md, in any case; one of the files in .github/PULL_REQUEST_TEMPLATE/, the default or the one that fits the change; or .gitlab/merge_request_templates/Default.md), fill that template instead of ronin's sections: keep its headings, their order, its checklists and its language, and put in its sections what they ask for — what was asked, what changed (screenshots included), how it was verified and what was not —; tick a checklist item only if it is true, and a section that does not apply says so briefly. Leave out its placeholders for the issue reference: ronin still puts that line on top. ` +
+  `Of ronin's sections add only these, after the template: "## Decisiones propias" when you made a choice the request did not settle (each with the reason; leave it out if there were none), and, last of all, the collapsed "<details><summary>${TEST_STEPS_TITLE}</summary>" block exactly as described above, with its Datos, Pasos and data script, since the preview reads it.`;
 
 // The norm for everything ronin publishes (#678): a reply to a command, to
 // a mention or to a request on a PR, a notice, a finding of a review, an

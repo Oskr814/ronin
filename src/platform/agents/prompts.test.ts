@@ -80,3 +80,17 @@ describe('the PR body', () => {
     expect(PR_BODY_RULE).toContain('never a hardcoded id');
   });
 });
+
+// #990: a repo with its own PR template gets it, plus what ronin needs.
+describe('the PR body in a repo with a template', () => {
+  it('fills the template and adds only the decisions and «Cómo probar»', () => {
+    const template = PR_BODY_RULE.slice(PR_BODY_RULE.indexOf('If this repo has a pull request template'));
+
+    expect(PR_BODY_RULE).not.toContain('do not follow this repo');
+    expect(template).toContain('.github/pull_request_template.md');
+    expect(template).toContain('.github/PULL_REQUEST_TEMPLATE/');
+    expect(template).toContain('keep its headings');
+    expect(template).toContain('"## Decisiones propias"');
+    expect(template).toContain('"<details><summary>Cómo probar</summary>"');
+  });
+});

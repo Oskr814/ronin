@@ -5,7 +5,7 @@ description: "Leer la descripción por secciones y aprobar, ajustar o cerrar des
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Un pull request que abrió ronin se decide leyendo su descripción, no recorriendo el diff línea por línea. Siempre tiene las mismas secciones, y la pestaña **Descripción** del tablero las muestra por separado. Si le pides un ajuste y cambia el código, ronin también pone al día la descripción, para que siga contando el pull request como está:
+Un pull request que abrió ronin se decide leyendo su descripción, no recorriendo el diff línea por línea. Siempre tiene las mismas secciones (salvo que el repositorio tenga su template, [ver abajo](#si-el-repositorio-tiene-su-template)), y la pestaña **Descripción** del tablero las muestra por separado. Si le pides un ajuste y cambia el código, ronin también pone al día la descripción, para que siga contando el pull request como está:
 
 | Sección | Qué dice |
 |---|---|
@@ -21,6 +21,10 @@ Un pull request que abrió ronin se decide leyendo su descripción, no recorrien
 <Aside type="tip" title="Lo que más vale mirar">
 Las **decisiones propias** van destacadas. Si una no te convence, es lo primero que conviene ajustar.
 </Aside>
+
+## Si el repositorio tiene su template
+
+Si el repositorio tiene un template de pull request (`.github/pull_request_template.md`, uno de `.github/PULL_REQUEST_TEMPLATE/` o, en GitLab, `.gitlab/merge_request_templates/Default.md`), ronin lo llena en lugar de usar sus secciones: con sus títulos, su orden, su checklist y su idioma. Después del template suma solo lo suyo: **Decisiones propias**, si decidió algo por su cuenta; **Preguntas**, si las hay, y al final, plegado, **Cómo probar**, que la preview usa para preparar sus datos. La pestaña **Descripción** muestra ese cuerpo tal como está.
 
 ## Las preguntas
 
