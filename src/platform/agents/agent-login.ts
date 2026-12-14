@@ -67,6 +67,12 @@ export function loginLostError(kind: string, account: string, lost: LoginLost, c
   });
 }
 
+// The same, for a call aside from any run (AgentTask.aside, #994): nothing
+// is recorded and there's no wait, so runOn leaves it as it is.
+export function asideLoginError(kind: string, account: string, cause?: unknown): IntegrationError {
+  return new IntegrationError('unauthorized', `${agentAccountText(kind, account)} no tiene sesión para esta llamada`, cause ? { cause } : {});
+}
+
 // A run of the account that worked: its login is back. Never throws.
 export async function loginBack(kind: string, account: string, now = new Date()): Promise<void> {
   const resource = agentQuotaKey(kind, account);

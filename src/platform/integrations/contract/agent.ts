@@ -44,6 +44,10 @@ export interface AgentTask {
   effort?: string;
   // 'none': a plain call to the model, without any tool (a commit subject).
   tools?: 'all' | 'none';
+  // A call aside from any run (a commit subject, #994): a login it finds
+  // lost isn't recorded on the account, which other runs may still use. It
+  // fails unauthorized, without a time to try again, and its caller goes on.
+  aside?: boolean;
   // Files the run reads, in ronin's own formats, which each agent
   // translates to its own: the subagents it may launch (AgentSubagents), and
   // the MCP servers it gets, only those (AgentMcpConfig).

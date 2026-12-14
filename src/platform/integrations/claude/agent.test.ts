@@ -302,6 +302,18 @@ describe('the quota', () => {
     expect(callsIn(worktree)).toHaveLength(1);
   });
 
+  it("a call aside (#994) without a working login fails, but the account doesn't wait", async () => {
+    scriptRun(worktree, {
+      stdout: [fx.init('s'), fx.result({ text: 'Not logged in · Please run /login', sessionId: 's', isError: true })],
+      exitCode: 1,
+    });
+
+    const error = await expectIntegrationError(agentFor().run({ runId: 'commit', prompt: 'el asunto', aside: true }, { path: worktree }), 'unauthorized');
+
+    expect(error.resetAt).toBeNull();
+    expect((await quotaFor(claudeQuotaKey('northwind'))).state).not.toBe('exhausted');
+  });
+
   it("isn't a login lost when the agent itself wrote about an invalid API key", async () => {
     scriptRun(worktree, { stdout: [fx.init('s'), fx.says('The client sends an invalid API key here.')], exitCode: 1 });
 

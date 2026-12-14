@@ -1,5 +1,5 @@
 import { listUsage } from '@platform/claude/claude-usage.js';
-import { loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
+import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { quotaFor } from '@platform/quotas/quotas.js';
 import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
 import { readdir } from 'node:fs/promises';
@@ -107,7 +107,7 @@ export class ClaudeAgent implements AgentIntegration {
     if (outcome.kind === 'limit') {
       throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} se quedó sin cuota`, { resetAt: new Date(outcome.reset.resetAt) });
     }
-    if (outcome.kind === 'login') throw loginLostError('claude', this.account, await this.loginLost());
+    if (outcome.kind === 'login') throw await this.loginLostFor(task);
     if (outcome.kind === 'succeeded') await loginBack('claude', this.account, this.now());
 
     return {
@@ -160,6 +160,13 @@ export class ClaudeAgent implements AgentIntegration {
   // How this account signs in again (agent-login.ts): its token, in Ajustes.
   loginHint(): string {
     return `Saca un token nuevo con \`claude setup-token\` (con Docker, \`docker compose exec ronin claude setup-token\`) y pégalo en Ajustes → Workspaces → Claude, en la cuenta ${this.account}: se quita el anterior y se pega el nuevo.`;
+  }
+
+  // A run's lost login waits on the account; a call aside's only fails (#994).
+  private async loginLostFor(task: AgentTask, cause?: unknown) {
+    if (task.aside) return asideLoginError('claude', this.account, cause);
+
+    return loginLostError('claude', this.account, await this.loginLost(), cause);
   }
 
   private loginLost() {
@@ -217,7 +224,7 @@ export class ClaudeAgent implements AgentIntegration {
         keep,
       );
     } catch (error) {
-      if (error instanceof ClaudeTokenMissingError) throw loginLostError('claude', this.account, await this.loginLost(), error);
+      if (error instanceof ClaudeTokenMissingError) throw await this.loginLostFor(task, error);
       // claude itself can't start here (not installed, not executable).
       throw new IntegrationError('unsupported', `no se pudo arrancar ${this.command}: ${(error as Error).message}`, { cause: error });
     }
