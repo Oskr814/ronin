@@ -204,8 +204,7 @@ beforeEach(() => {
       if (path === '/api/settings/integrations/issues/github') return json(CHOSEN);
       if (path === '/api/settings/integrations/issues/remove') return json(INTEGRATIONS);
       if (path === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
-      if (path === '/api/settings/connections')
-        return json({ oauth: true, webhookSecret: true, connectionsKey: false, sessions: { dashboard: true, portal: false } });
+      if (path === '/api/settings/connections') return json({ webhookSecret: true, connectionsKey: false, sessions: { dashboard: true, portal: false } });
       if (path === '/api/settings/accounts/acme/token') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: true } });
       if (path === '/api/settings/accounts/acme/token/remove') return json({ cuenta: { ...ACCOUNTS.cuentas[0], tokenSet: false } });
       return json({ ok: true });

@@ -128,60 +128,24 @@ export function dbConnectionStore(db: Db): ConnectionStore {
   };
 }
 
-// What the dashboard seals the GitHub tokens it hands out with
-// (apps/api/http/tokens.ts, dashboard_tokens).
-export const DASHBOARD_TOKEN_PURPOSE = 'dashboard-token';
-
-// A person's token from the dashboard: the newest one kept for their login
-// since their session started, while that session lasts. Logging in again
-// ends the other sessions and revokes the token before (apps/api/http/
-// auth.ts), and logging out ends it, so outside a live session there's no
-// token to use.
 // A person's own GitHub token, connected in «Mis cuentas» (#617), opened
 // with the connections' key; null without one.
 export async function personGithubToken(db: Db, userId: string, connectionsKey: string): Promise<string | null> {
   if (!connectionsKey) return null;
+
   const row = await db
     .selectFrom('person_accounts')
     .select('token_sealed')
     .where('user_id', '=', userId)
     .where('integration', '=', 'github')
     .executeTakeFirst();
+
   return row ? unseal(row.token_sealed, connectionsKey, PERSON_ACCOUNT_PURPOSE) : null;
 }
 
-export function dashboardTokens(db: Db, opts: { secret: string; sessionDays: number; connectionsKey?: string }): PersonTokens {
-  return {
-    async tokenOf(person) {
-      // The account the person connected in «Mis cuentas» (#617), first.
-      const own = opts.connectionsKey ? await personGithubToken(db, person.userId, opts.connectionsKey) : null;
-      if (own) return own;
-      if (!person.login || !opts.secret) return null;
-
-      const session = await db
-        .selectFrom('dashboard_sessions')
-        .select('created_at')
-        .where('login', '=', person.login)
-        .where('expires_at', '>', sql<Date>`now()`)
-        .orderBy('created_at', 'desc')
-        .executeTakeFirst();
-      if (!session) return null;
-
-      const rows = await db
-        .selectFrom('dashboard_tokens')
-        .select('token')
-        .where('login', '=', person.login)
-        .where('created_at', '>=', session.created_at)
-        .where('created_at', '>', sql<Date>`now() - ${opts.sessionDays} * interval '1 day'`)
-        .orderBy('created_at', 'desc')
-        .execute();
-
-      for (const row of rows) {
-        const token = unseal(row.token, opts.secret, DASHBOARD_TOKEN_PURPOSE);
-        if (token) return token;
-      }
-
-      return null;
-    },
-  };
+// The people's tokens over the database: the account each one connected in
+// «Mis cuentas». The dashboard's login with GitHub kept another, of their
+// session (dashboard_tokens), until its own login (#617); it's gone (#970).
+export function connectedTokens(db: Db, connectionsKey: string): PersonTokens {
+  return { tokenOf: (person) => personGithubToken(db, person.userId, connectionsKey) };
 }

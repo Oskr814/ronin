@@ -86,7 +86,7 @@ const inWorkspace = zValidator(
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET|POST /workspaces/<slug>/autonomy  its Autonomía (#739): develop/autonomy/routes.ts, mounted next to these
 //   GET  /workspaces/<slug>/access          its Acceso: access/routes.ts, mounted next to these
-//   GET  /connections             Instalación: the OAuth App, the webhooks, the signatures, the key
+//   GET  /connections             Instalación: the webhooks, the signatures, the key, the mail
 //   POST /connections/mail        a test mail to whoever asks
 //   GET  /repos                   the repos of ronin (workspaces/repos.ts)
 //   POST /repos/<owner>/<repo>    edits one

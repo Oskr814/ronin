@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ronin in personal mode (#503): on this machine, as you, with your own
-# `gh auth token` and Claude account. Nothing else to set up: no GitHub App
-# or OAuth App, no bot account, no webhooks, no tailnet.
+# `gh auth token` and Claude account. Nothing else to set up: no GitHub App,
+# no bot account, no webhooks, no tailnet.
 #
 #   scripts/local.sh [up]        sets it up the first time (asks only what's
 #                                missing) and starts it, or starts it again

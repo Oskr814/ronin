@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { readJson, writeFileAtomic } from '@platform/fs/atomic-json.js';
 import { GithubClient } from '@platform/integrations/github/client.js';
 
-// How ronin runs (#503): `team`, a server with its own GitHub account, the
-// OAuth App, webhooks and the tailnet; or `personal`, one dev on their
+// How ronin runs (#503): `team`, a server with its own GitHub account, its
+// own login for the dashboard, webhooks and the tailnet; or `personal`, one dev on their
 // machine with their own `gh auth token` and Claude login, nothing else.
 // RONIN_MODE says which; unset is `team`, as every installation until now.
 

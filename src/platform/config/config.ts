@@ -236,12 +236,12 @@ export const config = {
   webhookBurstDebounceMs: Number(process.env.WEBHOOK_BURST_DEBOUNCE_MS ?? 15000),
   // The dashboard (#65): the web app and the rest of the API, on a second
   // listener that only the tailnet reaches (127.0.0.1, published with
-  // `tailscale serve` by scripts/setup-server-service.sh). Off unless the
-  // GitHub OAuth App is set: without it the server only takes webhooks.
+  // `tailscale serve` by scripts/setup-server-service.sh). Off unless its URL
+  // and session secret are set: without them the server only takes webhooks.
   dashboard: {
     tailnetPort: Number(process.env.SERVER_TAILNET_PORT ?? 3940),
-    // Where people open it, e.g. https://media.<tailnet>.ts.net:8443 — the
-    // OAuth callback is built from it.
+    // Where people open it, e.g. https://<host>.<tailnet>.ts.net:8443: the
+    // links in its emails are built from it.
     // In personal mode, the machine itself (#503), by a name of its own:
     // browsers send ronin.localhost to the machine, and keep its cookies
     // apart from the ones of localhost, where the dev's own servers run.

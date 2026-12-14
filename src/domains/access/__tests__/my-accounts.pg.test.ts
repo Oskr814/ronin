@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { dashboardTokens, personGithubToken } from '@platform/integrations/registry/store.js';
+import { connectedTokens, personGithubToken } from '@platform/integrations/registry/store.js';
 
 const at = vi.hoisted(() => ({ db: null as unknown, github: { status: 200, login: 'ana', id: 7, expires: '2026-12-01 00:00:00 UTC' as string | null } }));
 vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));
@@ -55,12 +55,12 @@ describe.skipIf(!TEST_DATABASE_URL)('Mis cuentas', () => {
     expect(row.token_sealed).not.toContain('ghp_de_ana');
   });
 
-  it("is the token the registry merges with as them, before their session's", async () => {
+  it('is the token the registry merges with as them', async () => {
     await connectGithub('ana', { token: 'ghp_de_ana' });
     const userId = await userOfLogin(db, 'ana');
 
     expect(await personGithubToken(db, userId, KEY)).toBe('ghp_de_ana');
-    expect(await dashboardTokens(db, { secret: 'x', sessionDays: 7, connectionsKey: KEY }).tokenOf({ userId, login: 'ana' })).toBe('ghp_de_ana');
+    expect(await connectedTokens(db, KEY).tokenOf({ userId, login: 'ana' })).toBe('ghp_de_ana');
     expect(await personGithubToken(db, userId, 'otra-clave')).toBeNull();
   });
 
