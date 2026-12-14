@@ -60,6 +60,7 @@ export async function listChanges(core: GithubCodeCore, project: ProjectRef, fil
     const page = data.repository.pullRequests;
     for (const node of page.nodes) {
       if (filter.branchPrefix !== undefined && !node.headRefName.startsWith(filter.branchPrefix)) continue;
+      if (filter.branchMatch && !filter.branchMatch(node.headRefName)) continue;
       if (filter.author !== undefined && identityOf(node.author)?.id !== filter.author.id) continue;
 
       listed.push({

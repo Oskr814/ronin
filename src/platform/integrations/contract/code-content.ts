@@ -51,6 +51,9 @@ export interface ChangeFilter {
   // Only the one(s) of this branch, or of the branches that start like this.
   branch?: string;
   branchPrefix?: string;
+  // Only those whose branch passes this test: ronin's branches, also the
+  // ones the repository's rules renamed (#991).
+  branchMatch?: (branch: string) => boolean;
   // Only those opened by this account.
   author?: IdentityRef;
   // At most this many, the last changed first (default 100).

@@ -32,6 +32,7 @@ const {
   composeFilesIn,
 } = await import('./worktree.js');
 const { withActiveRepo } = await import('../agents/repo-context.js');
+const { clearBranchNames, setBranchNames } = await import('./branch-names.js');
 
 function pr(headRefName: string): PullRequestStatus {
   return {
@@ -83,6 +84,18 @@ describe('branchesToSweep', () => {
 
   it('ignores a directory that is not a ronin worktree', () => {
     expect(branchesToSweep(['some-other-checkout'], [])).toEqual([]);
+  });
+
+  // #991: the PR is open under the name the repository's rules gave it.
+  it('keeps a slice worktree whose branch is open under another name', async () => {
+    setBranchNames('test/repo', { 'ronin/228/slice-1': 'feat/228-exportar' });
+
+    const swept = await withActiveRepo({ productRepo: 'test/repo', productRepoPath: '/tmp' }, async () =>
+      branchesToSweep(['ronin-228-slice-1'], [pr('feat/228-exportar')]),
+    );
+
+    expect(swept).toEqual([]);
+    clearBranchNames();
   });
 });
 
@@ -151,6 +164,27 @@ describe('ensureWorktree — per-worktree DB_PORT', () => {
     const portA = (await readFile(join(dirA, '.env'), 'utf8')).match(/DB_PORT=(\d+)/)![1];
     const portB = (await readFile(join(dirB, '.env'), 'utf8')).match(/DB_PORT=(\d+)/)![1];
     expect(portA).not.toBe(portB);
+  });
+
+  // #991: a branch the agent renamed keeps its directory, and a new
+  // worktree for it checks out the renamed branch, never a fresh one.
+  it('finds a renamed branch by either of its names', async () => {
+    const dir = await withRepo(() => ensureWorktree('ronin/300/slice-1'));
+    await git(dir, ['switch', '-q', '-c', 'feat/300-exportar']);
+    await writeFile(join(dir, 'x.txt'), 'x\n');
+    await git(dir, ['add', '.']);
+    await git(dir, ['commit', '-q', '-m', 'x']);
+    setBranchNames('test/repo', { 'ronin/300/slice-1': 'feat/300-exportar' });
+
+    const byReal = await withRepo(() => ensureWorktree('feat/300-exportar'));
+    await git(productRepoPath, ['worktree', 'remove', '--force', dir]);
+    const again = await withRepo(() => ensureWorktree('ronin/300/slice-1'));
+
+    expect(byReal).toBe(dir);
+    expect(again).toBe(dir);
+    expect((await git(again, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()).toBe('feat/300-exportar');
+    expect(existsSync(join(again, 'x.txt'))).toBe(true);
+    clearBranchNames();
   });
 
   it('does not rewrite .env when reusing an already-existing worktree', async () => {

@@ -206,6 +206,30 @@ describe('sliceTask — implementing with the skill (#257)', () => {
   });
 });
 
+// #991: the agent names the branch as the repository's rules ask, once.
+describe('the branch name', () => {
+  it("asks to follow the repository's rules while the branch has only ronin's name", async () => {
+    const { prompt } = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' });
+
+    expect(prompt).toContain('ronin calls this branch "ronin/228/slice-1"');
+    expect(prompt).toContain('git switch -c <name>');
+    expect(prompt).toContain("the work's key (#228)");
+  });
+
+  it('works on the name it already has, the PR base of the next slice included', async () => {
+    const { setBranchNames, clearBranchNames } = await import('@platform/git/branch-names.js');
+    setBranchNames('contoso/contoso', { 'ronin/228/slice-1': 'feat/228-exportar', 'ronin/228/slice-2': 'feat/228-descargar' });
+    remoteBranchExists.mockResolvedValue(true);
+
+    const second = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 1, sliceTitle: 'Descargar' });
+
+    expect(second.prompt).not.toContain('ronin calls this branch');
+    expect(second.prompt).toContain('Trabajas en la rama "feat/228-descargar", sobre "feat/228-exportar"');
+    expect(second.actions).toMatchObject({ pr: { base: 'feat/228-exportar' } });
+    clearBranchNames();
+  });
+});
+
 describe('runAgentTask — agent-notes reminder', () => {
   it('is NOT included for plan', async () => {
     const { prompt } = await buildTask({ type: 'plan', issue: githubTaskIssue(228), specPaths: ['docs/ronin/specs/foo.md'] });

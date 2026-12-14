@@ -6,6 +6,7 @@ import { reviewTask } from './prompts.js';
 import { reviewPr } from './publish.js';
 import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { reviewCode, setReviewStatus } from './code.js';
+import { isRoninBranch } from '@platform/git/ronin-branch.js';
 
 // The internal review of ronin's own PRs (#194): all of their code is
 // written by AI, so before a person reviews one, the same review that ronin
@@ -34,10 +35,10 @@ export interface ReviewedPr {
 // How many of ronin's open PRs the first seeding records.
 const OPEN_PR_LIMIT = 300;
 
-// ronin's open PRs (its branches, `ronin/…`) and the commit each one is at.
+// ronin's open PRs (its branches, `ronin/…`, also under the name the repository's rules gave them, #991) and the commit each one is at.
 async function openRoninHeads(): Promise<Array<{ number: number; headRefOid: string }>> {
   const repo = await reviewCode();
-  const open = await repo.code.listChanges(repo.project, { state: 'open', branchPrefix: 'ronin/', first: OPEN_PR_LIMIT });
+  const open = await repo.code.listChanges(repo.project, { state: 'open', branchMatch: isRoninBranch, first: OPEN_PR_LIMIT });
 
   return open.map((pr) => ({ number: pr.number, headRefOid: pr.headSha }));
 }

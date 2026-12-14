@@ -75,6 +75,18 @@ export const PR_BODY_RULE =
   `If this repo has a pull request template on the base branch (.github/pull_request_template.md, pull_request_template.md or docs/pull_request_template.md, in any case; one of the files in .github/PULL_REQUEST_TEMPLATE/, the default or the one that fits the change; or .gitlab/merge_request_templates/Default.md), fill that template instead of ronin's sections: keep its headings, their order, its checklists and its language, and put in its sections what they ask for — what was asked, what changed (screenshots included), how it was verified and what was not —; tick a checklist item only if it is true, and a section that does not apply says so briefly. Leave out its placeholders for the issue reference: ronin still puts that line on top. ` +
   `Of ronin's sections add only these, after the template: "## Decisiones propias" when you made a choice the request did not settle (each with the reason; leave it out if there were none), and, last of all, the collapsed "<details><summary>${TEST_STEPS_TITLE}</summary>" block exactly as described above, with its Datos, Pasos and data script, since the preview reads it.`;
 
+// The name of a branch ronin opens a PR from (#991): the one the
+// repository's rules ask for, which the agent gives it before its first
+// commit (a hook may check it then) with `git switch -c`, which works on a
+// branch and on a detached checkout alike; git.push takes it from there.
+export function branchNameRule(branch: string, key: string): string {
+  return [
+    `ronin calls this branch "${branch}". Before your first commit, look for this repository's rules on branch names: its git hooks and the scripts they run (.pre-commit-config.yaml, .husky/, lefthook.yml, .githooks/), a document of its git conventions, CONTRIBUTING.md, AGENTS.md or CLAUDE.md.`,
+    `If they ask for a format, name the branch with "git switch -c <name>" following it exactly, e.g. "feat/eng-12-exportar-pedidos-a-csv": the type that fits this change, the work's key (${key}) written as they ask, and a short description of this change, which also tells apart several pull requests of the same work.`,
+    'If nothing says how to name branches, keep the name. git.push pushes the branch with the name it has; once pushed, it keeps it.',
+  ].join(' ');
+}
+
 // The norm for everything ronin publishes (#678): a reply to a command, to
 // a mention or to a request on a PR, a notice, a finding of a review, an
 // issue it opens. Every run that publishes is told it (agent-task.ts), so

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
+import { refreshBranchNames } from '../git/branch-names.js';
 
 export interface RepoEntry {
   productRepo: string;
@@ -140,6 +141,9 @@ export function activeRepo(): ActiveRepo {
 }
 
 export async function withActiveRepo<T>(entry: RepoEntry, fn: () => Promise<T>): Promise<T> {
+  // The names its branches have on the repository (#991), if they're old.
+  await refreshBranchNames(entry.productRepo);
+
   return storage.run(
     {
       ...entry,

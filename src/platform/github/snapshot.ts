@@ -5,6 +5,7 @@ import { parseRepo } from './rest.js';
 import { PR_JSON_FIELDS, type PullRequestStatus, type RawPr, type RollupEntry, checkOutcome, toPullRequestStatuses } from './checks.js';
 import { gh, ghApi } from './gh-call.js';
 import type { TrackingIssue } from './issues.js';
+import { roninBranchOf } from '../git/ronin-branch.js';
 
 // Every open PR must fit in one page — gh pr list defaults to 30 results, far
 // below what a page of results returns once several specs are in flight at
@@ -37,9 +38,10 @@ export const ISSUE_LIST_LIMIT = 1000;
 // docs/superpowers/specs/2026-08-01-pr-list-batching-design.md. Filters
 // client-side to ronin's own branches (`ronin/<issue>/slice-N` — see
 // stack.ts's sliceBranch) since PRODUCT_REPO also carries ordinary human PRs
-// under the same `--state open`.
+// under the same `--state open`. A branch the repository's rules renamed
+// (#991) is ronin's too.
 export async function listAllOpenRoninPrs(): Promise<PullRequestStatus[]> {
-  const raw = (await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => pr.headRefName.startsWith('ronin/'));
+  const raw = (await listOpenPrs<RawPr>(PR_JSON_FIELDS)).filter((pr) => roninBranchOf(pr.headRefName).startsWith('ronin/'));
   if (raw.length === PR_LIST_LIMIT) {
     log.error(`listAllOpenRoninPrs: alcanzó el límite de ${PR_LIST_LIMIT} — puede haber pull requests no traídos, subir PR_LIST_LIMIT`);
   }

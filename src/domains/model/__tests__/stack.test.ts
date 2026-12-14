@@ -104,3 +104,23 @@ describe('baseBranchFor', () => {
     expect(baseBranchFor(2, 228, 'origin/main')).toBe('ronin/228/slice-2');
   });
 });
+
+// #991: a branch the repository's rules renamed is read by ronin's name for it.
+describe('a renamed branch', () => {
+  it('belongs to its work and its slice', async () => {
+    const { setBranchNames, clearBranchNames } = await import('@platform/git/branch-names.js');
+    const { withActiveRepo } = await import('@platform/agents/repo-context.js');
+    setBranchNames('northwind/shoppingcart', { 'ronin/eng-12/slice-2': 'feat/eng-12-boton-de-descarga' });
+    const status = { number: 9, headRefName: 'feat/eng-12-boton-de-descarga' } as PullRequestStatus;
+
+    const read = await withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, async () => ({
+      work: workBranchOf(status.headRefName),
+      slice: sliceIndexFromBranch(status.headRefName),
+      mine: prsForIssue([status], 'eng-12').map((pr) => pr.number),
+    }));
+
+    expect(read).toEqual({ work: 'eng-12', slice: 1, mine: [9] });
+    expect(workBranchOf(status.headRefName)).toBeNull();
+    clearBranchNames();
+  });
+});

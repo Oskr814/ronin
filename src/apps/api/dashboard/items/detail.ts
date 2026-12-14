@@ -9,6 +9,7 @@ import { getDb } from '@platform/db/db.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView } from './types.js';
 import { readPrDoc } from './pr-doc.js';
 import { readIssueDoc } from './issue-doc.js';
+import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
 // An item's page in the dashboard (#85): the issue's and the PR's bodies,
 // each with its conversation (comments; a PR's reviews and review threads too), so the center has something to show whether or
@@ -93,7 +94,7 @@ export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?
   }
   const pr = gh?.prs.find((p) => p.number === number);
   if (pr) {
-    const tracking = gh!.prIssue[number] ?? Number(SLICE_BRANCH.exec(pr.headRefName)?.[1] ?? NaN);
+    const tracking = gh!.prIssue[number] ?? Number(SLICE_BRANCH.exec(roninBranchOf(pr.headRefName))?.[1] ?? NaN);
     return { kind: 'pr', number, ...(Number.isInteger(tracking) ? { issue: tracking } : {}) };
   }
   // A merged (or closed) slice's PR, still its issue's.

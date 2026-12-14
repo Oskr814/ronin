@@ -11,6 +11,7 @@ import { recordActionsExhausted } from '@platform/integrations/github/quota.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import type { OwnApproval } from '@platform/state/local-state.js';
+import { isRoninBranch } from '@platform/git/ronin-branch.js';
 
 // What the tick and the work's flows read and write of the active repo's
 // pull requests, through its code integration (#970, stage 2): the same
@@ -75,10 +76,10 @@ export async function readPrStatus(number: number): Promise<PullRequestStatus> {
   return (await statusesOf(repo, [await repo.code.getChange(repo.change(number))]))[0]!;
 }
 
-// ronin's open pull requests (its branches, ronin/…), in one listing.
+// ronin's open pull requests (its branches, ronin/…, also under the name the repository's rules gave them, #991), in one listing.
 export async function openRoninPrs(): Promise<PullRequestStatus[]> {
   const repo = await activeCode();
-  const listed = await repo.code.listChanges(repo.project, { state: 'open', branchPrefix: 'ronin/', first: LIST_LIMIT });
+  const listed = await repo.code.listChanges(repo.project, { state: 'open', branchMatch: isRoninBranch, first: LIST_LIMIT });
   if (listed.length === LIST_LIMIT) log.error(`pull requests abiertos de ronin: llegó al límite de ${LIST_LIMIT}; puede haber más sin traer`);
 
   return statusesOf(repo, listed);

@@ -22,6 +22,7 @@ export function verifyAnySignature(rawBody: Buffer, signatureHeader: string | un
 }
 
 import type { Flow, Scope } from '../tick/tick.js';
+import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
 // config.ts's LABEL_AUTO_MERGE — not imported: this module stays free of
 // config.ts, which requires the runner's env vars just to load.
@@ -108,9 +109,10 @@ export interface EventPayload {
   workflow_run?: { event?: string };
 }
 
-function prResources(pr: PrRef): string[] {
+function prResources(pr: PrRef, repo: string | null): string[] {
   if (typeof pr.number !== 'number') return [];
-  const issue = pr.head?.ref?.match(RONIN_BRANCH_RE)?.[1];
+  // A branch the repository's rules renamed (#991), by ronin's name.
+  const issue = (pr.head?.ref ? roninBranchOf(pr.head.ref, repo) : undefined)?.match(RONIN_BRANCH_RE)?.[1];
   return [`pr-${pr.number}`, ...(issue ? [`issue-${issue}`] : [])];
 }
 
@@ -118,8 +120,9 @@ function resourcesOf(eventName: string, payload: EventPayload): string[] {
   if (eventName === 'release') return ['updates'];
   // A deploy runs on a tag push or on a release; a PR's CI is none of ronin's deploys.
   if (eventName === 'workflow_run') return ['push', 'release'].includes(payload.workflow_run?.event ?? '') ? ['deploys'] : [];
-  if (eventName === 'check_suite') return (payload.check_suite?.pull_requests ?? []).flatMap(prResources);
-  if (payload.pull_request) return prResources(payload.pull_request);
+  const repo = payload.repository?.full_name ?? null;
+  if (eventName === 'check_suite') return (payload.check_suite?.pull_requests ?? []).flatMap((pr) => prResources(pr, repo));
+  if (payload.pull_request) return prResources(payload.pull_request, repo);
   const number = payload.issue?.number;
   if (typeof number !== 'number') return [];
   // A comment on a PR comes as issue_comment, without its branch: the
