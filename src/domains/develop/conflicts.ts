@@ -14,15 +14,16 @@ import { ActionRefused } from '@platform/actions/catalog.js';
 import { leasedCloneAt } from '@platform/git/worktree.js';
 import type { ConflictsWorkerRequest } from './types.js';
 
-// `/resolve-conflicts` on a PR: ronin merges the PR's base into its branch —
-// the same commit GitHub's "Update branch" makes, never a rebase, so nobody's
-// history is rewritten and nothing is force-pushed — and has an agent
-// resolve whatever git couldn't. The merge, the checks on the agent's work,
-// the commit and the push are all done here, by code; the agent only edits
-// the conflicted files. In the image (#257) all of it happens in a clone of
-// the agent's user: git runs there as that user (never as root in a
-// checkout the agent controls), and the merge commit goes up the way
-// git.push takes it, in fast-forward.
+// `/resolve-conflicts` on a PR: ronin rebases the PR's branch on its base —
+// no merge commit of the base in the PR's history — and has an agent
+// resolve whatever git couldn't, at each commit the rebase stops on. The
+// rebase starts here and the agent carries it to the end (resolve, git add,
+// git rebase --continue); the checks on its work and the push are done
+// here, by code. In the image (#257) all of it happens in a clone of the
+// agent's user: git runs there as that user (never as root in a checkout
+// the agent controls), and the rebased branch goes up the way git.push
+// takes a branch of its own: on its base, leased on the commit the PR had
+// when this started.
 
 export function launchConflictsWorker(request: ConflictsWorkerRequest): void {
   const pid = launchWorker('domains/develop/conflicts-worker', request);
@@ -36,7 +37,7 @@ export function conflictsDirFor(prNumber: number): string {
   return join(activeRepo().worktreeBasePath, `conflicts-pr-${prNumber}`);
 }
 
-// One worker per PR at a time: two would merge and push over each other.
+// One worker per PR at a time: two would rebase and push over each other.
 const lock = (prNumber: number) => worktreeLock(`conflicts-pr-${prNumber}`);
 
 export function acquireConflictsLock(prNumber: number): Promise<boolean> {
@@ -76,7 +77,7 @@ export function parseAgentResolution(raw: string): AgentResolution {
 
 export type ConflictsOutcome =
   | { kind: 'up-to-date'; base: string }
-  | { kind: 'merged-clean'; base: string; sha: string }
+  | { kind: 'rebased-clean'; base: string; sha: string }
   | { kind: 'resolved'; base: string; sha: string; files: string[]; resolution: AgentResolution }
   | { kind: 'unresolved'; base: string; files: string[]; reason: string; resolution?: AgentResolution }
   | { kind: 'branch-moved'; base: string };
@@ -92,24 +93,36 @@ async function unmergedFiles(co: RunCheckout): Promise<string[]> {
   return (await co.git(['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean);
 }
 
-// What has to be true before the merge commit is made — checked by code, not
-// taken from the agent's word. Returns why not, or null when it can go.
-export async function mergeNotReady(co: RunCheckout, files: string[]): Promise<string | null> {
+// What has to be true before the rebased branch goes up — checked by code,
+// not taken from the agent's word. Returns why not, or null when it can go.
+// The markers are looked for in every file the PR changes: the rebase may
+// have stopped on more than the first commit's.
+export async function rebaseNotReady(co: RunCheckout, base: string): Promise<string | null> {
   const dir = co.dir;
-  if (!(await gitOk(co, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']))) return 'el merge ya no está en curso en el checkout';
-  const left = await unmergedFiles(co);
-  if (left.length > 0) return `quedaron archivos sin resolver: ${left.join(', ')}`;
+  if (await rebaseInProgress(co)) return 'el rebase quedó a medias';
+  if (!(await gitOk(co, ['merge-base', '--is-ancestor', `origin/${base}`, 'HEAD']))) return `la rama no quedó sobre \`${base}\``;
+  if ((await co.git(['status', '--porcelain', '--untracked-files=no'])) !== '') return 'quedaron cambios sin commitear';
+  const changed = (await co.git(['diff', '--name-only', '--diff-filter=AM', `origin/${base}`, 'HEAD'])).split('\n').filter(Boolean);
   const markers = await Promise.all(
-    files.map(async (f) => {
+    changed.map(async (f) => {
       const path = join(dir, f);
       if (!(await host().fs.exists(path))) return null;
-      return /^(<{7}|>{7})( |$)|^={7}$/m.test(await host().fs.readFile(path, 'utf8')) ? f : null;
+      return /^(<{7}|>{7}) /m.test(await host().fs.readFile(path, 'utf8')) ? f : null;
     }),
   );
   const withMarkers = markers.filter((f): f is string => f !== null);
   if (withMarkers.length > 0) return `quedaron marcas de conflicto en ${withMarkers.join(', ')}`;
-  if ((await co.git(['diff', '--name-only'])) !== '') return 'quedaron cambios sin agregar al merge';
+
   return null;
+}
+
+async function rebaseInProgress(co: RunCheckout): Promise<boolean> {
+  for (const state of ['rebase-merge', 'rebase-apply']) {
+    const path = await co.git(['rev-parse', '--git-path', state]);
+    if (await host().fs.exists(path.startsWith('/') ? path : join(co.dir, path))) return true;
+  }
+
+  return false;
 }
 
 // In the image, a clone of a user of its own for as long as the checkout
@@ -129,22 +142,29 @@ async function prepareCheckout(dir: string, head: string, base: string, prNumber
   return rootCheckout(dir, repoPath);
 }
 
-// Never forced: what git.push does in fast-forward (actions/executors.ts),
-// leased on the commit the branch had when this started. If someone pushed
-// to it meanwhile, nothing goes up and they're asked to run the command
-// again.
-async function push(co: RunCheckout, head: string, startSha: string): Promise<boolean> {
+// What git.push does with a branch of its own (actions/executors.ts): on
+// its base, leased on the commit the PR had when this started. If someone
+// pushed to it meanwhile, nothing goes up and they're asked to run the
+// command again.
+async function push(co: RunCheckout, head: string, startSha: string, baseSha: string): Promise<boolean> {
   try {
-    await executeAction({ headRef: head, startSha, push: { mode: 'fast-forward' }, threads: [], triggers: [], allowed: ['git.push'] }, co, {
-      name: 'git.push',
-      input: {},
-    });
+    await executeAction(
+      { headRef: head, startSha, push: { mode: 'branch', baseSha, remoteSha: startSha }, threads: [], triggers: [], allowed: ['git.push'] },
+      co,
+      { name: 'git.push', input: {} },
+    );
     return true;
   } catch (error) {
     if (error instanceof ActionRefused && /alguien subió/.test(error.message)) return false;
     throw error;
   }
 }
+
+// The product repo's hooks (lint-staged and the like) stay off: they would
+// check every file the base brings in, already reviewed code, with tools
+// this host may not have (dotnet csharpier on #849). No editor either: each
+// commit keeps its message.
+const REBASE = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.editor=true', 'rebase'];
 
 export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<ConflictsOutcome> {
   const base = pr.baseRefName;
@@ -154,19 +174,16 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
   const co = await prepareCheckout(dir, head, base, prNumber);
   try {
     const startSha = await co.git(['rev-parse', 'HEAD']);
-    if (await gitOk(co, ['merge-base', '--is-ancestor', `origin/${base}`, 'HEAD'])) return { kind: 'up-to-date', base };
+    const baseSha = await co.git(['rev-parse', `origin/${base}`]);
+    if (await gitOk(co, ['merge-base', '--is-ancestor', baseSha, 'HEAD'])) return { kind: 'up-to-date', base };
 
-    const message = `Merge branch '${base}' into ${head}`;
-    // --no-verify: the product repo's commit hooks (lint-staged and the like)
-    // would check every file the base brings in, which is already reviewed
-    // code, with tools this host may not have (dotnet csharpier on #849).
-    if (await gitOk(co, ['merge', '--no-ff', '--no-edit', '--no-verify', '-m', message, `origin/${base}`])) {
-      if (!(await push(co, head, startSha))) return { kind: 'branch-moved', base };
-      return { kind: 'merged-clean', base, sha: await co.git(['rev-parse', 'HEAD']) };
+    if (await gitOk(co, [...REBASE, baseSha])) {
+      if (!(await push(co, head, startSha, baseSha))) return { kind: 'branch-moved', base };
+      return { kind: 'rebased-clean', base, sha: await co.git(['rev-parse', 'HEAD']) };
     }
 
     const files = await unmergedFiles(co);
-    if (files.length === 0) throw new Error(`git merge origin/${base} falló sin dejar conflictos`);
+    if (files.length === 0) throw new Error(`git rebase origin/${base} falló sin dejar conflictos`);
 
     const outDir = join(activeRepo().worktreeBasePath, `.conflicts-pr-${prNumber}-out`);
     await host().fs.mkdir(outDir, { recursive: true });
@@ -179,6 +196,7 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
         checkoutDir: dir,
         outputPath,
         headRefName: head,
+        headSha: startSha,
         baseRefName: base,
         title: pr.title,
         body: pr.body,
@@ -196,11 +214,10 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
     }
     if (!resolution.resuelto) return { kind: 'unresolved', base, files, reason: resolution.error ?? 'el agente no pudo resolverlos', resolution };
 
-    const notReady = await mergeNotReady(co, files);
+    const notReady = await rebaseNotReady(co, base);
     if (notReady) return { kind: 'unresolved', base, files, reason: notReady, resolution };
 
-    await co.git(['commit', '--no-edit', '--no-verify', '-m', message]);
-    if (!(await push(co, head, startSha))) return { kind: 'branch-moved', base };
+    if (!(await push(co, head, startSha, baseSha))) return { kind: 'branch-moved', base };
     return { kind: 'resolved', base, sha: await co.git(['rev-parse', 'HEAD']), files, resolution };
   } finally {
     await (
@@ -218,7 +235,12 @@ function bullets(lines: string[]): string {
 }
 
 export function renderConflictsStarting(base: string): string {
-  return `🔀 Traigo \`${base}\` a este pull request y resuelvo los conflictos. Te aviso aquí cuando termine.`;
+  return `🔀 Rebaso este pull request sobre \`${base}\` y resuelvo los conflictos. Te aviso aquí cuando termine.`;
+}
+
+export function renderConflictsStacked(prs: number[]): string {
+  const list = prs.map((n) => `#${n}`).join(', ');
+  return `No resuelvo los conflictos: ${prs.length === 1 ? 'el pull request' : 'los pull requests'} ${list} ${prs.length === 1 ? 'está apilado' : 'están apilados'} sobre esta rama, y rebasarla ${prs.length === 1 ? 'lo dejaría' : 'los dejaría'} sobre commits que ya no tiene. Mergea primero este o resuélvelos a mano.`;
 }
 
 export function renderConflictsOutcome(outcome: ConflictsOutcome): string {
@@ -226,8 +248,8 @@ export function renderConflictsOutcome(outcome: ConflictsOutcome): string {
   switch (outcome.kind) {
     case 'up-to-date':
       return `Este pull request ya tiene todo lo de ${base}: no hay conflictos que resolver.`;
-    case 'merged-clean':
-      return `✅ Traje ${base} al pull request (${outcome.sha.slice(0, 7)}). No había conflictos que git no pudiera resolver solo.`;
+    case 'rebased-clean':
+      return `✅ Rebasé el pull request sobre ${base} (${outcome.sha.slice(0, 7)}). No había conflictos que git no pudiera resolver solo.`;
     case 'branch-moved':
       return `⚠️ La rama del pull request recibió commits mientras resolvía los conflictos, así que no subí nada. Vuelve a pedirlo desde el tablero.`;
     case 'unresolved': {
@@ -240,11 +262,11 @@ export function renderConflictsOutcome(outcome: ConflictsOutcome): string {
     }
     case 'resolved': {
       // The result first, then only what someone has to look at; how each
-      // file ended up, folded: the diff of the merge has it (#678).
+      // file ended up, folded: the commits have it (#678).
       const r = outcome.resolution;
       const files = r.archivos.length ? r.archivos : outcome.files.map((f) => `\`${f}\``);
       const parts = [
-        `✅ Resolví los conflictos con ${base} y subí el merge (${outcome.sha.slice(0, 7)}).${r.verificacion ? ` ${sentence(r.verificacion)}` : ''}`,
+        `✅ Rebasé el pull request sobre ${base}, resolví los conflictos y subí la rama (${outcome.sha.slice(0, 7)}).${r.verificacion ? ` ${sentence(r.verificacion)}` : ''}`,
       ];
       if (r.revisar.length) parts.push(`**Para revisar antes de mergear**\n${bullets(r.revisar)}`);
       parts.push(`<details><summary>Cómo quedó cada archivo (${files.length})</summary>\n\n${bullets(files)}\n\n</details>`);

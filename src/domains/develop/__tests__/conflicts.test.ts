@@ -65,6 +65,18 @@ function setup(onMain: string | null, onFeature: string): void {
   git(repo.productRepoPath, 'config', 'user.email', 'ronin@example.com');
 }
 
+// What the agent does at the end: the rebase carried on, with no editor.
+function continueRebase(cwd: string): void {
+  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.editor=true', 'rebase', '--continue'], { cwd, stdio: 'ignore' });
+}
+
+// The feature branch on origin is main plus its own commits, one after the
+// other: no merge in its history.
+function expectRebased(): void {
+  expect(git(origin, 'rev-parse', 'feature~1')).toBe(git(origin, 'rev-parse', 'main'));
+  expect(git(origin, 'rev-list', '--merges', 'main..feature')).toBe('');
+}
+
 const pr = { state: 'OPEN' as const, headRefOid: '', headRefName: 'feature', baseRefName: 'main', isCrossRepository: false, title: 'Feature', body: '' };
 
 function originFile(branch: string): string {
@@ -94,22 +106,25 @@ describe('resolveConflicts', () => {
     expect(git(origin, 'rev-parse', 'feature')).toBe(before);
   });
 
-  it('merges and pushes without the agent when git resolves it alone', async () => {
+  it('rebases and pushes without the agent when git resolves it alone', async () => {
     setup('UNO\ndos\ntres\n', 'uno\ndos\nTRES\n');
 
     const outcome = await resolveConflicts(1, pr);
-    expect(outcome.kind).toBe('merged-clean');
+
+    expect(outcome.kind).toBe('rebased-clean');
     expect(runAgentTask).not.toHaveBeenCalled();
     expect(originFile('feature')).toBe('UNO\ndos\nTRES');
-    expect(git(origin, 'rev-parse', 'feature^2')).toBe(git(origin, 'rev-parse', 'main'));
+    expectRebased();
+    expect(git(origin, 'log', '-1', '--format=%s', 'feature')).toBe('feature');
   });
 
-  it('has the agent resolve the conflicted files, then commits the merge and pushes it', async () => {
+  it('has the agent resolve the conflicts and carry the rebase on, then pushes the branch', async () => {
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
     runAgentTask.mockImplementation(async (task: { checkoutDir: string; outputPath: string; conflictedFiles: string[] }) => {
       expect(task.conflictedFiles).toEqual(['app.txt']);
       writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos (main + feature)\ntres\n');
       git(task.checkoutDir, 'add', 'app.txt');
+      continueRebase(task.checkoutDir);
       writeFileSync(
         task.outputPath,
         JSON.stringify({ resuelto: true, archivos: ['`app.txt`: junté los dos cambios'], revisar: [], verificacion: 'tests en verde' }),
@@ -119,14 +134,30 @@ describe('resolveConflicts', () => {
     const outcome = await resolveConflicts(1, pr);
     expect(outcome).toMatchObject({ kind: 'resolved', files: ['app.txt'], resolution: { archivos: ['`app.txt`: junté los dos cambios'] } });
     expect(originFile('feature')).toBe('uno\ndos (main + feature)\ntres');
-    expect(git(origin, 'rev-parse', 'feature^2')).toBe(git(origin, 'rev-parse', 'main'));
+    expectRebased();
+    expect(git(origin, 'log', '-1', '--format=%s', 'feature')).toBe('feature');
   });
 
-  it("commits the merge even when the product repo's commit hooks would fail", async () => {
+  it('pushes nothing when the agent leaves the rebase half done', async () => {
+    setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
+    const before = git(origin, 'rev-parse', 'feature');
+    runAgentTask.mockImplementation(async (task: { checkoutDir: string; outputPath: string }) => {
+      writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos (main + feature)\ntres\n');
+      git(task.checkoutDir, 'add', 'app.txt');
+      writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: [], revisar: [], verificacion: '' }));
+    });
+
+    const outcome = await resolveConflicts(1, pr);
+
+    expect(outcome).toMatchObject({ kind: 'unresolved', reason: 'el rebase quedó a medias' });
+    expect(git(origin, 'rev-parse', 'feature')).toBe(before);
+  });
+
+  it("rebases even when the product repo's commit hooks would fail", async () => {
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
     const hooks = join(root, 'hooks');
     mkdirSync(hooks);
-    for (const hook of ['pre-commit', 'pre-merge-commit', 'commit-msg']) {
+    for (const hook of ['pre-rebase', 'pre-commit', 'commit-msg']) {
       writeFileSync(join(hooks, hook), '#!/bin/sh\necho "dotnet: not found" >&2\nexit 1\n');
       chmodSync(join(hooks, hook), 0o755);
     }
@@ -134,6 +165,7 @@ describe('resolveConflicts', () => {
     runAgentTask.mockImplementation(async (task: { checkoutDir: string; outputPath: string }) => {
       writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos (main + feature)\ntres\n');
       git(task.checkoutDir, 'add', 'app.txt');
+      continueRebase(task.checkoutDir);
       writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: [], revisar: [], verificacion: '' }));
     });
 
@@ -146,6 +178,7 @@ describe('resolveConflicts', () => {
     const before = git(origin, 'rev-parse', 'feature');
     runAgentTask.mockImplementation(async (task: { checkoutDir: string; outputPath: string }) => {
       git(task.checkoutDir, 'add', 'app.txt');
+      continueRebase(task.checkoutDir);
       writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: [], revisar: [], verificacion: '' }));
     });
 
@@ -186,6 +219,7 @@ describe('resolveConflicts', () => {
       git(other, 'push', '-q', 'origin', 'feature');
       writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos\ntres\n');
       git(task.checkoutDir, 'add', 'app.txt');
+      continueRebase(task.checkoutDir);
       writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: [], revisar: [], verificacion: '' }));
     });
     const outcome = await resolveConflicts(1, pr);
@@ -202,7 +236,7 @@ describe('resolveConflicts', () => {
 });
 
 describe("resolveConflicts — in the agent's clone (#257)", () => {
-  it('merges, lets the agent resolve, commits and pushes, with nothing of it in the shared repo', async () => {
+  it('rebases, lets the agent resolve and carry it on, and pushes, with nothing of it in the shared repo', async () => {
     agent.user = { name: 'agent-test', uid: process.getuid!(), gid: process.getgid!(), home: process.env.HOME ?? tmpdir() };
     setup('uno\ndos (main)\ntres\n', 'uno\ndos (feature)\ntres\n');
     runAgentTask.mockImplementation(async (task: { checkoutDir: string; outputPath: string }) => {
@@ -210,13 +244,14 @@ describe("resolveConflicts — in the agent's clone (#257)", () => {
       expect(git(task.checkoutDir, 'rev-parse', '--git-dir')).toBe('.git');
       writeFileSync(join(task.checkoutDir, 'app.txt'), 'uno\ndos (main + feature)\ntres\n');
       git(task.checkoutDir, 'add', 'app.txt');
+      continueRebase(task.checkoutDir);
       writeFileSync(task.outputPath, JSON.stringify({ resuelto: true, archivos: [], revisar: [], verificacion: '' }));
     });
 
     const outcome = await resolveConflicts(1, pr);
     expect(outcome.kind).toBe('resolved');
     expect(originFile('feature')).toBe('uno\ndos (main + feature)\ntres');
-    expect(git(origin, 'rev-parse', 'feature^2')).toBe(git(origin, 'rev-parse', 'main'));
+    expectRebased();
     expect(git(repo.productRepoPath, 'worktree', 'list').split('\n')).toHaveLength(1);
     expect(() => readFileSync(join(repo.worktreeBasePath, 'conflicts-pr-1', 'app.txt'))).toThrow();
     // A user of its own for the checkout, gone with it.
@@ -259,7 +294,7 @@ describe('renderConflictsOutcome', () => {
       files: ['a.ts'],
       resolution: { resuelto: true, archivos: ['`a.ts`: junté los dos'], revisar: ['mirá el redondeo'], verificacion: 'typecheck y tests en verde' },
     });
-    expect(text.split('\n')[0]).toBe('✅ Resolví los conflictos con `main` y subí el merge (abcdef1). Typecheck y tests en verde.');
+    expect(text.split('\n')[0]).toBe('✅ Rebasé el pull request sobre `main`, resolví los conflictos y subí la rama (abcdef1). Typecheck y tests en verde.');
     expect(text).toContain('**Para revisar antes de mergear**\n- mirá el redondeo');
     expect(text).toContain('<details><summary>Cómo quedó cada archivo (1)</summary>\n\n- `a.ts`: junté los dos');
   });

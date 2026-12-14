@@ -121,6 +121,15 @@ export async function readPrHead(number: number): Promise<PrHead> {
   };
 }
 
+// The open pull requests stacked on a branch: a rebase of it would leave
+// them on commits it no longer has.
+export async function prsStackedOn(branch: string): Promise<number[]> {
+  const repo = await activeCode();
+  const listed = await repo.code.listChanges(repo.project, { state: 'open', base: branch, first: LIST_LIMIT });
+
+  return listed.map((c) => c.number);
+}
+
 // What ronin writes with an account that is also a person's (personal
 // mode, #503) carries its signature, as what the outbox sends. Without an
 // identity of its own, the account is the configured login.

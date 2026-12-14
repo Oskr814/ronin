@@ -121,13 +121,14 @@ describe('runAgentTask — spike', () => {
 });
 
 describe('buildTask — resolve-conflicts', () => {
-  it('lists the conflicted files and leaves the commit and push to the supervisor', async () => {
+  it('lists the conflicted files and the head before the rebase, and leaves the push to the supervisor', async () => {
     const { prompt } = await buildTask({
       type: 'resolve-conflicts',
       prNumber: 7,
       checkoutDir: '/tmp/w',
       outputPath: '/tmp/o.json',
       headRefName: 'feat/x',
+      headSha: 'abc123',
       baseRefName: 'main',
       title: 'Feat',
       body: '',
@@ -135,10 +136,13 @@ describe('buildTask — resolve-conflicts', () => {
     });
     expect(prompt).toMatch(/^Usa la skill ronin:resolve-conflicts\./);
     expect(prompt).toContain('- src/a.ts\n- src/b.ts');
+    expect(prompt).toContain('"git rebase origin/main" ya empezado');
+    expect(prompt).toContain('La cabeza del PR antes del rebase: abc123.');
     expect(prompt).toContain('el JSON de la skill: /tmp/o.json');
     // What to do is in its skill (#257).
     const skill = readFileSync('plugin/skills/resolve-conflicts/SKILL.md', 'utf8');
-    expect(skill).toContain('No commitees, no abortes el merge, nunca hagas push');
+    expect(skill).toContain('rebase --continue');
+    expect(skill).toContain('Nunca hagas push');
     expect(skill).toContain('para que sobrevivan las dos intenciones');
   });
 });
