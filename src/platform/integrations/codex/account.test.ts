@@ -53,7 +53,7 @@ describe("a Codex account's folder (#1019)", () => {
 });
 
 describe('readCodexAccount', () => {
-  it('asks the app-server for the account and its windows, without a turn', async () => {
+  it('asks the app-server for the account, its windows and its models (#1019), without a turn', async () => {
     // Arrange
     writeFileSync(join(home, 'auth.json'), '{}');
     scriptCodex(cwd, {
@@ -67,6 +67,7 @@ describe('readCodexAccount', () => {
         },
         rateLimitsByLimitId: null,
       },
+      models: [[{ id: 'gpt-9-luna', model: 'gpt-9-luna', displayName: 'GPT-9-Luna', isDefault: true, supportedReasoningEfforts: [] }]],
     });
 
     // Act
@@ -79,7 +80,8 @@ describe('readCodexAccount', () => {
       { utilization: 0.17, minutes: 10080, resetsAt: new Date(4103049600 * 1000).toISOString() },
     ]);
     const methods = codexRpcIn(cwd).map((m) => m.method);
-    expect(methods).toEqual(['initialize', 'initialized', 'account/read', 'account/rateLimits/read']);
+    expect(methods).toEqual(['initialize', 'initialized', 'account/read', 'account/rateLimits/read', 'model/list']);
+    expect(read.models).toEqual({ models: [{ value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: [] }] });
   });
 
   it('fails when codex says the account has no session', async () => {

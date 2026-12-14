@@ -107,6 +107,20 @@ export function modelChoices(integration: string, list: readonly AgentModel[] | 
   };
 }
 
+// Codex's own efforts (codex-cli 0.175.0), while its account's list hasn't been read.
+export const CODEX_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+
+// What a Codex workspace's levels may be given (#1019), on its Codex page:
+// only its account's models, which go to codex as they are. Without a list
+// none yet, only the effort.
+export function codexLevelChoices(list: readonly AgentModel[] | null | undefined): ModelChoices {
+  if (!list?.length) return { models: [], efforts: CODEX_EFFORTS };
+
+  const efforts = [...new Set(list.flatMap((m) => m.efforts))];
+
+  return { models: list.map((m) => m.value), efforts: efforts.length ? efforts : CODEX_EFFORTS };
+}
+
 // Several accounts' together (a choice that isn't any one account's: a task type's).
 export function anyChoices(lists: Array<{ integration: string; models: readonly AgentModel[] }>): ModelChoices {
   const read = lists.filter((l) => l.models.length > 0);

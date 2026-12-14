@@ -697,6 +697,14 @@ export interface WorkspaceSlugAliasesTable {
   workspace_id: string;
 }
 
+// The model and effort of a workspace's runs (#713): its deep level's, and
+// its fast and normal levels' (#739).
+export interface AgentLevels {
+  model?: string;
+  effort?: string;
+  tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>>;
+}
+
 export interface WorkspacesTable {
   id: Id;
   slug: string;
@@ -705,12 +713,9 @@ export interface WorkspacesTable {
   issues_scope: Json<Record<string, unknown>>;
   code_connection_id: string | null;
   default_agent_connection_id: string | null;
-  // The model and effort of its runs (#713), over the general ones.
-  agent: ColumnType<
-    { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> },
-    string | undefined,
-    string
-  >;
+  // The model and effort of its runs (#713), over the general ones: with
+  // Claude, and under `codex`, with Codex, in its models (#1019).
+  agent: ColumnType<AgentLevels & { codex?: AgentLevels }, string | undefined, string>;
   created_at: Created;
 }
 

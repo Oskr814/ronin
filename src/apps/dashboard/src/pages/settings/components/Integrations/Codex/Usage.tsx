@@ -7,12 +7,14 @@ import { windowName } from '@apps/dashboard/src/shell/CodexMeter.js';
 import { ago } from '@ui/time.js';
 import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { CodexAccount, CodexAccounts, CodexWindow } from '@apps/dashboard/src/pages/settings/model.js';
+import { MODELS_KEY } from '@apps/dashboard/src/pages/settings/components/Models/useAgentModels.js';
 import { useCodexCall } from './Login.js';
 
 // La cuenta y su uso (#1019): its plan, as Codex says it, and Uso ahora,
 // one row per window its plan has (#1007). Actualizar and Volver a probar
-// ask codex for the windows (account/rateLimits/read), which spends no
-// quota: with quota, the account takes tasks again.
+// ask codex for the windows (account/rateLimits/read) and the models
+// (model/list), which spend no quota: with quota, the account takes tasks
+// again.
 
 const DAY = 1_440;
 
@@ -65,6 +67,8 @@ export function CodexUsage({ a, repos }: { a: CodexAccount; repos: string[] }) {
     if (!next) return;
 
     queryClient.setQueryData(['settings', 'codex'], next);
+    // Its models came with the windows (#1019).
+    void queryClient.invalidateQueries({ queryKey: MODELS_KEY });
     const now = next.accounts.find((x) => x.account === a.account)?.quota;
     const first = now?.windows.find(fresh);
     if (now?.state === 'exhausted') shell.toast(`${a.account} sigue sin cuota${now.resetAt ? ` hasta ${when(now.resetAt)}` : ''}.`);

@@ -22,7 +22,7 @@ import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@pl
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
 import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
 import { LiveCodex } from './live.js';
-import { withAppServer } from './app-server.js';
+import { withAccountAppServer } from './app-server.js';
 import { listCodexModels } from './models.js';
 
 // The Codex agent behind the agent role's contract (#921): a Codex account
@@ -199,18 +199,17 @@ export class CodexAgent implements AgentIntegration {
   // model/list of an app-server with the account's login (#1019), in a
   // CODEX_HOME made for it, as a run's: no turn, so no quota.
   async models(): Promise<AgentModel[]> {
-    const label = `modelos ${this.account}`;
     try {
-      return await withCodexHome({ account: this.account, home: this.codexHome, label, setup: { sandbox: 'read-only' } }, (codexHome) =>
-        withAppServer(
-          {
-            command: this.command,
-            cwd: accountHome(this.codexHome),
-            env: codexEnv(this.baseEnv, { CODEX_HOME: codexHome }, this.capabilities.sealed),
-            label,
-          },
-          listCodexModels,
-        ),
+      return await withAccountAppServer(
+        {
+          command: this.command,
+          account: this.account,
+          codexHome: this.codexHome,
+          cwd: accountHome(this.codexHome),
+          baseEnv: this.baseEnv,
+          sealed: this.capabilities.sealed,
+        },
+        listCodexModels,
       );
     } catch (error) {
       if (error instanceof CodexLoginMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });

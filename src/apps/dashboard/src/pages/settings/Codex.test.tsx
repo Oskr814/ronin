@@ -49,12 +49,14 @@ const account = (over: Partial<CodexAccount> = {}): CodexAccount => ({
 let agents: Array<typeof CLAUDE> = [CLAUDE];
 let accounts: CodexAccount[] = [];
 let login: Record<string, unknown> = {};
+let models: unknown = { lists: [] };
 const calls: Array<{ path: string; body: unknown }> = [];
 
 beforeEach(() => {
   calls.length = 0;
   agents = [CLAUDE];
   accounts = [];
+  models = { lists: [] };
   vi.stubGlobal('confirm', () => true);
   vi.stubGlobal(
     'fetch',
@@ -74,6 +76,7 @@ beforeEach(() => {
       if (path === '/api/settings/workspaces/default/codex/login') return json(login);
       if (/^\/api\/settings\/codex\/[^/]+\/login(\/cancel)?$/.test(path)) return json(login);
       if (path === '/api/settings/codex/equipo/quota') return json({ accounts });
+      if (path === '/api/settings/models') return json(models);
       return json(workspaces);
     }),
   );
@@ -235,5 +238,37 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     expect(words).toContain('Claude corre las tareas de Northwind cuando nadie elige otro agente. Codex sigue conectado, sin esas tareas.');
     expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agents', body: { connection: '9', default: true } });
     expect(there.closest('.aj-row')!.textContent).toBe(words);
+  });
+
+  // The models of each level, of the ones the account has (#1019).
+  it("chooses each level's model from the account's list, and its effort from the model's", async () => {
+    // Arrange
+    agents = [CLAUDE, CODEX];
+    accounts = [account()];
+    const luna = { value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
+    const sol = { value: 'gpt-8-sol', name: 'GPT-8-Sol', efforts: ['low'] };
+    const at = new Date().toISOString();
+    models = { lists: [{ integration: 'codex', account: 'equipo', models: [luna, sol], measuredAt: at, triedAt: at, error: null }] };
+    show({ integration: 'codex' });
+    const deep = (await screen.findByRole('option', { name: 'Por defecto (GPT-9-Luna)' })).closest('select')!;
+    const fast = screen.getByLabelText('Modelo del nivel rápido en Northwind') as HTMLSelectElement;
+
+    // Act
+    fireEvent.change(fast, { target: { value: 'gpt-8-sol' } });
+
+    // Assert
+    expect([...deep.options].map((o) => o.textContent)).toEqual(['Por defecto (GPT-9-Luna)', 'GPT-9-Luna', 'GPT-8-Sol']);
+    expect([...(screen.getByLabelText('Esfuerzo del nivel profundo en Northwind') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
+      'Por defecto (high)',
+      'low',
+      'medium',
+      'high',
+    ]);
+    expect(screen.getByText(/Los que tiene la cuenta, según Codex/)).toBeTruthy();
+    // They're read with Actualizar, in Uso ahora: the row has no button of its own.
+    expect(document.querySelector('[data-ajmodelsread]')).toBeNull();
+    await waitFor(() =>
+      expect(calls).toEqual([{ path: '/api/settings/workspaces/default/agent', body: { agent: 'codex', tiers: { fast: { model: 'gpt-8-sol' } } } }]),
+    );
   });
 });

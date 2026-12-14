@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { accountHome, withCodexHome } from './home.js';
-import { withAppServer } from './app-server.js';
-import { codexEnv } from './process.js';
+import type { AgentModel } from '../contract/agent.js';
+import { accountHome } from './home.js';
+import { withAccountAppServer } from './app-server.js';
+import { listCodexModels } from './models.js';
 import { codexRateLimitsOf, type CodexRateLimits } from './quota.js';
 
 // A Codex account as Ajustes shows it (#1019): who it is and its plan, from
 // its login, and its windows asked to `codex app-server`
-// (account/rateLimits/read), which spends no quota.
+// (account/rateLimits/read), and its models (model/list), which spend no quota.
 
 export interface CodexAccountInfo {
   email: string | null;
@@ -79,6 +79,8 @@ export interface ReadCodexAccount {
 export interface CodexAccountRead {
   info: CodexAccountInfo;
   limits: CodexRateLimits | null;
+  // What model/list said, or why it couldn't (platform/agents/agent-models.ts keeps either).
+  models: { models: AgentModel[] } | { error: string };
 }
 
 // The account and its windows, asked to an app-server of its own that ends
@@ -86,21 +88,24 @@ export interface CodexAccountRead {
 // account's login (a token it refreshes goes back to the account). Throws
 // without a login.
 export async function readCodexAccount(opts: ReadCodexAccount): Promise<CodexAccountRead> {
-  const label = `codex ${opts.account}`;
+  return withAccountAppServer({ ...opts, timeoutMs: opts.timeoutMs ?? 30_000 }, async (rpc) => {
+    const read = await rpc.call('account/read', {});
+    const account = read?.account;
+    if (!account || account.type !== 'chatgpt') throw new Error('codex dice que la cuenta no tiene sesión');
 
-  return withCodexHome({ account: opts.account, home: opts.codexHome, label, setup: { sandbox: 'read-only' } }, async (codexHome) => {
-    const env = codexEnv(opts.baseEnv ?? process.env, { CODEX_HOME: codexHome }, true);
+    const rates = await rpc.call('account/rateLimits/read', { excludeResetCreditDetails: true });
+    const limits = codexRateLimitsOf(rates?.rateLimitsByLimitId?.codex ?? rates?.rateLimits);
+    const plan = typeof account.planType === 'string' ? account.planType : (limits?.plan ?? null);
+    // Its models too, in the same app-server (#1019): a failure leaves them as they were.
+    const models = await listCodexModels(rpc).then(
+      (list) => ({ models: list }),
+      (error: Error) => ({ error: error.message }),
+    );
 
-    return withAppServer({ command: opts.command, cwd: opts.cwd ?? tmpdir(), env, label, timeoutMs: opts.timeoutMs ?? 30_000 }, async (rpc) => {
-      const read = await rpc.call('account/read', {});
-      const account = read?.account;
-      if (!account || account.type !== 'chatgpt') throw new Error('codex dice que la cuenta no tiene sesión');
-
-      const rates = await rpc.call('account/rateLimits/read', { excludeResetCreditDetails: true });
-      const limits = codexRateLimitsOf(rates?.rateLimitsByLimitId?.codex ?? rates?.rateLimits);
-      const plan = typeof account.planType === 'string' ? account.planType : (limits?.plan ?? null);
-
-      return { info: { email: typeof account.email === 'string' ? account.email : null, plan }, limits: limits && plan ? { ...limits, plan } : limits };
-    });
+    return {
+      info: { email: typeof account.email === 'string' ? account.email : null, plan },
+      limits: limits && plan ? { ...limits, plan } : limits,
+      models,
+    };
   });
 }

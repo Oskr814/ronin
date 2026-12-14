@@ -48,12 +48,16 @@ export function withWorkspaceLinear(
   return { ...entry, linear: { ...own, apiKeyEnv: linearKeyEnv(id, connectionConfig) } };
 }
 
+type Levels = { model?: string; effort?: string; tiers?: Record<string, { model?: string; effort?: string }> };
+
 export function withWorkspaceAgent(
   entry: Record<string, unknown>,
-  agent: { model?: string; effort?: string; tiers?: Record<string, { model?: string; effort?: string }> } | null | undefined,
+  stored: (Levels & { codex?: Levels }) | null | undefined,
   agentConfig: Record<string, unknown> | null | undefined,
   integration: string | null = 'claude',
 ): Record<string, unknown> {
+  // The levels of the agent that runs it (#1019): Codex's are its own, in its models.
+  const agent = integration === 'codex' ? stored?.codex : stored;
   const out = { ...entry };
   delete out.codex;
   // A Codex account: its name and its CODEX_HOME.

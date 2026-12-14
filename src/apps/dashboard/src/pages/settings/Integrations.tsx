@@ -40,7 +40,7 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
     );
   if (page === 'github') return <Github x={x} data={data} slug={slug} />;
   if (page === 'claude') return <Claude d={d} data={data} slug={slug} />;
-  if (page === 'codex') return <Codex data={data} slug={slug} />;
+  if (page === 'codex') return <Codex d={d} data={data} slug={slug} />;
   if (page === 'linear') return <Linear x={x} />;
   if (page === 'jira') return <Jira x={x} />;
   return <p className="bad">Esa integración no está en ronin.</p>;

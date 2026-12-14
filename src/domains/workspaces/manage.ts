@@ -179,8 +179,11 @@ export async function removeRepoFrom(login: string, body: Record<string, unknown
 // each one of the list or null for the general.
 export async function workspaceAgentSettings(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
-  // Its Claude account's models, once read (#1019); ronin's names until then.
-  const choices = await workspaceModelChoices(slug);
+  // `agent`: whose levels (#1019), Claude's by default or Codex's, each in its
+  // account's models once read; Claude's, ronin's names until then.
+  if (body.agent !== undefined && body.agent !== 'claude' && body.agent !== 'codex') throw new SettingsError('Ese agente no existe.');
+  const kind = body.agent === 'codex' ? 'codex' : 'claude';
+  const choices = await workspaceModelChoices(slug, kind);
   const read = (from: Record<string, unknown>) => {
     const out: { model?: string | null; effort?: string | null } = {};
     for (const [key, list] of [
@@ -206,10 +209,11 @@ export async function workspaceAgentSettings(login: string, slug: string, body: 
     }
   }
   const change = { ...read(body), ...(Object.keys(tiers).length ? { tiers } : {}) };
-  const { before, after } = await run(() => setWorkspaceAgentSettings(db, slug, change, login));
+  const { before, after } = await run(() => setWorkspaceAgentSettings(db, slug, change, login, kind));
   const one = (a?: { model?: string; effort?: string }) => `${a?.model ?? 'modelo general'}, ${a?.effort ?? 'esfuerzo general'}`;
   const label = (a: typeof before) => `profundo: ${one(a)} · normal: ${one(a.tiers?.normal)} · rápido: ${one(a.tiers?.fast)}`;
-  if (label(before) !== label(after)) await record({ login, what: `${WHAT} · ${slug} · modelo`, from: label(before), to: label(after) });
+  const what = `${WHAT} · ${slug} · ${kind === 'codex' ? 'modelo de Codex' : 'modelo'}`;
+  if (label(before) !== label(after)) await record({ login, what, from: label(before), to: label(after) });
   return workspacesView();
 }
 

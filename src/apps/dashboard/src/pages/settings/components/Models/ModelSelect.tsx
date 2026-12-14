@@ -39,8 +39,9 @@ export function staleModels(models: AgentModel[] | null | undefined, values: str
 }
 
 // The efforts a model takes: its own, or, without one chosen, any model's.
-export function effortsOf(models: AgentModel[] | null | undefined, model: string): string[] {
-  if (!has(models)) return [...RONIN_EFFORTS];
+// Without a list, `fallback`.
+export function effortsOf(models: AgentModel[] | null | undefined, model: string, fallback: readonly string[] = RONIN_EFFORTS): string[] {
+  if (!has(models)) return [...fallback];
 
   const m = models.find((x) => x.value === model);
   if (m) return m.efforts;
@@ -56,9 +57,11 @@ export interface ModelSelectProps {
   empty: string;
   label: string;
   onChange: (value: string | null) => void;
+  // What it offers without a list: ronin's names, by default.
+  fallback?: readonly string[];
 }
 
-export function ModelSelect({ models, value, empty, label, onChange, ...data }: ModelSelectProps & Data) {
+export function ModelSelect({ models, value, empty, label, onChange, fallback = RONIN_MODELS, ...data }: ModelSelectProps & Data) {
   const list = has(models) ? models : null;
   const current = list ? list.filter((m) => !m.older) : [];
   const older = list ? list.filter((m) => m.older) : [];
@@ -73,7 +76,7 @@ export function ModelSelect({ models, value, empty, label, onChange, ...data }: 
               {modelLabel(m)}
             </option>
           ))
-        : RONIN_MODELS.map((m) => (
+        : fallback.map((m) => (
             <option key={m} value={m}>
               {m}
             </option>
@@ -87,7 +90,7 @@ export function ModelSelect({ models, value, empty, label, onChange, ...data }: 
           ))}
         </optgroup>
       ) : null}
-      {!list && value && !(RONIN_MODELS as readonly string[]).includes(value) ? <option value={value}>{value}</option> : null}
+      {!list && value && !fallback.includes(value) ? <option value={value}>{value}</option> : null}
       {stale.map((v) => (
         <option key={v} value={v}>
           {v} (ya no está en la cuenta)
@@ -105,10 +108,12 @@ export interface EffortSelectProps {
   empty: string;
   label: string;
   onChange: (value: string | null) => void;
+  // What it offers without a list: ronin's efforts, by default.
+  fallback?: readonly string[];
 }
 
-export function EffortSelect({ models, model, value, empty, label, onChange, ...data }: EffortSelectProps & Data) {
-  const efforts = effortsOf(models, model);
+export function EffortSelect({ models, model, value, empty, label, onChange, fallback, ...data }: EffortSelectProps & Data) {
+  const efforts = effortsOf(models, model, fallback);
   const off = value && !efforts.includes(value);
 
   return (

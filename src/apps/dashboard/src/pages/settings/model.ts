@@ -121,12 +121,18 @@ export interface WorkspaceRow {
   name: string;
   repos: string[];
   agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
-  // The model and effort of its runs (#713); none: the general ones.
-  agent?: { model?: string; effort?: string; tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>> };
+  // The model and effort of its runs (#713); none: the general ones. With
+  // Codex, its own, in its models (#1019).
+  agent?: AgentLevels & { codex?: AgentLevels };
   issues: string | null;
   code: string | null;
   ready: boolean | null;
   missing: string[];
+}
+export interface AgentLevels {
+  model?: string;
+  effort?: string;
+  tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>>;
 }
 export interface Workspaces {
   db: boolean;
