@@ -101,4 +101,4 @@ Al planear las slices, ronin deja también la propuesta técnica del trabajo ent
 
 Con un spec en carpeta, las slices son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
 
-Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Con el label <Badge text="ronin:stack-prs" variant="note" /> en el issue de tracking, las apila sin esperar. Los pull requests de slice salen con [auto-merge](/ronin/referencia/acciones/#auto-merge).
+Por defecto va de a una slice: la siguiente arranca cuando se mergea la anterior. Un trabajo que tenía `ronin:stack-prs` antes de [#970](https://github.com/Oskr814/ronin/issues/970) las apila sin esperar ([En secuencia o apiladas](/ronin/como-funciona/slices/#en-secuencia-o-apiladas)). Los pull requests de slice salen con [auto-merge](/ronin/referencia/acciones/#auto-merge).

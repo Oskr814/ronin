@@ -370,9 +370,9 @@ export async function runDecision(
         }
         // Merged once the checks pass: ronin's auto-merge, unless it's on
         // already or can't merge (conflicts). Straight to ronin (#446): the
-        // model, its label and its answer, with what's missing, under the activity.
+        // model and its answer, with what's missing, under the activity.
         if (pr.autoMerge || pr.mergeable === 'CONFLICTING') return sent;
-        return { url: sent.url, command: await autoMergeDirect(entry, prNumber, session.login, true) };
+        return { url: sent.url, command: await autoMergeDirect(entry, prNumber, session.login, true, wake) };
       }
       case 'adjust': {
         const text = textOf(body);

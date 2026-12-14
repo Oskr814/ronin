@@ -23,9 +23,6 @@ import { join } from 'node:path';
 // default stopped every portal request of a busy repo.
 vi.mock('../config/config.js', () => ({
   config: { githubLogin: 'ronin', githubApp: { login: '' } },
-  LABEL_MANAGED: 'ronin',
-  LABEL_STATES: { ready: 'ronin:ready', 'in-progress': 'ronin:in-progress', blocked: 'ronin:blocked', done: 'ronin:done' },
-  LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
 }));
 
 vi.mock('../agents/repo-context.js', () => ({
@@ -33,7 +30,6 @@ vi.mock('../agents/repo-context.js', () => ({
 }));
 
 const {
-  attemptCountFromLabels,
   isTransientGhError,
   isExternalReviewable,
   lastMarkedReviewSha,
@@ -191,13 +187,6 @@ describe('isTransientGhError', () => {
     expect(isTransientGhError(new GithubApiError('gh api graphql: GraphQL: API rate limit already exceeded for user ID 1. (RATE_LIMITED)'))).toBe(true);
     expect(isTransientGhError(new Error('Command failed: gh pr list\nGraphQL: API rate limit already exceeded for user ID 1.'))).toBe(true);
     expect(isTransientGhError(new GithubApiError('gh api GET /x: Resource not accessible by integration (HTTP 403)', 403))).toBe(false);
-  });
-});
-
-describe('attemptCountFromLabels', () => {
-  it('reads the counter, or 0 without one', () => {
-    expect(attemptCountFromLabels(['ronin', 'ronin:attempts-5'])).toBe(5);
-    expect(attemptCountFromLabels(['ronin'])).toBe(0);
   });
 });
 
@@ -482,7 +471,6 @@ describe('discussionOf (#656)', () => {
     url: 'https://github.com/acme/tienda/pull/42',
     state: 'OPEN',
     author: { login: 'ana-dev' },
-    labels: { nodes: [] },
     comments: { nodes: [] },
   };
 

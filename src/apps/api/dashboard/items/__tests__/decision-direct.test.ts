@@ -29,7 +29,6 @@ const PR: Discussion = {
   url: '',
   state: 'OPEN',
   isDraft: false,
-  labels: [],
   comments: [],
   mergeable: 'MERGEABLE',
   headRefName: 'ronin/912/slice-1',

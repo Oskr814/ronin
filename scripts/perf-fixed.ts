@@ -104,7 +104,6 @@ const issueDetail = {
     // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
     body: 'En el carrito, el total no suma el costo de envío cuando se elige *Envío a domicilio*.\n\n## Slices\n\n- [ ] Slice 1: Fix — El total no suma el envío — PR: _pending_\n',
     author: 'ana-dev',
-    labels: ['ronin', 'ronin:blocked'],
     comments: [
       {
         author: 'ronin-bot',
@@ -156,7 +155,6 @@ const prDetail = {
     files: files.map((f) => f.path),
     body: 'Suma los 300 productos del catálogo.',
     author: 'otra-dev',
-    labels: [],
     comments: [],
   },
   exploration: false,

@@ -64,7 +64,9 @@ export type {
   PullRequestStatus,
   StackedPr,
   StuckWrites,
+  TickState,
   TickWork,
+  TrackingIssue,
   WorkTarget,
   WorkTechnical,
   WorkingWork,
@@ -93,4 +95,4 @@ export {
   setRoninStatus,
 } from './repo-code.js';
 export type { PrHead } from './repo-code.js';
-export { commentOnRepoIssue, openRepoIssue, readRepoIssue, repoIssueComments, setRepoIssueBody } from './repo-issues.js';
+export { commentOnRepoIssue, openRepoIssue, openUnmanagedIssues, readRepoIssue, repoIssueComments, setRepoIssueBody } from './repo-issues.js';

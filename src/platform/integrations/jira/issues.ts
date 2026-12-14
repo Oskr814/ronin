@@ -130,7 +130,6 @@ export class JiraIssues implements IssuesIntegration {
         issuetype: { id: await this.issueTypeId() },
         summary: work.title,
         description: markdownToAdf(work.body),
-        ...(work.labels?.length ? { labels: work.labels.map(labelOf) } : {}),
         ...(work.assignee ? { assignee: { accountId: work.assignee.id } } : {}),
       },
       ...(properties.length ? { properties } : {}),
@@ -395,6 +394,3 @@ interface IssueType {
   subtask?: boolean;
   hierarchyLevel?: number;
 }
-
-// JIRA's labels have no spaces.
-const labelOf = (name: string) => name.trim().replace(/\s+/g, '-');

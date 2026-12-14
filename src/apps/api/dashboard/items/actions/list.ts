@@ -1,6 +1,5 @@
 import { branchIdOf } from '@domains/model/stack.js';
 import { appsTouched } from '@domains/runtime/manifest.js';
-import { LABEL_MANAGED } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
 import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
@@ -240,7 +239,7 @@ function baseActions(
   }
   const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
   const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
-  if (open && !issue && !open.labels.includes(LABEL_MANAGED)) {
+  if (open && !issue) {
     const before: Array<Omit<ActionView, 'preview'>> = [
       {
         id: 'assign',

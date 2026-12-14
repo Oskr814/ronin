@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const listOpenUnmanagedIssues = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listOpenUnmanagedIssues: (...args: unknown[]) => listOpenUnmanagedIssues(...args),
-}));
+// The open issues ronin isn't carrying, of the ones asked about.
+const unmanaged = vi.fn<() => number[]>();
+const openUnmanagedIssues = vi.fn(async (numbers: number[]) => new Set(numbers.filter((n) => unmanaged().includes(n))));
+vi.mock('@domains/model/repo-issues.js', () => ({ openUnmanagedIssues: (numbers: number[]) => openUnmanagedIssues(numbers) }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/app' }) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin' } }));
 
@@ -18,17 +18,14 @@ const db = useTestDb(['commands']);
 const ask = (number: number, kind: string, args: Record<string, unknown> = {}, repo = 'acme/app') =>
   createCommand(db(), { repo, number, kind, args, requestedBy: 'persona' });
 
-function issue(number: number) {
-  return { number, title: 'Login redirects to 404', updatedAt: new Date().toISOString() };
-}
-
 beforeEach(() => {
-  listOpenUnmanagedIssues.mockReset().mockResolvedValue([]);
+  unmanaged.mockReset().mockReturnValue([]);
+  openUnmanagedIssues.mockClear();
 });
 
 describe('findIssuesNeedingSpike', () => {
   it('returns a candidate for a spike asked from the tablero, with its app and instruction', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue(500)]);
+    unmanaged.mockReturnValue([500]);
     await ask(500, 'spike', { app: 'backoffice', text: 'revisa el flujo de checkout' });
 
     const result = await findIssuesNeedingSpike();
@@ -47,11 +44,11 @@ describe('findIssuesNeedingSpike', () => {
     const result = await findIssuesNeedingSpike();
 
     expect(result).toEqual([]);
-    expect(listOpenUnmanagedIssues).not.toHaveBeenCalled();
+    expect(openUnmanagedIssues).not.toHaveBeenCalled();
   });
 
   it('skips one without an app', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue(500)]);
+    unmanaged.mockReturnValue([500]);
     await ask(500, 'spike');
 
     const result = await findIssuesNeedingSpike();
@@ -60,7 +57,7 @@ describe('findIssuesNeedingSpike', () => {
   });
 
   it('never takes an issue ronin already manages, nor one of another repo', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue(501)]);
+    unmanaged.mockReturnValue([501]);
     await ask(500, 'spike', { app: 'backoffice' });
     await ask(501, 'spike', { app: 'backoffice' }, 'acme/otro');
 
@@ -72,7 +69,7 @@ describe('findIssuesNeedingSpike', () => {
 
 describe('findIssueCommands', () => {
   it('finds each kind with its arguments, the function count of an exploration too', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue(500), issue(501), issue(502)]);
+    unmanaged.mockReturnValue([500, 501, 502]);
     await ask(500, 'spike', { app: 'backoffice' });
     await ask(501, 'explore', { app: 'backoffice', text: '2' });
     await ask(502, 'prototype', { app: 'webapp', text: 'el modal más ancho' });
@@ -86,7 +83,7 @@ describe('findIssueCommands', () => {
   });
 
   it('reads only the issues an event names', async () => {
-    listOpenUnmanagedIssues.mockResolvedValue([issue(500), issue(501)]);
+    unmanaged.mockReturnValue([500, 501]);
     await ask(500, 'spike', { app: 'backoffice' });
     await ask(501, 'spike', { app: 'backoffice' });
 

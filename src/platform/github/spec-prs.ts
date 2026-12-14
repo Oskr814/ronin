@@ -1,10 +1,10 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { config, LABEL_STATES, type SpecStatus } from '../config/config.js';
+import { config } from '../config/config.js';
+import type { SpecPrState } from '../db/schema.js';
 import type { OwnApproval } from '../state/local-state.js';
 import { gh, signed } from './gh-call.js';
-import { ensureLabel } from './labels.js';
 import { PR_LIST_LIMIT } from './snapshot.js';
 
 export interface SpecPr {
@@ -72,9 +72,18 @@ export async function handMergedSpecPr(prNumber: number): Promise<SpecPr | null>
 // A GitHub issue's number, or a work's key of another tracker (eng-12, #501).
 const SPEC_PR_BRANCH_RE = /^ronin\/[a-z0-9-]+\/spec$/;
 
+// The labels a spec PR's state had on GitHub before the model kept it
+// (#970): only the import below reads them, and ronin doesn't write them.
+const LEGACY_STATE_LABELS: Record<SpecPrState, string> = {
+  ready: 'ronin:ready',
+  'in-progress': 'ronin:in-progress',
+  blocked: 'ronin:blocked',
+  done: 'ronin:done',
+};
+
 // The state a spec PR's labels say, before the model kept it (#970).
-export function specStateOfLabels(labels: string[]): SpecStatus | null {
-  return (Object.keys(LABEL_STATES) as SpecStatus[]).find((state) => labels.includes(LABEL_STATES[state])) ?? null;
+export function specStateOfLabels(labels: string[]): SpecPrState | null {
+  return (Object.keys(LEGACY_STATE_LABELS) as SpecPrState[]).find((state) => labels.includes(LEGACY_STATE_LABELS[state])) ?? null;
 }
 
 // The spec PRs as GitHub had them before the model (#970), read once per
@@ -83,7 +92,7 @@ export function specStateOfLabels(labels: string[]): SpecStatus | null {
 // author), handed to it (`ready`) unless a state label says how they went;
 // and of `others` (the pull requests of the spec conversations still
 // open), the ones with a state label.
-export async function legacySpecPrStates(others: number[]): Promise<Map<number, SpecStatus>> {
+export async function legacySpecPrStates(others: number[]): Promise<Map<number, SpecPrState>> {
   const app = (config.githubApp?.login ?? '').replace(/\[bot\]$/, '');
   const stdout = await gh([
     'pr',
@@ -97,7 +106,7 @@ export async function legacySpecPrStates(others: number[]): Promise<Map<number, 
     'number,headRefName,labels',
   ]);
   const listed = JSON.parse(stdout) as Array<{ number: number; headRefName: string; labels: Array<{ name: string }> }>;
-  const states = new Map<number, SpecStatus>();
+  const states = new Map<number, SpecPrState>();
   for (const pr of app ? listed.filter((p) => SPEC_PR_BRANCH_RE.test(p.headRefName)) : listed) {
     states.set(pr.number, specStateOfLabels(pr.labels.map((l) => l.name)) ?? 'ready');
   }
@@ -113,30 +122,6 @@ export async function legacySpecPrStates(others: number[]): Promise<Map<number, 
 // A draft out of draft: GitHub doesn't merge a draft.
 export async function markPrReady(prNumber: number): Promise<void> {
   await gh(['pr', 'ready', String(prNumber)]);
-}
-
-// A spec PR's state labels, as the reflection of its state in the model
-// (#970): nothing reads them. With the LABEL_STATES vocabulary a tracking
-// issue's reflection uses. PRs and issues share the same underlying label
-// set (a PR number is an issue number) — no collision risk in practice
-// since a spec PR's number and its resulting tracking issue's number are
-// always different numbers.
-//
-// Uses `gh issue edit`, not `gh pr edit`: `gh pr edit --add-label` on this
-// org currently fails with a GraphQL error from a deprecated Projects
-// (classic) field it queries internally, even though the mutation has
-// nothing to do with project boards — found live, see docs/DESIGN.md §1.
-// `gh issue edit` performs the identical label mutation without hitting
-// that code path, since PRs and issues share the labels endpoint.
-export async function reflectSpecPrState(prNumber: number, next: SpecStatus): Promise<void> {
-  const current = await gh(['pr', 'view', String(prNumber), '--json', 'labels']);
-  const labels = (JSON.parse(current) as { labels: Array<{ name: string }> }).labels.map((l) => l.name);
-  const staleStateLabels = Object.values(LABEL_STATES).filter((l) => labels.includes(l) && l !== LABEL_STATES[next]);
-
-  await ensureLabel(LABEL_STATES[next]);
-  const args = ['issue', 'edit', String(prNumber), '--add-label', LABEL_STATES[next]];
-  for (const stale of staleStateLabels) args.push('--remove-label', stale);
-  await gh(args);
 }
 
 // A spec PR can include more than one .md file under config.specDir — e.g.

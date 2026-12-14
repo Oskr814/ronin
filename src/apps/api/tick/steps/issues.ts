@@ -1,6 +1,6 @@
 // The issues in progress and their jobs, and the works that finished outside.
 import { currentCycle, linearKey } from '@platform/linear/linear-api.js';
-import type { TrackingIssue } from '@platform/github/github.js';
+import type { TrackingIssue } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
 import { issueJobPriority } from '@platform/workers/priority.js';
@@ -57,8 +57,8 @@ export async function ingestOutside(): Promise<void> {
 // The issues in progress (#501, plan B, B2b): the works the model has in
 // progress or in review, without a block that stops them, each read by the
 // issues contract to see it's still open and to keep its title and
-// description up to date in the work. Not the labels: what the tick needs
-// of an issue's labels comes from its work (trackingIssueOf).
+// description up to date in the work. The rest of what the tick needs of
+// an issue comes from its work (trackingIssueOf).
 export async function inProgressIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
 
@@ -131,7 +131,7 @@ export async function finishMergedWorks(prNumbers: number[], openPrs: PullReques
   }
   if (merged.size === 0) return;
 
-  // Blocked ones too: closed outside by that merge, or by a person (ronin:blocked) whose PR merged anyway.
+  // Blocked ones too: closed outside by that merge, or blocked for a person whose PR merged anyway.
   for (const work of await workingWorks(db, activeRepo().productRepo, { blocked: true })) {
     const issue = trackingIssueOf(work);
     if (!merged.has(String(branchOf(issue)))) continue;

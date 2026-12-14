@@ -15,13 +15,12 @@ import type { IssueId } from './types.js';
 // commented on through the model and the issues contract. The finding keeps
 // the issue's number, or the work's key (ENG-12). A GitHub issue is closed
 // and commented on through its issues integration (numberedIssues,
-// commentOnIssueAsRonin); it's still created by platform/github, with its
-// labels, until ronin stops using them.
+// commentOnIssueAsRonin); it's still created by platform/github, without
+// labels (#970).
 
 export interface NewExplorationIssue {
   title: string;
   body: string;
-  labels: string[];
   // Once per key: a retry finds the one it made. With GitHub, the caller
   // looks for it first (by the key in its body), as it always did.
   key: string;
@@ -34,13 +33,13 @@ export async function openExplorationIssue(input: NewExplorationIssue): Promise<
   const repo = activeRepo().productRepo;
   const tracker = await otherTracker(repo);
   if (!tracker) {
-    const { number, url } = await createIssue(input.title, input.body, input.labels);
+    const { number, url } = await createIssue(input.title, input.body);
     // Handed to ronin in the model (#838), which assigns it where it can.
     await delegateRepoIssue(repo, number, { origin: 'exploration', ...(input.options ? { options: input.options } : {}), by: null });
     return { id: number, url };
   }
 
-  const { id, work } = await createTrackerWork(tracker.db, repo, { title: input.title, body: input.body, labels: input.labels }, input.key, {
+  const { id, work } = await createTrackerWork(tracker.db, repo, { title: input.title, body: input.body }, input.key, {
     origin: 'exploration',
     ...(input.options ? { options: input.options } : {}),
     by: null,

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main', githubLogin: 'ronin-agent' } }));
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBaseRef: 'origin/develop' }) }));
+const REPO_ENTRY = vi.hoisted(() => ({ productRepo: 'northwind/shoppingcart', worktreeBaseRef: 'origin/develop' }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => REPO_ENTRY, currentRepo: () => REPO_ENTRY }));
 const listIssuesWithLabel = vi.hoisted(() => vi.fn());
 const createIssue = vi.hoisted(() => vi.fn());
 vi.mock('@platform/github/github.js', () => ({
@@ -29,7 +30,6 @@ import {
   explorationBranch,
   findingIssueKey,
   findingsAddedOverBase,
-  LABEL_PROPOSAL,
   openFindingIssues,
   renderDigest,
   renderFindingIssue,
@@ -39,8 +39,9 @@ import type { Finding, FindingMeta } from '../types.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import { fakeRepoCode } from './fake-code.js';
 
-// The quotas, the locks and the runs are in the database (#831).
-useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs']);
+// The quotas, the locks and the runs are in the database (#831), and the
+// issue of each finding (#970).
+const db = useTestDb(['quotas', 'repo_state', 'locks', 'lock_waits', 'runs', 'finding_issues']);
 
 function meta(overrides: Partial<FindingMeta> = {}): FindingMeta {
   return {
@@ -111,24 +112,50 @@ describe('renderFindingIssue', () => {
 });
 
 describe('openFindingIssues', () => {
-  it("opens an approved finding's issue assigned to ronin, and writes its number into the finding", async () => {
+  async function approvedFinding(id = 'F-0007'): Promise<{ dir: string; path: string }> {
     const dir = await mkdtemp(join(tmpdir(), 'ronin-findings-'));
     await mkdir(join(dir, 'findings'));
-    const finding: Finding = { ...meta({ estado: 'aprobado' }), body: '## Doble toque duplica el pedido\n\nPasa al tocar dos veces.' };
+    const finding: Finding = { ...meta({ id, estado: 'aprobado' }), body: '## Doble toque duplica el pedido\n\nPasa al tocar dos veces.' };
     const path = join(dir, 'findings', findingFileName(finding));
     await writeFile(path, serializeFinding(finding));
-    listIssuesWithLabel.mockResolvedValue([]);
-    createIssue.mockResolvedValue({ number: 950, url: 'u' });
 
+    return { dir, path };
+  }
+
+  it("opens an approved finding's issue assigned to ronin, without labels, and writes its number into the finding and the model", async () => {
+    // Arrange
+    const { dir, path } = await approvedFinding();
+    listIssuesWithLabel.mockReset().mockResolvedValue([]);
+    createIssue.mockReset().mockResolvedValue({ number: 950, url: 'u' });
+
+    // Act
     const opened = await openFindingIssues('backoffice', dir, dir, 'main', (f) => f.estado === 'aprobado');
 
+    // Assert
     expect(opened).toEqual([{ id: 'F-0007', issue: 950 }]);
-    const [title, , labels, assignees] = createIssue.mock.calls[0];
-    expect(title).toBe('Doble toque duplica el pedido');
-    expect(labels).toEqual([LABEL_PROPOSAL]);
-    expect(assignees).toBeUndefined();
+    expect(createIssue.mock.calls[0]).toEqual(['Doble toque duplica el pedido', expect.stringContaining('ronin-ficha:backoffice/F-0007')]);
     expect(delegateRepoIssue).toHaveBeenCalledWith('northwind/shoppingcart', 950, expect.objectContaining({ origin: 'exploration' }));
     expect(parseFinding(await readFile(path, 'utf8')).issue).toBe(950);
+    expect(await db().selectFrom('finding_issues').select(['finding', 'issue']).execute()).toEqual([{ finding: 'backoffice/F-0007', issue: '950' }]);
+  });
+
+  it('finds the issue a finding already has, from the ronin:propuesta label once and then from the model (#970)', async () => {
+    // Arrange
+    const first = await approvedFinding('F-0007');
+    const second = await approvedFinding('F-0008');
+    listIssuesWithLabel.mockReset().mockResolvedValue([{ number: 77, body: 'Algo\n\n`ronin-ficha:backoffice/F-0007`', state: 'OPEN' }]);
+    createIssue.mockReset().mockResolvedValue({ number: 951, url: 'u' });
+
+    // Act
+    const fromLabel = await openFindingIssues('backoffice', first.dir, first.dir, 'main', () => true);
+    const opened = await openFindingIssues('backoffice', second.dir, second.dir, 'main', () => true);
+
+    // Assert
+    expect(fromLabel).toEqual([{ id: 'F-0007', issue: 77 }]);
+    expect(opened).toEqual([{ id: 'F-0008', issue: 951 }]);
+    expect(createIssue).toHaveBeenCalledTimes(1);
+    expect(listIssuesWithLabel).toHaveBeenCalledTimes(1);
+    expect(listIssuesWithLabel).toHaveBeenCalledWith('ronin:propuesta');
   });
 });
 

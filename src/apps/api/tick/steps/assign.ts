@@ -1,23 +1,21 @@
 // An issue handed to ronin (assigned or delegated) and its single slice.
-import { addIssueLabel, type TrackingIssue } from '@platform/github/github.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
-import { LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { delegatedIssues } from '@domains/model/ingest.js';
-import type { TickWork } from '@domains/model/types.js';
+import type { TickWork, TrackingIssue } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { targetOf, taskIssueOf, setState, issueUrl, trackingIssueOf } from '../work.js';
 
 // An issue delegated to ronin (see discoverDelegatedIssues below) and a
 // spec's tracking issue share the exact same slice-checklist machinery;
 // this is the one place that decides which agent prompt a given slice
-// actually needs. LABEL_DIRECT_ISSUE (applied when it starts, never by a
-// human) is what tells the two apart. Exported for direct unit testing.
+// actually needs. Whether it's direct (its work's origin and options,
+// trackingIssueOf) is what tells the two apart. Exported for direct unit testing.
 export function agentTaskFor(issue: TrackingIssue, sliceIndex: number, sliceTitle: string): AgentTask {
-  return issue.labels.includes(LABEL_DIRECT_ISSUE)
+  return issue.direct
     ? sliceTask({ type: 'fix-issue', issue: taskIssueOf(issue), sliceIndex, sliceTitle })
     : sliceTask({ type: 'implement-slice', issue: taskIssueOf(issue), sliceIndex, sliceTitle });
 }
@@ -38,9 +36,8 @@ export function needsMoreInfo(agentResult: string): boolean {
 // nothing. The work is fixed as its own single slice, and only when the
 // agent judges there's enough context to act on (the 'fix-issue' prompt's
 // RONIN_STATUS marker, read back in startSlice below). Returns the issues
-// moved to in-progress this call, which the tick merges into its own read:
-// GitHub's issue-list-by-label query can lag a few seconds behind a label
-// just applied, and the first slice would wait for the next tick.
+// moved to in-progress this call, which the tick merges into its own read,
+// so the first slice doesn't wait for the next tick.
 export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
   const db = getDb();
 
@@ -53,23 +50,14 @@ export async function discoverDelegatedIssues(): Promise<TrackingIssue[]> {
 }
 
 // An issue handed to ronin, as the single slice of its own fix. Null when
-// it couldn't start: it's blocked, with the reason. One of the repo's on
-// GitHub gets ronin's labels; one of another tracker shows it as the model
-// reflects it (#501, B6a).
+// it couldn't start: it's blocked, with the reason. Its tracker shows it as
+// the model reflects it (#501, B6a).
 async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pick<TickWork, 'ref' | 'key' | 'url'>>): Promise<TrackingIssue | null> {
   const issue = trackingIssueOf({ url: null, ...work, origin: 'assigned', options: {}, attempts: 0 });
   try {
-    // Added first, before anything else can fail, so a partial failure
-    // still leaves the issue ronin-managed (and therefore reachable via
-    // listTrackingIssues once set to blocked below) instead of retried
-    // forever as "not yet picked up".
-    if (work.number !== null) {
-      await addIssueLabel(work.number, LABEL_MANAGED);
-      await addIssueLabel(work.number, LABEL_DIRECT_ISSUE);
-    }
     await modelWrites().seedTask(targetOf(issue), `Fix — ${work.title}`);
     await setState(targetOf(issue), 'in-progress');
-    return { ...issue, labels: [LABEL_MANAGED, LABEL_DIRECT_ISSUE, LABEL_STATES['in-progress']] };
+    return issue;
   } catch (error) {
     await notifyBlocker({
       issueUrl: issue.url,

@@ -200,13 +200,12 @@ describe('processExplorationPr feedback', () => {
 
     await processExplorationPr(pr());
 
-    const [title, body, labels, assignees] = gh.createIssue.mock.calls[0];
+    const [title, body, assignees] = gh.createIssue.mock.calls[0];
     // Handed to ronin in the model, which assigns it where it can (#838).
     expect(delegateRepoIssue).toHaveBeenCalledWith('northwind/shoppingcart', 795, expect.objectContaining({ origin: 'exploration' }));
     expect(title).toBe('Endpoint con la info mínima del cliente');
     expect(body).toContain('Para alguien: nombre, teléfono');
     expect(body).toContain('ficha F-0003 del pull request de exploración #794');
-    expect(labels).toEqual([]);
     expect(assignees).toBeUndefined();
     expect(gh.replyToComment.mock.calls[0][2]).toBe('Listo\n\nAbrí #795 y me lo asigné.');
     expect(spawn).not.toHaveBeenCalled();

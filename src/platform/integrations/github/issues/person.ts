@@ -27,7 +27,6 @@ export async function createAs(core: GithubIssuesCore, work: NewWork, as: Identi
   const { data } = await client.rest<RestIssue>('POST', `/repos/${repo.fullName}/issues`, {
     title: work.title,
     body: work.body,
-    ...(work.labels?.length ? { labels: work.labels } : {}),
     ...(work.assignee ? { assignees: [work.assignee.login] } : {}),
   });
 

@@ -1,10 +1,9 @@
 // How the tick names a work and what it writes of it in the model: its
 // target, branch and URLs, its state, attempts and slices.
-import type { TrackingIssue } from '@platform/github/github.js';
 import type { TaskIssue } from '@domains/develop/slices/types.js';
-import type { BranchId } from '@domains/model/types.js';
+import type { BranchId, TickState, TrackingIssue } from '@domains/model/types.js';
 import { branchIdOf } from '@domains/model/stack.js';
-import { config, LABEL_DIRECT_ISSUE, LABEL_MANAGED, LABEL_STACK_PRS, LABEL_STATES, type SpecStatus } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { ModelSlice } from '@domains/model/types.js';
 import type { WorkTarget, WorkingWork } from '@domains/model/types.js';
@@ -36,10 +35,10 @@ export function prUrl(prNumber: number): string {
   return `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
 }
 
-// The work's state, in the model (#501, plan B, B2c): the labels go out
-// from it, by the outbox, as its reflection. Blocked opens the block
-// notifyBlocker just recorded.
-export async function setState(work: WorkTarget, state: SpecStatus): Promise<void> {
+// The work's state, in the model (#501, plan B, B2c): the tracker shows it
+// by the outbox, as its reflection. Blocked opens the block notifyBlocker
+// just recorded.
+export async function setState(work: WorkTarget, state: TickState): Promise<void> {
   await modelWrites().state(work, state);
 }
 
@@ -80,12 +79,10 @@ export function rootBranchName(): string {
   return (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
 }
 
-// What the tick reads of an issue, from its work: the labels it used to
-// read from GitHub are what the work says (#501, plan B, B2b). A work that
-// didn't come from a spec and was never planned is a direct issue
+// What the tick reads of an issue, from its work (#501, plan B, B2b). A
+// work that didn't come from a spec and was never planned is a direct issue
 // (fix-issue, its one slice): one that went through a /spec has the plan's
-// slices, whatever its origin (a portal request, an assigned issue);
-// its attempts and whether its slices stack are the work's.
+// slices, whatever its origin (a portal request, an assigned issue).
 export function trackingIssueOf(
   work: Pick<WorkingWork, 'number' | 'title' | 'url' | 'origin' | 'options' | 'attempts'> & Partial<Pick<WorkingWork, 'ref' | 'key' | 'workId'>>,
 ): TrackingIssue {
@@ -96,12 +93,7 @@ export function trackingIssueOf(
     url: work.url ?? (work.number !== null ? issueUrl(work.number) : ''),
     ...(work.number === null ? { work: { ref: work.ref!, key: work.key! } } : {}),
     ...(work.workId ? { workId: work.workId } : {}),
-    labels: [
-      LABEL_MANAGED,
-      LABEL_STATES['in-progress'],
-      ...(work.origin !== 'spec' && work.options.planned !== true ? [LABEL_DIRECT_ISSUE] : []),
-      ...(work.options.stackPrs ? [LABEL_STACK_PRS] : []),
-      ...(work.attempts > 0 ? [`ronin:attempts-${work.attempts}`] : []),
-    ],
+    direct: work.origin !== 'spec' && work.options.planned !== true,
+    attempts: work.attempts,
   };
 }

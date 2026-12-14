@@ -948,6 +948,16 @@ export interface BranchNamesTable {
   created_at: Stamp;
 }
 
+// The issue an exploration opened for a finding (#970, domains/explorations/finding-issues.ts).
+export interface FindingIssuesTable {
+  repo: string;
+  // `<app>/<id>`.
+  finding: string;
+  // Its number on GitHub, or the work's key in another tracker.
+  issue: string;
+  created_at: Stamp;
+}
+
 export interface Database {
   settings: SettingsTable;
   task_settings: TaskSettingsTable;
@@ -1018,4 +1028,5 @@ export interface Database {
   work_project_checks: WorkProjectChecksTable;
   pr_flags: PrFlagsTable;
   branch_names: BranchNamesTable;
+  finding_issues: FindingIssuesTable;
 }

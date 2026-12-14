@@ -76,7 +76,7 @@ export async function sendMail(mail: Mail, fromName = 'ronin'): Promise<void> {
 //
 // Never throws: the reason is already logged below before the network call,
 // so a caller's own escalation bookkeeping (attempt counters, the
-// ronin:blocked label) still runs even if Gmail itself is unreachable.
+// model's block) still runs even if Gmail itself is unreachable.
 // Discovered live: an earlier version let a transport failure here escape
 // call sites that have no safety net of their own (discoverAssignedSpecs/
 // discoverDelegatedIssues in tick.ts, which run outside runIssueStep) —

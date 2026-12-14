@@ -149,7 +149,7 @@ describe('resolveItem', () => {
   it("resolves anyone's open issue with its PR, and a PR with the issue it belongs to (#100)", () => {
     const gh = {
       ...GH,
-      openIssues: [{ number: 405, title: 'Excel', url: '', labels: [] }],
+      openIssues: [{ number: 405, title: 'Excel', url: '' }],
       prs: [...GH.prs, pr(920, 'feat/405-excel')],
       prIssue: { 920: 405 },
     };

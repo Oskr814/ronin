@@ -1,13 +1,9 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { config, LABEL_MANAGED, LABEL_STATES, type SpecStatus } from '../config/config.js';
-import type { ExternalRef } from '../integrations/contract/common.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { memoized } from './run-memo.js';
 import { gh, ghApi, signed } from './gh-call.js';
-import { ensureLabel } from './labels.js';
-import { ISSUE_LIST_LIMIT, issuesByLabel } from './snapshot.js';
 
 // Who an issue is assigned to, read fresh.
 export async function getIssueAssignees(issueNumber: number): Promise<string[]> {
@@ -54,73 +50,6 @@ export async function setIssueBody(issueNumber: number, body: string): Promise<v
   }
 }
 
-export interface TrackingIssue {
-  // The number of the active repo's issue on GitHub; null for a work of
-  // another tracker (#501, B6a), which `work` names.
-  number: number | null;
-  title: string;
-  url: string;
-  labels: string[];
-  // The work it is in the model, on any tracker: its issue's ref and the
-  // key people call it by (ENG-12). Without it, the issue `number`.
-  work?: { ref: ExternalRef; key: string };
-  // Its work's id in the model, when the tick took it from there: what
-  // its runs record (#501, B6b).
-  workId?: string;
-}
-
-// GraphQL, not `gh issue list --label` (issuesByLabel): its two labels
-// are both required here, while GraphQL's `labels` takes any of them.
-export async function listTrackingIssues(state: SpecStatus, issueState: 'open' | 'closed' = 'open'): Promise<TrackingIssue[]> {
-  const issues = await issuesByLabel(LABEL_STATES[state], issueState);
-  return issues.filter((issue) => issue.labels.includes(LABEL_MANAGED)).map(({ number, title, url, labels }) => ({ number, title, url, labels }));
-}
-
-// Every open issue ronin manages, whatever its state label: the planner
-// takes the ones in progress from the model (#501, §8 step 3), and their
-// labels (issue-fix, stack-prs) from here.
-export async function listManagedIssues(): Promise<TrackingIssue[]> {
-  const issues = await issuesByLabel(LABEL_MANAGED, 'open');
-  return issues.map(({ number, title, url, labels }) => ({ number, title, url, labels }));
-}
-
-export async function createTrackingIssue(title: string, body: string): Promise<{ number: number; url: string }> {
-  const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
-  const bodyFile = join(dir, 'body.md');
-  try {
-    await writeFile(bodyFile, signed(body), 'utf8');
-    await ensureLabel(LABEL_MANAGED);
-    await ensureLabel(LABEL_STATES.ready);
-    const stdout = await gh(['issue', 'create', '--title', title, '--body-file', bodyFile, '--label', LABEL_MANAGED, '--label', LABEL_STATES.ready]);
-    const url = stdout.trim();
-    const number = Number(url.split('/').pop());
-    return { number, url };
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
-export interface BugIssue {
-  number: number;
-  title: string;
-}
-
-// Discovery source for the `/spike` command (see spike.ts): every open issue
-// not yet in ronin's normal pipeline, regardless of assignee: /spike is
-// meant to run *before* an issue is handed off. Once an issue is
-// ronin-managed (LABEL_MANAGED), it's tracked by the main pipeline instead
-// and /spike no longer applies to it.
-// All of them: without --limit gh stops at 30, and the issues past those
-// were never looked at. When each was last updated, so the caller reads the
-// comments of only the ones that moved (see spike.ts's findIssueCommands).
-export async function listOpenUnmanagedIssues(): Promise<Array<BugIssue & { updatedAt: string }>> {
-  const stdout = await gh(['issue', 'list', '--state', 'open', '--limit', String(ISSUE_LIST_LIMIT), '--json', 'number,title,labels,updatedAt']);
-  const raw = JSON.parse(stdout) as Array<{ number: number; title: string; labels: Array<{ name: string }>; updatedAt: string }>;
-  return raw
-    .filter((issue) => !issue.labels.some((l) => l.name === LABEL_MANAGED))
-    .map((issue) => ({ number: issue.number, title: issue.title, updatedAt: issue.updatedAt }));
-}
-
 // An issue's or a PR's assignees, added (a PR is an issue under the hood).
 export async function addIssueAssignees(number: number, assignees: string[]): Promise<void> {
   await ghApi(['api', '-X', 'POST', `repos/${activeRepo().productRepo}/issues/${number}/assignees`, ...assignees.flatMap((a) => ['-f', `assignees[]=${a}`])]);
@@ -139,22 +68,12 @@ export async function closeIssueNotPlanned(issueNumber: number, comment: string)
   return true;
 }
 
-export async function createIssue(title: string, body: string, labels: string[], assignees: string[] = []): Promise<{ number: number; url: string }> {
+export async function createIssue(title: string, body: string, assignees: string[] = []): Promise<{ number: number; url: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'ronin-issue-'));
   const bodyFile = join(dir, 'body.md');
   try {
     await writeFile(bodyFile, signed(body), 'utf8');
-    for (const label of labels) await ensureLabel(label);
-    const stdout = await gh([
-      'issue',
-      'create',
-      '--title',
-      title,
-      '--body-file',
-      bodyFile,
-      ...labels.flatMap((l) => ['--label', l]),
-      ...assignees.flatMap((a) => ['--assignee', a]),
-    ]);
+    const stdout = await gh(['issue', 'create', '--title', title, '--body-file', bodyFile, ...assignees.flatMap((a) => ['--assignee', a])]);
     const url = stdout.trim();
     return { number: Number(url.split('/').pop()), url };
   } finally {
@@ -162,8 +81,9 @@ export async function createIssue(title: string, body: string, labels: string[],
   }
 }
 
-// Every issue (open or closed) with this label, with its body — how
-// exploration finds the issue it already opened for a finding.
+// Every issue (open or closed) with this label, with its body: only the
+// one import of an exploration's proposals into the model (#970,
+// domains/explorations/finding-issues.ts) reads it.
 export async function listIssuesWithLabel(label: string): Promise<Array<{ number: number; body: string; state: string }>> {
   const stdout = await gh(['issue', 'list', '--state', 'all', '--label', label, '--limit', '1000', '--json', 'number,body,state']);
   return JSON.parse(stdout) as Array<{ number: number; body: string; state: string }>;

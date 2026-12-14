@@ -43,12 +43,6 @@ export class FakeIssuesWorld {
     this.fake.touch(work, () => (work.blocked = blocked));
   }
 
-  // Someone asks for its slices stacked, or stops asking, by hand.
-  setStacked(ref: ExternalRef, stacked: boolean): void {
-    const work = this.fake.find(ref);
-    this.fake.touch(work, () => (work.stacked = stacked));
-  }
-
   comment(ref: ExternalRef, body: string, author: IdentityRef): ExternalRef {
     return this.addComment(this.fake.find(ref), body, null, author);
   }
@@ -62,9 +56,9 @@ export class FakeIssuesWorld {
   }
 
   // What ronin created it with, beyond what the contract reads back.
-  created(ref: ExternalRef): { labels: string[]; project: string | null } {
+  created(ref: ExternalRef): { project: string | null } {
     const work = this.fake.find(ref);
-    return { labels: [...work.labels], project: work.project };
+    return { project: work.project };
   }
 
   // Who wrote it: the connection's account, or the person createAs wrote it as.

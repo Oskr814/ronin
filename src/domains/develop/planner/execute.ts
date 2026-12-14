@@ -6,7 +6,7 @@ import type { Action, BlockReason, Count, WorkSnapshot, Effects } from './types.
 // the counter of checks still running cleared once they concluded, the
 // block of a wait for the quota in the model. Each effect is the caller's:
 // the tick writes the model (domains/model/writes.ts, plan B's B2c), and the
-// labels go out from it by the outbox.
+// tracker shows it by the outbox.
 
 export async function execute(work: WorkSnapshot, actions: Action[], effects: Effects): Promise<void> {
   // Concluded, pass or fail: a later wait on the same change starts with

@@ -222,7 +222,8 @@ export async function runFilesAction(
       // An approval can turn on the PR's auto-merge too, on any PR, and ronin
       // answers with what's still missing. Never along with the fix-comments:
       // it would merge before ronin got to them.
-      if (body.autoMerge === true && verdict === 'approve') return { url: sent.url, autoMerge: await autoMergeDirect(entry, prNumber, session.login, true) };
+      if (body.autoMerge === true && verdict === 'approve')
+        return { url: sent.url, autoMerge: await autoMergeDirect(entry, prNumber, session.login, true, wake) };
 
       return sent;
     }

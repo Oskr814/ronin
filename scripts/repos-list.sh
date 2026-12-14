@@ -1,4 +1,4 @@
-# Sourced by scripts/init-labels.sh and scripts/init-webhooks.sh: the repos
+# Sourced by scripts/init-webhooks.sh: the repos
 # ronin works on, one owner/name per line, from its database (#662), where
 # Ajustes → Workspaces adds them. In Docker, from the image's build (/app);
 # without it, from this checkout's.

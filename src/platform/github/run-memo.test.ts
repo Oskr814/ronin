@@ -69,11 +69,6 @@ describe('which gh commands write', () => {
     expect(ghWrites(['pr', 'comment', '12', '--body', 'x'])).toBe(true);
   });
 
-  it('lets ensureLabel create a label without forgetting the open PRs', () => {
-    expect(ghWrites(['label', 'create', 'ronin:auto-merge', '--force'])).toBe(false);
-    expect(ghWrites(['label', 'delete', 'x'])).toBe(true);
-  });
-
   it('reads gh api by its method: GET unless -X says otherwise or there are fields', () => {
     expect(ghWrites(['api', 'repos/acme/tienda/pulls/12/reviews', '--paginate'])).toBe(false);
     expect(ghWrites(['api', '-X', 'GET', 'repos/acme/tienda/issues/comments', '-f', 'since=2026-10-23T00:00:00Z'])).toBe(false);

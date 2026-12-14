@@ -56,11 +56,10 @@ export async function createRequestWork(
   tracker: { db: Db },
   request: Pick<PortalRequest, 'number' | 'repo' | 'title' | 'app' | 'devDecision' | 'technical'>,
   body: string,
-  labels: string[],
   delegate: boolean,
 ): Promise<RequestWork> {
   const requestId = await modelRequestId(tracker.db, request.number);
-  const { id, work } = await createTrackerWork(tracker.db, request.repo, { title: request.title, body, labels }, `portal:P-${request.number}`, {
+  const { id, work } = await createTrackerWork(tracker.db, request.repo, { title: request.title, body }, `portal:P-${request.number}`, {
     origin: 'request',
     requestId,
     options: {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { rm } from 'node:fs/promises';
-import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, updateRequest, type PortalRequest } from '../requests.js';
 import type { RequestProgress } from '../tracker.js';
@@ -31,11 +31,6 @@ const db = useTestDb([
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
-const addIssueLabel = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('@platform/github/github.js', () => ({
-  addIssueLabel: (...args: unknown[]) => addIssueLabel(...args),
-  removeIssueLabel: vi.fn(),
-}));
 // The repo's code integration: the fake host, with the PRs 950 and 951.
 let code = new FakeCode();
 const personIdentity = vi.fn(async (login: string) => ({ id: `id-${login}`, login }));
@@ -94,7 +89,7 @@ async function approvedRequest(over: Partial<PortalRequest> = {}): Promise<numbe
 beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   model.clear();
-  for (const fn of [sendMail, addIssueLabel, personIdentity, saveResolved, noteMergedChange]) fn.mockClear();
+  for (const fn of [sendMail, personIdentity, saveResolved, noteMergedChange]) fn.mockClear();
   code = new FakeCode();
   await pr(code, REPO, 950, { 'O.tsx': '<b>total</b>' });
   await pr(code, REPO, 951);
@@ -102,7 +97,7 @@ beforeEach(async () => {
 });
 
 describe('a portal request, by its work in the model (#838)', () => {
-  it('turns auto-merge on for the PR ronin opened, with its label, tells the team, and keeps the person posted', async () => {
+  it('turns auto-merge on for the PR ronin opened, in the model, tells the team, and keeps the person posted', async () => {
     const n = await approvedRequest();
     at(901, 'in_review', [{ pr: 950, state: 'open' }]);
 
@@ -112,8 +107,6 @@ describe('a portal request, by its work in the model (#838)', () => {
     await syncRequestProgress();
 
     expect(await autoMergeOf(db(), 'northwind/shoppingcart', 950)).toBe(true);
-    expect(addIssueLabel).toHaveBeenCalledOnce();
-    expect(addIssueLabel).toHaveBeenCalledWith(950, LABEL_AUTO_MERGE);
     expect(r).toMatchObject({ status: 'approved', pr: 950 });
     expect(r.messages.at(-1)?.text).toBe(PR_READY_REPLY);
     expect(r.events).toEqual([

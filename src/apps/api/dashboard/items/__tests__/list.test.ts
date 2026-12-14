@@ -56,15 +56,15 @@ const ISSUE_879 = {
 
 describe('buildItems — issues only (#100)', () => {
   const OPEN = [
-    { number: 405, title: 'Exportar a Excel', url: 'u405', labels: [] },
-    { number: 406, title: 'Otro', url: 'u406', labels: [] },
+    { number: 405, title: 'Exportar a Excel', url: 'u405' },
+    { number: 406, title: 'Otro', url: 'u406' },
   ];
 
   it("lists every open issue, but only ronin's and the ones it worked on without searching", () => {
     const items = buildItems(
       [REPO],
       [],
-      [github({ issues: [ISSUE_879], openIssues: [{ number: 879, title: 'Validar stock y reservar', url: 'u', labels: ['ronin'] }, ...OPEN] })],
+      [github({ issues: [ISSUE_879], openIssues: [{ number: 879, title: 'Validar stock y reservar', url: 'u' }, ...OPEN] })],
     );
     expect(items.map((i) => [i.id, i.listed, i.status])).toEqual([
       ['acme/product#879', true, 'waiting'],
@@ -398,7 +398,7 @@ describe("buildItems — GitHub's state (#129)", () => {
       [
         github({
           issues: [ISSUE_879],
-          openIssues: [{ number: 879, title: 'Validar stock y reservar', url: 'u', labels: ['ronin'] }],
+          openIssues: [{ number: 879, title: 'Validar stock y reservar', url: 'u' }],
           prs: [pr({ number: 894, isDraft: true }), pr({ number: 990, headRefName: 'otra' })],
           closed: { 870: 'completed', 871: 'not_planned', 880: 'merged', 882: 'closed' },
         }),
@@ -437,8 +437,8 @@ describe('buildItems — a spec under way (#772)', () => {
   it('lists the issue with where its spec stands, ronin answering or the draft waiting', () => {
     // Arrange
     const open = [
-      { number: 405, title: 'Exportar a Excel', url: 'u405', labels: [] },
-      { number: 406, title: 'Otro', url: 'u406', labels: [] },
+      { number: 405, title: 'Exportar a Excel', url: 'u405' },
+      { number: 406, title: 'Otro', url: 'u406' },
     ];
     const specs = [
       { id: 'sp1', issue: '405', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false },

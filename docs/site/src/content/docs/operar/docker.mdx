@@ -112,10 +112,9 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 
    Lo que cambia con Codex está en [Ajustes](/ronin/operar/ajustes/#integraciones).
 
-5. **Labels y webhooks**, con un token tuyo que administre los repositorios (por ejemplo, el de `gh auth token`):
+5. **Los webhooks**, con un token tuyo que administre los repositorios (por ejemplo, el de `gh auth token`):
 
    ```bash
-   docker compose run --rm -e GH_TOKEN="$(gh auth token)" --entrypoint bash init /install/scripts/init-labels.sh
    docker compose run --rm -e GH_TOKEN="$(gh auth token)" --entrypoint bash init /install/scripts/init-webhooks.sh https://<tu-dominio>/api/webhooks/github
    ```
 
@@ -294,7 +293,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
 9. **Corrige las rutas de cada repositorio** en Ajustes → Workspaces → el repositorio: el checkout a `/repos/<owner>/<nombre>/repo` y la cuenta de Claude a `/claude/<cuenta>`. Después, `docker compose restart runner` los clona.
 
-10. **Cada cuenta de Claude conectada:** su token en Ajustes → Workspaces → **Claude** y su `claude login` ([Instalar](#instalar), paso 4). Los labels, los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
+10. **Cada cuenta de Claude conectada:** su token en Ajustes → Workspaces → **Claude** y su `claude login` ([Instalar](#instalar), paso 4). Los webhooks y el proxy del listener público no cambian si `SERVER_PORT` es el mismo.
 
 </Steps>
 

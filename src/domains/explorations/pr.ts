@@ -7,13 +7,14 @@ import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConv
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { runOn } from '@platform/agents/agent-task.js';
 import { repoAgent } from '@platform/agents/repo-agent.js';
-import { listIssuesWithLabel } from '@platform/github/github.js';
+import { getDb } from '@platform/db/db.js';
 import { openExplorationChange, openExplorationChanges, setExplorationBody } from './change.js';
 import { EXPLORATION_DIR, findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
 import type { ExplorationMemory, Finding, FindingMeta, IssueId } from './types.js';
 import { host } from '@platform/host/host.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 import { issueRef, openExplorationIssue } from './tracker.js';
+import { findingIssue, findingOf, importProposalLabels, recordFindingIssue } from './finding-issues.js';
 
 // The rolling exploration PR of docs/DESIGN.md §11.7: one open at a time per
 // repo, ready for review as soon as a run lands. Each run commits its memory
@@ -25,8 +26,6 @@ import { issueRef, openExplorationIssue } from './tracker.js';
 // the same inventory and miss each other's findings when deduping.
 
 export const EXPLORATION_BRANCH_PREFIX = 'ronin/exploration/';
-export const LABEL_PROPOSAL = 'ronin:propuesta';
-export const LABEL_IDEA = 'ronin:idea';
 
 // The batch a branch belongs to: the suffix after the prefix — a date, or
 // the ISO week of PRs opened before batches were rolling.
@@ -184,49 +183,40 @@ export async function openFindingIssues(
   const memory = await loadMemory(memoryDir);
   const candidates = memory.findings.filter((f) => !f.issue && f.estado !== 'rechazado' && select(f));
   if (candidates.length === 0) return [];
-  const existing = await findingIssuesOnGithub();
   const opened: Array<{ id: string; issue: IssueId }> = [];
   for (const meta of candidates) {
     const path = findingPath(memoryDir, meta);
     const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
     const fileUrl = `https://github.com/${activeRepo().productRepo}/blob/${branchForLinks}/${relative(checkoutDir, path)}`;
-    const { issue } = await ensureFindingIssue(appName, finding, fileUrl, { existing });
+    const { issue } = await ensureFindingIssue(appName, finding, fileUrl);
     await host().fs.writeFile(path, serializeFinding({ ...finding, issue }));
     opened.push({ id: meta.id, issue });
   }
   return opened;
 }
 
-// The proposals open on GitHub, to look for a finding's issue by its key;
-// null when the repo's issues are in another tracker, which finds it by
-// the key itself (#501, B7e).
-export async function findingIssuesOnGithub(): Promise<Array<{ number: number; body: string }> | null> {
-  return (await otherTracker(activeRepo().productRepo)) ? null : listIssuesWithLabel(LABEL_PROPOSAL);
-}
-
-// The issue of a finding: the one already open with its key, found among
-// `existing` (or the open proposals) — so a retry, or approving a finding
-// already sent to development (#379), never opens a second — or a new one
-// handed to ronin. In another tracker, a work of the model created once per
-// key, and its key is what the finding keeps.
+// The issue of a finding: the one it already has in the model (#970,
+// finding-issues.ts) — so a retry, or approving a finding already sent to
+// development (#379), never opens a second — or a new one handed to ronin.
+// In another tracker, a work of the model created once per key, and its key
+// is what the finding keeps.
 export async function ensureFindingIssue(
   appName: string,
   finding: Finding,
   fileUrl: string,
-  opts: { existing?: Array<{ number: number; body: string }> | null; note?: string } = {},
+  opts: { note?: string } = {},
 ): Promise<{ issue: IssueId; created: boolean }> {
+  const db = getDb();
+  const repo = activeRepo().productRepo;
+  const of = findingOf(appName, finding.id);
+  await importProposalLabels(db, repo, !(await otherTracker(repo)));
+  const found = await findingIssue(db, repo, of);
+  if (found !== null) return { issue: found, created: false };
+
   const key = findingIssueKey(appName, finding.id);
-  const existing = opts.existing === undefined ? await findingIssuesOnGithub() : opts.existing;
-  const found = existing?.find((i) => i.body.includes(key))?.number;
-  if (found) return { issue: found, created: false };
   const { title, body } = renderFindingIssue(appName, finding, fileUrl, opts.note);
-  const { id } = await openExplorationIssue({
-    title,
-    body,
-    labels: finding.tipo === 'idea' ? [LABEL_PROPOSAL, LABEL_IDEA] : [LABEL_PROPOSAL],
-    key,
-    options: { finding: `${appName}/${finding.id}` },
-  });
+  const { id } = await openExplorationIssue({ title, body, key, options: { finding: of } });
+  await recordFindingIssue(db, repo, of, id);
   log.info(`exploración ${appName}: issue ${issueRef(id)} para ${finding.id}`);
   if (typeof id === 'number') await queueExplorationProject(appName, id);
   return { issue: id, created: true };

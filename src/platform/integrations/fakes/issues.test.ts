@@ -31,7 +31,6 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesPersonHarnes
         assignToConnection: async (ref) => fake.world.assign(ref, fake.actor.identity),
         closeWork: async (ref) => fake.world.close(ref, 'completed'),
         commentCount: async (ref) => fake.world.comments(ref).length,
-        labels: async (ref) => fake.world.created(ref).labels,
         commentAsPerson: async (ref, body) => {
           fake.world.comment(ref, body, ana);
           return 'ana';

@@ -6,7 +6,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 // launched with it, without a word on GitHub.
 const launchPreviewWorker = vi.fn();
 vi.mock('@domains/previews/preview.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
-vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' }, LABEL_AUTO_MERGE: 'ronin:auto-merge', LABEL_MANAGED: 'ronin' }));
+vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/github/github.js', () => ({}));
 // The model's writes (#501, B2c): unblocking is the model's, the label its reflection.
@@ -49,7 +49,7 @@ const gh = (previews: Array<{ prNumber: number; appName: string; url: string; sh
   prs: [pr],
 });
 const REF = { kind: 'pr' as const, number: 849 };
-const DETAIL = { fetchedAt: '', pr: { number: 849, title: '', body: '', author: '', createdAt: '', url: '', state: 'OPEN', labels: [], comments: [] } };
+const DETAIL = { fetchedAt: '', pr: { number: 849, title: '', body: '', author: '', createdAt: '', url: '', state: 'OPEN', comments: [] } };
 
 describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
   let db: Db;
@@ -125,21 +125,24 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
 
   // Phase 4 (#446): the rest of the actions, straight to ronin too.
   const SESSION = { login: 'ana-dev', token: 't' };
-  const UNMANAGED = { ...gh(), openIssues: [{ number: 901, title: '', url: '', labels: [] }] };
+  const UNMANAGED = { ...gh(), openIssues: [{ number: 901, title: '', url: '' }] };
   const BLOCKED = {
     ...gh(),
     issues: [{ number: 844, title: '', url: '', status: 'blocked' as const, id: 'acme/product#844', key: 'acme/product#844', slices: [] }],
   };
 
-  it('resolves conflicts in its worker, and turns auto-merge on here, answering in the command', async () => {
+  it('resolves conflicts in its worker, and turns auto-merge on here, answering in the command and waking its sweep', async () => {
     const conflicts = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'resolve-conflicts', undefined, vi.fn());
     expect(launchConflictsWorker).toHaveBeenCalledWith({ repo: 'acme/product', prNumber: 849, command: conflicts.command!.id });
     setAutoMerge.mockResolvedValueOnce({ reply: '🔀 Auto-merge activado.', refused: false });
+    const wake = vi.fn(async () => {});
 
-    const on = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn());
+    const on = await runAction(ENTRY, REF, gh(), DETAIL, SESSION, 'auto-merge-on', undefined, vi.fn(), [], undefined, undefined, wake);
     await autoMergesSettled();
 
     expect(setAutoMerge).toHaveBeenCalledWith(849, 'on', SESSION.login);
+    // No label wakes it anymore (#970): turning it on does.
+    expect(wake).toHaveBeenCalledWith('acme/product', ['pr-849'], ['auto-merge']);
     expect(await getCommand(db, on.command!.id)).toMatchObject({
       kind: 'auto-merge-on',
       status: 'done',
@@ -147,7 +150,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     });
   });
 
-  // #504: reading the open PRs and writing the label don't hold the answer.
+  // #504: reading the open PRs doesn't hold the answer.
   it('answers with the auto-merge running, and ends it after, also when GitHub fails', async () => {
     let release = () => {};
     setAutoMerge.mockImplementationOnce(

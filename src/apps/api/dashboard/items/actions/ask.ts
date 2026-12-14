@@ -89,7 +89,7 @@ export async function askRonin(
     return { command, existing };
   }
   if (action.id === 'auto-merge-on' || action.id === 'auto-merge-off')
-    return { command: await autoMergeDirect(entry, action.target, login, action.id === 'auto-merge-on'), existing: false };
+    return { command: await autoMergeDirect(entry, action.target, login, action.id === 'auto-merge-on', wake), existing: false };
   if (action.id === 'resolve-conflicts') {
     const { command, existing } = await createCommand(db, {
       repo: entry.productRepo,
@@ -124,13 +124,15 @@ export async function askRonin(
 }
 
 // Auto-merge on or off, asked from the tablero (#446): in the model (#970),
-// with its label as the reflection, and the answer in the command — also
-// after approving from the decision bar. It answers with the command
-// running (#504): turning it on reads every open PR, 1 to 3 s, and an approval waited for it. The rest
-// goes on here, and the page sees it end by the bus (the command's event).
+// and the answer in the command — also after approving from the decision
+// bar. It answers with the command running (#504): turning it on reads every
+// open PR, 1 to 3 s, and an approval waited for it. The rest goes on here,
+// and the page sees it end by the bus (the command's event). Turned on, the
+// PR's auto-merge sweep runs now (`wake`): a PR already approved and green
+// merges right then, as when its label woke it up (before #970).
 const autoMerges = new Set<Promise<unknown>>();
 
-export async function autoMergeDirect(entry: RepoEntry, prNumber: number, login: string, on: boolean): Promise<Command> {
+export async function autoMergeDirect(entry: RepoEntry, prNumber: number, login: string, on: boolean, wake?: Wake): Promise<Command> {
   const db = getDb()!;
   const { command } = await createCommand(db, { repo: entry.productRepo, number: prNumber, kind: on ? 'auto-merge-on' : 'auto-merge-off', requestedBy: login });
   const started = (await startCommand(db, command.id)) ?? command;
@@ -138,6 +140,10 @@ export async function autoMergeDirect(entry: RepoEntry, prNumber: number, login:
     try {
       const { reply, refused } = await withActiveRepo(entry, () => setAutoMerge(prNumber, on ? 'on' : 'off', login));
       await noteCommand(db, command.id, reply);
+      if (on && !refused && wake)
+        await wake(entry.productRepo, [prResource(prNumber)], ['auto-merge']).catch((error) =>
+          log.error(`tablero: no se pudo despertar el auto-merge de #${prNumber}; lo toma el próximo tick`, error),
+        );
       log.info(`tablero: ${login} ${on ? 'activó' : 'desactivó'} el auto-merge de ${entry.productRepo}#${prNumber} (comando ${command.id})`);
       await finishCommand(db, command.id, refused ? { error: reply } : {});
     } catch (error) {

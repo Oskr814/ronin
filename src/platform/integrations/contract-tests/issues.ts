@@ -23,8 +23,6 @@ export interface IssuesWorld {
   // A person edits it in the tracker.
   editWork(ref: ExternalRef, patch: { title: string }): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
-  // The labels it has in the tracker, by name.
-  labels(ref: ExternalRef): Promise<string[]>;
   // A person comments on it in the tracker; returns how the tracker names them.
   commentAsPerson(ref: ExternalRef, body: string): Promise<string>;
   // Unless capabilities.tasks is 'none': its tasks as the tracker shows
@@ -182,17 +180,13 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect(work.updatedAt).toBeInstanceOf(Date);
     });
 
-    it('crea un trabajo abierto, con su título, su descripción, sus etiquetas y su asignado', async () => {
-      const work = await issues.create(
-        { title: 'Pedido: exportar', body: 'Lo pidió una persona', project: h.project, labels: ['ronin:portal'], assignee: h.person },
-        'k-new',
-      );
+    it('crea un trabajo abierto, con su título, su descripción y su asignado', async () => {
+      const work = await issues.create({ title: 'Pedido: exportar', body: 'Lo pidió una persona', project: h.project, assignee: h.person }, 'k-new');
 
       expect(work.ref).toMatchObject({ connectionId: issues.connectionId, kind: 'work' });
       expect(work).toMatchObject({ title: 'Pedido: exportar', status: 'open', closedReason: null });
       expect(work.body).toContain('Lo pidió una persona');
       expect(work.assignee?.id).toBe(h.person.id);
-      expect(await h.world.labels(work.ref)).toContain('ronin:portal');
       expect((await issues.get(work.ref)).key).toBe(work.key);
     });
 
@@ -267,6 +261,16 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       const ref = await h.world.createWork({ title: 'Trabar' });
       await issues.reflectState(ref, { state: 'in_progress', blocked: false });
       const before = await issues.get(ref);
+      // A tracker that doesn't show a block (GitHub Issues) says nothing of it.
+      if (before.blocked === undefined) {
+        const cursor = await cursorNow();
+
+        await issues.reflectState(ref, { state: 'in_progress', blocked: true });
+
+        await nothingNewSince(cursor);
+        expect((await issues.get(ref)).blocked).toBeUndefined();
+        return;
+      }
 
       await issues.reflectState(ref, { state: 'in_progress', blocked: true });
       const blocked = await issues.get(ref);

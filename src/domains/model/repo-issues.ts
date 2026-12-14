@@ -3,6 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/integrations/contract/issues.js';
 import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import { getDb } from '@platform/db/db.js';
 import { signedFor } from './repo-code.js';
 
 // An issue of the active repo on GitHub, by its number, through the issues
@@ -56,4 +57,37 @@ export async function openRepoIssue(input: { title: string; body: string }, key:
   const work = await issues.create({ title: input.title, body: signedFor(issues, input.body), project }, key);
 
   return { url: work.url };
+}
+
+// Of these issues of the active repo, the open ones ronin isn't carrying:
+// what a /spike, an /explore or a /spec asked from the tablero can still
+// take. ronin carries one whose work it was handed (ready, in progress or
+// in review); before #970 that was the `ronin` label.
+export async function openUnmanagedIssues(numbers: number[]): Promise<Set<number>> {
+  if (numbers.length === 0) return new Set();
+
+  const repo = activeRepo().productRepo;
+  const carried = await getDb()
+    .selectFrom('works')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('external_refs', (join) =>
+      join.onRef('external_refs.entity_id', '=', 'works.id').on('external_refs.entity_type', '=', 'work').on('external_refs.kind', '=', 'work'),
+    )
+    .select('external_refs.external_id')
+    .where('projects.repo', '=', repo)
+    .where('works.state', 'in', ['ready', 'in_progress', 'in_review'])
+    .where(
+      'external_refs.external_id',
+      'in',
+      numbers.map((n) => `${repo}#${n}`),
+    )
+    .execute();
+  const taken = new Set(carried.map((r) => r.external_id));
+
+  const open = new Set<number>();
+  for (const number of numbers.filter((n) => !taken.has(`${repo}#${n}`))) {
+    if ((await readRepoIssue(number)).status === 'open') open.add(number);
+  }
+
+  return open;
 }

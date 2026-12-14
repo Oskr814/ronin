@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { config, LABEL_PORTAL } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { createUser, setMailPrefs } from '@domains/access/accounts.js';
 import { createRequest, getRequest, prototypePatchPath, requestImagePath, updateRequest, type PortalRequest } from '../requests.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
@@ -26,7 +26,6 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
 const gh = {
-  addIssueLabel: vi.fn(async () => {}),
   closeIssueNotPlanned: vi.fn(async (_n?: unknown, _c?: unknown) => true),
 };
 vi.mock('@platform/github/github.js', () =>
@@ -55,8 +54,8 @@ vi.mock('../tracker.js', () => ({
   createRequestWork: (...args: unknown[]) => createRequestWork(...args),
   closeRequestWork: (...args: unknown[]) => closeRequestWork(...args),
 }));
-// What openPortalIssue handed the model: the request, the body, the labels and whether it's delegated.
-const opened = () => createRequestWork.mock.calls[0] as unknown as [unknown, { number: number; title: string }, string, string[], boolean];
+// What openPortalIssue handed the model: the request, the body and whether it's delegated (no labels, #970).
+const opened = () => createRequestWork.mock.calls[0] as unknown as [unknown, { number: number; title: string }, string, boolean];
 const team: { notifyTo?: string[] } = {};
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({
@@ -118,8 +117,8 @@ describe('portal issues', () => {
     const n = await approvedRequest();
     await openPortalIssue(n);
     expect(createRequestWork).toHaveBeenCalledOnce();
-    const [, request, body, labels, delegated] = opened();
-    expect([request.title, labels, delegated]).toEqual(['Total en negrita en Gestionar pedidos', [LABEL_PORTAL], true]);
+    const [, request, body, delegated] = opened();
+    expect([request.title, delegated]).toEqual(['Total en negrita en Gestionar pedidos', true]);
     for (const part of [
       issueMarker(n),
       'de María Fernández, en **Backoffice** (`backoffice` en ronin.app.json)',
@@ -208,7 +207,7 @@ describe('portal issues', () => {
       };
     });
     await openPortalIssue(n);
-    const [, , body, , delegated] = opened();
+    const [, , body, delegated] = opened();
     expect(delegated).toBe(false);
     for (const part of [
       'Es un **reporte de error**, para el equipo de desarrollo',
@@ -260,7 +259,7 @@ describe('portal issues', () => {
       };
     });
     await openPortalIssue(n);
-    const [, , body, , delegated] = opened();
+    const [, , body, delegated] = opened();
     expect(delegated).toBe(true);
     for (const part of [
       issueMarker(n),
@@ -449,8 +448,8 @@ describe('portal issues', () => {
       verdict: { kind: 'big', reason: 'La persona no aprobó el prototipo.', proposal: 'El total se ve en negrita.', summary: 'OrdersPage.tsx', at: '' },
     });
     await openPortalIssue(n);
-    const [, , body, labels, delegated] = opened();
-    expect([labels, delegated]).toEqual([[LABEL_PORTAL], false]);
+    const [, , body, delegated] = opened();
+    expect(delegated).toBe(false);
     for (const part of [
       'Es para el equipo de desarrollo: La persona vio el prototipo y no lo aprobó',
       'Lo que ronin le propuso: El total se ve en negrita.',

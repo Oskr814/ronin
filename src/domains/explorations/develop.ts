@@ -7,15 +7,7 @@ import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
 import { findingFileName, issueRef, loadMemory, memoryDirFor, parseFinding, serializeFinding } from './memory.js';
 import type { ExplorationChange, IssueId, FichaComment } from './types.js';
-import {
-  commitAndPush,
-  ensureBatchWorktree,
-  ensureFindingIssue,
-  explorationBranch,
-  findingIssueKey,
-  findingIssuesOnGithub,
-  upsertExplorationPr,
-} from './pr.js';
+import { commitAndPush, ensureBatchWorktree, ensureFindingIssue, explorationBranch, upsertExplorationPr } from './pr.js';
 import { readBranchFile } from './review.js';
 import { developCommitChange } from './commit-changes.js';
 import { askerOf, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand } from './comments.js';
@@ -36,7 +28,6 @@ export async function developNow(pr: Pick<ExplorationChange, 'number' | 'branch'
     asks.push({ c, app: match[1], id: match[2], context });
   }
   if (asks.length === 0) return;
-  const existing = await findingIssuesOnGithub();
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
   const batchDir = write ? await ensureBatchWorktree(batch) : undefined;
   const developed: Array<{ id: string; titulo: string; issue: IssueId; commentId: number; c: FichaComment }> = [];
@@ -77,9 +68,8 @@ export async function developNow(pr: Pick<ExplorationChange, 'number' | 'branch'
       `Se mandó a desarrollar desde el pull request de exploración #${pr.number}, antes de aprobarlo, a pedido de ${c.authorLogin}.`,
       ...(context ? ['', `Contexto: ${clean(context)}`] : []),
     ].join('\n');
-    const issue = await ensureFindingIssue(app, finding, `https://github.com/${activeRepo().productRepo}/blob/${base}/${c.path}`, { existing, note });
+    const issue = await ensureFindingIssue(app, finding, `https://github.com/${activeRepo().productRepo}/blob/${base}/${c.path}`, { note });
     if (issue.created) {
-      if (existing && typeof issue.issue === 'number') existing.push({ number: issue.issue, body: findingIssueKey(app, id) });
       await reply(
         c,
         `Abrí ${issueRef(issue.issue)} y me lo asigné: lo empiezo en el próximo tick. Al aprobar el pull request, esta ficha no abre otro.${batchDir ? '' : ' La ficha queda aprobada cuando termine la exploración que está corriendo.'}`,

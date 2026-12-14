@@ -24,8 +24,8 @@ export async function gh(args: string[]): Promise<string> {
     const { stdout } = await timedGithub(() =>
       execFileAsync('gh', [...args, '--repo', activeRepo().productRepo], {
         env: { ...process.env, GH_TOKEN: config.githubToken },
-        // Lists with bodies grow past the 1 MB default: every ronin:portal issue
-        // of a busy repo (listIssuesWithLabel) already does.
+        // Lists with bodies grow past the 1 MB default: every issue with a
+        // label of a busy repo (listIssuesWithLabel) already did.
         maxBuffer: GH_MAX_BUFFER,
       }),
     );

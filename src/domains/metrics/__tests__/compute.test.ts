@@ -142,7 +142,9 @@ describe('people', () => {
         done(1, 6, 2, { assignees: ['ana-dev'] }),
         done(2, 10, 4, { assignees: ['ana-dev', 'beto-dev'] }),
         issue(3, { assignees: ['ana-dev'], updatedAt: ago(20 * DAY) }),
+        // Its label says blocked, but only the model's block counts (#970).
         issue(4, { assignees: ['ronin-agent'], labels: ['ronin:blocked'] }),
+        issue(7, { assignees: ['ronin-agent'], updatedAt: ago(2 * DAY) }),
         done(5, 3, 1, { assignees: ['ronin-agent'] }),
         issue(6, { assignees: ['dependabot[bot]'] }),
       ],
@@ -179,10 +181,22 @@ describe('people', () => {
     expect(run(data()).people.find((p) => p.login === 'caro-dev')!.waitingOnThem).toBe(1);
   });
 
-  it("gives ronin its own row, without the reviewer's columns", () => {
-    const ronin = run(data()).people.find((p) => p.login === 'ronin-agent')!;
-    expect(ronin).toMatchObject({ agent: true, resolved: 1, open: 1, reviews: null, waitingOnThem: null });
-    expect(ronin.openList[0]).toMatchObject({ id: 'acme/tienda#4', blocked: true });
+  it("gives ronin its own row, without the reviewer's columns, blocked by the model's blocks", () => {
+    // Arrange
+    const blocks = [
+      { repo: 'acme/tienda', key: 'acme/tienda#7', cause: 'Falta información', at: ago(3 * DAY), open: true },
+      { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Falta información', at: ago(5 * DAY), open: false },
+    ];
+
+    // Act
+    const ronin = run(data(), 30, blocks).people.find((p) => p.login === 'ronin-agent')!;
+
+    // Assert
+    expect(ronin).toMatchObject({ agent: true, resolved: 1, open: 2, reviews: null, waitingOnThem: null });
+    expect(ronin.openList).toEqual([
+      expect.objectContaining({ id: 'acme/tienda#7', blocked: true }),
+      expect.objectContaining({ id: 'acme/tienda#4', blocked: false }),
+    ]);
   });
 
   it('lists the PRs waiting for a review longer than 2 days, with who owes it', () => {
@@ -250,9 +264,9 @@ describe('ronin', () => {
       30,
       [
         // #2's, and #4's: one before the period and one without a cause.
-        { repo: 'acme/tienda', key: 'acme/tienda#2', cause: 'Review que no converge', at: ago(3 * DAY) },
-        { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Falta información', at: ago(40 * DAY) },
-        { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Sin motivo registrado', at: ago(2 * DAY) },
+        { repo: 'acme/tienda', key: 'acme/tienda#2', cause: 'Review que no converge', at: ago(3 * DAY), open: false },
+        { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Falta información', at: ago(40 * DAY), open: false },
+        { repo: 'acme/tienda', key: 'acme/tienda#4', cause: 'Sin motivo registrado', at: ago(2 * DAY), open: true },
       ],
     );
     expect(m.ronin.share).toBeCloseTo(2 / 3);

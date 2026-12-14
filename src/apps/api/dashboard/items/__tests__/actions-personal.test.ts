@@ -6,12 +6,6 @@ const calls = vi.hoisted(() => [] as string[]);
 const model = vi.hoisted(() => ({ fail: false }));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ana', mode: 'personal' },
-  LABEL_AUTO_MERGE: 'ronin:auto-merge',
-  LABEL_MANAGED: 'ronin',
-  LABEL_DIRECT_ISSUE: 'ronin:issue-fix',
-}));
-vi.mock('@platform/github/github.js', () => ({
-  addIssueLabels: async (issue: number, labels: string[]) => calls.push(`labels #${issue} ${labels.join(' ')}`),
 }));
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
@@ -53,7 +47,7 @@ const gh = (over: Record<string, unknown> = {}) => ({
   prs: [pr],
   ...over,
 });
-const unmanaged = gh({ openIssues: [{ number: 901, title: 'El total', url: '', labels: [] }] });
+const unmanaged = gh({ openIssues: [{ number: 901, title: 'El total', url: '' }] });
 const ids = (actions: Array<{ id: string }>) => actions.map((a) => a.id);
 
 beforeEach(() => {
@@ -107,7 +101,7 @@ describe('the actions in personal mode', () => {
     );
 
     expect(post).toHaveBeenCalledWith('ana', 'contoso/contoso', 901, 'Falla sin pedidos', 'issue');
-    expect(calls).toEqual(['labels #901 ronin ronin:issue-fix', 'adopt #901', 'delegate #901 ana']);
+    expect(calls).toEqual(['adopt #901', 'delegate #901 ana']);
     expect(wake).toHaveBeenCalledWith('contoso/contoso', ['issue-901'], ['assign', 'issues']);
   });
 

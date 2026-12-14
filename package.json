@@ -22,7 +22,6 @@
     "app": "tsx --env-file=.env scripts/app.ts",
     "explore": "tsx --env-file=.env scripts/explore.ts",
     "browsers:install": "playwright install --no-shell chromium",
-    "init-labels": "bash scripts/init-labels.sh",
     "cron:setup": "bash scripts/setup-cron.sh",
     "cron:remove": "bash scripts/setup-cron.sh --remove",
     "server": "tsx src/apps/api/main.ts",

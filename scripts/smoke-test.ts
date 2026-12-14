@@ -3,7 +3,6 @@ import { promisify } from 'node:util';
 import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { listTrackingIssues } from '@platform/github/github.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -32,9 +31,6 @@ async function main() {
         env: { ...process.env, GH_TOKEN: config.githubToken },
       });
       console.log(`   OK — ${stdout.trim()}`);
-
-      const ready = await listTrackingIssues('ready');
-      console.log(`   OK — ${ready.length} issue(s) ronin:ready encontrados en ${repo.productRepo}`);
 
       // Soft check: el commit status `ronin/review` (ver setReviewStatus) es
       // puramente informativo, así que un PAT sin el permiso `Commit

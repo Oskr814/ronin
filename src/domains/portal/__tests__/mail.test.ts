@@ -194,7 +194,7 @@ describe('portal mails', () => {
       'https://github.com/x/y/pull/10',
     );
     expect(team.subject).toBe('[ronin] Pull request para aprobar: pedido P-31 del portal (Abrir la ficha del cliente)');
-    for (const part of ['https://github.com/x/y/pull/10', 'ronin:auto-merge', 'https://github.com/x/y/issues/9']) expect(team.text).toContain(part);
+    for (const part of ['https://github.com/x/y/pull/10', 'Tiene el auto-merge activado', 'https://github.com/x/y/issues/9']) expect(team.text).toContain(part);
   });
 
   it('tells the person when the team closed its issue, solved or not for now', () => {

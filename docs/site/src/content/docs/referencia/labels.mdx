@@ -1,40 +1,30 @@
 ---
-title: "Labels y estados"
-description: "Los labels ronin:* que ronin lee y escribe en los issues y pull requests, y qué significa cada uno."
+title: "Labels"
+description: "ronin no usa los labels de GitHub: qué pasó con los ronin:* que ponía y leía."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-ronin decide con su modelo propio, en su base de datos ([#501](https://github.com/Oskr814/ronin/issues/501)). Los labels de estado son su reflejo: ronin los escribe en GitHub para que se vea en qué está cada issue, y lee los que cambia una persona en un issue (sacar o poner `ronin:blocked`). En un pull request no lee ninguno ([#970](https://github.com/Oskr814/ronin/issues/970)): el auto-merge y el estado del pull request de un spec están en el modelo, y sus labels son solo el reflejo. `pnpm init-labels` crea en cada repositorio los que hacen falta.
+ronin no usa los labels de GitHub ([#970](https://github.com/Oskr814/ronin/issues/970)): no los lee, no los pone y no los saca. Todo lo que decían vive en su modelo, en su base de datos, y se ve y se cambia en el [tablero](/ronin/operar/tablero/). En GitHub, un issue de ronin solo se abre y se cierra.
 
-## El estado de un issue
+## Los que tienen un issue o un pull request de antes
 
-| Label | Qué significa |
+Un issue o un pull request que tiene un `ronin:*` de antes lo conserva: ronin no lo saca, y se puede sacar a mano. Ponerlo o sacarlo no cambia nada.
+
+La primera vez que ronin corre después de actualizarse, trae a su modelo, una sola vez por repositorio, lo que decidían tres de ellos en lo que está abierto: `ronin:auto-merge` en un pull request, el estado del pull request de un spec, y `ronin:propuesta` en el issue de una ficha de exploración. Los demás ya estaban en el modelo.
+
+| Label | Dónde está ahora |
 |---|---|
-| `ronin` | ronin gestiona el issue. Sin él, el tablero ofrece **Delegar a ronin**. |
-| `ronin:ready` | Un spec listo para que un runner lo tome. |
-| `ronin:in-progress` | ronin lo está trabajando. Para destrabar un issue, se le saca `ronin:blocked`, o se usa *Destrabar* en el tablero. |
-| `ronin:blocked` | ronin necesita una decisión de una persona. Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/). |
-| `ronin:done` | Terminado: todas sus slices se mergearon, o una persona cerró el issue y no le queda ningún pull request abierto. |
+| `ronin` | Que ronin gestiona el issue: el issue tiene su trabajo en ronin. Sin él, el tablero ofrece **Delegar a ronin**. |
+| `ronin:ready`, `ronin:in-progress`, `ronin:done` | El estado del trabajo, en el tablero. En GitHub, el issue está abierto mientras se trabaja y se cierra al terminar. |
+| `ronin:blocked` | El bloqueo, en el tablero: la franja bajo la cabecera con el motivo y **Destrabar**. Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/). |
+| `ronin:stack-prs` | Si las slices de un trabajo se apilan. Un trabajo que ya lo tenía lo conserva. Todavía no hay dónde cambiarlo. Ver [Specs y slices](/ronin/como-funciona/slices/#en-secuencia-o-apiladas). |
+| `ronin:auto-merge` | El auto-merge del pull request, que se activa y se desactiva desde el tablero. Ver [Auto-merge](/ronin/referencia/acciones/#auto-merge). |
+| `ronin:issue-fix` | Si el trabajo es un issue asignado directamente o el de un spec: de dónde salió el trabajo. |
+| `ronin:portal` | Que salió de un pedido del [portal](/ronin/guias/pedidos-del-portal/): el pedido lo sabe. |
+| `ronin:propuesta`, `ronin:idea` | Qué issue abrió cada ficha de exploración, y si era una idea: lo guarda la ficha. |
+| `ronin:attempts-<n>`, `ronin:runner-<id>` | Los intentos y qué runner tiene cada trabajo. |
 
-## Cómo trabaja
-
-| Label | Dónde | Qué hace |
-|---|---|---|
-| `ronin:stack-prs` | Issue de tracking | Apila las slices sin esperar a que se mergee la anterior. Lo pone una persona. Ver [Specs y slices](/ronin/como-funciona/slices/). |
-| `ronin:auto-merge` | Pull request | Tiene el auto-merge activado: lo mergea apenas esté aprobado, en verde y mergeable. Lo pone y lo saca ronin; se activa y se desactiva desde el tablero. Ver [Auto-merge](/ronin/referencia/acciones/#auto-merge). |
-| `ronin:issue-fix` | Issue | Un issue asignado directamente, no el de tracking de un spec. Lo pone ronin. |
-| `ronin:portal` | Issue | Salió de un pedido del [portal](/ronin/guias/pedidos-del-portal/). Lo pone ronin. |
-
-`ronin:attempts-<n>` y `ronin:runner-<id>` ya no se usan: los intentos de arreglo y qué runner tiene cada trabajo viven en el modelo. Un issue o pull request que los tiene de antes los conserva, y se pueden sacar.
-
-## Exploración
-
-| Label | Qué significa |
-|---|---|
-| `ronin:propuesta` | Un issue abierto por una ficha de exploración aprobada. |
-| `ronin:idea` | Además de `ronin:propuesta`: la ficha era una idea, no un problema encontrado. |
-
-<Aside type="caution">
-Los que maneja ronin no se tocan a mano, salvo `ronin:in-progress` para destrabar y `ronin:stack-prs`. Poner o sacar `ronin:auto-merge`, o un label de estado en el pull request de un spec, no cambia nada.
+<Aside>
+En Linear y JIRA, un bloqueo se sigue viendo con la etiqueta `ronin:blocked` del propio tracker, que ronin crea la primera vez ([Linear](/ronin/operar/linear/)). Eso no es un label de GitHub.
 </Aside>

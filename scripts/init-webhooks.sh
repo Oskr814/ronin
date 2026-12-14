@@ -3,7 +3,7 @@
 # webhook in every repo ronin works on (its database), pointing at the ronin server's
 # public URL (see scripts/setup-server-service.sh for running that server,
 # and the docs (https://oskr814.github.io/ronin/operar/servidor/) for exposing it via a reverse proxy/tunnel). Run manually,
-# using your own `gh auth` session — same convention as init-labels.sh.
+# using your own `gh auth` session — a human setup step.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

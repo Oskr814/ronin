@@ -1,6 +1,6 @@
-import { addIssueLabel, listOpenPrsForAutoMerge, removeIssueLabel } from '@platform/github/github.js';
+import { listOpenPrsForAutoMerge } from '@platform/github/github.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
-import { config, LABEL_AUTO_MERGE } from '@platform/config/config.js';
+import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import {
   approvedHere,
@@ -31,8 +31,9 @@ export interface AutoMergeCandidate {
 // Auto-merge, ronin's take on GitHub's (an Enterprise/paid-plan feature):
 // the PR is merged as soon as it's approved and its checks are green. It's
 // kept in the model (#970, domains/model/pr-flags.ts), on or off from the
-// tablero; the ronin:auto-merge label on GitHub is only its reflection, so
-// putting it on or taking it off by hand changes nothing. sweepAutoMerge
+// tablero. ronin doesn't use GitHub's labels: ronin:auto-merge was read
+// once, into the model (importLabels), and putting it on or taking it off
+// by hand changes nothing. sweepAutoMerge
 // does the merging, every tick. See docs/DESIGN.md §13.
 //
 // Like GitHub's, it turns itself off (and tells the PR) when the PR
@@ -42,7 +43,7 @@ export interface AutoMergeCandidate {
 // ronin's own slice PRs get it by default (the repo's `autoMerge` in
 // repos.json, on unless set to false): an approval is then all it takes. Spec and
 // exploration PRs are left out, since each has its own merge — see
-// labelNewSlicePrs.
+// autoMergeNewSlicePrs.
 
 export interface AutoMergeBlockers {
   // Why it has to be turned off, if it does.
@@ -97,7 +98,7 @@ export async function sweepAutoMerge(): Promise<void> {
   await importLabels();
   const candidates = await openPrs();
   const on = await autoMergePrs(getDb(), activeRepo().productRepo);
-  if (activeRepo().autoMerge !== false) await labelNewSlicePrs(candidates, on);
+  if (activeRepo().autoMerge !== false) await autoMergeNewSlicePrs(candidates, on);
   const turnedOn = candidates.filter((c) => on.has(c.status.number));
   if (turnedOn.length === 0) return;
   const heads = headIndex(candidates);
@@ -140,7 +141,7 @@ export async function sweepAutoMerge(): Promise<void> {
   }
 }
 
-// Personal mode (#658): no label sweep, as the repo's PRs may be a team
+// Personal mode (#658): no auto-merge sweep, as the repo's PRs may be a team
 // ronin's too (#592); only the PRs the dev approved in ronin, which is how
 // they asked for the merge. Merged once ready, on the head approved; the
 // approval of one closed or merged by hand is forgotten. Without anything
@@ -171,40 +172,32 @@ export async function sweepOwnApproved(): Promise<void> {
   }
 }
 
+// The label a PR had to be merged as soon as it's approved and green,
+// before the model kept it (#970): only the import below reads it, and
+// ronin doesn't write it.
+const LEGACY_AUTO_MERGE_LABEL = 'ronin:auto-merge';
+
 // The PRs that had ronin:auto-merge before the model kept it (#970): read
-// once per repo, the first sweep after the update, and from then on the
-// label is only written. What the model already has (turned off from the
-// tablero in between) stays. Labels are GitHub's: this read is the only
-// one left of platform/github/, and goes with it.
+// once per repo, the first sweep after the update, and never again. What
+// the model already has (turned off from the tablero in between) stays.
+// Labels are GitHub's: this read is the only one left of platform/github/,
+// and goes with it.
 async function importLabels(): Promise<void> {
   if (await labelsImported('auto-merge')) return;
-  const labeled = (await listOpenPrsForAutoMerge()).filter((c) => c.labels.includes(LABEL_AUTO_MERGE)).map((c) => c.status.number);
+  const labeled = (await listOpenPrsForAutoMerge()).filter((c) => c.labels.includes(LEGACY_AUTO_MERGE_LABEL)).map((c) => c.status.number);
   await importAutoMerge(getDb(), activeRepo().productRepo, labeled);
   await markLabelsImported('auto-merge');
   log.info(`auto-merge: ${labeled.length} pull request(s) con el label pasaron al modelo`);
 }
 
-// Turns it on in the model, and puts the label as its reflection. `by`:
-// who asked, null for ronin.
+// Turns it on in the model: the tablero shows it, GitHub doesn't (#970).
+// `by`: who asked, null for ronin.
 export async function turnOnAutoMerge(prNumber: number, by: string | null): Promise<void> {
   await setAutoMergeFlag(getDb(), activeRepo().productRepo, prNumber, true, by);
-  await reflect(prNumber, true);
 }
 
 async function turnOffAutoMerge(prNumber: number): Promise<void> {
   await setAutoMergeFlag(getDb(), activeRepo().productRepo, prNumber, false, null);
-  await reflect(prNumber, false);
-}
-
-// The label on GitHub, for people to see: nothing reads it, so a failure only goes to the log.
-async function reflect(prNumber: number, on: boolean): Promise<void> {
-  try {
-    if (on) await addIssueLabel(prNumber, LABEL_AUTO_MERGE);
-    else await removeIssueLabel(prNumber, LABEL_AUTO_MERGE);
-  } catch (error) {
-    // gh fails when the label isn't on the PR: that's already "off".
-    log.info(`auto-merge pull request #${prNumber}: no se pudo ${on ? 'poner' : 'sacar'} el label (${(error as Error).message.split('\n')[0]})`);
-  }
 }
 
 // Turns it on for each slice PR the first time it's seen open, once:
@@ -212,7 +205,7 @@ async function reflect(prNumber: number, on: boolean): Promise<void> {
 // recorded without it, as the tablero would refuse it. The first run only
 // records the open ones, so turning this on doesn't merge what was already
 // waiting for review. `on` (the PRs with it on) is updated in place.
-export async function labelNewSlicePrs(candidates: AutoMergeCandidate[], on: Set<number>): Promise<void> {
+export async function autoMergeNewSlicePrs(candidates: AutoMergeCandidate[], on: Set<number>): Promise<void> {
   const slices = candidates.filter((c) => workBranchOf(c.status.headRefName) !== null);
   const seen = await getAutoMergeDefaulted();
   const open = slices.map((c) => c.status.number);

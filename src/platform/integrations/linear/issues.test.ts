@@ -45,10 +45,6 @@ async function harness(): Promise<IssuesHarness> {
       assignToConnection: async (r) => sim.editIssue(r.id, { assigneeId: sim.viewerId }),
       closeWork: async (r) => sim.editIssue(r.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'completed')!.id }),
       commentCount: async (r) => (sim.comments.get(r.id) ?? []).length,
-      labels: async (r) => {
-        const labels = sim.teams.get(team)!.labels;
-        return sim.issues.get(r.id)!.labelIds.map((id) => labels.find((l) => l.id === id)!.name);
-      },
       commentAsPerson: async (r, body) => {
         sim.addComment(r.id, beto.id, body);
         return 'Beto';

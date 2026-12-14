@@ -282,8 +282,8 @@ export function teamPrMail(request: PortalRequest, user: PortalUser | undefined,
         : null,
     `Pull request: ${prUrl}`,
     request.devDecision?.kind === 'deploy'
-      ? `${request.devDecision.by} eligió aprobarlo y desplegarlo: ronin lo aprueba a su nombre y lo mergea cuando CI está en verde (ronin:auto-merge).`
-      : 'Tiene ronin:auto-merge: se mergea cuando alguien del equipo lo aprueba y CI está en verde. Entonces se le avisa a la persona que sale en la próxima actualización.',
+      ? `${request.devDecision.by} eligió aprobarlo y desplegarlo: ronin lo aprueba a su nombre y lo mergea cuando CI está en verde.`
+      : 'Tiene el auto-merge activado: se mergea cuando alguien del equipo lo aprueba y CI está en verde. Entonces se le avisa a la persona que sale en la próxima actualización.',
     request.issue || request.work ? `Issue: ${(request.issue ?? request.work)!.url}` : null,
   ]
     .filter(Boolean)

@@ -222,7 +222,7 @@ describe('runFilesAction', () => {
 
     // Assert
     expect(autoMergeDirect).toHaveBeenCalledTimes(1);
-    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, number, 'oskr814', true);
+    expect(autoMergeDirect).toHaveBeenCalledWith(ENTRY, number, 'oskr814', true, expect.any(Function));
     expect(done).toEqual({ url: expect.any(String), autoMerge: { id: 'AM' } });
   });
 

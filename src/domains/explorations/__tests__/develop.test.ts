@@ -20,10 +20,6 @@ vi.mock('@platform/state/processed-comments.js', () => ({
   markProcessed: async (c: { id: number }) => void processed.add(c.id),
 }));
 const replyToComment = vi.fn();
-const listIssuesWithLabel = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listIssuesWithLabel: (...args: unknown[]) => listIssuesWithLabel(...args),
-}));
 // What ronin answers on GitHub goes through the code integration (#970).
 vi.mock('@platform/actions/ronin-writes.js', () => ({ replyAsRonin: (...args: unknown[]) => replyToComment(...args) }));
 vi.mock('@platform/agents/agent-task.js', () => ({}));
@@ -72,7 +68,6 @@ beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'ronin-develop-'));
   processed.clear();
   replyToComment.mockReset().mockResolvedValue(undefined);
-  listIssuesWithLabel.mockReset().mockResolvedValue([]);
   readBranchFile.mockReset();
   ensureFindingIssue.mockReset().mockResolvedValue({ issue: 77, created: true });
   commitAndPush.mockReset().mockResolvedValue(true);
@@ -149,7 +144,6 @@ describe('developNow', () => {
       ],
       true,
     );
-    expect(listIssuesWithLabel).not.toHaveBeenCalled();
     expect(ensureFindingIssue).not.toHaveBeenCalled();
   });
 });

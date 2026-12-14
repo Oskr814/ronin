@@ -49,21 +49,22 @@ export interface LocalState {
   autoDeploy?: AutoDeployState;
   // Issue or PR number -> why ronin last blocked it (notifier.ts), for the
   // dashboard (#65). Today the reason only goes out by
-  // email and to the log. Shown only while the item has ronin:blocked, so
+  // email and to the log. Shown only while the work is blocked in the model, so
   // unblocking doesn't need to clear it; old entries are pruned by age.
   blocks: Record<string, BlockRecord>;
   // Issues ronin or the dashboard created that still have to be put in a
   // Linear project or cycle, once the sync creates them there (#101,
   // platform/linear/linear-assign.ts).
   linearPending: LinearPending[];
-  // Slice PRs that already got ronin:auto-merge by default (auto-merge.ts's
-  // labelNewSlicePrs), so taking it off sticks. Undefined means "never
-  // seeded": the PRs open then are recorded without the label, so turning
+  // Slice PRs that already got auto-merge by default (auto-merge.ts's
+  // autoMergeNewSlicePrs), so taking it off sticks. Undefined means "never
+  // seeded": the PRs open then are recorded without it, so turning
   // this on doesn't merge what was already waiting for review.
   autoMergeDefaulted?: number[];
   // The labels already brought into the model (#970, domains/model/pr-flags.ts):
-  // ronin:auto-merge, and a spec PR's state or its assignment to ronin.
-  // Read once per repo; from then on the label is only a reflection.
+  // ronin:auto-merge, a spec PR's state or its assignment to ronin, and the
+  // issues an exploration opened (ronin:propuesta). Read once per repo;
+  // ronin doesn't read or write them after that.
   labelsImported?: LabelsImported[];
   // PR number -> the approval given in ronin to a PR GitHub doesn't let its
   // approver approve (#658: one's own, in personal mode): the head it was
@@ -76,7 +77,7 @@ export interface LocalState {
   repoCi?: { at: string; value: boolean };
 }
 
-export type LabelsImported = 'auto-merge' | 'spec';
+export type LabelsImported = 'auto-merge' | 'spec' | 'proposals';
 
 export interface OwnApproval {
   sha: string;

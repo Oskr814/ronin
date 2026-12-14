@@ -1,7 +1,8 @@
 // A merged spec: its tracking issue, its links and its plan.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { legacySpecPrStates, addIssueLabel, reflectSpecPrState, type TrackingIssue } from '@platform/github/github.js';
+import { legacySpecPrStates } from '@platform/github/github.js';
+import type { TrackingIssue } from '@domains/model/types.js';
 import { commentOnPr, markPrReady, mergeSpecPr } from '@domains/model/repo-code.js';
 import { readRepoIssue, setRepoIssueBody } from '@domains/model/repo-issues.js';
 import { handMergedToStart, readSpecPrs, specPathsOfPr, specPrsToStart, type SpecPr } from '@domains/spec/start.js';
@@ -17,7 +18,6 @@ import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { getOwnApprovals, labelsImported, markLabelsImported } from '@platform/state/local-state.js';
 import { removeWorktree } from '@platform/git/worktree.js';
 import { sessionsWithPr } from '@domains/spec/store.js';
-import { LABEL_MANAGED, LABEL_STATES } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { importSpecStates, setSpecPrState, specPrStates, specTaken, type SpecPrState } from '@domains/model/pr-flags.js';
 import { adoptRepoIssue, repoTracker, createTrackerWork } from '@domains/model/tracker-work.js';
@@ -58,7 +58,6 @@ export function primarySpecPath(specPaths: string[]): string {
 export async function adoptSpecOrigin(origin: number, specPaths: string[]): Promise<{ number: number; url: string }> {
   const body = (await readRepoIssue(origin)).body.trimEnd();
   await setRepoIssueBody(origin, `${body ? `${body}\n\n` : ''}## Spec\n\n${specLinks(specPaths)}\n`);
-  await addIssueLabel(origin, LABEL_MANAGED);
   return { number: origin, url: issueUrl(origin) };
 }
 
@@ -86,16 +85,15 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
 
   const tracker = await repoTracker(repo);
   if (!tracker) throw new Error(`${repo} no tiene una integración de issues: se elige en Ajustes → Workspaces`);
-  const github = tracker.integration === 'github';
   const created = await createTrackerWork(
     tracker.db,
     repo,
-    { title: `[spec] ${title}`, body: await renderTrackingIssueBody(specPaths), labels: github ? [LABEL_MANAGED] : [] },
+    { title: `[spec] ${title}`, body: await renderTrackingIssueBody(specPaths) },
     `spec:pr-${pr.number}`,
     { origin: 'spec', by: null },
   );
   const url = created.work.url ?? created.work.key;
-  if (github) return { task: githubTaskIssue(Number(created.work.ref.id.split('#').pop())), url };
+  if (tracker.integration === 'github') return { task: githubTaskIssue(Number(created.work.ref.id.split('#').pop())), url };
 
   return { task: { number: null, target: created.work.ref, branch: branchIdOf(created.work.key), key: created.work.key, workId: created.id }, url };
 }
@@ -108,9 +106,9 @@ export async function trackSpec(pr: { number: number; headRefName: string }, spe
 // Returns the tracking issues successfully planned this call — same reason
 // as discoverDelegatedIssues's own return value: the plan task already ran
 // and seeded the slice checklist by the time this returns, but this same
-// tick's listTrackingIssues('in-progress') read can still miss the
-// just-created issue, delaying its first slice start by a whole tick for no
-// reason. See discoverDelegatedIssues's doc comment.
+// tick's read of the works in progress can still miss the just-created
+// issue, delaying its first slice start by a whole tick for no reason. See
+// discoverDelegatedIssues's doc comment.
 // A spec ronin wrote and a person merged by hand, without approving it
 // first (#772), starts the same way, already merged: `handMerged` are the
 // pull requests of the open spec conversations, to look at.
@@ -157,8 +155,8 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // A /spec's: the issue it came from (its branch is ronin/<issue>/spec)
       // is the one the work goes on. A spec a person wrote gets a new one.
       const issue = await trackSpec(pr, specPaths, title);
-      // Without this, the issue stays labeled ronin:ready forever and
-      // listTrackingIssues('in-progress') would never find it again.
+      // Without this, the work stays ready forever and the tick's read of
+      // the works in progress would never find it.
       await setState(issue.task.target, 'in-progress');
       await claim(issue.task.target);
       await markSpecPr(pr.number, 'done');
@@ -168,8 +166,7 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       await commentOnPr(pr.number, `🚀 Started: tracked in ${issue.url}`, 'spec-started');
       // The plan leaves the work's tasks, which the issue shows as its checklist.
       await runPlan(issue.task, specPaths);
-      if (issue.task.number !== null)
-        started.push({ number: issue.task.number, title: `[spec] ${title}`, url: issue.url, labels: [LABEL_MANAGED, LABEL_STATES['in-progress']] });
+      if (issue.task.number !== null) started.push({ number: issue.task.number, title: `[spec] ${title}`, url: issue.url, direct: false, attempts: 0 });
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —
       // never a reason to block on a human. Leave state as-is and retry on
@@ -191,16 +188,14 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
   return started;
 }
 
-// A spec PR's state, in the model, and its labels as the reflection: a
-// label that doesn't go out only goes to the log.
+// A spec PR's state, in the model only: ronin doesn't show it with labels (#970).
 async function markSpecPr(prNumber: number, state: SpecPrState): Promise<void> {
   await setSpecPrState(getDb(), activeRepo().productRepo, prNumber, state);
-  await reflectSpecPrState(prNumber, state).catch((error) => log.error(`spec #${prNumber}: no se pudo poner su label de estado`, error));
 }
 
 // The spec PRs handed to ronin and their state labels, from before the
 // model kept them (#970): read once per repo, the first tick after the
-// update. Never over what the model already has.
+// update, and never again. Never over what the model already has.
 async function importSpecLabels(handMerged: number[]): Promise<void> {
   if (await labelsImported('spec')) return;
   const states = await legacySpecPrStates(handMerged);

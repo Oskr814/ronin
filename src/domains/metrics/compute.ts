@@ -164,6 +164,7 @@ export function computeMetrics(input: MetricsInput) {
 
   // --- per person: whoever has something assigned, merged or reviewed
   const open = issues.filter((i) => !i.closedAt);
+  const blockedNow = new Set(input.blocks.filter((b) => b.open).map((b) => b.key));
   const logins = new Set<string>();
   for (const i of issues) if (!i.closedAt || resolved(i, a, now)) i.assignees.forEach((l) => logins.add(l));
   for (const p of prs) {
@@ -210,7 +211,8 @@ export function computeMetrics(input: MetricsInput) {
             key: i.key,
             title: i.title,
             updatedAt: i.updatedAt,
-            blocked: i.labels.includes('ronin:blocked'),
+            // Blocked in the model (#970), not by a label.
+            blocked: blockedNow.has(i.key),
           })),
       };
     })

@@ -71,7 +71,7 @@ describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
   });
 
   it("creates it in the workspace's tracker and in the model, with its origin and options, once per key", async () => {
-    const input = { title: 'Pantalla de cupones', body: 'Lo que encontró la exploración', labels: ['ronin:propuesta'] };
+    const input = { title: 'Pantalla de cupones', body: 'Lo que encontró la exploración' };
 
     const first = await createTrackerWork(db, REPO, input, 'finding:cupones', { origin: 'exploration', options: { finding: 'cupones' }, by: 'ana' });
     const again = await createTrackerWork(db, REPO, input, 'finding:cupones', { origin: 'exploration', options: { finding: 'cupones' }, by: 'ana' });
@@ -80,7 +80,7 @@ describe.skipIf(!TEST_DATABASE_URL)('createTrackerWork', () => {
     expect(first.created).toBe(true);
     expect(again).toMatchObject({ id: first.id, created: false });
     expect(again.work.ref.id).toBe(first.work.ref.id);
-    expect(fake.world.created(first.work.ref)).toEqual({ labels: ['ronin:propuesta'], project: REPO });
+    expect(fake.world.created(first.work.ref)).toEqual({ project: REPO });
     const works = await db.selectFrom('works').select(['id', 'key', 'title', 'origin', 'state', 'options', 'request_id']).execute();
     expect(works).toEqual([
       {

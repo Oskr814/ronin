@@ -42,6 +42,10 @@ export interface FakeIssuesOptions extends FakeOptions<IssuesCapabilities> {
   images?: boolean;
   // With capabilities.planning: the projects, cycles and people it starts with.
   planning?: Planning;
+  // Whether it shows a block (Linear's and JIRA's label); on by default.
+  // Off, as GitHub Issues: a work it reads doesn't say, and reflecting one
+  // writes nothing of it.
+  blocks?: boolean;
 }
 
 const CUSTOM_STATES: Record<WorkState, string> = {
@@ -103,6 +107,7 @@ export class FakeIssues implements IssuesIntegration {
   private readonly keyPrefix: string;
   private readonly initialState: string;
   private readonly pageSize: number;
+  private readonly blocks: boolean;
   private nextId = 1;
 
   constructor(opts: FakeIssuesOptions = {}) {
@@ -115,6 +120,7 @@ export class FakeIssues implements IssuesIntegration {
     this.keyPrefix = opts.keyPrefix ?? 'ENG';
     this.initialState = opts.initialState ?? this.stateMap.new;
     this.pageSize = opts.pageSize ?? 50;
+    this.blocks = opts.blocks ?? true;
     this.world = new FakeIssuesWorld(this);
     if (this.capabilities.tasks !== 'none') this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
     if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
@@ -199,7 +205,6 @@ export class FakeIssues implements IssuesIntegration {
     Object.assign(stored, {
       createdWith: key,
       createdBy: by,
-      labels: [...(work.labels ?? [])],
       project: work.project.repo,
       planned: this.capabilities.planning
         ? { ...(work.projectId ? { projectId: work.projectId } : {}), ...(work.cycleId ? { cycleId: work.cycleId } : {}) }
@@ -283,7 +288,8 @@ export class FakeIssues implements IssuesIntegration {
     this.move(this.find(ref), this.stateMap[state], blocked);
   }
 
-  private move(work: StoredWork, target: string, blocked: boolean): void {
+  private move(work: StoredWork, target: string, shown: boolean): void {
+    const blocked = this.blocks && shown;
     const moves = work.stateName !== target;
     if (!moves && work.blocked === blocked) return;
 
@@ -374,7 +380,6 @@ export class FakeIssues implements IssuesIntegration {
       planned: {},
       createdWith: null,
       createdBy: null,
-      labels: [],
       project: null,
       stateName: input.stateName ?? this.initialState,
       blocked: false,
@@ -435,8 +440,7 @@ export class FakeIssues implements IssuesIntegration {
       assignee: work.assignee,
       author: work.createdBy,
       createdAt: work.createdAt,
-      blocked: work.blocked,
-      ...(work.stacked !== undefined ? { stacked: work.stacked } : {}),
+      ...(this.blocks ? { blocked: work.blocked } : {}),
       url: this.urlOf(work),
       updatedAt: work.updatedAt,
     };

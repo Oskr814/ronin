@@ -3,7 +3,7 @@ import { unseal } from '@platform/crypto/sealed.js';
 import { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { rememberedRepoCi } from '@platform/state/local-state.js';
-import type { ActorProfile, IntegrationRole, WorkState } from '@platform/db/schema.js';
+import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
 import { noteRateLimit } from '@platform/github/rate-limit.js';
 import type { AgentIntegration } from '@platform/integrations/contract/agent.js';
@@ -16,7 +16,7 @@ import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
 import { CodexAgent } from '@platform/integrations/codex/agent.js';
 import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/client.js';
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
-import { DEFAULT_STATE_MAPPING, GithubIssues, type GithubStateMapping, type GithubStateReflection } from '@platform/integrations/github/issues.js';
+import { GithubIssues } from '@platform/integrations/github/issues.js';
 import { viewerOf } from '@platform/integrations/github/shared.js';
 import {
   appConfigOf,
@@ -54,7 +54,7 @@ import { dashboardTokens, dbConnectionStore, type ConnectionRow, type Connection
 // - The actor: `actor_profile`, and the account from `config.userId` and
 //   `config.login`; without the id, GET /user once with the connection's
 //   token (not written back to the row).
-// - Per role, `config.issues` ({ repos, states, blockedLabels, webhooks }) and
+// - Per role, `config.issues` ({ repos, webhooks }) and
 //   `config.code` ({ nativeAutoMerge, mergeMethod, webhooks }). Without
 //   `config.issues.repos`, the issues cover the repos of the projects of
 //   the workspaces that use this connection for their issues.
@@ -116,8 +116,6 @@ export { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
 const ROLES: ReadonlySet<string> = new Set<RegistryRole>(['issues', 'code', 'agent', 'notify']);
 
 const MERGE_METHODS: ReadonlySet<string> = new Set<GithubMergeMethod>(['merge', 'squash', 'rebase']);
-
-const WORK_STATES = Object.keys(DEFAULT_STATE_MAPPING) as WorkState[];
 
 // What a GitHub connection's roles share: its own client and the account it writes as.
 interface GithubParts {
@@ -294,16 +292,10 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       const writable = row.roles.includes('code') ? await opts.store.repos(row.id, 'code') : [];
       const webhooks = booleanOf(conf.webhooks);
 
-      const blockedLabels = conf.blockedLabels === undefined ? undefined : stringsOf(conf.blockedLabels);
-      if (conf.blockedLabels !== undefined && !blockedLabels)
-        throw new IntegrationError('invalid', `${row.name}: config.issues.blockedLabels no es una lista de labels`);
-
       return new GithubIssues({
         ...base,
         repos,
         writable,
-        states: statesOf(row, conf.states),
-        ...(blockedLabels ? { blockedLabels } : {}),
         ...(webhooks !== undefined ? { webhooks } : {}),
         clientFor: (as) => clientFor(row, github, as),
       });
@@ -396,31 +388,6 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       else connections.delete(connectionId);
     },
   };
-}
-
-// The mapping of states, the default's with what the connection changes.
-function statesOf(row: ConnectionRow, value: unknown): GithubStateMapping {
-  if (value === undefined) return DEFAULT_STATE_MAPPING;
-
-  const given = objectOf(value);
-  const states = { ...DEFAULT_STATE_MAPPING };
-  for (const [state, reflection] of Object.entries(given)) {
-    if (!WORK_STATES.includes(state as WorkState) || !isReflection(reflection)) {
-      throw new IntegrationError('invalid', `${row.name}: config.issues.states.${state} no es un estado con { labels, state }`);
-    }
-
-    states[state as WorkState] = reflection;
-  }
-
-  return states;
-}
-
-function isReflection(value: unknown): value is GithubStateReflection {
-  const r = objectOf(value);
-  const labels = stringsOf(r.labels);
-  const reasonOk = r.reason === undefined || r.reason === 'completed' || r.reason === 'not_planned';
-
-  return labels !== undefined && (r.state === 'open' || r.state === 'closed') && reasonOk;
 }
 
 function siteOf(row: ConnectionRow): string {

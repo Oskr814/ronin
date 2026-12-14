@@ -74,7 +74,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).execute();
   });
 
-  const issue = { title: 'El total no suma el envío', body: 'Lo encontró la exploración', labels: ['ronin:propuesta'], key: 'ronin-ficha:tienda/F-0003' };
+  const issue = { title: 'El total no suma el envío', body: 'Lo encontró la exploración', key: 'ronin-ficha:tienda/F-0003' };
 
   it("in Linear, it's a work created once per key and handed to ronin, and the finding keeps its key", async () => {
     const opened = await openExplorationIssue({ ...issue, options: { finding: 'tienda/F-0003' } });
@@ -111,7 +111,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     const opened = await openExplorationIssue(issue);
 
     expect(opened).toEqual({ id: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' });
-    expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body, issue.labels);
+    expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body);
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
   });
 

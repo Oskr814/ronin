@@ -137,14 +137,11 @@ export class LinearIssues implements IssuesIntegration {
   }
 
   private async made(work: NewWork, description: string): Promise<ExternalWork> {
-    const labelIds: string[] = [];
-    for (const name of work.labels ?? []) labelIds.push(await this.labelId(name));
     const made = await this.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
       input: {
         teamId: this.teamId,
         title: work.title,
         description,
-        ...(labelIds.length ? { labelIds } : {}),
         ...(work.assignee ? { assigneeId: work.assignee.id } : {}),
         ...(work.projectId ? { projectId: work.projectId } : {}),
         ...(work.cycleId ? { cycleId: work.cycleId } : {}),

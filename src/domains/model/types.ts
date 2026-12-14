@@ -100,6 +100,32 @@ export interface WorkingWork extends TickWork {
 // active repo's issues on GitHub, or its issue in any tracker.
 export type WorkTarget = number | ExternalRef;
 
+// The state the tick moves a work to (ModelWrites.state): the names its
+// state labels had on GitHub until #970.
+export type TickState = 'ready' | 'in-progress' | 'blocked' | 'done';
+
+// An issue the tick works on, from its work (#501, plan B, B2b). What it
+// used to read from ronin's labels on GitHub is the work's (#970).
+export interface TrackingIssue {
+  // The number of the active repo's issue on GitHub; null for a work of
+  // another tracker (#501, B6a), which `work` names.
+  number: number | null;
+  title: string;
+  url: string;
+  // A direct issue (fix-issue, its one slice) and not a spec's, whose
+  // slices come from its plan: it didn't come from a spec and was never
+  // planned. It was the ronin:issue-fix label.
+  direct: boolean;
+  // Its errors in a row (the work's attempts; it was ronin:attempts-N).
+  attempts: number;
+  // The work it is in the model, on any tracker: its issue's ref and the
+  // key people call it by (ENG-12). Without it, the issue `number`.
+  work?: { ref: ExternalRef; key: string };
+  // Its work's id in the model, when the tick took it from there: what
+  // its runs record (#501, B6b).
+  workId?: string;
+}
+
 export interface Counts {
   created: number;
   updated: number;
