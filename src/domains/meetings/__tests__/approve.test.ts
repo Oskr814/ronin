@@ -231,6 +231,19 @@ describe('approveMeeting', () => {
     expect((await getMeeting(n))!.results!.p1).toMatchObject({ ok: false, error: 'El repositorio no usa Linear: no se pueden crear proyectos.' });
     expect(queueLinearAssignment).not.toHaveBeenCalled();
   });
+
+  it("with a Linear team that doesn't have the repo's issues (#998), creates the issues in GitHub and no project", async () => {
+    const n = await meeting();
+    teamContext.mockResolvedValue(null);
+
+    const out = await approveMeeting(ENTRY, n, SESSION, [{ id: 'p1' }, { id: 'c1' }]);
+
+    expect(out).toEqual({ created: 1, failed: 1, status: 'review' });
+    expect((await getMeeting(n))!.results!.p1).toMatchObject({ ok: false, error: 'El repositorio no usa Linear: no se pueden crear proyectos.' });
+    expect(issues.world.comments(issue915)).toEqual([expect.objectContaining({ author: VALERIA })]);
+    expect(createProject).not.toHaveBeenCalled();
+    expect(queueLinearAssignment).not.toHaveBeenCalled();
+  });
 });
 
 describe('discardMeeting', () => {
