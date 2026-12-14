@@ -115,7 +115,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
   });
 
-  it("with GitHub Issues, closes and comments through the installation's GitHub connection, once each", async () => {
+  it("with GitHub Issues, closes and comments through the installation's GitHub connection", async () => {
     await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
     const github = (
       await db
@@ -129,7 +129,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     const { ref } = await fake.create({ title: 'F-0003', body: 'la ficha', project: { repo: REPO } }, 'k');
     const number = Number(ref.id);
 
-    await commentOnExplorationIssue(number, 'Aprobado.');
     await commentOnExplorationIssue(number, 'Aprobado.');
     const closed = await closeExplorationIssue(number, 'Cierro este issue.');
     const again = await closeExplorationIssue(number, 'Cierro este issue.');

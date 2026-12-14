@@ -3,7 +3,7 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { dayIn } from '@platform/config/timezone.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { issuesOf } from '@platform/integrations/registry/issues-of.js';
+import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { ensureAppWorktree } from '@domains/runtime/app.js';
 import { memoryDirFor } from './memory.js';
@@ -135,12 +135,10 @@ export async function issueFocus(trigger: NonNullable<ExploreWorkerRequest['trig
 }
 
 // An issue of the product repo by its number, with all its comments, from
-// the repo's issues integration.
+// the repo's numbered issues (numbered-issues.ts).
 async function repoIssue(number: number): Promise<{ title: string; body: string; comments: Array<{ author: string | null; body: string }> }> {
-  const repo = activeRepo().productRepo;
-  const tracker = await issuesOf(repo);
-  const ref = tracker.work(number);
-  if (!ref) throw new Error(`los issues de ${repo} no se numeran por repositorio: no se encuentra el #${number}`);
+  const tracker = await numberedIssues(activeRepo().productRepo);
+  const ref = tracker.ref(number);
 
   const [work, comments] = await Promise.all([tracker.issues.get(ref), tracker.issues.comments(ref)]);
 
