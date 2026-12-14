@@ -33,7 +33,8 @@ export function SendBox({
   const into = target ?? newest[0]?.sha ?? null;
   const at = commits.findIndex((c) => c.sha === into);
   const rewritten = at >= 0 ? commits.slice(at) : [];
-  const others = [...new Set(rewritten.map((c) => c.author).filter((a) => a && a !== me))];
+  // Logins in any case: GitHub's say Ana-Dev, the session ana-dev.
+  const others = [...new Set(rewritten.map((c) => c.author).filter((a) => a && a.toLowerCase() !== me?.toLowerCase()))];
   const how: SendHow | null = kind === 'into' ? (into ? { into } : null) : kind === 'squash' ? (message.trim() ? { squash: message } : null) : { each: true };
 
   return (

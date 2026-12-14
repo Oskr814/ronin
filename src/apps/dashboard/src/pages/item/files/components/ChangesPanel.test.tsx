@@ -31,7 +31,7 @@ const change = (over: object) => ({
 });
 const COMMITS = {
   commits: [
-    { sha: 'a1b2c3d4e5', subject: 'La lista de tareas', author: 'ana-dev', date: '2026-12-08T09:00:00Z' },
+    { sha: 'a1b2c3d4e5', subject: 'La lista de tareas', author: 'Ana-Dev', date: '2026-12-08T09:00:00Z' },
     { sha: 'f6e5d4c3b2', subject: 'El contador', author: 'luis-dev', date: '2026-12-08T09:30:00Z' },
   ],
   unsent: [],
