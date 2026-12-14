@@ -84,6 +84,11 @@ export const appsOf = (files: string[], paths: Record<string, string>) =>
 // A squash merge ends in "(#123)"; a merge commit starts "Merge pull request #123".
 export const prOf = (subject: string): number | null => Number(/\(#(\d+)\)\s*$/.exec(subject)?.[1] ?? /^Merge pull request #(\d+)/.exec(subject)?.[1]) || null;
 
+// A change's subject, for a PR the code host knows: a squash's own, which
+// already ends in "(#123)"; otherwise its PR's title, in place of a merge
+// commit's ("Merge pull request #123 from …", or one named after the branch).
+const subjectOf = (subject: string, pr: { number: number; title: string }) => (/\(#\d+\)\s*$/.test(subject) ? subject : `${pr.title} (#${pr.number})`);
+
 // The PRs a release of picked PRs carried, and the ones of the picked
 // releases it was made on, back to a release cut from the branch: those
 // are out even though their commits on the branch aren't in the release.
@@ -151,7 +156,7 @@ export async function changesBetween(base: { tag: string; sha: string }, head: s
     if (pr && carried.has(pr)) continue;
     changes.push({
       sha,
-      subject: known && !subject.includes(`#${pr}`) ? `${known.title} (#${pr})` : subject,
+      subject: known ? subjectOf(subject, known) : subject,
       pr,
       files,
       apps: appsOf(files, paths),

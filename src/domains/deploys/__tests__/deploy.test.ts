@@ -212,6 +212,20 @@ describe('a repo with merge commits', () => {
     ]);
   });
 
+  it("names a PR by its title, not by GitHub's merge commit subject (#997)", async () => {
+    const seed = join(base, 'seed');
+    await git(seed, ['checkout', '-q', '-b', 'feat/f', 'main']);
+    await commit(seed, 'apps/web/f.txt', 'uno\n', 'wip 6');
+    await git(seed, ['checkout', '-q', 'main']);
+    await git(seed, ['merge', '-q', '--no-ff', '-m', 'Merge pull request #6 from persona/feat/f', 'feat/f']);
+    await git(seed, ['push', '-q', 'origin', 'main']);
+    await host.merged(6, 'Cambio seis', await git(seed, ['rev-parse', 'main']));
+
+    const pending = await inRepo(() => pendingChanges());
+
+    expect(pending.changes.at(-1)).toMatchObject({ pr: 6, subject: 'Cambio seis (#6)' });
+  });
+
   it('picks a merged PR whole, and does not list it again after its release', async () => {
     const plan = await inRepo(() => planRelease({ tag: 'v1.0.1', prs: [5] }));
     expect(plan.problems).toEqual([]);
