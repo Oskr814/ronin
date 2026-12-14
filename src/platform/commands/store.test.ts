@@ -10,8 +10,9 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked of ronin from the tablero', (
   let hub: EventHub;
   const heard: LiveEvent[] = [];
   beforeAll(async () => {
-    ({ db, drop } = await testDb());
-    hub = new EventHub(TEST_DATABASE_URL!);
+    let url: string;
+    ({ db, url, drop } = await testDb());
+    hub = new EventHub(url);
     hub.subscribe((event) => heard.push(event));
     await hub.start();
   });
@@ -26,9 +27,24 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked of ronin from the tablero', (
   const mine = () => heard.filter((e) => e.type === 'command' && e.repo === 'acme/web');
 
   it('keeps who asked, what ronin answers and how it ended, and tells the screens each step', async () => {
-    const { command, existing } = await createCommand(db, { repo: 'acme/web', number: 12, kind: 'preview', args: { app: 'backoffice' }, requestedBy: 'ana-dev', dedupeKey: 'preview:acme/web#12' });
+    const { command, existing } = await createCommand(db, {
+      repo: 'acme/web',
+      number: 12,
+      kind: 'preview',
+      args: { app: 'backoffice' },
+      requestedBy: 'ana-dev',
+      dedupeKey: 'preview:acme/web#12',
+    });
     expect(existing).toBe(false);
-    expect(command).toMatchObject({ repo: 'acme/web', number: 12, kind: 'preview', args: { app: 'backoffice' }, requestedBy: 'ana-dev', status: 'queued', messages: [] });
+    expect(command).toMatchObject({
+      repo: 'acme/web',
+      number: 12,
+      kind: 'preview',
+      args: { app: 'backoffice' },
+      requestedBy: 'ana-dev',
+      status: 'queued',
+      messages: [],
+    });
     await startCommand(db, command.id);
     await noteCommand(db, command.id, 'Levantando la app…');
     await noteCommand(db, command.id, 'Lista.', 'run-1');

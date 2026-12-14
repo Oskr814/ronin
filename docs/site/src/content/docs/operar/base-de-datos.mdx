@@ -73,4 +73,4 @@ pnpm test                       # todas
 pnpm test src/platform/state    # una carpeta o un archivo
 ```
 
-Con `TEST_DATABASE_URL` puesto, usa ese Postgres en lugar de levantar otro. Cada archivo de pruebas trabaja en un schema propio y lo borra al terminar.
+Con `TEST_DATABASE_URL` puesto, usa ese Postgres en lugar de levantar otro. Cada corrida migra una vez una base plantilla, y cada archivo de pruebas trabaja en una copia propia que borra al terminar. Varias corridas a la vez sobre el mismo Postgres no se tocan, y una corrida borra al empezar las bases que dejaron corridas que ya no están.
