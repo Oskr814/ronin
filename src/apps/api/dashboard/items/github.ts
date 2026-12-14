@@ -6,6 +6,7 @@ import { listOpenIssues } from '@platform/github/github.js';
 import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
 import type { ListedChange } from '@platform/integrations/contract/code-content.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { roninBranchOf } from '@platform/git/ronin-branch.js';
 import { numberedOf, workNumber } from './issue-doc.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
@@ -36,26 +37,36 @@ import type { GithubState, IssueView, OpenPr, RepoGithub, PreviewView } from './
 
 export type { IssueView };
 
-const BRANCH_NUMBER = /(?:^|[/_-])(\d+)(?=$|[/_-])/;
+// An issue's number in a branch starts one of its segments ("feat/405-algo",
+// "valeria/228/slice-12"); the number after a word and a dash is a key's
+// (ronin/san-30/slice-1 → SAN-30, a work of Linear or Jira), not an issue
+// of this repository (#1000).
+const BRANCH_NUMBER = /(?:^|\/)(\d+)(?=$|[/_-])/;
 
 // The issue a PR belongs to (#100): the slice of a ronin issue it is, else
 // the open issue it closes, else the open issue whose number its branch
 // carries ("feat/405-algo", "valeria/228/slice-12"). A PR with none of those
-// belongs to no issue.
+// belongs to no issue, nor does one of a work of another tracker (#1000):
+// that one goes with its work. A branch the repository's rules renamed
+// (#991) is read by ronin's name for it.
 export function linkPrs(
   prs: Array<Pick<OpenPr, 'number' | 'headRefName'>>,
   closing: Record<number, number[]>,
-  issues: Array<Pick<IssueView, 'number' | 'slices'>>,
+  issues: Array<Pick<IssueView, 'number' | 'slices' | 'prs'>>,
   open: Set<number>,
+  repo?: string,
 ): Record<number, number> {
   const links: Record<number, number> = {};
   for (const pr of prs) {
-    const slice = issues.find((i) => i.slices.some((s) => s.prNumber === pr.number));
+    const work = issues.find((i) => i.slices.some((s) => s.prNumber === pr.number) || i.prs?.includes(pr.number));
+    if (work && work.number === undefined) continue;
+
     const closes = (closing[pr.number] ?? []).find((n) => open.has(n));
-    const branch = Number(BRANCH_NUMBER.exec(pr.headRefName)?.[1]);
-    const issue = slice?.number ?? closes ?? (open.has(branch) ? branch : undefined);
+    const branch = Number(BRANCH_NUMBER.exec(roninBranchOf(pr.headRefName, repo))?.[1]);
+    const issue = work?.number ?? closes ?? (open.has(branch) ? branch : undefined);
     if (issue !== undefined) links[pr.number] = issue;
   }
+
   return links;
 }
 
@@ -275,7 +286,7 @@ export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.
   if (!github) return undefined;
   const { closing, ...read } = github;
   const open = new Set([...read.openIssues.map((i) => i.number), ...issues.flatMap((i) => (i.number !== undefined ? [i.number] : []))]);
-  return { ...read, repo: key, issues, prIssue: linkPrs(read.prs, closing, issues, open), previews, specs };
+  return { ...read, repo: key, issues, prIssue: linkPrs(read.prs, closing, issues, open, key), previews, specs };
 }
 
 async function readSpecs(repo: string): Promise<SpecView[]> {
