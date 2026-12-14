@@ -196,6 +196,26 @@ export interface Accounts {
   cuentas: Account[];
 }
 
+// A model an agent account has (#1019), as the server keeps it
+// (platform/integrations/contract/agent.ts's AgentModel).
+export interface AgentModel {
+  value: string;
+  name: string;
+  default?: boolean;
+  older?: boolean;
+  efforts: string[];
+  defaultEffort?: string;
+}
+// An account's models, and when they were read; `triedAt`/`error`, the last time they were asked.
+export interface AgentModels {
+  integration: string;
+  account: string;
+  models: AgentModel[];
+  measuredAt: string | null;
+  triedAt: string;
+  error: string | null;
+}
+
 // Their account of ronin (#617), what they enter the dashboard with.
 export interface RoninAccount {
   email: string;

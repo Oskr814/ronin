@@ -538,6 +538,7 @@ describe('runOn', () => {
       capabilities: { sealed: true, actions: true, plugins: true, subagents: true },
       run,
       quota: async () => null,
+      models: async () => [],
       live: () => {
         throw new Error('sin agente en vivo');
       },

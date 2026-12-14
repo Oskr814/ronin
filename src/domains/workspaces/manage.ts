@@ -16,7 +16,6 @@ import {
   WorkspaceError,
 } from '@domains/workspaces/workspaces.js';
 import { cloneIfMissing } from '@platform/git/clone.js';
-import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { claudeConnectionOf } from '@platform/integrations/registry/credentials.js';
 import { log } from '@platform/logger.js';
@@ -24,6 +23,7 @@ import { accountName } from '@platform/claude/claude-usage.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
 import { record, SettingsError } from './settings.js';
+import { readModelsOnConnect, workspaceModelChoices } from './agent-models.js';
 import type { WorkspaceRef } from '@domains/access/types.js';
 
 // Ajustes → Workspaces (#501, the plan of 15 Nov), admins only, also in
@@ -179,11 +179,13 @@ export async function removeRepoFrom(login: string, body: Record<string, unknown
 // each one of the list or null for the general.
 export async function workspaceAgentSettings(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
+  // Its Claude account's models, once read (#1019); ronin's names until then.
+  const choices = await workspaceModelChoices(slug);
   const read = (from: Record<string, unknown>) => {
     const out: { model?: string | null; effort?: string | null } = {};
     for (const [key, list] of [
-      ['model', MODELS],
-      ['effort', EFFORTS],
+      ['model', choices.models],
+      ['effort', choices.efforts],
     ] as const) {
       const value = from[key];
       if (value === undefined) continue;
@@ -253,6 +255,7 @@ export async function connectWorkspaceClaude(login: string, slug: string, body: 
     throw new SettingsError((error as Error).message, { status: 409 });
   });
   notifyChange({ type: 'workspaces' });
+  await readModelsOnConnect('claude', account);
   await record({ login, what: `${WHAT} · ${slug} · Claude`, from: 'sin token', to: `${account}, conectada` });
   return workspacesView();
 }

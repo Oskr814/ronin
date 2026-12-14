@@ -7,6 +7,10 @@ import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
 import { parseAppManifest, repoApps, repoOwnManifest } from '@domains/runtime/manifest.js';
 import { patternProblem } from '@platform/git/tag-pattern.js';
+import { EFFORTS, MODELS } from '@platform/config/settings.js';
+import { repoAccount } from '@platform/agents/repo-agent.js';
+import type { ModelChoices } from '@platform/agents/agent-models.js';
+import { accountModelChoices } from './agent-models.js';
 
 // Ajustes → Repos (#174, stage 5), admins only:
 //   GET  /api/settings/repos                  each repo, with what can be changed from here
@@ -19,8 +23,6 @@ import { patternProblem } from '@platform/git/tag-pattern.js';
 // (validateRepos). Adding or removing a repo is in Ajustes → Workspaces
 // (workspaces/manage.ts).
 
-const MODELS = ['opus', 'sonnet', 'haiku'];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const LINEAR_TTL_MS = 10 * 60_000;
 
 type Raw = Record<string, unknown> & { productRepo: string };
@@ -131,7 +133,13 @@ const yesNo = (value: unknown) => (value ? 'sí' : 'no');
 
 // Applies one change to the repo's raw entry, as it is stored (so what
 // the page doesn't touch stays as it was), and says what changed.
-function apply(raw: Raw, body: Record<string, unknown>, manifest: string[], admin: string): Array<{ what: string; from: string; to: string }> {
+function apply(
+  raw: Raw,
+  body: Record<string, unknown>,
+  manifest: string[],
+  admin: string,
+  choices: ModelChoices,
+): Array<{ what: string; from: string; to: string }> {
   const changes: Array<{ what: string; from: string; to: string }> = [];
   const portal = raw.portal as { name: string; apps: Record<string, { name: string; description?: string }>; notifyTo?: string[] } | undefined;
 
@@ -369,8 +377,8 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[], admi
     const a = (body.agent ?? {}) as Record<string, unknown>;
     const agent = { ...((raw.agent as Record<string, unknown> | undefined) ?? {}) };
     for (const [field, allowed] of [
-      ['model', MODELS],
-      ['effort', EFFORTS],
+      ['model', choices.models],
+      ['effort', choices.efforts],
     ] as const) {
       if (a[field] === undefined) continue;
       const value = a[field] === null ? '' : (str(a[field]) ?? '');
@@ -408,7 +416,9 @@ export async function editRepo(admin: string, repo: string, body: Record<string,
   const entry = entries.find((e) => e.productRepo === repo);
   if (!entry) throw new SettingsError('Ese repositorio no está en ronin.', { status: 404 });
   const manifest = await repoApps(entry);
-  const changes = await editInDb(repo, body, manifest, admin);
+  // Its account's models, once read (#1019); ronin's names until then.
+  const { kind, account } = repoAccount(entry);
+  const changes = await editInDb(repo, body, manifest, admin, await accountModelChoices(kind, account));
   for (const change of changes) await record({ login: admin, what: `Repositorios · ${repo} · ${change.what}`, from: change.from, to: change.to });
   if (changes.length) log.info(`repositorios: ${admin} cambió ${repo}: ${changes.map((c) => c.what).join(', ')}`);
   return { changed: changes.length };
@@ -418,7 +428,7 @@ type Change = { what: string; from: string; to: string };
 
 // Its project's entry, locked while it changes, and checked with the
 // others as loadRepos would read them.
-async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[], admin: string): Promise<Change[]> {
+async function editInDb(repo: string, body: Record<string, unknown>, manifest: string[], admin: string, choices: ModelChoices): Promise<Change[]> {
   return getDb()
     .transaction()
     .execute(async (trx) => {
@@ -426,7 +436,7 @@ async function editInDb(repo: string, body: Record<string, unknown>, manifest: s
       const list = rows.filter((r) => typeof r.config?.productRepo === 'string').map((r) => ({ ...r.config }) as Raw);
       const raw = list.find((e) => e.productRepo === repo);
       if (!raw) throw new SettingsError('Ese repositorio no está en la base.', { status: 404 });
-      const found = apply(raw, body, manifest, admin);
+      const found = apply(raw, body, manifest, admin, choices);
       if (!found.length) return found;
       try {
         validateRepos(list);

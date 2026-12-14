@@ -31,6 +31,10 @@ export interface FakeCodexScenario {
   turns?: FakeCodexTurn[];
   // exec: the session file it leaves in its CODEX_HOME, under this id, with these lines.
   session?: { id: string; lines: unknown[] };
+  // app-server: what model/list answers (#1019), in codex's shapes, a page
+  // each; or the error it answers with.
+  models?: unknown[][];
+  modelsError?: string;
 }
 
 export interface FakeCodexCall {
@@ -99,6 +103,14 @@ if (process.argv[2] === 'app-server') {
       else if (m.method === 'thread/fork') send({ id: m.id, result: { thread: { id: thread } } });
       else if (m.method === 'turn/start') { const turnId = 'turn-' + (turnNo + 1); send({ id: m.id, result: { turn: { id: turnId } } }); void runTurn(turnId); }
       else if (m.method === 'turn/interrupt') send({ id: m.id, result: {} });
+      else if (m.method === 'model/list') {
+        if (scenario.modelsError) send({ id: m.id, error: { code: -32000, message: scenario.modelsError } });
+        else {
+          const pages = scenario.models ?? [[]];
+          const at = m.params && m.params.cursor ? Number(m.params.cursor) : 0;
+          send({ id: m.id, result: { data: pages[at] ?? [], nextCursor: at + 1 < pages.length ? String(at + 1) : null } });
+        }
+      }
       else if (m.id !== undefined) send({ id: m.id, result: {} });
     }
   });

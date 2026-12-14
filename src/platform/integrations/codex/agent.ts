@@ -6,6 +6,7 @@ import type {
   AgentCapabilities,
   AgentIntegration,
   AgentMcpConfig,
+  AgentModel,
   AgentResult,
   AgentStats,
   AgentSubagents,
@@ -21,6 +22,8 @@ import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@pl
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
 import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
 import { LiveCodex } from './live.js';
+import { withAppServer } from './app-server.js';
+import { listCodexModels } from './models.js';
 
 // The Codex agent behind the agent role's contract (#921): a Codex account
 // (its `codex login`, in its CODEX_HOME), running `codex exec --json`
@@ -80,7 +83,7 @@ export class CodexAgent implements AgentIntegration {
   readonly capabilities: Readonly<AgentCapabilities>;
   private readonly account: string;
   private readonly codexHome: string;
-  private readonly models: Record<string, string>;
+  private readonly modelMap: Record<string, string>;
   private readonly command: string;
   private readonly timeoutMs: number;
   private readonly baseEnv: NodeJS.ProcessEnv;
@@ -90,7 +93,7 @@ export class CodexAgent implements AgentIntegration {
     this.connectionId = opts.connectionId;
     this.account = opts.account;
     this.codexHome = opts.codexHome ?? '';
-    this.models = opts.models ?? {};
+    this.modelMap = opts.models ?? {};
     this.actor = actorOf(opts.profile ?? 'service_account', { id: opts.account, login: opts.account });
     this.capabilities = { ...DEFAULT_CAPS, ...opts.capabilities };
     this.command = opts.command ?? 'codex';
@@ -115,7 +118,7 @@ export class CodexAgent implements AgentIntegration {
       ...(task.pluginDir && !noTools ? { pluginDir: task.pluginDir } : {}),
       ...(noTools ? {} : { subagents: await readJson<AgentSubagents>(task.subagentsFile), mcp: await readJson<AgentMcpConfig>(task.mcpConfigFile) }),
     };
-    const model = codexModel(task.model, this.models);
+    const model = codexModel(task.model, this.modelMap);
     const args = codexExecArgs({
       ...(model ? { model } : {}),
       ...(task.session?.resume ? { resume: task.session.resume, ...(task.session.fork ? { fork: true } : {}) } : {}),
@@ -134,7 +137,7 @@ export class CodexAgent implements AgentIntegration {
           ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
           label,
           setup,
-          mapModel: (m) => codexModel(m, this.models),
+          mapModel: (m) => codexModel(m, this.modelMap),
           ...(task.session ? { keep: { dir: task.session.dir } } : {}),
         },
         async (codexHome) => {
@@ -193,10 +196,32 @@ export class CodexAgent implements AgentIntegration {
     return { exhausted: false, used: null, resetAt: null };
   }
 
+  // model/list of an app-server with the account's login (#1019), in a
+  // CODEX_HOME made for it, as a run's: no turn, so no quota.
+  async models(): Promise<AgentModel[]> {
+    const label = `modelos ${this.account}`;
+    try {
+      return await withCodexHome({ account: this.account, home: this.codexHome, label, setup: { sandbox: 'read-only' } }, (codexHome) =>
+        withAppServer(
+          {
+            command: this.command,
+            cwd: accountHome(this.codexHome),
+            env: codexEnv(this.baseEnv, { CODEX_HOME: codexHome }, this.capabilities.sealed),
+            label,
+          },
+          listCodexModels,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof CodexLoginMissingError) throw new IntegrationError('unauthorized', error.message, { cause: error });
+      throw new IntegrationError('unsupported', `no se pudieron leer los modelos de ${this.account}: ${(error as Error).message}`, { cause: error });
+    }
+  }
+
   live(opts: LiveAgentOptions): LiveAgent {
     return new LiveCodex({
       ...opts,
-      model: codexModel(opts.model, this.models),
+      model: codexModel(opts.model, this.modelMap),
       command: this.command,
       account: this.account,
       codexHome: this.codexHome,

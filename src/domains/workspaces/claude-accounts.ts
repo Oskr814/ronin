@@ -9,6 +9,7 @@ import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan
 import { readSettings, updateSettings } from '@platform/config/settings-store.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { SettingsError, record } from './settings.js';
+import { launchModelsRead } from './agent-models.js';
 
 // Ajustes → Workspaces, the Claude accounts (#234, stage 1), admins only:
 //   GET  /api/settings/accounts            each account, with its repos, its plan and its usage now
@@ -148,6 +149,8 @@ export async function setAccountToken(login: string, account: string, body: Reco
     to: before.tokenSet ? 'otro token' : 'conectada',
   });
   log.info(`ajustes: ${login} ${before.tokenSet ? 'cambió el token de' : 'conectó'} la cuenta ${account}`);
+  // Its models, with the token it runs on now (#1019).
+  launchModelsRead({ integration: 'claude', account, dir: before.claudeConfigDir });
   return { cuenta: (await accountsView(entries)).cuentas.find((c) => c.account === account)! };
 }
 

@@ -22,8 +22,14 @@ export type SettingDef =
 
 export type SettingValue = number | boolean | string;
 
+// ronin's own names, while an account's list hasn't been read (#1019):
+// once it has, what's chosen is checked against it when it's saved
+// (domains/workspaces/agent-models.ts), and here only that it's a name.
 export const MODELS = ['opus', 'sonnet', 'haiku'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const MODEL_NAME = /^[A-Za-z0-9][\w.:[\]-]{0,99}$/;
+// Every effort an agent takes: Claude's, and Codex's (none, minimal).
+const ANY_EFFORT = ['none', 'minimal', ...EFFORTS];
 
 const validTimezone = (value: string) => {
   try {
@@ -145,8 +151,8 @@ export function applySettings(target: Record<string, unknown>, file: SettingsFil
   const tasks: Record<string, { model?: string; effort?: string }> = {};
   for (const [task, choice] of Object.entries(file.tasks ?? {})) {
     if (!TASK_TYPES.includes(task) || !choice || typeof choice !== 'object') continue;
-    const model = typeof choice.model === 'string' && MODELS.includes(choice.model) ? choice.model : undefined;
-    const effort = typeof choice.effort === 'string' && EFFORTS.includes(choice.effort) ? choice.effort : undefined;
+    const model = typeof choice.model === 'string' && MODEL_NAME.test(choice.model) ? choice.model : undefined;
+    const effort = typeof choice.effort === 'string' && ANY_EFFORT.includes(choice.effort) ? choice.effort : undefined;
     if (model || effort) tasks[task] = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
   }
   target.taskOverrides = tasks;

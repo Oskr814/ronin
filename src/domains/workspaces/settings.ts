@@ -29,6 +29,7 @@ import { sendMail } from '@platform/notify/notifier.js';
 import { notificationsOf } from '../access/users.js';
 import { profileOf } from '../access/profile.js';
 import { readMember } from '../access/team-store.js';
+import { anyModelChoices } from './agent-models.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
@@ -216,12 +217,14 @@ export async function setTask(login: string, body: Record<string, unknown>): Pro
   const task = typeof body.task === 'string' ? body.task : '';
   if (!TASK_TYPES.includes(task)) throw new SettingsError('Ese tipo de tarea no existe.');
   const changes: Array<{ what: string; from: string; to: string }> = [];
+  // A task type runs in every workspace: any account's models (#1019), ronin's names until one is read.
+  const choices = await anyModelChoices();
   await updateSettings(login, (file) => {
     const tasks = { ...(file.tasks ?? {}) };
     const choice = { ...(tasks[task] ?? {}) };
     for (const [field, allowed] of [
-      ['model', MODELS],
-      ['effort', EFFORTS],
+      ['model', choices.models],
+      ['effort', choices.efforts],
     ] as const) {
       if (body[field] === undefined) continue;
       const value = body[field] === null ? '' : String(body[field]);

@@ -198,6 +198,20 @@ export interface LiveAgent {
   onExit(listener: (why: string) => void): void;
 }
 
+// A model the account has (#1019), in ronin's words whatever the agent
+// says: what goes to the agent to run it (`model` of a task), its name
+// today, whether it's the one the agent runs without being told, whether
+// it's an older one (shown apart), and the efforts it takes, with the one
+// it runs without being told, when the agent says.
+export interface AgentModel {
+  value: string;
+  name: string;
+  default?: boolean;
+  older?: boolean;
+  efforts: string[];
+  defaultEffort?: string;
+}
+
 export interface AgentIntegration extends Connection<AgentCapabilities> {
   // Which agent it is ('claude', 'codex'): for the quota's resource, the
   // directory a conversation keeps its sessions in and the logs. Never to
@@ -213,6 +227,10 @@ export interface AgentIntegration extends Connection<AgentCapabilities> {
   run(task: AgentTask, workspace: AgentWorkspace): Promise<AgentResult>;
   // null when the integration can't tell (an API key without a plan).
   quota(): Promise<QuotaView | null>;
+  // The models the account has, as the agent tells them, without spending
+  // its quota. Throws unauthorized when it can't sign in, unsupported when
+  // the agent doesn't answer.
+  models(): Promise<AgentModel[]>;
   // A conversation's agent, not started yet.
   live(opts: LiveAgentOptions): LiveAgent;
   // Whether a session from an earlier run is still there to resume, in the

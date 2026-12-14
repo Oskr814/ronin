@@ -4,7 +4,8 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { typeName } from '@apps/dashboard/src/lib/runs.js';
 import { Fixed, onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
-import { settings, word, type Page, type Setting, type Task, type Value } from './model.js';
+import { settings, word, type AgentModel, type Page, type Setting, type Task, type Value } from './model.js';
+import { EffortSelect, ModelSelect, modelName, staleModels } from './components/Models/ModelSelect.js';
 
 // The sections made of settings (General, Exploración, Previews, and the
 // task types' models in Integraciones):
@@ -111,19 +112,17 @@ export function General({ d }: { d: Page }) {
   );
 }
 
-function TaskRow({ t }: { t: Task }) {
+function TaskRow({ t, models }: { t: Task; models: AgentModel[] | null | undefined }) {
   const shell = useShell();
   const queryClient = useQueryClient();
   const change = useChange();
-  const fallback = (def: string | null) => (def ? `${def} (por defecto)` : `Nivel ${TIER_NAME[t.tier].toLowerCase()}`);
-  const save = (field: 'model' | 'effort') =>
-    onCommit<HTMLSelectElement>((el) =>
-      change(async () => {
-        const { tareas } = (await ok(client.api.settings.tasks.$post({ json: { task: t.task, [field]: el.value || null } }))) as { tareas: Task[] };
-        queryClient.setQueryData<Page>(['settings'], (p) => p && { ...p, tareas });
-        shell.toast('Guardado. Vale desde la próxima corrida.');
-      }),
-    );
+  const fallback = (def: string | null, name = def) => (def ? `${name} (por defecto)` : `Nivel ${TIER_NAME[t.tier].toLowerCase()}`);
+  const save = (field: 'model' | 'effort') => (value: string | null) =>
+    change(async () => {
+      const { tareas } = (await ok(client.api.settings.tasks.$post({ json: { task: t.task, [field]: value } }))) as { tareas: Task[] };
+      queryClient.setQueryData<Page>(['settings'], (p) => p && { ...p, tareas });
+      shell.toast('Guardado. Vale desde la próxima corrida.');
+    });
   return (
     <tr>
       <td>
@@ -132,34 +131,27 @@ function TaskRow({ t }: { t: Task }) {
       </td>
       <td>{TIER_NAME[t.tier]}</td>
       <td>
-        <select
-          className="aj-in"
+        <ModelSelect
+          models={models}
+          value={t.model}
+          empty={fallback(t.defaultModel, t.defaultModel ? modelName(models, t.defaultModel) : null)}
+          label={`Modelo de ${t.task}`}
+          onChange={(value) => void save('model')(value)}
           data-ajtask={t.task}
           data-f="model"
-          aria-label={`Modelo de ${t.task}`}
-          defaultValue={['opus', 'sonnet', 'haiku'].includes(t.model) ? t.model : ''}
-          ref={save('model')}
-        >
-          <option value="">{fallback(t.defaultModel)}</option>
-          {['opus', 'sonnet', 'haiku'].map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
+        />
       </td>
       <td>
-        <select
-          className="aj-in"
+        <EffortSelect
+          models={models}
+          model={t.model || t.defaultModel || ''}
+          value={t.effort}
+          empty={fallback(t.defaultEffort)}
+          label={`Esfuerzo de ${t.task}`}
+          onChange={(value) => void save('effort')(value)}
           data-ajtask={t.task}
           data-f="effort"
-          aria-label={`Esfuerzo de ${t.task}`}
-          defaultValue={['low', 'medium', 'high', 'xhigh', 'max'].includes(t.effort) ? t.effort : ''}
-          ref={save('effort')}
-        >
-          <option value="">{fallback(t.defaultEffort)}</option>
-          {['low', 'medium', 'high', 'xhigh', 'max'].map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
+        />
       </td>
     </tr>
   );
@@ -167,11 +159,16 @@ function TaskRow({ t }: { t: Task }) {
 
 // The task types' own models, in Integraciones → Claude (#501; it was the
 // section Agentes). Each run reads them when it starts. The model of each
-// level is the workspace's (Ajustes → Workspaces).
-export function AgentModels({ d }: { d: Page }) {
+// level is the workspace's (Ajustes → Workspaces). `models`: the account's
+// (#1019), what the selectors offer; without them, ronin's names.
+export function AgentModels({ d, models }: { d: Page; models?: AgentModel[] | null }) {
+  const stale = staleModels(
+    models,
+    d.tareas.map((t) => t.model),
+  );
   return (
     <>
-      <details className="aj-sec aj-adv">
+      <details className="aj-sec aj-adv" open={stale.length > 0 || undefined}>
         <summary>
           <h2>Avanzado: por tipo de tarea</h2>
         </summary>
@@ -179,6 +176,11 @@ export function AgentModels({ d }: { d: Page }) {
           Cada tarea corre con el modelo de su nivel, que elige cada workspace en <SectionLink to="workspaces">Workspaces</SectionLink>. Aquí se le puede dar
           uno propio, que gana sobre su nivel. Un repositorio puede tener los suyos en <SectionLink to="repos">Repositorios</SectionLink>.
         </p>
+        {stale.length ? (
+          <div className="int-missing" role="status">
+            Un tipo de tarea tiene un modelo que ya no está en la cuenta, según Claude: {stale.join(', ')}. Elige otro.
+          </div>
+        ) : null}
         <div className="aj-card">
           <table className="aj-tbl aj-tasks">
             <thead>
@@ -191,7 +193,7 @@ export function AgentModels({ d }: { d: Page }) {
             </thead>
             <tbody>
               {d.tareas.map((t) => (
-                <TaskRow key={t.task} t={t} />
+                <TaskRow key={t.task} t={t} models={models} />
               ))}
             </tbody>
           </table>

@@ -84,9 +84,10 @@ async function settle(account: string, outcome: ClaudeOutcome, at: Date): Promis
   return { at: iso, outcome: 'available' };
 }
 
-// An empty directory to run in, nothing of a repo's around it. With the
-// account's token it's also the run's config; else the account's login is.
-async function withProbeConfig<T>(account: string, claudeConfigDir: string, fn: (cwd: string, vars: Record<string, string>) => Promise<T>): Promise<T> {
+// An empty directory to run in, nothing of a repo's around it (also where
+// the models are asked, #1019). With the account's token it's also the
+// run's config; else the account's login is.
+export async function withProbeConfig<T>(account: string, claudeConfigDir: string, fn: (cwd: string, vars: Record<string, string>) => Promise<T>): Promise<T> {
   const token = await claudeAccountToken(account);
   const dir = await mkdtemp(join(tmpdir(), 'ronin-probe-'));
   try {

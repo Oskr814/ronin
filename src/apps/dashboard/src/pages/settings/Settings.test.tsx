@@ -470,6 +470,49 @@ describe('Ajustes, in React', () => {
       expect(calls[1]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { tiers: { fast: { model: 'sonnet' } } } });
     });
 
+    // #1019: the models the account has, read without spending quota, and Actualizar.
+    it("offers the account's models on its Claude page, warns of one saved it no longer has, and asks them again", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      who = 'admin';
+      const askedAt = '2026-12-14T10:00:00.000Z';
+      const models = [
+        { value: 'opus', name: 'Opus 9', default: true, efforts: ['low', 'high'] },
+        { value: 'claude-opus-8', name: 'Opus 8', older: true, efforts: ['low'] },
+      ];
+      const read = { integration: 'claude', account: 'acme', models, measuredAt: '2026-12-14T09:00:00.000Z', triedAt: '2026-12-14T09:00:00.000Z', error: null };
+      const again = { ...read, measuredAt: '2026-12-14T10:00:03.000Z', triedAt: '2026-12-14T10:00:03.000Z' };
+      const saved = { ...WORKSPACES, workspaces: [{ ...WORKSPACES.workspaces[0], agent: { tiers: { fast: { model: 'sonnet' } } } }, WORKSPACES.workspaces[1]] };
+      let asked = false;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const path = new URL(String(input), 'http://x').pathname;
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') calls.push({ path, body: undefined });
+        if (path === '/api/settings/models/claude/acme') {
+          asked = true;
+          return json({ askedAt });
+        }
+        if (path === '/api/settings/models') return json({ lists: [asked ? again : read] });
+        if (path === '/api/settings/integrations') return json(INTEGRATIONS);
+        if (path === '/api/settings/workspaces') return json(saved);
+        if (path === '/api/settings/accounts') return json(ACCOUNTS);
+        return json(PAGE.admin);
+      });
+      const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+
+      const deep = (await screen.findByRole('option', { name: 'Por defecto (opus · Opus 9)' })).closest('select')!;
+      expect([...deep.options].map((o) => o.textContent)).toEqual(['Por defecto (opus · Opus 9)', 'opus · Opus 9', 'Opus 8']);
+      expect(deep.querySelector('optgroup')!.label).toBe('Modelos anteriores');
+      expect(screen.getByText(/ya no está entre los modelos de la cuenta, según/).textContent).toBe(
+        'sonnet ya no está entre los modelos de la cuenta, según Claude. Elige otro.',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+      expect(await screen.findByText('Preguntándole a Claude, sin gastar cuota…')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: 2 modelos de acme.'));
+      expect(calls).toEqual([{ path: '/api/settings/models/claude/acme', body: undefined }]);
+    });
+
     it('shows each skill with its text, and saves the workspace’s instructions as a new version (#739)', async () => {
       who = 'admin';
       show({ section: 'workspaces', workspace: 'contoso', integration: 'skills' });

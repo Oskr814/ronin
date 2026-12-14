@@ -213,6 +213,16 @@ export interface ClaudeUsageHistoryTable {
   data: Json<unknown>;
 }
 
+// The models of each agent account (#1019, platform/agents/agent-models.ts).
+export interface AgentModelsTable {
+  integration: string;
+  account: string;
+  models: Json<unknown>;
+  measured_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  tried_at: ColumnType<Date, string, string>;
+  error: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
 // The quota registry (#508): the last state of each quota that isn't a
 // Claude account's, by resource (github-api:<login>, actions:<repo>).
 export interface QuotasTable {
@@ -973,6 +983,7 @@ export interface Database {
   claude_usage: ClaudeUsageTable;
   claude_usage_history: ClaudeUsageHistoryTable;
   quotas: QuotasTable;
+  agent_models: AgentModelsTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;
