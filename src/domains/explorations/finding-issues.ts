@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
+import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { githubClientOf, issuesWithLabel } from '@platform/integrations/github/legacy-labels.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { labelsImported, markLabelsImported } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
+import { normalizeHuella } from './memory.js';
 import type { IssueId } from './types.js';
 
 // The issue an exploration opened for each finding, in the model (#970,
@@ -11,6 +14,14 @@ import type { IssueId } from './types.js';
 // it on GitHub by its ronin:propuesta label and the finding's key in its
 // body; it doesn't use labels anymore, and another tracker (Linear) found it
 // by the key alone (its create is once per key, and still is).
+//
+// A finding's id isn't who it is: the ids start over when an exploration
+// pull request closes without merging (its findings never reach the base),
+// so a new F-0002 isn't the F-0002 whose issue went out from that pull
+// request. Before #970 the label's search had the same hole, and the
+// tracker's key too. Each row keeps the fingerprint of the finding that
+// opened it (its huella, migration 0077), and a finding only takes an
+// issue whose fingerprint is its own.
 
 // The label the issues of a finding had on GitHub: only the import reads it,
 // and ronin doesn't write it.
@@ -22,18 +33,45 @@ const KEY_IN_BODY = /ronin-ficha:([^\s`]+\/[^\s`]+)/;
 // A finding as the model keys it: its app and its id.
 export const findingOf = (appName: string, id: string) => `${appName}/${id}`;
 
-export async function findingIssue(db: Db, repo: string, finding: string): Promise<IssueId | null> {
-  const row = await db.selectFrom('finding_issues').select('issue').where('repo', '=', repo).where('finding', '=', finding).executeTakeFirst();
+// Who a finding is, beyond its id: its huella, normalized as the dedup
+// reads it (memory.ts), so the same finding always gives the same one.
+export const fingerprintOf = (huella: string) => normalizeHuella(huella).join('|');
 
-  return row ? issueIdOf(row.issue) : null;
+// The key a tracker creates the finding's work with (once per key): the
+// visible one of its issue (pr.ts's findingIssueKey) and a short hash of
+// its fingerprint, so a new finding with an old id doesn't get the old work.
+export function findingWorkKey(issueKey: string, fingerprint: string): string {
+  return `${issueKey}:${createHash('sha256').update(fingerprint).digest('hex').slice(0, 8)}`;
 }
 
-// Once: the first issue of a finding is the one it keeps.
-export async function recordFindingIssue(db: Db, repo: string, finding: string, issue: IssueId): Promise<void> {
+// The finding's issue, when the model has one of its own: a row of another
+// finding with the same id (another fingerprint) doesn't count. A row made
+// before fingerprints (0077) counts for any, as it did.
+export async function findingIssue(db: Db, repo: string, finding: string, fingerprint: string): Promise<IssueId | null> {
+  const row = await db.selectFrom('finding_issues').select(['issue', 'fingerprint']).where('repo', '=', repo).where('finding', '=', finding).executeTakeFirst();
+  if (!row) return null;
+
+  if (row.fingerprint !== null && row.fingerprint !== fingerprint) {
+    log.info(`exploración: ${finding} no es la ficha del issue ${row.issue}, que abrió otra con el mismo id: abre uno propio`);
+    return null;
+  }
+
+  return issueIdOf(row.issue);
+}
+
+// Once: the first issue of a finding is the one it keeps. A row of another
+// finding with the same id (another fingerprint) gives its place.
+export async function recordFindingIssue(db: Db, repo: string, finding: string, fingerprint: string, issue: IssueId): Promise<void> {
   await db
     .insertInto('finding_issues')
-    .values({ repo, finding, issue: String(issue) })
-    .onConflict((oc) => oc.columns(['repo', 'finding']).doNothing())
+    .values({ repo, finding, fingerprint, issue: String(issue) })
+    .onConflict((oc) =>
+      oc
+        .columns(['repo', 'finding'])
+        .doUpdateSet({ issue: String(issue), fingerprint, created_at: sql<string>`now()` })
+        .where('finding_issues.fingerprint', 'is not', null)
+        .where('finding_issues.fingerprint', '<>', fingerprint),
+    )
     .execute();
 }
 

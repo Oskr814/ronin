@@ -13,7 +13,7 @@ import type { ExplorationMemory, Finding, FindingMeta, IssueId } from './types.j
 import { host } from '@platform/host/host.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 import { issueRef, openExplorationIssue } from './tracker.js';
-import { findingIssue, findingOf, importProposalLabels, recordFindingIssue } from './finding-issues.js';
+import { findingIssue, findingOf, findingWorkKey, fingerprintOf, importProposalLabels, recordFindingIssue } from './finding-issues.js';
 
 // The rolling exploration PR of docs/DESIGN.md §11.7: one open at a time per
 // repo, ready for review as soon as a run lands. Each run commits its memory
@@ -194,6 +194,8 @@ export async function openFindingIssues(
 // The issue of a finding: the one it already has in the model (#970,
 // finding-issues.ts) — so a retry, or approving a finding already sent to
 // development (#379), never opens a second — or a new one handed to ronin.
+// Its own, by its fingerprint: not the issue of an older finding that had
+// its id in an exploration pull request closed without merging.
 // In another tracker, a work of the model created once per key, and its key
 // is what the finding keeps.
 export async function ensureFindingIssue(
@@ -205,14 +207,15 @@ export async function ensureFindingIssue(
   const db = getDb();
   const repo = activeRepo().productRepo;
   const of = findingOf(appName, finding.id);
+  const fingerprint = fingerprintOf(finding.huella);
   await importProposalLabels(db, repo, !(await otherTracker(repo)));
-  const found = await findingIssue(db, repo, of);
+  const found = await findingIssue(db, repo, of, fingerprint);
   if (found !== null) return { issue: found, created: false };
 
-  const key = findingIssueKey(appName, finding.id);
+  const key = findingWorkKey(findingIssueKey(appName, finding.id), fingerprint);
   const { title, body } = renderFindingIssue(appName, finding, fileUrl, opts.note);
   const { id } = await openExplorationIssue({ title, body, key, options: { finding: of } });
-  await recordFindingIssue(db, repo, of, id);
+  await recordFindingIssue(db, repo, of, fingerprint, id);
   log.info(`exploración ${appName}: issue ${issueRef(id)} para ${finding.id}`);
   if (typeof id === 'number') await queueExplorationProject(appName, id);
   return { issue: id, created: true };

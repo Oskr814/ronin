@@ -123,10 +123,10 @@ describe('renderFindingIssue', () => {
 });
 
 describe('openFindingIssues', () => {
-  async function approvedFinding(id = 'F-0007'): Promise<{ dir: string; path: string }> {
+  async function approvedFinding(id = 'F-0007', overrides: Partial<FindingMeta> = {}): Promise<{ dir: string; path: string }> {
     const dir = await mkdtemp(join(tmpdir(), 'ronin-findings-'));
     await mkdir(join(dir, 'findings'));
-    const finding: Finding = { ...meta({ id, estado: 'aprobado' }), body: '## Doble toque duplica el pedido\n\nPasa al tocar dos veces.' };
+    const finding: Finding = { ...meta({ id, estado: 'aprobado', ...overrides }), body: '## Doble toque duplica el pedido\n\nPasa al tocar dos veces.' };
     const path = join(dir, 'findings', findingFileName(finding));
     await writeFile(path, serializeFinding(finding));
 
@@ -147,7 +147,45 @@ describe('openFindingIssues', () => {
     expect(createIssue.mock.calls[0]).toEqual(['Doble toque duplica el pedido', expect.stringContaining('ronin-ficha:backoffice/F-0007')]);
     expect(delegateRepoIssue).toHaveBeenCalledWith('northwind/shoppingcart', 950, expect.objectContaining({ origin: 'exploration' }));
     expect(parseFinding(await readFile(path, 'utf8')).issue).toBe(950);
-    expect(await db().selectFrom('finding_issues').select(['finding', 'issue']).execute()).toEqual([{ finding: 'backoffice/F-0007', issue: '950' }]);
+    expect(await db().selectFrom('finding_issues').select(['finding', 'issue', 'fingerprint']).execute()).toEqual([
+      { finding: 'backoffice/F-0007', issue: '950', fingerprint: 'pedidos-confirmar|doble-toque|duplicado' },
+    ]);
+  });
+
+  it('a retry of the same finding finds the issue it opened, and opens no second one', async () => {
+    // Arrange
+    const first = await approvedFinding('F-0007');
+    const retry = await approvedFinding('F-0007', { huella: 'Pedidos.confirmar | Doble toque | Duplicado' });
+    listIssuesWithLabel.mockReset().mockResolvedValue([]);
+    createIssue.mockReset().mockResolvedValue({ number: 950, url: 'u' });
+    await openFindingIssues('backoffice', first.dir, first.dir, 'main', () => true);
+
+    // Act
+    const again = await openFindingIssues('backoffice', retry.dir, retry.dir, 'main', () => true);
+
+    // Assert
+    expect(again).toEqual([{ id: 'F-0007', issue: 950 }]);
+    expect(createIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new finding with the id of one from an exploration PR closed without merging opens its own issue, and keeps it (#970)', async () => {
+    // Arrange
+    const old = await approvedFinding('F-0002');
+    const fresh = await approvedFinding('F-0002', { titulo: 'El filtro por fecha no filtra', huella: 'pedidos.filtrar|fecha-ignorada|lista-completa' });
+    listIssuesWithLabel.mockReset().mockResolvedValue([]);
+    createIssue.mockReset().mockResolvedValueOnce({ number: 960, url: 'u' }).mockResolvedValueOnce({ number: 961, url: 'u' });
+    await openFindingIssues('backoffice', old.dir, old.dir, 'main', () => true);
+
+    // Act
+    const opened = await openFindingIssues('backoffice', fresh.dir, fresh.dir, 'main', () => true);
+
+    // Assert
+    expect(opened).toEqual([{ id: 'F-0002', issue: 961 }]);
+    expect(createIssue.mock.calls[1][0]).toBe('El filtro por fecha no filtra');
+    expect(parseFinding(await readFile(fresh.path, 'utf8')).issue).toBe(961);
+    expect(await db().selectFrom('finding_issues').select(['finding', 'issue', 'fingerprint']).execute()).toEqual([
+      { finding: 'backoffice/F-0002', issue: '961', fingerprint: 'pedidos-filtrar|fecha-ignorada|lista-completa' },
+    ]);
   });
 
   it('finds the issue a finding already has, from the ronin:propuesta label once and then from the model (#970)', async () => {
