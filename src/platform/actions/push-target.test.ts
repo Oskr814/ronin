@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { execFile } from 'node:child_process';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { RunScope } from './catalog.js';
 
@@ -77,8 +77,12 @@ describe('pushTarget', () => {
   });
 
   it('on the first push, takes the name the agent gave the branch and keeps which one it is', async () => {
-    const { repo, scope, checkout } = await setup();
-    await git(repo, 'switch', '-qc', 'feat/eng-12-exportar-pedidos-a-csv');
+    const { origin, repo, scope } = await setup();
+    const agentRepo = join(dirname(repo), 'agent');
+    await git(dirname(repo), 'clone', '-q', '--branch', 'main', origin, agentRepo);
+    await git(agentRepo, 'switch', '-qc', 'feat/eng-12-exportar-pedidos-a-csv');
+    await git(agentRepo, 'remote', 'set-url', 'origin', join(dirname(repo), 'unreachable.git'));
+    const checkout = rootCheckout(agentRepo, repo);
 
     const target = await pushTarget(scope, checkout);
 

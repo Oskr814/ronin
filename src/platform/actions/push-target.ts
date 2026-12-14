@@ -28,7 +28,7 @@ export async function pushTarget(scope: RunScope, checkout: RunCheckout): Promis
   // tone: keep, an answer to the agent.
   if (!valid) throw new ActionRefused(`"${local}" no es un nombre de rama válido para git`);
   // tone: keep, an answer to the agent.
-  if (await checkout.git(['ls-remote', '--heads', 'origin', `refs/heads/${local}`]))
+  if (await git(['ls-remote', '--heads', 'origin', `refs/heads/${local}`]))
     throw new ActionRefused(`ya hay una rama "${local}" en el repositorio: elige otro nombre`);
 
   await nameBranch(activeRepo().productRepo, roninBranch, local);
