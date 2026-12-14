@@ -2,6 +2,7 @@ import type { TaskState, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from './code.js';
 import type { WorkActivityRead } from './activity.js';
 import type { ProjectsRead } from './projects.js';
+import type { TrackerStatuses } from './states.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from './common.js';
 
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
@@ -177,6 +178,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork>;
   // The types a work can be created as, where the tracker has them (#1022).
   workTypes?(): Promise<WorkType[]>;
+  // The statuses a work can be in, where the tracker has its own
+  // (capabilities.customStates), for Ajustes to map ronin's states to
+  // (#1022, states.ts): reflectState and close move by that mapping.
+  statuses?(): Promise<TrackerStatuses>;
   // Replaces its description, keeping the key it was created with. Already
   // like that: nothing.
   updateBody(ref: ExternalRef, body: string): Promise<void>;
@@ -255,9 +260,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // Takes the link to a change out of the tracker's issue (#945): a pull
   // request someone linked by hand and then unlinked. Nothing if it isn't there.
   unlinkChange?(ref: ExternalRef, url: string): Promise<void>;
-  // Moves the work to the next status its workflow offers from where it is
-  // (#945): a linked pull request merged. Returns the status's name, or null
-  // when the workflow offers none forward.
+  // Moves the work forward (#945): a linked pull request merged. With a
+  // mapping of its states (#1022), to done's; without one, to the next
+  // status its workflow offers from where it is. Returns the status's name,
+  // or null when it doesn't move.
   advance?(ref: ExternalRef): Promise<string | null>;
   // Keeps an image in the tracker (Linear's uploads) and returns the URL to
   // show it with in a description, as Markdown. A tracker whose images ronin

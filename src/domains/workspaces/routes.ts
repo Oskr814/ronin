@@ -13,6 +13,8 @@ import {
   jiraKey,
   jiraProject,
   jiraType,
+  trackerStatesRead,
+  trackerStatesSave,
   jiraRemove,
   chooseJiraIssues,
   removeCodeCredential,
@@ -83,6 +85,8 @@ const inWorkspace = zValidator(
 //   POST /integrations/jira/remove     the workspace's JIRA out
 //   POST /integrations/jira/project    { connection, project }: the workspace's JIRA project
 //   POST /integrations/jira/type       { connection, type }: the issue type ronin creates with (jira-settings.ts)
+//   POST /integrations/{jira,linear}/states        { connection, states }: ronin's states mapped to the tracker's (tracker-states.ts)
+//   POST /integrations/{jira,linear}/states/read   { connection }: the tracker's statuses, read again
 //                                 (each of a workspace: ?workspace=<slug>, the default without it)
 //   GET  /workspaces              the workspaces, their repos and agents (#501, workspaces/manage.ts)
 //   POST /workspaces              { name, slug }: a new one
@@ -149,6 +153,18 @@ export function settingsRoutes() {
       )
       .post('/integrations/jira/type', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
         c.json(await jiraType(c.env.session.login, c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/jira/states', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await trackerStatesSave(c.env.session.login, 'jira', c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/jira/states/read', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await trackerStatesRead('jira', c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/linear/states', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await trackerStatesSave(c.env.session.login, 'linear', c.req.valid('json'), c.req.valid('query').workspace), 200),
+      )
+      .post('/integrations/linear/states/read', integrations, onlyJson, inWorkspace, json(), anyObject(), async (c) =>
+        c.json(await trackerStatesRead('linear', c.req.valid('json'), c.req.valid('query').workspace), 200),
       )
       .post('/integrations/issues/remove', integrations, onlyJson, inWorkspace, async (c) =>
         c.json(await removeIssues(c.env.session.login, c.req.valid('query').workspace), 200),

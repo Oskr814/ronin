@@ -1,3 +1,4 @@
+import type { TrackerStates } from './states-model.js';
 import type { Tier } from './tiers.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import { short } from '@ui/time.js';
@@ -158,6 +159,8 @@ export interface LinearIntegration {
   scope: { connectionId: string; teamId: string; teamKey: string; teamName: string } | null;
   // The connection the workspace's repos already use in their configuration.
   suggested: string | null;
+  // The team's states and the mapping of ronin's to them (#1022); null when Linear didn't answer.
+  states?: TrackerStates | null;
 }
 
 export interface JiraCheck {
@@ -171,6 +174,8 @@ export interface JiraIntegration {
   scope: { connectionId: string; projectKey: string; projectName: string } | null;
   // The project's issue types (#1022); null when JIRA didn't answer.
   types?: Array<{ id: string; name: string; default: boolean }> | null;
+  // The project's statuses and the mapping of ronin's states to them (#1022); null when JIRA didn't answer.
+  states?: TrackerStates | null;
 }
 
 export interface Plan {

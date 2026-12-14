@@ -1,4 +1,4 @@
-import type { ActorProfile } from '@platform/db/schema.js';
+import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
@@ -22,7 +22,10 @@ import type { ProjectsRead } from '../contract/projects.js';
 import type { LinearClient } from './client.js';
 import { LinearProjects } from './projects.js';
 import { Q, type LinearCommentNode, type LinearIssueNode, type LinearPlanningNodes, type LinearState, type LinearStateType } from './queries.js';
-import { stateFor } from './states.js';
+import { Fresh } from '../contract/fresh.js';
+import { decode, encode, type LinearCursor } from './cursor.js';
+import type { StateMap, TrackerStatuses } from '../contract/states.js';
+import { mappedState, statusesOf } from './states.js';
 
 // The issues role on Linear (#501, the plan of 16 Nov, PR 2;
 // docs/INTEGRATIONS.md §4, §6). A connection covers the issues of one team
@@ -40,6 +43,9 @@ import { stateFor } from './states.js';
 //   in review → a started state with "review" in its name, if the team has
 //               one; if not, the same as in progress
 //   done → completed; discarded → canceled
+// With Ajustes' mapping of the states (#1022), to its statuses instead
+// (contract/states.ts): any of the team's is reachable, so to the
+// destination; discarded without one goes to done's.
 // A closed issue (completed, canceled) stays closed: an open state doesn't
 // reopen it, and only done or discarded moves it.
 // A block is a label of the team's (ronin:blocked by default), made the
@@ -60,31 +66,18 @@ export interface LinearIssuesOptions {
   // The label a block shows with.
   blockedLabel?: string;
   pageSize?: number;
+  // What an admin set in Ajustes (#1022), read again as it changes: the
+  // connection outlives a change of its settings.
+  settings?: () => Promise<LinearSettings>;
 }
 
-// The cursor: from when to read, the works already read at that exact
-// moment, and, in the middle of a read of several pages, where it goes.
-interface LinearCursor {
-  since: string;
-  seen: string[];
-  after?: string;
-  // While paging: the latest change read so far, and its works.
-  max?: string;
-  maxIds?: string[];
+// The connection's settings (connections.config.issues).
+export interface LinearSettings {
+  // ronin's states mapped to the team's, by id.
+  states?: StateMap;
 }
 
-const EPOCH = '1970-01-01T00:00:00.000Z';
-const encode = (c: LinearCursor): Cursor => Buffer.from(JSON.stringify(c)).toString('base64url');
-function decode(cursor: Cursor | null): LinearCursor {
-  if (!cursor) return { since: EPOCH, seen: [] };
-  try {
-    const c = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as LinearCursor;
-    if (typeof c.since !== 'string' || !Array.isArray(c.seen)) throw new Error('sin since');
-    return c;
-  } catch {
-    throw new IntegrationError('invalid', 'ese cursor no es de Linear');
-  }
-}
+const SETTINGS_TTL_MS = 30_000;
 
 const CLOSED: ReadonlySet<LinearStateType> = new Set(['completed', 'canceled', 'duplicate']);
 
@@ -104,6 +97,8 @@ export class LinearIssues implements IssuesIntegration {
   private readonly teamId: string;
   private readonly blockedLabel: string;
   private readonly pageSize: number;
+  private readonly readSettings: () => Promise<LinearSettings>;
+  private readonly settingsRead = new Fresh<LinearSettings>(SETTINGS_TTL_MS);
   private team: Promise<{ states: LinearState[]; labels: Array<{ id: string; name: string }> }> | null = null;
   // Its projects (#954).
   readonly projects: ProjectsRead;
@@ -115,6 +110,7 @@ export class LinearIssues implements IssuesIntegration {
     this.teamId = opts.teamId;
     this.blockedLabel = opts.blockedLabel ?? 'ronin:blocked';
     this.pageSize = opts.pageSize ?? 50;
+    this.readSettings = opts.settings ?? (async () => ({}));
     this.projects = new LinearProjects({ connectionId: this.connectionId, client: this.client, teamId: this.teamId, toWork: (n) => this.toWork(n) });
   }
 
@@ -192,7 +188,7 @@ export class LinearIssues implements IssuesIntegration {
     const team = await this.teamOf();
     // A closed one (completed, canceled) stays closed: an open state doesn't reopen it.
     const stays = CLOSED.has(node.state.type) && !isClosingState(reflection.state);
-    const target = stays ? null : stateFor(reflection.state, node.state, team.states);
+    const target = stays ? null : ((await this.targetFor(reflection.state, node.state, team.states)) ?? null);
     const labels = node.labels.nodes.map((l) => l.id);
     const blocked = node.labels.nodes.find((l) => l.name === this.blockedLabel);
 
@@ -243,7 +239,8 @@ export class LinearIssues implements IssuesIntegration {
     const node = await this.node(ref);
     if (CLOSED.has(node.state.type)) return false;
 
-    const target = stateFor(reason === 'completed' ? 'done' : 'discarded', node.state, (await this.teamOf()).states);
+    const target = await this.targetFor(reason === 'completed' ? 'done' : 'discarded', node.state, (await this.teamOf()).states);
+    if (target === undefined) return false;
     if (!target) throw new IntegrationError('no_transition', `Linear: el equipo no tiene un estado ${reason === 'completed' ? 'completado' : 'cancelado'}`);
 
     await this.client.request('RoninUpdate', Q.update, { id: node.id, input: { stateId: target.id } });
@@ -453,6 +450,17 @@ export class LinearIssues implements IssuesIntegration {
       url: n.url,
       updatedAt: new Date(n.updatedAt),
     };
+  }
+
+  // The team's states, for Ajustes to map ronin's to.
+  async statuses(): Promise<TrackerStatuses> {
+    return statusesOf((await this.teamOf()).states);
+  }
+
+  // The team's state for ronin's: null if there's none to go to, undefined
+  // if Ajustes' mapping says it stays.
+  private async targetFor(state: WorkState, current: LinearIssueNode['state'], states: LinearState[]): Promise<LinearState | null | undefined> {
+    return mappedState((await this.settingsRead.get(this.readSettings)).states, state, current, states);
   }
 
   // The team's states and labels, read once per adapter.

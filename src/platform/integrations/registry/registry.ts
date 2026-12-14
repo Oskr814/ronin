@@ -29,6 +29,7 @@ import {
 } from '@platform/integrations/github/app.js';
 import { fetchTransport, LinearClient, type LinearTransport } from '@platform/integrations/linear/client.js';
 import { LinearIssues } from '@platform/integrations/linear/issues.js';
+import { stateMapOf } from '@platform/integrations/contract/states.js';
 import type { JiraTransport } from '@platform/integrations/jira/client.js';
 import { jiraRole } from './jira.js';
 import { connectedTokens, dbConnectionStore, type ConnectionRow, type ConnectionStore, type PersonTokens } from './store.js';
@@ -345,6 +346,11 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       identity: null,
       teamId: teams[0],
       ...(blockedLabel ? { blockedLabel } : {}),
+      // Read again as Ajustes changes them (#1022): the connection outlives its settings.
+      settings: async () => {
+        const states = stateMapOf(objectOf((await opts.store.connection(row.id))?.config.issues).states);
+        return states ? { states } : {};
+      },
     });
   }
 
