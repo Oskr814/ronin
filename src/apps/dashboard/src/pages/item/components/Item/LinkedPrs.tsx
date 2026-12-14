@@ -40,7 +40,7 @@ export function LinkedPrTab({ item, pr }: { item: SnapshotItem; pr: Linked }) {
       </div>
       <p className="m">Vinculado a mano: ronin no lo trabaja. Su descripción y sus archivos están en su página.</p>
       <p>
-        <button className="btn-s" onClick={() => openSlice(item, pr.number)}>
+        <button className="btn-s" onClick={() => void openSlice(item, pr.number)}>
           Abrir {ref}
         </button>
       </p>
@@ -58,7 +58,7 @@ export function LinkedPrList({ item, linked }: { item: SnapshotItem; linked: Lin
         {linked.map((p) => (
           <div key={p.number} className={`sl ${p.state === 'closed' ? 'pending' : ''}`}>
             <GhIcon kind="pr" state={stateOf(p)} repo={item.repo} />
-            <button className="slt" title={`Abrir ${w.change.the} ${w.change.ref(p.number)}`} onClick={() => openSlice(item, p.number)}>
+            <button className="slt" title={`Abrir ${w.change.the} ${w.change.ref(p.number)}`} onClick={() => void openSlice(item, p.number)}>
               {w.change.ref(p.number)} {p.title ?? ''}
             </button>
             <a href={p.url} target="_blank" rel="noopener">

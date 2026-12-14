@@ -79,7 +79,7 @@ function SignIn() {
           {why}
         </p>
       ) : null}
-      <form className="login-form" onSubmit={submit}>
+      <form className="login-form" onSubmit={(event) => void submit(event)}>
         <label className="field">
           Correo
           <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
@@ -165,7 +165,7 @@ function SetPassword() {
   const invite = link.kind === 'invite';
   return (
     <Card title={invite ? 'Crea tu contraseña' : 'Cambia tu contraseña'} lead={`${link.name} · ${link.email}`}>
-      <form className="login-form" onSubmit={submit}>
+      <form className="login-form" onSubmit={(event) => void submit(event)}>
         <label className="field">
           Contraseña nueva
           <input type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />

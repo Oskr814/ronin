@@ -226,11 +226,11 @@ export function Jira({ x }: { x: IntegrationsData }) {
           }
           ctl={
             inUse ? (
-              <button className="btn-s danger" data-intjirastop onClick={stopJira}>
+              <button className="btn-s danger" data-intjirastop onClick={() => void stopJira()}>
                 Dejar de usar
               </button>
             ) : (
-              <button className="btn-s primary" data-intjiraissues disabled={!jira.scope || Boolean(x.issues)} onClick={chooseJira}>
+              <button className="btn-s primary" data-intjiraissues disabled={!jira.scope || Boolean(x.issues)} onClick={() => void chooseJira()}>
                 Usar JIRA
               </button>
             )

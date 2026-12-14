@@ -415,7 +415,7 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       clearTimeout(timer);
       reject(error);
     });
-    child.on('close', async (code) => {
+    const close = async (code: number | null) => {
       clearTimeout(timer);
       await Promise.all(writes);
       const output = finalResult;
@@ -427,7 +427,8 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       } else if (loginLost) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${loginLost.slice(0, 500)}` });
       else
         resolve({ kind: 'failed', output, message: `${command} exited with code ${code}: ${(stderr.trim() ? stderr : finalResult || lastSaid).slice(-2000)}` });
-    });
+    };
+    child.on('close', (code) => void close(code));
   });
 }
 

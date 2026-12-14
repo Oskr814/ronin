@@ -185,7 +185,7 @@ export function Upload({ repos, onClose }: { repos: string[]; onClose: () => voi
             <button className="btn-s" id="ru-no" onClick={close}>
               Cancelar
             </button>
-            <button className="btn-s primary" id="ru-yes" disabled={sending || !repo || (!file && !text.trim())} onClick={send}>
+            <button className="btn-s primary" id="ru-yes" disabled={sending || !repo || (!file && !text.trim())} onClick={() => void send()}>
               {sending ? 'Subiendo…' : 'Subir'}
             </button>
           </div>

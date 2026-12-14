@@ -136,7 +136,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
     });
   // A field of the repo: empty is none, but the portal's name stays as typed.
   const field = (key: string) =>
-    onCommit<HTMLInputElement | HTMLSelectElement>((el) => save({ [key]: el.value.trim() || (key === 'portalName' ? el.value : null) }));
+    onCommit<HTMLInputElement | HTMLSelectElement>((el) => void save({ [key]: el.value.trim() || (key === 'portalName' ? el.value : null) }));
   return (
     <>
       {crumbs}
@@ -280,7 +280,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                 defaultValue={r.concurrency ?? ''}
                 placeholder={String(d.defaults.concurrency)}
                 aria-label="Tareas en paralelo"
-                ref={onCommit((el) => save({ concurrency: el.value.trim() ? Number(el.value) : null }))}
+                ref={onCommit((el) => void save({ concurrency: el.value.trim() ? Number(el.value) : null }))}
               />
               <span className="aj-unit">a la vez</span>
             </>
@@ -296,7 +296,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
               on={r.knowledgeCode}
               data-ajknowledgecode=""
               label="Bitácora en las corridas que cambian código"
-              onToggle={() => save({ knowledgeCode: !r.knowledgeCode })}
+              onToggle={() => void save({ knowledgeCode: !r.knowledgeCode })}
             />
           }
         />
@@ -310,7 +310,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
               on={r.autoMerge}
               data-ajautomerge=""
               label={`Auto-merge en los ${w.change.many} de ronin`}
-              onToggle={() => save({ autoMerge: !r.autoMerge })}
+              onToggle={() => void save({ autoMerge: !r.autoMerge })}
             />
           }
         />
@@ -322,7 +322,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
               on={r.mergeAsAdmin}
               data-ajmergeasadmin=""
               label="Mergear como administrador lo aprobado en ronin"
-              onToggle={() => save({ mergeAsAdmin: !r.mergeAsAdmin })}
+              onToggle={() => void save({ mergeAsAdmin: !r.mergeAsAdmin })}
             />
           }
         />

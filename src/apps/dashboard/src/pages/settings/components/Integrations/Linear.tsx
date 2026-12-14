@@ -95,7 +95,7 @@ export function Linear({ x }: { x: IntegrationsData }) {
       placeholder="lin_api_…"
       aria-label="API key de Linear"
       disabled={!x.key}
-      ref={onCommit((el: HTMLInputElement) => setKey(el))}
+      ref={onCommit((el: HTMLInputElement) => void setKey(el))}
     />
   );
 
@@ -171,11 +171,11 @@ export function Linear({ x }: { x: IntegrationsData }) {
           }
           ctl={
             inUse ? (
-              <button className="btn-s danger" data-intlinearremove onClick={stopLinear}>
+              <button className="btn-s danger" data-intlinearremove onClick={() => void stopLinear()}>
                 Dejar de usar
               </button>
             ) : (
-              <button className="btn-s primary" data-intlinearissues disabled={!linear.scope || Boolean(x.issues)} onClick={chooseLinear}>
+              <button className="btn-s primary" data-intlinearissues disabled={!linear.scope || Boolean(x.issues)} onClick={() => void chooseLinear()}>
                 Usar Linear
               </button>
             )

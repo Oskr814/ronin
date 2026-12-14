@@ -199,7 +199,7 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
             <button className="btn-s" data-ajaddx onClick={onClose}>
               Cancelar
             </button>
-            <button className="btn-s primary" data-ajaddok disabled={sending || !ready} onClick={add}>
+            <button className="btn-s primary" data-ajaddok disabled={sending || !ready} onClick={() => void add()}>
               {sending ? 'Agregando…' : 'Agregar e invitar'}
             </button>
           </div>

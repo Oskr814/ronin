@@ -213,7 +213,7 @@ export function User({ data, login }: { data: Data; login: string }) {
               defaultValue={u.name ?? ''}
               placeholder={u.login}
               aria-label="Nombre"
-              ref={onCommit((el) => save({ name: el.value }))}
+              ref={onCommit((el) => void save({ name: el.value }))}
             />
           }
         />
@@ -236,7 +236,7 @@ export function User({ data, login }: { data: Data; login: string }) {
                 defaultValue={u.email ?? ''}
                 placeholder="persona@gmail.com"
                 aria-label="Correo"
-                ref={onCommit((el) => save({ email: el.value }))}
+                ref={onCommit((el) => void save({ email: el.value }))}
               />
             )
           }
@@ -287,7 +287,7 @@ export function User({ data, login }: { data: Data; login: string }) {
       </Sec>
       {u.envAdmin || me ? null : (
         <section className="aj-sec">
-          <button className="btn-s danger" data-ajremove onClick={remove}>
+          <button className="btn-s danger" data-ajremove onClick={() => void remove()}>
             Quitar de la lista
           </button>
           <p className="aj-foot">Deja de poder entrar al tablero. Su cuenta sigue, para el portal si la usa.</p>

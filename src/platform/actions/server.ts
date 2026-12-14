@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { log } from '../logger.js';
 import { ActionRefused, describeActions, validateAction, type ActionInput, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
@@ -93,7 +93,7 @@ export async function startActionsServer(opts: ActionsServerOptions): Promise<Ac
     }
   };
 
-  const server: Server = createServer(async (req, res) => {
+  const serve = async (req: IncomingMessage, res: ServerResponse) => {
     const send = (status: number, payload: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(payload));
@@ -119,7 +119,8 @@ export async function startActionsServer(opts: ActionsServerOptions): Promise<Ac
     queue = done.catch(() => {});
     const { status, payload } = await done;
     send(status, payload);
-  });
+  };
+  const server: Server = createServer((req, res) => void serve(req, res));
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
@@ -128,7 +129,9 @@ export async function startActionsServer(opts: ActionsServerOptions): Promise<Ac
     token,
     calls,
     report: () => report,
-    bind: (pid) => { root = pid; },
+    bind: (pid) => {
+      root = pid;
+    },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }

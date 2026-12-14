@@ -152,7 +152,7 @@ export function RequestView({
           setError(null);
         }}
         onGo={() =>
-          act(
+          void act(
             () => ok(client.requests[':n'].cancel.$post(params)),
             () => setCancelling(false),
           )
@@ -181,7 +181,7 @@ export function RequestView({
           const marked = deciding === 'aprobar' ? priorityPayload(priority) : undefined;
           const problem = deciding === 'aprobar' ? priorityProblem(priority) : null;
           if (problem) return setError(problem);
-          return act(
+          return void act(
             () =>
               ok(client.requests[':n'].decision.$post({ ...params, json: { decision: deciding, text: note.trim(), ...(marked ? { priority: marked } : {}) } })),
             () => {
@@ -244,7 +244,7 @@ export function RequestView({
             setError(null);
           }}
           onGo={() =>
-            act(
+            void act(
               () => ok(client.requests[':n'].skip.$post(params)),
               () => {
                 setSkipping(false);
@@ -314,7 +314,7 @@ export function RequestView({
           setCorrecting(true);
           setError(null);
         }}
-        onOk={() => act(() => ok(client.requests[':n'].understood.$post({ ...params, json: { ok: true } })))}
+        onOk={() => void act(() => ok(client.requests[':n'].understood.$post({ ...params, json: { ok: true } })))}
       />
     );
   } else if (d.replyToTeam) {

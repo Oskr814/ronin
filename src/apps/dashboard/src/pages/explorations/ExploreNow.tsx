@@ -212,7 +212,7 @@ export function ExploreNow({ repo, app, onClose }: { repo: string; app: string; 
           <button className="btn-s" id="xn-no" onClick={close}>
             Cancelar
           </button>
-          <button className="btn-s primary" id="xn-yes" ref={yes} disabled={sending || missing} onClick={send}>
+          <button className="btn-s primary" id="xn-yes" ref={yes} disabled={sending || missing} onClick={() => void send()}>
             {sending ? 'Lanzando…' : 'Explorar'}
           </button>
         </div>

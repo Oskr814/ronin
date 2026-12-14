@@ -129,7 +129,7 @@ export function WorkspaceList({ data }: { data: Data }) {
         <Row
           label=""
           ctl={
-            <button className="btn-s primary" data-ajwscreate disabled={!name.trim() || !finalSlug} onClick={create}>
+            <button className="btn-s primary" data-ajwscreate disabled={!name.trim() || !finalSlug} onClick={() => void create()}>
               Crear workspace
             </button>
           }
@@ -282,11 +282,14 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
             <div className="empty">Leyendo las integraciones…</div>
           )}
           <Sec title="Workspace">
-            <Row label="Nombre" ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit(rename)} />} />
+            <Row
+              label="Nombre"
+              ctl={<input className="aj-in" aria-label="Nombre del workspace" defaultValue={w.name} ref={onCommit((el) => void rename(el))} />}
+            />
             <Row
               label="Slug"
               desc="En las direcciones del tablero y en --workspace en la terminal. Minúsculas, números y guiones."
-              ctl={<input className="aj-in mono" aria-label="Slug del workspace" defaultValue={w.slug} ref={onCommit(reslug)} />}
+              ctl={<input className="aj-in mono" aria-label="Slug del workspace" defaultValue={w.slug} ref={onCommit((el) => void reslug(el))} />}
             />
           </Sec>
           <Sec title="Borrar">
@@ -294,7 +297,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
               label="Borrar el workspace"
               desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
               ctl={
-                <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={remove}>
+                <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={() => void remove()}>
                   Borrar
                 </button>
               }

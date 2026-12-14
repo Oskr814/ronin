@@ -40,7 +40,7 @@ export function Profile({ d }: { d: Page }) {
               defaultValue={p.name ?? ''}
               placeholder={d.me.login}
               aria-label="Nombre"
-              ref={onCommit((el) => save({ name: el.value }))}
+              ref={onCommit((el) => void save({ name: el.value }))}
             />
           }
         />
@@ -71,7 +71,7 @@ export function Profile({ d }: { d: Page }) {
                     data-ajlinear={t.key}
                     aria-label={`Tu usuario en ${t.team}`}
                     defaultValue={mine && t.people.some((x) => x.id === mine.id) ? mine.id : ''}
-                    ref={onCommit((el) => save({ linear: { key: t.key, id: el.value || null } }))}
+                    ref={onCommit((el) => void save({ linear: { key: t.key, id: el.value || null } }))}
                   >
                     <option value="">—</option>
                     {t.people.map((x) => (
@@ -92,10 +92,10 @@ export function Profile({ d }: { d: Page }) {
           desc="Solo en este navegador."
           ctl={
             <div className="aj-seg">
-              <button data-ajtheme="dark" aria-pressed={dark} onClick={() => theme('dark')}>
+              <button data-ajtheme="dark" aria-pressed={dark} onClick={() => void theme('dark')}>
                 Oscuro
               </button>
-              <button data-ajtheme="light" aria-pressed={!dark} onClick={() => theme('light')}>
+              <button data-ajtheme="light" aria-pressed={!dark} onClick={() => void theme('light')}>
                 Claro
               </button>
             </div>
@@ -158,7 +158,7 @@ export function Notifications({ d }: { d: Page }) {
                     data-e={id}
                     disabled={!email}
                     label={`${name} de ${n.repo}`}
-                    onToggle={() => toggle(n.repo, id, !n.events.includes(id))}
+                    onToggle={() => void toggle(n.repo, id, !n.events.includes(id))}
                   />
                 }
               />
@@ -229,7 +229,7 @@ function MyAccounts() {
           <span className="aj-acc">
             {/* Connected, it's taken out to put another (#713). */}
             {github ? (
-              <button className="btn-s danger" onClick={disconnect}>
+              <button className="btn-s danger" onClick={() => void disconnect()}>
                 Quitar
               </button>
             ) : (
@@ -241,7 +241,7 @@ function MyAccounts() {
                 data-myaccount="github"
                 placeholder="github_pat_…"
                 aria-label="Token de tu cuenta de GitHub"
-                ref={onCommit(connect)}
+                ref={onCommit((el) => void connect(el))}
               />
             )}
           </span>

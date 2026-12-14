@@ -202,7 +202,7 @@ export function Proposals({ d, cites, onDone }: { d: Detail; cites: Cites; onDon
       <Section title="Descartado" n={p.discarded.length} hint="lo que se habló y no pide trabajo nuevo">
         <div className="reu-discs">{discarded}</div>
       </Section>
-      {editable(d) && <ApproveBar d={d} f={f} busy={approving} anyCreated={anyCreated} onApprove={approve} onDiscard={discard} />}
+      {editable(d) && <ApproveBar d={d} f={f} busy={approving} anyCreated={anyCreated} onApprove={() => void approve()} onDiscard={() => void discard()} />}
     </>
   );
 }

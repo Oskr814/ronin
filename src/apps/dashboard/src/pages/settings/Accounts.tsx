@@ -63,7 +63,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
     p.source === 'tablero' ? (
       <>
         <span className="aj-ov">● Cambiado en el tablero</span>
-        <button data-ajplanreset={a} onClick={() => save({ plan: null })}>
+        <button data-ajplanreset={a} onClick={() => void save({ plan: null })}>
           Volver al de por defecto ({def.name})
         </button>
       </>
@@ -80,7 +80,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
         <span>
           El de lista de {p.name} es {usd(list)}
         </span>
-        <button data-ajprice={a} data-v="" onClick={() => save({ priceUsd: null })}>
+        <button data-ajprice={a} data-v="" onClick={() => void save({ priceUsd: null })}>
           Usar {usd(list)}
         </button>
       </>
@@ -110,7 +110,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
   const tokenSrc = c.tokenSet ? (
     <>
       <span className="ok-t">● Conectada</span>
-      <button data-ajtokenremove={a} onClick={removeToken}>
+      <button data-ajtokenremove={a} onClick={() => void removeToken()}>
         Quitar el token
       </button>
     </>
@@ -125,7 +125,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
         <Row
           label="Plan"
           ctl={
-            <select className="aj-in" data-ajplan={a} aria-label={`Plan de ${a}`} defaultValue={p.plan} ref={onCommit((el) => save({ plan: el.value }))}>
+            <select className="aj-in" data-ajplan={a} aria-label={`Plan de ${a}`} defaultValue={p.plan} ref={onCommit((el) => void save({ plan: el.value }))}>
               {d.plans.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
@@ -181,7 +181,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
                   data-ajtoken={a}
                   placeholder="sk-ant-oat…"
                   aria-label={`Token de ${a}`}
-                  ref={onCommit(setToken)}
+                  ref={onCommit((el) => void setToken(el))}
                 />
               )
             }

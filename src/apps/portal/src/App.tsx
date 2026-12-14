@@ -30,20 +30,34 @@ export function App() {
   }, [queryClient]);
   setUnauthorized(toLogin);
 
-  const enter = useCallback((me: Me) => {
-    queryClient.setQueryData(['me'], me);
-    setView({ kind: 'app' });
-  }, [queryClient]);
+  const enter = useCallback(
+    (me: Me) => {
+      queryClient.setQueryData(['me'], me);
+      setView({ kind: 'app' });
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
     if (view.kind !== 'checking') return;
-    queryClient.fetchQuery({ queryKey: ['me'], queryFn: () => ok(client.me.$get()) })
-      .then(() => setView({ kind: 'app' }), () => setView({ kind: 'login' }));
+    queryClient.fetchQuery({ queryKey: ['me'], queryFn: () => ok(client.me.$get()) }).then(
+      () => setView({ kind: 'app' }),
+      () => setView({ kind: 'login' }),
+    );
   }, [view.kind, queryClient]);
 
   if (view.kind === 'checking') return null;
   if (view.kind === 'login') return <Login onIn={enter} />;
-  if (view.kind === 'password') return <Password token={view.token} onIn={(me) => { history.replaceState(null, '', '/'); enter(me); }} />;
+  if (view.kind === 'password')
+    return (
+      <Password
+        token={view.token}
+        onIn={(me) => {
+          history.replaceState(null, '', '/');
+          enter(me);
+        }}
+      />
+    );
   return <Shell onOut={toLogin} />;
 }
 
@@ -94,21 +108,59 @@ function Shell({ onOut }: { onOut: () => void }) {
   return (
     <>
       <div className={`app ${menu ? 'menu' : ''}`}>
-        <Side me={me} requests={requests} current={n ? Number(n) : null} onUpdates={() => open('/novedades')} inUpdates={updates} onNew={() => open('/')} onOpen={(r) => open(`/p/${r}`)} onOut={async () => {
-          await ok(client.logout.$post()).catch(() => {});
-          onOut();
-        }} />
+        <Side
+          me={me}
+          requests={requests}
+          current={n ? Number(n) : null}
+          onUpdates={() => open('/novedades')}
+          inUpdates={updates}
+          onNew={() => open('/')}
+          onOpen={(r) => open(`/p/${r}`)}
+          onOut={() => {
+            void ok(client.logout.$post())
+              .catch(() => {})
+              .then(() => onOut());
+          }}
+        />
         {menu && <button className="side-scrim" aria-label="Cerrar el menú" onClick={() => setMenu(false)} />}
         <main className="main">
-          {stale && <div className="stale" role="status">Hay una versión nueva del portal. <button className="btn" onClick={() => location.reload()}>Recargar</button></div>}
-          {updates
-            ? <Updates key={path} release={release ? { repo: release[1], tag: decodeURIComponent(release[2]) } : undefined} onMenu={() => setMenu(!menu)} onZoom={setZoom} />
-            : n
-            ? <RequestView key={n} n={Number(n)} me={me} onMenu={() => setMenu(!menu)} onZoom={setZoom} onMissing={(why) => { setFlash(why); go('/', true); }} />
-            : <NewRequest me={me} flash={flash} onMenu={() => setMenu(!menu)} onSent={(r) => go(`/p/${r}`)} />}
+          {stale && (
+            <div className="stale" role="status">
+              Hay una versión nueva del portal.{' '}
+              <button className="btn" onClick={() => location.reload()}>
+                Recargar
+              </button>
+            </div>
+          )}
+          {updates ? (
+            <Updates
+              key={path}
+              release={release ? { repo: release[1], tag: decodeURIComponent(release[2]) } : undefined}
+              onMenu={() => setMenu(!menu)}
+              onZoom={setZoom}
+            />
+          ) : n ? (
+            <RequestView
+              key={n}
+              n={Number(n)}
+              me={me}
+              onMenu={() => setMenu(!menu)}
+              onZoom={setZoom}
+              onMissing={(why) => {
+                setFlash(why);
+                go('/', true);
+              }}
+            />
+          ) : (
+            <NewRequest me={me} flash={flash} onMenu={() => setMenu(!menu)} onSent={(r) => go(`/p/${r}`)} />
+          )}
         </main>
       </div>
-      {zoom && <button className="lb" aria-label="Cerrar imagen" onClick={() => setZoom(null)}><img src={zoom} alt="" /></button>}
+      {zoom && (
+        <button className="lb" aria-label="Cerrar imagen" onClick={() => setZoom(null)}>
+          <img src={zoom} alt="" />
+        </button>
+      )}
     </>
   );
 }

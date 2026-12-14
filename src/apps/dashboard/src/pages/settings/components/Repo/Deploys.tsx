@@ -55,7 +55,7 @@ export function Deploys({ repo, r, w, save }: { repo: string; r: Repo; w: Words;
                 placeholder="v{major}.{minor}.{patch+1}"
                 disabled={!r.deploy.selective && !r.deploy.auto}
                 aria-label="Patrón del tag del despliegue automático"
-                ref={onCommit((el) => save({ deploy: { auto: el.value.trim() || null } }))}
+                ref={onCommit((el) => void save({ deploy: { auto: el.value.trim() || null } }))}
               />
             }
           />

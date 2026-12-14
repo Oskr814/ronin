@@ -127,7 +127,7 @@ export function Meeting({ n, run }: { n: number; run?: string | null }) {
       <div className="pd-body" ref={body}>
         <div className="pd-cols">
           <div className="pd-main">
-            {tab !== 'runs' && <Now d={d} onRun={openRun} retrying={retrying} onRetry={retry} />}
+            {tab !== 'runs' && <Now d={d} onRun={openRun} retrying={retrying} onRetry={() => void retry()} />}
             {tab === 'props' ? (
               <>
                 <Proposals d={d} cites={cites} onDone={reload} />

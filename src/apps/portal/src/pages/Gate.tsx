@@ -4,12 +4,20 @@ import { client, ok, type Me } from '../api.js';
 // Before entering: the login, the forgotten password, and setting the
 // password from an emailed link.
 
-const Seal = () => <div className="seal seal-lg" aria-hidden="true">浪人</div>;
+const Seal = () => (
+  <div className="seal seal-lg" aria-hidden="true">
+    浪人
+  </div>
+);
 
 function Messages({ error, info }: { error: string | null; info?: string | null }) {
   return (
     <>
-      {error && <p className="msg-bad" role="alert">{error}</p>}
+      {error && (
+        <p className="msg-bad" role="alert">
+          {error}
+        </p>
+      )}
       {info && <p className="msg-ok">{info}</p>}
     </>
   );
@@ -22,7 +30,17 @@ function Card({ onSubmit, children }: { onSubmit?: (event: FormEvent) => void; c
     const first = form.current?.querySelector('input');
     if (first && !first.value) first.focus();
   }, []);
-  return <div className="gate">{onSubmit ? <form className="card" ref={form} onSubmit={onSubmit}>{children}</form> : <div className="card">{children}</div>}</div>;
+  return (
+    <div className="gate">
+      {onSubmit ? (
+        <form className="card" ref={form} onSubmit={onSubmit}>
+          {children}
+        </form>
+      ) : (
+        <div className="card">{children}</div>
+      )}
+    </div>
+  );
 }
 
 export function Login({ onIn }: { onIn: (me: Me) => void }) {
@@ -59,28 +77,55 @@ export function Login({ onIn }: { onIn: (me: Me) => void }) {
   };
 
   const emailField = (
-    <div className="field"><label htmlFor="em">Correo</label><input id="em" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+    <div className="field">
+      <label htmlFor="em">Correo</label>
+      <input id="em" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+    </div>
   );
 
   if (forgot) {
     return (
-      <Card onSubmit={submit} key="forgot">
-        <div className="head"><Seal /><h1>¿Olvidaste tu contraseña?</h1><p>Escribe tu correo y te mandamos un enlace para crear una nueva.</p></div>
+      <Card onSubmit={(event) => void submit(event)} key="forgot">
+        <div className="head">
+          <Seal />
+          <h1>¿Olvidaste tu contraseña?</h1>
+          <p>Escribe tu correo y te mandamos un enlace para crear una nueva.</p>
+        </div>
         {emailField}
         <Messages error={error} info={info} />
-        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Mandarme el enlace'}</button>
-        <div className="foot"><button type="button" className="linkish" onClick={() => switchTo(false)}>Volver a entrar</button></div>
+        <button className="btn primary" type="submit" disabled={busy}>
+          {busy ? 'Enviando…' : 'Mandarme el enlace'}
+        </button>
+        <div className="foot">
+          <button type="button" className="linkish" onClick={() => switchTo(false)}>
+            Volver a entrar
+          </button>
+        </div>
       </Card>
     );
   }
   return (
-    <Card onSubmit={submit} key="login">
-      <div className="head"><Seal /><h1>Pedidos de ajustes</h1><p>Pide cambios pequeños en tus aplicaciones. Al entrar eliges en cuál.</p></div>
+    <Card onSubmit={(event) => void submit(event)} key="login">
+      <div className="head">
+        <Seal />
+        <h1>Pedidos de ajustes</h1>
+        <p>Pide cambios pequeños en tus aplicaciones. Al entrar eliges en cuál.</p>
+      </div>
       {emailField}
-      <div className="field"><label htmlFor="pw">Contraseña</label><input id="pw" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+      <div className="field">
+        <label htmlFor="pw">Contraseña</label>
+        <input id="pw" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </div>
       <Messages error={error} info={info} />
-      <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-      <div className="foot"><button type="button" className="linkish" onClick={() => switchTo(true)}>¿Olvidaste tu contraseña?</button><span>¿No tienes cuenta? Pídesela al equipo de desarrollo.</span></div>
+      <button className="btn primary" type="submit" disabled={busy}>
+        {busy ? 'Entrando…' : 'Entrar'}
+      </button>
+      <div className="foot">
+        <button type="button" className="linkish" onClick={() => switchTo(true)}>
+          ¿Olvidaste tu contraseña?
+        </button>
+        <span>¿No tienes cuenta? Pídesela al equipo de desarrollo.</span>
+      </div>
     </Card>
   );
 }
@@ -111,9 +156,16 @@ export function Password({ token, onIn }: { token: string | null; onIn: (me: Me)
   if (link === null) {
     return (
       <Card>
-        <div className="head"><Seal /><h1>Enlace no válido</h1></div>
+        <div className="head">
+          <Seal />
+          <h1>Enlace no válido</h1>
+        </div>
         <Messages error={error} />
-        <div className="foot"><a className="linkish" href="/">Ir a entrar</a></div>
+        <div className="foot">
+          <a className="linkish" href="/">
+            Ir a entrar
+          </a>
+        </div>
       </Card>
     );
   }
@@ -137,12 +189,27 @@ export function Password({ token, onIn }: { token: string | null; onIn: (me: Me)
 
   const invite = link.kind === 'invite';
   return (
-    <Card onSubmit={submit}>
-      <div className="head"><Seal /><h1>{invite ? 'Crea tu contraseña' : 'Cambia tu contraseña'}</h1><p>{link.name} · {link.email}</p></div>
-      <div className="field"><label htmlFor="pw">Contraseña nueva</label><input id="pw" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(e) => setPassword(e.target.value)} /><small>Al menos 10 caracteres.</small></div>
-      <div className="field"><label htmlFor="pw2">Repítela</label><input id="pw2" type="password" autoComplete="new-password" minLength={10} required value={again} onChange={(e) => setAgain(e.target.value)} /></div>
+    <Card onSubmit={(event) => void submit(event)}>
+      <div className="head">
+        <Seal />
+        <h1>{invite ? 'Crea tu contraseña' : 'Cambia tu contraseña'}</h1>
+        <p>
+          {link.name} · {link.email}
+        </p>
+      </div>
+      <div className="field">
+        <label htmlFor="pw">Contraseña nueva</label>
+        <input id="pw" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <small>Al menos 10 caracteres.</small>
+      </div>
+      <div className="field">
+        <label htmlFor="pw2">Repítela</label>
+        <input id="pw2" type="password" autoComplete="new-password" minLength={10} required value={again} onChange={(e) => setAgain(e.target.value)} />
+      </div>
       <Messages error={error} />
-      <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : invite ? 'Crear contraseña y entrar' : 'Cambiar contraseña y entrar'}</button>
+      <button className="btn primary" type="submit" disabled={busy}>
+        {busy ? 'Guardando…' : invite ? 'Crear contraseña y entrar' : 'Cambiar contraseña y entrar'}
+      </button>
     </Card>
   );
 }

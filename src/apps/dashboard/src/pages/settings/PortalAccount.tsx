@@ -111,7 +111,14 @@ export function Account({ data, id }: { data: Data; id: string }) {
         <Row
           label="Nombre"
           ctl={
-            <input className="aj-in" maxLength={120} data-ajcname defaultValue={u.name} aria-label="Nombre" ref={onCommit((el) => write({ name: el.value }))} />
+            <input
+              className="aj-in"
+              maxLength={120}
+              data-ajcname
+              defaultValue={u.name}
+              aria-label="Nombre"
+              ref={onCommit((el) => void write({ name: el.value }))}
+            />
           }
         />
         <Row label="Correo" desc="Es con lo que entra: no se cambia. Si cambió de correo, se invita de nuevo." ctl={<span className="aj-ro">{u.email}</span>} />
@@ -207,7 +214,7 @@ export function Account({ data, id }: { data: Data; id: string }) {
           label={u.hasPassword ? 'Nueva contraseña' : 'Volver a mandar la invitación'}
           desc="Le llega un enlace que vence en 24 horas. Nadie más ve la contraseña."
           ctl={
-            <button className="btn-s" data-ajclink disabled={u.disabled || busy} onClick={() => write({}, true)}>
+            <button className="btn-s" data-ajclink disabled={u.disabled || busy} onClick={() => void write({}, true)}>
               Mandar enlace
             </button>
           }

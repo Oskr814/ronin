@@ -68,7 +68,7 @@ export function startRunner(db: Db): () => Promise<void> {
   let passes = 0;
   let busy = false;
   let stopped = false;
-  const timer = setInterval(async () => {
+  const pass = async () => {
     if (busy || stopped) return;
     busy = true;
     try {
@@ -82,7 +82,8 @@ export function startRunner(db: Db): () => Promise<void> {
     } finally {
       busy = false;
     }
-  }, POLL_MS);
+  };
+  const timer = setInterval(() => void pass(), POLL_MS);
   timer.unref();
   log.info(`cola: runner local ${runnerName()} tomando trabajos (tick: ${CAPS.tick}, eventos: ${CAPS.event})`);
   return async () => {

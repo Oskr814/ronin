@@ -126,7 +126,7 @@ export async function startLocalPublisher(opts: { repos?: () => Promise<RepoEntr
     } catch (error) {
       log.error('previews: no se pudieron leer las que están arriba', error);
     }
-    if (!stopped) timer = setTimeout(pass, opts.intervalMs ?? LOCAL_PUBLISH_INTERVAL_MS);
+    if (!stopped) timer = setTimeout(() => void pass(), opts.intervalMs ?? LOCAL_PUBLISH_INTERVAL_MS);
   };
   await pass();
 
