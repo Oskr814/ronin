@@ -17,6 +17,9 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
   const [sending, setSending] = useState(false);
   const done = currentRound(data).filter((c) => c.status === 'done');
   const going = (data?.actions ?? []).some((a) => a.status === 'pending' || a.status === 'running');
+  // The last send or discard that failed: nothing changed, and the bar says why.
+  const last = data?.actions?.[0];
+  const failed = last?.status === 'failed' && (last.action === 'send' || last.action === 'discard') ? last : null;
   if (!done.length || data?.owner !== me || !canDo(repo, 'acciones')) return null;
 
   const run = async (action: { action: 'discard' } | { action: 'send'; how: SendHow }) => {
@@ -40,6 +43,11 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
         </span>
       ) : (
         <>
+          {failed && (
+            <span className="bad" title={failed.error ?? undefined}>
+              {failed.error ?? `No se pudo ${failed.action === 'send' ? 'enviar' : 'descartar'}.`}
+            </span>
+          )}
           <button
             type="button"
             className="btn-s"

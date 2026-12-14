@@ -12358,6 +12358,14 @@ select.cv-pill {
   gap: var(--s-2);
   align-items: center;
 }
+.ftool .cmt-acts .bad {
+  max-width: 28ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--crit);
+  font-size: 12.5px;
+}
 .ftool .cmt-send {
   position: absolute;
   top: calc(100% + var(--s-2));

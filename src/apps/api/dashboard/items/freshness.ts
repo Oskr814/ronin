@@ -89,12 +89,20 @@ export function expireItem(repo: string, numbers: number[], { files = true } = {
 //   the runner is another process in a team's.
 // - `github`: what the probe of a repo saw change, without webhooks
 //   (personal mode, #503): as a webhook, with the numbers it could tell.
+// - `pr-changes`: the companion's changes, a push when they're sent.
 //
 // The page reads again on the same event (shell/state.ts, listenLive); the
 // request waits for the read this starts.
 export function applyLiveEvent(event: LiveEvent): void {
   const repo = event.repo;
   if (!repo) return;
+  // The changes asked of a PR's companion moved (#1028): one sent pushed,
+  // and the PR's commits and files are read again on the next look.
+  if (event.type === 'pr-changes' && typeof event.number === 'number') {
+    expireFiles(repo, event.number);
+    expireCommits(repo, event.number);
+    return;
+  }
   const ended = event.type === 'command' && (event.status === 'done' || event.status === 'failed');
   if (!ended && event.type !== 'github') return;
 
