@@ -12,7 +12,7 @@ import {
 
 describe('visibleMarkdown', () => {
   it('is empty when the text is only an HTML comment', () => {
-    expect(visibleMarkdown('<!-- agentic-hub:request-full-review:review:abc -->')).toBe('');
+    expect(visibleMarkdown('<!-- review-bot:full-review:abc -->')).toBe('');
     expect(visibleMarkdown('  <!-- x -->\n')).toBe('');
   });
 

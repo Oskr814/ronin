@@ -533,7 +533,7 @@ describe('an item’s page', () => {
           reviews: [
             {
               author: 'review-bot',
-              body: '<!-- agentic-hub:request-full-review:review:abc -->',
+              body: '<!-- review-bot:full-review:abc -->',
               state: 'COMMENTED',
               submittedAt: '2026-10-21T14:00:00Z',
             },

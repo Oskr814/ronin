@@ -70,7 +70,7 @@ export function imageUrl(raw: string, hosts = mdImageHosts()): URL | null {
   return url;
 }
 
-async function readImage(url: URL, hops = 0): Promise<{ data: Uint8Array; type: string } | null> {
+async function readImage(url: URL, hops = 0): Promise<{ data: Uint8Array<ArrayBuffer>; type: string } | null> {
   if (hops > MAX_REDIRECTS) return null;
   if (!(await publicHost(url.hostname))) return null;
 
