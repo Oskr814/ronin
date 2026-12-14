@@ -104,6 +104,12 @@ export interface WorkReflection {
   blocked: boolean;
 }
 
+// The states a work is closed in on the tracker: the only ones reflecting
+// it can move a closed work to (reflectState never reopens one).
+export function isClosingState(state: WorkState): boolean {
+  return state === 'done' || state === 'discarded';
+}
+
 export interface TaskView {
   position: number;
   title: string;
@@ -163,7 +169,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>>;
   // Moves the tracker's state to the one mapped for `state` (configured per
   // connection), and shows the block or takes it off. Already like that:
-  // nothing. No way to the state: no_transition.
+  // nothing. No way to the state: no_transition. A closed work stays
+  // closed: an open state moves nothing (a person closed it, or ronin did
+  // when it ended; reopening one is never a reflection), and done or
+  // discarded only changes how it was closed.
   reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void>;
   // The work's comments, the oldest first: the last `last` (all of them
   // without it). ronin's own come too, with the key's marker as written.

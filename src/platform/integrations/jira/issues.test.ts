@@ -97,12 +97,12 @@ describe('JiraIssues', () => {
     const ref = open('Exportar');
     const names: string[] = [];
 
-    for (const state of ['in_progress', 'in_review', 'done', 'ready'] as const) {
+    for (const state of ['ready', 'in_progress', 'in_review', 'done'] as const) {
       await issues.reflectState(ref, { state, blocked: false });
       names.push(sim.statusOf(ref.id).name);
     }
 
-    expect(names).toEqual(['En curso', 'En revisión', 'Finalizada', 'Tareas por hacer']);
+    expect(names).toEqual(['Tareas por hacer', 'En curso', 'En revisión', 'Finalizada']);
   });
 
   it('without a review status, in review stays in progress and writes nothing', async () => {
@@ -117,7 +117,7 @@ describe('JiraIssues', () => {
     expect(sim.requests.slice(before).filter((r) => !r.startsWith('GET'))).toEqual([]);
   });
 
-  it('discards to a canceled status if there is one, if not to done with a label that reopening takes off', async () => {
+  it('discards to a canceled status if there is one, if not to done with a label that stays until a person reopens it', async () => {
     const withCanceled = await setup({ canceled: true });
     const plain = await setup();
     const a = withCanceled.open('Descartar');
@@ -127,11 +127,15 @@ describe('JiraIssues', () => {
     await plain.issues.reflectState(b, { state: 'discarded', blocked: false });
     const discarded = await plain.issues.get(b);
     await plain.issues.reflectState(b, { state: 'in_progress', blocked: false });
+    const stillDiscarded = await plain.issues.get(b);
+    plain.sim.edit(b.id, { statusId: plain.sim.statusNamed('Tareas por hacer').id });
+    await plain.issues.reflectState(b, { state: 'in_progress', blocked: false });
 
     expect(withCanceled.sim.statusOf(a.id).name).toBe('Cancelada');
     expect(withCanceled.sim.issues.get(a.id)!.labels).toEqual([]);
     expect(discarded).toMatchObject({ status: 'closed', closedReason: 'not_planned', stateName: 'Finalizada' });
-    expect(await plain.issues.get(b)).toMatchObject({ status: 'open', closedReason: null });
+    expect(stillDiscarded).toMatchObject({ status: 'closed', closedReason: 'not_planned', stateName: 'Finalizada' });
+    expect(await plain.issues.get(b)).toMatchObject({ status: 'open', closedReason: null, stateName: 'En curso' });
     expect(plain.sim.issues.get(b.id)!.labels).toEqual([]);
   });
 

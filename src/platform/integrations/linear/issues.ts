@@ -2,17 +2,18 @@ import type { ActorProfile } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ProjectRef } from '../contract/code.js';
-import type {
-  ClosedReason,
-  ExternalWork,
-  IssuesCapabilities,
-  IssuesIntegration,
-  NewProject,
-  NewWork,
-  Planning,
-  WorkComment,
-  WorkImage,
-  WorkReflection,
+import {
+  isClosingState,
+  type ClosedReason,
+  type ExternalWork,
+  type IssuesCapabilities,
+  type IssuesIntegration,
+  type NewProject,
+  type NewWork,
+  type Planning,
+  type WorkComment,
+  type WorkImage,
+  type WorkReflection,
 } from '../contract/issues.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
@@ -39,6 +40,8 @@ import { stateFor } from './states.js';
 //   in review → a started state with "review" in its name, if the team has
 //               one; if not, the same as in progress
 //   done → completed; discarded → canceled
+// A closed issue (completed, canceled) stays closed: an open state doesn't
+// reopen it, and only done or discarded moves it.
 // A block is a label of the team's (ronin:blocked by default), made the
 // first time it's needed; it doesn't move the state.
 
@@ -187,7 +190,9 @@ export class LinearIssues implements IssuesIntegration {
   async reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void> {
     const node = await this.node(ref);
     const team = await this.teamOf();
-    const target = stateFor(reflection.state, node.state, team.states);
+    // A closed one (completed, canceled) stays closed: an open state doesn't reopen it.
+    const stays = CLOSED.has(node.state.type) && !isClosingState(reflection.state);
+    const target = stays ? null : stateFor(reflection.state, node.state, team.states);
     const labels = node.labels.nodes.map((l) => l.id);
     const blocked = node.labels.nodes.find((l) => l.name === this.blockedLabel);
 

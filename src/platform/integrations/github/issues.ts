@@ -51,11 +51,13 @@ import {
 // GitHub id. A comment's idempotency key rides in a hidden marker, as in
 // GithubCode. GitHub has no states of its own beyond open and closed, and
 // ronin doesn't use its labels (#970): a state is reflected only by closing
-// or reopening the issue (STATES), and a block isn't shown, the model and
+// the issue (STATES), never by reopening it, and a block isn't shown, the model and
 // the dashboard keep it. A work's tasks show as the slice checklist of its
 // description (checklist.ts): no sub-issues.
 
-// What one WorkState looks like on GitHub: open or closed, and why it was closed.
+// What one WorkState looks like on GitHub: open or closed, and why it was
+// closed. An open one is how ronin leaves it: reflecting it doesn't reopen
+// a closed issue.
 interface GithubStateReflection {
   state: 'open' | 'closed';
   // Only when closed; completed if not given.
@@ -215,19 +217,20 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
     return { items, next: encodeCursor({ v: 1, repos } satisfies CursorState), hasMore };
   }
 
-  // Closed or reopened, only when it isn't already like that. The block
-  // isn't shown on GitHub (#970): nothing is written for it.
+  // Closed, or its reason changed, only when it isn't already like that.
+  // An open state never reopens it: a person who closed it while a
+  // reflection waited (a ready one, seconds after it was created) ended the
+  // work, and the model reads that close (ingest.ts). The block isn't shown
+  // on GitHub (#970): nothing is written for it.
   async reflectState(ref: ExternalRef, { state }: WorkReflection): Promise<void> {
     const { repo, number } = this.parseRef(ref);
     const want = STATES[state];
+    // Read even for an open state: a ref to nothing says not_found.
     const issue = await this.readIssue(repo, number);
     const reason = want.reason ?? 'completed';
-    const close = want.state === 'closed' && (issue.state !== 'closed' || reasonOf(issue) !== reason);
-    const reopen = want.state === 'open' && issue.state === 'closed';
-    const path = `/repos/${repo.fullName}/issues/${number}`;
+    if (want.state === 'open' || (issue.state === 'closed' && reasonOf(issue) === reason)) return;
 
-    if (reopen) await this.client.rest('PATCH', path, { state: 'open' });
-    if (close) await this.client.rest('PATCH', path, { state: 'closed', state_reason: reason });
+    await this.client.rest('PATCH', `/repos/${repo.fullName}/issues/${number}`, { state: 'closed', state_reason: reason });
   }
 
   // The slice checklist of its description, from the tasks: the lines it
