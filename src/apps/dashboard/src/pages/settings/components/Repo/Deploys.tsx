@@ -6,7 +6,7 @@ import { onCommit, Row, Sec, Switch } from '@apps/dashboard/src/pages/settings/p
 export function Deploys({ repo, r, w, save }: { repo: string; r: Repo; w: Words; save: (body: Record<string, unknown>) => Promise<void> }) {
   const deploy = (key: 'on' | 'prerelease' | 'selective', on: boolean) => {
     if (key === 'on' && !on && !confirm(`¿Dejar de desplegar ${repo} desde el tablero?`)) return;
-    save({ deploy: { [key]: on } });
+    void save({ deploy: { [key]: on } });
   };
 
   return (

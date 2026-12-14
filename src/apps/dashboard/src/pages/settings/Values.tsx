@@ -59,7 +59,7 @@ function SettingRow({ s }: { s: Setting }) {
           aria-label={label}
           ref={onCommit((el) => {
             const value = Number(el.value);
-            save(s.key, el.value.trim() === '' || !Number.isFinite(value) ? NaN : value);
+            void save(s.key, el.value.trim() === '' || !Number.isFinite(value) ? NaN : value);
           })}
         />
         <span className="aj-unit">{unit}</span>

@@ -128,7 +128,7 @@ export function useReview(v: ItemPage | null) {
       await ok(client.api.items[':id'].files.actions.$post({ param: itemParam(id), json: { action: 'discard' } }));
       setP(null);
       shell.toast('Descartaste tu revisión.');
-      v.files.reread();
+      void v.files.reread();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
       setP({ ...p, sending: false, error: `No se pudo: ${(e as Error).message}` });

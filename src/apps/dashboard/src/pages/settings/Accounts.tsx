@@ -153,7 +153,7 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
                 aria-label={`Precio al mes de ${a}`}
                 ref={onCommit((el) => {
                   const value = Number(el.value);
-                  save({ priceUsd: el.value.trim() === '' ? null : Number.isFinite(value) ? value : NaN });
+                  void save({ priceUsd: el.value.trim() === '' ? null : Number.isFinite(value) ? value : NaN });
                 })}
               />
               <span className="aj-unit">al mes</span>

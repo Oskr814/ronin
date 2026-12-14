@@ -14,7 +14,9 @@ describe('useFlash (#372)', () => {
     expect(result.current).toBe(false);
     rerender({ status: 'blocked' });
     expect(result.current).toBe(true);
-    act(() => vi.advanceTimersByTime(FLASH_MS));
+    act(() => {
+      vi.advanceTimersByTime(FLASH_MS);
+    });
     expect(result.current).toBe(false);
     rerender({ status: 'open' });
     expect(result.current).toBe(false);

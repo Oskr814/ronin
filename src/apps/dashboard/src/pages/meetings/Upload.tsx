@@ -53,7 +53,7 @@ export function Upload({ repos, onClose }: { repos: string[]; onClose: () => voi
       const out = (await ok(client.api.meetings.$post({ json: body }))) as MeetingRow;
       onClose();
       shell.toast(`Listo: subiste las notas como R-${out.number}.`);
-      refresh();
+      void refresh();
       shell.openMeeting(out.number);
     } catch (e) {
       setSending(false);

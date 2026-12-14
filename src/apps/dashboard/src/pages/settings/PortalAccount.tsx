@@ -81,7 +81,7 @@ export function Account({ data, id }: { data: Data; id: string }) {
     if (on) keys.add(key);
     else keys.delete(key);
     // Apps no longer in the portal stay as they are.
-    write({ grants: [...gone, ...portal.apps.filter((a) => keys.has(appKey(a))).map((a) => ({ repo: a.repo, app: a.app }))] });
+    void write({ grants: [...gone, ...portal.apps.filter((a) => keys.has(appKey(a))).map((a) => ({ repo: a.repo, app: a.app }))] });
   };
   return (
     <>
@@ -173,7 +173,7 @@ export function Account({ data, id }: { data: Data; id: string }) {
                 aria-label="Pedidos por día"
                 ref={onCommit((el) => {
                   const raw = el.value.trim();
-                  write({ dailyLimit: raw === '' ? null : Number(raw) });
+                  void write({ dailyLimit: raw === '' ? null : Number(raw) });
                 })}
               />
               <span className="aj-unit">pedidos</span>
@@ -222,7 +222,7 @@ export function Account({ data, id }: { data: Data; id: string }) {
               disabled={busy}
               onClick={() => {
                 if (!u.disabled && !confirm(`¿Desactivar la cuenta de ${u.name}? Sus sesiones se cierran al momento.`)) return;
-                write({ disabled: !u.disabled });
+                void write({ disabled: !u.disabled });
               }}
             >
               {u.disabled ? 'Reactivar' : 'Desactivar'}

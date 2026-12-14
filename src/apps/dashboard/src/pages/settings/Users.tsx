@@ -153,7 +153,7 @@ export function User({ data, login }: { data: Data; login: string }) {
   const role = (r: 'admin' | 'member') => {
     if (u.role === r) return;
     if (r === 'admin' && !confirm(`¿Hacer administrador a ${u.name || login}? Va a ver todos los repositorios y a poder cambiar todos los ajustes.`)) return;
-    save({ role: r });
+    void save({ role: r });
   };
   const remove = async () => {
     if (!confirm(`¿Quitar a ${u.name || login} de la lista?`)) return;

@@ -23,7 +23,10 @@ const CONTEXT = {
 };
 
 function lines(record: RunRecord): any[] {
-  return readFileSync(record.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  return readFileSync(record.path, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
 }
 
 describe('RunRecord', () => {
@@ -34,7 +37,10 @@ describe('RunRecord', () => {
   });
 
   it("names a portal request's run after it (#132)", () => {
-    const record = RunRecord.start({ repo: 'northwind/shoppingcart', taskType: 'portal-request', label: 'pedido P-2', portalRequest: 2, account: 'northwind', worktree: '/w' }, new Date(2026, 9, 17, 11, 24, 9));
+    const record = RunRecord.start(
+      { repo: 'northwind/shoppingcart', taskType: 'portal-request', label: 'pedido P-2', portalRequest: 2, account: 'northwind', worktree: '/w' },
+      new Date(2026, 9, 17, 11, 24, 9),
+    );
     expect(record.runId).toMatch(/^20261017T112409-portal-request-p2-[0-9a-f]{4}$/);
     expect(lines(record)[0]).toMatchObject({ portalRequest: 2 });
   });
@@ -44,14 +50,14 @@ describe('RunRecord', () => {
     expect(lines(record)[0]).toMatchObject({ type: 'run_start', runId: record.runId, ...CONTEXT, pid: process.pid });
   });
 
-  it('adds the steps as they happen and ends with the outcome and totals', () => {
+  it('adds the steps as they happen and ends with the outcome and totals', async () => {
     const start = new Date('2026-10-16T01:00:00Z');
     const record = RunRecord.start(CONTEXT, start);
     record.step({ kind: 'text', text: 'Arranco la slice 2' });
     record.step({ kind: 'tool', name: 'Bash', summary: '$ pnpm test' });
     record.step({ kind: 'tool_error', text: '1 test falla' });
     record.result({ sessionId: 's1', costUsd: 0.42, outputTokens: 900 });
-    record.end('ok', undefined, new Date('2026-10-16T01:06:00Z'));
+    await record.end('ok', undefined, new Date('2026-10-16T01:06:00Z'));
 
     const [, text, tool, toolError, end] = lines(record);
     expect(text).toMatchObject({ type: 'text', text: 'Arranco la slice 2' });
@@ -69,9 +75,9 @@ describe('RunRecord', () => {
     });
   });
 
-  it("keeps the error's message on a failed run", () => {
+  it("keeps the error's message on a failed run", async () => {
     const record = RunRecord.start(CONTEXT);
-    record.end('timeout', new Error('claude timed out after 1800000ms'));
+    await record.end('timeout', new Error('claude timed out after 1800000ms'));
     expect(lines(record).at(-1)).toMatchObject({ outcome: 'timeout', error: 'claude timed out after 1800000ms' });
   });
 
@@ -93,7 +99,7 @@ describe('RunRecord', () => {
     const record = RunRecord.start(CONTEXT);
     expect(() => {
       record.step({ kind: 'text', text: 'x' });
-      record.end('ok');
+      void record.end('ok');
     }).not.toThrow();
   });
 });

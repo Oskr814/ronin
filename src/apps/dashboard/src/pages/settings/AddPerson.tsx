@@ -71,7 +71,7 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
     }
   };
   const enter = (event: React.KeyboardEvent) => {
-    if (event.key === 'Enter' && ready) add();
+    if (event.key === 'Enter' && ready) void add();
   };
   const switchTo = (k: 'equipo' | 'portal') => {
     setKind(k);

@@ -228,7 +228,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
                   data-ajnotify={mail}
                   onClick={() => {
                     if (!confirm(`¿Quitar ${mail} de portal.notifyTo? Si es de alguien del equipo, recibe lo que elija en Notificaciones.`)) return;
-                    save({ notifyTo: r.portal!.notifyTo.filter((m) => m !== mail) });
+                    void save({ notifyTo: r.portal!.notifyTo.filter((m) => m !== mail) });
                   }}
                 >
                   Quitar
