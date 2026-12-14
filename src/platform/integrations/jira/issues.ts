@@ -1,4 +1,4 @@
-import type { ActorProfile, WorkState } from '@platform/db/schema.js';
+import type { ActorProfile } from '@platform/db/schema.js';
 import type { ProjectRef } from '../contract/code.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page, type WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
@@ -13,13 +13,14 @@ import {
   type WorkReflection,
   type WorkType,
 } from '../contract/issues.js';
+import type { TrackerStatuses } from '../contract/states.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
 import { JiraProjects } from './projects.js';
 import { siteOf, type JiraClient } from './client.js';
 import { decodeCursor, encodeCursor, jqlMinute, nextPage, quoted, searchIssues, searchWords } from './search.js';
-import { fits, isCanceled, isReview, nextTransition, transitionFor } from './states.js';
-import { FIELDS, PROPERTY, type JiraCommentNode, type JiraIssueNode, type JiraTransition, type JiraUser } from './types.js';
+import { FIELDS, PROPERTY, type JiraCommentNode, type JiraIssueNode, type JiraUser } from './types.js';
+import { JiraWorkflow, type JiraSettings } from './workflow.js';
 
 // The issues role on JIRA Cloud (#501). A connection covers the issues of
 // one project (the workspace's scope, `issues_scope.jira`), with a person's
@@ -30,7 +31,8 @@ import { FIELDS, PROPERTY, type JiraCommentNode, type JiraIssueNode, type JiraTr
 // ronin's idempotency key rides in an issue property and a comment
 // property (`ronin`), which JIRA keeps and doesn't show.
 //
-// The states move through the workflow's transitions (states.ts). A block
+// The states move through the workflow's transitions, to the statuses
+// Ajustes maps them to, or as states.ts guesses (workflow.ts). A block
 // is a label (ronin:blocked by default), and so is a work discarded where
 // the project has no canceled status (ronin:discarded): labels don't move
 // the state. A closed issue (its status in the done category) stays
@@ -57,16 +59,6 @@ export interface JiraIssuesOptions {
   settings?: () => Promise<JiraSettings>;
 }
 
-// The connection's settings (connections.config.issues).
-export interface JiraSettings {
-  // The issue type's id a work without one is created as.
-  defaultType?: string;
-}
-
-// How long the settings and the project's issue types are kept before reading them again.
-const SETTINGS_TTL_MS = 30_000;
-const TYPES_TTL_MS = 10 * 60_000;
-
 const ISSUE_KEY = /^[a-z][a-z0-9_]*-\d+$/i;
 // How far back create looks for one it made with the key.
 const CREATED_LOOKBACK = 100;
@@ -90,9 +82,7 @@ export class JiraIssues implements IssuesIntegration {
   private readonly blockedLabel: string;
   private readonly discardedLabel: string;
   private readonly pageSize: number;
-  private readonly readSettings: () => Promise<JiraSettings>;
-  private readonly settingsRead = new Fresh<JiraSettings>(SETTINGS_TTL_MS);
-  private readonly typesRead = new Fresh<IssueType[]>(TYPES_TTL_MS);
+  private readonly workflow: JiraWorkflow;
   // Its epics (#954).
   readonly projects: ProjectsRead;
 
@@ -117,7 +107,7 @@ export class JiraIssues implements IssuesIntegration {
     this.blockedLabel = opts.blockedLabel ?? 'ronin:blocked';
     this.discardedLabel = opts.discardedLabel ?? 'ronin:discarded';
     this.pageSize = opts.pageSize ?? 50;
-    this.readSettings = opts.settings ?? (async () => ({}));
+    this.workflow = new JiraWorkflow(this.client, this.project, opts.settings ?? (async () => ({})));
     this.projects = new JiraProjects({
       connectionId: this.connectionId,
       client: this.client,
@@ -128,7 +118,9 @@ export class JiraIssues implements IssuesIntegration {
   }
 
   async get(ref: ExternalRef): Promise<ExternalWork> {
-    return this.toWork(await this.node(ref.id));
+    const [node] = await Promise.all([this.node(ref.id), this.workflow.settings()]);
+
+    return this.toWork(node);
   }
 
   // In the connection's project, as `work.type` or the default type
@@ -155,7 +147,7 @@ export class JiraIssues implements IssuesIntegration {
     const created = await this.client.request<{ id: string }>('POST', '/rest/api/3/issue', {
       fields: {
         project: { key: this.project },
-        issuetype: { id: await this.typeFor(work.type) },
+        issuetype: { id: await this.workflow.typeFor(work.type) },
         summary: work.title,
         description: markdownToAdf(work.body),
         ...(work.assignee ? { assignee: { accountId: work.assignee.id } } : {}),
@@ -175,6 +167,7 @@ export class JiraIssues implements IssuesIntegration {
 
   async changedSince(cursor: Cursor | null): Promise<Page<ExternalWork>> {
     const c = decodeCursor(cursor);
+    await this.workflow.settings();
     const since = c.since ? ` AND updated >= ${quoted(jqlMinute(c.since, this.timeZone))}` : '';
     const page = await searchIssues(this.client, `project = ${quoted(this.project)}${since} ORDER BY updated ASC`, {
       max: this.pageSize,
@@ -188,7 +181,7 @@ export class JiraIssues implements IssuesIntegration {
   async reflectState(ref: ExternalRef, reflection: WorkReflection): Promise<void> {
     const node = await this.node(ref.id);
     const stays = node.fields.status.statusCategory.key === 'done' && !isClosingState(reflection.state);
-    const target = stays ? null : await this.moveTo(node, reflection.state);
+    const moved = stays ? null : await this.workflow.moveTo(node, reflection.state);
 
     const labels = new Set(node.fields.labels);
     const add: string[] = [];
@@ -198,7 +191,7 @@ export class JiraIssues implements IssuesIntegration {
       if (!on && labels.has(label)) remove.push(label);
     };
     want(this.blockedLabel, reflection.blocked);
-    if (!stays) want(this.discardedLabel, reflection.state === 'discarded' && !isCanceled(target ?? node.fields.status));
+    if (moved) want(this.discardedLabel, reflection.state === 'discarded' && !moved.discarded);
     if (!add.length && !remove.length) return;
 
     await this.client.request('PUT', `/rest/api/3/issue/${node.id}`, {
@@ -304,47 +297,15 @@ export class JiraIssues implements IssuesIntegration {
     await this.client.request('DELETE', `/rest/api/3/issue/${ref.id}/remotelink?${params}`);
   }
 
-  // A linked pull request merged (#945): one step forward in its workflow (states.ts).
+  // A linked pull request merged (#945): forward in its workflow (workflow.ts).
   async advance(ref: ExternalRef): Promise<string | null> {
-    const node = await this.node(ref.id);
-    const { transitions } = await this.client.request<{ transitions: JiraTransition[] }>('GET', `/rest/api/3/issue/${node.id}/transitions`);
-    const next = nextTransition(node.fields.status, transitions);
-    if (!next) return null;
-
-    await this.client.request('POST', `/rest/api/3/issue/${node.id}/transitions`, { transition: { id: next.id } });
-
-    return next.to.name;
+    return this.workflow.advance(await this.node(ref.id));
   }
 
   private async list(jql: string, first = this.pageSize): Promise<ExternalWork[]> {
     const page = await searchIssues(this.client, jql, { max: Math.min(first, 100) });
 
     return page.issues.slice(0, first).map((n) => this.toWork(n));
-  }
-
-  // Moves it to `state` through a transition, unless it's already there;
-  // returns the status it went to, or null if it didn't move.
-  private async moveTo(node: JiraIssueNode, state: WorkState): Promise<JiraIssueNode['fields']['status'] | null> {
-    const status = node.fields.status;
-    if (fits(state, status)) return null;
-
-    const { transitions } = await this.client.request<{ transitions: JiraTransition[] }>('GET', `/rest/api/3/issue/${node.id}/transitions`);
-    if (
-      state === 'in_review' &&
-      fits(
-        state,
-        status,
-        transitions.some((t) => isReview(t.to)),
-      )
-    )
-      return null;
-
-    const transition = transitionFor(state, transitions);
-    if (!transition) throw new IntegrationError('no_transition', `JIRA: ${node.key} no tiene cómo pasar de «${status.name}» a ${state}`);
-
-    await this.client.request('POST', `/rest/api/3/issue/${node.id}/transitions`, { transition: { id: transition.id } });
-
-    return transition.to;
   }
 
   private async node(idOrKey: string): Promise<JiraIssueNode> {
@@ -372,40 +333,12 @@ export class JiraIssues implements IssuesIntegration {
     return { connectionId: this.connectionId, kind: 'comment', id: c.id, url: `${this.site}/browse/${node.key}?focusedCommentId=${c.id}` };
   }
 
-  // The project's standard types, without epics or subtasks. The default
-  // is the connection's, if the project still has it; else a task, if it
-  // has one, or its first.
-  async workTypes(): Promise<WorkType[]> {
-    const [types, settings] = await Promise.all([this.issueTypes(), this.settings()]);
-    const chosen = types.find((t) => t.id === settings.defaultType) ?? types.find((t) => /^(task|tarea)$/i.test(t.name)) ?? types[0];
-
-    return types.map((t) => ({ id: t.id, name: t.name, default: t === chosen }));
+  workTypes(): Promise<WorkType[]> {
+    return this.workflow.workTypes();
   }
 
-  private async typeFor(type: string | undefined): Promise<string> {
-    const types = await this.workTypes();
-    if (type) {
-      if (!types.some((t) => t.id === type)) throw new IntegrationError('invalid', `JIRA: el proyecto ${this.project} ya no tiene ese tipo de incidencia`);
-
-      return type;
-    }
-
-    const chosen = types.find((t) => t.default);
-    if (!chosen) throw new IntegrationError('invalid', `JIRA: el proyecto ${this.project} no tiene un tipo de incidencia en el que crear`);
-
-    return chosen.id;
-  }
-
-  private issueTypes(): Promise<IssueType[]> {
-    return this.typesRead.get(() =>
-      this.client
-        .request<{ issueTypes?: IssueType[]; values?: IssueType[] }>('GET', `/rest/api/3/issue/createmeta/${encodeURIComponent(this.project)}/issuetypes`)
-        .then((data) => (data.issueTypes ?? data.values ?? []).filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0)),
-    );
-  }
-
-  private settings(): Promise<JiraSettings> {
-    return this.settingsRead.get(this.readSettings);
+  statuses(): Promise<TrackerStatuses> {
+    return this.workflow.statuses();
   }
 
   private toWork(n: JiraIssueNode): ExternalWork {
@@ -420,7 +353,7 @@ export class JiraIssues implements IssuesIntegration {
       body: adfToMarkdown(n.fields.description),
       status: closed ? 'closed' : 'open',
       stateName: status.name,
-      closedReason: closed ? (isCanceled(status) || labels.includes(this.discardedLabel) ? 'not_planned' : 'completed') : null,
+      closedReason: closed ? (this.workflow.isDiscarded(status) || labels.includes(this.discardedLabel) ? 'not_planned' : 'completed') : null,
       assignee: n.fields.assignee
         ? { id: n.fields.assignee.accountId, ...(n.fields.assignee.displayName ? { login: n.fields.assignee.displayName } : {}) }
         : null,
@@ -432,32 +365,5 @@ export class JiraIssues implements IssuesIntegration {
       url,
       updatedAt: new Date(n.fields.updated),
     };
-  }
-}
-
-interface IssueType {
-  id: string;
-  name: string;
-  subtask?: boolean;
-  hierarchyLevel?: number;
-}
-
-// A read kept for `ttl` ms; a failed one isn't kept.
-class Fresh<T> {
-  private last: { at: number; value: Promise<T> } | null = null;
-
-  constructor(private readonly ttl: number) {}
-
-  get(read: () => Promise<T>): Promise<T> {
-    if (this.last && Date.now() - this.last.at < this.ttl) return this.last.value;
-
-    const value = read();
-    const last = { at: Date.now(), value };
-    this.last = last;
-    value.catch(() => {
-      if (this.last === last) this.last = null;
-    });
-
-    return value;
   }
 }

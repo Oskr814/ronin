@@ -20,6 +20,7 @@ import { notifyChange } from '@platform/events/changes.js';
 import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
 import { jiraView, removeJira, setJiraCredential, setJiraProject } from './jira.js';
 import { jiraTypes, setJiraType } from './jira-settings.js';
+import { rereadTrackerStates, setTrackerStates, trackerStates, type Tracker } from './tracker-states.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
 import { readTeam } from '../access/team.js';
@@ -180,13 +181,18 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     // What can be chosen for issues now: GitHub Issues, on the code
     // connection when it's GitHub. Linear and JIRA have their own pages.
     options: { github: Boolean(code && code.integration === 'github' && code.roles.includes('issues')) },
-    // Linear (#501): its connections and the workspace's team.
-    linear: await linearView(db, slug),
+    // Linear (#501): its connections and the workspace's team,
+    // and the mapping of ronin's states to its team's (#1022).
+    linear: await linearView(db, slug).then(async (linear) => ({
+      ...linear,
+      states: linear.scope ? await trackerStates(db, 'linear', linear.scope.connectionId, linear.scope.teamId) : null,
+    })),
     // JIRA (#501): its connection and the workspace's project, with the
-    // project's issue types (#1022).
+    // project's issue types and the mapping of ronin's states to its statuses (#1022).
     jira: await jiraView(db, slug).then(async (jira) => ({
       ...jira,
       types: jira.scope ? await jiraTypes(db, jira.scope.connectionId, jira.scope.projectKey) : null,
+      states: jira.scope ? await trackerStates(db, 'jira', jira.scope.connectionId, jira.scope.projectKey) : null,
     })),
     // Where a GitHub App's webhooks reach ronin, by default (#610).
     publicUrl: config.portal.url,
@@ -232,6 +238,16 @@ export async function jiraProject(login: string, body: Record<string, unknown>, 
 
 export async function jiraType(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   await setJiraType(login, body, slug);
+  return integrationsView(slug);
+}
+
+export async function trackerStatesSave(login: string, tracker: Tracker, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await setTrackerStates(login, tracker, body, slug);
+  return integrationsView(slug);
+}
+
+export async function trackerStatesRead(tracker: Tracker, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
+  await rereadTrackerStates(tracker, body, slug);
   return integrationsView(slug);
 }
 

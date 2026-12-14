@@ -48,6 +48,14 @@ const STATUSES: SimStatus[] = [
   { id: '10004', name: 'Finalizada', category: 'done' },
 ];
 
+// The project's issue types.
+const TYPES = [
+  { id: '1', name: 'Epic', subtask: false, hierarchyLevel: 1 },
+  { id: '2', name: 'Historia', subtask: false, hierarchyLevel: 0 },
+  { id: '3', name: 'Tarea', subtask: false, hierarchyLevel: 0 },
+  { id: '4', name: 'Subtarea', subtask: true, hierarchyLevel: -1 },
+];
+
 export class JiraSimulator {
   private now = Date.parse('2026-11-16T10:00:00.000Z');
   private nextId = 10_000;
@@ -59,6 +67,8 @@ export class JiraSimulator {
   readonly comments = new Map<string, SimComment[]>();
   readonly remoteLinks = new Map<string, Map<string, string>>();
   readonly projects = new Set<string>();
+  // Statuses only some issue types' workflows have, by name: their type ids.
+  readonly onlyFor = new Map<string, string[]>();
   // Transitions the workflow doesn't have, as "from status name → to status name".
   readonly forbidden = new Set<string>();
   // Whose token the adapter uses.
@@ -70,6 +80,15 @@ export class JiraSimulator {
     this.statuses = STATUSES.filter((s) => opts.review !== false || s.category !== 'indeterminate' || !/revisi/.test(s.name));
     if (opts.canceled) this.statuses.push({ id: '10005', name: 'Cancelada', category: 'done' });
     this.viewer = this.addUser('ronin').id;
+  }
+
+  // A status of the project's own, in the workflow of `types` (ids) or of all.
+  addStatus(name: string, category: JiraCategory, types?: string[]): SimStatus {
+    const status = { id: String(20_001 + this.statuses.length), name, category };
+    this.statuses.push(status);
+    if (types) this.onlyFor.set(name, types);
+
+    return status;
   }
 
   addProject(key: string): void {
@@ -191,14 +210,21 @@ export class JiraSimulator {
       return reply(200, { values: [...this.projects].sort().map((key) => ({ key, name: `Proyecto ${key}` })), isLast: true });
     if (method === 'GET' && (m = /^\/rest\/api\/3\/issue\/createmeta\/([^/]+)\/issuetypes$/.exec(p))) {
       if (!this.projects.has(decodeURIComponent(m[1]!))) return reply(404, { errorMessages: ['No project could be found'] });
-      return reply(200, {
-        issueTypes: [
-          { id: '1', name: 'Epic', subtask: false, hierarchyLevel: 1 },
-          { id: '2', name: 'Historia', subtask: false, hierarchyLevel: 0 },
-          { id: '3', name: 'Tarea', subtask: false, hierarchyLevel: 0 },
-          { id: '4', name: 'Subtarea', subtask: true, hierarchyLevel: -1 },
-        ],
-      });
+      return reply(200, { issueTypes: TYPES });
+    }
+    if (method === 'GET' && (m = /^\/rest\/api\/3\/project\/([^/]+)\/statuses$/.exec(p))) {
+      if (!this.projects.has(decodeURIComponent(m[1]!))) return reply(404, { errorMessages: ['No project could be found'] });
+      return reply(
+        200,
+        TYPES.map((t) => ({
+          id: t.id,
+          name: t.name,
+          subtask: t.subtask,
+          statuses: this.statuses
+            .filter((st) => this.onlyFor.get(st.name)?.includes(t.id) ?? true)
+            .map((st) => ({ id: st.id, name: st.name, statusCategory: { key: st.category } })),
+        })),
+      );
     }
     if (method === 'GET' && p === '/rest/api/3/search/jql') return reply(200, this.search(url.searchParams));
     if (method === 'POST' && p === '/rest/api/3/issue') {

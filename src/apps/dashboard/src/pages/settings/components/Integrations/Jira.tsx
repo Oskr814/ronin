@@ -6,6 +6,7 @@ import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { JiraProject } from './JiraProject.js';
+import { TrackerStates } from './TrackerStates.js';
 import { keyOf, queryOf } from './query.js';
 
 // JIRA Cloud in the workspace (#501): the connection (a site, with a
@@ -211,6 +212,9 @@ export function Jira({ x }: { x: IntegrationsData }) {
             }
           />
         </Sec>
+      ) : null}
+      {jira.scope && jira.states ? (
+        <TrackerStates tracker="jira" connection={jira.scope.connectionId} states={jira.states} types={types.map((t) => t.name)} label="ronin:discarded" />
       ) : null}
       <Sec title="Incidencias">
         <Row

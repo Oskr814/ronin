@@ -5,6 +5,7 @@ import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { onCommit, Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { keyOf, queryOf } from './query.js';
+import { TrackerStates } from './TrackerStates.js';
 
 // Linear in the workspace (#501): the connection (one per Linear
 // organization, the installation's, shared by the workspaces that use it),
@@ -156,6 +157,9 @@ export function Linear({ x }: { x: IntegrationsData }) {
             }
           />
         </Sec>
+      ) : null}
+      {linear.scope && linear.states ? (
+        <TrackerStates tracker="linear" connection={linear.scope.connectionId} states={linear.states} types={[]} label={null} />
       ) : null}
       <Sec title="Issues">
         <Row
