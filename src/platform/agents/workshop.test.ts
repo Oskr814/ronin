@@ -47,7 +47,8 @@ vi.mock('@platform/agents/agent-user.js', () => ({
   releaseCheckout: async (dir: string) => void leases.delete(dir),
   asAgent: (_user: unknown, opts: object) => opts,
 }));
-vi.mock('@platform/git/agent-clones.js', () => ({
+vi.mock('@platform/git/agent-clones.js', async (importOriginal) => ({
+  resolveCloneRef: (await importOriginal<typeof import('@platform/git/agent-clones.js')>()).resolveCloneRef,
   agentCloneAt: async (dir: string, ref: string) => {
     mkdirSync(dir, { recursive: true });
     git(dir, 'clone', '--quiet', '--shared', '--no-checkout', entry.productRepoPath, '.');

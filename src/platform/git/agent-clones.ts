@@ -60,8 +60,40 @@ export async function agentCloneAt(dir: string, ref: string, user: AgentUser): P
     await git(['config', 'user.name', bot.name]);
     await git(['config', 'user.email', bot.email]);
   }
-  await git(['checkout', '--quiet', '--detach', ref]);
+  await git(['checkout', '--quiet', '--detach', await resolveCloneRef(git, ref, repo)]);
+
   return dir;
+}
+
+type Git = (args: string[]) => Promise<{ stdout: string; stderr: string }>;
+
+// The commit `ref` names in a clone (a SHA, origin/main), to check it out by
+// SHA. `git checkout --detach origin/main` takes a name the clone doesn't
+// have for a path, and fails with «--detach does not take a path argument»:
+// it says nothing of what's missing. A remote branch the clone lacks is
+// fetched from the shared repo, which may have it as its own branch (a repo
+// with no origin of its own, or that only has it under refs/heads).
+export async function resolveCloneRef(git: Git, ref: string, repo: string): Promise<string> {
+  const found = await commitOf(git, ref);
+  if (found) return found;
+
+  const branch = ref.replace(/^(refs\/remotes\/)?origin\//, '');
+  if (branch !== ref) {
+    await git(['fetch', '--quiet', '--no-tags', repo, `+refs/heads/${branch}:refs/remotes/origin/${branch}`]).catch(() => {});
+    const fetched = await commitOf(git, ref);
+    if (fetched) return fetched;
+  }
+
+  throw new Error(
+    `No se encontró ${ref} en el clone del agente ni en el repositorio ${repo}: falta traer esa rama (git fetch origin) o la rama base del repositorio está mal configurada.`,
+  );
+}
+
+async function commitOf(git: Git, ref: string): Promise<string | null> {
+  return git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).then(
+    ({ stdout }) => stdout.trim() || null,
+    () => null,
+  );
 }
 
 // A clone at `ref`, in `dir`, of a user of its own for as long as the
