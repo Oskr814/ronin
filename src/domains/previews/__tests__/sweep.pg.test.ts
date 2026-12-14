@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
+import { openFakeChange } from './fake-code.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
@@ -14,12 +16,12 @@ const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexiste
 vi.mock('@platform/config/config.js', () => ({ config }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/product', productRepoPath: '/repo', worktreeBasePath: base }) }));
 
-const listOpenPrHeads = vi.fn();
-const commentOnSpecPr = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listOpenPrHeads: (...args: unknown[]) => listOpenPrHeads(...args),
-  commentOnSpecPr: (...args: unknown[]) => commentOnSpecPr(...args),
-}));
+let code: FakeCode;
+vi.mock('@platform/integrations/registry/code-of.js', async () => {
+  const { fakeRepoCode } = await import('./fake-code.js');
+
+  return { codeOf: async (repo: string) => fakeRepoCode(code, repo) };
+});
 const appDown = vi.fn();
 const appPause = vi.fn();
 vi.mock('@domains/runtime/app.js', () => ({
@@ -48,6 +50,8 @@ const { launchPreviewUpdates, sweepPreviews } = await import('../preview.js');
 const { readPreviewOf, writePreview } = await import('../preview/state.js');
 
 const workshop = () => join(base, 'workshop-ronin-818');
+const REPO = 'acme/product';
+const comments = (pr: number) => code.world.comments(code.changeRef({ repo: REPO }, pr)).map((c) => c.body);
 
 async function put(pr: number, state: object): Promise<void> {
   await writePreview({
@@ -77,7 +81,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
     base = await mkdtemp(join(tmpdir(), 'preview-sweep-'));
     vi.clearAllMocks();
     busy.clear();
-    commentOnSpecPr.mockResolvedValue(undefined);
+    code = new FakeCode();
     config.previewTtlMinutes = 60;
     await db!.deleteFrom('pr_previews').execute();
     await db!.deleteFrom('live_sessions').execute();
@@ -90,22 +94,20 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
   describe('sweepPreviews', () => {
     it('launches the update of a preview that is behind its PR, without a comment of its own', async () => {
       await put(818, {});
-      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'bbbbbbb2222' }]);
+      await openFakeChange(code, REPO, 818);
 
       await sweepPreviews();
 
       expect(launchWorker).toHaveBeenCalledWith('domains/previews/worker', { repo: 'acme/product', prNumber: 818, action: 'update' });
-      expect(commentOnSpecPr).not.toHaveBeenCalled();
+      expect(comments(818)).toEqual([]);
       expect(appDown).not.toHaveBeenCalled();
     });
 
     it("doesn't try again a commit the preview couldn't follow, only a newer one", async () => {
-      await put(818, { held: { sha: 'bbbbbbb2222', reason: 'cambió el ronin.app.json' } });
-      await put(819, { held: { sha: 'bbbbbbb2222', reason: 'cambió el ronin.app.json' } });
-      listOpenPrHeads.mockResolvedValue([
-        { number: 818, headRefOid: 'bbbbbbb2222' },
-        { number: 819, headRefOid: 'ccccccc3333' },
-      ]);
+      const held = await openFakeChange(code, REPO, 818);
+      await openFakeChange(code, REPO, 819);
+      await put(818, { held: { sha: held, reason: 'cambió el ronin.app.json' } });
+      await put(819, { held: { sha: held, reason: 'cambió el ronin.app.json' } });
 
       await sweepPreviews();
 
@@ -114,14 +116,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
     });
 
     it('leaves alone a preview on the PR head, one whose worker is busy, and one paused, but for their chats', async () => {
-      await put(818, {});
+      await put(818, { sha: await openFakeChange(code, REPO, 818) });
+      await openFakeChange(code, REPO, 819);
+      await openFakeChange(code, REPO, 820);
       await put(819, { sha: 'ccccccc3333' });
       await put(820, { status: 'paused' });
-      listOpenPrHeads.mockResolvedValue([
-        { number: 818, headRefOid: 'aaaaaaa1111' },
-        { number: 819, headRefOid: 'ddddddd4444' },
-        { number: 820, headRefOid: 'ddddddd4444' },
-      ]);
       busy.add(819);
 
       await sweepPreviews();
@@ -131,13 +130,12 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
         ['domains/previews/live-edit/worker', 818],
         ['domains/previews/live-edit/worker', 819],
       ]);
-      expect(commentOnSpecPr).not.toHaveBeenCalled();
+      expect([...comments(818), ...comments(819), ...comments(820)]).toEqual([]);
     });
 
     it("starts again the chat of a preview whose chat's process went", async () => {
       // Arrange
-      await put(818, {});
-      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);
+      await put(818, { sha: await openFakeChange(code, REPO, 818) });
       await sweepPreviews();
       await db!
         .updateTable('live_sessions')
@@ -159,7 +157,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
 
     it('takes down the preview of a PR that is no longer open, its data too, and lets its workshop go', async () => {
       await put(818, {});
-      listOpenPrHeads.mockResolvedValue([]);
+      await openFakeChange(code, REPO, 818);
+      code.world.closeByHand(code.changeRef({ repo: REPO }, 818));
 
       await sweepPreviews();
 
@@ -167,26 +166,25 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
       expect(await readPreviewOf(818)).toBeNull();
       expect(markWorkshopApp).toHaveBeenCalledWith(workshop(), false);
       expect(removeWorktreeDir).not.toHaveBeenCalled();
-      expect(commentOnSpecPr).not.toHaveBeenCalled();
+      expect(comments(818)).toEqual([]);
     });
 
     it('pauses a preview past its TTL, keeping its data, and tells the PR how to bring it back', async () => {
       await put(818, { startedAt: '2026-10-14T10:00:00.000Z' });
-      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'bbbbbbb2222' }]);
+      await openFakeChange(code, REPO, 818);
 
       await sweepPreviews(new Date('2026-10-14T11:00:00.000Z'));
 
       expect(appPause).toHaveBeenCalledWith(workshop());
       expect(appDown).not.toHaveBeenCalled();
       expect(await readPreviewOf(818)).toMatchObject({ status: 'paused', pausedBy: 'ttl' });
-      expect(commentOnSpecPr).toHaveBeenCalledWith(818, expect.stringContaining('llevaba 1 hora arriba'));
-      expect(commentOnSpecPr.mock.calls[0][1]).toContain('Sus datos se guardan');
+      expect(comments(818)).toEqual([expect.stringContaining('llevaba 1 hora arriba')]);
+      expect(comments(818)[0]).toContain('Sus datos se guardan');
       expect(launchWorker).not.toHaveBeenCalled();
     });
 
     it('leaves a preview alone before its TTL, and never pauses one with a TTL of 0', async () => {
-      await put(818, { startedAt: '2026-10-14T10:00:00.000Z' });
-      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);
+      await put(818, { startedAt: '2026-10-14T10:00:00.000Z', sha: await openFakeChange(code, REPO, 818) });
 
       await sweepPreviews(new Date('2026-10-14T10:59:00.000Z'));
       config.previewTtlMinutes = 0;
@@ -197,8 +195,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
     });
 
     it('starts the count for a preview without one instead of pausing it', async () => {
-      await put(818, { startedAt: undefined });
-      listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa1111' }]);
+      await put(818, { startedAt: undefined, sha: await openFakeChange(code, REPO, 818) });
 
       await sweepPreviews(new Date('2026-10-14T10:00:00.000Z'));
 
@@ -208,12 +205,13 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
 
     it('takes down what is left of a preview from before the workshop, with its checkout', async () => {
       await mkdir(join(base, 'preview-pr-700', '.ronin-app'), { recursive: true });
+      const listChanges = vi.spyOn(code, 'listChanges');
 
       await sweepPreviews();
 
       expect(appDown).toHaveBeenCalledWith(join(base, 'preview-pr-700'));
       expect(removeWorktreeDir).toHaveBeenCalledWith(join(base, 'preview-pr-700'), 'stopPreview');
-      expect(listOpenPrHeads).not.toHaveBeenCalled();
+      expect(listChanges).not.toHaveBeenCalled();
     });
   });
 
@@ -223,12 +221,13 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
       await put(819, {});
       await put(821, { status: 'paused' });
       busy.add(819);
+      const read = [vi.spyOn(code, 'listChanges'), vi.spyOn(code, 'getChange')];
 
       await launchPreviewUpdates([818, 819, 820, 821]);
 
       expect(launchWorker).toHaveBeenCalledTimes(1);
       expect(launchWorker).toHaveBeenCalledWith('domains/previews/worker', { repo: 'acme/product', prNumber: 818, action: 'update' });
-      expect(listOpenPrHeads).not.toHaveBeenCalled();
+      for (const spy of read) expect(spy).not.toHaveBeenCalled();
     });
   });
 });

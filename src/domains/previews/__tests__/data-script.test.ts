@@ -43,7 +43,7 @@ const body = [
   '```',
   '</details>',
 ].join('\n');
-const pr = { title: 'feat: catálogos', body, baseRefName: 'main', headRefOid: 'head123', headRefName: 'ronin/1/slice-1' };
+const pr = { title: 'feat: catálogos', body, base: 'main', headSha: 'head123', branch: 'ronin/1/slice-1' };
 const session = {
   appName: 'backoffice',
   app: { path: 'apps/backoffice', users: [], steps: [] },

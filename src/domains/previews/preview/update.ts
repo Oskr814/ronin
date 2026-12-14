@@ -1,7 +1,7 @@
 import { normalize } from 'node:path';
 import { previewRunGroup, withRunGroup } from '@platform/agents/run-group.js';
 import { config } from '@platform/config/config.js';
-import type { PrHead } from '@platform/github/github.js';
+import type { PreviewChange } from './change.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { APP_MANIFEST_FILE, parseAppManifest, stepsToRerun } from '@domains/runtime/manifest.js';
@@ -28,7 +28,7 @@ type Plan = { app: AppDefinition; steps: AppStep[]; sha: string } | { reason: st
 export async function planInPlaceUpdate(
   prNumber: number,
   state: Pick<PreviewState, 'sha' | 'appName' | 'dir'>,
-  pr: Pick<PrHead, 'baseRefName' | 'headRefOid' | 'headRefName'>,
+  pr: Pick<PreviewChange, 'base' | 'headSha' | 'branch'>,
 ): Promise<Plan> {
   const checkout = await previewCheckout(prNumber, pr);
   const sha = checkout.moved ? checkout.sha : state.sha;
@@ -48,7 +48,7 @@ export async function planInPlaceUpdate(
   // Still where it came up (a run works in the workshop, or the companion
   // holds changes not pushed yet): the manifest is the one it used. Its
   // commit may live only in the workshop, so the shared repo can't read it.
-  const manifest = sha === state.sha ? used : await previewManifest({ ...pr, headRefOid: sha });
+  const manifest = sha === state.sha ? used : await previewManifest({ ...pr, headSha: sha });
   if (manifest !== used) return { reason: `cambió el ${APP_MANIFEST_FILE}` };
 
   const app = parseAppManifest(manifest).apps[state.appName];
@@ -65,7 +65,7 @@ const firstLine = (error: unknown) => (error as Error).message.split('\n')[0].sl
 
 // What the commits since `from` need of the data (completeData), when a
 // preparation is on.
-async function dataSince(prNumber: number, pr: PrHead, session: AppSession, state: PreviewState, from: string) {
+async function dataSince(prNumber: number, pr: PreviewChange, session: AppSession, state: PreviewState, from: string) {
   if (!config.previewPrepareData) return null;
 
   return withRunGroup(previewRunGroup(prNumber), () =>
@@ -83,18 +83,18 @@ async function dataSince(prNumber: number, pr: PrHead, session: AppSession, stat
 // step failed), it stays as it is and says why (`held`), until someone
 // brings it up again from scratch or a later commit can be followed. Null
 // when the PR has no preview up.
-export async function updatePreview(prNumber: number, pr: PrHead): Promise<PreviewUpdate | null> {
+export async function updatePreview(prNumber: number, pr: PreviewChange): Promise<PreviewUpdate | null> {
   const state = await readPreviewOf(prNumber);
   if (state?.status !== 'up') return null;
 
   const from = state.sha;
-  if (from === pr.headRefOid) return { kind: 'current' };
+  if (from === pr.headSha) return { kind: 'current' };
 
   const hold = async (reason: string): Promise<PreviewUpdate> => {
-    log.info(`preview pull request #${prNumber}: no sigue a ${pr.headRefOid.slice(0, 7)} en el lugar (${reason}), queda como está`);
-    await patchPreview(prNumber, { held: { sha: pr.headRefOid, reason } });
+    log.info(`preview pull request #${prNumber}: no sigue a ${pr.headSha.slice(0, 7)} en el lugar (${reason}), queda como está`);
+    await patchPreview(prNumber, { held: { sha: pr.headSha, reason } });
 
-    return { kind: 'held', from, sha: pr.headRefOid, reason };
+    return { kind: 'held', from, sha: pr.headSha, reason };
   };
   let plan: Plan;
   try {
@@ -134,7 +134,7 @@ export async function updatePreview(prNumber: number, pr: PrHead): Promise<Previ
 // run again, and the data is completed for them, after the URL is handed
 // over (`pendingData`, #898 part 5). When it can't be done in place, it's
 // brought up from scratch. Null when it wasn't paused.
-export async function resumePreview(prNumber: number, pr: PrHead): Promise<PreviewResult | null> {
+export async function resumePreview(prNumber: number, pr: PreviewChange): Promise<PreviewResult | null> {
   const state = await readPreviewOf(prNumber);
   if (state?.status !== 'paused') return null;
 

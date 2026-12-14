@@ -5,7 +5,7 @@
 // running everything as the reconciliation pass. See docs/DESIGN.md §14.
 import { createHash } from 'node:crypto';
 import { config } from '@platform/config/config.js';
-import { getPrHead } from '@platform/github/github.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { workBranchOf } from '@domains/model/stack.js';
@@ -35,7 +35,8 @@ async function withSliceIssues(scope: Scope): Promise<Scope> {
     const pr = Number(match[1]);
     if (resources.some((r) => r.startsWith('issue-'))) continue;
     try {
-      const work = workBranchOf((await getPrHead(pr)).headRefName);
+      const repo = await codeOf(request.repo);
+      const work = workBranchOf((await repo.code.getChange(repo.change(pr))).branch);
       if (work !== null) resources.push(issueResource(work));
     } catch (error) {
       log.info(`evento: no se pudo leer la rama del pull request #${pr}, sigue sin su issue: ${(error as Error).message}`);

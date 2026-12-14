@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
+import { FakeCode } from '@platform/integrations/fakes/code.js';
+import { openFakeChange } from './fake-code.js';
 
 // Previews in personal mode (#596): published on the dev's 127.0.0.1 by
 // ronin's own process, never through Tailscale, and told in the dashboard.
@@ -19,12 +21,12 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/repo', worktreeBasePath: base }),
 }));
 
-const listOpenPrHeads = vi.fn();
-const commentOnSpecPr = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  listOpenPrHeads: (...args: unknown[]) => listOpenPrHeads(...args),
-  commentOnSpecPr: (...args: unknown[]) => commentOnSpecPr(...args),
-}));
+let code: FakeCode;
+vi.mock('@platform/integrations/registry/code-of.js', async () => {
+  const { fakeRepoCode } = await import('./fake-code.js');
+
+  return { codeOf: async (repo: string) => fakeRepoCode(code, repo) };
+});
 const appPause = vi.fn();
 vi.mock('@domains/runtime/app.js', () => ({
   appDown: vi.fn(),
@@ -58,6 +60,7 @@ const put = (pr: number, state: object) =>
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'preview-personal-'));
   vi.clearAllMocks();
+  code = new FakeCode({ actor: { profile: 'personal', identity: { id: '1', login: 'ana' } } });
 });
 
 afterEach(async () => {
@@ -89,13 +92,12 @@ describe.skipIf(!TEST_DATABASE_URL)('previews in personal mode', () => {
   });
 
   it('pauses one past its TTL without a comment on the pull request: the dev sees it in the dashboard', async () => {
-    await put(818, { startedAt: '2026-10-14T10:00:00.000Z' });
-    listOpenPrHeads.mockResolvedValue([{ number: 818, headRefOid: 'aaaaaaa' }]);
+    await put(818, { startedAt: '2026-10-14T10:00:00.000Z', sha: await openFakeChange(code, 'contoso/contoso', 818) });
 
     await sweepPreviews(new Date('2026-10-14T11:00:00.000Z'));
 
     expect((await readPreviewOf(818))?.status).toBe('paused');
-    expect(commentOnSpecPr).not.toHaveBeenCalled();
+    expect(code.world.comments(code.changeRef({ repo: 'contoso/contoso' }, 818))).toEqual([]);
   });
 });
 

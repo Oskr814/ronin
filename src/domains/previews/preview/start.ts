@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { previewRunGroup, withRunGroup } from '@platform/agents/run-group.js';
 import { markWorkshopApp } from '@platform/agents/workshop.js';
 import { config } from '@platform/config/config.js';
-import type { PrHead } from '@platform/github/github.js';
+import type { PreviewChange } from './change.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { appDown, appPause, appStateDir, appUp, checkoutAgent, removeAppCheckout } from '@domains/runtime/app.js';
@@ -53,7 +53,12 @@ export async function takeDownLegacy(prNumber: number): Promise<boolean> {
 // back to: the TTL keeps counting from there. The result is handed over as
 // soon as the app is up (#898, part 5): the data comes after, in
 // `pendingData`, which the caller awaits once it has given the URL.
-export async function startPreview(prNumber: number, pr: PrHead, args?: string, opts: { startedAt?: string; origin?: 'tablero' } = {}): Promise<PreviewResult> {
+export async function startPreview(
+  prNumber: number,
+  pr: PreviewChange,
+  args?: string,
+  opts: { startedAt?: string; origin?: 'tablero' } = {},
+): Promise<PreviewResult> {
   const { publicHost, publicScheme } = await previewHost();
   const existing = await readPreviewOf(prNumber);
   if (existing) await takeDown(existing.dir, existing);
@@ -62,7 +67,7 @@ export async function startPreview(prNumber: number, pr: PrHead, args?: string, 
   // The workshop's commit: the PR's head, or, while a run works in it,
   // where the run has it.
   const { dir, sha, moved } = await previewCheckout(prNumber, pr);
-  const at = moved ? { ...pr, headRefOid: sha } : pr;
+  const at = moved ? { ...pr, headSha: sha } : pr;
   const manifest = await previewManifest(at);
   const { apps } = parseAppManifest(manifest);
   const files = await prFiles(at);

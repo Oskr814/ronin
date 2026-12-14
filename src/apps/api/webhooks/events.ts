@@ -1,4 +1,4 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { EventComment } from '@platform/github/run-memo.js';
 

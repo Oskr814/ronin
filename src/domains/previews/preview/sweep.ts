@@ -1,10 +1,10 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
-import { listOpenPrHeads } from '@platform/github/github.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { sweepPreviewChats } from '../live-edit/launch.js';
 import { acquirePreviewLock, launchPreviewWorker, legacyPreviewDirs, previewWorkerBusy, releasePreviewLock } from './dirs.js';
+import { openChangeHeads } from './change.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
 import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
@@ -56,7 +56,7 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
   for (const pr of legacy) await withLock(pr, () => stopPreview(pr));
   if (previews.length === 0) return;
 
-  const heads = new Map((await listOpenPrHeads()).map((p) => [p.number, p.headRefOid]));
+  const heads = await openChangeHeads(previews.map((s) => s.prNumber));
   for (const state of previews) {
     const pr = state.prNumber;
     if (await previewWorkerBusy(pr)) continue;
@@ -111,7 +111,7 @@ function launchUpdate(prNumber: number): void {
 // New commits on `prs` (pull_request.synchronize: see
 // apps/api/webhooks/handler.ts): each one with a preview up gets its
 // update; a paused one moves when it comes back. The worker compares the
-// SHA itself, so this reads nothing from GitHub. One whose worker is busy
+// SHA itself, so this reads nothing from the code host. One whose worker is busy
 // is skipped: an update reads the PR's head again before it ends, and a
 // /preview still coming up is left to the sweep.
 export async function launchPreviewUpdates(prs: number[]): Promise<void> {

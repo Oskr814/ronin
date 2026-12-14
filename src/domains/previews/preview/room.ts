@@ -2,8 +2,8 @@ import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { install } from '@platform/config/reach.js';
 import { loadRepos } from '@platform/config/repos.js';
-import { commentOnSpecPr } from '@platform/github/github.js';
 import { log } from '@platform/logger.js';
+import { commentOnPreviewChange } from './change.js';
 import { acquirePreviewLock, releasePreviewLock } from './dirs.js';
 import { inTheWay, previewsUp, workspaceOfRepo } from './limits.js';
 import { renderPreviewPaused } from './replies.js';
@@ -15,7 +15,7 @@ export async function pauseAndTell(prNumber: number, why: 'ttl' | 'limit'): Prom
   if (!(await pausePreview(prNumber, why))) return false;
   if (install().ownAccount) return true;
 
-  await commentOnSpecPr(prNumber, renderPreviewPaused(why, config.previewTtlMinutes)).catch((error) =>
+  await commentOnPreviewChange(prNumber, renderPreviewPaused(why, config.previewTtlMinutes)).catch((error) =>
     log.error(`preview pull request #${prNumber}: no se pudo avisar que se pausó`, error),
   );
 

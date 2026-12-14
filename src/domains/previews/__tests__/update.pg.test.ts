@@ -28,8 +28,8 @@ vi.mock('@platform/agents/workshop.js', () => ({ markWorkshopApp: vi.fn(), refre
 // The workshop, brought to the PR's head; or left where it is while a run works in it.
 let runWorking = false;
 vi.mock('../preview/checkout.js', () => ({
-  previewCheckout: async (_pr: number, pr: { headRefOid: string }) => {
-    if (!runWorking) git(previewDir(), 'checkout', '-q', '--detach', pr.headRefOid);
+  previewCheckout: async (_pr: number, pr: { headSha: string }) => {
+    if (!runWorking) git(previewDir(), 'checkout', '-q', '--detach', pr.headSha);
     return { dir: previewDir(), sha: git(previewDir(), 'rev-parse', 'HEAD'), moved: !runWorking };
   },
 }));
@@ -133,8 +133,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const head = (sha: string) =>
-  ({ baseRefName: 'main', headRefName: 'pr', headRefOid: sha, title: 't', body: '', state: 'OPEN', isCrossRepository: false }) as never;
+const head = (sha: string) => ({ base: 'main', branch: 'pr', headSha: sha, title: 't', body: '', state: 'open', fromFork: false }) as never;
 
 describe('planInPlaceUpdate', () => {
   it('moves the checkout and picks the steps whose rerunOn the new commit touches', async () => {

@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import type { PrHead } from '@platform/github/github.js';
+import type { PreviewChange } from './change.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { checkoutAgent } from '@domains/runtime/app.js';
 import type { AppSession, TemplateContext } from '@domains/runtime/types.js';
 import { appStack } from '@domains/runtime/services.js';
-import { HELP_FOOTER_MARKER } from '@platform/github/pr-body.js';
+import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
 import { TEST_STEPS_TITLE } from '@platform/agents/prompts.js';
 import { knowledgeForRun, parseLearned, saveLearned } from '@domains/knowledge/knowledge.js';
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';
@@ -145,7 +145,7 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
 // (see completeData).
 export async function prepareData(opts: {
   prNumber: number;
-  pr: Pick<PrHead, 'title' | 'body' | 'baseRefName' | 'headRefOid' | 'headRefName'>;
+  pr: Pick<PreviewChange, 'title' | 'body' | 'base' | 'headSha' | 'branch'>;
   session: AppSession;
   instruction?: string;
   since?: { from: string; previous: { preparado: string[]; noPreparado: string[] } };
@@ -158,10 +158,10 @@ export async function prepareData(opts: {
     if (since) {
       mergeBase = since.from;
     } else {
-      await host().exec('git', ['fetch', 'origin', pr.baseRefName], { cwd: repo });
-      mergeBase = (await host().exec('git', ['merge-base', `origin/${pr.baseRefName}`, pr.headRefOid], { cwd: repo })).stdout.trim();
+      await host().exec('git', ['fetch', 'origin', pr.base], { cwd: repo });
+      mergeBase = (await host().exec('git', ['merge-base', `origin/${pr.base}`, pr.headSha], { cwd: repo })).stdout.trim();
     }
-    const stat = (await host().exec('git', ['diff', '--stat', mergeBase, pr.headRefOid], { cwd: repo })).stdout.trim();
+    const stat = (await host().exec('git', ['diff', '--stat', mergeBase, pr.headSha], { cwd: repo })).stdout.trim();
     const about = {
       prNumber,
       checkoutDir: dir,
@@ -185,7 +185,7 @@ export async function prepareData(opts: {
       return data;
     }
 
-    const catalog = since ? null : await seedCatalog(prNumber, pr.headRefOid, session);
+    const catalog = since ? null : await seedCatalog(prNumber, pr.headSha, session);
     const app = await previewStack(dir);
     const raw = await withOutputDir(prNumber, 'data', async (out) =>
       runAgentTask(
@@ -208,7 +208,7 @@ export async function prepareData(opts: {
     );
     const data = parsePreviewData(raw);
     // What it learned of the app, on the PR's head (#437).
-    await saveLearned(session.appName, parseLearned(answerObject(raw)?.bitacora), { commit: pr.headRefOid, use: 'previews' });
+    await saveLearned(session.appName, parseLearned(answerObject(raw)?.bitacora), { commit: pr.headSha, use: 'previews' });
     // What a later update builds on (completeData): the first preparation's
     // as it came; an update's, merged there.
     if (!since) await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
@@ -220,7 +220,7 @@ export async function prepareData(opts: {
     // The agent is told never to touch the code, and the dev server is
     // serving it: make sure of it, back to the branch on origin, if no run
     // is working in the workshop (#898). Ignored files (node_modules) stay.
-    await refreshWorkshop(dir, pr.headRefName, `preview #${prNumber}`).catch((error) =>
+    await refreshWorkshop(dir, pr.branch, `preview #${prNumber}`).catch((error) =>
       log.error(`preview pull request #${prNumber}: no se pudo limpiar el checkout`, error),
     );
   }
@@ -249,7 +249,7 @@ async function runDataScript(prNumber: number, dir: string, script: DataScript):
 // /preview brings everything back. Never fails the update.
 export async function completeData(opts: {
   prNumber: number;
-  pr: Pick<PrHead, 'title' | 'body' | 'baseRefName' | 'headRefOid' | 'headRefName'>;
+  pr: Pick<PreviewChange, 'title' | 'body' | 'base' | 'headSha' | 'branch'>;
   session: AppSession;
   from: string;
   instruction?: string;
@@ -262,7 +262,7 @@ export async function completeData(opts: {
   if (!previous) return null;
   let decision: { completar: boolean; motivo: string };
   try {
-    const stat = (await host().exec('git', ['diff', '--stat', from, pr.headRefOid], { cwd: activeRepo().productRepoPath })).stdout.trim();
+    const stat = (await host().exec('git', ['diff', '--stat', from, pr.headSha], { cwd: activeRepo().productRepoPath })).stdout.trim();
     const knowledge = await knowledgeForPreview(session.appName);
     decision = parseDataDecision(
       await withOutputDir(prNumber, 'delta', (outputDir) =>

@@ -5,7 +5,6 @@
 // runs, and answers the comment that asked for it — or the PR, for an
 // update nobody asked for. Asked from the tablero (#446), it answers in its
 // command instead, and so do the updates of a preview asked from there.
-import { commentOnSpecPr, getPrHead } from '@platform/github/github.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -33,6 +32,7 @@ import { createCommand, finishCommand, noteCommand, startCommand } from '@platfo
 import { install } from '@platform/config/reach.js';
 import { getCommand } from '@platform/commands/store.js';
 import { ensurePreviewChat } from './live-edit/launch.js';
+import { commentOnPreviewChange, readPreviewChange } from './preview/change.js';
 
 const request = workerRequest<PreviewWorkerRequest>();
 
@@ -55,7 +55,7 @@ async function reply(body: string, failed = false): Promise<void> {
       await startCommand(db, command);
     }
     if (command && db) await noteCommand(db, command, body);
-    else if (request.action === 'update') await commentOnSpecPr(request.prNumber, body);
+    else if (request.action === 'update') await commentOnPreviewChange(request.prNumber, body);
   } catch (error) {
     log.error(`preview pull request #${request.prNumber}: no se pudo responder`, error);
   }
@@ -68,8 +68,8 @@ const MAX_UPDATE_PASSES = 3;
 
 async function update(): Promise<void> {
   for (let pass = 0; pass < MAX_UPDATE_PASSES; pass++) {
-    const pr = await getPrHead(request.prNumber);
-    if (pr.state !== 'OPEN' || pr.isCrossRepository) return;
+    const pr = await readPreviewChange(request.prNumber);
+    if (pr.state !== 'open' || pr.fromFork) return;
     let outcome;
     try {
       outcome = await updatePreview(request.prNumber, pr);
@@ -95,13 +95,13 @@ async function run(): Promise<void> {
     await reply((await stopPreview(request.prNumber)) ? '🛑 Bajé la preview de este pull request.' : 'Este pull request no tiene una preview levantada.');
     return;
   }
-  const pr = await getPrHead(request.prNumber);
-  if (pr.state !== 'OPEN') {
+  const pr = await readPreviewChange(request.prNumber);
+  if (pr.state !== 'open') {
     await reply('Este pull request ya no está abierto, no levanto una preview.', true);
     return;
   }
   // Same rule as everywhere else in ronin: a fork's code never runs here.
-  if (pr.isCrossRepository) {
+  if (pr.fromFork) {
     await reply('No levanto previews de pull requests que vienen de un fork: su código no corre en el runner.', true);
     return;
   }
@@ -110,14 +110,14 @@ async function run(): Promise<void> {
   const paused = await readPreviewOf(request.prNumber);
   const args = request.args?.trim() || undefined;
   if (paused?.status === 'paused' && (!args || args === paused.args)) {
-    await reply(`⏳ Reanudando la preview con sus datos, en \`${pr.headRefOid.slice(0, 7)}\`. Te aviso aquí cuando esté.`);
+    await reply(`⏳ Reanudando la preview con sus datos, en \`${pr.headSha.slice(0, 7)}\`. Te aviso aquí cuando esté.`);
     const resumed = await resumePreview(request.prNumber, pr);
     if (resumed) {
       await handOver(resumed);
       return;
     }
   }
-  await reply(renderPreviewStarting(pr.headRefOid));
+  await reply(renderPreviewStarting(pr.headSha));
   await handOver(await startPreview(request.prNumber, pr, request.args, command ? { origin: 'tablero' } : {}));
 }
 
