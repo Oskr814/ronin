@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { seal } from '@platform/crypto/sealed.js';
-import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
+import type { RateLimitReading } from '@platform/integrations/github/rate-limit-headers.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { expectIntegrationError } from '@platform/integrations/contract-tests/common.js';

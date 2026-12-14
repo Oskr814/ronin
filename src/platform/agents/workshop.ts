@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { config } from '../config/config.js';
 import { loadRepos } from '../config/repos.js';
 import { agentCloneAt } from '../git/agent-clones.js';
-import type { PullRequestStatus } from '../github/github.js';
+import type { OpenHead } from '../git/worktree.js';
 import { host } from '../host/host.js';
 import { withResourceLock } from '../locks/locks.js';
 import { log } from '../logger.js';
@@ -345,7 +345,7 @@ export async function removeBranchWorkshop(branch: string): Promise<boolean> {
 
 // The tick's, in the active repo: the workshops of branches without an open
 // PR go, once nobody has used them for a while. Returns their branches.
-export async function sweepWorkshops(open: Pick<PullRequestStatus, 'headRefName'>[], now = Date.now()): Promise<string[]> {
+export async function sweepWorkshops(open: OpenHead[], now = Date.now()): Promise<string[]> {
   const branches = new Set(open.map((pr) => pr.headRefName));
   const swept: string[] = [];
   for (const dir of await workshopDirs(activeRepo().worktreeBasePath)) {

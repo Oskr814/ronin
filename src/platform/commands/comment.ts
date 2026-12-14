@@ -1,6 +1,6 @@
 // A comment that asks ronin for something (#970): read from the code
-// integration or written from the tablero (a command). Its own type, outside
-// platform/github/, for the flows that answer mentions and the review.
+// integration or written from the tablero (a command). The core's type, for
+// the flows that answer mentions and the review.
 
 // Where a comment lives: the PR's or issue's conversation, a thread on the
 // diff, the text a review was submitted with (#351), or a request from the

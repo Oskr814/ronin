@@ -8,7 +8,6 @@ vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ produc
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
 }));
-vi.mock('@platform/github/github.js', () => ({}));
 vi.mock('@platform/agents/agent-task.js', () => ({}));
 vi.mock('@domains/runtime/app.js', () => ({}));
 vi.mock('../run.js', () => ({}));

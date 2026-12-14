@@ -1,3 +1,4 @@
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { StackedPr, TickWork, TrackingIssue } from '@domains/model/types.js';
 import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
@@ -69,14 +70,6 @@ const getSlices = vi.fn();
 
 const addReaction = vi.fn();
 const setReviewStatus = vi.fn();
-const isTransientGhError = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  legacySpecPrStates: async () => new Map(),
-  isTransientGhError: (...args: unknown[]) => isTransientGhError(...args),
-  addReaction: (...args: unknown[]) => addReaction(...args),
-  setReviewStatus: (...args: unknown[]) => setReviewStatus(...args),
-  changesRequestedOnHead: (...args: unknown[]) => changesRequestedOnHead(...args),
-}));
 
 // The repo's pull requests and issues through its integrations (#970,
 // repo-code.ts and repo-issues.ts, tested with the fake on their own).
@@ -1048,10 +1041,6 @@ describe('runIssueStep', () => {
   // Its attempts, from the work (trackingIssueOf).
   const issue = { number: 350, title: 't', url: 'u', direct: true, attempts: 3 };
 
-  beforeEach(() => {
-    isTransientGhError.mockReset().mockReturnValue(false);
-  });
-
   it('resets the error counter in the model when the step goes through, and lets the work go if it is no longer worked', async () => {
     await runIssueStep(issue, async () => {});
 
@@ -1065,10 +1054,8 @@ describe('runIssueStep', () => {
   });
 
   it('does not count a transient GitHub error, nor block on it', async () => {
-    isTransientGhError.mockReturnValue(true);
-
     await runIssueStep(issue, async () => {
-      throw new Error('Command failed: gh issue view 350\nHTTP 500: 500 Internal Server Error');
+      throw new IntegrationError('transient', 'GitHub respondió 500');
     });
 
     expect(model.writes).toEqual(['release 350 runner-1']);

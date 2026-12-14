@@ -9,7 +9,7 @@ import { capital, wordsOf, type Words } from './words.js';
 type Item = Snapshot['items'][number];
 
 // A login as GitHub's APIs write it: a GitHub App's bot is `<slug>[bot]`,
-// `<slug>` or `app/<slug>` (#610; platform/github/login.ts on the server).
+// `<slug>` or `app/<slug>` (#610; integrations/contract/login.ts on the server).
 const loginKey = (login: string | null | undefined) =>
   (login ?? '')
     .trim()

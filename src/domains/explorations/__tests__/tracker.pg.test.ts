@@ -5,10 +5,6 @@ import type { IssuesIntegration } from '@platform/integrations/contract/issues.j
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
-const gh = {
-  createIssue: vi.fn(async (..._args: unknown[]) => ({ number: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' })),
-};
-vi.mock('@platform/github/github.js', () => gh);
 const REPO = 'northwind/shoppingcart';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: REPO, productRepoPath: '/repo' }) }));
 const tracker = vi.hoisted(() => ({ issues: null as IssuesIntegration | null }));
@@ -53,7 +49,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
       'connections',
     ] as const)
       await db.deleteFrom(table).execute();
-    for (const fn of Object.values(gh)) fn.mockClear();
     forgetIssuesOf();
     linear = (
       await db
@@ -85,7 +80,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     expect(again.id).toBe('ENG-1');
     const works = await db.selectFrom('works').select(['key', 'origin', 'state', 'options']).execute();
     expect(works).toEqual([{ key: 'ENG-1', origin: 'exploration', state: 'in_progress', options: { finding: 'tienda/F-0003' } }]);
-    expect(gh.createIssue).not.toHaveBeenCalled();
   });
 
   it('closes it as discarded, saying why, and comments on it through the model', async () => {
@@ -105,17 +99,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await expect(closeExplorationIssue('ENG-9', 'no')).rejects.toThrow('ENG-9 no está en el modelo');
   });
 
-  it("with GitHub Issues, it's a GitHub issue, delegated in the model when the workspace has its issues (#838)", async () => {
-    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
-
-    const opened = await openExplorationIssue(issue);
-
-    expect(opened).toEqual({ id: 41, url: 'https://github.com/northwind/shoppingcart/issues/41' });
-    expect(gh.createIssue).toHaveBeenCalledWith(issue.title, issue.body);
-    expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
-  });
-
-  it("with GitHub Issues, closes and comments through the installation's GitHub connection", async () => {
+  // The installation's GitHub connection, as the repo's issues.
+  async function githubIssues(): Promise<FakeIssues> {
     await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
     const github = (
       await db
@@ -126,6 +111,23 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     ).id;
     fake = new FakeIssues({ connectionId: github });
     tracker.issues = fake;
+
+    return fake;
+  }
+
+  it("with GitHub Issues, it's a GitHub issue ronin opens through that connection, not a work of the model", async () => {
+    const github = await githubIssues();
+
+    const opened = await openExplorationIssue(issue);
+
+    const work = await github.get(github.workRef!({ repo: REPO }, opened.id as number));
+    expect(opened).toEqual({ id: expect.any(Number), url: work.url });
+    expect([work.title, work.body]).toEqual([issue.title, issue.body]);
+    expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
+  });
+
+  it("with GitHub Issues, closes and comments through the installation's GitHub connection", async () => {
+    await githubIssues();
     const { ref } = await fake.create({ title: 'F-0003', body: 'la ficha', project: { repo: REPO } }, 'k');
     const number = Number(ref.id);
 

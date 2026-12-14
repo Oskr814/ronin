@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { PullRequestStatus } from '@platform/github/github.js';
+import type { PullRequestStatus } from '../types.js';
 import { branchIdOf, sliceBranch, sliceIndexFromBranch, toStackedPrs, pickBottomPr, baseBranchFor, prsForIssue, workBranchOf } from '../stack.js';
 
 describe('workBranchOf', () => {

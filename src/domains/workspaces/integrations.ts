@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { githubFetch } from '@platform/github/rest.js';
+import { githubFetch } from '@platform/integrations/github/rest.js';
 import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
 import {
   githubConnection,

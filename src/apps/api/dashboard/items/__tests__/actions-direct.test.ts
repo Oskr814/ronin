@@ -8,7 +8,6 @@ const launchPreviewWorker = vi.fn();
 vi.mock('@domains/previews/preview.js', () => ({ launchPreviewWorker: (...args: unknown[]) => launchPreviewWorker(...args) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin-agent' } }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
-vi.mock('@platform/github/github.js', () => ({}));
 // The model's writes (#501, B2c): unblocking is the model's, the label its reflection.
 const unblock = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ unblock: (...args: unknown[]) => unblock(...args) }) }));

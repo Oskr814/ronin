@@ -1,4 +1,4 @@
-import { createIssue } from '@platform/github/github.js';
+import { signedAs } from '@platform/integrations/contract/signature.js';
 import { commentOnIssueAsRonin } from '@platform/actions/ronin-writes.js';
 import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -15,8 +15,7 @@ import type { IssueId } from './types.js';
 // commented on through the model and the issues contract. The finding keeps
 // the issue's number, or the work's key (ENG-12). A GitHub issue is closed
 // and commented on through its issues integration (numberedIssues,
-// commentOnIssueAsRonin); it's still created by platform/github, without
-// labels (#970).
+// commentOnIssueAsRonin), and created there too, as ronin (#970).
 
 export interface NewExplorationIssue {
   title: string;
@@ -33,7 +32,7 @@ export async function openExplorationIssue(input: NewExplorationIssue): Promise<
   const repo = activeRepo().productRepo;
   const tracker = await otherTracker(repo);
   if (!tracker) {
-    const { number, url } = await createIssue(input.title, input.body);
+    const { number, url } = await createGithubIssue(repo, input.title, input.body);
     // Handed to ronin in the model (#838), which assigns it where it can.
     await delegateRepoIssue(repo, number, { origin: 'exploration', ...(input.options ? { options: input.options } : {}), by: null });
     return { id: number, url };
@@ -49,6 +48,17 @@ export async function openExplorationIssue(input: NewExplorationIssue): Promise<
   if (state === 'new') await modelWrites('exploration').delegate(work.ref, null);
 
   return { id: work.key, url: work.url };
+}
+
+// A GitHub issue of the repo, as ronin (the connection's account, signed
+// when it's the dev's), with its number: the one at the end of its key.
+async function createGithubIssue(repo: string, title: string, body: string): Promise<{ number: number; url: string }> {
+  const numbered = await numberedIssues(repo);
+  const work = await numbered.issues.createAs({ title, body: signedAs(numbered.issues.actor, body), project: numbered.project }, null);
+  const number = Number(/(\d+)$/.exec(work.key)?.[1]);
+  if (numbered.ref(number).id !== work.ref.id) throw new Error(`exploración: ${work.key} no tiene un número en ${repo}`);
+
+  return { number, url: work.url };
 }
 
 // A work of the repo's tracker by its key, or an error that says so.

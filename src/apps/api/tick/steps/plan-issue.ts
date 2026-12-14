@@ -1,5 +1,4 @@
 // The issue's pass with the planner deciding, and its error handling.
-import { isTransientGhError } from '@platform/github/github.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
 import { readRepoIssue } from '@domains/model/repo-issues.js';
@@ -239,7 +238,7 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     if (isQuotaWait(error)) {
       await modelWrites().quotaWait(targetOf(issue), error);
       logQuotaWait(`${nameOf(issue)}`, error);
-    } else if (isTransientGhError(error) || isIntegrationError(error, 'transient') || isIntegrationError(error, 'rate_limited')) {
+    } else if (isIntegrationError(error, 'transient') || isIntegrationError(error, 'rate_limited')) {
       // Same for GitHub or the network failing for a moment: not counted.
       log.info(
         `${nameOf(issue)}: GitHub falló de forma pasajera (${(error as Error).message.split('\n').slice(0, 2).join(' — ')}), reintentando en un tick posterior`,

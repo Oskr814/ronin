@@ -13,17 +13,6 @@ import { FakeCode } from '@platform/integrations/fakes/code.js';
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: vi.fn(async () => {}) }));
 
-// GitHub's issues aren't touched: the repo's tracker is Linear.
-const gh = {
-  closeIssueNotPlanned: vi.fn(async (..._args: unknown[]) => true),
-  commentOnIssue: vi.fn(async (..._args: unknown[]) => {}),
-  createIssue: vi.fn(async (..._args: unknown[]) => ({ number: 1, url: '' })),
-  getIssueAssignees: vi.fn(async (..._args: unknown[]) => []),
-  getIssueState: vi.fn(async (..._args: unknown[]) => ({ state: 'OPEN', stateReason: '' })),
-  getPullRequestStatus: vi.fn(async (..._args: unknown[]) => ({ state: 'OPEN' })),
-  listPrClosingIssues: vi.fn(async (..._args: unknown[]) => ({})),
-};
-vi.mock('@platform/github/github.js', () => gh);
 const publishEvidence = vi.fn(async (..._args: unknown[]) => 'abc123');
 vi.mock('@domains/runtime/evidence-store.js', () => ({ publishEvidence, evidenceUrl: (sha: string, path: string) => `https://github.com/${sha}/${path}` }));
 
@@ -100,7 +89,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     ] as const)
       await db.deleteFrom(table).execute();
     await rm(config.portal.dataDir, { recursive: true, force: true });
-    for (const fn of [...Object.values(gh), publishEvidence]) fn.mockClear();
+    publishEvidence.mockClear();
 
     const linear = (
       await db
@@ -186,7 +175,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     const work = await db.selectFrom('works').select(['id', 'origin', 'state', 'request_id', 'options']).executeTakeFirstOrThrow();
     expect(work).toEqual({ id: r.work!.id, origin: 'request', state: 'ready', request_id: modelRequest.id, options: { portal: n, autonomy: 'review' } });
     expect(modelRequest.legacy_portal_number).toBe(n);
-    expect(gh.createIssue).not.toHaveBeenCalled();
     expect(publishEvidence).not.toHaveBeenCalled();
   });
 
@@ -229,7 +217,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
 
     expect((await getRequest(n))!.pr).toBe(77);
     expect(await autoMergeOf(db, REPO, 77)).toBe(true);
-    expect(gh.listPrClosingIssues).not.toHaveBeenCalled();
   });
 
   it('decided by its autonomy, its work keeps that level and its technical proposal, for its PR to go alone (#838)', async () => {
@@ -329,7 +316,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect((await getRequest(n))!.status).toBe('cancelled');
     expect((await db.selectFrom('works').select('state').executeTakeFirstOrThrow()).state).toBe('discarded');
     expect(fake.world.comments(work.ref).map((c) => c.body)).toEqual([expect.stringContaining(cancelComment(n))]);
-    expect(gh.closeIssueNotPlanned).not.toHaveBeenCalled();
   });
 
   it('closed by the team from the tablero, without a GitHub session: discarded, and the comment says who asked for it', async () => {
@@ -379,6 +365,5 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     await writeToPerson(n, { text: '¿Desde qué fecha?', images: [], by: 'ana' });
 
     expect(fake.world.comments(work.ref).map((c) => c.body)).toEqual([expect.stringContaining('¿Desde qué fecha?')]);
-    expect(gh.commentOnIssue).not.toHaveBeenCalled();
   });
 });

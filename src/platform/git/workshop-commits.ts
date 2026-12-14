@@ -1,7 +1,7 @@
 import { host } from '@platform/host/host.js';
 import { asAgent } from '@platform/agents/agent-user.js';
 import { headSha, MAX_PATCH_CHARS, restore, splitPatch, takeHead, type LiveCheckout } from './live-checkout.js';
-import type { PrFile } from '@platform/github/pr-files.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 
 // The commits of changes asked of a PR's companion (#898, part 6), in the
 // PR's workshop: one per change, made by the clone's own user with the
@@ -122,13 +122,13 @@ export async function keepCommits(c: LiveCheckout, opts: { base: string; branch:
 // What the commits between `from` and `to` changed, file by file, read from
 // the clone without touching it (#946): Archivos shows the changes not sent
 // yet. As root, which doesn't own the clone of an agent's user.
-export async function workshopDiff(dir: string, from: string, to: string): Promise<PrFile[]> {
+export async function workshopDiff(dir: string, from: string, to: string): Promise<ChangedFile[]> {
   const diff = async (args: string[]) =>
     (await host().exec('git', ['-c', `safe.directory=${dir}`, 'diff', ...args, '--no-renames', from, to], { cwd: dir, maxBuffer: 64 * 1024 * 1024 })).stdout;
   const [numstat, status, full] = await Promise.all([diff(['--numstat', '-z']), diff(['--name-status', '-z']), diff(['--no-color'])]);
   const patches = splitPatch(full);
 
-  const kinds = new Map<string, PrFile['status']>();
+  const kinds = new Map<string, ChangedFile['status']>();
   const parts = status.split('\0').filter(Boolean);
   for (let i = 0; i + 1 < parts.length; i += 2) kinds.set(parts[i + 1]!, parts[i] === 'A' ? 'added' : parts[i] === 'D' ? 'removed' : 'modified');
 

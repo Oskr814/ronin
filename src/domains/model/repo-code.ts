@@ -15,7 +15,7 @@ import { isRoninBranch } from '@platform/git/ronin-branch.js';
 
 // What the tick and the work's flows read and write of the active repo's
 // pull requests, through its code integration (#970, stage 2): the same
-// GitHub as before, by the contract instead of platform/github/. Each
+// GitHub as before, by the contract. Each
 // write here is ronin's, with the connection's own account.
 
 // The most open pull requests a listing brings, as `gh pr list --limit` did.

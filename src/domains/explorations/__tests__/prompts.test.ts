@@ -41,11 +41,6 @@ vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
   };
 });
 
-const getPullRequestStatus = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-}));
-
 const rm = vi.fn();
 const writeFile = vi.fn();
 vi.mock('node:fs/promises', () => ({
@@ -65,7 +60,6 @@ beforeEach(() => {
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
   runAgent.mockResolvedValue(undefined);
-  getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
 });

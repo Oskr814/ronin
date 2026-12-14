@@ -1,7 +1,9 @@
 // A merged spec: its tracking issue, its links and its plan.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { legacySpecPrStates } from '@platform/github/github.js';
+import { githubClientOf, labelsOf, openPullsWithLabels } from '@platform/integrations/github/legacy-labels.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import { commentOnPr, markPrReady, mergeSpecPr } from '@domains/model/repo-code.js';
 import { readRepoIssue, setRepoIssueBody } from '@domains/model/repo-issues.js';
@@ -9,7 +11,7 @@ import { handMergedToStart, readSpecPrs, specPathsOfPr, specPrsToStart, type Spe
 import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/spec/spec-content.js';
 import { githubTaskIssue, sliceTask } from '@domains/develop/slices/prompts.js';
 import type { TaskIssue } from '@domains/develop/slices/types.js';
-import { planBranch, issueFromSpecBranch, branchIdOf } from '@domains/model/stack.js';
+import { planBranch, issueFromSpecBranch, branchIdOf, specIdFromBranch } from '@domains/model/stack.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { issueResource, tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
@@ -198,10 +200,54 @@ async function markSpecPr(prNumber: number, state: SpecPrState): Promise<void> {
 // update, and never again. Never over what the model already has.
 async function importSpecLabels(handMerged: number[]): Promise<void> {
   if (await labelsImported('spec')) return;
-  const states = await legacySpecPrStates(handMerged);
+  const states = await legacySpecPrStates(activeRepo().productRepo, handMerged);
   await importSpecStates(getDb(), activeRepo().productRepo, states);
   await markLabelsImported('spec');
   log.info(`specs: ${states.size} pull request(s) de spec pasaron al modelo`);
+}
+
+// The labels a spec PR's state had on GitHub before the model kept it
+// (#970): only the import reads them, and ronin doesn't write them.
+const LEGACY_STATE_LABELS: Record<SpecPrState, string> = {
+  ready: 'ronin:ready',
+  'in-progress': 'ronin:in-progress',
+  blocked: 'ronin:blocked',
+  done: 'ronin:done',
+};
+
+// The state a spec PR's labels say, before the model kept it (#970).
+export function specStateOfLabels(labels: string[]): SpecPrState | null {
+  return (Object.keys(LEGACY_STATE_LABELS) as SpecPrState[]).find((state) => labels.includes(LEGACY_STATE_LABELS[state])) ?? null;
+}
+
+// The spec PRs as GitHub had them before the model (#970), read once per
+// repo with its GitHub connection to bring them into it: the open ones
+// assigned to the connection's account (as a GitHub App, which can't be
+// assigned, the ones it wrote, by their author), handed to it (`ready`)
+// unless a state label says how they went; and of `others` (the pull
+// requests of the spec conversations still open), the ones with a state
+// label. Another integration never had the labels: nothing.
+export async function legacySpecPrStates(repo: string, others: number[]): Promise<Map<number, SpecPrState>> {
+  const states = new Map<number, SpecPrState>();
+  const code = await codeOf(repo);
+  const client = githubClientOf(code.code);
+  if (!client) return states;
+
+  const { profile, identity } = code.code.actor;
+  const login = identity?.login ?? null;
+  const pulls = await openPullsWithLabels(client, repo);
+  const handed =
+    profile === 'app'
+      ? pulls.filter((p) => sameLogin(p.author, login) && specIdFromBranch(p.headRefName) !== null)
+      : pulls.filter((p) => p.assignees.some((a) => sameLogin(a, login)));
+  for (const pr of handed) states.set(pr.number, specStateOfLabels(pr.labels) ?? 'ready');
+
+  for (const n of others.filter((o) => !states.has(o))) {
+    const state = specStateOfLabels(await labelsOf(client, repo, n));
+    if (state) states.set(n, state);
+  }
+
+  return states;
 }
 
 // The pull requests of the spec conversations still open: one merged by

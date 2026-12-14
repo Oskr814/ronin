@@ -1,4 +1,4 @@
-import type { Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/commands/comment.js';
 import { openUnmanagedIssues } from '@domains/model/repo-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { asIssueCommand, issuesWithTableroCommands, tableroIssueCommands } from '@platform/commands/mentions.js';

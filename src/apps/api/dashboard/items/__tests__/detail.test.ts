@@ -9,11 +9,6 @@ const getDiscussion = vi.fn();
 // A GitHub issue is read by the issues contract (issue-doc.ts, its own
 // tests); its PR, by the code contract (#970).
 vi.mock('../issue-doc.js', () => ({ readIssueDoc: async (_repo: string, number: number) => getDiscussion('issue', number) }));
-vi.mock('@platform/github/github.js', () => ({
-  getItemDiscussions: async () => {
-    throw new Error('se lee por los contratos');
-  },
-}));
 const { fakeRepoCode, openPr } = await import('./fake-code.js');
 const code = vi.hoisted(() => ({ repo: null as unknown as RepoCode, reads: 0 }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({

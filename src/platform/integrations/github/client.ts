@@ -1,5 +1,5 @@
 import { IntegrationError, type IntegrationErrorCode } from '../contract/errors.js';
-import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type RateLimitReading } from '@platform/github/rate-limit-headers.js';
+import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type RateLimitReading } from './rate-limit-headers.js';
 
 // The GitHub API as the integration adapters call it (#501, S3 step 1): a
 // token and a base URL given explicitly, no activeRepo(), no config, no gh

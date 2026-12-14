@@ -1,4 +1,5 @@
-import { listOpenPrsForAutoMerge } from '@platform/github/github.js';
+import { githubClientOf, openPullsWithLabels } from '@platform/integrations/github/legacy-labels.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
@@ -180,12 +181,16 @@ const LEGACY_AUTO_MERGE_LABEL = 'ronin:auto-merge';
 // The PRs that had ronin:auto-merge before the model kept it (#970): read
 // once per repo, the first sweep after the update, and never again. What
 // the model already has (turned off from the tablero in between) stays.
-// Labels are GitHub's: this read is the only one left of platform/github/,
-// and goes with it.
+// Labels are GitHub's and not the contract's: read with the client of the
+// repo's GitHub connection (integrations/github/legacy-labels.ts); another
+// integration never had them.
 async function importLabels(): Promise<void> {
   if (await labelsImported('auto-merge')) return;
-  const labeled = (await listOpenPrsForAutoMerge()).filter((c) => c.labels.includes(LEGACY_AUTO_MERGE_LABEL)).map((c) => c.status.number);
-  await importAutoMerge(getDb(), activeRepo().productRepo, labeled);
+  const repo = activeRepo().productRepo;
+  const client = githubClientOf((await codeOf(repo)).code);
+  const pulls = client ? await openPullsWithLabels(client, repo) : [];
+  const labeled = pulls.filter((p) => p.labels.includes(LEGACY_AUTO_MERGE_LABEL)).map((p) => p.number);
+  await importAutoMerge(getDb(), repo, labeled);
   await markLabelsImported('auto-merge');
   log.info(`auto-merge: ${labeled.length} pull request(s) con el label pasaron al modelo`);
 }

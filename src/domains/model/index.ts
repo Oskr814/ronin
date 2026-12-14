@@ -50,6 +50,7 @@ export {
   sliceBranch,
   sliceIndexFromBranch,
   specBranch,
+  specIdFromBranch,
   spikeBranch,
   toStackedPrs,
   workBranchOf,

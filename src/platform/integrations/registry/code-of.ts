@@ -7,7 +7,7 @@ import { githubConnection } from './credentials.js';
 import { connectionRegistry, type ConnectionRegistry } from './registry.js';
 
 // The code integration of a repo (#970, stage 2): what the dashboard, the
-// tick, the webhooks and the domains talk to instead of platform/github/.
+// tick, the webhooks and the domains talk to, never GitHub's API directly.
 // The connection is the code one of the repo's workspace; a repo whose
 // workspace has none (or isn't in one yet) goes with the installation's
 // GitHub connection, as identities.ts does. The adapter comes from the

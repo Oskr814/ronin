@@ -33,8 +33,12 @@ vi.mock('@domains/model/repo-code.js', () => ({
   mergeApprovedPr: (...args: unknown[]) => mergeApprovedPr(...args),
   commentOnPr: (n: number, body: string) => commentOnPr(n, body),
 }));
-vi.mock('@platform/github/github.js', () => ({
-  listOpenPrsForAutoMerge: (...args: unknown[]) => openPrs(...args),
+// The labels, read once with the GitHub connection (legacy-labels.ts).
+vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => ({ code: {} }) }));
+vi.mock('@platform/integrations/github/legacy-labels.js', () => ({
+  githubClientOf: () => ({}),
+  openPullsWithLabels: async () =>
+    ((await openPrs()) as Array<{ status: { number: number }; labels?: string[] }>).map((c) => ({ number: c.status.number, labels: c.labels ?? [] })),
 }));
 
 let defaulted: number[] | undefined;

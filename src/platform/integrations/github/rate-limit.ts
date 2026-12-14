@@ -1,7 +1,7 @@
-import { config } from '../config/config.js';
-import { recordQuota } from '../quotas/quotas.js';
-import { githubApiQuotaKey } from '../integrations/github/quota.js';
-import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, type RateLimitReading } from './rate-limit-headers.js';
+import { config } from '@platform/config/config.js';
+import { recordQuota } from '@platform/quotas/quotas.js';
+import { githubApiQuotaKey } from './quota.js';
+import { UNKNOWN_GITHUB_RESET_MS, type RateLimitReading } from './rate-limit-headers.js';
 
 export { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type RateLimitReading } from './rate-limit-headers.js';
 
@@ -51,12 +51,6 @@ export async function noteRateLimit(token: string | undefined, reading: RateLimi
 
   lastMeasured.set(resource, now.getTime());
   await recordQuota({ resource, state: 'available', source, measuredAt: now.toISOString(), ...measured });
-}
-
-// What gh's own process says when the limit stops it, without headers.
-export async function noteGhRateLimit(token: string | undefined, error: unknown, now = new Date()): Promise<void> {
-  const message = error instanceof Error ? `${error.message} ${(error as { stderr?: string }).stderr ?? ''}` : String(error);
-  if (PRIMARY_RATE_LIMIT_RE.test(message)) await noteRateLimit(token, { exhausted: true }, 'gh', now);
 }
 
 // For tests: forget when each resource was last measured.

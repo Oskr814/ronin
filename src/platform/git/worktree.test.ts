@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { PullRequestStatus } from '../github/github.js';
+import type { OpenHead } from './worktree.js';
 
 // worktreeBaseRef is the only field these tests still read off config —
 // productRepoPath/worktreeBasePath now come from activeRepo() (see
@@ -34,20 +34,8 @@ const {
 const { withActiveRepo } = await import('../agents/repo-context.js');
 const { clearBranchNames, setBranchNames } = await import('./branch-names.js');
 
-function pr(headRefName: string): PullRequestStatus {
-  return {
-    number: 1,
-    state: 'OPEN',
-    reviewDecision: '',
-    checksPassing: true,
-    checksPending: false,
-    mergeable: true,
-    headRefName,
-    headRefOid: 'abc123',
-    baseRefName: 'main',
-    isDraft: false,
-    body: '',
-  };
+function pr(headRefName: string): OpenHead {
+  return { headRefName };
 }
 
 describe('branchFromWorktreeDirName', () => {

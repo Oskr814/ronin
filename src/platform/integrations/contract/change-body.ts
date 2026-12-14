@@ -1,6 +1,5 @@
 // What ronin writes in the description of a change it opens, and reads
-// back from it (#970: the core's, for whatever code integration; it was
-// platform/github/pr-body.ts): its footer, the line that ties it to its
+// back from it (#970: the core's, for whatever code integration): its footer, the line that ties it to its
 // work, the works it closes, and the questions it leaves.
 
 // Where ronin's own footer starts in the body of a PR it opened: the link

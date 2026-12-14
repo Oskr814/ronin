@@ -3,7 +3,6 @@ import { config } from '../config/config.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { log } from '../logger.js';
 import { issueResource, withResourceLock } from '../locks/locks.js';
-import type { PullRequestStatus } from '../github/github.js';
 import { host } from '../host/host.js';
 import { fetchPrHead } from './product-git.js';
 import { remoteBranchOf, roninBranchOf } from './ronin-branch.js';
@@ -302,6 +301,11 @@ export async function removeTrustedFixWorktree(branch: string): Promise<void> {
   await removeWorktreeDir(dir, 'removeTrustedFixWorktree');
 }
 
+// An open change, by its head branch: all the sweeps read of it.
+export interface OpenHead {
+  headRefName: string;
+}
+
 // Pure decision logic behind sweepOrphanedWorktrees below, split out so it's
 // testable without real git/Docker: which branches, out of a list of
 // worktree directory names, no longer earn their place on disk. Two cases —
@@ -312,7 +316,7 @@ export async function removeTrustedFixWorktree(branch: string): Promise<void> {
 // that got blocked: nothing is lost by deleting a local worktree, the
 // branch and everything reviewable stays on GitHub, which is where a human
 // actually looks when something's blocked, not this filesystem).
-export function branchesToSweep(dirNames: string[], allPrs: PullRequestStatus[]): string[] {
+export function branchesToSweep(dirNames: string[], allPrs: OpenHead[]): string[] {
   // By ronin's name, as the directories are (#991).
   const openBranches = new Set(allPrs.map((pr) => roninBranchOf(pr.headRefName)));
   return dirNames.flatMap((name) => {
@@ -331,7 +335,7 @@ export function branchesToSweep(dirNames: string[], allPrs: PullRequestStatus[])
 // own new worktrees exist, so it never races a worktree that's
 // mid-creation for work just starting — and skips the ones whose issue an
 // event handler holds.
-export async function sweepOrphanedWorktrees(allPrs: PullRequestStatus[]): Promise<void> {
+export async function sweepOrphanedWorktrees(allPrs: OpenHead[]): Promise<void> {
   let entries: string[];
   try {
     entries = await host().fs.readdir(activeRepo().worktreeBasePath);

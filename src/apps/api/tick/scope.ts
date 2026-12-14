@@ -1,7 +1,6 @@
 // The flows a run goes through, and the repo-wide step of one.
 import { withResourceLock } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
-import type { EventComment } from '@platform/github/run-memo.js';
 
 // The flows a run goes through. The cron tick runs every one of them, over
 // everything; an event handler (apps/api/webhooks/handler.ts) only the ones its event
@@ -29,9 +28,6 @@ export type Flow =
 export interface Scope {
   flows: Flow[];
   resources: string[];
-  // The comments the events brought (#370): the run looks for mentions on
-  // their issue or PR in them, without reading its comments again.
-  comments?: EventComment[];
 }
 
 // A repo-wide step (assignments, sweeps, auto-merge), under a lock of its

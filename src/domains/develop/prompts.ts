@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
-import type { Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/commands/comment.js';
 import { fence, fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { spikeBranch } from '@domains/model/stack.js';

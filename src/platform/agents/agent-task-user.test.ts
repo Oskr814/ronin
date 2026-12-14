@@ -33,7 +33,7 @@ vi.mock('./repo-agent.js', async (importOriginal) => {
   const { agentOf } = await import('./testing.js');
   return { ...(await importOriginal<typeof import('./repo-agent.js')>()), repoAgent: () => agentOf((task, workspace) => runAgent(task, workspace)) };
 });
-vi.mock('../github/read-token.js', () => ({ mintReadToken: async () => null }));
+vi.mock('@platform/integrations/github/read-token.js', () => ({ mintReadToken: async () => null }));
 
 const exec = vi.fn();
 vi.mock('../host/host.js', () => ({

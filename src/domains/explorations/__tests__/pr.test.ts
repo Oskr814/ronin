@@ -5,10 +5,21 @@ const REPO_ENTRY = vi.hoisted(() => ({ productRepo: 'northwind/shoppingcart', wo
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => REPO_ENTRY, currentRepo: () => REPO_ENTRY }));
 const listIssuesWithLabel = vi.hoisted(() => vi.fn());
 const createIssue = vi.hoisted(() => vi.fn());
-vi.mock('@platform/github/github.js', () => ({
-  listIssuesWithLabel: (...a: unknown[]) => listIssuesWithLabel(...a),
-  createIssue: (...a: unknown[]) => createIssue(...a),
+// The labels, read once with the GitHub connection (legacy-labels.ts).
+vi.mock('@platform/integrations/github/legacy-labels.js', () => ({
+  githubClientOf: () => ({}),
+  issuesWithLabel: (_client: unknown, _repo: string, label: string) => listIssuesWithLabel(label),
 }));
+// The finding's issue, opened through the issues integration (tracker.ts).
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => {
+  const ref = (n: number) => ({ connectionId: 'github', kind: 'work', id: `northwind/shoppingcart#${n}` });
+  const createAs = async (work: { title: string; body: string }) => {
+    const made = (await createIssue(work.title, work.body)) as { number: number; url: string };
+    return { key: `northwind/shoppingcart#${made.number}`, ref: ref(made.number), url: made.url };
+  };
+  const actor = { profile: 'service_account', distinctActor: true, identity: null };
+  return { numberedIssues: async () => ({ project: { repo: 'northwind/shoppingcart' }, ref, issues: { actor, createAs } }) };
+});
 // The PRs are the fake code integration's (#970).
 const code = vi.hoisted(() => ({ repo: null as unknown }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo }));

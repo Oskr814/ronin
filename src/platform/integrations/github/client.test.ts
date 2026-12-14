@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
+import type { RateLimitReading } from './rate-limit-headers.js';
 import { expectIntegrationError } from '../contract-tests/common.js';
 import { GithubClient, nextPageOf, operationOf, rateLimitResetOf } from './client.js';
 import { startGithubSimulator, type RunningSimulator } from './simulator/server.js';

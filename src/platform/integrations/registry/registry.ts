@@ -4,8 +4,8 @@ import { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { rememberedRepoCi } from '@platform/state/local-state.js';
 import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
-import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
-import { noteRateLimit } from '@platform/github/rate-limit.js';
+import type { RateLimitReading } from '@platform/integrations/github/rate-limit-headers.js';
+import { noteRateLimit } from '@platform/integrations/github/rate-limit.js';
 import type { AgentIntegration } from '@platform/integrations/contract/agent.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
@@ -100,7 +100,7 @@ export interface RegistryOptions {
   credentialSecret?: string;
   // Every answer's rate limit, with the token that spent it. By default,
   // into the quota registry, which only keeps ronin's own token's
-  // (platform/github/rate-limit.ts).
+  // (integrations/github/rate-limit.ts).
   onRateLimit?: (token: string, reading: RateLimitReading) => void | Promise<void>;
   timeoutMs?: number;
   // How a Linear key reaches Linear: its API, unless a test's simulator.
