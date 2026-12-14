@@ -1,4 +1,4 @@
-import type { RateLimitReading } from '@platform/github/rate-limit-headers.js';
+import type { RateLimitReading } from './rate-limit-headers.js';
 import type { QuotaView } from '@platform/integrations/contract/common.js';
 import { recordQuota } from '@platform/quotas/quotas.js';
 import type { Quota } from '@platform/quotas/quotas.js';
@@ -8,7 +8,7 @@ import type { Quota } from '@platform/quotas/quotas.js';
 //
 //   github-api:<login>   the API's calls, for ronin's own token: what each
 //                        answer's X-RateLimit-* and Retry-After say
-//                        (platform/github/rate-limit.ts).
+//                        (integrations/github/rate-limit.ts).
 //   actions:<owner/name> a repo's Actions minutes: a job GitHub didn't
 //                        start for billing. Out until the 1st of next month.
 //

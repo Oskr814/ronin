@@ -1,6 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import type { WorkState } from '@platform/db/schema.js';
-import { withWorkReference } from '@platform/github/pr-body.js';
+import { withWorkReference } from '@platform/integrations/contract/change-body.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { Querier } from '@domains/model/work/types.js';

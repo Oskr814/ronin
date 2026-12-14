@@ -1,10 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest';
+import type { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
-const listOpenIssues = vi.fn();
-vi.mock('@platform/github/github.js', () => ({ listOpenIssues: () => listOpenIssues() }));
-// The PRs come from the code contract (#970), and the closed issues from
-// the issues contract: the fakes.
+// The PRs come from the code contract (#970), and the issues, open and
+// closed, from the issues contract: the fakes.
 const { fakeRepoCode, fakeRepoIssues, issueNumbered, keyedWorkspace, openPr } = await import('./fake-code.js');
 const repo = vi.hoisted(() => ({ code: null as unknown, issues: null as unknown }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => repo.code }));
@@ -38,16 +37,17 @@ const WORK_879 = {
 
 let fake: ReturnType<typeof fakeRepoCode>['fake'];
 let tracker: ReturnType<typeof fakeRepoIssues>['fake'];
+// The open issues' read: how many times the repo was read from GitHub.
+let listOpenIssues: MockInstance<FakeIssues['openWorks']>;
 
 beforeEach(() => {
   ({ fake, code: repo.code } = fakeRepoCode('acme/product'));
   ({ fake: tracker, issues: repo.issues } = fakeRepoIssues('acme/product'));
   resetGithubCache();
   modelWorks.mockReset().mockResolvedValue([WORK_879]);
-  listOpenIssues.mockReset().mockResolvedValue([
-    { number: 879, title: 'Validar stock', url: 'u' },
-    { number: 405, title: 'Otro', url: 'v' },
-  ]);
+  issueNumbered(tracker, 405, { title: 'Otro' });
+  issueNumbered(tracker, 879, { title: 'Validar stock' });
+  listOpenIssues = vi.spyOn(tracker, 'openWorks');
   listPreviewStates.mockReset().mockResolvedValue([]);
 });
 

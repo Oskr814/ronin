@@ -1,4 +1,4 @@
-import type { Comment } from '../github/github.js';
+import type { Comment } from './comment.js';
 import type { ExternalRef } from '../integrations/contract/common.js';
 
 // What the tablero asked for on an issue (#446), read from the commands'

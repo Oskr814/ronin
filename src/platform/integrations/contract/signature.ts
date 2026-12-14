@@ -3,8 +3,8 @@ import type { Actor } from './common.js';
 // The visible signature (docs/INTEGRATIONS.md §5): what ronin writes with an
 // account that doesn't tell it from a person (`personal`, #503) says it's
 // ronin's, and who asked for it, at its foot. The outbox signs what it sends
-// (domains/model/outbox/operations.ts), and so does what still goes straight to
-// GitHub (platform/github/github.ts).
+// (domains/model/outbox/operations.ts), and so does what ronin writes
+// straight through the integrations (signedAs, platform/actions/ronin-writes.ts).
 
 // Who asked, as the person's account in that integration (@ana) or, without
 // one linked, their name. Without a person behind it, just ronin.

@@ -28,7 +28,7 @@ import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunChec
 import { agentUsersOn, asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUser } from './agent-user.js';
 import { startActionsServer, type ActionCall, type ActionsServer } from '../actions/server.js';
 import { commentOnIssueAsRonin } from '../actions/ronin-writes.js';
-import { mintReadToken } from '../github/read-token.js';
+import { mintReadToken } from '@platform/integrations/github/read-token.js';
 import { install } from '@platform/config/reach.js';
 import { findGuidelines, guidelinesRule, guidelinesUse } from './guidelines.js';
 import { storedManifestLine } from './stored-manifest.js';

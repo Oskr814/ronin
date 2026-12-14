@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { CommentKind } from '../github/github.js';
-import { closingRefs } from '../github/pr-body.js';
+import type { CommentKind } from '../commands/comment.js';
+import { closingRefs } from '@platform/integrations/contract/change-body.js';
 import { withoutSignature } from '../integrations/contract/signature.js';
 
 // The actions an agent can ask the supervisor for (#257): everything that

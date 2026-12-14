@@ -52,12 +52,13 @@ const round = (ms: number) => Math.round(ms * 10) / 10;
 
 // A GitHub call counts in the "github" span, as always, and in one of its
 // own, "github:<operation>": the function of ronin that made the call
-// (listAllOpenRoninPrs, getIssueBody…), read off the stack. So the six
-// open-PR lists of a tick come out apart, and no call site has to name
-// itself. These are the wrappers every call goes through, never the name.
+// (checkGithubToken, mintReadToken…), read off the stack, so no call site has
+// to name itself. These are the wrappers a call goes through
+// (integrations/github/rest.ts's githubFetch, and these of here), never the
+// name.
 export const GITHUB_SPAN = 'github';
 const GITHUB_OP = 'github:';
-const GITHUB_WRAPPERS = new Set(['gh', 'ghApi', 'ghGraphql', 'githubFetch', 'call', 'graphql', 'timed', 'timedGithub', 'githubCaller', 'memoized', 'ghApiPages', 'callGithubApi']);
+const GITHUB_WRAPPERS = new Set(['githubFetch', 'timed', 'timedGithub', 'githubCaller']);
 
 // The first named function on the stack that isn't a wrapper: "at listX
 // (file…)" or "at async listX (file…)", with Object. or Module. dropped (a
@@ -81,14 +82,17 @@ export function timedGithub<T>(fn: () => Promise<T>, operation = githubCaller())
 // The operations of a measurement, by name: what each took and how many
 // calls it made.
 export function githubOpsOf(spans: Measurement['spans']): Record<string, Span> {
-  return Object.fromEntries([...spans].filter(([name]) => name.startsWith(GITHUB_OP)).map(([name, s]) => [name.slice(GITHUB_OP.length), { ms: Math.round(s.ms), count: s.count }]));
+  return Object.fromEntries(
+    [...spans].filter(([name]) => name.startsWith(GITHUB_OP)).map(([name, s]) => [name.slice(GITHUB_OP.length), { ms: Math.round(s.ms), count: s.count }]),
+  );
 }
-
 
 // The Server-Timing header: the total so far, then each span with how many
 // times it ran (DevTools shows them under the request's Timing tab).
 export function serverTiming(measurement: Measurement, now = performance.now()): string {
-  return [`total;dur=${round(now - measurement.start)}`, ...[...measurement.spans].map(([name, s]) => `${name};dur=${round(s.ms)};desc="${s.count}"`)].join(', ');
+  return [`total;dur=${round(now - measurement.start)}`, ...[...measurement.spans].map(([name, s]) => `${name};dur=${round(s.ms)};desc="${s.count}"`)].join(
+    ', ',
+  );
 }
 
 export const spansOf = (measurement: Measurement) => Object.fromEntries([...measurement.spans].map(([name, s]) => [name, { ms: round(s.ms), count: s.count }]));
@@ -100,7 +104,10 @@ export const spansOf = (measurement: Measurement) => Object.fromEntries([...meas
 // A segment with a digit or an encoded character is an id (a run, an item,
 // a repo, an image): the route keeps its shape, not its values.
 export function routeOf(path: string): string {
-  return path.split('/').map((part) => (/^\d+$/.test(part) ? ':n' : /[\d%#~@.]/.test(part) ? ':id' : part)).join('/');
+  return path
+    .split('/')
+    .map((part) => (/^\d+$/.test(part) ? ':n' : /[\d%#~@.]/.test(part) ? ':id' : part))
+    .join('/');
 }
 
 // Upper bounds of each bucket, in ms; the last one is everything above.
@@ -131,7 +138,20 @@ export class RouteTimings {
 
   record(entry: { listener: string; method: string; route: string; status: number; ms: number; spans: Measurement['spans'] }): void {
     const key = `${entry.listener} ${entry.method} ${entry.route}`;
-    const w = this.windows.get(key) ?? { from: '', to: '', listener: entry.listener, method: entry.method, route: entry.route, count: 0, errors: 0, totalMs: 0, maxMs: 0, buckets: BUCKETS.map(() => 0).concat(0), githubMs: 0, githubCount: 0 };
+    const w = this.windows.get(key) ?? {
+      from: '',
+      to: '',
+      listener: entry.listener,
+      method: entry.method,
+      route: entry.route,
+      count: 0,
+      errors: 0,
+      totalMs: 0,
+      maxMs: 0,
+      buckets: BUCKETS.map(() => 0).concat(0),
+      githubMs: 0,
+      githubCount: 0,
+    };
     w.count += 1;
     if (entry.status >= 500) w.errors += 1;
     w.totalMs += entry.ms;
@@ -154,7 +174,14 @@ export class RouteTimings {
   // What was recorded since the last flush, one line per route; the next
   // window starts empty.
   flush(now = new Date()): RouteWindow[] {
-    const lines = [...this.windows.values()].map((w) => ({ ...w, from: this.from.toISOString(), to: now.toISOString(), totalMs: round(w.totalMs), maxMs: round(w.maxMs), githubMs: round(w.githubMs) }));
+    const lines = [...this.windows.values()].map((w) => ({
+      ...w,
+      from: this.from.toISOString(),
+      to: now.toISOString(),
+      totalMs: round(w.totalMs),
+      maxMs: round(w.maxMs),
+      githubMs: round(w.githubMs),
+    }));
     this.windows.clear();
     this.from = now;
     return lines;

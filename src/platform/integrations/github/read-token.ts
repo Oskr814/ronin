@@ -1,15 +1,16 @@
 import { readFile } from 'node:fs/promises';
-import { config } from '../config/config.js';
+import { config } from '@platform/config/config.js';
 import { githubFetch, parseRepo } from './rest.js';
-import { appJwt } from '../integrations/github/app.js';
+import { appJwt } from './app.js';
 
 export { appJwt };
 
-// The token an agent reads GitHub with (#257): minted per run by ronin's
-// GitHub App, read-only and limited to the run's repo, gone in an hour. The
-// write token stays with the supervisor, which writes through the actions
-// (platform/actions). Without the App configured there is none, and the
-// agent keeps reading with the write token, as before.
+// The token an agent reads GitHub with (#257), for `gh` inside its run: a
+// credential of GitHub for the agent, not part of the code contract (#970).
+// Minted per run by ronin's GitHub App, read-only and limited to the run's
+// repo, gone in an hour. The write token stays with the supervisor, which
+// writes through the actions (platform/actions). Without the App configured
+// there is none, and the agent keeps reading with the write token, as before.
 
 // What the agent reads today: the PR, its diff and comments, the issue,
 // checks, CI logs and statuses.

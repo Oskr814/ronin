@@ -42,11 +42,6 @@ vi.mock('@platform/agents/repo-agent.js', async (importOriginal) => {
   };
 });
 
-const getPullRequestStatus = vi.fn();
-vi.mock('@platform/github/github.js', () => ({
-  getPullRequestStatus: (...args: unknown[]) => getPullRequestStatus(...args),
-}));
-
 const rm = vi.fn();
 const writeFile = vi.fn();
 vi.mock('node:fs/promises', () => ({
@@ -74,7 +69,6 @@ beforeEach(() => {
   ensureTrustedFixWorktree.mockResolvedValue('/tmp/worktree');
   removeTrustedFixWorktree.mockResolvedValue(undefined);
   runAgent.mockResolvedValue(undefined);
-  getPullRequestStatus.mockResolvedValue({ headRefName: 'ronin/228/slice-1' });
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
 });
@@ -103,12 +97,11 @@ describe('runAgentTask — spike', () => {
     trigger: [{ id: 7, kind: 'issue' as const, body: '@ronin /spike backoffice revisá el flujo de login', reactionsEyes: 0, authorLogin: 'someone' }],
   };
 
-  it('works on the dedicated spike branch off the root ref, never getPullRequestStatus', async () => {
+  it('works on the dedicated spike branch off the root ref', async () => {
     const built = await buildTask(task);
 
     expect(built.branch).toBe('ronin/571/spike');
     expect(built.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/main' });
-    expect(getPullRequestStatus).not.toHaveBeenCalled();
   });
 
   it('may only append to its issue and comment on it: no push, no PR', async () => {

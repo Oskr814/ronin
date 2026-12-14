@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { config } from '../config/config.js';
-import { quotaFor } from '../quotas/quotas.js';
-import { githubApiQuotaKey } from '../integrations/github/quota.js';
-import { forgetRateLimitMeasures, noteGhRateLimit, noteRateLimit, readRateLimit } from './rate-limit.js';
+import { config } from '@platform/config/config.js';
+import { quotaFor } from '@platform/quotas/quotas.js';
+import { githubApiQuotaKey } from './quota.js';
+import { forgetRateLimitMeasures, noteRateLimit, readRateLimit } from './rate-limit.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The quota registry and the repo's state are in the database (#831).
@@ -71,13 +71,5 @@ describe('noteRateLimit', () => {
 
     expect(throttled).toMatchObject({ state: 'available', remaining: 4000 });
     expect(cleared).toMatchObject({ state: 'available', remaining: 4999 });
-  });
-
-  it("guesses 15 minutes from gh's own words, which carry no headers", async () => {
-    await noteGhRateLimit(config.githubToken, new Error('Command failed: gh pr list\nGraphQL: API rate limit already exceeded for user ID 1.'), now);
-
-    const quota = await quotaFor(resource(), now);
-
-    expect(quota).toMatchObject({ state: 'exhausted', resetAt: '2026-10-16T02:15:00.000Z', resetEstimated: true, source: 'gh' });
   });
 });

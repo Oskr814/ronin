@@ -16,15 +16,25 @@ vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ produc
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
 }));
-// The issues and the replies are still GitHub's; the PR goes through the
-// code integration (change.ts, tested on its own against the fake one).
+// What these tests watch of GitHub: the issues ronin opens (through the
+// issues integration, numbered-issues.ts), its replies and its 👀. The PR
+// goes through the code integration (change.ts, tested on its own against
+// the fake one).
 const gh = vi.hoisted(() => ({
   hasBotReaction: vi.fn(),
   createIssue: vi.fn(),
   replyToComment: vi.fn(),
   addReaction: vi.fn(),
 }));
-vi.mock('@platform/github/github.js', () => gh);
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => {
+  const ref = (n: number) => ({ connectionId: 'github', kind: 'work', id: `northwind/shoppingcart#${n}` });
+  const createAs = async (work: { title: string; body: string }) => {
+    const made = (await gh.createIssue(work.title, work.body)) as { number: number; url: string };
+    return { key: `northwind/shoppingcart#${made.number}`, ref: ref(made.number), url: made.url };
+  };
+  const actor = { profile: 'service_account', distinctActor: true, identity: null };
+  return { numberedIssues: async () => ({ project: { repo: 'northwind/shoppingcart' }, ref, issues: { actor, createAs } }) };
+});
 // Closing an issue goes through the issues integration (tracker.ts, tested
 // on its own against Postgres and the fake one).
 const trk = vi.hoisted(() => ({ closeExplorationIssue: vi.fn() }));

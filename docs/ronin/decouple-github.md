@@ -1,6 +1,8 @@
 # Desacoplar el tablero de GitHub: inventario (#970, etapa 1)
 
-Lo que usa hoy `src/platform/github/` fuera de esa carpeta y de los tests, con el método del contrato de código que lo reemplaza. Es el mapa para la etapa 2: pasar a los que llaman a la integración, un dominio por pull request.
+**Hecho (etapa 3): `src/platform/github/` ya no existe.** Lo que quedaba se movió o se borró: ver [La etapa 3](#la-etapa-3-sin-platformgithub) al final. El resto de esta página es el inventario y el plan de las etapas 1 y 2, como se escribieron.
+
+Lo que usaba `src/platform/github/` fuera de esa carpeta y de los tests, con el método del contrato de código que lo reemplaza. Es el mapa para la etapa 2: pasar a los que llaman a la integración, un dominio por pull request.
 
 Se contaron 113 archivos que importan algo de `src/platform/github/` (296 importaciones, 199 de valores y el resto de tipos). La mayor parte va al barril `github.ts`; después vienen `github-as-user.ts` (14 archivos), `login.ts` (`sameLogin`, 14), `pr-body.ts` (7) y `rate-limit*.ts` (4).
 
@@ -269,3 +271,24 @@ Ningún archivo está en dos filas. Lo que es de issues (crear, cerrar, labels, 
 - **Más llamadas al abrir un ítem.** `getItemDiscussions` era una consulta; ahora son `getChange`, `discussion` (que lee todos los comentarios, no los últimos 50) y la del issue. Puede hacer falta un caché o una lectura combinada si la latencia del tablero (#368) sube. En B van todas a la vez: el PR (`getChange` y `discussion`), sus archivos (la lectura de Archivos, que abrir la página ya pide, así que es una sola) y el issue (`numberedIssues(repo)`: el tracker si numera por repositorio, si no los issues de GitHub del código; `get` y sus comentarios); todo queda en el caché del ítem como antes. La barra lateral suma dos `listChanges` (cerrados y mergeados) y `closedWorks` (de `numberedIssues`) en lugar de la consulta de los cerrados de GitHub.
 - **El token de la persona.** Resuelto: es el mismo (arriba, en la base).
 - **Comentar un archivo sin líneas en una review.** GitHub no deja comentarios de archivo dentro de `POST /reviews`: en `ReviewInput` los comentarios llevan líneas, y uno de archivo se escribe con `commentAs` o en la revisión pendiente.
+
+## La etapa 3: sin `platform/github/`
+
+Dos pull requests. El primero borra el respaldo del login con GitHub: `PersonTokens` es solo la cuenta de «Mis cuentas» (`connectedTokens`), y la tabla `dashboard_tokens` se borra (`0076_drop_dashboard_tokens`). El segundo borra `src/platform/github/`: nada lo importa, y lo que se usaba fuera fue a su lugar.
+
+| Qué | De | A |
+|---|---|---|
+| El límite de la API en las respuestas y en el registro de cuotas | `rate-limit.ts`, `rate-limit-headers.ts` | `integrations/github/` (sin `noteGhRateLimit`: era del CLI `gh`) |
+| `githubFetch` y `parseRepo` (comprobar un token en «Mis cuentas» y Ajustes) | `rest.ts` | `integrations/github/rest.ts` |
+| El token de lectura del agente (`mintReadToken`, para `gh` dentro de su corrida) | `read-token.ts` | `integrations/github/read-token.ts`: una credencial de GitHub para el agente, no del contrato. El agente recibe lo mismo (`GH_TOKEN`) |
+| `Comment`, `CommentThread`, `CommentKind` | `github.ts` | `commands/comment.ts`, donde ya estaban |
+| `PullRequestStatus` en `platform/` | `checks.ts` | `git/worktree.ts` (`OpenHead`: los barridos solo leen la rama); en los dominios, `domains/model/types.ts` |
+| `PrFile` | `pr-files.ts` | `ChangedFile` del contrato (`code-content.ts`) |
+| `sameLogin`, `closingRefs`, `withWorkReference`, `HELP_FOOTER_MARKER` | `login.ts`, `pr-body.ts` (reexportaban) | `contract/login.ts`, `contract/change-body.ts` |
+| Los issues abiertos del tablero (`listOpenIssues`, `gh issue list`) | `snapshot.ts` | `openWorks` del contrato de issues (`numberedIssues`), hasta 500 |
+| El issue de una ficha de exploración (`createIssue`, `gh issue create`) | `issues.ts` | `createAs(…, null)` del contrato de issues, firmado con `signedAs` |
+| `isTransientGhError` en el paso del issue | `gh-call.ts` | Nada: solo reconocía los errores de `gh` y de `ghApi`, que ya nadie lanza. Lo pasajero es `IntegrationError` `transient` o `rate_limited` |
+| La memoria de una corrida (`withGithubMemo`) y los comentarios que trae un webhook (`EventComment`, `commentOf`) | `run-memo.ts` | Nada: solo los leía el cliente viejo (`eventCommentsFor`, `memoized`). Las menciones se leen por el contrato |
+| Los envoltorios de `gh` que salteaba la medida (`gh`, `ghApi`, `memoized`…) | `timing.ts` | Quedan `githubFetch` y los de `timing.ts` |
+
+**Las importaciones de labels** (0073 y 0075) siguen, porque desde el código no se sabe si ya corrieron en vivo: las de auto-merge (`ronin:auto-merge`), del estado de un pull request de spec (`ronin:ready`…) y de las fichas (`ronin:propuesta`). Los labels no son del contrato, así que leen con el cliente REST de la conexión de GitHub del repositorio (`integrations/github/legacy-labels.ts`: `githubClientOf`, `openPullsWithLabels`, `labelsOf`, `issuesWithLabel`) en lugar de `gh`. Un repositorio cuyo código no está en GitHub nunca tuvo esos labels: no trae nada. Los pull requests de spec de ronin se reconocen por la cuenta de la conexión (asignados a ella o, como GitHub App, escritos por ella), no por `RONIN_GITHUB_LOGIN`.

@@ -94,7 +94,7 @@ vi.mock('@platform/agents/workshop.js', async (importOriginal) => ({
   inWorkshop: (...args: Parameters<typeof inWorkshop>) => inWorkshop(...args),
 }));
 
-vi.mock('@platform/github/read-token.js', () => ({ mintReadToken: (...args: unknown[]) => mintReadToken(...args) }));
+vi.mock('@platform/integrations/github/read-token.js', () => ({ mintReadToken: (...args: unknown[]) => mintReadToken(...args) }));
 
 const loadReviewCriteria = vi.fn();
 vi.mock('../criteria.js', () => ({ loadReviewCriteria: (...args: unknown[]) => loadReviewCriteria(...args) }));

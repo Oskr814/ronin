@@ -21,7 +21,7 @@ vi.mock('../settings.js', async (original) => ({
   ...(await original<object>()),
   record: async (entry: { what: string; from: string; to: string }) => void at.log.push({ what: entry.what, from: entry.from, to: entry.to }),
 }));
-vi.mock('@platform/github/rest.js', () => ({
+vi.mock('@platform/integrations/github/rest.js', () => ({
   githubFetch: async () =>
     new Response(JSON.stringify({ login: at.github.login }), {
       status: at.github.status,

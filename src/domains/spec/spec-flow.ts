@@ -1,7 +1,7 @@
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import type { Comment } from '@platform/github/github.js';
+import type { Comment } from '@platform/commands/comment.js';
 import { asIssueCommand, claimTableroMentions, isTableroMention, replyToAsker, settleTableroMention } from '@platform/commands/mentions.js';
 import { waitingWorkCommands } from '@platform/commands/store.js';
 import { config } from '@platform/config/config.js';

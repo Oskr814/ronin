@@ -2,7 +2,6 @@ import { keptOf, openSessions } from '@domains/previews/live-edit/store.js';
 import { specViews } from '@domains/spec/store.js';
 import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
-import { listOpenIssues } from '@platform/github/github.js';
 import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
 import type { ListedChange } from '@platform/integrations/contract/code-content.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
@@ -14,7 +13,7 @@ import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '@domains/previews/preview.js';
 import { modelWorks } from './works.js';
-import type { GithubState, IssueView, OpenPr, RepoGithub, PreviewView } from './types.js';
+import type { GithubState, IssueView, OpenIssue, OpenPr, RepoGithub, PreviewView } from './types.js';
 
 // What the dashboard reads from GitHub (#65), per repo: every open issue, for
 // the search and to delegate one (#100); every open PR with its checks and
@@ -123,6 +122,24 @@ export interface RecentlyClosed {
 
 const RECENTLY_CLOSED = 100;
 
+// Every open issue people call by a number, as gh's list read at most.
+const OPEN_ISSUES_LIMIT = 500;
+
+// The repo's open issues by number, by the issues contract (#970): its
+// tracker's, or its code's GitHub ones where the tracker doesn't number
+// them (numbered-issues.ts). None where neither does.
+async function readOpenIssues(repo: string): Promise<OpenIssue[]> {
+  const numbered = await numberedOf(repo);
+  if (!numbered) return [];
+
+  const works = await numbered.issues.openWorks({ first: OPEN_ISSUES_LIMIT, project: numbered.project });
+
+  return works.flatMap((work) => {
+    const number = workNumber(numbered, work);
+    return number === null ? [] : [{ number, title: work.title, url: work.url }];
+  });
+}
+
 async function recentlyClosed(repo: string): Promise<RecentlyClosed> {
   const [code, numbered] = await Promise.all([codeOf(repo), numberedOf(repo)]);
   const [closed, merged, works] = await Promise.all([
@@ -164,7 +181,7 @@ export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue' | 's
 async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
   return withActiveRepo(entry, async () => {
     const [openIssues, { prs: listed, closing }, closed, blocks, own] = await Promise.all([
-      listOpenIssues(),
+      readOpenIssues(entry.productRepo),
       openPrs(entry.productRepo),
       // Only for the icons: without it the dashboard still works, with the
       // last one read (GitHub failing for a moment shouldn't forget how they closed).

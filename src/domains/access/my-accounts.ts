@@ -1,7 +1,7 @@
 import { config } from '@platform/config/config.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
 import { getDb, type Db } from '@platform/db/db.js';
-import { githubFetch } from '@platform/github/rest.js';
+import { githubFetch } from '@platform/integrations/github/rest.js';
 import { DomainError } from '@platform/errors.js';
 import { PERSON_ACCOUNT_PURPOSE } from '@platform/integrations/registry/purpose.js';
 import { sql } from 'kysely';

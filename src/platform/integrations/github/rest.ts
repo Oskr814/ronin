@@ -1,9 +1,11 @@
-import { timedGithub } from '../timing.js';
+import { timedGithub } from '@platform/timing.js';
 import { noteRateLimit, readRateLimit } from './rate-limit.js';
 
-// GitHub's REST API, as ronin calls it everywhere: its headers, a timeout,
-// and the time it takes counted as Server-Timing's github (#235, stage 1).
-// What an answer means (a 401, a 404) is each caller's to say.
+// GitHub's REST API for what isn't a connection's client yet (#235, stage 1):
+// checking a token (Mis cuentas, Ajustes) and minting the agents' read token
+// (read-token.ts). Its headers, a timeout, and the time it takes counted as
+// Server-Timing's github. What an answer means (a 401, a 404) is each
+// caller's to say. A connection's calls go through its client (client.ts).
 
 export const GITHUB_API = 'https://api.github.com';
 

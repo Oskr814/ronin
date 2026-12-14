@@ -25,12 +25,6 @@ useTestDb([
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 const sendMail = vi.fn(async () => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...(args as [])) }));
-const gh = {
-  closeIssueNotPlanned: vi.fn(async (_n?: unknown, _c?: unknown) => true),
-};
-vi.mock('@platform/github/github.js', () =>
-  Object.fromEntries(Object.keys(gh).map((k) => [k, (...args: unknown[]) => (gh as Record<string, (...a: unknown[]) => unknown>)[k](...args)])),
-);
 const publishEvidence = vi.fn(async () => 'abc123');
 vi.mock('@domains/runtime/evidence-store.js', () => ({
   publishEvidence: (...args: unknown[]) => publishEvidence(...(args as [])),
@@ -106,7 +100,6 @@ beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   sendMail.mockClear();
   publishEvidence.mockClear();
-  for (const fn of Object.values(gh)) fn.mockClear();
   for (const fn of [createRequestWork, closeRequestWork]) fn.mockClear();
   createRequestWork.mockImplementation(async () => workOf(901));
   tracker.existing = undefined;

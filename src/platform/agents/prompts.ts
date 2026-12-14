@@ -1,6 +1,6 @@
-import { sameLogin } from '@platform/github/login.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '../config/config.js';
-import type { Comment, CommentThread } from '../github/github.js';
+import type { Comment, CommentThread } from '../commands/comment.js';
 import { activeRepo } from './repo-context.js';
 
 // What every feature's prompts share: fencing what people wrote, the rules

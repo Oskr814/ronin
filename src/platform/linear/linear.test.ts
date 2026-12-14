@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HELP_FOOTER_MARKER } from '../github/pr-body.js';
+import { HELP_FOOTER_MARKER } from '@platform/integrations/contract/change-body.js';
 import { linearIdInPr, linearRefFrom, withLinearLink } from './linear.js';
 
 const LINKBACK = '<!-- linear-linkback -->\n<p><a href="https://linear.app/northwind/issue/ENG-214/extraer-un-componente-de-pie">ENG-214</a></p>';

@@ -1,5 +1,6 @@
 import type { Db } from '@platform/db/db.js';
-import { listIssuesWithLabel } from '@platform/github/github.js';
+import { githubClientOf, issuesWithLabel } from '@platform/integrations/github/legacy-labels.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { labelsImported, markLabelsImported } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import type { IssueId } from './types.js';
@@ -58,13 +59,22 @@ export async function importFindingIssues(db: Db, repo: string, issues: Array<{ 
 // What the label said, brought once per repo (inside withActiveRepo), the
 // first time an exploration looks for a finding's issue after the update.
 // `github`: whether the repo's issues are GitHub's; another tracker's never
-// had the label.
+// had the label. Labels aren't the contract's: read with the client of the
+// repo's GitHub connection (integrations/github/legacy-labels.ts).
 export async function importProposalLabels(db: Db, repo: string, github: boolean): Promise<void> {
   if (await labelsImported('proposals')) return;
 
-  const brought = github ? await importFindingIssues(db, repo, await listIssuesWithLabel(LEGACY_PROPOSAL_LABEL)) : 0;
+  const brought = github ? await importFindingIssues(db, repo, await labeledIssues(repo)) : 0;
   await markLabelsImported('proposals');
   if (github) log.info(`exploración: ${brought} issue(s) de fichas con el label pasaron al modelo`);
+}
+
+// The repo's GitHub issues with ronin:propuesta; none where its code isn't
+// on GitHub.
+async function labeledIssues(repo: string): Promise<Array<{ number: number; body: string }>> {
+  const client = githubClientOf((await codeOf(repo)).code);
+
+  return client ? issuesWithLabel(client, repo, LEGACY_PROPOSAL_LABEL) : [];
 }
 
 // A GitHub issue's number, or a work's key (ENG-12), as the finding keeps it.

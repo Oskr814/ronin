@@ -26,9 +26,6 @@ const sendMail = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 
 // A big one's GitHub issue, handed to ronin by assigning it.
-const gh = { addIssueAssignees: vi.fn(async (..._args: unknown[]) => {}), commentOnIssue: vi.fn(async (..._args: unknown[]) => {}) };
-vi.mock('@platform/github/github.js', () => gh);
-vi.mock('@platform/github/assignable.js', () => ({ roninAssignable: () => true, roninAssignees: () => ['ronin-agent'] }));
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda' }] }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: async (_e: unknown, fn: () => Promise<unknown>) => fn() }));
 
@@ -52,7 +49,6 @@ beforeEach(async () => {
   await rm(config.portal.dataDir, { recursive: true, force: true });
   (config.dashboard as { sessionSecret: string }).sessionSecret = 's'.repeat(40);
   sendMail.mockClear();
-  for (const fn of Object.values(gh)) fn.mockClear();
 });
 
 describe("a dev's decision on a request (#353)", () => {
@@ -203,8 +199,6 @@ describe("a dev's decision on a request (#353)", () => {
     // Assert
     expect(deploy).toMatchObject({ status: 'rejected', reason: { message: 'Un pedido grande se decide pidiendo su spec, o no haciéndolo.' } });
     expect(review).toMatchObject({ status: 'rejected', reason: { message: 'Un pedido grande se decide pidiendo su spec, o no haciéndolo.' } });
-    expect(gh.commentOnIssue).not.toHaveBeenCalled();
-    expect(gh.addIssueAssignees).not.toHaveBeenCalled();
     expect((await getRequest(n))?.status).toBe('big');
   });
 
