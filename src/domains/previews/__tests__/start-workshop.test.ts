@@ -12,7 +12,8 @@ vi.mock('@platform/agents/workshop.js', () => ({
     calls.push(`app ${on}`);
   },
 }));
-vi.mock('@platform/config/config.js', () => ({ config: { previewPortRange: '20000-20009', previewPrepareData: false } }));
+const config = { previewPortRange: '20000-20009', previewPrepareData: false };
+vi.mock('@platform/config/config.js', () => ({ config }));
 vi.mock('@platform/host/host.js', () => ({ host: () => ({ fs: { exists: async () => false, rm: vi.fn(), writeFile: vi.fn() } }) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@domains/runtime/app.js', () => ({
@@ -29,7 +30,10 @@ vi.mock('@domains/runtime/manifest.js', () => ({
   publicUrl: () => 'http://preview.localhost:20000',
 }));
 vi.mock('../preview/checkout.js', () => ({ previewCheckout: async () => ({ dir: '/w/workshop-fix-x', sha: 'aaaaaaa', moved: false }) }));
-vi.mock('../preview/data.js', () => ({ prepareData: vi.fn() }));
+const seedOnlyData = vi.fn();
+const saveData = vi.fn(async () => {});
+const writePreview = vi.fn();
+vi.mock('../preview/data.js', () => ({ prepareData: vi.fn(), saveData, seedOnlyData }));
 vi.mock('../preview/dirs.js', () => ({ legacyPreviewDirFor: () => '/w/legacy' }));
 vi.mock('../preview/room.js', () => ({
   makeRoom: async () => {
@@ -56,7 +60,7 @@ vi.mock('../preview/state.js', () => ({
   previewManifestPath: async () => '/w/workshop-fix-x/.ronin-app/manifest.json',
   readPreviewOf: async () => null,
   reservations: () => ({ allocatePort: async () => 20000, releasePorts: vi.fn(), releaseSlots: vi.fn() }),
-  writePreview: vi.fn(),
+  writePreview,
 }));
 
 const { startPreview } = await import('../preview/start.js');
@@ -66,6 +70,8 @@ const pr = { branch: 'fix/x', headSha: 'aaaaaaa', base: 'main' } as never;
 beforeEach(() => {
   calls.length = 0;
   appUp.mockReset();
+  vi.clearAllMocks();
+  config.previewPrepareData = false;
 });
 
 describe('startPreview and its workshop', () => {
@@ -88,5 +94,40 @@ describe('startPreview and its workshop', () => {
 
     await expect(started).rejects.toThrow('exit 1');
     expect(calls).toEqual(['app true', 'room', 'app false']);
+  });
+});
+
+describe('startPreview when the base seed is enough', () => {
+  it('hands the data over with the URL, without preparing anything', async () => {
+    // Arrange
+    config.previewPrepareData = true;
+    const seeded = { preparado: [], noPreparado: [], seedOnly: true };
+    seedOnlyData.mockReturnValue(seeded);
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    // Act
+    const result = await startPreview(7, { ...(pr as object), body: '' } as never);
+
+    // Assert
+    expect(result.data).toEqual(seeded);
+    expect(result.pendingData).toBeUndefined();
+    expect(writePreview.mock.calls[0][0]).not.toHaveProperty('preparing');
+    expect(writePreview.mock.calls[0][0]).toMatchObject({ data: seeded });
+    expect(saveData).toHaveBeenCalledWith(expect.objectContaining({ stateDir: '/w/state' }), seeded);
+  });
+
+  it('leaves the data for later when it needs preparing', async () => {
+    // Arrange
+    config.previewPrepareData = true;
+    seedOnlyData.mockReturnValue(null);
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    // Act
+    const result = await startPreview(7, { ...(pr as object), body: '' } as never);
+
+    // Assert
+    expect(result.data).toBeUndefined();
+    expect(result.pendingData).toBeTypeOf('function');
+    expect(writePreview.mock.calls[0][0]).toMatchObject({ preparing: true });
   });
 });

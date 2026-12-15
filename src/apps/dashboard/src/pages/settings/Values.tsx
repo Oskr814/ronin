@@ -232,6 +232,7 @@ export function Previews({ d }: { d: Page }) {
       </p>
       <Sec title="Previews">
         {row('preview.prepareData')}
+        {row('preview.prepareDataAlways')}
         {row('preview.ttlMinutes')}
         {row('preview.maxPerWorkspace')}
         {row('apps.maxUp')}

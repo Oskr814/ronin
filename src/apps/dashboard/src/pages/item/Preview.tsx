@@ -253,6 +253,13 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
     );
   else if (!data) return null;
   else if ('error' in data) body = <p className="warnl">No se pudieron preparar los datos ({data.error}): la aplicación tiene solo los seeds base.</p>;
+  else if (data.seedOnly)
+    body = (
+      <p className="m">
+        Los pasos de prueba {w.change.of} piden solo los seeds base: no se prepararon datos. Si hace falta algo más, se pide en el chat de la preview o al
+        levantarla de nuevo.
+      </p>
+    );
   else if (!data.preparado.length && !data.noPreparado.length) {
     body = (
       <>

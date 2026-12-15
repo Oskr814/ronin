@@ -10,7 +10,7 @@ import { appsTouched, parseAppManifest, publicUrl } from '@domains/runtime/manif
 import type { AppSession } from '@domains/runtime/types.js';
 import { parsePortRange } from '../reservations.js';
 import { previewCheckout } from './checkout.js';
-import { prepareData } from './data.js';
+import { prepareData, saveData, seedOnlyData } from './data.js';
 import { legacyPreviewDirFor } from './dirs.js';
 import { makeRoom } from './room.js';
 import { prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
@@ -98,6 +98,8 @@ export async function startPreview(
     throw error;
   }
 
+  // When the base seed is enough, the data goes with the URL: no agent.
+  const seeded = config.previewPrepareData ? seedOnlyData(at.body, instruction) : null;
   let result: PreviewResult;
   try {
     const locals = previewPorts(session);
@@ -118,7 +120,8 @@ export async function startPreview(
       startedAt: opts.startedAt ?? new Date().toISOString(),
       ...(args?.trim() ? { args: args.trim() } : {}),
       ...(instruction ? { instruction } : {}),
-      ...(config.previewPrepareData ? { preparing: true } : {}),
+      ...(config.previewPrepareData && !seeded ? { preparing: true } : {}),
+      ...(seeded ? { data: seeded } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
     };
@@ -126,7 +129,7 @@ export async function startPreview(
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
     for (const p of published) await servePort(p.public, p.local);
     log.info(`preview pull request #${prNumber}: ${appName} arriba en ${url}`);
-    result = { appName, sha, url, users: session.app.users, ...(note ? { note } : {}) };
+    result = { appName, sha, url, users: session.app.users, ...(note ? { note } : {}), ...(seeded ? { data: seeded } : {}) };
   } catch (error) {
     await takeDown(dir, await readPreviewOf(prNumber));
     await deletePreview(prNumber);
@@ -134,6 +137,11 @@ export async function startPreview(
     throw error;
   }
   if (!config.previewPrepareData) return result;
+  if (seeded) {
+    await saveData(session, seeded).catch((error) => log.error(`preview pull request #${prNumber}: no se pudieron guardar los datos`, error));
+
+    return result;
+  }
 
   // Its agents are one run on the dashboard: the preview (run-group.ts).
   const pendingData = async () => {

@@ -14,7 +14,8 @@ import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { previewTask } from '../prompts.js';
 import { parseSeedCatalog, readSeedCatalog, saveSeedCatalog, seedCatalogPath } from '../seed-catalog.js';
 import { refreshWorkshop } from '@platform/agents/workshop.js';
-import { dataScriptOf, type DataScript } from './script.js';
+import { config } from '@platform/config/config.js';
+import { dataPlan, type DataScript } from './script.js';
 import { markPrepared, patchPreview } from './state.js';
 import type { PreviewData } from '../types.js';
 
@@ -133,6 +134,23 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
   }
 }
 
+// The cheat sheet ronin appends to its own PRs says nothing about the data.
+const ownBody = (body: string) => body.split(HELP_FOOTER_MARKER)[0];
+
+// The data of a new preview that needs no agent (dataPlan): «Cómo probar»
+// asks for nothing beyond the base seed and nobody asked for more after
+// /preview. Null when the PR's script or the agents have to run.
+export function seedOnlyData(body: string, instruction?: string): PreviewData | null {
+  const plan = dataPlan(ownBody(body), { ...(instruction ? { instruction } : {}), always: config.previewPrepareDataAlways });
+
+  return plan.kind === 'seed' ? { preparado: [], noPreparado: [], seedOnly: true } : null;
+}
+
+// What a later update builds on (completeData).
+export async function saveData(session: AppSession, data: PreviewData): Promise<void> {
+  await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
+}
+
 // After the app is up with its base seeds: with the catalog of those seeds,
 // an agent reads the PR (its testing steps, its diff) and whatever the
 // requester asked for, and leaves the data that exercises the change, or
@@ -153,6 +171,19 @@ export async function prepareData(opts: {
   const { prNumber, pr, session, since } = opts;
   const dir = session.dir;
   const repo = activeRepo().productRepoPath;
+  // On an update the database is no longer the base seed's, and the delta
+  // already decided the data needs completing.
+  const plan = since
+    ? null
+    : dataPlan(ownBody(pr.body), { ...(opts.instruction ? { instruction: opts.instruction } : {}), always: config.previewPrepareDataAlways });
+  if (plan?.kind === 'seed') {
+    log.info(`preview pull request #${prNumber}: «${TEST_STEPS_TITLE}» pide solo los seeds base, sin agente`);
+    const data: PreviewData = { preparado: [], noPreparado: [], seedOnly: true };
+    await saveData(session, data).catch((error) => log.error(`preview pull request #${prNumber}: no se pudieron guardar los datos`, error));
+
+    return data;
+  }
+
   try {
     let mergeBase: string;
     if (since) {
@@ -166,22 +197,19 @@ export async function prepareData(opts: {
       prNumber,
       checkoutDir: dir,
       title: pr.title,
-      // The cheat sheet ronin appends to its own PRs says nothing about the data.
-      body: pr.body.split(HELP_FOOTER_MARKER)[0],
+      body: ownBody(pr.body),
       ...(opts.instruction ? { instruction: opts.instruction } : {}),
       diff: { mergeBase, stat },
     };
-    // On an update the database is no longer the base seed's, and the delta
-    // already decided the data needs completing.
     // No triage first (it said "enough" once in 18 previews, for ~17 s each):
     // the agent that prepares the data says so itself, and prepares nothing.
     // The PR's own data script, when its agent left one (#898, part 5b):
     // run as is, no agent. What the requester asked for on top needs one.
-    const script = since || opts.instruction ? null : dataScriptOf(about.body);
+    const script = plan?.kind === 'script' ? plan.script : null;
     const ran = script ? await runDataScript(prNumber, dir, script) : null;
     if (script && ran?.ok) {
       const data = { preparado: script.data.length > 0 ? script.data : [`Lo que pide «${TEST_STEPS_TITLE}»`], noPreparado: [] };
-      await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
+      await saveData(session, data);
       return data;
     }
 
@@ -211,7 +239,7 @@ export async function prepareData(opts: {
     await saveLearned(session.appName, parseLearned(answerObject(raw)?.bitacora), { commit: pr.headSha, use: 'previews' });
     // What a later update builds on (completeData): the first preparation's
     // as it came; an update's, merged there.
-    if (!since) await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
+    if (!since) await saveData(session, data);
     return data;
   } catch (error) {
     log.error(`preview pull request #${prNumber}: no se pudieron preparar los datos`, error);
@@ -273,7 +301,7 @@ export async function completeData(opts: {
             checkoutDir: session.dir,
             outputDir,
             title: pr.title,
-            body: pr.body.split(HELP_FOOTER_MARKER)[0],
+            body: ownBody(pr.body),
             ...(instruction ? { instruction } : {}),
             diff: { from, stat },
             previous,
