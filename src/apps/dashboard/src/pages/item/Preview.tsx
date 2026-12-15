@@ -14,6 +14,7 @@ import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
 import { commandName } from './Commands.js';
+import { Timings } from './components/Preview/Timings.js';
 import { entryRun, FAILED, runEntries, runNames, runsOf, type Action } from './model.js';
 
 // An item's Preview tab (#518): the preview of its PR, up or the last one,
@@ -156,6 +157,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
       {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} can={can} />}
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
+      {(up || paused) && <Timings timings={d?.preview?.timings} />}
       <Story v={v} asked={asked} />
     </div>
   );

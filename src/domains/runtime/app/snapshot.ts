@@ -176,12 +176,12 @@ async function restore(app: AppDefinition, run: SnapshotRun, services: string[])
     key = snapshotKey(app, await seedFiles(run.sha, app.seedPaths), Object.fromEntries(containers.map((c) => [c.service, c.image])));
     copy = (await snapshotVolumes(of)).filter((v) => v.key === key);
   } catch (error) {
-    log.error(`app ${run.appName}: no se pudo saber si hay una copia de sus datos, se cargan desde cero`, error);
+    log.error(`aplicación ${run.appName}: no se pudo saber si hay una copia de sus datos, se cargan desde cero`, error);
     return { key: null, restored: false };
   }
 
   if (!copy.some((v) => v.complete)) {
-    log.info(`app ${run.appName}: sin copia de sus datos (${key.slice(0, 12)}), se cargan desde cero`);
+    log.info(`aplicación ${run.appName}: sin copia de sus datos (${key.slice(0, 12)}), se cargan desde cero`);
     return { key, restored: false };
   }
 
@@ -200,14 +200,14 @@ async function restore(app: AppDefinition, run: SnapshotRun, services: string[])
         await copyVolume(from.name, mount.name, container.image);
       }
     }
-    log.info(`app ${run.appName}: datos desde la copia ${key.slice(0, 12)}`);
+    log.info(`aplicación ${run.appName}: datos desde la copia ${key.slice(0, 12)}`);
 
     return { key, restored: true };
   } catch (error) {
     // Nothing has started yet: the stack goes whole, and comes up empty.
-    log.error(`app ${run.appName}: no se pudo restaurar la copia de sus datos, se cargan desde cero`, error);
+    log.error(`aplicación ${run.appName}: no se pudo restaurar la copia de sus datos, se cargan desde cero`, error);
     await docker([...composeArgs(run.state), 'down', '--volumes', '--remove-orphans'], run.dir).catch((e) =>
-      log.error(`app ${run.appName}: 'docker compose down' falló`, e),
+      log.error(`aplicación ${run.appName}: 'docker compose down' falló`, e),
     );
 
     return { key: null, restored: false };
@@ -229,7 +229,7 @@ async function save(app: AppDefinition, run: SnapshotRun, services: string[], ke
 
     const containers = await serviceContainers(run, services);
     if (containers.every((c) => c.mounts.length === 0)) {
-      log.info(`app ${run.appName}: ${services.join(', ')} no tienen volúmenes, no hay datos que copiar`);
+      log.info(`aplicación ${run.appName}: ${services.join(', ')} no tienen volúmenes, no hay datos que copiar`);
       return;
     }
 
@@ -247,16 +247,16 @@ async function save(app: AppDefinition, run: SnapshotRun, services: string[], ke
       }
     }
     await docker(['volume', 'create', ...labels({ [COMPLETE_LABEL]: '1' }), `${prefix}-ok`]);
-    log.info(`app ${run.appName}: copia de sus datos guardada (${key.slice(0, 12)})`);
+    log.info(`aplicación ${run.appName}: copia de sus datos guardada (${key.slice(0, 12)})`);
   } catch (error) {
-    log.error(`app ${run.appName}: no se pudo guardar la copia de sus datos`, error);
+    log.error(`aplicación ${run.appName}: no se pudo guardar la copia de sus datos`, error);
     for (const name of created) await docker(['volume', 'rm', name]).catch(() => undefined);
   } finally {
     // Without them the app doesn't work: this one does fail the preview.
     if (stopped) await docker([...args, 'up', '-d', '--wait', '--no-deps', '--no-recreate', '--no-build', '--wait-timeout', '300', ...services], run.dir);
   }
 
-  await pruneSnapshots(of).catch((error) => log.error(`app ${run.appName}: no se pudieron borrar las copias viejas de sus datos`, error));
+  await pruneSnapshots(of).catch((error) => log.error(`aplicación ${run.appName}: no se pudieron borrar las copias viejas de sus datos`, error));
 }
 
 // Keeps the SNAPSHOTS_KEPT newest whole copies of each repo and app (or of
@@ -311,7 +311,7 @@ export function appSnapshot(app: AppDefinition, run: SnapshotRun): SnapshotHooks
 
       if (!restored || !skips.includes(step)) return false;
 
-      log.info(`app ${run.appName}: ${stepName(step) ?? ('run' in step ? step.run : '')} no corre, los datos vienen de la copia`);
+      log.info(`aplicación ${run.appName}: ${stepName(step) ?? ('run' in step ? step.run : '')} no corre, los datos vienen de la copia`);
       return true;
     },
     async after(step) {

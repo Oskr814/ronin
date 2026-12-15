@@ -16,8 +16,8 @@ import { makeRoom } from './room.js';
 import { prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
-import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, reservations, writePreview } from './state.js';
-import type { PreviewResult, PreviewState } from '../types.js';
+import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, recordTimings, reservations, writePreview } from './state.js';
+import type { DataTimings, PreviewResult, PreviewState } from '../types.js';
 
 // Unpublishes and takes down the app of the preview in `dir`, its data
 // too, keeping the checkout. Never throws, like appDown.
@@ -59,6 +59,7 @@ export async function startPreview(
   args?: string,
   opts: { startedAt?: string; origin?: 'tablero' } = {},
 ): Promise<PreviewResult> {
+  const began = new Date();
   const { publicHost, publicScheme } = await previewHost();
   const existing = await readPreviewOf(prNumber);
   if (existing) await takeDown(existing.dir, existing);
@@ -132,6 +133,7 @@ export async function startPreview(
       ...(seeded ? { data: seeded } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
+      timings: { kind: 'start', at: began.toISOString(), steps: session.steps ?? [], urlMs: Date.now() - began.getTime() },
     };
     await writePreview(state);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
@@ -144,17 +146,26 @@ export async function startPreview(
     await markWorkshopApp(dir, false);
     throw error;
   }
-  if (!config.previewPrepareData) return result;
+  if (!config.previewPrepareData) {
+    await recordTimings(prNumber, {}, true);
+
+    return result;
+  }
   if (seeded) {
     await saveData(session, seeded).catch((error) => log.error(`preview pull request #${prNumber}: no se pudieron guardar los datos`, error));
+    await recordTimings(prNumber, { dataMs: Date.now() - began.getTime() }, true);
 
     return result;
   }
 
   // Its agents are one run on the dashboard: the preview (run-group.ts).
   const pendingData = async () => {
-    const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr: at, session, ...(instruction ? { instruction } : {}) }));
+    const timings: DataTimings = {};
+    const data = await withRunGroup(previewRunGroup(prNumber), () =>
+      prepareData({ prNumber, pr: at, session, timings, ...(instruction ? { instruction } : {}) }),
+    );
     await markPrepared(prNumber, data);
+    await recordTimings(prNumber, { ...timings, dataMs: Date.now() - began.getTime() }, true);
 
     return data;
   };

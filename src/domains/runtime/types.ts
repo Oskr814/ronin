@@ -131,6 +131,19 @@ export interface AppSession {
   baseUrl: string;
   ctx: TemplateContext;
   stateDir: string;
+  // How long each step of the manifest took on this run (appUp, appRerun),
+  // and the wait for baseUrl at the end. An app attached from another
+  // process (attachApp) has none.
+  steps?: StepTiming[];
+}
+
+// One step of a run of the app: its label (stepLabel), how long it took,
+// and whether it ran, failed, or wasn't run (not one of the steps to run
+// again, or after one that failed).
+export interface StepTiming {
+  step: string;
+  ms: number;
+  outcome: 'ran' | 'failed' | 'skipped';
 }
 
 export interface AppUpOptions {

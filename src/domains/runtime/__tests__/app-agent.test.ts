@@ -128,6 +128,21 @@ describe("an app on the agent's checkout", () => {
     expect(web.env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 
+  it('tells how long each step took, and the wait for its URL', async () => {
+    const session = await appUp(dir, 'tienda', { manifest, as: agent });
+
+    const steps = session.steps?.map(({ step, outcome }) => [step, outcome]);
+
+    expect(steps).toEqual([
+      ['compose', 'ran'],
+      ['pnpm install', 'ran'],
+      ['{{compose}} exec -T db psql -f /seed.sql', 'ran'],
+      ['web', 'ran'],
+      ['baseUrl', 'ran'],
+    ]);
+    expect(session.steps?.every((s) => s.ms >= 0)).toBe(true);
+  });
+
   it('does not bring up a stack that reaches beyond the checkout', async () => {
     exec.mockResolvedValue({ stdout: JSON.stringify({ services: { db: { image: 'postgres', volumes: [{ type: 'bind', source: '/data' }] } } }), stderr: '' });
     await expect(appUp(dir, 'tienda', { manifest, as: agent })).rejects.toThrow('db: monta /data, fuera del checkout');

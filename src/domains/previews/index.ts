@@ -8,4 +8,4 @@ export { getSession, issueToken, keptOf, listRequests, openSessions, updateSessi
 export type { LiveSession } from './live-edit/types.js';
 export { startLocalPublisher } from './local-publisher.js';
 export { launchPreviewUpdates, launchPreviewWorker, listPreviewStates, readPreviewOf, sweepPreviews } from './preview.js';
-export type { PreviewData, PreviewUser } from './types.js';
+export type { PreviewData, PreviewTimings, PreviewUser } from './types.js';
