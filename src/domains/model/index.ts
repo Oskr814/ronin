@@ -89,6 +89,7 @@ export {
   openRoninPrs,
   othersOpenThreads,
   prFileStatuses,
+  prsStackedOn,
   readPrHead,
   readPrStatus,
   retargetDependents,

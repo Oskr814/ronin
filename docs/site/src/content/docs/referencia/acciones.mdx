@@ -155,7 +155,7 @@ Lo activa en ronin y responde qué falta. Apenas el pull request está aprobado,
 
 ### Resolver conflictos
 
-Trae la base al pull request con un merge, como «Update branch» de GitHub, y resuelve los conflictos manteniendo lo que cambian los dos lados. Si un conflicto necesita una decisión del equipo, no sube nada y explica por qué. No corre en un fork.
+Rebasa la rama del pull request sobre su base y resuelve los conflictos de cada commit manteniendo lo que cambian los dos lados: la historia del pull request queda con sus commits encima de la base, sin un merge de la base en medio. Sube la rama con `--force-with-lease`: si alguien subió algo mientras tanto, no sube nada y pide volver a intentarlo. Quien tenga la rama en su máquina la trae con `git pull --rebase` o `git reset --hard origin/<rama>`. Si un conflicto necesita una decisión del equipo, no sube nada y explica por qué. No corre si otro pull request está apilado sobre la rama, porque rebasarla lo dejaría sobre commits que ya no tiene. No corre en un fork.
 
 Responde con el resultado y la verificación en una línea, lo que hay que mirar antes de mergear (si hay algo) y, plegado, cómo quedó cada archivo.
 

@@ -3,7 +3,7 @@
 // conflicts and running tests takes minutes. Takes the request as a JSON
 // argument, holds the PR's lock while it runs, and answers its command,
 // asked from the tablero (#446).
-import { readPrHead } from '@domains/model/repo-code.js';
+import { prsStackedOn, readPrHead } from '@domains/model/repo-code.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { log } from '@platform/logger.js';
 import {
@@ -11,6 +11,7 @@ import {
   releaseConflictsLock,
   renderConflictsFailed,
   renderConflictsOutcome,
+  renderConflictsStacked,
   renderConflictsStarting,
   resolveConflicts,
 } from './conflicts.js';
@@ -32,6 +33,11 @@ async function run(): Promise<void> {
   // A fork's branch isn't ronin's to push to, and its code never runs here.
   if (pr.isCrossRepository) {
     await reply('No resuelvo conflictos de pull requests que vienen de un fork: no puedo subir a su rama.', true);
+    return;
+  }
+  const stacked = await prsStackedOn(pr.headRefName);
+  if (stacked.length > 0) {
+    await reply(renderConflictsStacked(stacked), true);
     return;
   }
   await reply(renderConflictsStarting(pr.baseRefName));

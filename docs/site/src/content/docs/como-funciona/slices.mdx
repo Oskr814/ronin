@@ -40,7 +40,7 @@ ronin sube la rama con ese nombre y guarda de qué trabajo y de qué slice es: e
 - **Por defecto, en secuencia:** la siguiente slice arranca cuando no queda ningún pull request abierto del issue, es decir, cuando se mergeó la anterior.
 - **Apiladas**, en un trabajo que tenía `ronin:stack-prs` en su issue antes de [#970](https://github.com/Oskr814/ronin/issues/970) (lo conserva en el modelo; todavía no hay dónde cambiarlo): cada pull request se abre sobre la rama de la slice anterior, sin esperar el merge. Al mergearse una, ronin mueve a su base los pull requests de arriba.
 
-ronin no rebasea los pull requests contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [Resolver conflictos](/ronin/referencia/acciones/#resolver-conflictos) desde el tablero.
+ronin no rebasea por su cuenta los pull requests contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [Resolver conflictos](/ronin/referencia/acciones/#resolver-conflictos) desde el tablero, que rebasa la rama (no en una con pull requests apilados encima).
 
 ## Mientras tanto
 
