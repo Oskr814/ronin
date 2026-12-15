@@ -74,11 +74,11 @@ function onKey(event: KeyboardEvent) {
   else if (S.newIssue) closeNewIssue();
 }
 
-// A screenshot that didn't load (lib/md.ts) goes back to being a label; an
+// An image of a comment that didn't load (lib/md.ts) goes back to being a label; an
 // avatar that didn't load (Métricas) leaves its circle.
 function onError(event: Event) {
   const img = event.target;
-  if (img instanceof HTMLImageElement && img.classList.contains('ev')) img.replaceWith(img.dataset.label ?? '[imagen]');
+  if (img instanceof HTMLImageElement && img.dataset.label !== undefined) img.replaceWith(img.dataset.label ?? '[imagen]');
   if (img instanceof HTMLImageElement && img.classList.contains('mt-av'))
     img.replaceWith(Object.assign(document.createElement('span'), { className: 'mt-av' }));
 }

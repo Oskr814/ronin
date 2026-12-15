@@ -62,7 +62,7 @@ describe('md', () => {
     const img = div.querySelector('img');
 
     expect(img?.getAttribute('src')).toBe(`/api/md-images?url=${encodeURIComponent(src)}`);
-    expect(img?.className).toBe('ev');
+    expect(img?.className).toBe('md-inline');
   });
 
   it('keeps a linked badge as one link, with the image through ronin', () => {
