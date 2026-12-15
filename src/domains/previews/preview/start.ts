@@ -77,19 +77,24 @@ export async function startPreview(
   // says nothing about which app it is.
   const note = implicit && files.length > 0 ? untouchedAppNote(appName, apps[appName].path) : undefined;
 
-  // Past the limits, the oldest up is paused: this one never waits for it.
-  await makeRoom(prNumber);
   const owner = { dir, prNumber };
   const range = parsePortRange(config.previewPortRange);
   const publicPort = () => reservations().allocatePort(range, owner);
+  // The app runs from the workshop from here on: the tick's sweep leaves it
+  // alone while it builds, which takes minutes, not only once it's up. A PR
+  // whose branch isn't ronin's has no open head in the sweep to keep it.
+  await markWorkshopApp(dir, true);
   let session: AppSession;
   try {
+    // Past the limits, the oldest up is paused: this one never waits for it.
+    await makeRoom(prNumber);
     // appUp tears down what it started if it fails.
     const as = await checkoutAgent(dir);
     session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicScheme, publicPort, manifest, ...(as ? { as } : {}) });
   } catch (error) {
     await reservations().releasePorts(dir);
     await deletePreview(prNumber);
+    await markWorkshopApp(dir, false);
     throw error;
   }
 
@@ -118,7 +123,6 @@ export async function startPreview(
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
     };
     await writePreview(state);
-    await markWorkshopApp(dir, true);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
     for (const p of published) await servePort(p.public, p.local);
     log.info(`preview pull request #${prNumber}: ${appName} arriba en ${url}`);
