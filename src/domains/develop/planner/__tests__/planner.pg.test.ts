@@ -138,6 +138,27 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'paused' }]);
   });
 
+  it('takes the branch the work was delegated on as its root while it has not landed (#1040)', async () => {
+    // Arrange
+    code.world.push({ repo: REPO }, 'ronin/app-123-total');
+    const { ref, id } = await addChange(1);
+    await code.updateChange(ref, { base: 'ronin/app-123-total' });
+    await addTask(1, 'in_review', id);
+    code.world.setCheck(ref, 'ci', 'pending');
+    await db
+      .updateTable('works')
+      .set({ options: JSON.stringify({ base: { branch: 'ronin/app-123-total' } }) })
+      .where('id', '=', work)
+      .execute();
+
+    // Act
+    const planned = await planWork(deps(), 12);
+
+    // Assert
+    expect(planned?.snapshot.rootBranch).toBe('ronin/app-123-total');
+    expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'checks_running', change: ref.id, count: 'checks_pending' }]);
+  });
+
   it("doesn't wait for checks in a repo that runs no CI: the internal review comes next, not a block", async () => {
     const { ref, id } = await addChange(1);
     await addTask(1, 'in_review', id);

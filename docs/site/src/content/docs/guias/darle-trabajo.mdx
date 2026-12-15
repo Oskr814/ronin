@@ -20,9 +20,11 @@ ronin lo lee entero, con sus comentarios, y:
 
 1. Abre la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar a ronin**, destacada.
 
-2. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
+2. **Rama base** dice de qué rama parte ronin: la principal, si no la cambias. Para una tarea que depende de otra que todavía está en revisión, elige la rama de ese pull request. Ver [Partir de otra rama](#partir-de-otra-rama).
 
-3. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
+3. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
+
+4. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
 
 </Steps>
 
@@ -33,6 +35,18 @@ Asignar el issue a `ronin-agent` en GitHub no se lo pasa: se delega desde el tab
 <Aside type="note">
 Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de cada repositorio, en la barra lateral del tablero, lo crea a tu nombre y, si lo eliges, se lo delega a ronin.
 </Aside>
+
+### Partir de otra rama
+
+En un epic cuyos issues no se hacen en orden, una tarea a veces necesita lo que trae otra que todavía no se mergea. En el diálogo de **Delegar a ronin**, el campo **Rama base** busca entre las ramas del repositorio, por su nombre o por la clave, el número o el título de su pull request. Una rama con un pull request abierto lo muestra debajo: `APP-123 · #212 Aplica el descuento por volumen al total`. Basta con que la rama exista: no hace falta que tenga un pull request.
+
+Con otra rama base:
+
+- ronin parte de esa rama y abre su pull request contra ella, así que el diff muestra solo lo suyo.
+- El pull request no se mergea mientras su base no sea la principal: ni con el auto-merge ni al aprobarlo en el tablero.
+- Cuando la rama base llega a la principal (se mergea su pull request, la principal ya tiene su último commit o la rama se borra), ronin pasa el pull request a la principal y lo rebasa, como **Resolver conflictos**, y lo dice en el pull request. Si git no puede solo, un agente resuelve los conflictos. Desde ahí sigue como cualquier otro.
+
+La rama base se elige al delegar: no se cambia después.
 
 ### Darle forma antes de delegarlo
 

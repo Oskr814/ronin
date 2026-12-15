@@ -51,17 +51,17 @@ export async function pauseWork(target: WorkTarget, login: string, name: string,
 // (adoptRepoIssue, #838), and its work goes to ready: the next pass starts
 // it (discoverDelegatedIssues) as a work of its own fix, since it didn't
 // come from a spec. No label goes on it (#970).
-export async function delegateIssue(entry: RepoEntry, issue: number, login: string): Promise<void> {
+export async function delegateIssue(entry: RepoEntry, issue: number, login: string, base?: string): Promise<void> {
   const db = getDb();
 
   await withActiveRepo(entry, async () => {
     try {
       await adoptRepoIssue(db, entry.productRepo, issue, { by: login });
-      await modelWrites('dashboard').delegate(issue, login);
+      await (base ? modelWrites('dashboard').delegate(issue, login, { base }) : modelWrites('dashboard').delegate(issue, login));
     } catch (error) {
       log.error(`tablero: no se pudo delegar #${issue} en el modelo`, error);
       throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Vuelve a intentarlo.`);
     }
   });
-  log.info(`tablero: ${login} le delegó ${entry.productRepo}#${issue} a ronin`);
+  log.info(`tablero: ${login} le delegó ${entry.productRepo}#${issue} a ronin${base ? `, sobre ${base}` : ''}`);
 }

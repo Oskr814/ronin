@@ -16,6 +16,7 @@ import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
 import { repoApps } from '@domains/runtime/manifest.js';
 import { runPendingAction } from '../tracker.js';
+import { checkBase } from '../actions/branches.js';
 import { runLinkAction } from '../actions/link.js';
 import { closingRef, itemContext } from '../service.js';
 import { MAX_BODY, NO_ITEM, numbersOf } from './shared.js';
@@ -33,7 +34,7 @@ const PENDING_ACTIONS = new Set(['assign', 'explore']);
 async function askPending(
   env: DashboardEnv['Bindings'],
   ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>,
-  asked: { action: string; text?: unknown; app?: unknown; repo?: string },
+  asked: { action: string; text?: unknown; app?: unknown; repo?: string; base?: string },
   wake: Wake | undefined,
 ) {
   const ref = ctx.ref as WorkItemRef & { pending: NonNullable<WorkItemRef['pending']> };
@@ -48,7 +49,9 @@ async function askPending(
   const app = typeof asked.app === 'string' ? asked.app : '';
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
   const text = typeof asked.text === 'string' ? asked.text.trim().replace(/\s+/g, ' ').slice(0, 2000) : '';
-  const done = await runPendingAction(entry, ref, env.session.login, action, { ...(app ? { app } : {}), ...(text ? { text } : {}) });
+  // The branch it starts from (#1040), one the repo has.
+  const base = action.id === 'assign' ? await checkBase(entry, asked.base) : undefined;
+  const done = await runPendingAction(entry, ref, env.session.login, action, { ...(app ? { app } : {}), ...(text ? { text } : {}), ...(base ? { base } : {}) });
   if (!done.existing)
     await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(done.key))], action.id === 'assign' ? ['assign', 'issues'] : ['issue-commands']).catch(
       (error) => log.error(`tablero: no se pudo arrancar ${done.key} enseguida; lo toma el próximo tick`, error),
@@ -63,7 +66,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
-      // { action, text?, app?, repo?, pr? }
+      // { action, text?, app?, repo?, pr?, base? }
       .post(
         '/:id/actions',
         onlyJson,
@@ -77,10 +80,12 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             // The pull request to link (#945), and the one it replaces or the one unlinked (#956).
             pr: z.number().int().positive().optional(),
             old: z.number().int().positive().optional(),
+            // The branch Delegar a ronin starts from (#1040).
+            base: z.string().max(255).optional(),
           }),
         ),
         async (c) => {
-          const { action, text, app, repo, pr, old } = c.req.valid('json');
+          const { action, text, app, repo, pr, old, base } = c.req.valid('json');
           const ctx = await itemContext(c.env.access, c.req.param('id'));
           if (!ctx) return c.json(NO_ITEM, 404);
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
@@ -93,7 +98,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             expireGithub(ctx.entry.productRepo);
             return c.json(done, 200);
           }
-          if (ctx.ref.kind === 'work' && ctx.ref.pending) return c.json(await askPending(c.env, ctx, { action, text, app, repo }, wake), 200);
+          if (ctx.ref.kind === 'work' && ctx.ref.pending) return c.json(await askPending(c.env, ctx, { action, text, app, repo, base }, wake), 200);
           // One the model has that nobody delegated: delegated, a spec or an exploration asked, the same way, in its repo.
           if (
             ctx.ref.kind === 'work' &&
@@ -101,7 +106,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             listActions(ctx.ref, ctx.gh, ctx.detail, c.env.session.login, await repoApps(ctx.entry)).some((a) => a.id === action)
           ) {
             const pending = { workspace: ctx.ref.id.split('/')[0], repos: [ctx.entry.productRepo] };
-            return c.json(await askPending(c.env, { ...ctx, ref: { ...ctx.ref, pending } }, { action, text, app }, wake), 200);
+            return c.json(await askPending(c.env, { ...ctx, ref: { ...ctx.ref, pending } }, { action, text, app, base }, wake), 200);
           }
           // Closing a portal request's issue with a reason: the person gets it
           // too, as when its PR is closed from the tablero (the decision).
@@ -131,6 +136,8 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
               app,
               undefined,
               wake,
+              undefined,
+              base,
             );
             // The next read shows the comment and whatever the action changed.
             expireItem(ctx.entry.productRepo, numbersOf(ctx.ref), { files: false });

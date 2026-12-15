@@ -86,12 +86,12 @@ export async function runPendingAction(
   ref: WorkItemRef & { pending: NonNullable<WorkItemRef['pending']> },
   login: string,
   action: Pick<ActionView, 'id'>,
-  ask: { app?: string; text?: string },
+  ask: { app?: string; text?: string; base?: string },
 ): Promise<{ key: string; workId: string; command?: Command; existing?: boolean }> {
   const { workspace } = ref.pending;
   const done =
     action.id === 'assign'
-      ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login)
+      ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login, ask.base)
       : action.id === 'explore' && ask.app
         ? await exploreTrackerIssue(entry, workspace, ref.tracker.id, login, { app: ask.app, ...(ask.text ? { text: ask.text } : {}) })
         : null;
@@ -189,14 +189,21 @@ async function readQueues(repos: RepoEntry[]): Promise<Array<TrackerQueue & { co
 const issueOf = (w: ExternalWork): TrackerIssue => ({ id: w.ref.id, key: w.key, title: w.title, url: w.url, updatedAt: w.updatedAt.toISOString() });
 
 // Delegates one of the workspace's tracker issues to ronin in `repo`: its
-// work is made in that repo's project, ready, as `login`. Returns its key.
-export async function delegateTrackerIssue(entry: RepoEntry, workspace: string, issueId: string, login: string): Promise<{ key: string; workId: string }> {
+// work is made in that repo's project, ready, as `login`, starting from
+// `base` when it's given (#1040). Returns its key.
+export async function delegateTrackerIssue(
+  entry: RepoEntry,
+  workspace: string,
+  issueId: string,
+  login: string,
+  base?: string,
+): Promise<{ key: string; workId: string }> {
   const db = getDb();
 
   const ext = await trackerIssue(entry, workspace, issueId);
   const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
-  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login));
-  log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}`);
+  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login, base ? { base } : {}));
+  log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}${base ? `, sobre ${base}` : ''}`);
 
   return { key: ext.key, workId: id };
 }

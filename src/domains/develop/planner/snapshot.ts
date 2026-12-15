@@ -1,4 +1,5 @@
 import type { ChangeState, WorkOrigin } from '@platform/db/schema.js';
+import { workBaseOf } from '@domains/model/work-base.js';
 import type { CodeIntegration, ExternalChange } from '@platform/integrations/contract/code.js';
 import { refOfTarget } from '@domains/model/keys.js';
 import type { WorkTarget } from '@domains/model/types.js';
@@ -82,7 +83,8 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
       hasSpec,
       tasks: taskViews,
       changes,
-      rootBranch: deps.rootBranch,
+      // The branch it was delegated on while that one hasn't landed (#1040).
+      rootBranch: workBaseOf(work.options)?.branch ?? deps.rootBranch,
       quota: await deps.quota(),
       paused: Boolean((work.options as Record<string, unknown>).paused),
     },

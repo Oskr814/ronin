@@ -43,6 +43,7 @@ import {
   writeSpecMilestone,
 } from './writes-tracker.js';
 import { WORKING } from './constants.js';
+import { writeWorkBase } from './work-base.js';
 
 // What the tick and the dashboard write of a work (#501, plan B, B2c): the
 // model, and only the model. Each write goes through the core's state
@@ -301,7 +302,8 @@ export class ModelWrites {
   // an account of its own that can be assigned (a service account's token),
   // the tracker also shows it assigned to that account; an app (#610)
   // can't be, and the dev's own account in personal mode means nothing.
-  async delegate(target: WorkTarget, by: string | null): Promise<void> {
+  // With `base`, it starts from that branch instead of the main one (#1040).
+  async delegate(target: WorkTarget, by: string | null, opts: { base?: string } = {}): Promise<void> {
     const work = await this.work(target);
     if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo delegar`);
     const actor = this.deps.integrations
@@ -316,7 +318,8 @@ export class ModelWrites {
 
     await this.on(target, 'delegación', async (trx, work) => {
       const user = by ? await userOf(trx, by) : null;
-      await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by } });
+      await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by, ...(opts.base ? { base: opts.base } : {}) } });
+      await writeWorkBase(trx, work.id, opts.base ? { branch: opts.base } : null);
       await enqueueDelegatedAssign(trx, work, actor, user);
     });
   }

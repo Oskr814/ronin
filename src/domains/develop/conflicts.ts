@@ -166,7 +166,9 @@ async function push(co: RunCheckout, head: string, startSha: string, baseSha: st
 // commit keeps its message.
 const REBASE = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.editor=true', 'rebase'];
 
-export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<ConflictsOutcome> {
+// `upstream`: where the branch left a base that already landed (#1040),
+// what the rebase cuts at, so that base's own commits don't come again.
+export async function resolveConflicts(prNumber: number, pr: PrHead, opts: { upstream?: string } = {}): Promise<ConflictsOutcome> {
   const base = pr.baseRefName;
   const head = pr.headRefName;
   const dir = conflictsDirFor(prNumber);
@@ -177,7 +179,8 @@ export async function resolveConflicts(prNumber: number, pr: PrHead): Promise<Co
     const baseSha = await co.git(['rev-parse', `origin/${base}`]);
     if (await gitOk(co, ['merge-base', '--is-ancestor', baseSha, 'HEAD'])) return { kind: 'up-to-date', base };
 
-    if (await gitOk(co, [...REBASE, baseSha])) {
+    const onto = opts.upstream ? ['--onto', baseSha, opts.upstream] : [baseSha];
+    if (await gitOk(co, [...REBASE, ...onto])) {
       if (!(await push(co, head, startSha, baseSha))) return { kind: 'branch-moved', base };
       return { kind: 'rebased-clean', base, sha: await co.git(['rev-parse', 'HEAD']) };
     }
@@ -234,7 +237,9 @@ function bullets(lines: string[]): string {
   return lines.map((l) => `- ${l}`).join('\n');
 }
 
-export function renderConflictsStarting(base: string): string {
+export function renderConflictsStarting(base: string, landed?: string): string {
+  if (landed) return `🔀 \`${landed}\` llegó a \`${base}\`: paso este pull request a \`${base}\` y lo rebaso. Te aviso aquí cuando termine.`;
+
   return `🔀 Rebaso este pull request sobre \`${base}\` y resuelvo los conflictos. Te aviso aquí cuando termine.`;
 }
 

@@ -96,6 +96,14 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
                         : `Comentas en #${action.target} como ${me}`;
 }
 
+// What starting from the branch picked means, after what the dialog says (#1040).
+export function baseText(base: { name: string; root: string; valid: boolean }, pr: string): string {
+  if (!base.valid) return '. Elige una rama que exista';
+  if (!base.root || base.name === base.root) return '';
+
+  return `. ronin parte de ${base.name} y abre su ${pr} contra ella. Cuando ${base.name} llegue a ${base.root}, ronin lo pasa a ${base.root} y lo rebasa`;
+}
+
 // What Ctrl Enter does, on the dialog's foot.
 export function hintVerb(action: Action): string {
   if (PAUSES.has(action.id)) return pausing(action) ? 'pausar' : 'reanudar';
