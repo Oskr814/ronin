@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -41,6 +41,13 @@ function setup() {
   return { c, base, git, origin, repo, dir };
 }
 
+// One of the repo's own hooks, as husky leaves them: shared by its worktrees.
+function hook(t: ReturnType<typeof setup>, name: string, body: string) {
+  const hooks = join(t.git(t.dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'hooks');
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+}
+
 describe('the commits of changes asked of a PR', () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => {
@@ -53,8 +60,8 @@ describe('the commits of changes asked of a PR', () => {
     writeFileSync(join(t.dir, 'next-env.d.ts'), '// the dev server\n');
 
     // Act
-    const made = await commitChange(t.c, ['app.css'], 'Color naranja', 'Pedido por @ana');
-    const none = await commitChange(t.c, ['list.ts'], 'Nada', '');
+    const made = await commitChange(t.c, { paths: ['app.css'], subject: 'Color naranja', body: 'Pedido por @ana', branch: 'feature' });
+    const none = await commitChange(t.c, { paths: ['list.ts'], subject: 'Nada', body: '', branch: 'feature' });
 
     // Assert
     expect(made?.files).toEqual(['app.css']);
@@ -63,12 +70,41 @@ describe('the commits of changes asked of a PR', () => {
     expect(none).toBeNull();
   });
 
+  it('commits on the PR branch for a hook that refuses a detached HEAD, and leaves the workshop detached', async () => {
+    // Arrange
+    hook(t, 'pre-commit', '[ "$(git rev-parse --abbrev-ref HEAD)" = feature ] || { echo "Detached HEAD state" >&2; exit 1; }');
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+
+    // Act
+    const made = await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
+
+    // Assert
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(made?.sha);
+    expect(t.git(t.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+    expect(t.git(t.dir, 'log', '-1', '--format=%s')).toBe('Naranja');
+  });
+
+  it('leaves nothing in the index when a hook refuses the commit', async () => {
+    // Arrange
+    hook(t, 'pre-commit', 'echo "lint falló" >&2; exit 1');
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+
+    // Act
+    const made = commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
+
+    // Assert
+    await expect(made).rejects.toThrow('lint falló');
+    expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
+    expect(t.git(t.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+    expect(t.git(t.dir, 'diff', '--cached', '--name-only')).toBe('');
+  });
+
   it('undoes only the last commit, and throws away what a change that failed wrote', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    const first = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    const first = (await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' }))!;
     writeFileSync(join(t.dir, 'list.ts'), 'export const n = 2;\n');
-    const second = (await commitChange(t.c, ['list.ts'], 'Dos', ''))!;
+    const second = (await commitChange(t.c, { paths: ['list.ts'], subject: 'Dos', body: '', branch: 'feature' }))!;
     writeFileSync(join(t.dir, 'list.ts'), 'export const n = 3;\n');
     writeFileSync(join(t.dir, 'New.ts'), 'x\n');
 
@@ -87,9 +123,9 @@ describe('the commits of changes asked of a PR', () => {
   it('sends the changes as one commit on top of a head someone pushed meanwhile', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    await commitChange(t.c, ['app.css'], 'Naranja', '');
+    await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; font-weight: bold; }\n');
-    await commitChange(t.c, ['app.css'], 'Negrita', '');
+    await commitChange(t.c, { paths: ['app.css'], subject: 'Negrita', body: '', branch: 'feature' });
     t.git(t.repo, 'checkout', '--quiet', '-b', 'other', t.base);
     writeFileSync(join(t.repo, 'list.ts'), 'export const n = 5;\n');
     t.git(t.repo, 'commit', '--quiet', '-am', 'Cinco');
@@ -105,10 +141,25 @@ describe('the commits of changes asked of a PR', () => {
     expect(t.git(t.origin, 'show', 'feature:app.css')).toBe('.a { color: orange; font-weight: bold; }');
   });
 
+  it('sends them as one commit for a hook that refuses a detached HEAD', async () => {
+    // Arrange
+    hook(t, 'pre-commit', '[ "$(git rev-parse --abbrev-ref HEAD)" = feature ] || exit 1');
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+    await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
+
+    // Act
+    const sha = await sendCommits(t.c, { base: t.base, head: t.base, headRef: 'feature', squash: { message: 'Naranja, en uno' } });
+
+    // Assert
+    expect(t.git(t.origin, 'log', '-1', '--format=%s', 'feature')).toBe('Naranja, en uno');
+    expect(t.git(t.origin, 'rev-parse', 'feature')).toBe(sha);
+    expect(t.git(t.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+  });
+
   it('sends nothing, and keeps its commits, when they clash with the new head', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    const mine = (await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' }))!;
     t.git(t.repo, 'checkout', '--quiet', '-b', 'other', t.base);
     writeFileSync(join(t.repo, 'app.css'), '.a { color: blue; }\n');
     t.git(t.repo, 'commit', '--quiet', '-am', 'Azul');
@@ -127,12 +178,12 @@ describe('the commits of changes asked of a PR', () => {
   it('keeps them on a branch apart, or discards them, and goes back to where they started', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    const mine = (await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' }))!;
 
     // Act
     const kept = await keepCommits(t.c, { base: t.base, branch: 'feature-vivo' });
     writeFileSync(join(t.dir, 'list.ts'), 'export const n = 9;\n');
-    await commitChange(t.c, ['list.ts'], 'Nueve', '');
+    await commitChange(t.c, { paths: ['list.ts'], subject: 'Nueve', body: '', branch: 'feature' });
     await discardCommits(t.c, t.base);
 
     // Assert
@@ -151,7 +202,7 @@ describe('the commits of changes asked of a PR', () => {
     t.git(t.repo, 'push', '--quiet', 'origin', 'pr:feature');
     t.git(t.dir, 'checkout', '--quiet', '--detach', head);
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    await commitChange(t.c, ['app.css'], 'Naranja', '');
+    await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
 
     // Act
     const sha = await sendCommits(t.c, { base: head, head, headRef: 'feature', squash: null, into: t.base });
@@ -166,7 +217,7 @@ describe('the commits of changes asked of a PR', () => {
   it('sends nothing into a commit the PR no longer has', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    const mine = (await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' }))!;
 
     // Act
     const sent = sendCommits(t.c, { base: t.base, head: t.base, headRef: 'feature', squash: null, into: mine.sha });
@@ -180,7 +231,7 @@ describe('the commits of changes asked of a PR', () => {
   it('brings the kept ones back on top of the new head, or leaves them on their branch when they clash (#1028)', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    const mine = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    const mine = (await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' }))!;
     await keepCommits(t.c, { base: t.base, branch: 'feature-vivo' });
     t.git(t.repo, 'checkout', '--quiet', '-b', 'pr', t.base);
     writeFileSync(join(t.repo, 'list.ts'), 'export const n = 2;\n');
@@ -211,9 +262,9 @@ describe('the commits of changes asked of a PR', () => {
   it('reads what one commit changed, and what several together did, without touching the clone (#946)', async () => {
     // Arrange
     writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
-    const first = (await commitChange(t.c, ['app.css'], 'Naranja', ''))!;
+    const first = (await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' }))!;
     writeFileSync(join(t.dir, 'New.ts'), 'export const x = 1;\n');
-    const second = (await commitChange(t.c, ['New.ts'], 'Nuevo', ''))!;
+    const second = (await commitChange(t.c, { paths: ['New.ts'], subject: 'Nuevo', body: '', branch: 'feature' }))!;
     writeFileSync(join(t.dir, 'list.ts'), 'export const n = 9;\n');
 
     // Act
