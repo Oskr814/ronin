@@ -60,6 +60,7 @@ export const SETTINGS: SettingDef[] = [
   int('explore.functionsPerNight', ['exploreFunctionsPerNight'], 3, 0, 20),
   // Previews: past its time or the limits, one is paused, not taken down (#898)
   { key: 'preview.prepareData', path: ['previewPrepareData'], type: 'bool', default: true },
+  { key: 'preview.prepareDataAlways', path: ['previewPrepareDataAlways'], type: 'bool', default: false },
   int('preview.ttlMinutes', ['previewTtlMinutes'], 60, 0, 1440),
   int('preview.maxPerWorkspace', ['previewMaxPerWorkspace'], 2, 1, 10),
   // Apps up at once, of every kind (domains/runtime/budget.ts)
@@ -90,6 +91,7 @@ export const TASK_TYPES = [
   'prepare-preview-data',
   'preview-seed-catalog',
   'preview-data-delta',
+  'preview-app-manifest',
   'portal-request',
   'portal-interview',
   'portal-prototype',

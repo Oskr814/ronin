@@ -215,6 +215,30 @@ describe('updatePreview', () => {
     expect(await stateOf()).toMatchObject({ sha: first, held: { sha } });
   });
 
+  it('keeps how long its steps took, and until the app answered again', async () => {
+    const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
+    const steps = [
+      { step: 'dependencias', ms: 12_000, outcome: 'ran' },
+      { step: 'web', ms: 0, outcome: 'skipped' },
+      { step: 'baseUrl', ms: 2_000, outcome: 'ran' },
+    ];
+    appRerun.mockImplementationOnce(async (dir: string, app: unknown) => ({ appName: 'web', app, dir, baseUrl: '', ctx: {}, stateDir: dir, steps }));
+
+    await updatePreview(7, head(sha));
+
+    expect((await stateOf()).timings).toEqual({ kind: 'update', at: expect.any(String), steps, urlMs: expect.any(Number) });
+  });
+
+  it('keeps how far its steps got when one failed', async () => {
+    const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
+    const steps = [{ step: 'dependencias', ms: 30_000, outcome: 'failed' }];
+    appRerun.mockRejectedValueOnce(Object.assign(new Error('pnpm install falló'), { stepTimings: steps }));
+
+    await updatePreview(7, head(sha));
+
+    expect((await stateOf()).timings).toEqual({ kind: 'update', at: expect.any(String), steps });
+  });
+
   it('follows a later commit and forgets the one it held on', async () => {
     await writePreview({ ...(await stateOf()), held: { sha: 'viejo', reason: 'x' } });
     const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });

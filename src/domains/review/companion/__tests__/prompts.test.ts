@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
-import { changeReply, changeText, opening, presentText, questionText, readProposed } from '../prompts.js';
+import { changeReply, changeText, hookText, opening, presentText, questionText, readProposed } from '../prompts.js';
 import type { StoredChange } from '../changes-store.js';
 import type { StoredQuestion } from '../store.js';
 
@@ -136,7 +136,17 @@ describe('a change asked of the companion', () => {
     expect(text).toMatch(/Esta vez sí cambias archivos/);
     expect(text).toMatch(/`Commit: <asunto del commit>`/);
     expect(text).toMatch(/Si es una pregunta, contéstala sin cambiar nada, directo/);
-    expect(text).toMatch(/`ronin-act app.exec`[^.]*tienes Bash, y es el único comando que corres/);
+    expect(text).toMatch(/ajústalo en su base con `ronin-act app.exec`/);
+  });
+
+  it('gives back what the hooks printed when they refuse the commit, for the agent to fix', () => {
+    // Act
+    const text = hookText('174:8  error  Unsafe assignment of an `any` value');
+
+    // Assert
+    expect(text).toMatch(/los hooks del repositorio lo rechazaron/);
+    expect(text).toContain('```\n174:8  error  Unsafe assignment of an `any` value\n```');
+    expect(text).toMatch(/No hagas el commit/);
   });
 
   it('reads the subject off the reply, or takes its first line', () => {

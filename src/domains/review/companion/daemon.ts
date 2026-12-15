@@ -36,7 +36,7 @@ import type { PresentationRow } from '../present/types.js';
 import { opening, presentText, questionText, readProposed } from './prompts.js';
 import { claimNext, companionAges, failWaiting, finishPrQuestion, prThread, requeue, stampCompanion, type StoredQuestion } from './store.js';
 import type { CompanionRequest } from './types.js';
-import { changeHandlers } from './changes.js';
+import { BUILD_COMMANDS, changeHandlers } from './changes.js';
 import { editResume } from './resume.js';
 import { startPreviewActions, type PreviewActions } from './preview-actions.js';
 import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
           access,
           configDir: reading.agentDir,
           ...(resume ?? {}),
-          ...(acting ? { commands: ['ronin-act'], env: acting.env, onSpawn: acting.server.bind } : {}),
+          ...(acting ? { commands: [...BUILD_COMMANDS, 'ronin-act'], env: acting.env, onSpawn: acting.server.bind } : {}),
         });
         made.onExit((why) => {
           if (agent === made) gone = why;

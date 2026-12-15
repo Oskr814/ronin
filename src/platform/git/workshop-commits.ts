@@ -13,6 +13,42 @@ import type { ChangedFile } from '@platform/integrations/contract/code-content.j
 
 export class SendRefused extends Error {}
 
+// A commit the repository's hooks refused (lint-staged, a rule on branch
+// names): what they printed, for the agent to fix what they found.
+export class CommitRefused extends Error {
+  constructor(readonly output: string) {
+    super(`el hook del repositorio rechazó el commit: ${hookSummary(output)}`);
+  }
+}
+
+const OUTPUT_MAX = 6_000;
+
+// The line that says why: the first that reads as an error, or else the
+// last one, without the hook manager's own closing line.
+export function hookSummary(output: string): string {
+  const lines = output
+    .split('\n')
+    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .filter((l) => l && !/^husky - /.test(l));
+  const why = lines.find((l) => /\berror\b|✖|refus|rechaz/i.test(l)) ?? lines[lines.length - 1] ?? 'sin salida';
+
+  return why.slice(0, 200);
+}
+
+// What a failed command printed, its end kept when it's long.
+function printed(error: unknown): string {
+  const e = error as { stdout?: unknown; stderr?: unknown; message?: string };
+  const out =
+    [e.stdout, e.stderr]
+      .map((s) => (s ? String(s) : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim() ||
+    (e.message ?? '');
+
+  return out.length <= OUTPUT_MAX ? out : `…${out.slice(-OUTPUT_MAX)}`;
+}
+
 async function git(c: LiveCheckout, args: string[]): Promise<string> {
   const opts = { cwd: c.dir, maxBuffer: 64 * 1024 * 1024 };
   const { stdout } = await host().exec('git', args, c.user ? asAgent(c.user, opts) : opts);
@@ -47,15 +83,18 @@ async function commitOnBranch(c: LiveCheckout, branch: string, args: string[]): 
   if (!attached) await git(c, ['checkout', '--quiet', '-B', branch]);
 
   try {
-    await git(c, ['commit', '--quiet', ...args]);
+    await git(c, ['commit', '--quiet', ...args]).catch((error) => {
+      throw new CommitRefused(printed(error));
+    });
   } finally {
     if (!attached) await git(c, ['checkout', '--quiet', '--detach']);
   }
 }
 
 // The files the agent wrote, as one commit on `branch` (the PR's); null when
-// they're as HEAD has them. A commit the repo's hooks refuse leaves them
-// out of the index, as they were: the next change commits only its own.
+// they're as HEAD has them. A commit the repo's hooks refuse (CommitRefused)
+// leaves them out of the index, as they were: the next change commits only
+// its own.
 export async function commitChange(
   c: LiveCheckout,
   opts: { paths: string[]; subject: string; body: string; branch: string },

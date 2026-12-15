@@ -8935,6 +8935,23 @@ select.aj-in {
 .aj-manifest > .aj-note:last-child {
   border-radius: 0 0 8px 8px;
 }
+.aj-manifest > .aj-skill-hist {
+  margin: 0;
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--rule);
+}
+.aj-manifest > .aj-skill-hist li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  align-items: center;
+  font-size: 12.5px;
+}
+.aj-manifest > .aj-skill-hist li .acts {
+  display: flex;
+  gap: var(--s-2);
+  margin-left: auto;
+}
 .aj-manifest .aj-note .acts {
   display: flex;
   gap: var(--s-2);

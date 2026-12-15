@@ -344,10 +344,12 @@ export interface Repo {
   mergeAsAdmin: boolean;
   knowledgeCode: boolean;
   concurrency: number | null;
-  // Where its apps come from (#925): the repo's own ronin.app.json, which
-  // wins, and the one ronin keeps for it.
-  manifest: { own: string | null; stored: { text: string; by: string; at: string } | null };
+  // Where its apps come from (#925): the one ronin keeps for it, which
+  // wins, with its earlier versions, and the repo's own ronin.app.json.
+  manifest: { own: string | null; stored: (ManifestVersion & { history?: ManifestVersion[] }) | null };
 }
+// A version of the manifest: who made it (`ronin`, or a person), why and when.
+export type ManifestVersion = { text: string; by: string; at: string; why?: string };
 export interface Repos {
   linearKeys: string[];
   models: string[];
@@ -433,6 +435,11 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'funciones',
   ],
   'preview.prepareData': ['Preparar datos para probar', `Un agente lee ${words.change.the} y deja los datos para probarlo, además de los seeds.`, ''],
+  'preview.prepareDataAlways': [
+    'Preparar datos siempre',
+    `Aunque los pasos de prueba pidan solo los seeds base. Apagado, el agente corre solo cuando hace falta: si los pasos piden datos, si ${words.change.the} no los trae o si se pidió algo al levantarla.`,
+    '',
+  ],
   'preview.ttlMinutes': [
     'Cuánto vive una preview',
     `Desde que se levanta; después se pausa con sus datos. 0: hasta /preview stop o que se cierre ${words.change.the}.`,

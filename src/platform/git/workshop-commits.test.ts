@@ -7,6 +7,8 @@ import type { LiveCheckout } from './live-checkout.js';
 import {
   bringCommits,
   commitChange,
+  CommitRefused,
+  hookSummary,
   discardCommits,
   dropBranch,
   dropEdits,
@@ -93,7 +95,10 @@ describe('the commits of changes asked of a PR', () => {
     const made = commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
 
     // Assert
-    await expect(made).rejects.toThrow('lint falló');
+    const error = await made.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CommitRefused);
+    expect((error as CommitRefused).message).toBe('el hook del repositorio rechazó el commit: lint falló');
+    expect((error as CommitRefused).output).toContain('lint falló');
     expect(t.git(t.dir, 'rev-parse', 'HEAD')).toBe(t.base);
     expect(t.git(t.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
     expect(t.git(t.dir, 'diff', '--cached', '--name-only')).toBe('');
@@ -278,5 +283,31 @@ describe('the commits of changes asked of a PR', () => {
       ['app.css', 'modified', 1, 1],
     ]);
     expect(t.git(t.dir, 'status', '--porcelain')).toBe('M list.ts');
+  });
+});
+
+describe('what a refused commit says', () => {
+  it('takes the first line that reads as an error, without colors or the hook manager', () => {
+    // Arrange
+    const output = [
+      '\x1b[32m✔\x1b[39m Preparing lint-staged...',
+      '/w/apps/web/src/mapper.ts',
+      '  174:8  error  Unsafe assignment of an `any` value  @typescript-eslint/no-unsafe-assignment',
+      'husky - pre-commit script failed (code 1)',
+    ].join('\n');
+
+    // Act
+    const why = hookSummary(output);
+
+    // Assert
+    expect(why).toBe('174:8  error  Unsafe assignment of an `any` value  @typescript-eslint/no-unsafe-assignment');
+  });
+
+  it('falls back to the last line it printed', () => {
+    // Act
+    const why = hookSummary('Rama inválida: HEAD\nhusky - pre-commit script failed (code 1)\n');
+
+    // Assert
+    expect(why).toBe('Rama inválida: HEAD');
   });
 });

@@ -5,7 +5,7 @@ description: "Levantar el pull request en una URL de la tailnet, con datos listo
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Una preview es la aplicación del pull request levantada en el runner, con una URL de la tailnet, usuarios de prueba y los datos que hacen falta para probarlo. Hace falta un [`ronin.app.json`](/ronin/referencia/app-json/) en el repositorio del producto.
+Una preview es la aplicación del pull request levantada en el runner, con una URL de la tailnet, usuarios de prueba y los datos que hacen falta para probarlo. Cómo levantarla lo dice el [manifiesto de aplicaciones](/ronin/referencia/app-json/) que guarda ronin: si no hay ninguno, su agente lo escribe leyendo el repositorio, y si un paso falla, lo arregla y vuelve a intentar.
 
 ## Pedirla
 
@@ -23,6 +23,8 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 3. Prepara los datos que pide **Cómo probar** en la descripción del pull request (los de ronin lo traen plegado al final de *Cómo se verificó*), más lo que escribiste después del comando. Si el pull request no lo trae, los deduce de su diff. Si el cambio está detrás de un feature flag (u otro interruptor por tenant, por usuario o de configuración), lo deja **encendido** para los usuarios de prueba, aunque los pasos empiecen con el flag apagado, y la respuesta dice cómo apagarlo. Si el flag es una variable de entorno, no lo toca: la respuesta dice que hay que encenderlo ahí.
 
+   Si **Cómo probar** dice que alcanzan los datos del seed base, o no pide datos, y no escribiste nada después del comando, no prepara nada: la primera respuesta ya dice que se prueba con los usuarios del seed, sin esperar a un agente. Si necesitas otros datos, pídelos en el chat de la preview o con `/preview <lo que necesitas>`. Para que el agente los prepare siempre, está *Preparar datos siempre* en [Ajustes → Previews](/ronin/operar/ajustes/).
+
    Si el pull request es de ronin y su **Cómo probar** trae un **Script de datos**, lo corre tal cual, en segundos. Si no, o si falla, un agente inserta los datos en la base con un solo script, en uno o dos minutos.
 
 4. Vuelve a responder con qué datos quedaron listos y cuáles no pudo preparar.
@@ -35,6 +37,7 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 - **Cambios pedidos a ronin:** aparece cuando hay cambios que le pediste al compañero del pull request, que la preview muestra antes de subirlos ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Mientras ronin prepara los datos, la URL ya se abre, con los seeds base.
 - **Los usuarios de prueba** de cada rol, con la contraseña oculta hasta que tocas *mostrar*, y un botón para copiar cada uno.
 - **Los datos para probar el pull request:** lo que pediste al levantarla, lo que quedó listo y lo que no se pudo preparar.
+- **Tiempos,** cerrado hasta que lo abres: cuánto tardó cada paso del `ronin.app.json` la última vez que se levantó, se reanudó o se actualizó, cuánto tardó la URL, el catálogo de seeds y los datos. Sirve para ver dónde se va el tiempo de una preview.
 - **La historia de la preview:** cuándo se levantó, se actualizó, falló o se bajó; cada paso abre su transcript.
 - **Si no se pudo levantar,** el error y las últimas líneas del log, con un botón para levantarla otra vez.
 
@@ -42,7 +45,7 @@ Con la preview arriba, levantarla de cero o bajarla se hace desde el menú **Acc
 
 ![La pestaña Preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
 
-**Los datos base.** La primera preview con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
+**Los datos base.** La primera preview que prepara datos con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
 
 **La bitácora.** Si la aplicación tiene prendida *Bitácora en las previews* en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/), los agentes que preparan los datos leen la [bitácora de la aplicación](/ronin/guias/pedidos-del-portal/#la-bitácora-de-cada-aplicación), la misma que usan los pedidos del portal, y la completan:
 - **Qué leen:** dónde está cada pantalla, cómo se llega a ella y lo que costó la vez anterior, como un dato que solo entra por SQL o un flag que hay que prender.

@@ -122,6 +122,19 @@ describe('describeTtl', () => {
 describe('renderPreviewReady with prepared data', () => {
   const base = { appName: 'backoffice', sha: 'abcdef1234567', url: 'https://h:1', users: [] };
 
+  it('says no data was prepared when «Cómo probar» asks only for the seed, and how to ask for more', () => {
+    // Arrange
+    const result = { ...base, data: { preparado: [], noPreparado: [], seedOnly: true } };
+
+    // Act
+    const body = renderPreviewReady(result, 'r');
+
+    // Assert
+    expect(body).toContain('«Cómo probar» pide solo los seeds base');
+    expect(body).toContain('`/preview <lo que necesitas>`');
+    expect(body).not.toContain('Ahora preparo los datos');
+  });
+
   it('lists what was prepared and what was not', () => {
     const body = renderPreviewReady(
       {
@@ -309,6 +322,27 @@ describe('renderPreviewFailed', () => {
   it('skips the block when there is no detail', () => {
     expect(renderPreviewFailed(new Error('no hay tailscale'))).not.toContain('<details>');
   });
+
+  it('says what ronin tried on the manifest before giving up (#925)', () => {
+    const error = Object.assign(new Error('"pnpm build" salió con código 126\nExec format error'), {
+      tried: ['Construye con pnpm --filter → siguió fallando: x'],
+    });
+
+    const body = renderPreviewFailed(error);
+
+    expect(body).toContain('ronin intentó ajustar cómo levantarla, sin éxito:\n- Construye con pnpm --filter → siguió fallando: x');
+    expect(body).toContain('Exec format error');
+  });
+});
+
+describe('renderPreviewReady after a repair', () => {
+  it('says what ronin changed in how the app comes up (#925)', () => {
+    const result = { appName: 'web', sha: 'abcdef1234567', url: 'https://runner.tail.ts.net:5173', users: [], learned: 'Construye con pnpm --filter' };
+
+    const body = renderPreviewReady(result, 'ronin-agent');
+
+    expect(body).toContain('🔧 ronin ajustó cómo levantar la aplicación: Construye con pnpm --filter');
+  });
 });
 
 describe('chooseManifest', () => {
@@ -323,9 +357,9 @@ describe('chooseManifest', () => {
     expect(chooseManifest(false, null, null)).toBeNull();
   });
 
-  it('takes the one ronin keeps only when neither the PR nor its base has one (#925)', () => {
+  it('takes the one ronin keeps whenever it keeps one, over the PR and its base (#925)', () => {
     expect(chooseManifest(false, null, null, 'ronin')).toEqual({ raw: 'ronin', from: 'ronin' });
-    expect(chooseManifest(false, 'base', null, 'ronin')).toEqual({ raw: 'base', from: 'base' });
-    expect(chooseManifest(true, null, 'pr', 'ronin')).toEqual({ raw: 'pr', from: 'pr' });
+    expect(chooseManifest(false, 'base', null, 'ronin')).toEqual({ raw: 'ronin', from: 'ronin' });
+    expect(chooseManifest(true, 'base', 'pr', 'ronin')).toEqual({ raw: 'ronin', from: 'ronin' });
   });
 });

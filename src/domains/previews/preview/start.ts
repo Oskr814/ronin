@@ -7,17 +7,17 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { appDown, appPause, appStateDir, appUp, checkoutAgent, removeAppCheckout } from '@domains/runtime/app.js';
 import { appsTouched, parseAppManifest, publicUrl } from '@domains/runtime/manifest.js';
-import type { AppSession } from '@domains/runtime/types.js';
 import { parsePortRange } from '../reservations.js';
 import { previewCheckout } from './checkout.js';
-import { prepareData } from './data.js';
+import { prepareData, saveData, seedOnlyData } from './data.js';
 import { legacyPreviewDirFor } from './dirs.js';
 import { makeRoom } from './room.js';
-import { prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
+import { NoManifestError, prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
+import { AppUpFailure, agentForManifest, failureLogs, upWithRepair } from './repair.js';
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
-import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, reservations, writePreview } from './state.js';
-import type { PreviewResult, PreviewState } from '../types.js';
+import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, recordTimings, reservations, writePreview } from './state.js';
+import type { DataTimings, PreviewResult, PreviewState } from '../types.js';
 
 // Unpublishes and takes down the app of the preview in `dir`, its data
 // too, keeping the checkout. Never throws, like appDown.
@@ -59,6 +59,7 @@ export async function startPreview(
   args?: string,
   opts: { startedAt?: string; origin?: 'tablero' } = {},
 ): Promise<PreviewResult> {
+  const began = new Date();
   const { publicHost, publicScheme } = await previewHost();
   const existing = await readPreviewOf(prNumber);
   if (existing) await takeDown(existing.dir, existing);
@@ -68,36 +69,80 @@ export async function startPreview(
   // where the run has it.
   const { dir, sha, moved } = await previewCheckout(prNumber, pr);
   const at = moved ? { ...pr, headSha: sha } : pr;
-  const manifest = await previewManifest(at);
-  const { apps } = parseAppManifest(manifest);
+  // None at all: ronin's agent writes the first one (repair.ts).
+  let missing: NoManifestError | undefined;
+  const initial = await previewManifest(at).catch((error: unknown) => {
+    if (!(error instanceof NoManifestError)) throw error;
+    missing = error;
+
+    return null;
+  });
   const files = await prFiles(at);
-  const touched = appsTouched(apps, files);
-  const { appName, instruction, implicit } = resolvePreviewArgs(args, Object.keys(apps), touched, await undeclaredAppFolders(dir, apps));
-  // Only when there's a diff to go by: a PR whose files can't be compared
-  // says nothing about which app it is.
-  const note = implicit && files.length > 0 ? untouchedAppNote(appName, apps[appName].path) : undefined;
+  const as = await checkoutAgent(dir);
 
   const owner = { dir, prNumber };
   const range = parsePortRange(config.previewPortRange);
   const publicPort = () => reservations().allocatePort(range, owner);
+  // Which app, from a manifest, and up with it. A failure on a step is the
+  // manifest's to fix: its ports go back for the next try.
+  const bringUp = async (manifest: string) => {
+    const { apps } = parseAppManifest(manifest);
+    const touched = appsTouched(apps, files);
+    const chosen = resolvePreviewArgs(args, Object.keys(apps), touched, await undeclaredAppFolders(dir, apps));
+    // Only when there's a diff to go by: a PR whose files can't be compared
+    // says nothing about which app it is.
+    const note = chosen.implicit && files.length > 0 ? untouchedAppNote(chosen.appName, apps[chosen.appName].path) : undefined;
+    try {
+      const session = await appUp(dir, chosen.appName, {
+        instance: `pr-${prNumber}`,
+        publicHost,
+        publicScheme,
+        publicPort,
+        manifest,
+        snapshotCommit: sha,
+        ...(as ? { as } : {}),
+      });
+
+      return { session, ...chosen, note };
+    } catch (error) {
+      await reservations().releasePorts(dir);
+      throw new AppUpFailure(error as Error, chosen.appName, await failureLogs(dir));
+    }
+  };
+
   // The app runs from the workshop from here on: the tick's sweep leaves it
   // alone while it builds, which takes minutes, not only once it's up. A PR
   // whose branch isn't ronin's has no open head in the sweep to keep it.
   await markWorkshopApp(dir, true);
-  let session: AppSession;
+  let up: Awaited<ReturnType<typeof bringUp>>;
+  let manifest: string;
+  let learned: string | undefined;
   try {
     // Past the limits, the oldest up is paused: this one never waits for it.
     await makeRoom(prNumber);
     // appUp tears down what it started if it fails.
-    const as = await checkoutAgent(dir);
-    session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicScheme, publicPort, manifest, ...(as ? { as } : {}) });
+    ({
+      value: up,
+      manifest,
+      learned,
+    } = await upWithRepair({
+      prNumber,
+      manifest: initial,
+      ...(missing ? { missing } : {}),
+      up: bringUp,
+      ask: agentForManifest({ prNumber, dir, branch: pr.branch, confined: Boolean(as) }),
+      stopped: async () => !(await host().fs.exists(dir)),
+    }));
   } catch (error) {
     await reservations().releasePorts(dir);
     await deletePreview(prNumber);
     await markWorkshopApp(dir, false);
     throw error;
   }
+  const { session, appName, instruction, note } = up;
 
+  // When the base seed is enough, the data goes with the URL: no agent.
+  const seeded = config.previewPrepareData ? seedOnlyData(at.body, instruction) : null;
   let result: PreviewResult;
   try {
     const locals = previewPorts(session);
@@ -118,27 +163,51 @@ export async function startPreview(
       startedAt: opts.startedAt ?? new Date().toISOString(),
       ...(args?.trim() ? { args: args.trim() } : {}),
       ...(instruction ? { instruction } : {}),
-      ...(config.previewPrepareData ? { preparing: true } : {}),
+      ...(config.previewPrepareData && !seeded ? { preparing: true } : {}),
+      ...(seeded ? { data: seeded } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
+      timings: { kind: 'start', at: began.toISOString(), steps: session.steps ?? [], urlMs: Date.now() - began.getTime() },
     };
     await writePreview(state);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
     for (const p of published) await servePort(p.public, p.local);
     log.info(`preview pull request #${prNumber}: ${appName} arriba en ${url}`);
-    result = { appName, sha, url, users: session.app.users, ...(note ? { note } : {}) };
+    result = {
+      appName,
+      sha,
+      url,
+      users: session.app.users,
+      ...(note ? { note } : {}),
+      ...(seeded ? { data: seeded } : {}),
+      ...(learned ? { learned } : {}),
+    };
   } catch (error) {
     await takeDown(dir, await readPreviewOf(prNumber));
     await deletePreview(prNumber);
     await markWorkshopApp(dir, false);
     throw error;
   }
-  if (!config.previewPrepareData) return result;
+  if (!config.previewPrepareData) {
+    await recordTimings(prNumber, {}, true);
+
+    return result;
+  }
+  if (seeded) {
+    await saveData(session, seeded).catch((error) => log.error(`preview pull request #${prNumber}: no se pudieron guardar los datos`, error));
+    await recordTimings(prNumber, { dataMs: Date.now() - began.getTime() }, true);
+
+    return result;
+  }
 
   // Its agents are one run on the dashboard: the preview (run-group.ts).
   const pendingData = async () => {
-    const data = await withRunGroup(previewRunGroup(prNumber), () => prepareData({ prNumber, pr: at, session, ...(instruction ? { instruction } : {}) }));
+    const timings: DataTimings = {};
+    const data = await withRunGroup(previewRunGroup(prNumber), () =>
+      prepareData({ prNumber, pr: at, session, timings, ...(instruction ? { instruction } : {}) }),
+    );
     await markPrepared(prNumber, data);
+    await recordTimings(prNumber, { ...timings, dataMs: Date.now() - began.getTime() }, true);
 
     return data;
   };

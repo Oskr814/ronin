@@ -15,13 +15,18 @@ export {
   checkoutAgent,
   ensureAppWorktree,
   isAgentCheckout,
+  pruneSnapshots,
   removeAppCheckout,
   stepLabel,
+  stepTimingsOf,
   stepsToResume,
 } from './app.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
 export { readEvidence } from './evidence.js';
+export { confineSteps } from './confine.js';
+export { RONIN_AUTHOR, adoptRepoManifest, revertTo, saveManifestVersion, withVersion } from './manifest-store.js';
+export type { AppManifest } from './manifest.js';
 export {
   APP_MANIFEST_FILE,
   appsTouched,
@@ -39,6 +44,7 @@ export {
   storedManifest,
 } from './manifest.js';
 export { PrototypeDeclined, distinctPairs, makePrototype } from './prototype.js';
+export { seedEntries, type TreeEntry } from './seed-files.js';
 export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
 export { appStack, runServices } from './services.js';
 export type {
@@ -51,6 +57,7 @@ export type {
   PrototypeBrowser,
   PrototypeDraft,
   PrototypeTaskBase,
+  StepTiming,
   TeamNotes,
   TemplateContext,
 } from './types.js';

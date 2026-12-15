@@ -2,18 +2,21 @@ import { join, matchesGlob } from 'node:path';
 import { host } from '@platform/host/host.js';
 import { config } from '@platform/config/config.js';
 import { currentRepo, type RepoEntry } from '@platform/agents/repo-context.js';
-import type { AppDefinition, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
+import type { AppDefinition, AppSnapshot, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
 
-// ronin.app.json, at the root of the product repo: how to bring each of its
-// apps up in a worktree so ronin can use it — see docs/DESIGN.md §11.2. It is
-// read from the checkout being run, so a branch can change how its own app
-// starts. Written by the repo's own team, so its commands get the same trust
-// as the repo's CLAUDE.md: they run on this host.
+// The app manifest: how to bring each of a product repo's apps up in a
+// worktree so ronin can use it — see docs/DESIGN.md §11.2. ronin keeps it
+// (#925, the repo's `appManifest`): it matters to ronin, not to the repo's
+// team, so ronin's agent writes it and repairs it when a preview fails to
+// come up (previews/preview/repair.ts), and a person can still edit it in
+// Ajustes. The same for every branch.
 //
-// A repo that can't have one uses the one ronin keeps for it (#925, the
-// repo's `appManifest`, written by an admin in Ajustes): the same for
-// every branch, and only while the repo has none of its own. The repo's,
-// when there is one, is used whole: the two are never mixed.
+// A ronin.app.json at the root of the repo is only where it starts from:
+// used while ronin has none, and taken in as ronin's own the first time a
+// preview reads it from the base branch. Once ronin has one, the repo's
+// file isn't read. The two are never mixed. Whatever its source, its
+// commands run on this host, so it is never read from a checkout an agent
+// can write for something ronin runs as itself (§7.3, confine.ts).
 export const APP_MANIFEST_FILE = 'ronin.app.json';
 
 const MANIFEST_MAX_BUFFER = 10 * 1024 * 1024;
@@ -31,11 +34,14 @@ export function storedManifest(entry?: RepoEntry | null): ManifestText | null {
   return text ? { raw: text, from: 'ronin' } : null;
 }
 
-// The repo's at `ref`, from its shared checkout by commit (never the
-// agent's): ronin's when the repo has none there.
+// ronin's; while it has none, the repo's at `ref`, from its shared
+// checkout by commit (never the agent's).
 export async function manifestAt(ref: string, given?: RepoEntry | null): Promise<ManifestText | null> {
   const entry = given === undefined ? currentRepo() : given;
   if (!entry) return null;
+
+  const stored = storedManifest(entry);
+  if (stored) return stored;
 
   const raw = await host()
     .exec('git', ['show', `${ref}:${APP_MANIFEST_FILE}`], { cwd: entry.productRepoPath, maxBuffer: MANIFEST_MAX_BUFFER })
@@ -44,17 +50,20 @@ export async function manifestAt(ref: string, given?: RepoEntry | null): Promise
       () => null,
     );
 
-  return raw !== null ? { raw, from: 'repo' } : storedManifest(entry);
+  return raw !== null ? { raw, from: 'repo' } : null;
 }
 
-// The one in a checkout (a worktree, the root's clone): ronin's when the
-// checkout has none.
+// ronin's; while it has none, the one in a checkout (a worktree, the
+// root's clone).
 export async function manifestIn(dir: string, entry?: RepoEntry | null): Promise<ManifestText | null> {
+  const stored = storedManifest(entry);
+  if (stored) return stored;
+
   const raw = await host()
     .fs.readFile(join(dir, APP_MANIFEST_FILE), 'utf8')
     .catch(() => null);
 
-  return raw !== null ? { raw, from: 'repo' } : storedManifest(entry);
+  return raw !== null ? { raw, from: 'repo' } : null;
 }
 
 export interface AppManifest {
@@ -151,6 +160,32 @@ function parseStep(raw: unknown, where: string): AppStep {
   throw new Error(`${where} no es un paso conocido (compose, run, start o wait)`);
 }
 
+// A step's `name`, which `snapshot.after` refers to.
+export function stepName(step: AppStep): string | undefined {
+  return 'compose' in step ? undefined : step.name;
+}
+
+// A compose service's name, as `docker compose` accepts it: nothing a
+// shell would read.
+const SERVICE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+
+function parseSnapshot(raw: unknown, steps: AppStep[], where: string): AppSnapshot {
+  if (!isObject(raw)) throw new Error(`${where} no es un objeto`);
+
+  const after = str(raw.after, `${where}.after`);
+  if (!Array.isArray(raw.services) || raw.services.length === 0) throw new Error(`${where}.services debe ser una lista no vacía`);
+  const services = raw.services.map((s, i) => str(s, `${where}.services[${i}]`));
+  const bad = services.find((s) => !SERVICE_RE.test(s));
+  if (bad) throw new Error(`${where}.services: "${bad}" no es un nombre de servicio de compose`);
+
+  const compose = steps.findIndex((s) => 'compose' in s);
+  const index = steps.findIndex((s) => stepName(s) === after);
+  if (index < 0) throw new Error(`${where}.after: no hay un paso con name "${after}"`);
+  if (compose < 0 || index < compose) throw new Error(`${where}.after: el paso "${after}" tiene que ir después del paso "compose"`);
+
+  return { after, services };
+}
+
 function parseLoginStep(raw: unknown, where: string): LoginStep {
   if (!isObject(raw)) throw new Error(`${where} no es un objeto`);
   if ('goto' in raw) return { goto: str(raw.goto, `${where}.goto`) };
@@ -204,6 +239,8 @@ function parseApp(raw: unknown, where: string): AppDefinition {
     seedPaths = raw.seedPaths.map((p, i) => str(p, `${where}.seedPaths[${i}]`));
   }
 
+  const snapshot = raw.snapshot === undefined ? undefined : parseSnapshot(raw.snapshot, steps, `${where}.snapshot`);
+
   const viewports = isObject(raw.viewports) ? raw.viewports : {};
   return {
     path: str(raw.path, `${where}.path`),
@@ -218,6 +255,7 @@ function parseApp(raw: unknown, where: string): AppDefinition {
       mobile: parseViewport(viewports.mobile, DEFAULT_VIEWPORTS.mobile, `${where}.viewports.mobile`),
     },
     ...(seedPaths ? { seedPaths } : {}),
+    ...(snapshot ? { snapshot } : {}),
   };
 }
 
@@ -262,7 +300,10 @@ export function stepsToRerun(app: Pick<AppDefinition, 'steps'>, changedFiles: st
 // other than the checkout (a preview, from the PR's base — see preview.ts).
 export async function loadAppDefinition(checkoutDir: string, appName: string, manifest?: string): Promise<AppDefinition> {
   const raw = manifest ?? (await manifestIn(checkoutDir))?.raw;
-  if (raw === undefined) throw new Error(`no hay ${APP_MANIFEST_FILE} en ${checkoutDir}, ni uno guardado en ronin — ver docs/DESIGN.md §11.2`);
+  if (raw === undefined)
+    throw new Error(
+      `ronin no guarda un manifiesto de aplicaciones para este repositorio, ni hay un ${APP_MANIFEST_FILE} en ${checkoutDir} — ver docs/DESIGN.md §11.2`,
+    );
 
   const app = parseAppManifest(raw).apps[appName];
   if (!app) throw new Error(`${APP_MANIFEST_FILE} no define la aplicación "${appName}"`);
@@ -346,7 +387,7 @@ export function renderTemplate(template: string, ctx: TemplateContext): string {
 
 // The repo's own ronin.app.json: the one on the base branch ronin works
 // from (the checkout can be on any branch), or the checkout's if git can't
-// say. Null if the repo has none.
+// say. Null if the repo has none. Only a starting point: ronin's wins.
 export async function repoOwnManifest(entry: RepoEntry): Promise<string | null> {
   const base = entry.worktreeBaseRef ?? config.worktreeBaseRef;
 
@@ -359,11 +400,15 @@ export async function repoOwnManifest(entry: RepoEntry): Promise<string | null> 
     .catch(() => null);
 }
 
-// The manifest the repo's apps come from: its own, or ronin's (#925).
+// The manifest the repo's apps come from: ronin's (#925), or, while it has
+// none, the repo's own.
 export async function repoManifest(entry: RepoEntry): Promise<ManifestText | null> {
+  const stored = storedManifest(entry);
+  if (stored) return stored;
+
   const own = await repoOwnManifest(entry);
 
-  return own !== null ? { raw: own, from: 'repo' } : storedManifest(entry);
+  return own !== null ? { raw: own, from: 'repo' } : null;
 }
 
 // The apps of the repo's manifest, each with its folder. None if there's

@@ -179,6 +179,9 @@ export const config = {
   // /preview: after the base seeds, an agent prepares the data the PR needs
   // to be tried out (preview.ts). Off = just the app with its seeds.
   previewPrepareData: true as boolean,
+  // Even when «Cómo probar» asks for nothing beyond the base seed and
+  // nobody asked for more: off, those previews get no agent (dataPlan).
+  previewPrepareDataAlways: false as boolean,
   // Tailnet ports previews are published on — what a tailnet policy can open
   // to someone outside without opening anything else. Outside the kernel's
   // ephemeral range (32768-60999 on Linux), where Docker and the slices'
@@ -375,6 +378,8 @@ const TASK_MODEL_DEFAULTS: Record<string, string> = {
   // Reading the base seed once per hash into a catalog every later preview
   // trusts: it has to get the cases right.
   'preview-seed-catalog': 'sonnet',
+  // A failed step and its log into a fixed manifest, tried right after.
+  'preview-app-manifest': 'sonnet',
   // A yes/no on a preview's new commits, before paying for the run above.
   'preview-data-delta': 'haiku',
   // The portal interview's answers, read against the analysis already made

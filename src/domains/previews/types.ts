@@ -1,4 +1,4 @@
-import type { AppUser } from '@domains/runtime/types.js';
+import type { AppUser, StepTiming } from '@domains/runtime/types.js';
 
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
@@ -66,14 +66,42 @@ export interface PreviewState {
   // While a live session is open (#752): the port of its proxy, which the
   // preview's first public port points at instead of the app.
   liveProxy?: number;
+  // How long its last bring-up, resume or update took, phase by phase:
+  // where its time goes.
+  timings?: PreviewTimings;
 }
+
+// The phases of bringing a preview up (`start`), back from a pause
+// (`resume`) or to a new commit (`update`), in ms. `urlMs` and `dataMs`
+// count from `at`, the rest are each its own phase's. A phase that didn't
+// happen isn't there.
+export interface PreviewTimings {
+  kind: 'start' | 'resume' | 'update';
+  at: string;
+  // The manifest's steps (appUp, appRerun), and the wait for its baseUrl.
+  steps: StepTiming[];
+  // Until the URL was handed over.
+  urlMs?: number;
+  // The agents and the PR's script that prepare its data (data.ts).
+  seedCatalogMs?: number;
+  dataScriptMs?: number;
+  dataDeltaMs?: number;
+  dataAgentMs?: number;
+  // Until its data was ready (or couldn't be).
+  dataMs?: number;
+}
+
+// The data phases of PreviewTimings, as prepareData and completeData measure them.
+export type DataTimings = Pick<PreviewTimings, 'seedCatalogMs' | 'dataScriptMs' | 'dataDeltaMs' | 'dataAgentMs'>;
 
 export type PreviewUser = Pick<AppUser, 'role' | 'username' | 'password'>;
 
 // What prepare-preview-data left ready, or why it couldn't run — the preview
 // is delivered either way. `base`: the seeded records to try the PR with,
 // when the agent found the base seed enough and prepared nothing.
-export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[] } | { error: string };
+// `seedOnly`: no agent ran, because «Cómo probar» asks for nothing beyond
+// the base seed (dataPlan).
+export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[]; seedOnly?: boolean } | { error: string };
 
 export interface PreviewResult {
   appName: string;
@@ -82,6 +110,9 @@ export interface PreviewResult {
   users: AppUser[];
   // Why this app, when the PR doesn't change it — see untouchedAppNote.
   note?: string;
+  // What ronin's agent changed in the manifest for the app to come up
+  // (preview/repair.ts), when it did: its one-line reason.
+  learned?: string;
   data?: PreviewData;
   // The data still to prepare, when the URL goes first (#898, part 5):
   // the caller awaits it after handing the URL over.

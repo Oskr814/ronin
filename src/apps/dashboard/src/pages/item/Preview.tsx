@@ -14,6 +14,7 @@ import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
 import { commandName } from './Commands.js';
+import { Timings } from './components/Preview/Timings.js';
 import { entryRun, FAILED, runEntries, runNames, runsOf, type Action } from './model.js';
 
 // An item's Preview tab (#518): the preview of its PR, up or the last one,
@@ -156,6 +157,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
       {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} can={can} />}
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
+      {(up || paused) && <Timings timings={d?.preview?.timings} />}
       <Story v={v} asked={asked} />
     </div>
   );
@@ -253,6 +255,13 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
     );
   else if (!data) return null;
   else if ('error' in data) body = <p className="warnl">No se pudieron preparar los datos ({data.error}): la aplicación tiene solo los seeds base.</p>;
+  else if (data.seedOnly)
+    body = (
+      <p className="m">
+        Los pasos de prueba {w.change.of} piden solo los seeds base: no se prepararon datos. Si hace falta algo más, se pide en el chat de la preview o al
+        levantarla de nuevo.
+      </p>
+    );
   else if (!data.preparado.length && !data.noPreparado.length) {
     body = (
       <>

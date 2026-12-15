@@ -14,8 +14,14 @@ vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ produc
 vi.mock('@platform/git/live-checkout.js', () => ({ headSha: async () => state.head }));
 vi.mock('@platform/git/workshop-commits.js', () => {
   class SendRefused extends Error {}
+  class CommitRefused extends Error {
+    constructor(readonly output: string) {
+      super(`el hook del repositorio rechazó el commit: ${output.split('\n')[0]}`);
+    }
+  }
   return {
     SendRefused,
+    CommitRefused,
     commitChange: vi.fn(async (_c: unknown, { paths }: { paths: string[] }) => (paths.length ? ((state.head = 'c1'), { sha: 'c1', files: paths }) : null)),
     dropEdits: vi.fn(async () => {}),
     discardCommits: vi.fn(async () => void (state.head = 'base0')),
@@ -57,7 +63,10 @@ const change = (request: string) => ({
   request,
   askedBy: 'ana-dev',
 });
-const handlers = (edit: string[], reply = 'Listo.\n\nCommit: Botón naranja') =>
+const asked: string[] = [];
+// Each turn of the agent writes the next of `turns` (the first, the change;
+// the rest, its fixes to a refused commit).
+const handlers = (edit: string[], reply = 'Listo.\n\nCommit: Botón naranja', turns: string[][] = [edit]) =>
   changeHandlers({
     db: {} as never,
     repo: 'northwind/shoppingcart',
@@ -65,16 +74,21 @@ const handlers = (edit: string[], reply = 'Listo.\n\nCommit: Botón naranja') =>
     branch: 'feature',
     reading,
     filesAt: async () => [],
-    ask: async (_text, onEdit) => {
-      edit.forEach(onEdit);
+    ask: async (text, onEdit) => {
+      (turns[asked.length] ?? []).forEach(onEdit);
+      asked.push(text);
       return { ok: true, reply, cost: 0.01 };
     },
   });
+const refuse = (output: string) => async () => {
+  throw new commits.CommitRefused(output);
+};
 
 describe("a PR companion's changes", () => {
   beforeEach(() => {
     Object.assign(state, { marks: null, head: 'base0', free: true });
     pending.length = 0;
+    asked.length = 0;
     vi.clearAllMocks();
   });
 
@@ -92,6 +106,36 @@ describe("a PR companion's changes", () => {
     });
     expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done', commitSha: 'c1', reply: 'Listo.' }));
     expect(state.marks).toEqual({ owner: 'ana-dev', base: 'base0', pr: 12 });
+  });
+
+  it('gives the agent what the hook printed when it refuses the commit, and commits its fix too', async () => {
+    // Arrange
+    vi.mocked(commits.commitChange).mockImplementationOnce(refuse('mapper.ts 174:8 error Unsafe assignment'));
+
+    // Act
+    const done = await handlers([], undefined, [['app.css'], ['mapper.ts']]).change(change('El botón en naranja') as never);
+
+    // Assert
+    expect(done).toBe('done');
+    expect(asked[1]).toContain('mapper.ts 174:8 error Unsafe assignment');
+    expect(commits.commitChange).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ paths: ['app.css', 'mapper.ts'] }));
+    expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done', costUsd: 0.02 }));
+  });
+
+  it('fails with what the hook said once the agent could not fix it, and throws its edits away', async () => {
+    // Arrange
+    for (let i = 0; i < 3; i++) vi.mocked(commits.commitChange).mockImplementationOnce(refuse('Rama inválida'));
+
+    // Act
+    await handlers(['app.css']).change(change('El botón en naranja') as never);
+
+    // Assert
+    expect(asked).toHaveLength(3);
+    expect(commits.dropEdits).toHaveBeenCalledWith(expect.anything(), ['app.css']);
+    expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', {
+      status: 'failed',
+      error: 'el hook del repositorio rechazó el commit: Rama inválida',
+    });
   });
 
   it('leaves the workshop free when the agent changed nothing, and waits while a run has it', async () => {

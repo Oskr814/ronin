@@ -5,7 +5,7 @@ import type { PreviewChange } from './change.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { APP_MANIFEST_FILE, parseAppManifest, stepsToRerun } from '@domains/runtime/manifest.js';
-import { appRerun, stepLabel, stepsToResume } from '@domains/runtime/app.js';
+import { appRerun, stepLabel, stepsToResume, stepTimingsOf } from '@domains/runtime/app.js';
 import type { AppDefinition, AppSession, AppStep } from '@domains/runtime/types.js';
 import { previewCheckout } from './checkout.js';
 import { completeData } from './data.js';
@@ -13,8 +13,8 @@ import { changedFiles, previewManifest } from './manifest.js';
 import { servePort } from './publish.js';
 import { makeRoom } from './room.js';
 import { pausePreview, startPreview } from './start.js';
-import { patchPreview, previewManifestPath, readPreviewOf } from './state.js';
-import type { PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
+import { patchPreview, previewManifestPath, readPreviewOf, recordTimings } from './state.js';
+import type { DataTimings, PreviewData, PreviewResult, PreviewState, PreviewTimings, PreviewUpdate } from '../types.js';
 
 type Plan = { app: AppDefinition; steps: AppStep[]; sha: string } | { reason: string };
 
@@ -64,14 +64,32 @@ export async function planInPlaceUpdate(
 const firstLine = (error: unknown) => (error as Error).message.split('\n')[0].slice(0, 200);
 
 // What the commits since `from` need of the data (completeData), when a
-// preparation is on.
-async function dataSince(prNumber: number, pr: PreviewChange, session: AppSession, state: PreviewState, from: string) {
-  if (!config.previewPrepareData) return null;
+// preparation is on. Its timings go with the preview's, `began` being when
+// the update or resume started; the log tells them all once it's done.
+async function dataSince(prNumber: number, pr: PreviewChange, session: AppSession, state: PreviewState, from: string, began: number) {
+  if (!config.previewPrepareData) {
+    await recordTimings(prNumber, {}, true);
+    return null;
+  }
 
-  return withRunGroup(previewRunGroup(prNumber), () =>
-    completeData({ prNumber, pr, session, from, ...(state.instruction ? { instruction: state.instruction } : {}) }),
+  const timings: DataTimings = {};
+  const completed = await withRunGroup(previewRunGroup(prNumber), () =>
+    completeData({ prNumber, pr, session, from, timings, ...(state.instruction ? { instruction: state.instruction } : {}) }),
   );
+  await recordTimings(prNumber, { ...timings, ...(completed ? { dataMs: Date.now() - began } : {}) }, true);
+
+  return completed;
 }
+
+// The timings of an update or resume that began at `began`, with the steps
+// appRerun ran: until now, when the app answers again; how far they got,
+// when one failed (`up` false).
+const rerunTimings = (kind: PreviewTimings['kind'], began: number, steps: PreviewTimings['steps'] = [], up = true): PreviewTimings => ({
+  kind,
+  at: new Date(began).toISOString(),
+  steps,
+  ...(up ? { urlMs: Date.now() - began } : {}),
+});
 
 // A new commit on a PR whose preview is up (pull_request.synchronize, or
 // the sweep noticing it). The preview runs from the PR's workshop, so the
@@ -90,9 +108,11 @@ export async function updatePreview(prNumber: number, pr: PreviewChange): Promis
   const from = state.sha;
   if (from === pr.headSha) return { kind: 'current' };
 
-  const hold = async (reason: string): Promise<PreviewUpdate> => {
+  const began = Date.now();
+  // `timings`: how far its steps got, when one failed.
+  const hold = async (reason: string, timings?: PreviewTimings): Promise<PreviewUpdate> => {
     log.info(`preview pull request #${prNumber}: no sigue a ${pr.headSha.slice(0, 7)} en el lugar (${reason}), queda como está`);
-    await patchPreview(prNumber, { held: { sha: pr.headSha, reason } });
+    await patchPreview(prNumber, { held: { sha: pr.headSha, reason }, ...(timings ? { timings } : {}) });
 
     return { kind: 'held', from, sha: pr.headSha, reason };
   };
@@ -117,13 +137,14 @@ export async function updatePreview(prNumber: number, pr: PreviewChange): Promis
     session = await appRerun(state.dir, plan.app, plan.steps);
   } catch (error) {
     log.error(`preview pull request #${prNumber}: no se pudieron volver a correr sus pasos`, error);
-    return hold(firstLine(error));
+    const steps = stepTimingsOf(error);
+    return hold(firstLine(error), steps ? rerunTimings('update', began, steps, false) : undefined);
   }
-  await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString() }, ['held']);
+  await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString(), timings: rerunTimings('update', began, session.steps) }, ['held']);
   log.info(`preview pull request #${prNumber}: sigue en el lugar a ${plan.sha.slice(0, 7)}`);
 
   const update: PreviewUpdate = { kind: 'in-place', from, sha: plan.sha, url: state.url, rerun: plan.steps.map(stepLabel) };
-  const completed = await dataSince(prNumber, pr, session, state, from);
+  const completed = await dataSince(prNumber, pr, session, state, from, began);
   if (!completed) return update;
 
   return 'data' in completed ? { ...update, data: completed.data } : { ...update, dataKept: completed.kept };
@@ -138,6 +159,7 @@ export async function resumePreview(prNumber: number, pr: PreviewChange): Promis
   const state = await readPreviewOf(prNumber);
   if (state?.status !== 'paused') return null;
 
+  const began = Date.now();
   const rebuild = (reason: string) => {
     log.info(`preview pull request #${prNumber}: no se puede reanudar (${reason}), se levanta de cero`);
     return startPreview(prNumber, pr, state.args, state.origin ? { origin: state.origin } : {});
@@ -160,7 +182,10 @@ export async function resumePreview(prNumber: number, pr: PreviewChange): Promis
   }
   // Up before publishing: in personal mode the publisher opens the ports of
   // the previews up. If they can't be, it's paused again.
-  await patchPreview(prNumber, { status: 'up', sha: plan.sha, startedAt: new Date().toISOString() }, ['pausedAt', 'pausedBy']);
+  await patchPreview(prNumber, { status: 'up', sha: plan.sha, startedAt: new Date().toISOString(), timings: rerunTimings('resume', began, session.steps) }, [
+    'pausedAt',
+    'pausedBy',
+  ]);
   try {
     for (const p of state.published ?? []) await servePort(p.public, p.local);
   } catch (error) {
@@ -170,13 +195,18 @@ export async function resumePreview(prNumber: number, pr: PreviewChange): Promis
   log.info(`preview pull request #${prNumber}: reanudada en ${plan.sha.slice(0, 7)}`);
 
   const result: PreviewResult = { appName: state.appName, sha: plan.sha, url: state.url, users: state.users ?? [] };
-  if (plan.sha === state.sha) return { ...result, ...(state.data ? { data: state.data } : {}) };
+  if (plan.sha === state.sha) {
+    await recordTimings(prNumber, {}, true);
+    return { ...result, ...(state.data ? { data: state.data } : {}) };
+  }
 
   const pendingData = async (): Promise<PreviewData | undefined> => {
-    const completed = await dataSince(prNumber, pr, session, state, state.sha);
+    const completed = await dataSince(prNumber, pr, session, state, state.sha, began);
 
     return completed && 'data' in completed ? completed.data : undefined;
   };
+
+  if (!config.previewPrepareData) await recordTimings(prNumber, {}, true);
 
   return { ...result, ...(state.data ? { data: state.data } : {}), ...(config.previewPrepareData ? { pendingData } : {}) };
 }

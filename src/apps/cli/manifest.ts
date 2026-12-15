@@ -1,18 +1,22 @@
-// `pnpm manifest` (#925): the ronin.app.json ronin keeps for a repo that
-// can't have its own, from the terminal — what Ajustes → Workspaces → the
-// repo → Aplicaciones edits. In the image, `node dist/apps/cli/manifest.js …`.
+// `pnpm manifest` (#925): the app manifest ronin keeps for a repo, from the
+// terminal — what Ajustes → Workspaces → the repo → Aplicaciones shows. In
+// the image, `node dist/apps/cli/manifest.js …`. ronin's agent keeps it
+// on its own; this is the escape hatch.
 //
-//   pnpm manifest <owner/name> < ronin.app.json   saves it, checked like the repo's
-//   pnpm manifest <owner/name> --remove           takes it out
-//   pnpm manifest <owner/name>                    prints it
+//   pnpm manifest <owner/name> [--why "…"] < ronin.app.json   a new version, checked
+//   pnpm manifest <owner/name> --remove                       takes it out
+//   pnpm manifest <owner/name>                                prints it
 //
-// The repo's own ronin.app.json, when it has one, still wins.
+// It wins over the repo's own ronin.app.json.
 import { parseArgs } from 'node:util';
 import { loadRepos } from '@platform/config/repos.js';
 import { closeDb } from '@platform/db/db.js';
 import { editRepo } from '@domains/workspaces/repos.js';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { remove: { type: 'boolean' }, by: { type: 'string' } } });
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: { remove: { type: 'boolean' }, by: { type: 'string' }, why: { type: 'string' } },
+});
 const repo = positionals[0];
 const by = values.by ?? process.env.USER ?? 'terminal';
 
@@ -38,8 +42,8 @@ try {
     else console.log(`${repo} no tiene un manifiesto guardado en ronin.`);
   } else {
     const text = await readStdin();
-    const { changed } = (await editRepo(by, repo, { appManifest: text }, entries)) as { changed: number };
-    console.log(changed ? `Listo: ${repo} usa este manifiesto mientras el repositorio no tenga el suyo.` : 'Sin cambios.');
+    const { changed } = (await editRepo(by, repo, { appManifest: text, ...(values.why ? { why: values.why } : {}) }, entries)) as { changed: number };
+    console.log(changed ? `Listo: ${repo} usa este manifiesto en todas sus ramas.` : 'Sin cambios.');
   }
 } catch (error) {
   console.error((error as Error).message);

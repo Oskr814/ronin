@@ -2,7 +2,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { LinearRef } from '@platform/linear/linear.js';
 import type { PrQuestion } from '@platform/integrations/contract/change-body.js';
 import type { StuckWrites, WorkPause } from '@domains/model/types.js';
-import type { PreviewUser, PreviewData } from '@domains/previews/types.js';
+import type { PreviewUser, PreviewData, PreviewTimings } from '@domains/previews/types.js';
 import type { SpecView } from '@domains/spec/types.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import type { Slice } from '@platform/integrations/github/checklist.js';
@@ -226,6 +226,8 @@ export interface PreviewDetail {
   data?: PreviewData;
   // What followed /preview: what was asked to be prepared.
   args?: string;
+  // How long its last bring-up, resume or update took, phase by phase.
+  timings?: PreviewTimings;
 }
 
 // A PR's files as Archivos reads them: files-view.ts.

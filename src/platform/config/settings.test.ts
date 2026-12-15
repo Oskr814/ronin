@@ -85,6 +85,7 @@ describe('values', () => {
       'explore.nightWindow',
       'explore.functionsPerNight',
       'preview.prepareData',
+      'preview.prepareDataAlways',
       'preview.ttlMinutes',
       'preview.maxPerWorkspace',
       'apps.maxUp',

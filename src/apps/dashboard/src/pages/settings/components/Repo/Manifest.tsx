@@ -6,8 +6,11 @@ import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import type { Repo, Repos } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 
-// Where the repo's apps come from (#925): its own ronin.app.json, which
-// wins, or the one ronin keeps for a repo that can't have one, edited here.
+// How the repo's apps come up (#925): the manifest ronin keeps, which its
+// agent writes and repairs when a preview doesn't come up, with each
+// version, who made it and why, and going back to one. Editing it by hand
+// stays as the escape hatch. The repo's own ronin.app.json is only where
+// ronin starts from while it keeps none.
 
 const DOCS = 'https://oskr814.github.io/ronin/referencia/app-json/';
 
@@ -34,30 +37,35 @@ const TEMPLATE = [
   '',
 ].join('\n');
 
-type View = { kind: 'edit'; text: string; error: string | null; saving: boolean } | { kind: 'read'; which: 'own' | 'stored' } | null;
+type View = { kind: 'edit'; text: string; error: string | null; saving: boolean } | { kind: 'read'; key: string; where: string; text: string } | null;
+
+type Version = NonNullable<Repo['manifest']['stored']>;
 
 export function ManifestCard({ r }: { r: Repo }) {
   const shell = useShell();
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>(null);
   const { own, stored } = r.manifest;
+  const history = stored?.history ?? [];
   const [owner, name] = r.repo.split('/');
 
-  const post = async (appManifest: string | null) => {
-    const { changed } = (await ok(client.api.settings.repos[':owner'][':name'].$post({ param: { owner, name }, json: { appManifest } }))) as {
-      changed: number;
-    };
+  const post = async (json: { appManifest: string | null } | { appManifestRevert: string }) => {
+    const { changed } = (await ok(client.api.settings.repos[':owner'][':name'].$post({ param: { owner, name }, json }))) as { changed: number };
     queryClient.setQueryData(['settings', 'repos'], (await ok(client.api.settings.repos.$get())) as unknown as Repos);
 
     return changed;
+  };
+  const fail = (what: string, error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) return shell.unauthorized(error.message);
+    shell.toast(`No se pudo ${what}. ${(error as Error).message}`);
   };
   const save = async () => {
     if (view?.kind !== 'edit' || view.saving) return;
     setView({ ...view, saving: true, error: null });
     try {
-      const changed = await post(view.text);
+      const changed = await post({ appManifest: view.text });
       setView(null);
-      shell.toast(changed ? (own === null && stored === null ? 'Guardado. El repositorio ya tiene aplicaciones.' : 'Guardado.') : 'Sin cambios.');
+      shell.toast(changed ? (stored === null ? 'Guardado. El repositorio ya tiene aplicaciones.' : 'Guardado como una versión nueva.') : 'Sin cambios.');
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return shell.unauthorized(error.message);
       setView({ ...view, saving: false, error: (error as Error).message });
@@ -66,58 +74,69 @@ export function ManifestCard({ r }: { r: Repo }) {
   const drop = async () => {
     const lost =
       own === null
-        ? 'El repositorio se queda sin aplicaciones: sin previews, prototipos, exploración ni portal.'
-        : 'No cambia nada: se sigue usando el del repositorio.';
-    if (!confirm(`¿Quitar el manifiesto guardado en ronin? ${lost}`)) return;
+        ? 'El repositorio se queda sin aplicaciones hasta que una preview le pida a ronin que escriba uno.'
+        : 'La próxima preview parte otra vez del ronin.app.json del repositorio.';
+    if (!confirm(`¿Quitar el manifiesto de ronin, con sus versiones? ${lost}`)) return;
     try {
-      await post(null);
+      await post({ appManifest: null });
       setView(null);
       shell.toast('Quitado.');
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return shell.unauthorized(error.message);
-      shell.toast(`No se pudo quitar. ${(error as Error).message}`);
+      fail('quitar', error);
+    }
+  };
+  const revert = async (version: Version) => {
+    try {
+      await post({ appManifestRevert: version.at });
+      setView(null);
+      shell.toast(`Listo: se usa la versión de ${when(version.at)}.`);
+    } catch (error) {
+      fail('volver a esa versión', error);
     }
   };
   const edit = (text: string) => setView({ kind: 'edit', text, error: null, saving: false });
+  const read = (key: string, where: string, text: string) => setView(view?.kind === 'read' && view.key === key ? null : { kind: 'read', key, where, text });
 
   let row;
-  if (own !== null) {
+  if (stored !== null) {
     row = (
       <Row
         label="Manifiesto"
-        desc="El del repositorio, en la rama base. Una rama que lo cambia levanta sus previews con el suyo."
-        ctl={
-          <button
-            className="btn-s"
-            data-ajmanifest="view"
-            onClick={() => setView(view?.kind === 'read' && view.which === 'own' ? null : { kind: 'read', which: 'own' })}
-          >
-            Ver
-          </button>
-        }
-      />
-    );
-  } else if (stored !== null) {
-    row = (
-      <Row
-        label="Manifiesto"
-        desc="El repositorio no tiene uno: se usa el de ronin en todas las ramas."
+        desc="Cómo levantar las aplicaciones, lo que ronin aprendió. Lo ajusta solo cuando una preview no levanta, y se usa en todas las ramas."
         ctl={
           view?.kind === 'edit' ? null : (
-            <button className="btn-s" data-ajmanifest="edit" onClick={() => edit(stored.text)}>
-              Editar
-            </button>
+            <>
+              <button className="btn-s" data-ajmanifest="view" onClick={() => read('stored', 'el que usa ronin', stored.text)}>
+                Ver
+              </button>
+              <button className="btn-s" data-ajmanifest="edit" onClick={() => edit(stored.text)}>
+                Editar
+              </button>
+            </>
           )
         }
         src={
           <>
             <span>
-              Lo editó {stored.by}, {when(stored.at)}. Si el repositorio suma el suyo, manda ese.
+              {stored.by}, {when(stored.at)}
+              {stored.why ? `: ${stored.why}` : ''}
             </span>
             <button data-ajmanifest="drop" onClick={() => void drop()}>
               Quitar
             </button>
           </>
+        }
+      />
+    );
+  } else if (own !== null) {
+    row = (
+      <Row
+        label="Manifiesto"
+        desc="ronin todavía no guarda uno: la próxima preview parte del ronin.app.json del repositorio, en la rama base, y lo guarda como suyo."
+        ctl={
+          <button className="btn-s" data-ajmanifest="view-own" onClick={() => read('own', 'del repositorio · solo lectura', own)}>
+            Ver
+          </button>
         }
       />
     );
@@ -127,20 +146,20 @@ export function ManifestCard({ r }: { r: Repo }) {
         label="Manifiesto"
         desc={
           view?.kind === 'edit' ? (
-            'Se guarda en ronin y se usa mientras el repositorio no tenga el suyo.'
+            'Se guarda en ronin y se usa en todas las ramas.'
           ) : (
             <>
-              Ni el repositorio ni ronin tienen un{' '}
+              ronin todavía no sabe cómo levantar las aplicaciones de este repositorio: la próxima preview le pide a su agente que escriba el{' '}
               <a href={DOCS} target="_blank" rel="noopener">
-                ronin.app.json
-              </a>
-              : sin él no hay previews, prototipos, exploración ni portal.
+                manifiesto
+              </a>{' '}
+              leyendo el repositorio.
             </>
           )
         }
         ctl={
           view?.kind === 'edit' ? null : (
-            <button className="btn-s primary" data-ajmanifest="write" onClick={() => edit(TEMPLATE)}>
+            <button className="btn-s" data-ajmanifest="write" onClick={() => edit(TEMPLATE)}>
               Escribir uno
             </button>
           )
@@ -152,19 +171,33 @@ export function ManifestCard({ r }: { r: Repo }) {
   return (
     <div className="aj-card aj-manifest">
       {row}
-      {own !== null && stored !== null ? (
-        <div className="aj-note warn">
-          ronin también guarda uno para este repositorio, pero no se usa mientras el repositorio tenga el suyo.
+      {history.length ? (
+        <details className="aj-skill-hist" data-ajmanifest="history">
+          <summary>{history.length === 1 ? 'Una versión anterior' : `${history.length} versiones anteriores`}</summary>
+          <ul>
+            {history.map((version) => (
+              <li key={version.at}>
+                <b>{when(version.at)}</b> · {version.by}
+                {version.why ? ` · ${version.why}` : ''}
+                <span className="acts">
+                  <button className="btn-s" onClick={() => read(version.at, `versión de ${when(version.at)} · solo lectura`, version.text)}>
+                    Ver
+                  </button>
+                  <button className="btn-s" onClick={() => void revert(version)}>
+                    Volver a esta versión
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {own !== null && stored !== null && own.trim() !== stored.text.trim() ? (
+        <div className="aj-note">
+          El repositorio tiene su propio ronin.app.json, distinto: ronin usa el suyo.
           <div className="acts">
-            <button
-              className="btn-s"
-              data-ajmanifest="view-stored"
-              onClick={() => setView(view?.kind === 'read' && view.which === 'stored' ? null : { kind: 'read', which: 'stored' })}
-            >
-              Ver el de ronin
-            </button>
-            <button className="btn-s" data-ajmanifest="drop" onClick={() => void drop()}>
-              Quitar el de ronin
+            <button className="btn-s" data-ajmanifest="view-own" onClick={() => read('own', 'del repositorio · no se usa', own)}>
+              Ver el del repositorio
             </button>
           </div>
         </div>
@@ -175,9 +208,9 @@ export function ManifestCard({ r }: { r: Repo }) {
             <span className="dtb" aria-selected="true">
               ronin.app.json
             </span>
-            <span className="where">{view.which === 'own' ? 'del repositorio · solo lectura' : 'guardado en ronin · no se usa'}</span>
+            <span className="where">{view.where}</span>
           </div>
-          <textarea readOnly spellCheck={false} value={(view.which === 'own' ? own : stored?.text) ?? ''} aria-label="ronin.app.json" />
+          <textarea readOnly spellCheck={false} value={view.text} aria-label="ronin.app.json" />
           <div className="dfoot">
             <button className="btn-s" onClick={() => setView(null)}>
               Cerrar
@@ -191,7 +224,7 @@ export function ManifestCard({ r }: { r: Repo }) {
             <span className="dtb" aria-selected="true">
               ronin.app.json
             </span>
-            <span className="where">guardado en ronin</span>
+            <span className="where">a mano · queda como una versión nueva</span>
           </div>
           <textarea
             autoFocus
