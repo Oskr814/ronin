@@ -54,6 +54,26 @@ describe('parseAppManifest', () => {
     expect(() => parseAppManifest(manifest({ seedPaths: [] }))).toThrow(/seedPaths/);
   });
 
+  it('takes the snapshot of the data, after a step that comes after compose', () => {
+    const steps = [{ name: 'deps', run: 'pnpm install' }, { compose: 'up' }, { name: 'seed', run: '{{compose}} exec -T db sh /seed.sh' }];
+
+    const { apps } = parseAppManifest(manifest({ steps, snapshot: { after: 'seed', services: ['db'] } }));
+
+    expect(apps.backoffice.snapshot).toEqual({ after: 'seed', services: ['db'] });
+    expect(parseAppManifest(manifest()).apps.backoffice).not.toHaveProperty('snapshot');
+  });
+
+  it('rejects a snapshot whose step is missing, comes before compose, or has no services', () => {
+    const steps = [{ name: 'deps', run: 'pnpm install' }, { compose: 'up' }, { name: 'seed', run: 'x' }];
+    const parse = (snapshot: unknown) => () => parseAppManifest(manifest({ steps, snapshot }));
+
+    expect(parse({ after: 'migrate', services: ['db'] })).toThrow(/no hay un paso con name "migrate"/);
+    expect(parse({ after: 'deps', services: ['db'] })).toThrow(/después del paso "compose"/);
+    expect(parse({ after: 'seed', services: [] })).toThrow(/snapshot\.services debe ser una lista no vacía/);
+    expect(parse({ after: 'seed', services: ['db; rm -rf /'] })).toThrow(/no es un nombre de servicio/);
+    expect(parse('db')).toThrow(/snapshot no es un objeto/);
+  });
+
   it('rejects an app without users', () => {
     expect(() => parseAppManifest(manifest({ users: [] }))).toThrow(/users/);
   });

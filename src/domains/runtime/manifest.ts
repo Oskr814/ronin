@@ -2,7 +2,7 @@ import { join, matchesGlob } from 'node:path';
 import { host } from '@platform/host/host.js';
 import { config } from '@platform/config/config.js';
 import { currentRepo, type RepoEntry } from '@platform/agents/repo-context.js';
-import type { AppDefinition, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
+import type { AppDefinition, AppSnapshot, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
 
 // ronin.app.json, at the root of the product repo: how to bring each of its
 // apps up in a worktree so ronin can use it — see docs/DESIGN.md §11.2. It is
@@ -151,6 +151,32 @@ function parseStep(raw: unknown, where: string): AppStep {
   throw new Error(`${where} no es un paso conocido (compose, run, start o wait)`);
 }
 
+// A step's `name`, which `snapshot.after` refers to.
+export function stepName(step: AppStep): string | undefined {
+  return 'compose' in step ? undefined : step.name;
+}
+
+// A compose service's name, as `docker compose` accepts it: nothing a
+// shell would read.
+const SERVICE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+
+function parseSnapshot(raw: unknown, steps: AppStep[], where: string): AppSnapshot {
+  if (!isObject(raw)) throw new Error(`${where} no es un objeto`);
+
+  const after = str(raw.after, `${where}.after`);
+  if (!Array.isArray(raw.services) || raw.services.length === 0) throw new Error(`${where}.services debe ser una lista no vacía`);
+  const services = raw.services.map((s, i) => str(s, `${where}.services[${i}]`));
+  const bad = services.find((s) => !SERVICE_RE.test(s));
+  if (bad) throw new Error(`${where}.services: "${bad}" no es un nombre de servicio de compose`);
+
+  const compose = steps.findIndex((s) => 'compose' in s);
+  const index = steps.findIndex((s) => stepName(s) === after);
+  if (index < 0) throw new Error(`${where}.after: no hay un paso con name "${after}"`);
+  if (compose < 0 || index < compose) throw new Error(`${where}.after: el paso "${after}" tiene que ir después del paso "compose"`);
+
+  return { after, services };
+}
+
 function parseLoginStep(raw: unknown, where: string): LoginStep {
   if (!isObject(raw)) throw new Error(`${where} no es un objeto`);
   if ('goto' in raw) return { goto: str(raw.goto, `${where}.goto`) };
@@ -204,6 +230,8 @@ function parseApp(raw: unknown, where: string): AppDefinition {
     seedPaths = raw.seedPaths.map((p, i) => str(p, `${where}.seedPaths[${i}]`));
   }
 
+  const snapshot = raw.snapshot === undefined ? undefined : parseSnapshot(raw.snapshot, steps, `${where}.snapshot`);
+
   const viewports = isObject(raw.viewports) ? raw.viewports : {};
   return {
     path: str(raw.path, `${where}.path`),
@@ -218,6 +246,7 @@ function parseApp(raw: unknown, where: string): AppDefinition {
       mobile: parseViewport(viewports.mobile, DEFAULT_VIEWPORTS.mobile, `${where}.viewports.mobile`),
     },
     ...(seedPaths ? { seedPaths } : {}),
+    ...(snapshot ? { snapshot } : {}),
   };
 }
 
