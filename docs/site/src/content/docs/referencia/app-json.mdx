@@ -54,6 +54,7 @@ Se lee del checkout que se levanta: una rama puede cambiar cómo arranca su prop
 | `login` | Los pasos del login en el navegador (Playwright): `goto`, `fill`, `click`, `waitForUrl`, `waitFor`. `{{username}}` y `{{password}}` se llenan por usuario. |
 | `viewports` | Opcional. `desktop` y `mobile`, con `width`, `height` e `isMobile`. Por defecto, 1440×900 y 390×844. |
 | `seedPaths` | Opcional. Los archivos y carpetas que definen los datos base, para el catálogo de seeds de las previews. Sin esto, ronin los busca por nombre. |
+| `snapshot` | Opcional. Qué servicios del compose guardan los datos y después de qué paso están listos, para que una preview arranque de una copia en vez de sembrar de nuevo ([abajo](#snapshot)). |
 
 ## Los pasos
 
@@ -89,6 +90,36 @@ Cualquier paso puede llevar `rerunOn`: globs sobre las rutas del repositorio que
 
 <Aside type="caution">
 Los globs son los de `path.matchesGlob` de Node: `**` no entra en carpetas que empiezan con punto.
+</Aside>
+
+### snapshot
+
+Una preview levanta su stack desde cero: corre las migraciones y el seed cada vez. Con `snapshot`, ronin guarda una copia de los datos la primera vez y las previews que siguen arrancan de ella:
+
+```json
+{
+  "compose": { "files": ["docker-compose.yml"] },
+  "steps": [
+    { "run": "pnpm install --frozen-lockfile", "name": "install" },
+    { "compose": "up" },
+    { "run": "{{compose}} exec -T api pnpm db:migrate", "name": "migrar" },
+    { "run": "{{compose}} exec -T api pnpm db:seed", "name": "sembrar" },
+    { "start": "pnpm --filter backoffice dev", "name": "web" }
+  ],
+  "snapshot": { "after": "sembrar", "services": ["db"] }
+}
+```
+
+- `after` es el `name` del paso después del cual los datos están listos. Tiene que ir después del paso `compose`.
+- `services` son los servicios del compose cuyos volúmenes (con nombre o anónimos) guardan los datos, como la base. Solo se copian los suyos: los de otros servicios, como un `node_modules` montado, no.
+
+La copia es de una clave: el manifiesto de la aplicación, los archivos de `seedPaths` en el commit de la preview (o los que ronin encuentra por nombre) y la imagen de cada servicio de `services`. Si alguno cambia, la próxima preview siembra de nuevo y guarda otra copia. ronin guarda las dos más recientes de cada aplicación.
+
+- **La primera vez,** después de `after`, ronin detiene esos servicios, copia sus volúmenes y los vuelve a arrancar. Si la copia falla, la preview sigue igual y la próxima vuelve a intentarlo.
+- **Las siguientes,** ronin copia los datos en los volúmenes del stack antes de arrancarlo y se salta los pasos `run` que usan `{{compose}}` entre `compose` y `after` (aquí, `migrar` y `sembrar`). Los demás pasos corren como siempre: las instalaciones, los `wait`, los `start` y los `run` que no usan `{{compose}}`.
+
+<Aside type="caution">
+Un paso que carga datos desde el runner, sin `{{compose}}` (por ejemplo, un seed que se conecta a `{{ports.db.5432}}`), vuelve a correr sobre los datos de la copia: tiene que poder correr dos veces. Si no, conviene pasarlo a `{{compose}} exec`.
 </Aside>
 
 ## Probarlo

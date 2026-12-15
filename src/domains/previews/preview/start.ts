@@ -90,7 +90,15 @@ export async function startPreview(
     await makeRoom(prNumber);
     // appUp tears down what it started if it fails.
     const as = await checkoutAgent(dir);
-    session = await appUp(dir, appName, { instance: `pr-${prNumber}`, publicHost, publicScheme, publicPort, manifest, ...(as ? { as } : {}) });
+    session = await appUp(dir, appName, {
+      instance: `pr-${prNumber}`,
+      publicHost,
+      publicScheme,
+      publicPort,
+      manifest,
+      snapshotCommit: sha,
+      ...(as ? { as } : {}),
+    });
   } catch (error) {
     await reservations().releasePorts(dir);
     await deletePreview(prNumber);

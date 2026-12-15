@@ -15,6 +15,7 @@ export {
   checkoutAgent,
   ensureAppWorktree,
   isAgentCheckout,
+  pruneSnapshots,
   removeAppCheckout,
   stepLabel,
   stepsToResume,
@@ -39,6 +40,7 @@ export {
   storedManifest,
 } from './manifest.js';
 export { PrototypeDeclined, distinctPairs, makePrototype } from './prototype.js';
+export { seedEntries, type TreeEntry } from './seed-files.js';
 export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';
 export { appStack, runServices } from './services.js';
 export type {

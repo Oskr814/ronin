@@ -169,6 +169,7 @@ ronin borra solo lo que deja, cada 6 horas:
 
 - **Las imágenes de una preview o de un prototipo** se borran al bajarlo. Las de la instancia de cada aplicación que usan la exploración y las corridas de código se quedan, para que la siguiente arranque desde la caché.
 - **La caché de builds** del Docker de ronin queda en `DOCKER_BUILD_CACHE_GB` (5 GB por defecto). También se borran las imágenes sin etiqueta y las de corridas que murieron antes de bajar sus servicios.
+- **Las copias de los datos de las previews** (los volúmenes `ronin-snap-…`, ver [`snapshot`](/ronin/referencia/app-json/#snapshot)): quedan las 2 más recientes de cada aplicación, y las que quedaron a medias se borran.
 - **Los worktrees de un repositorio que sale de los repositorios** se borran. El clon se queda, por si vuelve.
 - **Los talleres de los pull requests**, el clon donde ronin trabaja cada uno, quedan hasta que se mergea o se cierra. Si todos juntos pasan de `WORKSHOP_DISK_GB` (30 GB por defecto), se borran los que se usaron hace más tiempo; la próxima corrida en ese pull request vuelve a clonarlo.
 - **Los logs y las transcripciones** se borran a los 14 días.

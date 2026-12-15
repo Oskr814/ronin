@@ -63,6 +63,16 @@ export interface AppDefinition {
   // migrations), for the preview's seed catalog — see domains/previews/seed-catalog.ts.
   // Without it, a convention finds them.
   seedPaths?: string[];
+  // The data a preview keeps between runs (app/snapshot.ts): once the step
+  // named `after` succeeds, the volumes of the compose `services` hold the
+  // base data, and the next preview with the same seeds starts from a copy
+  // of them instead of seeding again.
+  snapshot?: AppSnapshot;
+}
+
+export interface AppSnapshot {
+  after: string;
+  services: string[];
 }
 
 // What a template in the manifest can reference: `{{ports.<service>.<port>}}`
@@ -141,6 +151,10 @@ export interface AppUpOptions {
   // installs, builds and dev servers — runs as that user, with nothing of
   // ronin's environment, and the app's state stays out of the checkout.
   as?: AgentUser;
+  // The commit the checkout is at. With it, an app whose manifest has
+  // `snapshot` keeps a copy of its data after seeding and starts the next
+  // time from it (app/snapshot.ts): what a preview passes.
+  snapshotCommit?: string;
 }
 
 // A shot ready to deliver: always an image file (an HTML after is rendered),

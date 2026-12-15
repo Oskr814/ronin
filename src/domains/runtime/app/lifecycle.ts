@@ -7,6 +7,7 @@ import type { AppDefinition, AppStep, TemplateContext, AppSession, AppState, App
 import { confineCompose } from '@domains/runtime/confine.js';
 import { appEnv, appProjectName, rewriteComposeConfig } from './env.js';
 import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState } from './state.js';
+import { appSnapshot } from './snapshot.js';
 import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
 
 // Brings the app up in `dir` (any checkout of the product repo: an
@@ -58,7 +59,13 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
     }
     ctx.compose = ['docker', ...composeArgs(state)].join(' ');
 
-    for (const step of app.steps) await runStep(step, { appName, dir, state, ctx, options, logFile });
+    // A preview's data, from the copy of an earlier one (snapshot.ts).
+    const snapshot = options.snapshotCommit ? appSnapshot(app, { appName, dir, state, logFile, sha: options.snapshotCommit }) : null;
+    for (const step of app.steps) {
+      if (await snapshot?.before(step)) continue;
+      await runStep(step, { appName, dir, state, ctx, options, logFile });
+      await snapshot?.after(step);
+    }
 
     await reservePorts([app.baseUrl], ctx, options);
     const baseUrl = renderTemplate(app.baseUrl, ctx).replace(/\/$/, '');
