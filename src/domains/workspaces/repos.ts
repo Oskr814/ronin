@@ -5,7 +5,8 @@ import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
 import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
 import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
-import { parseAppManifest, repoApps, repoOwnManifest } from '@domains/runtime/manifest.js';
+import { repoApps, repoOwnManifest } from '@domains/runtime/manifest.js';
+import { applyManifestChange } from './repo-manifest.js';
 import { patternProblem } from '@platform/git/tag-pattern.js';
 import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { repoAccount } from '@platform/agents/repo-agent.js';
@@ -16,7 +17,7 @@ import { accountModelChoices } from './agent-models.js';
 //   GET  /api/settings/repos                  each repo, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
 //                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { mergeAsAdmin } | { knowledgeCode } | { concurrency } | { notifyTo }
-//                                            | { appManifest: text | null }   the ronin.app.json ronin keeps for the repo (#925)
+//                                            | { appManifest: text | null, why? } | { appManifestRevert: at }   the manifest ronin keeps (#925, repo-manifest.ts)
 //
 // Each repo's entry lives in the database (#662), in its project: what
 // changes here is written there, checked with the same rules that read it
@@ -89,8 +90,8 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
           mergeAsAdmin: entry.mergeAsAdmin === true,
           knowledgeCode: entry.knowledge?.code === true,
           concurrency: entry.concurrency ?? null,
-          // Where its apps come from (#925): the repo's own file, which
-          // wins, and the one ronin keeps for it.
+          // Where its apps come from (#925): the one ronin keeps for it,
+          // with its versions, which wins, and the repo's own file.
           manifest: { own, stored: entry.appManifest ?? null },
         };
       }),
@@ -115,17 +116,6 @@ function setKnowledgeList(raw: Raw, key: 'portalOff' | 'previews', id: string, i
   else delete knowledge[key];
   if (Object.keys(knowledge).length) raw.knowledge = knowledge;
   else delete raw.knowledge;
-}
-
-// A manifest in Ajustes' log: its apps, not its text.
-function manifestLabel(text: string | null): string {
-  if (text === null) return 'ninguno';
-
-  try {
-    return `con ${Object.keys(parseAppManifest(text).apps).join(', ')}`;
-  } catch {
-    return 'uno que no se lee';
-  }
 }
 
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : undefined);
@@ -171,25 +161,8 @@ function apply(
     if (before !== dir) changes.push({ what: 'cuenta de Claude', from: before || 'la global', to: dir || 'la global' });
   }
 
-  // The ronin.app.json ronin keeps for the repo (#925): checked as the
-  // repo's would be, so one that wouldn't bring an app up is never saved.
-  if (body.appManifest !== undefined) {
-    if (body.appManifest !== null && typeof body.appManifest !== 'string') throw new SettingsError('El manifiesto es el texto de un ronin.app.json.');
-    const text = typeof body.appManifest === 'string' && body.appManifest.trim() ? body.appManifest : null;
-    if (text !== null) {
-      try {
-        parseAppManifest(text);
-      } catch (error) {
-        throw new SettingsError((error as Error).message);
-      }
-    }
-    const before = (raw.appManifest as { text: string } | undefined)?.text ?? null;
-    if (before !== text) {
-      if (text === null) delete raw.appManifest;
-      else raw.appManifest = { text, by: admin, at: new Date().toISOString() };
-      changes.push({ what: 'manifiesto guardado en ronin', from: manifestLabel(before), to: manifestLabel(text) });
-    }
-  }
+  // The manifest ronin keeps for the repo (#925), and its versions.
+  applyManifestChange(raw, body, admin, changes);
 
   if (body.portalName !== undefined) {
     const name = str(body.portalName);

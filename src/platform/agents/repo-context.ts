@@ -65,16 +65,25 @@ export interface RepoEntry {
   // tracker by the outbox, as its reflection. `commentOrders` decides nothing
   // since #831: no order is read in a comment.
   model?: { import?: boolean; write?: boolean; decide?: boolean | 'shadow'; reflect?: boolean; commentOrders?: boolean };
-  // The ronin.app.json ronin keeps for the repo (#925), for a repo that
-  // can't have its own: used only while the repo has none. `text` as it was
-  // written in Ajustes, and who saved it and when.
+  // The app manifest ronin keeps for the repo (#925): how to bring each of
+  // its apps up. It wins over a ronin.app.json in the repo, which is only
+  // where it starts from when ronin has none. ronin's agent writes and
+  // repairs it when a preview fails to come up; a person can still edit it
+  // in Ajustes. Its earlier versions, newest first, in `history`.
   appManifest?: StoredManifest;
 }
 
-export interface StoredManifest {
+// One version of the manifest ronin keeps: its text, who made it (a
+// person's login, or `ronin` for its agent), why, in one line, and when.
+export interface ManifestVersion {
   text: string;
   by: string;
   at: string;
+  why?: string;
+}
+
+export interface StoredManifest extends ManifestVersion {
+  history?: ManifestVersion[];
 }
 
 export interface DeployConfig {

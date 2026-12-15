@@ -344,9 +344,16 @@ export interface Repo {
   mergeAsAdmin: boolean;
   knowledgeCode: boolean;
   concurrency: number | null;
-  // Where its apps come from (#925): the repo's own ronin.app.json, which
-  // wins, and the one ronin keeps for it.
-  manifest: { own: string | null; stored: { text: string; by: string; at: string } | null };
+  // Where its apps come from (#925): the one ronin keeps for it, which
+  // wins, with its earlier versions, and the repo's own ronin.app.json.
+  manifest: { own: string | null; stored: (ManifestVersion & { history?: ManifestVersion[] }) | null };
+}
+// A version of the manifest: who made it (`ronin`, or a person), why and when.
+export interface ManifestVersion {
+  text: string;
+  by: string;
+  at: string;
+  why?: string;
 }
 export interface Repos {
   linearKeys: string[];

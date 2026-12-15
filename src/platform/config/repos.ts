@@ -116,16 +116,9 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
   if (autoMerge !== undefined && typeof autoMerge !== 'boolean') {
     throw new Error(`${where}.autoMerge debe ser true o false si está presente`);
   }
-  // Its text is checked as a manifest where it's written (Ajustes, the CLI):
-  // here, only its shape.
-  if (
-    appManifest !== undefined &&
-    (typeof appManifest !== 'object' ||
-      appManifest === null ||
-      ['text', 'by', 'at'].some((k) => typeof (appManifest as Record<string, unknown>)[k] !== 'string' || !(appManifest as Record<string, string>)[k]))
-  ) {
-    throw new Error(`${where}.appManifest debe ser { "text": "…", "by": "…", "at": "…" }`);
-  }
+  // Its text is checked as a manifest where it's written (Ajustes, the CLI,
+  // a preview's agent): here, only its shape.
+  if (appManifest !== undefined) validateStoredManifest(appManifest, `${where}.appManifest`);
   if (mergeAsAdmin !== undefined && typeof mergeAsAdmin !== 'boolean') {
     throw new Error(`${where}.mergeAsAdmin debe ser true o false si está presente`);
   }
@@ -163,6 +156,25 @@ function validateEntry(entry: unknown, index: number): RepoEntry {
     ...(model !== undefined ? { model: model as NonNullable<RepoEntry['model']> } : {}),
     ...(appManifest !== undefined ? { appManifest: appManifest as NonNullable<RepoEntry['appManifest']> } : {}),
   };
+}
+
+// A version of the manifest: { text, by, at, why? }.
+function isManifestVersion(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+
+  const v = value as Record<string, unknown>;
+  if (['text', 'by', 'at'].some((k) => typeof v[k] !== 'string' || !v[k])) return false;
+
+  return v.why === undefined || typeof v.why === 'string';
+}
+
+function validateStoredManifest(value: unknown, where: string): void {
+  if (!isManifestVersion(value)) throw new Error(`${where} debe ser { "text": "…", "by": "…", "at": "…", "why"?: "…" }`);
+
+  const history = (value as Record<string, unknown>).history;
+  if (history !== undefined && (!Array.isArray(history) || !history.every(isManifestVersion))) {
+    throw new Error(`${where}.history debe ser una lista de versiones { "text", "by", "at", "why"? }`);
+  }
 }
 
 function validateDeploy(deploy: unknown, where: string): DeployConfig {

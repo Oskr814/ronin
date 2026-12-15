@@ -211,6 +211,35 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
     );
   });
 
+  it('keeps each version with who, why and when, and goes back to an earlier one (#925)', async () => {
+    const text = (path: string) =>
+      JSON.stringify({
+        apps: {
+          tienda: {
+            path,
+            steps: [{ start: 'npm run dev', name: 'web' }],
+            baseUrl: 'http://127.0.0.1:3000',
+            users: [{ role: 'admin', username: 'admin@example.com', password: 'seed' }],
+            login: [{ goto: '/login' }],
+          },
+        },
+      });
+    await edit({ appManifest: text('web') });
+    await edit({ appManifest: text('apps/web'), why: 'La app se movió a apps/web' });
+    const first = (await file())[0].appManifest.history[0];
+
+    await edit({ appManifestRevert: first.at });
+    const kept = (await file())[0].appManifest;
+
+    expect(first).toMatchObject({ text: text('web'), by: 'jefa', why: 'Editado a mano en Ajustes' });
+    expect(kept).toMatchObject({ text: text('web'), by: 'jefa', why: expect.stringContaining('Volver a la versión del') });
+    expect(kept.history.map((h: { text: string; why: string }) => [h.text, h.why])).toEqual([
+      [text('apps/web'), 'La app se movió a apps/web'],
+      [text('web'), 'Editado a mano en Ajustes'],
+    ]);
+    await expect(edit({ appManifestRevert: '2020-01-01T00:00:00.000Z' })).rejects.toThrow(/ya no está en el historial/);
+  });
+
   it('only takes addresses off portal.notifyTo', async () => {
     await edit({ notifyTo: ['luis@x.com'] });
     expect((await file())[0].portal.notifyTo).toEqual(['luis@x.com']);

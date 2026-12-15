@@ -1,13 +1,15 @@
 ---
 title: "ronin.app.json"
-description: "El manifiesto en el repositorio del producto que dice cómo levantar cada aplicación, para previews, prototipos y exploración."
+description: "El manifiesto que dice cómo levantar cada aplicación, para previews, prototipos y exploración: lo guarda y lo repara ronin, y un ronin.app.json en el repositorio es solo su punto de partida."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-`ronin.app.json`, en la raíz del repositorio del producto, dice cómo levantar cada aplicación en un worktree aislado. Lo necesitan las [previews](/ronin/guias/probar-con-preview/), los prototipos, los spikes (para elegir la aplicación), la [exploración](/ronin/guias/explorar-una-app/) y el portal. Lo escribe el equipo del repositorio, y sus comandos corren en el runner con la misma confianza que el `CLAUDE.md` del repositorio.
+El manifiesto de aplicaciones dice cómo levantar cada aplicación de un repositorio en un worktree aislado. Lo necesitan las [previews](/ronin/guias/probar-con-preview/), los prototipos, los spikes (para elegir la aplicación), la [exploración](/ronin/guias/explorar-una-app/) y el portal.
 
-Se lee del checkout que se levanta: una rama puede cambiar cómo arranca su propia aplicación. Si el repositorio no puede tenerlo, ronin guarda uno ([abajo](#si-el-repositorio-no-puede-tenerlo)).
+**Lo guarda ronin, no el repositorio.** Es información que le sirve a ronin, no al equipo: su agente lo escribe y lo arregla cuando una preview no levanta ([abajo](#lo-mantiene-ronin)), y queda en ronin con sus versiones. Un `ronin.app.json` en la raíz del repositorio es solo el punto de partida, mientras ronin no guarda uno. Sus comandos corren en el runner con la misma confianza que el `CLAUDE.md` del repositorio.
+
+El formato es el mismo para los dos:
 
 ```json
 {
@@ -103,12 +105,19 @@ pnpm app down  --repo acme/tienda --app backoffice
 
 `smoke` deja las capturas, en desktop y mobile, en `logs/app-smoke/`. `--ref` levanta otra rama. Los navegadores se instalan una vez con `pnpm browsers:install`.
 
-## Si el repositorio no puede tenerlo
+## Lo mantiene ronin
 
-En un repositorio en el que no se puede agregar `ronin.app.json`, ronin guarda uno: en Ajustes, en la página del repositorio, sección **Aplicaciones**, la fila **Manifiesto** tiene **Escribir uno** o **Editar**. Se valida al guardar como el del repositorio: uno que no levantaría la aplicación no se guarda. En el [modo personal](/ronin/operar/modo-personal/), también `scripts/local.sh manifest <owner/nombre> <archivo>`.
-
-- **El del repositorio manda.** Si el repositorio tiene `ronin.app.json`, se usa ese, entero, y el de ronin no; los dos nunca se mezclan. Si el repositorio suma el suyo después, pasa a usarse ese.
-- **Es el mismo para todas las ramas.** Una rama no puede cambiar cómo arranca su aplicación. En una preview, el orden es: el del pull request si lo cambia, el de la rama base, y por último el de ronin.
+- **El de ronin manda.** Una vez que ronin guarda un manifiesto, es el que se usa, entero, en todas las ramas, aunque el repositorio tenga un `ronin.app.json` o un pull request lo cambie. Los dos nunca se mezclan.
+- **El del repositorio es el punto de partida.** Mientras ronin no guarda uno, se usa el `ronin.app.json` del repositorio (en una preview, el del pull request si lo cambia, si no el de la rama base). La primera preview que lo lee de la rama base lo guarda como la primera versión de ronin, con el motivo «Tomado del ronin.app.json del repositorio». Desde ahí, cambiar el del repositorio no cambia nada.
+- **Si no hay ninguno,** la primera preview le pide al agente de ronin que lo escriba leyendo el repositorio: los compose, los scripts de `package.json`, los seeds, los Dockerfiles y los `.env.example`.
+- **Si una preview no levanta** porque falla un paso, el agente lee el error y el final de los logs, mira el repositorio, puede correr lo que no necesita Docker (instalar, construir) para probar su idea, y deja un manifiesto arreglado con el motivo en una línea. ronin lo valida, vuelve a levantar la aplicación con él (hasta dos arreglos por preview) y, si levanta, lo guarda como una versión nueva. La respuesta con la URL lo dice: «ronin ajustó cómo levantar la aplicación: …». Si no levanta, la preview falla con el error original y lo que intentó el agente.
 - **No entra en el repositorio.** No se copia al checkout: las corridas que lo necesitan lo reciben de ronin.
-- **Las previews que ya están arriba siguen con el anterior.** Con el próximo commit del pull request, la preview ve que el manifiesto cambió y queda como está, como cuando cambia el del repositorio.
-- **Lo edita un administrador,** y cada cambio queda en el Registro. Sus comandos corren en el runner como los del repositorio.
+- **Las previews que ya están arriba siguen con el anterior.** Con el próximo commit del pull request, la preview ve que el manifiesto cambió y queda como está.
+
+Un ejemplo real: un paso `pnpm turbo run build --filter=…` fallaba en segundos con «Exec format error», porque turbo ejecutaba un binario de pnpm sin shebang. El agente lo cambió por `pnpm --filter '{./apps/dashboard}^...' --if-present run build`, que construye con pnpm lo que la aplicación necesita, y la preview levantó.
+
+### Sus versiones
+
+En Ajustes, en la página del repositorio, sección **Aplicaciones**, la fila **Manifiesto** muestra lo que ronin aprendió: el manifiesto actual (**Ver**), quién hizo la última versión (`ronin` o una persona), cuándo y por qué, y las 20 versiones anteriores, cada una con **Ver** y **Volver a esta versión**. Volver a una versión crea una versión nueva con aquel texto, así que también se puede deshacer.
+
+**Editar** sigue ahí como salida de emergencia: lo que se guarda a mano se valida como cualquier manifiesto (uno que no levantaría la aplicación no se guarda), queda como una versión nueva con el motivo «Editado a mano en Ajustes» y cada cambio queda en el Registro. **Quitar** lo borra con sus versiones: la próxima preview parte otra vez del `ronin.app.json` del repositorio, o le pide al agente uno nuevo. En el [modo personal](/ronin/operar/modo-personal/), también `scripts/local.sh manifest <owner/nombre> <archivo>`.

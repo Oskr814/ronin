@@ -375,6 +375,8 @@ const TASK_MODEL_DEFAULTS: Record<string, string> = {
   // Reading the base seed once per hash into a catalog every later preview
   // trusts: it has to get the cases right.
   'preview-seed-catalog': 'sonnet',
+  // A failed step and its log into a fixed manifest, tried right after.
+  'preview-app-manifest': 'sonnet',
   // A yes/no on a preview's new commits, before paying for the run above.
   'preview-data-delta': 'haiku',
   // The portal interview's answers, read against the analysis already made

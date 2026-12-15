@@ -1,5 +1,5 @@
-import { renderTemplate } from './manifest.js';
-import type { TemplateContext } from './types.js';
+import { renderTemplate, usesCompose } from './manifest.js';
+import type { AppStep, TemplateContext } from './types.js';
 
 // What an app on a checkout of the agent's (#257, AppUpOptions.as) may ask
 // of ronin's Docker. Its compose and its steps run as root, and what they
@@ -131,4 +131,22 @@ export function stackCommand(template: string, ctx: TemplateContext): string[] {
   }
   if (i >= args.length) throw new Error(`\`{{compose}} exec\` sin servicio: "${template}"`);
   return args;
+}
+
+// Any port a template names, for checking a step before there are ports.
+const ANY_PORT = new Proxy({} as Record<string, number>, { get: () => 1 });
+const ANY_PORTS = new Proxy({} as Record<string, Record<string, number>>, { get: () => ANY_PORT });
+
+// The steps of a manifest as an agent's checkout runs them (lifecycle.ts,
+// steps.ts), checked before any of them runs: a step that uses the stack
+// is only `{{compose}} exec …`, and a process left running never uses it.
+// Throws with the first that isn't. What its compose asks for is checked
+// when it comes up (confineCompose).
+export function confineSteps(steps: AppStep[]): void {
+  const ctx: TemplateContext = { ports: ANY_PORTS, port: ANY_PORT, compose: '{{compose}}', dir: '/checkout' };
+  for (const step of steps) {
+    if ('run' in step && usesCompose(step.run)) stackCommand(step.run, ctx);
+    if ('start' in step && usesCompose(step.start))
+      throw new Error(`en un checkout del agente, un proceso que queda corriendo no usa el stack: "${step.start}"`);
+  }
 }

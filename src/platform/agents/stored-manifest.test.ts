@@ -22,19 +22,20 @@ const run = (stored: boolean) =>
   );
 
 describe('storedManifestLine', () => {
-  it('hands the run the manifest ronin keeps, when its checkout has none (#925)', async () => {
+  it('hands the run the manifest ronin keeps (#925)', async () => {
     const line = await run(true);
 
     expect(line).toContain('never add it to the repo');
     expect(line).toContain(TEXT);
   });
 
-  it('says nothing when ronin keeps none, or the checkout has its own, which wins', async () => {
+  it('says nothing when ronin keeps none, and still hands it when the checkout has its own, which it wins over', async () => {
     const none = await run(false);
     await writeFile(join(dir, 'ronin.app.json'), '{}');
     const own = await run(true);
 
     expect(none).toBe('');
-    expect(own).toBe('');
+    expect(own).toContain(TEXT);
+    expect(own).toContain('is not what ronin uses');
   });
 });

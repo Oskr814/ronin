@@ -37,11 +37,19 @@ vi.mock('../preview/room.js', () => ({
   },
 }));
 vi.mock('../preview/manifest.js', () => ({
+  NoManifestError: class extends Error {},
   previewManifest: async () => '{}',
   prFiles: async () => [],
   previewPorts: () => [3000],
   resolvePreviewArgs: () => ({ appName: 'dashboard', implicit: false }),
   undeclaredAppFolders: async () => [],
+}));
+// The repair loop has tests of its own (repair.test.ts): here, one try.
+vi.mock('../preview/repair.js', () => ({
+  AppUpFailure: class extends Error {},
+  agentForManifest: () => vi.fn(),
+  failureLogs: async () => '',
+  upWithRepair: async ({ manifest, up }: { manifest: string; up: (m: string) => Promise<unknown> }) => ({ value: await up(manifest), manifest }),
 }));
 vi.mock('../preview/publish.js', () => ({
   previewHost: async () => ({ publicHost: 'preview.localhost', publicScheme: 'http' }),
