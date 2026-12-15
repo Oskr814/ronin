@@ -1573,7 +1573,7 @@ select,
 .md a:hover {
   text-decoration: underline;
 }
-.md img.ev {
+.md img.md-shot {
   display: block;
   max-width: 100%;
   height: auto;
@@ -1581,6 +1581,11 @@ select,
   border: 1px solid var(--rule);
   border-radius: 6px;
   background: var(--raise);
+}
+.md img.md-inline {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
 }
 .md code,
 .pres-fhead code,

@@ -83,12 +83,15 @@ export function md(text: string | null | undefined, repo: string, repos: string[
 function replaceImage(img: HTMLImageElement, opts: MdOpts) {
   const src = img.getAttribute('src') ?? '#';
   const label = `[imagen${img.alt ? `: ${img.alt}` : ''}]`;
-  const local = evidenceSrc(opts.repos, img.getAttribute('src')) ?? proxiedSrc(opts.imageHosts ?? [], img.getAttribute('src'));
+  const shot = evidenceSrc(opts.repos, img.getAttribute('src'));
+  const local = shot ?? proxiedSrc(opts.imageHosts ?? [], img.getAttribute('src'));
   const wrapping = img.closest('a');
 
   if (local) {
+    // A screenshot is a block of its own; a proxied image (a bot's badge or
+    // icon) stays inline with its text, as GitHub shows it.
     img.src = local;
-    img.className = 'ev';
+    img.className = shot ? 'md-shot' : 'md-inline';
     img.loading = 'lazy';
     img.dataset.label = label;
     if (wrapping) return;
