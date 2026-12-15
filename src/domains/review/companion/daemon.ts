@@ -37,6 +37,7 @@ import { opening, presentText, questionText, readProposed } from './prompts.js';
 import { claimNext, companionAges, failWaiting, finishPrQuestion, prThread, requeue, stampCompanion, type StoredQuestion } from './store.js';
 import type { CompanionRequest } from './types.js';
 import { changeHandlers } from './changes.js';
+import { editResume } from './resume.js';
 import { startPreviewActions, type PreviewActions } from './preview-actions.js';
 import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
 
@@ -125,11 +126,13 @@ async function main(): Promise<void> {
       };
       let live = await startAgent('read', reading.resume ? { resume: reading.resume, fork: reading.fork } : null);
       let editing = false;
+      // Whether the agent up now had a turn: only then is its session one to go on with.
+      let answered = false;
       // Able to edit, on the session it has: the first change brings it back up so.
       const editor = async () => {
         if (editing) return live;
 
-        const resume = live.sessionId ? { resume: live.sessionId, fork: false } : reading.resume ? { resume: reading.resume, fork: reading.fork } : null;
+        const resume = editResume({ sessionId: live.sessionId, answered }, reading);
         const old = live;
         agent = null;
         await old.stop().catch(() => {});
@@ -158,6 +161,7 @@ async function main(): Promise<void> {
         const said = first ? `${opening({ repo, pr, branch: head.branch, resumed: Boolean(reading.resume), files: prFiles })}\n\n---\n\n${text}` : text;
         first = false;
         const result = await (onEdit ? await editor() : live).ask(said, () => {}, onEdit);
+        answered = true;
         const cost = result.costUsd !== null ? result.costUsd - costSoFar : null;
         if (result.costUsd !== null) costSoFar = result.costUsd;
         if (!kept && live.sessionId) {
