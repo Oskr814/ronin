@@ -252,6 +252,26 @@ describe('itemDetail', () => {
     expect(detail.linear).toEqual({ id: 'ENG-214', url: 'https://linear.app/northwind/issue/ENG-214/slug' });
   });
 
+  it('leaves out the comments that are only a marker, as GitHub does, and still finds the Linear issue', async () => {
+    const linkback = {
+      author: 'linear-code',
+      body: '<!-- linear-linkback -->\n<p><a href="https://linear.app/northwind/issue/ENG-214/slug">ENG-214</a></p>',
+      createdAt: '',
+      url: '',
+    };
+    const marker = { author: 'review-bot', body: '<!-- review-bot:full-review:abc -->', createdAt: '', url: '' };
+    const words = { author: 'ana', body: 'Falta el envío', createdAt: '', url: '' };
+    getDiscussion.mockImplementation(async (kind: string, number: number) => ({
+      ...discussion(number),
+      comments: kind === 'issue' ? [linkback, marker, words] : [],
+    }));
+
+    const detail = await itemDetail(ENTRY, { kind: 'issue', number: 844 });
+
+    expect(detail.linear?.id).toBe('ENG-214');
+    expect(detail.issue?.comments.map((c) => c.author)).toEqual(['linear-code', 'ana']);
+  });
+
   it('has no Linear issue when the issue has no linkback', async () => {
     expect(await itemDetail(ENTRY, { kind: 'issue', number: 844 })).not.toHaveProperty('linear');
   });
