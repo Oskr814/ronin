@@ -4,6 +4,8 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { Combobox, type ComboOption } from '@ui/components/Combobox.js';
 import { repoShort } from '@apps/dashboard/src/shell/state.js';
 import { itemParam } from '@apps/dashboard/src/pages/item/model.js';
+import { useWords } from '@apps/dashboard/src/shell/hooks.js';
+import type { Said } from '@apps/dashboard/src/lib/words.js';
 
 // The branch Delegar a ronin starts from (#1040): the repo's main one, or
 // any other the repository has, found by its name or its pull request's
@@ -20,14 +22,16 @@ export interface PickedBase {
 
 type Branch = { name: string; change: { number: number; title: string; key: string | null } | null };
 
-const detailOf = (b: Branch, root: string) =>
+// In the integration's words: «#212» and «Sin pull request abierto» on GitHub, «!212» and «Sin merge request abierto» on GitLab.
+const detailOf = (b: Branch, root: string, words: Said) =>
   b.name === root
     ? 'La rama principal'
     : b.change
-      ? `${b.change.key ? `${b.change.key} · ` : ''}#${b.change.number} ${b.change.title}`
-      : 'Sin pull request abierto';
+      ? `${b.change.key ? `${b.change.key} · ` : ''}${words.ref(b.change.number)} ${b.change.title}`
+      : `Sin ${words.one} ${words.a.startsWith('una ') ? 'abierta' : 'abierto'}`;
 
 export function BaseBranchPick({ item, repo, onPick }: { item: string; repo: string; onPick: (base: PickedBase) => void }) {
+  const words = useWords()(repo).change;
   const { data, error } = useQuery({
     queryKey: ['branches', item, repo],
     // The answer's type is lost in the route's refusals: it's the one repoBranches gives.
@@ -48,7 +52,7 @@ export function BaseBranchPick({ item, repo, onPick }: { item: string; repo: str
 
   const options: ComboOption[] = (data?.branches ?? []).map((b) => ({
     value: b.name,
-    detail: detailOf(b, root),
+    detail: detailOf(b, root, words),
     ...(b.change ? { keywords: `${b.change.key ?? ''} #${b.change.number} ${b.change.title}` } : {}),
   }));
   const line = error
@@ -56,7 +60,7 @@ export function BaseBranchPick({ item, repo, onPick }: { item: string; repo: str
     : !data
       ? 'Leyendo las ramas…'
       : chosen
-        ? detailOf(chosen, root)
+        ? detailOf(chosen, root, words)
         : `No hay ninguna rama ${name} en ${repoShort(repo)}.`;
 
   return (
