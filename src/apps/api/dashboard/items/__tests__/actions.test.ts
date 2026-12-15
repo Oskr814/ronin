@@ -21,7 +21,7 @@ vi.mock('@domains/model/writes.js', () => ({
     },
     delegate: async (...args: unknown[]) => {
       if (model.fail) throw new Error('sin el trabajo');
-      model.writes.push(['delegate', ...args].join(' '));
+      model.writes.push(['delegate', ...args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : a))].join(' '));
     },
     close: async (...args: unknown[]) => {
       if (model.fail) throw new Error('sin el trabajo');
@@ -435,6 +435,54 @@ describe('runAction', () => {
 
     expect(post).not.toHaveBeenCalled();
     expect(model.writes).toContain('delegate 901 oskr814');
+  });
+
+  // #1040: from a branch the repository has, other than the main one.
+  it('delegates it on the branch picked as its base, and refuses one the repository does not have', async () => {
+    db.on = true;
+    const entry = { ...ENTRY, worktreeBaseRef: 'origin/main' };
+    code.repo = fakeRepoCode('acme/product').code;
+    code.repo.code.listBranches = async (_project, filter) =>
+      [{ name: 'main' }, { name: 'ronin/app-123-total' }]
+        .filter((b) => b.name.includes(filter?.query ?? ''))
+        .map((b) => ({ ...b, committedAt: null, change: null }));
+
+    await runAction(
+      entry,
+      NEW_REF,
+      unmanaged(),
+      undefined,
+      SESSION,
+      'assign',
+      '',
+      post,
+      APPS,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'ronin/app-123-total',
+    );
+    await runAction(entry, NEW_REF, unmanaged(), undefined, SESSION, 'assign', '', post, APPS, undefined, undefined, undefined, undefined, 'main');
+    const missing = runAction(
+      entry,
+      NEW_REF,
+      unmanaged(),
+      undefined,
+      SESSION,
+      'assign',
+      '',
+      post,
+      APPS,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'no-existe',
+    );
+
+    await expect(missing).rejects.toThrow('No hay ninguna rama no-existe en acme/product.');
+    expect(model.writes.filter((w) => w.startsWith('delegate'))).toEqual(['delegate 901 oskr814 {"base":"ronin/app-123-total"}', 'delegate 901 oskr814']);
   });
 
   it("closes a work of ronin's in the model, done or discarded, after leaving the reason as the person", async () => {

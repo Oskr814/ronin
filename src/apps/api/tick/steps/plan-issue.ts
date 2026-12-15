@@ -23,6 +23,7 @@ import { planWork } from '@domains/develop/planner/planner.js';
 import { log } from '@platform/logger.js';
 import { install } from '@platform/config/reach.js';
 import { targetOf, branchOf, nameOf, keyOf, taskIssueOf, prUrl, setState, finish, countAttempt, uncountAttempt, getSlices, rootBranchName } from '../work.js';
+import { followWorkBase } from '@domains/develop/base-landing.js';
 import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
 import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';
@@ -58,6 +59,20 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
   }
 }
 
+// The branch the work was delegated on (#1040), first: once it lands, its
+// changes move to the main branch. Only the work's own changes; a failure
+// leaves them as they are until the next pass.
+async function followBase(issue: TrackingIssue, openPrs: PullRequestStatus[]): Promise<PullRequestStatus[]> {
+  try {
+    const moved = new Map((await followWorkBase(targetOf(issue), nameOf(issue), prsForIssue(openPrs, branchOf(issue)))).map((p) => [p.number, p]));
+
+    return openPrs.map((p) => moved.get(p.number) ?? p);
+  } catch (error) {
+    log.error(`${nameOf(issue)}: no se pudo seguir su rama base`, error);
+    return openPrs;
+  }
+}
+
 // The issue's pass with the planner deciding (#501, S3 step 3). First what
 // happened outside: merged slices and the stack's PRs in the checklist and
 // the model. Then the planner reads the model and decides, and
@@ -73,7 +88,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     log.info(`${nameOf(issue)}: tiene un bloqueo abierto (${stopped}), el planificador no lo toca`);
     return;
   }
-  const allPrs = await syncMergedSlices(issue, openPrs);
+  const allPrs = await syncMergedSlices(issue, await followBase(issue, openPrs));
   const prs = new Map<number, StackedPr>();
   for (const stacked of toStackedPrs(prsForIssue(allPrs, branchOf(issue)))) {
     await recordSlice(issue, stacked);

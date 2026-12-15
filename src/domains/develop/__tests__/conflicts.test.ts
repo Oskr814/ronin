@@ -235,6 +235,50 @@ describe('resolveConflicts', () => {
   });
 });
 
+// A work delegated on another change's branch (#1040): "dep" off main with
+// two commits, "feature" off dep, and dep squash-merged into main. Returns
+// where feature left dep, what the rebase cuts at.
+function setupLanded(): string {
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  const seed = join(root, 'seed');
+  git(root, 'clone', '-q', origin, seed);
+  git(seed, 'config', 'user.name', 'Test');
+  git(seed, 'config', 'user.email', 'test@example.com');
+  commit(seed, 'app.txt', 'uno\ndos\ntres\n', 'base');
+  git(seed, 'push', '-q', 'origin', 'HEAD:main');
+  git(seed, 'checkout', '-q', '-b', 'dep');
+  commit(seed, 'app.txt', 'UNO\ndos\ntres\n', 'dep 1');
+  commit(seed, 'app.txt', 'Uno\ndos\ntres\n', 'dep 2');
+  git(seed, 'push', '-q', 'origin', 'dep');
+  const fork = git(seed, 'rev-parse', 'HEAD');
+  git(seed, 'checkout', '-q', '-b', 'feature');
+  commit(seed, 'app.txt', 'Uno\ndos\nTRES\n', 'feature');
+  git(seed, 'push', '-q', 'origin', 'feature');
+  git(seed, 'checkout', '-q', 'main');
+  git(seed, 'merge', '-q', '--squash', 'dep');
+  git(seed, 'commit', '-q', '-m', 'dep (squash)');
+  git(seed, 'push', '-q', 'origin', 'main');
+  repo.productRepoPath = join(root, 'product');
+  git(root, 'clone', '-q', origin, repo.productRepoPath);
+  git(repo.productRepoPath, 'config', 'user.name', 'Ronin');
+  git(repo.productRepoPath, 'config', 'user.email', 'ronin@example.com');
+
+  return fork;
+}
+
+describe('resolveConflicts — after the base it was delegated on landed (#1040)', () => {
+  it('cuts at where the branch left that base: only its own commits go on main, with no conflicts', async () => {
+    const fork = setupLanded();
+
+    const outcome = await resolveConflicts(1, pr, { upstream: fork });
+
+    expect(outcome.kind).toBe('rebased-clean');
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(originFile('feature')).toBe('Uno\ndos\nTRES');
+    expectRebased();
+  });
+});
+
 describe("resolveConflicts — in the agent's clone (#257)", () => {
   it('rebases, lets the agent resolve and carry it on, and pushes, with nothing of it in the shared repo', async () => {
     agent.user = { name: 'agent-test', uid: process.getuid!(), gid: process.getgid!(), home: process.env.HOME ?? tmpdir() };

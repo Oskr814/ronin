@@ -132,6 +132,22 @@ export interface MergeOptions {
   overrideRules?: boolean;
 }
 
+// A branch of the project (#1040), as Delegar a ronin offers it to start from.
+export interface ProjectBranch {
+  name: string;
+  // When its last commit was made; null when the host doesn't say.
+  committedAt: Date | null;
+  // Its open change, if it has one.
+  change: { number: number; title: string } | null;
+}
+
+// Which branches `listBranches` brings: those whose name has `query`, the
+// latest commit first; at most `first` (default 100).
+export interface BranchFilter {
+  query?: string;
+  first?: number;
+}
+
 export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeContent, ChangeConversation {
   changedSince(project: ProjectRef, cursor: Cursor | null): Promise<Page<ExternalChange>>;
   getChange(ref: ExternalRef): Promise<ExternalChange>;
@@ -158,6 +174,8 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   // the integration when the change is ready. null turns it off. Same rule
   // as merge for `as`.
   setAutoMerge?(ref: ExternalRef, as: IdentityRef | null): Promise<void>;
+  // The project's branches (#1040), the latest commit first.
+  listBranches?(project: ProjectRef, filter?: BranchFilter): Promise<ProjectBranch[]>;
   // The API calls its credential has left (#508); null if it can't say.
   quota(): Promise<QuotaView | null>;
   // Whether the project runs CI at all. false: its changes never get

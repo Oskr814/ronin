@@ -22,10 +22,12 @@ import {
   SILENT,
   PAUSES,
   typedText,
+  baseText,
   type Asked,
 } from './components/Actions/model.js';
 import { PrPick } from './components/Actions/PrPick.js';
 import { LinkedPick } from './components/Actions/LinkedPick.js';
+import { BaseBranchPick, type PickedBase } from './components/Actions/BaseBranchPick.js';
 export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
 export type { Asked } from './components/Actions/model.js';
 
@@ -66,6 +68,9 @@ export function ActionDialog({
   const [linked, setLinked] = useState<number | null>(null);
   const [old, setOld] = useState<number | null>(action.linked?.length === 1 ? action.linked[0].number : null);
   const pick = useRef<HTMLInputElement>(null);
+  // The branch Delegar a ronin starts from (#1040).
+  const [base, setBase] = useState<PickedBase | null>(null);
+  const assigning = action.id === 'assign';
   // Sent once: the dialog closes as it goes, so the page's Escape is never held up by it.
   const sent = useRef(false);
   busy.current = false;
@@ -75,8 +80,8 @@ export function ActionDialog({
   const preview = previewText(action, typed, app);
   const me = session.me;
   const tracker = v.detail?.data?.work?.tracker ?? 'GitHub';
-  const said = saidText(action, { me, tracker, pr, repo, typed });
-  const disabled = Boolean(action.text?.required && !text.trim()) || (LINKS.has(action.id) && !linkReady(action, linked, old));
+  const said = saidText(action, { me, tracker, pr, repo, typed }) + (assigning && base ? baseText(base, pr) : '');
+  const disabled = Boolean(action.text?.required && !text.trim()) || (LINKS.has(action.id) && !linkReady(action, linked, old)) || (assigning && !base?.valid);
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
   // the conversation of what it's on, as being sent — the comment as
@@ -92,6 +97,7 @@ export function ActionDialog({
       ...(action.repos ? { repo } : {}),
       ...(LINKS.has(action.id) && linked !== null ? { pr: linked } : {}),
       ...(LINKS.has(action.id) && old !== null ? { old } : {}),
+      ...(assigning && base && base.name !== base.root ? { base: base.name } : {}),
     };
     if (action.opens === 'spec' || action.opens === 'spec-stop' || action.opens === 'spec-pr') return toSpec(action.opens);
     if (action.direct) return askRonin(body);
@@ -329,6 +335,7 @@ export function ActionDialog({
               refOf={change.ref}
             />
           )}
+          {assigning && <BaseBranchPick item={asked.item} repo={action.repos ? repo : v.item.repo} onPick={setBase} />}
           {action.prs && <PrPick prs={action.prs} repo={v.item.repo} words={change} value={linked} onPick={setLinked} inputRef={pick} />}
           {action.text && (
             <label className="field">

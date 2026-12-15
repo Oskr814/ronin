@@ -10,6 +10,7 @@ import { stuckScope } from '../detail.js';
 import { closeIssueAs, commentOnIssueAs } from '../issue-writes.js';
 import type { ItemDetail, ItemRef, RepoGithub, Wake } from '../types.js';
 import { askRonin } from './ask.js';
+import { checkBase } from './branches.js';
 import { listActions } from './list.js';
 import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
 import { ActionError, actionComment, MAX_TEXT } from './view.js';
@@ -51,6 +52,8 @@ export async function runAction(
   close: (login: string, repo: string, number: number) => Promise<{ url: string }> = closeIssueAs,
   wake?: Wake,
   rerun: (session: Pick<Session, 'login'>, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunAsPerson,
+  // The branch Delegar a ronin starts from (#1040).
+  rawBase?: string,
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = listActions(ref, gh, detail, session.login, apps).find((a) => a.id === id);
   if (!action || action.opens) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
@@ -100,8 +103,9 @@ export async function runAction(
   const target = action.target;
   const on = target === (ref.kind === 'pr' ? ref.number : ref.pr) ? 'pr' : 'issue';
   if (action.id === 'assign') {
+    const base = await checkBase(entry, rawBase);
     // The context alongside: it's on the issue before the wake, when ronin reads it.
-    await Promise.all([text ? post(session.login, entry.productRepo, target, text, on) : null, delegateIssue(entry, target, session.login)]);
+    await Promise.all([text ? post(session.login, entry.productRepo, target, text, on) : null, delegateIssue(entry, target, session.login, base)]);
     await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['assign', 'issues']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${target}; lo toma el próximo tick`, error),
     );

@@ -10,6 +10,7 @@ import type { TaskIssue } from './types.js';
 import { runServices } from '@domains/runtime/services.js';
 import { withCodeKnowledge } from '@domains/knowledge/code.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { workBase } from '@domains/model/work-base.js';
 import type { TechnicalProposal } from '@platform/agents/scope.js';
 import { estimateWork } from '../autonomy/propose.js';
 
@@ -26,6 +27,21 @@ export type SliceTask =
   | { type: 'fix-e2e'; issue: TaskIssue; prNumber: number };
 
 const stripOrigin = (ref: string) => ref.replace(/^origin\//, '');
+
+const rootRef = () => activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
+
+// Where a work's first branch starts: the branch it was delegated on
+// (#1040) while it's on the repository, else the main one.
+async function startRefOf(issue: TaskIssue): Promise<string> {
+  const base = await workBase(issue.target);
+  if (base && (await remoteBranchExists(base.branch))) return `origin/${base.branch}`;
+
+  return rootRef();
+}
+
+// tone: keep, part of the agent's prompt.
+const onOtherBase = (base: string) =>
+  `La rama base no es la principal: es "${base}", que trae un cambio que todavía no se mergea, y la persona que te lo delegó eligió partir de ella. Construye encima de lo que trae, sin rehacerlo ni cambiarlo: el PR muestra solo lo tuyo. Cuando "${base}" llegue a la principal, ronin pasa el PR a la principal y lo rebasa.`;
 
 // Where the agent is, in its prompt: the issue of the repo, or the issue of
 // its tracker (ENG-12) for the repo.
@@ -145,7 +161,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       };
 
     case 'implement-slice': {
-      const rootBaseRef = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
+      const rootBaseRef = await startRefOf(task.issue);
       let worktreeBase = baseBranchFor(task.sliceIndex, task.issue.branch, rootBaseRef);
       // baseBranchFor computes the previous slice's branch name for any
       // slice past the first, but that branch may no longer exist on origin
@@ -186,7 +202,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       // this never needs baseBranchFor's "stack on the previous slice" logic
       // or its remote-branch-missing fallback.
       const branch = sliceBranch(task.issue.branch, task.sliceIndex);
-      const base = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
+      const base = await startRefOf(task.issue);
       return implementTask({
         branch,
         base,
@@ -200,6 +216,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
             ? `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, que te asignaron directo: implementa lo que pide. Léelo entero, con sus comentarios: \`gh issue view ${task.issue.number} --comments\`.`
             : `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, que te asignaron directo: implementa lo que pide. Está en su tracker, no en GitHub: \`gh\` no lo muestra.\n\n${await conversationOf(task.issue)}`,
           `Trabajas en la rama "${remoteBranchOf(branch)}", sobre "${stripOrigin(base)}". ronin le pone a la descripción del PR, en su primera línea, la referencia que cierra el issue al mergearse.`,
+          ...(base !== rootRef() ? [onOtherBase(stripOrigin(base))] : []),
           'Si la descripción del issue tiene una clave "ronin-ficha:", viene de un hallazgo de una exploración que una persona ya aprobó: el diagnóstico y la propuesta están en el issue (y en su archivo de hallazgo, enlazado como "Ficha"), y puede estar también el cambio borrador que se usó para la captura del "después" (el diff "Cambio borrador usado para el después"). Empieza por ahí en lugar de investigar desde cero: confirma el diagnóstico contra el código y luego implementa la propuesta —el borrador es un punto de partida, no necesariamente el cambio final— sin agrandar su alcance. Investiga más solo donde el código contradiga el hallazgo.',
           'Si el issue muestra imágenes (por ejemplo, el "después" de un hallazgo), ponlas también en la descripción del PR, bajo "## Qué cambió", con las mismas URLs y leyendas que tiene el issue: nunca digas solo que están en el issue. Deja afuera el "antes" de un hallazgo (su URL termina en "/antes-<n>.<ext>", por ejemplo "antes-1.png?raw=true", y muestra el problema como era): el PR muestra lo que trae, no el problema.',
           'Esta corrida pide estado: termina con result.report con status "done" si abriste el PR, o "needs-info" si te detuviste a preguntar.',

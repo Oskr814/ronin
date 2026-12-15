@@ -26,6 +26,7 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { detail, snapshot, todayWithCycles, warmFiles, workRef } from './service.js';
 import { install } from '@platform/config/reach.js';
 import { actionsRoutes } from './routes/actions.js';
+import { branchesRoutes } from './routes/branches.js';
 import { decisionRoutes } from './routes/decision.js';
 import { itemExplorationRoutes } from './routes/exploration.js';
 import { filesRoutes } from './routes/files.js';
@@ -187,6 +188,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       .route('/', commitsRoutes())
       .route('/', itemExplorationRoutes({ wake }))
       .route('/', actionsRoutes({ wake }))
+      .route('/', branchesRoutes())
       .route('/', decisionRoutes({ wake }))
   );
 }

@@ -17,6 +17,7 @@ import {
 import { openQuestions } from '@platform/integrations/contract/change-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { config } from '@platform/config/config.js';
 import { workBranchOf } from '../model/stack.js';
 import { autoMergePrs, importAutoMerge, setAutoMergeFlag } from '../model/pr-flags.js';
 import type { AutoMergeAction } from './types.js';
@@ -61,12 +62,15 @@ export interface AutoMergeBlockers {
 // the head it failed on, which it doesn't wait for (#491): the tablero says
 // it didn't run, and someone can ask for it again. `ownApprovals`: the ones
 // given in ronin (#658), an approval while the PR is on their head.
+// `root`: the repo's main branch; a PR of ronin's on another one, a work's
+// that was delegated on it (#1040), waits for it to land there.
 export function autoMergeBlockers(
   candidate: Pick<AutoMergeCandidate, 'status' | 'conflicting'>,
   openPrsByHead: Map<string, number>,
   internalReviewed: Record<string, string> = {},
   internalFailed: Record<string, string> = {},
   ownApprovals: Record<string, OwnApproval> = {},
+  root?: string,
 ): AutoMergeBlockers {
   const pr = candidate.status;
   if (candidate.conflicting) return { disable: `tiene conflictos con \`${pr.baseRefName}\``, waits: [] };
@@ -74,6 +78,7 @@ export function autoMergeBlockers(
   if (pr.isDraft) waits.push('que deje de ser draft');
   const below = openPrsByHead.get(pr.baseRefName);
   if (below !== undefined && below !== pr.number) waits.push(`que se mergee #${below}, que está abajo en el stack`);
+  else if (root && pr.baseRefName !== root && workBranchOf(pr.headRefName) !== null) waits.push(`que \`${pr.baseRefName}\` llegue a \`${root}\``);
   if (pr.reviewDecision === 'CHANGES_REQUESTED') waits.push('que se resuelvan los cambios pedidos y lo aprueben');
   else if (pr.reviewDecision !== 'APPROVED' && !approvedHere(ownApprovals, pr)) waits.push('una aprobación');
   if (pr.checksPending) waits.push('que terminen los checks');
@@ -85,6 +90,8 @@ export function autoMergeBlockers(
   }
   return { waits };
 }
+
+const rootBranchName = (): string | undefined => (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef)?.replace(/^origin\//, '');
 
 function headIndex(candidates: AutoMergeCandidate[]): Map<string, number> {
   return new Map(candidates.map((c) => [c.status.headRefName, c.status.number]));
@@ -113,7 +120,7 @@ export async function sweepAutoMerge(): Promise<void> {
   const own = await getOwnApprovals();
   for (const candidate of turnedOn) {
     const prNumber = candidate.status.number;
-    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own, rootBranchName());
     if (blockers.disable) {
       await turnOff(prNumber, blockers.disable);
       continue;
@@ -156,7 +163,7 @@ export async function sweepOwnApproved(): Promise<void> {
   const { reviewed, failed } = await getInternalReviews();
   for (const candidate of candidates.filter((c) => approvedHere(own, c.status))) {
     const prNumber = candidate.status.number;
-    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own);
+    const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own, rootBranchName());
     if (blockers.disable || blockers.waits.length > 0) {
       log.info(`aprobado en ronin, pull request #${prNumber}: esperando ${blockers.disable ?? blockers.waits.join(', ')}`);
       continue;

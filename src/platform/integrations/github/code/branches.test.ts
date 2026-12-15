@@ -1,0 +1,60 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GithubCode } from '../code.js';
+import { RecordedGithub, REPO } from './recorded.js';
+
+// A repository's branches (#1040), the latest commit first, with their open
+// pull request, against GitHub's recorded answers.
+
+const project = { repo: REPO };
+
+let gh: RecordedGithub;
+let code: GithubCode;
+
+beforeEach(() => {
+  gh = new RecordedGithub();
+  code = gh.code();
+  vi.stubGlobal('fetch', gh.fetch);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  expect(gh.pending()).toEqual([]);
+});
+
+const branch = (name: string, at: string, pr?: { number: number; title: string }) => ({
+  name,
+  target: { committedDate: at },
+  associatedPullRequests: { nodes: pr ? [pr] : [] },
+});
+
+describe('GithubCode.listBranches', () => {
+  it('gives each branch with when its last commit was made and its open pull request, page after page', async () => {
+    gh.on('graphql BranchesList', {
+      body: {
+        repository: {
+          refs: {
+            nodes: [branch('ronin/app-123-total', '2026-12-14T10:00:00Z', { number: 212, title: 'Aplica el descuento' })],
+            pageInfo: { hasNextPage: true, endCursor: 'c1' },
+          },
+        },
+      },
+    });
+    gh.on('graphql BranchesList', {
+      body: { repository: { refs: { nodes: [branch('main', '2026-12-13T09:00:00Z')], pageInfo: { hasNextPage: false, endCursor: null } } } },
+    });
+
+    const branches = await code.listBranches(project, { query: 'a' });
+
+    expect(branches).toEqual([
+      { name: 'ronin/app-123-total', committedAt: new Date('2026-12-14T10:00:00Z'), change: { number: 212, title: 'Aplica el descuento' } },
+      { name: 'main', committedAt: new Date('2026-12-13T09:00:00Z'), change: null },
+    ]);
+    expect(gh.requests()).toEqual(['graphql BranchesList', 'graphql BranchesList']);
+  });
+
+  it('says the repository is not there', async () => {
+    gh.on('graphql BranchesList', { body: { repository: null } });
+
+    await expect(code.listBranches(project)).rejects.toMatchObject({ code: 'not_found' });
+  });
+});

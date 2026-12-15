@@ -38,6 +38,10 @@ vi.mock('@domains/model/writes.js', () => ({
   }),
 }));
 
+// The branch a work was delegated on (#1040); none by default.
+const workBase = vi.fn(async (_target: unknown): Promise<{ branch: string } | null> => null);
+vi.mock('@domains/model/work-base.js', () => ({ workBase: (target: unknown) => workBase(target) }));
+
 const activeRepo = vi.fn();
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: (...args: unknown[]) => activeRepo(...args),
@@ -189,6 +193,28 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.prompt).toContain('status "done"');
     expect(task.prompt).toContain('"ronin-ficha:"');
     expect(task.prompt).toContain('/antes-<n>.<ext>');
+  });
+
+  it('starts fix-issue from the branch it was delegated on, and opens its PR against it (#1040)', async () => {
+    workBase.mockResolvedValueOnce({ branch: 'ronin/app-123-total' });
+    remoteBranchExists.mockResolvedValueOnce(true);
+
+    const task = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' });
+
+    expect(remoteBranchExists).toHaveBeenCalledWith('ronin/app-123-total');
+    expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/ronin/app-123-total' });
+    expect(task.actions).toMatchObject({ push: { mode: 'branch', baseRef: 'origin/ronin/app-123-total' }, pr: { base: 'ronin/app-123-total' } });
+    expect(task.prompt).toContain('La rama base no es la principal: es "ronin/app-123-total"');
+  });
+
+  it('starts from the main branch when the branch it was delegated on is gone (#1040)', async () => {
+    workBase.mockResolvedValueOnce({ branch: 'ronin/app-123-total' });
+    remoteBranchExists.mockResolvedValueOnce(false);
+
+    const task = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' });
+
+    expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/main' });
+    expect(task.prompt).not.toContain('La rama base no es la principal');
   });
 
   it.each([

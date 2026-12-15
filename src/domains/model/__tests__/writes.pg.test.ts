@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workBaseOf } from '../work-base.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { AgentQuotaError } from '@platform/agents/errors.js';
@@ -668,6 +669,18 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
         },
         { operation: 'issues.reflectState', payload: expect.objectContaining({ reflection: { state: 'ready', blocked: false } }), by: null },
       ]);
+    });
+
+    it('keeps the branch it was delegated on, and forgets it when delegated again on the main one (#1040)', async () => {
+      const dashboard = new ModelWrites({ db, repo: REPO, source: 'dashboard' });
+
+      await dashboard.delegate(12, 'ana', { base: 'ronin/app-123-total' });
+      const kept = workBaseOf((await db.selectFrom('works').select('options').where('id', '=', work).executeTakeFirstOrThrow()).options);
+      await dashboard.delegate(12, 'ana');
+      const after = workBaseOf((await db.selectFrom('works').select('options').where('id', '=', work).executeTakeFirstOrThrow()).options);
+
+      expect(kept).toEqual({ branch: 'ronin/app-123-total' });
+      expect(after).toBeNull();
     });
 
     it("delegates without assigning when ronin acts as an app or as the dev's own account", async () => {

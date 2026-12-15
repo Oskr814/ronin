@@ -3,7 +3,7 @@
 // conflicts and running tests takes minutes. Takes the request as a JSON
 // argument, holds the PR's lock while it runs, and answers its command,
 // asked from the tablero (#446).
-import { prsStackedOn, readPrHead } from '@domains/model/repo-code.js';
+import { commentOnPr, prsStackedOn, readPrHead } from '@domains/model/repo-code.js';
 import { withCommands } from '@platform/commands/run-link.js';
 import { log } from '@platform/logger.js';
 import {
@@ -21,7 +21,12 @@ import { answerer } from '@platform/commands/answer.js';
 
 const request = workerRequest<ConflictsWorkerRequest>();
 
-const answer = answerer(request.command, () => Promise.resolve(), `conflictos pull request #${request.prNumber}`);
+// Without a command (the base a work was delegated on landed, #1040), on the pull request.
+const answer = answerer(
+  request.command,
+  (body) => (request.landed ? commentOnPr(request.prNumber, body, 'conflicts') : Promise.resolve()),
+  `conflictos pull request #${request.prNumber}`,
+);
 const reply = (body: string, failed = false) => answer.say(body, failed);
 
 async function run(): Promise<void> {
@@ -40,8 +45,8 @@ async function run(): Promise<void> {
     await reply(renderConflictsStacked(stacked), true);
     return;
   }
-  await reply(renderConflictsStarting(pr.baseRefName));
-  const outcome = await resolveConflicts(request.prNumber, pr);
+  await reply(renderConflictsStarting(pr.baseRefName, request.landed?.branch));
+  const outcome = await resolveConflicts(request.prNumber, pr, request.landed?.fork ? { upstream: request.landed.fork } : {});
   log.info(`conflictos pull request #${request.prNumber}: ${outcome.kind}`);
   await reply(renderConflictsOutcome(outcome), outcome.kind === 'branch-moved' || outcome.kind === 'unresolved');
 }

@@ -8,6 +8,9 @@ export interface ConflictsWorkerRequest {
   prNumber: number;
   // The command asked from the tablero (#446), to answer there.
   command?: string;
+  // Asked by the tick when the base a work was delegated on landed
+  // (#1040): that branch, and where the work's branch left it.
+  landed?: { branch: string; fork?: string };
 }
 
 export type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidate } from '@platform/commands/candidates.js';

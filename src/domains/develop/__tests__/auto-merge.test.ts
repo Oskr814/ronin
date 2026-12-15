@@ -153,6 +153,13 @@ describe('autoMergeBlockers', () => {
     expect(autoMergeBlockers(pr, new Map([['ronin/5/slice-1', 10]])).waits).toEqual(['que se mergee #10, que está abajo en el stack']);
   });
 
+  // #1040: a work delegated on another branch merges only into the main one.
+  it("waits for the base of ronin's PR to land on the main branch", () => {
+    const pr = candidate({ number: 12, headRefName: 'ronin/app-131/slice-1', headRefOid: 'h', baseRefName: 'ronin/app-123-total' });
+    expect(autoMergeBlockers(pr, none, { 12: 'h' }, {}, {}, 'main').waits).toEqual(['que `ronin/app-123-total` llegue a `main`']);
+    expect(autoMergeBlockers(candidate({ number: 13, baseRefName: 'release/2026-12' }), none, {}, {}, {}, 'main').waits).toEqual([]);
+  });
+
   it('turns off on a conflict', () => {
     expect(autoMergeBlockers(candidate({}, { conflicting: true }), none).disable).toBe('tiene conflictos con `main`');
   });

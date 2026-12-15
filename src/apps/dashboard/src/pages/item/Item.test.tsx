@@ -36,6 +36,15 @@ beforeEach(() => {
         if (url.endsWith('/files')) return json({ pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] });
         if (url.endsWith('/detail')) return json(detail());
         if (url === '/api/snapshot') return json(snap);
+        // What Delegar a ronin offers as its base (#1040).
+        if (url.includes('/branches'))
+          return json({
+            root: 'main',
+            branches: [
+              { name: 'main', committedAt: null, change: null },
+              { name: 'ronin/eng-11-total', committedAt: null, change: { number: 41, title: 'Suma el envío', key: 'ENG-11' } },
+            ],
+          });
         return json({});
       }
       // The time of a click (#368), apart from what the page writes.
@@ -755,6 +764,7 @@ describe('an item’s page', () => {
     fireEvent.keyDown(document, { key: 'm' });
     fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
     fireEvent.change(document.getElementById('dlg-repo')!, { target: { value: 'acme/web' } });
+    await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const said = document.getElementById('dlg-said')!.textContent;
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
 
@@ -763,6 +773,42 @@ describe('an item’s page', () => {
     expect(said).toContain('en web: Linear lo muestra delegado, sin comentario');
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: se lo delegaste a ronin. Lo toma enseguida.'));
+  });
+
+  it('delegates it on the branch picked as its base, and only on one the repository has (#1040)', async () => {
+    const assign = { id: 'assign' as const, label: 'Delegar a ronin', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' };
+    const pending = detail({
+      ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
+      issue: undefined,
+      pr: undefined,
+      work: { tracker: 'Linear', key: 'ENG-12', title: 'El PDF', body: '', url: '', status: 'open', stateName: 'Todo', comments: [] },
+      actions: [assign],
+    } as Partial<ItemDetail>);
+    show({
+      item: { id: 'tienda/ENG-12', number: undefined, key: 'ENG-12', title: 'El PDF', status: 'open', listed: false, pr: undefined },
+      detail: pending,
+      doc: 'issue',
+    });
+    fireEvent.keyDown(document, { key: 'm' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
+    const field = await waitFor(() => screen.getByRole('combobox'));
+    await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
+
+    fireEvent.change(field, { target: { value: 'no-existe' } });
+    const missing = [document.getElementById('dlg-base-line')!.textContent, (document.getElementById('dlg-yes') as HTMLButtonElement).disabled];
+    fireEvent.change(field, { target: { value: 'ENG-11' } });
+    const found = screen.getAllByRole('option').map((o) => o.textContent);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const line = document.getElementById('dlg-base-line')!.textContent;
+    const said = document.getElementById('dlg-said')!.textContent;
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
+
+    expect(missing).toEqual(['No hay ninguna rama no-existe en tienda.', true]);
+    expect(found).toEqual(['ronin/eng-11-totalENG-11 · #41 Suma el envío']);
+    expect(line).toBe('ENG-11 · #41 Suma el envío');
+    expect(said).toContain('ronin parte de ronin/eng-11-total y abre su pull request contra ella. Cuando ronin/eng-11-total llegue a main');
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total' }]);
   });
 
   it("decides a PR a person opened the same as one of ronin's: Cerrar, Ajustar, Aprobar", () => {
