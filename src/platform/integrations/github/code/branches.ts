@@ -5,13 +5,18 @@ import type { GithubCodeCore } from './core.js';
 
 // A repository's branches (#1040), the latest commit first, each with its
 // open pull request: what Delegar a ronin offers to start from.
+//
+// GitHub doesn't order branches by their commit's date (TAG_COMMIT_DATE
+// only orders tags: branches come in whatever order), so they're all read,
+// up to MAX_READ, and sorted here.
 
 const DEFAULT_FIRST = 100;
 const PER_PAGE = 100;
+const MAX_READ = 1000;
 
 export const BRANCHES_LIST = `query BranchesList($owner: String!, $name: String!, $query: String, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
-    refs(refPrefix: "refs/heads/", query: $query, first: $first, after: $after, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+    refs(refPrefix: "refs/heads/", query: $query, first: $first, after: $after, orderBy: { field: ALPHABETICAL, direction: ASC }) {
       nodes {
         name
         target { ... on Commit { committedDate } }
@@ -43,7 +48,7 @@ export async function listBranches(core: GithubCodeCore, project: ProjectRef, fi
       owner: repo.owner,
       name: repo.name,
       query: filter.query || null,
-      first: Math.min(PER_PAGE, first - listed.length),
+      first: PER_PAGE,
       after,
     });
     if (!data?.repository) throw new IntegrationError('not_found', `GitHub: no hay un repositorio ${repo.fullName}`);
@@ -58,7 +63,7 @@ export async function listBranches(core: GithubCodeCore, project: ProjectRef, fi
       });
     }
     after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-  } while (after && listed.length < first);
+  } while (after && listed.length < MAX_READ);
 
-  return listed.slice(0, first);
+  return listed.sort((a, b) => (b.committedAt?.getTime() ?? 0) - (a.committedAt?.getTime() ?? 0)).slice(0, first);
 }

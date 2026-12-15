@@ -28,22 +28,29 @@ const branch = (name: string, at: string, pr?: { number: number; title: string }
 });
 
 describe('GithubCode.listBranches', () => {
-  it('gives each branch with when its last commit was made and its open pull request, page after page', async () => {
+  it('gives each branch with when its last commit was made and its open pull request, page after page, the latest first', async () => {
     gh.on('graphql BranchesList', {
       body: {
         repository: {
           refs: {
-            nodes: [branch('ronin/app-123-total', '2026-12-14T10:00:00Z', { number: 212, title: 'Aplica el descuento' })],
+            nodes: [branch('main', '2026-12-13T09:00:00Z'), branch('fix/old', '2026-11-01T09:00:00Z')],
             pageInfo: { hasNextPage: true, endCursor: 'c1' },
           },
         },
       },
     });
     gh.on('graphql BranchesList', {
-      body: { repository: { refs: { nodes: [branch('main', '2026-12-13T09:00:00Z')], pageInfo: { hasNextPage: false, endCursor: null } } } },
+      body: {
+        repository: {
+          refs: {
+            nodes: [branch('ronin/app-123-total', '2026-12-14T10:00:00Z', { number: 212, title: 'Aplica el descuento' })],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      },
     });
 
-    const branches = await code.listBranches(project, { query: 'a' });
+    const branches = await code.listBranches(project, { query: 'a', first: 2 });
 
     expect(branches).toEqual([
       { name: 'ronin/app-123-total', committedAt: new Date('2026-12-14T10:00:00Z'), change: { number: 212, title: 'Aplica el descuento' } },
