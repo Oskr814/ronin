@@ -2,7 +2,6 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { Event, PersonNode, RequestEvent, When } from '@apps/dashboard/src/pages/item/Timeline.js';
 import { useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
 import { pendingOn, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
-import { visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import type { Doc } from '@apps/dashboard/src/pages/item/model.js';
 import { Clipped } from './Clipped.js';
 import { conversation, type Entry } from './model.js';
@@ -58,7 +57,7 @@ function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: st
           </>
         }
       >
-        {visibleMarkdown(e.r.body) ? (
+        {e.r.body ? (
           <div className="ev-box">
             <Clipped id={`r:${e.r.author}:${e.r.submittedAt}`} text={e.r.body} repo={repo} />
           </div>

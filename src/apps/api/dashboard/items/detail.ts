@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { issueQuestions, questionsIn } from '@platform/integrations/contract/change-body.js';
+import { issueQuestions, questionsIn, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
@@ -108,6 +108,13 @@ export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?
 
 const MAX_COMMENTS = 50;
 
+// What the page shows of a conversation: the comments GitHub shows, not the
+// ones that are only a marker (a bot's, ronin's link to Linear). Read after
+// what the server takes from those markers (linearRefFrom, the questions).
+function shown<C extends { body: string }>(comments: C[]): C[] {
+  return comments.filter((c) => visibleMarkdown(c.body)).slice(-MAX_COMMENTS);
+}
+
 // A work of another tracker: the work from its tracker, by the contract,
 // and its moving PR from GitHub.
 async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<ItemDetail> {
@@ -130,9 +137,9 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
       url: work.url,
       status: work.status,
       stateName: work.stateName,
-      comments: comments.map((c) => ({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString(), url: c.ref.url ?? work.url })),
+      comments: shown(comments.map((c) => ({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString(), url: c.ref.url ?? work.url }))),
     },
-    ...(pr ? { pr: { ...pr, comments: pr.comments.slice(-MAX_COMMENTS) } } : {}),
+    ...(pr ? { pr: { ...pr, comments: shown(pr.comments) } } : {}),
     ...(questions.length ? { questions } : {}),
     ...(asked.length ? { issueQuestions: asked } : {}),
   };
@@ -168,7 +175,7 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
 
   // Each half with its own conversation, shown on its own tab: the issue's
   // comments under the issue, the PR's comments and reviews under the PR.
-  const trim = (d: Discussion): Discussion => ({ ...d, comments: d.comments.slice(-MAX_COMMENTS) });
+  const trim = (d: Discussion): Discussion => ({ ...d, comments: shown(d.comments) });
   const linear = issue ? linearRefFrom(issue.comments) : null;
   const questions = pr ? questionsIn(pr.body) : [];
   const asked = issue ? issueQuestions(issue.body, issue.comments) : [];

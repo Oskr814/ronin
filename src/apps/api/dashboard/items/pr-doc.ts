@@ -1,6 +1,6 @@
 import type { ExternalChange, ReviewDecision } from '@platform/integrations/contract/code.js';
 import type { ChangeComment, ChangeDiscussion, SubmittedReviewState } from '@platform/integrations/contract/code-review.js';
-import { reviewSaysSomething } from '@platform/integrations/contract/change-body.js';
+import { reviewSaysSomething, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { prFiles } from './files.js';
@@ -69,7 +69,8 @@ export function prDocOf(change: ExternalChange, talk: ChangeDiscussion, paths: s
     // Only the ones that say something: GitHub makes an empty review for
     // every batch of inline comments, and those are in `threads`. A body
     // that is only an HTML comment (a bot's marker) is empty too.
-    reviews: all.filter((r) => reviewSaysSomething(r.body, r.state)),
+    // The body, as GitHub shows it: without the markers around its text.
+    reviews: all.filter((r) => reviewSaysSomething(r.body, r.state)).map((r) => ({ ...r, body: visibleMarkdown(r.body) })),
     decisions: reviewerDecisions(all),
     reviewDecision: change.reviewDecision ? DECISIONS[change.reviewDecision] : '',
     threads: talk.threads.map((t) => ({
