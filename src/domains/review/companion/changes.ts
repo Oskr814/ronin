@@ -8,6 +8,7 @@ import { headSha, type LiveCheckout } from '@platform/git/live-checkout.js';
 import {
   bringCommits,
   commitChange,
+  CommitRefused,
   discardCommits,
   dropBranch,
   dropEdits,
@@ -17,7 +18,7 @@ import {
   undoCommit,
 } from '@platform/git/workshop-commits.js';
 import { log } from '@platform/logger.js';
-import { changeReply, changeText } from './prompts.js';
+import { changeReply, changeText, hookText } from './prompts.js';
 import {
   broughtBack,
   closeChanges,
@@ -56,6 +57,18 @@ export interface ChangeDeps {
 
 type Done = 'done' | 'busy';
 
+// What the agent may run besides `ronin-act`, as its clone's sealed user:
+// the tools a repository builds and checks itself with, for what a refused
+// commit asks (a package of the monorepo built before the linter reads its
+// types). The same user's runs of ronin run anything, sealed as this. What
+// goes in the commit is still what it wrote with Edit and Write: what these
+// commands leave (a build, a store) stays out.
+export const BUILD_COMMANDS = ['pnpm', 'npm', 'npx', 'yarn', 'bun', 'make', 'bundle', 'uv', 'poetry', 'go', 'cargo', 'mvn', 'gradle', './gradlew', 'composer'];
+
+// How many times the agent gets what a refused commit's hooks printed, to
+// fix it, before the change fails.
+export const HOOK_RETRIES = 2;
+
 const firstLine = (error: unknown) => (error as Error).message.split('\n')[0]!.slice(0, 300);
 
 export function changeHandlers(deps: ChangeDeps) {
@@ -93,18 +106,30 @@ export function changeHandlers(deps: ChangeDeps) {
         }
 
         const { text, subject } = changeReply(result.reply);
-        const made = await commitChange(checkout, {
-          paths: [...edited],
-          subject,
-          body: `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`,
-          branch,
-        });
+        const body = `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`;
+        let cost = result.cost;
+        // A commit the repository's hooks refuse goes back to the agent with
+        // what they printed, as a person would read it, and is tried again.
+        let made: Awaited<ReturnType<typeof commitChange>> = null;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            made = await commitChange(checkout, { paths: [...edited], subject, body, branch });
+            break;
+          } catch (error) {
+            if (!(error instanceof CommitRefused) || attempt >= HOOK_RETRIES) throw error;
+
+            log.info(`compañero ${repo}#${pr}: el hook rechazó el commit (${error.message}); el agente lo corrige`);
+            const fixed = await deps.ask(hookText(error.output), (path) => edited.add(path));
+            if (fixed.cost !== null) cost = (cost ?? 0) + fixed.cost;
+            if (!fixed.ok) throw error;
+          }
+        }
         if (!made) {
-          await finishChange(db, c.id, { status: 'nothing', reply: text, costUsd: result.cost });
+          await finishChange(db, c.id, { status: 'nothing', reply: text, costUsd: cost });
           return;
         }
 
-        await finishChange(db, c.id, { status: 'done', reply: text, subject, commitSha: made.sha, files: made.files, costUsd: result.cost });
+        await finishChange(db, c.id, { status: 'done', reply: text, subject, commitSha: made.sha, files: made.files, costUsd: cost });
         log.info(`compañero ${repo}#${pr}: cambio ${made.sha.slice(0, 7)} de ${c.askedBy} (${made.files.length} archivos), sin subir`);
       } catch (error) {
         log.error(`compañero ${repo}#${pr}: el cambio de ${c.askedBy} falló`, error);

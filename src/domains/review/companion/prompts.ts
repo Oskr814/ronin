@@ -134,7 +134,7 @@ export function changeText(c: StoredChange, file: ChangedFile | undefined, undon
     [
       'Esta vez sí cambias archivos: haz el cambio en el clon, con Edit y Write, lo justo para lo que se pide y siguiendo cómo está escrito el resto del código.',
       'No haces commits: ronin hace un commit con los archivos que escribas, sin subirlo, y la preview de la rama, si está arriba, lo muestra al recargarse.',
-      'Si lo que se pide es un dato de la preview (un registro, un estado, un flag en la base), ajústalo en su base con `ronin-act app.exec`, como dice la skill: para eso tienes Bash, y es el único comando que corres.',
+      'Si lo que se pide es un dato de la preview (un registro, un estado, un flag en la base), ajústalo en su base con `ronin-act app.exec`, como dice la skill.',
       'Si es una pregunta, contéstala sin cambiar nada, directo: no digas que no cambiaste nada ni que es una pregunta.',
       'Si el pedido no se entiende, no conviene o ya está hecho, no cambies nada y explica por qué.',
       'Responde en español, corto: si cambiaste algo, qué y dónde, y termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
@@ -142,6 +142,22 @@ export function changeText(c: StoredChange, file: ChangedFile | undefined, undon
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+// The commit of the change, refused by the repository's hooks: what they
+// printed goes back to the agent, which fixes it as a person would (the
+// skill's «Cuando el commit se rechaza»). ronin tries the commit again.
+export function hookText(output: string): string {
+  return [
+    'Usa la skill ronin:live-edit. ronin intentó hacer el commit de tu cambio y los hooks del repositorio lo rechazaron. Esto es lo que imprimieron:',
+    `\`\`\`\n${output}\n\`\`\``,
+    [
+      'Lee el error como lo leería quien escribió el cambio y corrígelo, como dice la skill en «Cuando el commit se rechaza»: si es del código, arréglalo con Edit y Write;',
+      'si falta algo del entorno (un paquete del monorepo sin construir, dependencias sin instalar), córrelo con los comandos de la skill.',
+      'No hagas el commit: ronin lo vuelve a intentar cuando respondas.',
+      'Responde en una frase qué corregiste. Si no tiene arreglo dentro del pedido, no cambies nada y explica por qué.',
+    ].join(' '),
+  ].join('\n\n');
 }
 
 // The reply, without its last «Commit:» line, and that subject: the reply's

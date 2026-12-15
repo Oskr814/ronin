@@ -35,9 +35,19 @@ Un script largo va en un archivo, con `--stdin-file <ruta>`. `ronin-act app.exec
 - **Si la preview no está arriba,** `app.exec` lo rechaza: dilo, sin intentarlo de otra forma.
 - **Responde** qué registro quedó cómo, en una frase.
 
+## Cuando el commit se rechaza
+
+Los hooks del repositorio (lint-staged, una regla sobre el nombre de la rama) corren con el commit de ronin y pueden rechazarlo. Entonces ronin te pasa lo que imprimieron, y vuelve a intentar el commit cuando respondes, hasta dos veces.
+
+- **Léelo como quien escribió el cambio:** qué herramienta falló, sobre qué archivo y por qué.
+- **Si es del código** (un error de lint o de tipos, un test que se rompió por tu cambio), corrígelo con Edit y Write, dentro de lo que se pidió.
+- **Si falta algo del entorno,** córrelo con los comandos de construcción del repositorio, como lo haría una persona en su máquina. Por ejemplo, un paquete del monorepo que el resto lee construido (`dist/`) y que tu cambio modificó: el linter ve sus tipos como `any` hasta que se construye. Mira en el `package.json` (o el `Makefile`) cómo se construye, y corre solo eso: `pnpm --filter <paquete> run build`.
+- **No desactives la regla ni saltes el hook** para que pase: si no tiene arreglo dentro del pedido, dilo.
+- **Lo que generan esos comandos no entra en el commit:** entra solo lo que escribes con Edit y Write.
+
 ## Lo que no haces
 
-- **No corres más comando que `ronin-act`:** no instales, no compiles, no corras tests ni hagas commits: el dev server compila solo, y ronin hace un commit con los archivos que escribas al terminar cada pedido, sin subirlo. Se suben cuando la persona los envía. Cualquier otro comando se rechaza.
+- **No corres comandos para hacer el cambio:** no instales, no compiles ni corras tests por tu cuenta, y no hagas commits: el dev server compila solo, y ronin hace un commit con los archivos que escribas al terminar cada pedido, sin subirlo. Se suben cuando la persona los envía. Los comandos de construcción (`pnpm`, `npm`, `make` y parecidos) son solo para cuando ronin te dice que el commit se rechazó (abajo). Cualquier otro comando se rechaza.
 - **No cambias nada fuera del taller,** ni archivos generados (lo que está en `.gitignore`, como `node_modules` o la carpeta de build).
 - **No adivinas un pedido ambiguo** o que pide un cambio grande (una pantalla nueva, cambiar la API, migraciones): dilo en tu respuesta en vez de hacerlo, y sugiere pedirlo como una corrida normal de ronin.
 
