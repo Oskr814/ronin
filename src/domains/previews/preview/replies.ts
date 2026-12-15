@@ -27,9 +27,13 @@ export function renderPreviewData(data: PreviewData, more = false): string {
   return [...lead, ...renderData(data)].join('\n').trim();
 }
 
+const SEED_ONLY =
+  'No preparé datos: «Cómo probar» pide solo los seeds base, así que se prueba con los usuarios del seed. Si hace falta algo más, pídelo en el chat de la preview o con `/preview <lo que necesitas>`.';
+
 function renderData(data: PreviewData | undefined): string[] {
   if (!data) return [];
   if ('error' in data) return [`⚠️ No pude preparar los datos para probar el pull request (${data.error}): la aplicación tiene solo los seeds base.`, ''];
+  if (data.seedOnly) return [SEED_ONLY, ''];
   if (data.preparado.length === 0 && data.noPreparado.length === 0) {
     const base = data.base ?? [];
     return ['No hizo falta preparar datos: se prueba con los seeds base.', ...(base.length > 0 ? ['', ...base.map((l) => `- ${l}`)] : []), ''];

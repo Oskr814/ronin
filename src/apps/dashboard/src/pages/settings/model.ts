@@ -433,6 +433,11 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'funciones',
   ],
   'preview.prepareData': ['Preparar datos para probar', `Un agente lee ${words.change.the} y deja los datos para probarlo, además de los seeds.`, ''],
+  'preview.prepareDataAlways': [
+    'Preparar datos siempre',
+    `Aunque los pasos de prueba pidan solo los seeds base. Apagado, el agente corre solo cuando hace falta: si los pasos piden datos, si ${words.change.the} no los trae o si se pidió algo al levantarla.`,
+    '',
+  ],
   'preview.ttlMinutes': [
     'Cuánto vive una preview',
     `Desde que se levanta; después se pausa con sus datos. 0: hasta /preview stop o que se cierre ${words.change.the}.`,

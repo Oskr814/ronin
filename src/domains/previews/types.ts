@@ -73,7 +73,9 @@ export type PreviewUser = Pick<AppUser, 'role' | 'username' | 'password'>;
 // What prepare-preview-data left ready, or why it couldn't run — the preview
 // is delivered either way. `base`: the seeded records to try the PR with,
 // when the agent found the base seed enough and prepared nothing.
-export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[] } | { error: string };
+// `seedOnly`: no agent ran, because «Cómo probar» asks for nothing beyond
+// the base seed (dataPlan).
+export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[]; seedOnly?: boolean } | { error: string };
 
 export interface PreviewResult {
   appName: string;

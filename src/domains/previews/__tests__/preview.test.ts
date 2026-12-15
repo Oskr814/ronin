@@ -122,6 +122,19 @@ describe('describeTtl', () => {
 describe('renderPreviewReady with prepared data', () => {
   const base = { appName: 'backoffice', sha: 'abcdef1234567', url: 'https://h:1', users: [] };
 
+  it('says no data was prepared when «Cómo probar» asks only for the seed, and how to ask for more', () => {
+    // Arrange
+    const result = { ...base, data: { preparado: [], noPreparado: [], seedOnly: true } };
+
+    // Act
+    const body = renderPreviewReady(result, 'r');
+
+    // Assert
+    expect(body).toContain('«Cómo probar» pide solo los seeds base');
+    expect(body).toContain('`/preview <lo que necesitas>`');
+    expect(body).not.toContain('Ahora preparo los datos');
+  });
+
   it('lists what was prepared and what was not', () => {
     const body = renderPreviewReady(
       {
