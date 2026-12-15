@@ -26,6 +26,9 @@ export const TASK_TIER: Record<string, Tier> = {
   'explore-inventory': 'normal',
   'prepare-preview-data': 'normal',
   'preview-seed-catalog': 'normal',
+  // Reading a repo's compose files, scripts and a failed step's log into a
+  // manifest that brings its app up (#925): checked by trying it.
+  'preview-app-manifest': 'normal',
   'write-update': 'normal',
   'meeting-read': 'normal',
 };

@@ -24,6 +24,9 @@ export {
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
 export { readEvidence } from './evidence.js';
+export { confineSteps } from './confine.js';
+export { RONIN_AUTHOR, adoptRepoManifest, revertTo, saveManifestVersion, withVersion } from './manifest-store.js';
+export type { AppManifest } from './manifest.js';
 export {
   APP_MANIFEST_FILE,
   appsTouched,

@@ -66,6 +66,7 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
   return [
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}** (commit \`${result.sha.slice(0, 7)}\`, ${where}; ${lifetime}).${stop}`,
     '',
+    ...(result.learned ? [`🔧 ronin ajustó cómo levantar la aplicación: ${result.learned}`, ''] : []),
     ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
     ...renderData(result.data),
     ...(!result.data && result.pendingData
@@ -107,8 +108,13 @@ export function renderPreviewUpdateFailed(error: Error): string {
 export function renderPreviewFailed(error: Error): string {
   const [first, ...rest] = error.message.split('\n');
   const detail = rest.join('\n').trim();
+  // What ronin's agent tried on the manifest first (repair.ts).
+  const tried = (error as { tried?: unknown }).tried;
   return [
     `❌ No pude levantar la aplicación: ${first.slice(0, 300)}`,
+    ...(Array.isArray(tried) && tried.length
+      ? ['', 'ronin intentó ajustar cómo levantarla, sin éxito:', ...tried.map((t: unknown) => `- ${String(t).slice(0, 400)}`)]
+      : []),
     ...(detail ? ['', '<details><summary>Últimas líneas del log</summary>', '', '```', detail.slice(-3000), '```', '</details>'] : []),
   ].join('\n');
 }

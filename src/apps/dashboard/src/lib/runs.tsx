@@ -68,6 +68,7 @@ const TYPE: Record<string, string> = {
   // Old runs: the step before the data, gone since previews prepare it straight.
   'preview-data-triage': 'Revisión de los seeds',
   'preview-data-delta': 'Datos de preview al actualizarse',
+  'preview-app-manifest': 'Cómo levantar la aplicación',
   'portal-request': 'Pedido del portal',
   'portal-interview': 'Respuestas de la entrevista',
   'portal-prototype': 'Prototipo del portal',

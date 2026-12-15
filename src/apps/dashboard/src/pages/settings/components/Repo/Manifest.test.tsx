@@ -5,9 +5,11 @@ import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import type { Repo } from '@apps/dashboard/src/pages/settings/model.js';
 import { ManifestCard } from './Manifest.js';
 
-// Where a repo's apps come from (#925). Invented data.
+// How a repo's apps come up (#925): what ronin learned, with its versions.
+// Invented data.
 const OWN = '{"apps": {"web": {}}}';
-const STORED = { text: '{"apps": {"tienda": {}}}', by: 'ana-dev', at: '2026-12-09T14:02:00.000Z' };
+const EARLIER = { text: '{"apps": {"tienda": {"path": "web"}}}', by: 'ana-dev', at: '2026-12-01T10:00:00.000Z', why: 'Editado a mano en Ajustes' };
+const STORED = { text: '{"apps": {"tienda": {}}}', by: 'ronin', at: '2026-12-09T14:02:00.000Z', why: 'Construye con pnpm --filter', history: [EARLIER] };
 const repo = (manifest: Repo['manifest']) => ({ repo: 'acme/tienda', manifest }) as Repo;
 
 let answer: { status: number; body: unknown } = { status: 200, body: { changed: 1 } };
@@ -33,14 +35,35 @@ afterEach(() => {
 });
 
 describe('ManifestCard', () => {
-  it("shows the repo's own read-only, and warns when ronin keeps another that isn't used", () => {
+  it("shows what ronin learned, who changed it and why, and warns when the repo's own is different", () => {
     showPage(<ManifestCard r={repo({ own: OWN, stored: STORED })} />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ver' })[0]);
+
+    expect(screen.getByText(/lo que ronin aprendió/)).toBeTruthy();
+    expect(screen.getByText(/ronin, .*: Construye con pnpm --filter/)).toBeTruthy();
+    expect(screen.getByText(/ronin usa el suyo/)).toBeTruthy();
+    expect((screen.getByLabelText('ronin.app.json') as HTMLTextAreaElement).readOnly).toBe(true);
+    expect((screen.getByLabelText('ronin.app.json') as HTMLTextAreaElement).value).toBe(STORED.text);
+  });
+
+  it('goes back to an earlier version', async () => {
+    const { shell } = showPage(<ManifestCard r={repo({ own: null, stored: STORED })} />);
+
+    fireEvent.click(screen.getByText('Una versión anterior'));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a esta versión' }));
+
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringMatching(/^Listo: se usa la versión de/)));
+    expect(posts).toEqual([{ appManifestRevert: EARLIER.at }]);
+    expect(screen.getByText(/ana-dev · Editado a mano en Ajustes/)).toBeTruthy();
+  });
+
+  it("shows the repo's own read-only while ronin keeps none", () => {
+    showPage(<ManifestCard r={repo({ own: OWN, stored: null })} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver' }));
 
-    expect(screen.getByText(/El del repositorio, en la rama base/)).toBeTruthy();
-    expect(screen.getByText(/no se usa mientras el repositorio tenga el suyo/)).toBeTruthy();
-    expect((screen.getByLabelText('ronin.app.json') as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(screen.getByText(/la próxima preview parte del ronin.app.json del repositorio/)).toBeTruthy();
     expect((screen.getByLabelText('ronin.app.json') as HTMLTextAreaElement).value).toBe(OWN);
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
   });
@@ -56,7 +79,7 @@ describe('ManifestCard', () => {
 
     await waitFor(() => expect(screen.getByText(/al menos una aplicación/)).toBeTruthy());
     expect(posts).toEqual([{ appManifest: '{"apps": {}}' }]);
-    expect(screen.getByText(/El repositorio no tiene uno: se usa el de ronin en todas las ramas/)).toBeTruthy();
+    expect(screen.getByText(/se usa en todas las ramas/)).toBeTruthy();
     expect(shell.toast).not.toHaveBeenCalled();
   });
 

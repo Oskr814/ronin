@@ -91,6 +91,7 @@ export const TASK_TYPES = [
   'prepare-preview-data',
   'preview-seed-catalog',
   'preview-data-delta',
+  'preview-app-manifest',
   'portal-request',
   'portal-interview',
   'portal-prototype',

@@ -110,6 +110,9 @@ export interface PreviewResult {
   users: AppUser[];
   // Why this app, when the PR doesn't change it — see untouchedAppNote.
   note?: string;
+  // What ronin's agent changed in the manifest for the app to come up
+  // (preview/repair.ts), when it did: its one-line reason.
+  learned?: string;
   data?: PreviewData;
   // The data still to prepare, when the URL goes first (#898, part 5):
   // the caller awaits it after handing the URL over.
