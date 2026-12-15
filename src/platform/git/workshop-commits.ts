@@ -34,13 +34,42 @@ async function dirty(c: LiveCheckout, paths: string[]): Promise<string[]> {
     .map((entry) => entry.slice(3));
 }
 
-// The files the agent wrote, as one commit; null when they're as HEAD has them.
-export async function commitChange(c: LiveCheckout, paths: string[], subject: string, body: string): Promise<{ sha: string; files: string[] } | null> {
-  const files = await dirty(c, paths);
+// A commit in the workshop, on a branch named as the PR's: the workshop
+// sits detached on the PR's head, and a repo's own hooks may refuse a
+// commit without a branch (a husky rule on branch names, for one). The
+// branch is the clone's own and only lasts the commit: the clone goes back
+// to detached, and what reaches GitHub is still pushed by SHA.
+async function commitOnBranch(c: LiveCheckout, branch: string, args: string[]): Promise<void> {
+  const attached = await git(c, ['symbolic-ref', '--quiet', 'HEAD']).then(
+    () => true,
+    () => false,
+  );
+  if (!attached) await git(c, ['checkout', '--quiet', '-B', branch]);
+
+  try {
+    await git(c, ['commit', '--quiet', ...args]);
+  } finally {
+    if (!attached) await git(c, ['checkout', '--quiet', '--detach']);
+  }
+}
+
+// The files the agent wrote, as one commit on `branch` (the PR's); null when
+// they're as HEAD has them. A commit the repo's hooks refuse leaves them
+// out of the index, as they were: the next change commits only its own.
+export async function commitChange(
+  c: LiveCheckout,
+  opts: { paths: string[]; subject: string; body: string; branch: string },
+): Promise<{ sha: string; files: string[] } | null> {
+  const files = await dirty(c, opts.paths);
   if (!files.length) return null;
 
   await git(c, ['add', '-A', '--', ...files]);
-  await git(c, ['commit', '--quiet', '-m', subject, ...(body ? ['-m', body] : [])]);
+  try {
+    await commitOnBranch(c, opts.branch, ['-m', opts.subject, ...(opts.body ? ['-m', opts.body] : [])]);
+  } catch (error) {
+    await git(c, ['reset', '--quiet', '--', ...files]).catch(() => {});
+    throw error;
+  }
 
   return { sha: await headSha(c), files };
 }
@@ -85,10 +114,10 @@ export async function sendCommits(c: LiveCheckout, opts: SendOptions): Promise<s
   try {
     if (opts.into) {
       await git(c, ['reset', '--quiet', '--soft', opts.base]);
-      await git(c, ['commit', '--quiet', `--fixup=${opts.into}`]);
+      await commitOnBranch(c, opts.headRef, [`--fixup=${opts.into}`]);
     } else if (opts.squash) {
       await git(c, ['reset', '--quiet', '--soft', opts.base]);
-      await git(c, ['commit', '--quiet', '-m', opts.squash.message]);
+      await commitOnBranch(c, opts.headRef, ['-m', opts.squash.message]);
     }
     if (opts.head !== opts.base) {
       try {

@@ -16,7 +16,7 @@ vi.mock('@platform/git/workshop-commits.js', () => {
   class SendRefused extends Error {}
   return {
     SendRefused,
-    commitChange: vi.fn(async (_c: unknown, paths: string[]) => (paths.length ? ((state.head = 'c1'), { sha: 'c1', files: paths }) : null)),
+    commitChange: vi.fn(async (_c: unknown, { paths }: { paths: string[] }) => (paths.length ? ((state.head = 'c1'), { sha: 'c1', files: paths }) : null)),
     dropEdits: vi.fn(async () => {}),
     discardCommits: vi.fn(async () => void (state.head = 'base0')),
     keepCommits: vi.fn(async () => 'c1'),
@@ -84,7 +84,12 @@ describe("a PR companion's changes", () => {
 
     // Assert
     expect(done).toBe('done');
-    expect(commits.commitChange).toHaveBeenCalledWith(expect.anything(), ['app.css'], 'Botón naranja', expect.stringContaining('Pedido por @ana-dev'));
+    expect(commits.commitChange).toHaveBeenCalledWith(expect.anything(), {
+      paths: ['app.css'],
+      subject: 'Botón naranja',
+      body: expect.stringContaining('Pedido por @ana-dev'),
+      branch: 'feature',
+    });
     expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done', commitSha: 'c1', reply: 'Listo.' }));
     expect(state.marks).toEqual({ owner: 'ana-dev', base: 'base0', pr: 12 });
   });

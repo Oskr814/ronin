@@ -93,12 +93,12 @@ export function changeHandlers(deps: ChangeDeps) {
         }
 
         const { text, subject } = changeReply(result.reply);
-        const made = await commitChange(
-          checkout,
-          [...edited],
+        const made = await commitChange(checkout, {
+          paths: [...edited],
           subject,
-          `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`,
-        );
+          body: `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`,
+          branch,
+        });
         if (!made) {
           await finishChange(db, c.id, { status: 'nothing', reply: text, costUsd: result.cost });
           return;
