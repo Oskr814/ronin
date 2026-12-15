@@ -9,7 +9,8 @@ import { appStateDir } from '@domains/runtime/app.js';
 import { PreviewReservations } from '../reservations.js';
 import { previewWorkerBusy } from './dirs.js';
 import { personal, servePort, unservePort } from './publish.js';
-import type { PreviewState, PreviewData, PreviewPublication } from '../types.js';
+import { timingsLine } from './timings.js';
+import type { PreviewState, PreviewData, PreviewPublication, PreviewTimings } from '../types.js';
 
 // A PR's preview, up or paused (#898, part 4), in pr_previews: one row per
 // PR while it has one, its PreviewState as it is. The limits count the rows
@@ -74,6 +75,23 @@ export async function previewManifestPath(dir: string): Promise<string> {
 // what was prepared, for the tablero.
 export async function markPrepared(prNumber: number, data?: PreviewData): Promise<void> {
   await patchPreview(prNumber, data ? { data } : {}, ['preparing']).catch((error) => log.error('preview: no se pudo marcar los datos como listos', error));
+}
+
+// Adds `patch` to the timings of the preview's last bring-up, resume or
+// update, if it still has them; `done`: nothing else comes, so the log
+// tells them in one line. Never throws: a timing is never worth failing a
+// preview for.
+export async function recordTimings(prNumber: number, patch: Partial<PreviewTimings>, done = false): Promise<void> {
+  try {
+    const timings = (await readPreviewOf(prNumber))?.timings;
+    if (!timings) return;
+
+    const next = { ...timings, ...patch };
+    await patchPreview(prNumber, { timings: next });
+    if (done) log.info(`preview pull request #${prNumber}: ${timingsLine(next)}`);
+  } catch (error) {
+    log.error(`preview pull request #${prNumber}: no se pudieron guardar sus tiempos`, error);
+  }
 }
 
 // The active repo's previews, up or paused — for the dashboard (#65).

@@ -148,7 +148,13 @@ async function previewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub 
   try {
     const state = await withActiveRepo(ctx.entry, () => readPreviewOf(prNumber));
     if (!state) return null;
-    return { prNumber, users: state.users ?? [], ...(state.data ? { data: state.data } : {}), ...(state.args ? { args: state.args } : {}) };
+    return {
+      prNumber,
+      users: state.users ?? [],
+      ...(state.data ? { data: state.data } : {}),
+      ...(state.args ? { args: state.args } : {}),
+      ...(state.timings ? { timings: state.timings } : {}),
+    };
   } catch (error) {
     log.error(`tablero: no se pudo leer la preview de ${ctx.entry.productRepo}#${prNumber}`, error);
     return null;

@@ -17,6 +17,7 @@ export {
   isAgentCheckout,
   removeAppCheckout,
   stepLabel,
+  stepTimingsOf,
   stepsToResume,
 } from './app.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
@@ -51,6 +52,7 @@ export type {
   PrototypeBrowser,
   PrototypeDraft,
   PrototypeTaskBase,
+  StepTiming,
   TeamNotes,
   TemplateContext,
 } from './types.js';

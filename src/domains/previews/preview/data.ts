@@ -16,7 +16,8 @@ import { parseSeedCatalog, readSeedCatalog, saveSeedCatalog, seedCatalogPath } f
 import { refreshWorkshop } from '@platform/agents/workshop.js';
 import { dataScriptOf, type DataScript } from './script.js';
 import { markPrepared, patchPreview } from './state.js';
-import type { PreviewData } from '../types.js';
+import { measure } from './timings.js';
+import type { DataTimings, PreviewData } from '../types.js';
 
 // What preview-data-delta answers: whether the new commits need more data.
 export function parseDataDecision(raw: string): { completar: boolean; motivo: string } {
@@ -142,15 +143,18 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
 // `since`: the preview already had data and moved to newer commits — the
 // agent gets only their diff and what was there, adds what they need, and
 // writes to a file of its own so the earlier one stays until it's merged
-// (see completeData).
+// (see completeData). `timings`: where it leaves how long its script and
+// agents took.
 export async function prepareData(opts: {
   prNumber: number;
   pr: Pick<PreviewChange, 'title' | 'body' | 'base' | 'headSha' | 'branch'>;
   session: AppSession;
   instruction?: string;
   since?: { from: string; previous: { preparado: string[]; noPreparado: string[] } };
+  timings?: DataTimings;
 }): Promise<PreviewData> {
   const { prNumber, pr, session, since } = opts;
+  const timings = opts.timings ?? {};
   const dir = session.dir;
   const repo = activeRepo().productRepoPath;
   try {
@@ -178,15 +182,26 @@ export async function prepareData(opts: {
     // The PR's own data script, when its agent left one (#898, part 5b):
     // run as is, no agent. What the requester asked for on top needs one.
     const script = since || opts.instruction ? null : dataScriptOf(about.body);
-    const ran = script ? await runDataScript(prNumber, dir, script) : null;
+    const ran = script
+      ? await measure(
+          () => runDataScript(prNumber, dir, script),
+          (ms) => (timings.dataScriptMs = ms),
+        )
+      : null;
     if (script && ran?.ok) {
       const data = { preparado: script.data.length > 0 ? script.data : [`Lo que pide «${TEST_STEPS_TITLE}»`], noPreparado: [] };
       await host().fs.writeFile(join(session.stateDir, 'preview-data.json'), JSON.stringify(data, null, 2));
       return data;
     }
 
-    const catalog = since ? null : await seedCatalog(prNumber, pr.headSha, session);
+    const catalog = since
+      ? null
+      : await measure(
+          () => seedCatalog(prNumber, pr.headSha, session),
+          (ms) => (timings.seedCatalogMs = ms),
+        );
     const app = await previewStack(dir);
+    const agentStarted = Date.now();
     const raw = await withOutputDir(prNumber, 'data', async (out) =>
       runAgentTask(
         previewTask({
@@ -206,6 +221,7 @@ export async function prepareData(opts: {
         }),
       ),
     );
+    timings.dataAgentMs = Date.now() - agentStarted;
     const data = parsePreviewData(raw);
     // What it learned of the app, on the PR's head (#437).
     await saveLearned(session.appName, parseLearned(answerObject(raw)?.bitacora), { commit: pr.headSha, use: 'previews' });
@@ -253,8 +269,10 @@ export async function completeData(opts: {
   session: AppSession;
   from: string;
   instruction?: string;
+  timings?: DataTimings;
 }): Promise<{ data: PreviewData } | { kept: string } | null> {
   const { prNumber, pr, session, from, instruction } = opts;
+  const timings = opts.timings ?? {};
   const dataPath = join(session.stateDir, 'preview-data.json');
   const previous = await host()
     .fs.readFile(dataPath, 'utf8')
@@ -264,6 +282,7 @@ export async function completeData(opts: {
   try {
     const stat = (await host().exec('git', ['diff', '--stat', from, pr.headSha], { cwd: activeRepo().productRepoPath })).stdout.trim();
     const knowledge = await knowledgeForPreview(session.appName);
+    const deltaStarted = Date.now();
     decision = parseDataDecision(
       await withOutputDir(prNumber, 'delta', (outputDir) =>
         runAgentTask(
@@ -282,6 +301,7 @@ export async function completeData(opts: {
         ),
       ),
     );
+    timings.dataDeltaMs = Date.now() - deltaStarted;
   } catch (error) {
     log.error(`preview pull request #${prNumber}: no se pudo decidir si los commits nuevos necesitan más datos, quedan los que había`, error);
     return null;
@@ -289,7 +309,7 @@ export async function completeData(opts: {
   log.info(`preview pull request #${prNumber}: ${decision.completar ? 'completando los datos' : 'los datos siguen sirviendo'} (${decision.motivo})`);
   if (!decision.completar) return { kept: decision.motivo };
   await patchPreview(prNumber, { preparing: true });
-  const data = await prepareData({ prNumber, pr, session, since: { from, previous }, ...(instruction ? { instruction } : {}) });
+  const data = await prepareData({ prNumber, pr, session, since: { from, previous }, timings, ...(instruction ? { instruction } : {}) });
   // What the next update builds on: everything left ready so far, and what
   // is still missing as of now.
   const merged = 'error' in data ? null : { preparado: [...previous.preparado, ...data.preparado], noPreparado: data.noPreparado };

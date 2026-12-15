@@ -55,11 +55,13 @@ vi.mock('../preview/state.js', () => ({
   patchPreview: vi.fn(),
   previewManifestPath: async () => '/w/workshop-fix-x/.ronin-app/manifest.json',
   readPreviewOf: async () => null,
+  recordTimings: vi.fn(),
   reservations: () => ({ allocatePort: async () => 20000, releasePorts: vi.fn(), releaseSlots: vi.fn() }),
   writePreview: vi.fn(),
 }));
 
 const { startPreview } = await import('../preview/start.js');
+const { recordTimings, writePreview } = await import('../preview/state.js');
 
 const pr = { branch: 'fix/x', headSha: 'aaaaaaa', base: 'main' } as never;
 
@@ -79,6 +81,19 @@ describe('startPreview and its workshop', () => {
     await startPreview(7, pr);
 
     expect(calls).toEqual(['app true', 'room', 'up']);
+  });
+
+  it('keeps how long each step took and until the URL was ready, and tells it in the log', async () => {
+    const steps = [
+      { step: 'compose', ms: 165_000, outcome: 'ran' },
+      { step: 'baseUrl', ms: 3_000, outcome: 'ran' },
+    ];
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', steps });
+
+    await startPreview(7, pr);
+
+    expect(vi.mocked(writePreview).mock.calls.at(-1)?.[0].timings).toEqual({ kind: 'start', at: expect.any(String), steps, urlMs: expect.any(Number) });
+    expect(recordTimings).toHaveBeenCalledWith(7, {}, true);
   });
 
   it('takes the mark back when the build fails', async () => {

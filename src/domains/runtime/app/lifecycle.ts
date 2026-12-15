@@ -8,6 +8,7 @@ import { confineCompose } from '@domains/runtime/confine.js';
 import { appEnv, appProjectName, rewriteComposeConfig } from './env.js';
 import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState } from './state.js';
 import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
+import { timeStep, timeSteps } from './timings.js';
 
 // Brings the app up in `dir` (any checkout of the product repo: an
 // exploration worktree today, a slice's own worktree later). On failure it
@@ -58,14 +59,14 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
     }
     ctx.compose = ['docker', ...composeArgs(state)].join(' ');
 
-    for (const step of app.steps) await runStep(step, { appName, dir, state, ctx, options, logFile });
+    const steps = await timeSteps(app.steps, app.steps, (step) => runStep(step, { appName, dir, state, ctx, options, logFile }));
 
     await reservePorts([app.baseUrl], ctx, options);
     const baseUrl = renderTemplate(app.baseUrl, ctx).replace(/\/$/, '');
-    await waitForUrl(baseUrl, 120_000);
+    await timeStep('baseUrl', () => waitForUrl(baseUrl, 120_000), steps);
     await writeState(dir, { ...state, baseUrl, ctx });
     log.info(`aplicación ${appName}: arriba en ${baseUrl}`);
-    return { appName, app, dir, baseUrl, ctx, stateDir };
+    return { appName, app, dir, baseUrl, ctx, stateDir, steps };
   } catch (error) {
     log.error(`aplicación ${appName}: no levantó, bajando lo que alcanzó a arrancar`, error);
     await appDown(dir);
@@ -85,17 +86,18 @@ export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]
   const { ctx, baseUrl } = state;
   const logFile = join(await stateDirOf(dir), 'rerun.log');
   await host().fs.writeFile(logFile, '');
-  for (const step of steps) {
+  // The steps of the app it doesn't run again are told as skipped.
+  const timings = await timeSteps(app.steps, steps, async (step) => {
     try {
       await runStep(step, { appName: state.appName, dir, state, ctx, options: {}, logFile });
     } catch (error) {
       throw new Error(`falló "${stepLabel(step)}": ${(error as Error).message}`);
     }
-  }
-  await waitForUrl(baseUrl, 120_000);
+  });
+  await timeStep('baseUrl', () => waitForUrl(baseUrl, 120_000), timings);
   await writeState(dir, state);
   log.info(`aplicación ${state.appName}: actualizada en ${baseUrl} (${steps.length === 0 ? 'sin pasos' : steps.map(stepLabel).join(', ')})`);
-  return { appName: state.appName, app, dir, baseUrl, ctx, stateDir: await stateDirOf(dir) };
+  return { appName: state.appName, app, dir, baseUrl, ctx, stateDir: await stateDirOf(dir), steps: timings };
 }
 
 // Stops the app appUp left in `dir` without losing its data (#898, part
