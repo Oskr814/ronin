@@ -245,7 +245,7 @@ function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }
 // An issue of the repo, as ronin, with its number: what the model and
 // Linear's sync take (handOver, queueLinearAssignment). Where the tracker
 // doesn't number its issues by repo, on the code's GitHub (numbered-issues.ts).
-async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
+export async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
   const repo = await activeIssues();
   const work = await repo.issues.createAs({ title, body: signedAs(repo.issues.actor, body), project: repo.project }, null);
   // The number people call it by, the one at the end of its key (#12),

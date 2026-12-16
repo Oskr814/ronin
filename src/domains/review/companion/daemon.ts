@@ -38,7 +38,7 @@ import { claimNext, companionAges, failWaiting, finishPrQuestion, prThread, requ
 import type { CompanionRequest } from './types.js';
 import { BUILD_COMMANDS, changeHandlers } from './changes.js';
 import { editResume } from './resume.js';
-import { startPreviewActions, type PreviewActions } from './preview-actions.js';
+import { startCompanionActions, type CompanionActions } from './actions.js';
 import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
 
 const request = workerRequest<CompanionRequest>();
@@ -75,7 +75,7 @@ async function main(): Promise<void> {
     beat();
     let beating = setInterval(beat, BEAT_MS);
     let agent: LiveAgent | null = null;
-    let actions: PreviewActions | null = null;
+    let actions: CompanionActions | null = null;
     let stopping = false;
     const stop = () => {
       stopping = true;
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
         access: LiveAccess,
         resume: { resume: string; fork: boolean } | null,
         task: 'pr-question' | 'live-edit' = 'pr-question',
-        acting: PreviewActions | null = null,
+        acting: CompanionActions,
       ) => {
         const made = repoAgentNow.live({
           cwd: reading.dir,
@@ -114,7 +114,10 @@ async function main(): Promise<void> {
           access,
           configDir: reading.agentDir,
           ...(resume ?? {}),
-          ...(acting ? { commands: [...BUILD_COMMANDS, 'ronin-act'], env: acting.env, onSpawn: acting.server.bind } : {}),
+          // ronin-act always (issue.create); the repository's build tools, only to edit.
+          commands: access === 'edit' ? [...BUILD_COMMANDS, 'ronin-act'] : ['ronin-act'],
+          env: acting.env,
+          onSpawn: acting.server.bind,
         });
         made.onExit((why) => {
           if (agent === made) gone = why;
@@ -124,7 +127,16 @@ async function main(): Promise<void> {
 
         return made;
       };
-      let live = await startAgent('read', reading.resume ? { resume: reading.resume, fork: reading.fork } : null);
+      // The issue the PR closes, for a new one's Linear project: read when one is opened.
+      const fromIssue = async () => {
+        const [listed] = await code.code.listChanges(code.project, { branch: head.branch, first: 1 });
+        const key = listed?.closes.find((k) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`));
+
+        return key ? Number(key.slice(key.indexOf('#') + 1)) : undefined;
+      };
+      const acting = await startCompanionActions({ pr, workshop: reading, label: `compañero #${pr}`, fromIssue });
+      actions = acting;
+      let live = await startAgent('read', reading.resume ? { resume: reading.resume, fork: reading.fork } : null, 'pr-question', acting);
       let editing = false;
       // Whether the agent up now had a turn: only then is its session one to go on with.
       let answered = false;
@@ -136,8 +148,8 @@ async function main(): Promise<void> {
         const old = live;
         agent = null;
         await old.stop().catch(() => {});
-        actions ??= await startPreviewActions(pr, reading, `compañero #${pr}`);
-        live = await startAgent('edit', resume, 'live-edit', actions);
+        acting.allowEditing();
+        live = await startAgent('edit', resume, 'live-edit', acting);
         editing = true;
         log.info(`compañero ${repo}#${pr}: puede editar el taller`);
 
@@ -179,6 +191,7 @@ async function main(): Promise<void> {
         return (await refreshWorkshop(reading.dir, head.branch, `companion #${pr}`).catch(() => false)) ? cloneHead(reading) : at;
       };
       const answer = async (q: StoredQuestion) => {
+        acting.asking({ by: q.askedBy, path: q.path, from: q.from, to: q.to });
         const at = await cloneAt(q.headSha);
         const prFiles = await filesAt(q.headSha);
         // In a thread: what was asked in it before this one.
@@ -201,6 +214,7 @@ async function main(): Promise<void> {
       // The light presentation (part 3): its JSON checked against the diff;
       // one that doesn't hold, asked again once with why.
       const present = async (p: PresentationRow) => {
+        acting.asking(null);
         const key = { repo, pr, headSha: p.headSha };
         try {
           const at = await cloneAt(p.headSha);
@@ -254,10 +268,18 @@ async function main(): Promise<void> {
       const next = async (): Promise<(() => Promise<void>) | null> => {
         if (Date.now() >= busyUntil) {
           const a = await claimNextAction(db, repo, pr);
-          if (a) return async () => busy(await changes.action(a));
+          if (a)
+            return async () => {
+              acting.asking(null);
+              busy(await changes.action(a));
+            };
 
           const c = await claimNextChange(db, repo, pr);
-          if (c) return async () => busy(await changes.change(c));
+          if (c)
+            return async () => {
+              acting.asking({ by: c.askedBy, path: c.path, from: c.from, to: c.to });
+              busy(await changes.change(c));
+            };
         }
 
         const q = await claimNext(db, repo, pr);
@@ -305,7 +327,7 @@ async function main(): Promise<void> {
     } finally {
       clearInterval(beating);
       await (agent as LiveAgent | null)?.stop().catch(() => {});
-      await (actions as PreviewActions | null)?.server.close().catch(() => {});
+      await (actions as CompanionActions | null)?.server.close().catch(() => {});
       await stampCompanion(db, repo, pr, 'beat_at', null).catch(() => {});
       // Gone, not starting: what's asked from now on launches another (launch.ts).
       await stampCompanion(db, repo, pr, 'launched_at', null).catch(() => {});

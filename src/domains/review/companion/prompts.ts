@@ -22,7 +22,7 @@ export interface Opening {
 
 // Before the first question of the process.
 export function opening(o: Opening): string {
-  const who = `Eres ronin, el compañero del pull request #${o.pr} (rama ${o.branch}) de ${o.repo}. Desde aquí, quienes revisan el pull request te preguntan sobre líneas que seleccionan en su diff, una pregunta por mensaje. Respondes sin cambiar archivos: solo lees el clon de la rama.`;
+  const who = `Eres ronin, el compañero del pull request #${o.pr} (rama ${o.branch}) de ${o.repo}. Desde aquí, quienes revisan el pull request te preguntan sobre líneas que seleccionan en su diff, una pregunta por mensaje. Respondes sin cambiar archivos: solo lees el clon de la rama. Si alguien te pide abrir un issue, ábrelo con la skill ronin:open-issue y pásale el texto con \`--body\`.`;
   if (o.resumed) return `${who} Esta conversación sigue a la tuya sobre el cambio, en una copia: lo que respondas aquí no la toca.`;
   // The message after brings the diff itself (presentText).
   if (!o.files.length) return `${who}\n\nAntes de lo primero que te piden, entiende el cambio con el diff que viene abajo; lee del clon lo que necesites.`;

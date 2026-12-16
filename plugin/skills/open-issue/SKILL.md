@@ -32,6 +32,7 @@ ronin-act issue.create --title '<título>' --body-file <archivo fuera del checko
 ```
 
 - `--from-comment-id`: el id del comentario que lo pidió. Hace falta solo si la corrida atiende más de uno.
+- Desde el compañero de un pull request (en Archivos o el chat de la preview) no hay `--from-comment-id`, y mientras respondes no puedes escribir archivos: pasa el texto con `--body '<descripción>'`. ronin pone al final el pull request, el archivo y las líneas, y quién lo pidió.
 - `--assign-ronin true`: solo si el pedido dice explícitamente que lo tome ronin («y asignáselo a ronin», «hacelo vos»). Asignado, ronin empieza a trabajarlo enseguida. Si no, queda sin asignar, para que el equipo lo decida.
 
 Devuelve el número y la URL del issue. Ponlos en tu respuesta a ese comentario: «Abrí #123: <título>».
