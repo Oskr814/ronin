@@ -78,7 +78,8 @@ export function questionText(q: StoredQuestion, file: ChangedFile | undefined, c
 const CHANGE_ASKED = [
   `Si lo que escribe pide cambiar el código (hazlo, cámbialo, agrega…) y no es una pregunta, todavía no lo cambies: di en una o dos líneas qué cambiarías y en qué archivos, y termina con una línea aparte que empiece con \`CAMBIO:\` y diga el cambio completo, como se lo pedirías a quien lo hace sin haber leído esta conversación.`,
   `Mientras la conversación siga afinando ese cambio, cada respuesta termina otra vez con su línea \`CAMBIO:\`, con el cambio como quedó con todo lo que se dijo.`,
-  `Cuando la persona da el visto bueno (sí, dale, hazlo, aplícalo, o una última precisión junto con el visto bueno), responde en una línea qué se va a hacer y termina con una línea aparte que empiece con \`APLICAR:\` y el cambio completo, como quedó: ronin lo hace en ese momento. Si no queda claro que lo aprueba, pregúntalo y vuelve a terminar con \`CAMBIO:\`.`,
+  `Cuando la persona da el visto bueno (sí, hazlo, aplícalo, adelante, o una última precisión junto con el visto bueno), responde en una línea qué se va a hacer y termina con una línea aparte que empiece con \`APLICAR:\` y el cambio completo, como quedó: ronin lo hace en ese momento. Si no queda claro que lo aprueba, pregúntalo y vuelve a terminar con \`CAMBIO:\`.`,
+  `No anuncies que es un pedido de cambio ni le digas a la persona con qué palabras aprobarlo: la caja ya le ofrece hacerlo.`,
   `Si es una pregunta, no pongas ninguna de las dos líneas.`,
 ].join(' ');
 
