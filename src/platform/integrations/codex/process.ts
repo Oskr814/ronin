@@ -1,3 +1,4 @@
+import { sizeOf, type ModelSize } from '@platform/config/model-size.js';
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 
 // The app-server of a conversation (live.ts) starts here too: only this file starts codex.
@@ -42,13 +43,16 @@ export function codexLimitReset(text: string, now = new Date()): string | undefi
   return ms > 0 ? new Date(now.getTime() + ms).toISOString() : undefined;
 }
 
-// The model codex runs with. ronin's levels name Claude's models (opus,
-// sonnet, haiku): a Codex account maps them to its own (`models`), and
-// without a mapping runs its default. Any other name is codex's own.
-export function codexModel(model: string | undefined, models: Record<string, string> = {}): string | undefined {
+// The model codex runs with (#1048). A size of ronin's defaults (large,
+// medium, small, or the Claude name it used to be) goes to the account's
+// model for it (`sizes`), and without one to codex's default. A Claude id
+// isn't codex's: its default too. Any other name is codex's own.
+export function codexModel(model: string | undefined, sizes: Partial<Record<ModelSize, string>> = {}): string | undefined {
   if (!model) return undefined;
-  if (models[model]) return models[model];
-  if (/^(opus|sonnet|haiku)$|^claude-/i.test(model)) return undefined;
+
+  const size = sizeOf(model);
+  if (size) return sizes[size];
+  if (/^claude-/i.test(model)) return undefined;
 
   return model;
 }

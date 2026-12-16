@@ -22,13 +22,13 @@ afterEach(() => {
 });
 
 describe('agentModelFor / agentEffortFor', () => {
-  it('runs preview-data-delta on haiku and a deep task on the global default; a fast one with little effort (#739)', () => {
-    expect(agentModelFor('preview-data-delta')).toBe('haiku');
-    expect(agentModelFor('external-review')).toBe('opus');
+  it('runs preview-data-delta on the small size and a deep task on the global default; a fast one with little effort (#739, #1048)', () => {
+    expect(agentModelFor('preview-data-delta')).toBe('small');
+    expect(agentModelFor('external-review')).toBe('large');
     expect(agentEffortFor('preview-data-delta')).toBe('low');
     expect(agentEffortFor('prepare-preview-data')).toBe('medium');
     expect(agentEffortFor('external-review')).toBe('high');
-    expect(agentModelFor('write-update')).toBe('opus');
+    expect(agentModelFor('write-update')).toBe('large');
   });
 
   it('runs a task on its workspace’s choice for its level, over the code’s defaults (#739)', async () => {
@@ -51,7 +51,7 @@ describe('agentModelFor / agentEffortFor', () => {
     process.env.AGENT_MODEL_FIX_REVIEW = 'haiku';
     (config as unknown as { taskOverrides: unknown }).taskOverrides = { 'preview-data-delta': { model: 'sonnet', effort: 'medium' } };
 
-    expect(agentModelFor('fix-review')).toBe('opus');
+    expect(agentModelFor('fix-review')).toBe('large');
     expect(agentModelFor('preview-data-delta')).toBe('sonnet');
     expect(agentEffortFor('preview-data-delta')).toBe('medium');
   });
@@ -82,7 +82,7 @@ describe('a workspace on Codex (#1019)', () => {
     expect(chosen).toEqual({ fast: ['gpt-8-sol', 'medium'], own: ['gpt-8-sol', 'low'], deep: 'gpt-9-luna' });
   });
 
-  it("without levels chosen, runs fast and normal tasks on ronin's mid-size name, which the connection turns into the small model (#1048)", async () => {
+  it('without levels chosen, runs fast and normal tasks on the medium size, which Codex turns into the small model (#1048)', async () => {
     // Arrange
     (config as unknown as { taskOverrides: unknown }).taskOverrides = {};
     const codex = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/contoso', codex: { account: 'equipo', home: '' }, agent: { model: 'gpt-9-luna' } };
@@ -94,8 +94,8 @@ describe('a workspace on Codex (#1019)', () => {
     const onClaude = await withActiveRepo(claude, async () => run());
 
     // Assert
-    expect(onCodex).toEqual({ fast: 'sonnet', normal: 'sonnet', deep: 'gpt-9-luna' });
-    expect(onClaude).toEqual({ fast: 'sonnet', normal: 'opus', deep: 'opus' });
+    expect(onCodex).toEqual({ fast: 'medium', normal: 'medium', deep: 'gpt-9-luna' });
+    expect(onClaude).toEqual({ fast: 'medium', normal: 'opus', deep: 'opus' });
   });
 });
 
@@ -104,7 +104,7 @@ describe('per-account defaults (repos.json agent block)', () => {
     await withActiveRepo(limitedAccount, async () => {
       expect(defaultAgentModel()).toBe('sonnet');
       expect(agentModelFor('fix-review')).toBe('sonnet');
-      expect(agentModelFor('preview-data-delta')).toBe('haiku');
+      expect(agentModelFor('preview-data-delta')).toBe('small');
       expect(agentEffortFor('fix-e2e')).toBe('medium');
       expect(reviewWorkerModel()).toBe('haiku');
     });
@@ -119,9 +119,9 @@ describe('per-account defaults (repos.json agent block)', () => {
 
   it('leaves the global defaults for a repo without an agent block, and outside any repo', async () => {
     await withActiveRepo({ productRepo: 'a/b', productRepoPath: '/tmp/a' }, async () => {
-      expect(agentModelFor('fix-review')).toBe('opus');
-      expect(reviewWorkerModel()).toBe('sonnet');
+      expect(agentModelFor('fix-review')).toBe('large');
+      expect(reviewWorkerModel()).toBe('medium');
     });
-    expect(agentModelFor('fix-review')).toBe('opus');
+    expect(agentModelFor('fix-review')).toBe('large');
   });
 });

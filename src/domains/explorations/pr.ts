@@ -119,7 +119,7 @@ export async function explorationCommitSubject(dir: string, change: CommitChange
   const prefix = subjectPrefix(convention);
   try {
     const prompt = commitSubjectPrompt(prefix, convention, change.description);
-    const raw = await askAside({ label: 'commit', prompt, model: 'haiku', effort: defaultAgentEffort(), tools: 'none' }, dir);
+    const raw = await askAside({ label: 'commit', prompt, model: 'small', effort: defaultAgentEffort(), tools: 'none' }, dir);
     const subject = acceptSubject(raw, prefix);
     if (subject) return subject;
     log.info(`exploración: el asunto propuesto no sirve (${raw.trim().slice(0, 120)}), uso el de respaldo`);

@@ -450,24 +450,23 @@ describe('Codex connections (#921)', () => {
     expect(s.gh.sim.requests).toHaveLength(0);
   });
 
-  it("runs sonnet and haiku on the account's small model, unless the connection says otherwise (#1048)", async () => {
+  it("hands the agent the account's models, read when a run asks (#1048)", async () => {
     // Arrange
-    const listed = [
-      { value: 'gpt-inventado', name: 'Inventado', default: true, efforts: [] },
-      { value: 'gpt-inventado-mini', name: 'Inventado mini', efforts: [] },
-    ];
-    const s = await setup([codexRow(), codexRow({ id: '12', config: { account: 'equipo', models: { haiku: 'gpt-otro' } } })], {
-      agentModels: async () => listed,
+    const asked: string[] = [];
+    const listed = [{ value: 'gpt-inventado-mini', name: 'Inventado mini', efforts: [] }];
+    const s = await setup([codexRow()], {
+      agentModels: async (integration, account) => (asked.push(`${integration}:${account}`), listed),
     });
 
     // Act
-    const mapOf = async (id: string) => ((await s.registry.resolve(id, 'agent')) as unknown as { modelMap: Record<string, string> }).modelMap;
-    const plain = await mapOf('11');
-    const own = await mapOf('12');
+    const agent = await s.registry.resolve('11', 'agent');
+    const before = [...asked];
+    const sizes = await (agent as unknown as { sizes: () => Promise<unknown> }).sizes();
 
     // Assert
-    expect(plain).toEqual({ sonnet: 'gpt-inventado-mini', haiku: 'gpt-inventado-mini', opus: 'gpt-inventado' });
-    expect(own).toEqual({ sonnet: 'gpt-inventado-mini', haiku: 'gpt-otro' });
+    expect(before).toEqual([]);
+    expect(asked).toEqual(['codex:equipo']);
+    expect(sizes).toEqual({ large: 'gpt-inventado', medium: 'gpt-inventado-mini', small: 'gpt-inventado-mini' });
   });
 
   it('says what it cannot build: another role, an API key, no account', async () => {

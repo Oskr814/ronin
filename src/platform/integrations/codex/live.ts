@@ -27,6 +27,9 @@ export interface LiveCodexOptions extends LiveAgentOptions {
   codexHome: string;
   // A turn that found the account without a login (agent-login.ts).
   onLoginLost?: () => void;
+  // Its model as codex names it, read when it starts (#1048): a size of
+  // ronin's turns into one of the account's. Without it, `model` as it is.
+  resolveModel?: () => Promise<string | undefined>;
 }
 
 const CLIENT = { name: 'ronin', title: 'ronin', version: '1' };
@@ -92,6 +95,7 @@ export class LiveCodex implements LiveAgent {
   private turn: Turn | null = null;
   private exitListeners: Array<(why: string) => void> = [];
   private thread: string | null;
+  private model: string | undefined;
   private nextId = 0;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   // The changes each patch it asked for, by item: what the approval decides on.
@@ -99,6 +103,7 @@ export class LiveCodex implements LiveAgent {
 
   constructor(private readonly opts: LiveCodexOptions) {
     this.thread = opts.resume ?? null;
+    this.model = opts.model;
   }
 
   get sessionId(): string | null {
@@ -181,7 +186,7 @@ export class LiveCodex implements LiveAgent {
       this.call('turn/start', {
         threadId: this.thread,
         input: [{ type: 'text', text, text_elements: [] }],
-        ...(this.opts.model ? { model: this.opts.model } : {}),
+        ...(this.model ? { model: this.model } : {}),
         ...(this.opts.effort ? { effort: this.opts.effort } : {}),
       }).then(
         (result) => {
@@ -254,7 +259,8 @@ export class LiveCodex implements LiveAgent {
     this.send({ method: 'initialized' });
 
     const { opts } = this;
-    const settings = { cwd: opts.cwd, approvalPolicy: 'untrusted', sandbox: 'danger-full-access', ...(opts.model ? { model: opts.model } : {}) };
+    if (opts.resolveModel) this.model = await opts.resolveModel();
+    const settings = { cwd: opts.cwd, approvalPolicy: 'untrusted', sandbox: 'danger-full-access', ...(this.model ? { model: this.model } : {}) };
     const result = opts.resume
       ? await this.call(opts.fork ? 'thread/fork' : 'thread/resume', { threadId: opts.resume, ...settings, excludeTurns: true })
       : await this.call('thread/start', settings);

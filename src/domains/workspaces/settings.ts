@@ -1,3 +1,4 @@
+import { claudeModel } from '@platform/integrations/claude/model-name.js';
 import { tierOf } from '@platform/config/tiers.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
@@ -142,7 +143,7 @@ export async function settingsPageView(login: string, admin: boolean, entries: R
           valores: settingsView(await currentSettings()),
           tareas: tasksView(await currentSettings()),
           fixed: { previewPortRange: config.previewPortRange, runnerId: config.runnerId, githubLogin: config.githubLogin },
-          agente: { models: MODELS, efforts: EFFORTS, model: config.agentModel, effort: config.agentEffort },
+          agente: { models: MODELS, efforts: EFFORTS, model: claudeModel(config.agentModel), effort: config.agentEffort },
           portal: { url: config.portal.url },
           dashboard: { url: config.dashboard.url },
         }
@@ -170,7 +171,8 @@ function tasksView(file: SettingsFile) {
     tier: tierOf(task),
     model: file.tasks?.[task]?.model ?? '',
     effort: file.tasks?.[task]?.effort ?? '',
-    defaultModel: taskDefaultModel(task) ?? null,
+    // A size of ronin's, in the Claude page's names (#1048).
+    defaultModel: claudeModel(taskDefaultModel(task)) ?? null,
     defaultEffort: taskDefaultEffort(task) ?? null,
   }));
 }

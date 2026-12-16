@@ -22,6 +22,7 @@ import type { ActorProfile } from '@platform/db/schema.js';
 import { claudeArgs, claudeEnv, ClaudeTokenMissingError, spawnClaude, withClaudeConfig, type ClaudeOutcome } from './process.js';
 import { claudeQuotaKey } from './quota.js';
 import { LiveClaude } from './live.js';
+import { claudeModel, claudeSubagentModels } from './model-name.js';
 import { readClaudeModels } from './models.js';
 
 // The Claude agent behind the agent role's contract (#501, §4): a Claude
@@ -92,8 +93,11 @@ export class ClaudeAgent implements AgentIntegration {
     const label = task.label ?? `run ${task.runId}`;
     const stats: AgentStats = {};
     const env = claudeEnv(this.baseEnv, workspace.env ?? {}, this.capabilities.sealed);
+    // Its subagents' sizes in Claude's names (#1048).
+    if (task.subagentsFile) await claudeSubagentModels(task.subagentsFile);
     const args = claudeArgs(task.prompt, {
-      ...(task.model ? { model: task.model } : {}),
+      // A size of ronin's in Claude's names (#1048).
+      ...(task.model ? { model: claudeModel(task.model) } : {}),
       ...(task.effort ? { effort: task.effort } : {}),
       ...(task.subagentsFile ? { agentsFile: task.subagentsFile } : {}),
       ...(task.mcpConfigFile ? { mcpConfigFile: task.mcpConfigFile } : {}),

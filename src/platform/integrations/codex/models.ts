@@ -1,4 +1,5 @@
 import type { AgentModel } from '../contract/agent.js';
+import { sizeOf, type ModelSize } from '@platform/config/model-size.js';
 import type { AppServerCalls } from './app-server.js';
 
 // The models of a Codex account (#1019), as `model/list` of the app-server
@@ -47,17 +48,29 @@ export async function listCodexModels(server: AppServerCalls): Promise<AgentMode
 }
 
 // The account's small model (#1048): the first whose name says `mini`.
-// What ronin's names for a quick or a mid-size model (sonnet, haiku) run
-// with on Codex, when its connection doesn't say; null if it has none.
+// What ronin's medium and small sizes run with on Codex, when its
+// connection doesn't say; null if it has none.
 export function smallCodexModel(models: readonly AgentModel[]): string | null {
   return models.find((m) => /(^|[-_ .])mini($|[-_ .])/i.test(m.value))?.value ?? null;
 }
 
-// ronin's names → the account's models, from its list (#1048): sonnet and
-// haiku, its small one; opus stays Codex's default. What the connection
-// says (`config.models`) goes on top.
-export function codexModelDefaults(models: readonly AgentModel[]): Record<string, string> {
+// ronin's sizes → the account's models, from its list (#1048): medium and
+// small, its small one; large stays codex's default. What the connection
+// says (`config.models`) goes on top (codexSizes).
+export function codexSizeDefaults(models: readonly AgentModel[]): Partial<Record<ModelSize, string>> {
   const small = smallCodexModel(models);
 
-  return small ? { sonnet: small, haiku: small } : {};
+  return small ? { medium: small, small } : {};
+}
+
+// The connection's own (`config.models`, by size or by the Claude name it
+// used to be) over what the account's list gives.
+export function codexSizes(listed: readonly AgentModel[], own: Record<string, string> = {}): Partial<Record<ModelSize, string>> {
+  const sizes = codexSizeDefaults(listed);
+  for (const [name, model] of Object.entries(own)) {
+    const size = sizeOf(name);
+    if (size) sizes[size] = model;
+  }
+
+  return sizes;
 }

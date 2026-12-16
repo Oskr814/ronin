@@ -114,7 +114,8 @@ export const config = {
   // default — one did on 2026-10-11 and silently moved every agent to Sonnet
   // with medium effort, which made the review orchestrator skip its workers.
   // A workspace chooses its own (Ajustes → Workspaces); this is the default.
-  agentModel: 'opus' as string,
+  // A size (model-size.ts): each agent turns it into its own model.
+  agentModel: 'large' as string,
   agentEffort: 'high' as string,
   // Default global de CLAUDE_CONFIG_DIR — una entrada de repos.json puede
   // pisarlo por repo con su propio claudeConfigDir (ver repo-context.ts);
@@ -211,7 +212,7 @@ export const config = {
   // whatever model the run's Claude config uses — verifies and decides what
   // gets published, so a cheaper model here costs recall at most, not
   // precision. See docs/DESIGN.md §4.1.
-  externalReviewWorkerModel: 'sonnet' as string,
+  externalReviewWorkerModel: 'medium' as string,
   // A person's GitHub username, e.g. "oskr814" — not a machine hostname.
   // Same RUNNER_ID across every repo in repos.json (confirmed requirement:
   // one operator, not one runner per repo) — see docs/DESIGN.md §1 and §9.
@@ -367,24 +368,24 @@ export const defaultGithubLogin = () => githubDefaults.login;
 const TASK_MODEL_DEFAULTS: Record<string, string> = {
   // Reading routes and pages into a list: checked by parseDiscoveredFunctions
   // and merged by code, so a mid-size model is enough.
-  'explore-inventory': 'sonnet',
+  'explore-inventory': 'medium',
   // Classifying a handful of review comments; the supervisor applies them.
-  'explore-feedback': 'sonnet',
+  'explore-feedback': 'medium',
   // One screenshot of a draft change on the running app.
-  'explore-redo-after': 'sonnet',
+  'explore-redo-after': 'medium',
   // Reading a PR and its seeds, then a few API calls or inserts, checked by
   // reading them back.
-  'prepare-preview-data': 'sonnet',
+  'prepare-preview-data': 'medium',
   // Reading the base seed once per hash into a catalog every later preview
   // trusts: it has to get the cases right.
-  'preview-seed-catalog': 'sonnet',
+  'preview-seed-catalog': 'medium',
   // A failed step and its log into a fixed manifest, tried right after.
-  'preview-app-manifest': 'sonnet',
+  'preview-app-manifest': 'medium',
   // A yes/no on a preview's new commits, before paying for the run above.
-  'preview-data-delta': 'haiku',
+  'preview-data-delta': 'small',
   // The portal interview's answers, read against the analysis already made
   // (#225): no code to read, and the person is waiting on the page.
-  'portal-interview': 'sonnet',
+  'portal-interview': 'medium',
 };
 
 // The effort a task type runs with when nothing more specific says.

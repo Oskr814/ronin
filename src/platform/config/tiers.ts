@@ -40,16 +40,15 @@ export const tierOf = (taskType: string): Tier => TASK_TIER[taskType] ?? 'deep';
 // model with little effort, as those already ran; normal and deep, the
 // general, as before.
 export const TIER_DEFAULTS: Record<Tier, { model?: string; effort?: string }> = {
-  fast: { model: 'sonnet', effort: 'low' },
+  fast: { model: 'medium', effort: 'low' },
   normal: {},
   deep: {},
 };
 
-// With Codex (#1048): the normal level too goes with the mid-size name,
-// which its connection turns into the account's small model
-// (codexModelDefaults); without it, every normal task ran on Codex's
-// biggest. The deep one stays Codex's default.
+// With Codex (#1048): the normal level too goes with the medium size, which
+// Codex runs on the account's small model (codexSizes); without it, every
+// normal task ran on Codex's biggest. The deep one stays Codex's default.
 export const CODEX_TIER_DEFAULTS: Record<Tier, { model?: string; effort?: string }> = {
   ...TIER_DEFAULTS,
-  normal: { model: 'sonnet' },
+  normal: { model: 'medium' },
 };
