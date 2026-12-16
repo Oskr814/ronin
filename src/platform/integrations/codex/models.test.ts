@@ -6,7 +6,7 @@ import { join } from 'node:path';
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { CodexAgent } = await import('./agent.js');
-const { codexModelsOf } = await import('./models.js');
+const { codexModelDefaults, codexModelsOf, smallCodexModel } = await import('./models.js');
 const { codexCallsIn, codexRpcIn, installFakeCodex, scriptCodex } = await import('./simulator/fake-codex.js');
 
 // The models of a Codex account (#1019): model/list of an app-server, in
@@ -43,6 +43,27 @@ beforeEach(() => {
 
 const agent = () =>
   new CodexAgent({ connectionId: 'c', account: 'equipo', codexHome: accountHome, command, baseEnv: { PATH: process.env.PATH, OPENAI_API_KEY: 'sk-x' } });
+
+describe('smallCodexModel / codexModelDefaults (#1048)', () => {
+  it('takes the first model named mini for sonnet and haiku, and nothing when the account has none', () => {
+    // Arrange
+    const listed = [
+      { value: 'gpt-inventado', name: 'Inventado', efforts: [] },
+      { value: 'gpt-minimal-x', name: 'Minimal', efforts: [] },
+      { value: 'gpt-inventado-mini', name: 'Inventado mini', efforts: [] },
+    ];
+
+    // Act
+    const small = smallCodexModel(listed);
+    const defaults = codexModelDefaults(listed);
+    const none = codexModelDefaults(listed.slice(0, 2));
+
+    // Assert
+    expect(small).toBe('gpt-inventado-mini');
+    expect(defaults).toEqual({ sonnet: 'gpt-inventado-mini', haiku: 'gpt-inventado-mini' });
+    expect(none).toEqual({});
+  });
+});
 
 describe('codexModelsOf', () => {
   it('keeps the default, its efforts and the one it runs without being told, and leaves the hidden ones out', () => {

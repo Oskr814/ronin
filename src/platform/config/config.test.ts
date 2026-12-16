@@ -81,6 +81,22 @@ describe('a workspace on Codex (#1019)', () => {
     // Assert
     expect(chosen).toEqual({ fast: ['gpt-8-sol', 'medium'], own: ['gpt-8-sol', 'low'], deep: 'gpt-9-luna' });
   });
+
+  it("without levels chosen, runs fast and normal tasks on ronin's mid-size name, which the connection turns into the small model (#1048)", async () => {
+    // Arrange
+    (config as unknown as { taskOverrides: unknown }).taskOverrides = {};
+    const codex = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/contoso', codex: { account: 'equipo', home: '' }, agent: { model: 'gpt-9-luna' } };
+    const claude = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/contoso', agent: { model: 'opus' } };
+
+    // Act
+    const run = () => ({ fast: agentModelFor('live-edit'), normal: agentModelFor('write-update'), deep: agentModelFor('implement-slice') });
+    const onCodex = await withActiveRepo(codex, async () => run());
+    const onClaude = await withActiveRepo(claude, async () => run());
+
+    // Assert
+    expect(onCodex).toEqual({ fast: 'sonnet', normal: 'sonnet', deep: 'gpt-9-luna' });
+    expect(onClaude).toEqual({ fast: 'sonnet', normal: 'opus', deep: 'opus' });
+  });
 });
 
 describe('per-account defaults (repos.json agent block)', () => {

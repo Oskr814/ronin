@@ -44,3 +44,12 @@ export const TIER_DEFAULTS: Record<Tier, { model?: string; effort?: string }> = 
   normal: {},
   deep: {},
 };
+
+// With Codex (#1048): the normal level too goes with the mid-size name,
+// which its connection turns into the account's small model
+// (codexModelDefaults); without it, every normal task ran on Codex's
+// biggest. The deep one stays Codex's default.
+export const CODEX_TIER_DEFAULTS: Record<Tier, { model?: string; effort?: string }> = {
+  ...TIER_DEFAULTS,
+  normal: { model: 'sonnet' },
+};

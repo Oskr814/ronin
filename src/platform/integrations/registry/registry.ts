@@ -6,7 +6,7 @@ import { rememberedRepoCi } from '@platform/state/local-state.js';
 import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import type { RateLimitReading } from '@platform/integrations/github/rate-limit-headers.js';
 import { noteRateLimit } from '@platform/integrations/github/rate-limit.js';
-import type { AgentIntegration } from '@platform/integrations/contract/agent.js';
+import type { AgentIntegration, AgentModel } from '@platform/integrations/contract/agent.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
@@ -14,6 +14,7 @@ import type { IssuesIntegration } from '@platform/integrations/contract/issues.j
 import type { NotifyIntegration } from '@platform/integrations/contract/notify.js';
 import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
 import { CodexAgent } from '@platform/integrations/codex/agent.js';
+import { codexModelDefaults } from '@platform/integrations/codex/models.js';
 import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/client.js';
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
 import { GithubIssues } from '@platform/integrations/github/issues.js';
@@ -110,6 +111,9 @@ export interface RegistryOptions {
   jiraTransport?: (credential: { site: string; email: string; token: string }) => JiraTransport;
   // Where a GitHub App's installation tokens are minted and kept (#610).
   installations?: InstallationTokens;
+  // An agent account's models, as ronin read them last (#1019): what a
+  // Codex connection runs ronin's model names with when it doesn't say (#1048).
+  agentModels?: (integration: string, account: string) => Promise<readonly AgentModel[]>;
 }
 
 export { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
@@ -285,7 +289,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     if (!row.roles.includes(role as IntegrationRole)) throw new IntegrationError('unsupported', `la conexión ${row.name} no tiene el rol ${role}`);
     if (built.linear) return linearRole(row, built.linear.key, role);
     if (built.jira) return jiraRole(row, built.jira.credential, role, opts.store, opts.jiraTransport);
-    if (!github) return row.integration === 'codex' ? codexRole(row, role) : claudeRole(row, role);
+    if (!github) return row.integration === 'codex' ? await codexRole(row, role) : claudeRole(row, role);
 
     const base = { connectionId: row.id, client: github.client, profile: github.profile, identity: github.identity };
 
@@ -370,7 +374,7 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
   // A Codex account (#921): its `codex login` in its CODEX_HOME
   // (`config.codexHome`), and what it runs for ronin's model names
   // (`config.models`).
-  function codexRole(row: ConnectionRow, role: RegistryRole): CodexAgent {
+  async function codexRole(row: ConnectionRow, role: RegistryRole): Promise<CodexAgent> {
     if (role !== 'agent') throw new IntegrationError('unsupported', `${row.name}: Codex no tiene el rol ${role}`);
     if (row.credential_kind !== 'subscription')
       throw new IntegrationError('unsupported', `${row.name}: Codex corre con una suscripción, no con una credencial ${row.credential_kind ?? 'sin tipo'}`);
@@ -379,7 +383,10 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
     if (!account) throw new IntegrationError('invalid', `${row.name}: falta config.account, la cuenta de Codex`);
 
     const codexHome = typeof row.config.codexHome === 'string' ? row.config.codexHome : '';
-    const models = Object.fromEntries(Object.entries(objectOf(row.config.models)).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+    const own = Object.fromEntries(Object.entries(objectOf(row.config.models)).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+    // Without its own, sonnet and haiku go to the account's small model (#1048).
+    const listed = (await opts.agentModels?.('codex', account).catch(() => [])) ?? [];
+    const models = { ...codexModelDefaults(listed), ...own };
 
     return new CodexAgent({ connectionId: row.id, account, codexHome, models, profile: row.actor_profile ?? 'service_account' });
   }
@@ -425,6 +432,11 @@ export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions>): Co
   return createConnectionRegistry({
     store: dbConnectionStore(db),
     personTokens: connectedTokens(db, opts.credentialSecret ?? ''),
+    agentModels: async (integration, account) => {
+      const row = await db.selectFrom('agent_models').select('models').where('integration', '=', integration).where('account', '=', account).executeTakeFirst();
+
+      return Array.isArray(row?.models) ? (row.models as AgentModel[]) : [];
+    },
     ...opts,
   });
 }

@@ -1,4 +1,4 @@
-import { TIER_DEFAULTS, tierOf } from './tiers.js';
+import { CODEX_TIER_DEFAULTS, TIER_DEFAULTS, tierOf } from './tiers.js';
 import { resolve } from 'node:path';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
@@ -430,13 +430,16 @@ const taskOverride = (taskType: string) => {
   };
 };
 
+// The levels' defaults of the workspace's agent: Codex's own (#1048).
+const levelDefaults = (taskType: string) => (currentRepo()?.codex ? CODEX_TIER_DEFAULTS : TIER_DEFAULTS)[tierOf(taskType)];
+
 export function agentModelFor(taskType: string): string {
   return (
     currentRepo()?.agent?.models?.[taskType] ??
     taskOverride(taskType)?.model ??
     tierChoice(taskType)?.model ??
     TASK_MODEL_DEFAULTS[taskType] ??
-    TIER_DEFAULTS[tierOf(taskType)].model ??
+    levelDefaults(taskType).model ??
     defaultAgentModel()
   );
 }
@@ -447,7 +450,7 @@ export function agentEffortFor(taskType: string): string {
     taskOverride(taskType)?.effort ??
     tierChoice(taskType)?.effort ??
     TASK_EFFORT_DEFAULTS[taskType] ??
-    TIER_DEFAULTS[tierOf(taskType)].effort ??
+    levelDefaults(taskType).effort ??
     defaultAgentEffort()
   );
 }

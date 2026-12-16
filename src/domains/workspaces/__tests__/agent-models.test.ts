@@ -68,7 +68,9 @@ describe('readAgentModels', () => {
     await readAgentModels(agent, 'claude', 'northwind', () => NOW);
 
     expect(await agentModelsView()).toEqual({
-      lists: [{ integration: 'claude', account: 'northwind', models: LIST, measuredAt: NOW.toISOString(), triedAt: NOW.toISOString(), error: null }],
+      lists: [
+        { integration: 'claude', account: 'northwind', models: LIST, measuredAt: NOW.toISOString(), triedAt: NOW.toISOString(), error: null, small: null },
+      ],
     });
   });
 

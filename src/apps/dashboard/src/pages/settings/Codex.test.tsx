@@ -240,6 +240,44 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     expect(there.closest('.aj-row')!.textContent).toBe(words);
   });
 
+  // An empty fast or normal level runs on the account's small model (#1048).
+  const lunaList = (small: string | null) => {
+    const at = new Date().toISOString();
+    const luna = { value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: ['low', 'high'] };
+    const mini = { value: 'gpt-9-luna-mini', name: 'GPT-9-Luna mini', efforts: ['low'] };
+
+    return { lists: [{ integration: 'codex', account: 'equipo', models: [luna, mini], measuredAt: at, triedAt: at, error: null, small }] };
+  };
+  const emptyOption = (tier: string) => (screen.getByLabelText(`Modelo del nivel ${tier} en Northwind`) as HTMLSelectElement).options[0].textContent;
+
+  it('says an empty fast or normal level runs on the small model of the account', async () => {
+    // Arrange
+    agents = [CLAUDE, CODEX];
+    accounts = [account()];
+    models = lunaList('gpt-9-luna-mini');
+
+    // Act
+    show({ integration: 'codex' });
+    await screen.findByRole('option', { name: 'Por defecto (GPT-9-Luna)' });
+
+    // Assert
+    expect([emptyOption('rápido'), emptyOption('normal')]).toEqual(['Por defecto (GPT-9-Luna mini)', 'Por defecto (GPT-9-Luna mini)']);
+  });
+
+  it('says each task chooses when the account has no small model', async () => {
+    // Arrange
+    agents = [CLAUDE, CODEX];
+    accounts = [account()];
+    models = lunaList(null);
+
+    // Act
+    show({ integration: 'codex' });
+    await screen.findByRole('option', { name: 'Por defecto (GPT-9-Luna)' });
+
+    // Assert
+    expect(emptyOption('rápido')).toBe('El de cada tarea');
+  });
+
   // The models of each level, of the ones the account has (#1019).
   it("chooses each level's model from the account's list, and its effort from the model's", async () => {
     // Arrange

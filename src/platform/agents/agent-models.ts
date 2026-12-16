@@ -2,6 +2,7 @@ import { getDb } from '../db/db.js';
 import { log } from '../logger.js';
 import { EFFORTS, MODELS } from '../config/settings.js';
 import type { AgentIntegration, AgentModel } from '../integrations/contract/agent.js';
+import { smallCodexModel } from '../integrations/codex/models.js';
 
 // The models of each agent account (#1019): what the agent said it has the
 // last time ronin asked (AgentIntegration.models, which spends no quota),
@@ -21,14 +22,20 @@ export interface AgentModelsView {
   // The last time it was asked, and why it failed, if it did: the list stays as it was.
   triedAt: string;
   error: string | null;
+  // A Codex account's small model (#1048): what its fast and normal levels
+  // run with when none is chosen. Null without one, and for Claude.
+  small: string | null;
 }
 
 type Row = { integration: string; account: string; models: unknown; measured_at: Date | null; tried_at: Date; error: string | null };
 
+const modelsOf = (row: Row): AgentModel[] => (Array.isArray(row.models) ? (row.models as AgentModel[]) : []);
+
 const viewOf = (row: Row): AgentModelsView => ({
   integration: row.integration,
   account: row.account,
-  models: Array.isArray(row.models) ? (row.models as AgentModel[]) : [],
+  models: modelsOf(row),
+  small: row.integration === 'codex' ? smallCodexModel(modelsOf(row)) : null,
   measuredAt: row.measured_at ? new Date(row.measured_at).toISOString() : null,
   triedAt: new Date(row.tried_at).toISOString(),
   error: row.error,

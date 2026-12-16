@@ -45,3 +45,19 @@ export async function listCodexModels(server: AppServerCalls): Promise<AgentMode
 
   return codexModelsOf(data);
 }
+
+// The account's small model (#1048): the first whose name says `mini`.
+// What ronin's names for a quick or a mid-size model (sonnet, haiku) run
+// with on Codex, when its connection doesn't say; null if it has none.
+export function smallCodexModel(models: readonly AgentModel[]): string | null {
+  return models.find((m) => /(^|[-_ .])mini($|[-_ .])/i.test(m.value))?.value ?? null;
+}
+
+// ronin's names → the account's models, from its list (#1048): sonnet and
+// haiku, its small one; opus stays Codex's default. What the connection
+// says (`config.models`) goes on top.
+export function codexModelDefaults(models: readonly AgentModel[]): Record<string, string> {
+  const small = smallCodexModel(models);
+
+  return small ? { sonnet: small, haiku: small } : {};
+}
