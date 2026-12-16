@@ -8,8 +8,26 @@ import { fill, issueOf, type ScriptVars, type SkillScript } from './script.js';
 // asks a real agent to do it (plugin/skills/<skill>/SKILL.md): the same
 // files, commits and actions of ronin, with the texts of the demo's script.
 
+// What it reads in ronin's prompts. test/bin/scripted-claude-prompts.test.ts
+// builds the real prompts and checks each of these still finds its part.
+export const PROMPT = {
+  skill: /Usa la skill ronin:([\w-]+)/,
+  // The branch: of a run on a branch, or of a PR's checkout in detached HEAD.
+  branch: /rama (?:es )?"([^"]+)"/,
+  // The PR's branch, in resolve-conflicts.
+  merging: /que mergea "([^"]+)"/,
+  asksStatus: /pide estado/,
+  // A review thread to answer, by its first comment's id (fix-findings).
+  thread: /Hilo con primer comentario (\d+):/g,
+  // A request from the dashboard, by its id (fix-findings).
+  asked: /\(id (\d+), kind "command"/g,
+  reviewOutput: /Tu salida: (.+?), con esta forma/,
+  resolutionOutput: /Tu salida, el JSON de la skill: (.+)/,
+  trailer: /"(Ronin-Run: [^"]+)"/,
+};
+
 export function skillOf(prompt: string): string | null {
-  return /Usa la skill ronin:([\w-]+)/.exec(prompt)?.[1] ?? null;
+  return PROMPT.skill.exec(prompt)?.[1] ?? null;
 }
 
 export interface Run {
@@ -56,7 +74,7 @@ export const SKILLS: Record<string, Skill> = {
     await act(cwd, 'pr.create', { title: t.title, body: t.body });
     emit.step(`Abrí el pull request: ${t.title}`);
 
-    const status = /pide estado/.test(prompt) ? { status: 'done' } : {};
+    const status = PROMPT.asksStatus.test(prompt) ? { status: 'done' } : {};
     await act(cwd, 'result.report', { summary: t.summary, ...status });
 
     return t.summary;
@@ -64,9 +82,9 @@ export const SKILLS: Record<string, Skill> = {
 
   'fix-findings': async (run, t) => {
     const { cwd, prompt, emit } = run;
-    const threads = [...prompt.matchAll(/Hilo con primer comentario (\d+):/g)].map((m) => Number(m[1]));
+    const threads = [...prompt.matchAll(PROMPT.thread)].map((m) => Number(m[1]));
     // Only the requests from the dashboard: pr.reply answers them there.
-    const asked = [...prompt.matchAll(/\(id (\d+), kind "command"/g)].map((m) => Number(m[1]));
+    const asked = [...prompt.matchAll(PROMPT.asked)].map((m) => Number(m[1]));
 
     for (const commentId of threads) {
       await act(cwd, 'pr.reply', { commentId, body: t.reply });
@@ -89,7 +107,7 @@ export const SKILLS: Record<string, Skill> = {
   },
 
   'review-pr': async ({ prompt, emit }, t) => {
-    const output = /Tu salida: (.+?), con esta forma/.exec(prompt)?.[1];
+    const output = PROMPT.reviewOutput.exec(prompt)?.[1];
     if (!output) throw new Error('el prompt no dice dónde va la salida');
 
     writeJson(output, { findings: [], resolveThreads: [], mentionReplies: [] });
@@ -100,7 +118,7 @@ export const SKILLS: Record<string, Skill> = {
 
   'resolve-conflicts': async (run, t) => {
     const { cwd, prompt, emit } = run;
-    const output = /Tu salida, el JSON de la skill: (.+)/.exec(prompt)?.[1]?.trim();
+    const output = PROMPT.resolutionOutput.exec(prompt)?.[1]?.trim();
     if (!output) throw new Error('el prompt no dice dónde va la salida');
 
     const files = await finishRebase(run);
@@ -143,9 +161,11 @@ export async function textsFor(run: Run): Promise<Texts> {
 }
 
 // The branch as the prompt names it (a detached HEAD has none), or git's.
+export const namedBranch = (prompt: string): string | null => (PROMPT.branch.exec(prompt) ?? PROMPT.merging.exec(prompt))?.[1] ?? null;
+
 async function branchOf({ cwd, prompt }: Run): Promise<string> {
-  const named = /rama (?:es )?"([^"]+)"/.exec(prompt) ?? /que mergea "([^"]+)"/.exec(prompt);
-  if (named) return named[1];
+  const named = namedBranch(prompt);
+  if (named) return named;
 
   const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => 'HEAD');
 
@@ -180,7 +200,7 @@ async function gitAs(cwd: string, args: string[]): Promise<string> {
 
 // The commit of everything in the checkout, with the run's trailer when the prompt asks for one.
 async function commit({ cwd, prompt }: Run, message: string, amend: boolean): Promise<void> {
-  const trailer = /"(Ronin-Run: [^"]+)"/.exec(prompt)?.[1];
+  const trailer = PROMPT.trailer.exec(prompt)?.[1];
   await git(cwd, ['add', '-A']);
   await gitAs(cwd, ['commit', '-q', ...(amend ? ['--amend', '--no-edit'] : ['-m', message]), ...(trailer ? ['--trailer', trailer] : [])]);
 }

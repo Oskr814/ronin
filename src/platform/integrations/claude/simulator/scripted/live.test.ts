@@ -1,12 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { liveArgs } = await import('@platform/integrations/claude/live.js');
 const { spawnClaudeStream } = await import('@platform/integrations/claude/process.js');
+const { converse: converseIn } = await import('./live.js');
 
 // The scripted claude of the demo (#1018) in a live conversation: one
 // process for the whole session, a turn per message, as ronin's LiveClaude
@@ -39,12 +41,13 @@ interface Conversation {
   stop(): Promise<void>;
 }
 
-async function converse(opts: { resume?: string; fork?: boolean; partialText?: boolean } = {}): Promise<Conversation> {
+async function converse(opts: { resume?: string; fork?: boolean; partialText?: boolean; configDir?: string } = {}): Promise<Conversation> {
   const events: Event[] = [];
   const waiting: Array<{ type: string; seen: number; done: (e: Event) => void; fail: (e: Error) => void }> = [];
-  const args = liveArgs({ pluginDir: join(dir, 'plugin'), access: 'edit', ...opts });
-  // Its sessions in a temporary directory of the test's own.
-  const env = { PATH: process.env.PATH, HOME: dir, TMPDIR: dir };
+  const { configDir, ...given } = opts;
+  const args = liveArgs({ pluginDir: join(dir, 'plugin'), access: 'edit', ...given });
+  // Its sessions under a home of the test's own, or the config dir given.
+  const env = { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}) };
 
   const stream = await spawnClaudeStream({
     command: process.execPath,
@@ -227,4 +230,70 @@ describe('the scripted claude in a live conversation', () => {
     },
     SLOW,
   );
+
+  it(
+    'goes on as the same skill when it cannot keep the session on disk',
+    async () => {
+      const configDir = join(dir, 'config');
+      mkdirSync(configDir);
+      // Where it keeps the sessions is a file: it can't make the directory.
+      writeFileSync(join(configDir, 'scripted-claude'), '');
+      const live = await converse({ configDir });
+
+      const first = await live.ask(`${intro}\n\nQueremos un descuento en el carrito.`);
+      const second = await live.ask('Que sea por cliente.');
+      await live.stop();
+
+      expect(first).toMatchObject({ type: 'result', is_error: false });
+      expect(second).toMatchObject({ type: 'result', is_error: false });
+      expect(second.result).not.toMatch(/no tiene guion/);
+      expect(sections()).toBe(2);
+    },
+    SLOW,
+  );
+
+  it(
+    'keeps the session in the config dir of the user that runs it',
+    async () => {
+      const configDir = join(dir, 'config');
+      const live = await converse({ configDir });
+      const first = await live.ask(`${intro}\n\nQueremos un descuento en el carrito.`);
+      await live.stop();
+
+      const resumed = await converse({ configDir, resume: first.session_id });
+      const second = await resumed.ask('Que sea por cliente.');
+      await resumed.stop();
+
+      expect(existsSync(join(configDir, 'scripted-claude', `${first.session_id}.json`))).toBe(true);
+      expect(existsSync(join(dir, 'scripted-claude'))).toBe(false);
+      expect(second.result).not.toMatch(/no tiene guion/);
+      expect(sections()).toBe(2);
+    },
+    SLOW,
+  );
+});
+
+describe('the turns of the scripted claude', () => {
+  it('play the next turn after one whose output failed', async () => {
+    const input = new PassThrough();
+    const lines: string[] = [];
+    let failed = false;
+    const print = (line: string) => {
+      if (!failed) {
+        failed = true;
+        throw new Error('write EPIPE');
+      }
+
+      lines.push(line);
+    };
+    const turn = (text: string) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })}\n`;
+
+    const done = converseIn([], input, print);
+    input.write(turn('Usa la skill ronin:otra. Uno.'));
+    input.end(turn('Usa la skill ronin:otra. Dos.'));
+    const code = await done;
+
+    expect(code).toBe(0);
+    expect(lines.map((l) => JSON.parse(l).type)).toContain('result');
+  });
 });

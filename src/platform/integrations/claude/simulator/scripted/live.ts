@@ -70,11 +70,7 @@ export const LIVE_SKILLS: Record<string, LiveSkill> = {
 
   // Only the skill's JSON (plugin/skills/present-pr), over the files the prompt lists.
   'present-pr': async ({ text, script }) => {
-    const listed = /archivos, todos:\n```\n([\s\S]*?)\n```/.exec(text)?.[1] ?? '';
-    const paths = listed
-      .split('\n')
-      .map((line) => /^(.+) \(\w+, \+\d+ −\d+\)$/.exec(line)?.[1])
-      .filter((path): path is string => Boolean(path));
+    const paths = presentedPaths(text);
 
     return JSON.stringify({
       summary: [script.summary, script.body].filter(Boolean),
@@ -92,7 +88,18 @@ export const LIVE_SKILLS: Record<string, LiveSkill> = {
   },
 };
 
-const specDirOf = (text: string) => /El spec va en la carpeta (\S+?)\/? \(/.exec(text)?.[1] ?? null;
+// What it reads in ronin's prompts of a conversation, as skills.ts's PROMPT.
+export const specDirOf = (text: string): string | null => /El spec va en la carpeta (\S+?)\/? \(/.exec(text)?.[1] ?? null;
+
+// The files present-pr's prompt lists, each `path (status, +n −m)`.
+export function presentedPaths(text: string): string[] {
+  const listed = /archivos, todos:\n```\n([\s\S]*?)\n```/.exec(text)?.[1] ?? '';
+
+  return listed
+    .split('\n')
+    .map((line) => /^(.+) \(\w+, \+\d+ −\d+\)$/.exec(line)?.[1])
+    .filter((path): path is string => Boolean(path));
+}
 
 function categoryOf(path: string): string {
   if (/\.(test|spec)\.\w+$/.test(path)) return 'tests';
@@ -102,6 +109,15 @@ function categoryOf(path: string): string {
 }
 
 class Interrupted extends Error {}
+
+// Without where to keep it, the session only loses its skill: the turn goes on.
+function remember(sessionId: string, skill: string, dir: string | null): void {
+  try {
+    rememberSkill(sessionId, skill, dir ?? undefined);
+  } catch {
+    // A resumed process won't know the skill: it answers that it has no script.
+  }
+}
 
 const textOf = (message: { message?: { content?: unknown } }): string => {
   const content = message.message?.content;
@@ -125,7 +141,7 @@ export async function converse(
 
   // A copy of the session goes on as its skill.
   const carried = resume && sessionId !== resume ? skillOfSession(resume) : null;
-  if (resume && carried) rememberSkill(sessionId, carried, dirOfSession(resume) ?? undefined);
+  if (resume && carried) remember(sessionId, carried, dirOfSession(resume));
 
   // The turns received, and the last of them an interrupt stopped.
   let received = 0;
@@ -151,14 +167,13 @@ export async function converse(
   };
 
   const play = async (n: number, text: string, skill: string | null) => {
-    print(init(sessionId));
-
     const pause = async () => {
       await sleep(PAUSE_MS);
       if (n <= interrupted) throw new Interrupted();
     };
 
     try {
+      print(init(sessionId));
       await pause();
 
       const run = skill ? LIVE_SKILLS[skill] : undefined;
@@ -194,10 +209,11 @@ export async function converse(
       const text = textOf(message);
       // The skill as the turn arrives: an interrupted first turn still names it.
       const named = skillOf(text);
-      if (named && CONVERSATIONS.has(named)) rememberSkill(sessionId, named, specDirOf(text) ?? undefined);
+      if (named && CONVERSATIONS.has(named)) remember(sessionId, named, specDirOf(text));
       const skill = named ?? skillOfSession(sessionId);
 
-      turns = turns.then(() => play(n, text, skill));
+      // A turn that fails even to say so doesn't stop the ones after it.
+      turns = turns.then(() => play(n, text, skill)).catch(() => {});
       continue;
     }
 
