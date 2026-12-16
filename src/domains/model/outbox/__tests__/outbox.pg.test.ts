@@ -434,6 +434,32 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
     expect(before).toBe(false);
   });
 
+  it('keeps the child work of each task it gets back, by its task, with its key', async () => {
+    const task = (
+      await db.insertInto('tasks').values({ work_id: work, position: 1, title: 'La tabla', state: 'pending' }).returning('id').executeTakeFirstOrThrow()
+    ).id;
+    await enqueueWrite(
+      db,
+      {
+        connectionId: appConn,
+        operation: 'issues.reflectTasks',
+        payload: { ref: issue, tasks: [{ position: 1, title: 'La tabla', state: 'pending', change: null, key: task, body: 'Lo que hace', dependsOn: [] }] },
+        key: 'tasks-children',
+        onBehalfOf: null,
+        concerns: { type: 'work', id: work },
+      },
+      clock,
+    );
+
+    const summary = await dispatch();
+
+    const child = issues.world.subWorks(issue)[0]!;
+    expect(summary.sent).toBe(1);
+    expect(await db.selectFrom('external_refs').select(['entity_id', 'kind', 'external_id', 'key']).where('entity_type', '=', 'task').execute()).toEqual([
+      { entity_id: task, kind: 'work', external_id: child.ref.id, key: child.key },
+    ]);
+  });
+
   it('fails an operation the connection does not support without calling it, as a block', async () => {
     const noSubtasks = new FakeIssues({ connectionId: appConn, clock, capabilities: { tasks: 'none', subWorks: false } });
     const ref = noSubtasks.world.createWork({ title: 'El total' });

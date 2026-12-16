@@ -22,7 +22,7 @@ import type { GithubClient } from './client.js';
 import { close, commentAs, createAs, type GithubIssuesCore } from './issues/person.js';
 import { searchIssues } from './issues/search.js';
 import { reflectSubIssues } from './issues/sub-works.js';
-import { hasSubWorks } from '../contract/sub-works.js';
+import { hasSubWorks, type SubWorkRef } from '../contract/sub-works.js';
 import { assigned, closedWorks, openWorks } from './issues/lists.js';
 import {
   commentOnce,
@@ -241,11 +241,12 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
   // Without it, the slice checklist of its description: the lines it had
   // are replaced, the rest of the description stays. Already like that:
   // nothing.
-  async reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+  async reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[] | void> {
     const { repo, number } = this.parseRef(ref);
     if (hasSubWorks(tasks)) {
       const core = {
         client: this.client,
+        connectionId: this.connectionId,
         create: (w: NewWork, k: IdempotencyKey) => this.create(w, k),
         readIssue: (r: Repo, n: number) => this.readIssue(r, n),
       };

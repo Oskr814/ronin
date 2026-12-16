@@ -1,29 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
-import { Dot } from '@apps/dashboard/src/lib/runs.js';
-import { ofProject, progressText, projectOfItem, projectRef, shortKey, type Project } from '@apps/dashboard/src/lib/projects.js';
+import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
+import { ofProject, progressText, ProjectIcon, projectOfItem, projectRef, shortKey, type Project } from '@apps/dashboard/src/lib/projects.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { useSnapshot, useWords } from '../hooks.js';
 import { IssueMark, openIssue, openNumbers } from '../sidebar/ProjectRow.js';
 import { itemById, openProject, type Item } from '../state.js';
 
-// A tracker's project's issues (#954), with the format of a spec's slices:
+// A tracker's project's issues (#954), with the format of an issue's slices (SlicesCtx):
 // on its page's context column, and on one of its issues'. `current`: the
 // issue whose page it is.
 export function ProjectIssues({ project, current }: { project: Project; current?: string }) {
   const w = useWords()(project.repo);
+  const done = project.issues.filter((i) => i.done).length;
   return (
     <section className="orch">
       <h3>
         {capital(w.issue.many)} {ofProject(project)}
       </h3>
-      <div className="parent">
-        <Dot cls={project.open ? 'live' : 'pending'} />
+      <div className="sl-head">
+        <ProjectIcon label={capital(project.term.one)} />
         <button className="slt" title={project.title} onClick={() => openProject(project.id)}>
-          {projectRef(project)}
+          {project.key ? `${projectRef(project)} · ${project.title}` : project.title}
         </button>
-        <small>{progressText(project)}</small>
+        <span className="ring-c" title={progressText(project)}>
+          <ProgressRing done={done} total={project.issues.length} />
+          {done} / {project.issues.length}
+        </span>
       </div>
-      <div className="kidsx">
+      <ol className="sl-list">
         {project.issues.map((issue) => {
           const item = itemById(issue.item);
           const prs = openNumbers(issue, item);
@@ -35,17 +39,20 @@ export function ProjectIssues({ project, current }: { project: Project; current?
                 ? prs.map((n) => w.change.ref(n)).join(', ')
                 : issue.state.toLowerCase();
           return (
-            <div key={issue.item} className={`sl${issue.done || prs.length || item?.status === 'running' ? '' : ' pending'}`}>
+            <li key={issue.item} className={current === issue.item ? 'here' : undefined}>
               <IssueMark issue={issue} item={item} repo={project.repo} />
-              <button className={`slt${current === issue.item ? ' cur' : ''}`} onClick={() => openIssue(project, issue)}>
-                {shortKey(issue.key)} · {issue.title}
-              </button>
-              <span />
-              <small>{text}</small>
-            </div>
+              <div className="b">
+                <button className="slt" onClick={() => openIssue(project, issue)}>
+                  {issue.title}
+                </button>
+                <small>
+                  {shortKey(issue.key)} · {text}
+                </small>
+              </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
     </section>
   );
 }

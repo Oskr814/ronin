@@ -2,7 +2,7 @@ import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, workItemId } from '@domains/model/keys.js';
 import type { WorkPause } from '@domains/model/types.js';
-import type { IssueView } from './types.js';
+import type { IssueView, SliceIssue } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
 // model, not from the tracker's labels and checklist. A work's state, its
@@ -21,6 +21,14 @@ function linkedView(repo: string, key: string, url: string | null, state: Linked
   if (number === null) return [];
 
   return [{ number, url: url ?? '', state, ...(typeof replacement === 'number' ? { replacedBy: replacement } : {}) }];
+}
+
+// A slice's issue in the tracker (#1002), by the id its page opens with:
+// GitHub's by its key (owner/repo#122), another tracker's after its workspace.
+function sliceIssue(workspace: string, connectionId: string, id: string, url: string | null, key: string | null): SliceIssue {
+  const shown = key ?? id;
+
+  return { id: workItemId(shown, workspace), key: shown, url: url ?? '', tracker: { connectionId, kind: 'work', id, ...(url ? { url } : {}) } };
 }
 
 // The repo's open works (not done nor discarded), the newest first.
@@ -58,7 +66,23 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .leftJoin('external_refs as ref', (join) =>
         join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
       )
-      .select(['tasks.work_id', 'tasks.position', 'tasks.title', 'tasks.state', 'ref.external_id'])
+      // Its child work in the tracker, with its detail (#1002): a slice's issue.
+      .leftJoin('external_refs as child', (join) =>
+        join.onRef('child.entity_id', '=', 'tasks.id').on('child.entity_type', '=', 'task').on('child.kind', '=', 'work'),
+      )
+      .select([
+        'tasks.work_id',
+        'tasks.position',
+        'tasks.title',
+        'tasks.state',
+        'tasks.body',
+        'tasks.depends_on',
+        'ref.external_id',
+        'child.connection_id as child_connection',
+        'child.external_id as child_id',
+        'child.url as child_url',
+        'child.key as child_key',
+      ])
       .where('tasks.work_id', 'in', ids)
       .orderBy('tasks.position')
       .execute(),
@@ -105,9 +129,16 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
     const github = GITHUB_KEY.exec(key);
     const number = github && github[1].toLowerCase() === repo.toLowerCase() ? Number(github[2]) : undefined;
     const slices = tasks
-      .filter((t) => t.work_id === work.id)
+      .filter((t, i) => t.work_id === work.id && tasks.findIndex((o) => o.work_id === t.work_id && o.position === t.position) === i)
       // A slice counts from 0; a task's position, from 1.
-      .map((t) => ({ index: t.position - 1, title: t.title, checked: t.state === 'merged', prNumber: prNumberIn(repo, t.external_id) }));
+      .map((t) => ({
+        index: t.position - 1,
+        title: t.title,
+        checked: t.state === 'merged',
+        prNumber: prNumberIn(repo, t.external_id),
+        ...(t.body !== null ? { dependsOn: t.depends_on.map((n) => n - 1) } : {}),
+        ...(t.child_id && t.child_connection ? { issue: sliceIssue(work.slug, t.child_connection, t.child_id, t.child_url, t.child_key) } : {}),
+      }));
     const prs = loose.filter((c) => c.work_id === work.id).flatMap((c) => prNumberIn(repo, c.external_id) ?? []);
     // The ones linked by hand (#945), several since #956: open or merged, then closed.
     const linked: LinkedView[] = [

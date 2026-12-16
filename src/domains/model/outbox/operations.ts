@@ -3,7 +3,7 @@ import { signature, withFooter } from '@platform/integrations/contract/signature
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { log } from '@platform/logger.js';
 import type { Notification } from '@platform/integrations/contract/notify.js';
-import type { WriteRole, Roles, OperationName, OperationPayloads } from './types.js';
+import type { WriteRole, Roles, OperationName, OperationPayloads, MadeChildren } from './types.js';
 
 // The writes the outbox sends (#501, §7), one entry per operation: the role
 // whose contract it runs on, its payload, whether its text gets the visible
@@ -20,7 +20,7 @@ interface Operation<R extends WriteRole, P> {
   // that doesn't tell ronin apart from a person. Without it, the operation
   // writes nothing a person would read as theirs.
   sign?: (payload: P, footer: string) => P;
-  run(integration: Roles[R], payload: P, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef | void>;
+  run(integration: Roles[R], payload: P, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef | MadeChildren | void>;
 }
 
 type OperationTable = { [O in OperationName]: Operation<OperationRole<O>, OperationPayloads[O]> };
@@ -42,10 +42,11 @@ export const OPERATIONS: OperationTable = {
   },
   'issues.reflectTasks': {
     role: 'issues',
-    run: (issues, p) => {
+    run: async (issues, p) => {
       if (!issues.reflectTasks) throw unsupported('issues.reflectTasks', 'tasks');
 
-      return issues.reflectTasks(p.ref, p.tasks);
+      const children = await issues.reflectTasks(p.ref, p.tasks);
+      return children?.length ? { children } : undefined;
     },
   },
   // Only a link from the tracker's issue to its change: one that doesn't go

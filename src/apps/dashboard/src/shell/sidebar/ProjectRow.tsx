@@ -54,8 +54,9 @@ export function ProjectRow({ project, followed = false }: { project: Project; fo
       </span>
     </button>
   );
+  // In its box with its issues (#1002), as an issue with its slices.
   return (
-    <>
+    <div className="pgroup">
       {followed ? (
         <div className="follow-row">
           {row}
@@ -89,6 +90,6 @@ export function ProjectRow({ project, followed = false }: { project: Project; fo
           );
         })}
       </div>
-    </>
+    </div>
   );
 }

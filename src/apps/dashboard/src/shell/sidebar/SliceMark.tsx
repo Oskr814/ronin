@@ -1,5 +1,6 @@
 import { GhIcon } from '@apps/dashboard/src/lib/github.js';
 import { Dot, RunDot } from '@apps/dashboard/src/lib/runs.js';
+import type { Snapshot } from '@apps/dashboard/src/api.js';
 import type { Item } from '../state.js';
 
 export type Slice = NonNullable<Item['slices']>[number];
@@ -14,13 +15,30 @@ export function workingSlice(issue: Item): number | null {
   return run.sliceIndex;
 }
 
-// A slice: its PR's icon, the running dot while ronin works on it, or the
-// pending dot while it has no PR.
-export const SliceMark = ({ slice, repo, working = false }: { slice: Slice; repo?: string; working?: boolean }) =>
-  working ? (
-    <RunDot state="running" />
-  ) : slice.status === 'pending' ? (
-    <Dot cls="pending" />
-  ) : (
-    <GhIcon kind="pr" state={slice.status === 'open' ? (slice.draft ? 'draft' : 'open') : slice.status} repo={repo} />
-  );
+// The page of one of an issue's slices: its issue in the tracker (#1002)
+// or its PR. `id` is the open page's.
+export const isSlicePage = (issue: Item, slice: Slice, id: string | null) =>
+  id !== null && (slice.issue?.id === id || (slice.prNumber !== null && `${issue.repo}#${slice.prNumber}` === id));
+
+// The issue and slice whose page `id` is, when it's one.
+export function sliceOfPage(snap: Pick<Snapshot, 'items'> | null | undefined, id: string | null): { issue: Item; slice: Slice } | null {
+  for (const issue of snap?.items ?? []) {
+    const slice = issue.slices?.find((s) => isSlicePage(issue, s, id));
+    if (slice) return { issue, slice };
+  }
+
+  return null;
+}
+
+// A slice, as one of a project's issues (IssueMark): the running dot while
+// ronin works on it; its PR's icon while it has one open, or closed without
+// merging; otherwise its issue's, open or done. One planned before #1002
+// has no issue: the pending dot until it has a PR, then its PR's icon.
+export function SliceMark({ slice, repo, working = false }: { slice: Slice; repo?: string; working?: boolean }) {
+  if (working) return <RunDot state="running" />;
+  if (slice.issue && (slice.status === 'pending' || slice.status === 'merged'))
+    return <GhIcon kind="issue" state={slice.status === 'merged' ? 'completed' : 'open'} repo={repo} />;
+  if (slice.status === 'pending') return <Dot cls="pending" />;
+
+  return <GhIcon kind="pr" state={slice.status === 'open' ? (slice.draft ? 'draft' : 'open') : slice.status} repo={repo} />;
+}

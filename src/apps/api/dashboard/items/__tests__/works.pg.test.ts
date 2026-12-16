@@ -173,6 +173,51 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     expect(found.number).toBeUndefined();
   });
 
+  it('gives each slice planned with its detail what it needs and its issue in the tracker, by the id its page opens with (#1002)', async () => {
+    await db.updateTable('workspaces').set({ issues_connection_id: linear }).where('id', '=', workspace).execute();
+    const work = await addWork('ENG-40', 'in_progress', { connection: linear });
+    const [first, second] = await db
+      .insertInto('tasks')
+      .values([
+        { work_id: work, position: 1, title: 'La tabla', state: 'merged', body: 'Lo que hace', depends_on: '[]' },
+        { work_id: work, position: 2, title: 'La pantalla', state: 'pending', body: 'Lo otro', depends_on: '[1]' },
+      ])
+      .returning('id')
+      .execute();
+    await db
+      .insertInto('external_refs')
+      .values({
+        entity_type: 'task',
+        entity_id: second!.id,
+        connection_id: linear,
+        kind: 'work',
+        external_id: 'uuid-42',
+        url: 'https://linear.app/northwind/issue/ENG-42',
+        key: 'ENG-42',
+      })
+      .execute();
+
+    const [found] = await modelWorks(db, REPO);
+
+    expect(first).toBeDefined();
+    expect(found!.slices).toEqual([
+      { index: 0, title: 'La tabla', checked: true, prNumber: null, dependsOn: [] },
+      {
+        index: 1,
+        title: 'La pantalla',
+        checked: false,
+        prNumber: null,
+        dependsOn: [0],
+        issue: {
+          id: 'tienda/ENG-42',
+          key: 'ENG-42',
+          url: 'https://linear.app/northwind/issue/ENG-42',
+          tracker: { connectionId: linear, kind: 'work', id: 'uuid-42', url: 'https://linear.app/northwind/issue/ENG-42' },
+        },
+      },
+    ]);
+  });
+
   it("gives a work its PRs outside its slices, open or merged, its spec's, so its page opens on it (#772)", async () => {
     await db.updateTable('workspaces').set({ issues_connection_id: linear }).where('id', '=', workspace).execute();
     const work = await addWork('ENG-15', 'new', { connection: linear });

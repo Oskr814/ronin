@@ -15,6 +15,7 @@ import {
   type WorkType,
 } from '../contract/issues.js';
 import { reflectJiraSubWorks } from './sub-works.js';
+import type { SubWorkRef } from '../contract/sub-works.js';
 import type { TrackerStatuses } from '../contract/states.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
@@ -250,9 +251,10 @@ export class JiraIssues implements IssuesIntegration {
 
   // With the detail of every task, the issues of an epic (#1002, sub-works.ts).
   // Without it, JIRA doesn't show them (capabilities.tasks).
-  reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+  reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
     const core = {
       connectionId: this.connectionId,
+      site: this.site,
       client: this.client,
       project: this.project,
       epicType: () => this.workflow.epicType(),

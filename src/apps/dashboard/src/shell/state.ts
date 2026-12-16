@@ -73,6 +73,7 @@ export {
   closeTab,
   togglePin,
   openSlice,
+  openSliceOf,
   select,
 } from './state/navigation.js';
 export { detailQuery, runsQuery, runQuery, follow, loadDetail, loadRuns, showRun, showDoc, showFicha, reread, readSnapshot, refresh } from './state/reading.js';

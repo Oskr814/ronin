@@ -4,6 +4,7 @@ import type { WorkActivityRead } from './activity.js';
 import type { ProjectsRead } from './projects.js';
 import type { TrackerStatuses } from './states.js';
 import type { Connection, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from './common.js';
+import type { SubWorkRef } from './sub-works.js';
 
 // The issues role (#501, §4): where the work lives. Linear, JIRA, GitHub
 // Issues. ronin owns a work's state (§6) and the tracker reflects it.
@@ -248,7 +249,8 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // follow the task, with the children it needs and its change; merged, it
   // closes as done. A child ronin made for a task that's no longer there
   // closes as not planned. One a person closed stays closed.
-  reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
+  // With child works, returns each one by its task.
+  reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[] | void>;
   // Iff capabilities.proposals.
   proposals?(cursor: Cursor | null): Promise<Page<Proposal>>;
   // The open works of the scope (a Linear team's) or of `project` (a GitHub

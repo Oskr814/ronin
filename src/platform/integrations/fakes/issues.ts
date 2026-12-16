@@ -19,7 +19,7 @@ import {
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 import { FakeIssuesWorld } from './issues/world.js';
 import { reflectSubWorks } from './issues/sub-works.js';
-import { hasSubWorks } from '../contract/sub-works.js';
+import { hasSubWorks, type SubWorkRef } from '../contract/sub-works.js';
 import type { StoredWork } from './issues/types.js';
 
 export { FakeIssuesWorld };
@@ -343,7 +343,7 @@ export class FakeIssues implements IssuesIntegration {
     this.touch(work, () => (work.assignee = who));
   }
 
-  private async doReflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+  private async doReflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[] | void> {
     this.failures.check('reflectTasks');
 
     const work = this.find(ref);

@@ -2559,10 +2559,29 @@ details.ev-box .tc {
   color: var(--crit);
   font-weight: 600;
 }
+/* An issue with its slices, a project with its issues (#1002): one box,
+   the group's row and, under it, its own, without a line to tell them apart. */
+.pgroup {
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  margin: var(--s-1) 0 var(--s-2);
+  padding-bottom: var(--s-1);
+}
+.pgroup > .item,
+.pgroup > .follow-row > .item {
+  background: none;
+  box-shadow: none;
+}
+.pgroup > .item:hover,
+.pgroup > .item[aria-current='true'],
+.pgroup > .follow-row > .item[aria-current='true'],
+.pgroup .kid[aria-current='true'] {
+  background: var(--hover);
+}
 .kids {
-  margin: 0 0 var(--s-1) var(--s-4);
-  border-left: 1px dashed var(--rule);
-  padding-left: var(--s-2);
+  margin: 0;
+  padding: 0;
 }
 .kid {
   display: grid;
@@ -2624,8 +2643,12 @@ details.ev-box .tc {
   height: 7px;
 }
 .kid .dot.live {
-  width: 9px;
-  height: 9px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  justify-self: center;
+  align-self: center;
 }
 .note {
   margin: var(--s-2) 0 0;
@@ -12546,9 +12569,6 @@ select.cv-pill {
 .item.proj .t {
   font-weight: 600;
 }
-.kids.proj-kids {
-  border-left: 2px solid color-mix(in srgb, var(--proj-2) 45%, transparent);
-}
 /* How much is done, as a ring (ui/components/progress-ring), beside its words. */
 .ring-c .pring {
   flex: none;
@@ -12583,9 +12603,6 @@ select.cv-pill {
 .proj-prs .old {
   color: var(--muted);
   text-decoration: line-through;
-}
-.orch .sl .slt.cur {
-  font-weight: 600;
 }
 /* A workspace's Codex (#1019): the login's code, and one row per window of its plan. */
 .cx-code {
@@ -12647,4 +12664,104 @@ select.cv-pill {
     grid-template-columns: 1fr;
     gap: var(--s-1);
   }
+}
+
+/* An issue's slices and a project's issues in the context column (#1002):
+   the group with how much is done, then one row per slice or issue, each
+   with its icon, how it stands under it and its PR to the right. */
+.orch .sl-head {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: center;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: var(--s-2) var(--s-3);
+}
+.orch .sl-head .slt {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orch .sl-head .ring-c {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sl-list {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.sl-list li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 0 var(--s-3);
+  align-items: start;
+  padding: var(--s-2) var(--s-3);
+  border-radius: 8px;
+}
+.sl-list li:hover,
+.sl-list li.here {
+  background: var(--hover);
+}
+/* Each icon on its title's first line. */
+.sl-list li > .ghi {
+  width: 13px;
+  height: 13px;
+  margin: 2px 0 0;
+  justify-self: center;
+}
+.sl-list li > .dot.live {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: 2px 0 0;
+  justify-self: center;
+}
+.sl-list li > .dot:not(.live) {
+  margin: var(--s-1) 0 0;
+  justify-self: center;
+}
+.sl-list .b {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.orch .slt {
+  text-align: left;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.orch button.slt:hover {
+  text-decoration: underline;
+}
+.sl-list .slt .n {
+  color: var(--muted);
+  margin-right: var(--s-2);
+  font-variant-numeric: tabular-nums;
+}
+.sl-list small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sl-list li > a {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* A slice's page: the arrows to the one before and after. */
+.slice-nav {
+  display: inline-flex;
+  gap: var(--s-1);
+}
+.slice-nav .gh {
+  padding: 0 var(--s-2);
+}
+.slice-nav .gh:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

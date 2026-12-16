@@ -6,7 +6,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
-import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView } from './types.js';
+import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView, SliceIssue, WorkSlice } from './types.js';
 import { readPrDoc } from './pr-doc.js';
 import { readIssueDoc } from './issue-doc.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
@@ -80,6 +80,9 @@ export function movingPr(work: Pick<IssueView, 'slices' | 'prs'>, open: Set<numb
 // anyone else's, its first open PR); an open PR, the issue it belongs to (#100). `runKind`: what
 // its runs say it is, for one GitHub doesn't list (a closed issue, a merged PR).
 export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?: 'issue' | 'pr'): GithubItemRef | null {
+  // A slice's sub-issue (#1002): with the slice's PR, open or merged.
+  const child = sliceOfIssue(gh, `${gh?.repo}#${number}`);
+  if (child) return { kind: 'issue', number, ...(child.slice.prNumber !== null ? { pr: child.slice.prNumber } : {}) };
   const own = gh?.issues.find((i) => i.number === number);
   if (own || gh?.openIssues.some((i) => i.number === number)) {
     const open = new Set(gh!.prs.map((pr) => pr.number));
@@ -94,16 +97,34 @@ export function resolveItem(number: number, gh: RepoGithub | undefined, runKind?
   }
   const pr = gh?.prs.find((p) => p.number === number);
   if (pr) {
-    const tracking = gh!.prIssue[number] ?? Number(SLICE_BRANCH.exec(roninBranchOf(pr.headRefName))?.[1] ?? NaN);
+    const tracking = sliceIssueNumber(gh, number) ?? gh!.prIssue[number] ?? Number(SLICE_BRANCH.exec(roninBranchOf(pr.headRefName))?.[1] ?? NaN);
     return { kind: 'pr', number, ...(Number.isInteger(tracking) ? { issue: tracking } : {}) };
   }
   // A merged (or closed) slice's PR, still its issue's.
   const sliced = gh?.issues.find((i) => i.slices.some((s) => s.prNumber === number));
-  if (sliced) return { kind: 'pr', number, issue: sliced.number };
+  if (sliced) return { kind: 'pr', number, issue: sliceIssueNumber(gh, number) ?? sliced.number };
   // A closed issue, with the PR that closed it: its page keeps the PR's tabs.
   const closer = gh?.closedBy?.[number];
   if (closer !== undefined && runKind !== 'pr') return { kind: 'issue', number, pr: closer };
   return runKind ? { kind: runKind, number } : null;
+}
+
+// The work and slice whose issue in the tracker is `id` (#1002).
+export function sliceOfIssue(gh: RepoGithub | undefined, id: string): { work: IssueView; slice: WorkSlice & { issue: SliceIssue } } | null {
+  for (const work of gh?.issues ?? []) {
+    const slice = work.slices.find((s) => s.issue?.id === id);
+    if (slice?.issue) return { work, slice: slice as WorkSlice & { issue: SliceIssue } };
+  }
+
+  return null;
+}
+
+// A slice PR's sub-issue on GitHub, its page's issue half: the slice's, not its work's.
+function sliceIssueNumber(gh: RepoGithub | undefined, pr: number): number | undefined {
+  const issue = gh?.issues.flatMap((i) => i.slices).find((s) => s.prNumber === pr)?.issue;
+  const match = issue && /^(.+)#(\d+)$/.exec(issue.key);
+
+  return match && match[1].toLowerCase() === gh!.repo.toLowerCase() ? Number(match[2]) : undefined;
 }
 
 const MAX_COMMENTS = 50;

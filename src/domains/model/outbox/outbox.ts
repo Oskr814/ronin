@@ -7,7 +7,7 @@ import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js
 import type { Actor, ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { IntegrationError, isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { OPERATIONS, isOperation, signature } from './operations.js';
-import type { OperationName, OperationPayloads, Roles, WriteRole, UnblockAction } from './types.js';
+import type { OperationName, OperationPayloads, Roles, WriteRole, UnblockAction, MadeChildren } from './types.js';
 
 // The outbox (#501, docs/INTEGRATIONS.md §7): the core notes each write to
 // an integration in the same transaction in which it changes its state
@@ -272,9 +272,9 @@ async function dispatchRow(db: Db, row: OutboxRow, opts: DispatchOptions): Promi
   if (!isOperation(row.operation)) return fail(db, row, now, BLOCK_WRITE_FAILED, 'invalid', `operación desconocida: ${row.operation}`);
 
   try {
-    const { ref, actor } = await send(db, row, row.operation, opts.registry);
+    const { ref, children, actor } = await send(db, row, row.operation, opts.registry);
 
-    return await succeed(db, row, clock.now(), ref, actor);
+    return await succeed(db, row, clock.now(), ref, actor, children);
   } catch (e) {
     const error = isIntegrationError(e) ? e : new IntegrationError('transient', e instanceof Error ? e.message : String(e), { cause: e });
     const at = clock.now();
@@ -284,19 +284,25 @@ async function dispatchRow(db: Db, row: OutboxRow, opts: DispatchOptions): Promi
   }
 }
 
-async function send(db: Db, row: OutboxRow, operation: OperationName, registry: IntegrationRegistry): Promise<{ ref: ExternalRef | null; actor: Actor }> {
+async function send(
+  db: Db,
+  row: OutboxRow,
+  operation: OperationName,
+  registry: IntegrationRegistry,
+): Promise<{ ref: ExternalRef | null; children: MadeChildren['children']; actor: Actor }> {
   const op = OPERATIONS[operation] as unknown as {
     role: WriteRole;
     sign?: (payload: unknown, footer: string) => unknown;
-    run: (integration: unknown, payload: unknown, key: string, attempt: WriteAttempt) => Promise<ExternalRef | void>;
+    run: (integration: unknown, payload: unknown, key: string, attempt: WriteAttempt) => Promise<ExternalRef | MadeChildren | void>;
   };
   const integration = await registry.resolve(row.connection_id, op.role);
   const payload = op.sign && !integration.actor.distinctActor ? op.sign(row.payload, signature(await requester(db, row))) : row.payload;
   // Each claim counts as an attempt (claimDue): the first one is the only
   // one that can't have written anything before.
-  const ref = await op.run(integration, payload, row.idempotency_key, { firstTry: row.attempts === 1 });
+  const made = await op.run(integration, payload, row.idempotency_key, { firstTry: row.attempts === 1 });
+  if (made && 'children' in made) return { ref: null, children: made.children, actor: integration.actor };
 
-  return { ref: ref ?? null, actor: integration.actor };
+  return { ref: made ?? null, children: [], actor: integration.actor };
 }
 
 // On whose behalf a write goes, as that person's account in the
@@ -322,7 +328,7 @@ async function requester(db: Db, row: OutboxRow): Promise<{ login: string | null
   return { login: person.login, name: person.name };
 }
 
-async function succeed(db: Db, row: OutboxRow, now: Date, ref: ExternalRef | null, actor: Actor): Promise<Outcome> {
+async function succeed(db: Db, row: OutboxRow, now: Date, ref: ExternalRef | null, actor: Actor, children: MadeChildren['children'] = []): Promise<Outcome> {
   return db.transaction().execute(async (trx) => {
     const done = await trx
       .updateTable('outbox')
@@ -347,6 +353,22 @@ async function succeed(db: Db, row: OutboxRow, now: Date, ref: ExternalRef | nul
           url: ref.url ?? null,
         })
         .onConflict((oc) => oc.columns(['connection_id', 'kind', 'external_id']).doNothing())
+        .execute();
+    }
+    // Each child work by its task (#1002): its key too, the one its page opens by.
+    for (const child of children) {
+      await trx
+        .insertInto('external_refs')
+        .values({
+          entity_type: 'task',
+          entity_id: child.task,
+          connection_id: child.ref.connectionId,
+          kind: child.ref.kind,
+          external_id: child.ref.id,
+          url: child.ref.url ?? null,
+          key: child.key,
+        })
+        .onConflict((oc) => oc.columns(['connection_id', 'kind', 'external_id']).doUpdateSet({ url: child.ref.url ?? null, key: child.key }))
         .execute();
     }
 

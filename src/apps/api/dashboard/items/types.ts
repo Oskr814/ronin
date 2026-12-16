@@ -279,6 +279,19 @@ export interface RepoGithub {
   error?: string;
 }
 
+// A slice's issue in the tracker (#1002): a sub-issue, or an issue of the
+// work's epic. `id` is the dashboard's, the one its page opens by.
+export interface SliceIssue {
+  id: string;
+  key: string;
+  url: string;
+  tracker: ExternalRef;
+}
+
+// A slice as the model has it: with its detail (#1002), the slices it needs
+// (counted from 0) and its issue in the tracker, once ronin made it.
+export type WorkSlice = Slice & { dependsOn?: number[]; issue?: SliceIssue };
+
 // A work as the sidebar lists it. `id` is the dashboard's: the key itself in
 // GitHub Issues (owner/repo#552, so its URL and its runs stay as they were),
 // the workspace and the key in any other tracker (`<workspace>/ENG-12`, as
@@ -299,7 +312,7 @@ export interface IssueView {
   // Why it's blocked, from the model's open block: what the dashboard shows
   // when the repo's state has no record of it.
   block?: { reason: string; url: string; at: string };
-  slices: Slice[];
+  slices: WorkSlice[];
   // Its PRs outside its slices, open or merged, the newest first: its
   // spec's (#772). A GitHub issue finds the open ones by «Closes #N» or its
   // branch (linkPrs); a work of another tracker, only here. Merged, its
