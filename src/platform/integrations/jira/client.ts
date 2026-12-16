@@ -1,3 +1,4 @@
+import { jiraOperation, timedTracker } from '@platform/timing.js';
 import { IntegrationError } from '../contract/errors.js';
 
 // JIRA Cloud's REST API (v3) for the integration (#501), with a person's
@@ -34,13 +35,17 @@ export function fetchTransport({ site, email, token }: JiraCredential): JiraTran
   const auth = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
 
   return async (method, path, body) => {
-    const res = await fetch(`${siteOf(site)}${path}`, {
-      method,
-      headers: { Authorization: auth, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+    // Counted in the tick's and the request's measurement (#1049).
+    const { res, text } = await timedTracker('jira', jiraOperation(method, path), async () => {
+      const res = await fetch(`${siteOf(site)}${path}`, {
+        method,
+        headers: { Authorization: auth, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+
+      return { res, text: await res.text() };
     });
-    const text = await res.text();
     let parsed: unknown = null;
     try {
       parsed = text ? JSON.parse(text) : null;

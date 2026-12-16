@@ -12,6 +12,9 @@ import {
   serverTiming,
   timed,
   timedGithub,
+  timedTracker,
+  trackerOpsOf,
+  jiraOperation,
   timingsPath,
   writeTimings,
 } from './timing.js';
@@ -179,5 +182,25 @@ describe('GitHub, by operation', () => {
     const [detail, snapshot] = t.flush();
     expect(detail.githubOps).toEqual({ getDiscussion: { ms: 600, count: 2 } });
     expect(snapshot.githubOps).toBeUndefined();
+  });
+});
+
+// #1049: the calls to JIRA and Linear count like GitHub's.
+describe('the trackers, by operation', () => {
+  it('counts each call in tracker and under its integration and operation, with JIRA ids as :id', async () => {
+    // Act
+    const spans = await measure(async (m) => {
+      await timedTracker('jira', jiraOperation('GET', '/rest/api/3/issue/PYT-12/transitions?expand=x'), () => wait(1));
+      await timedTracker('jira', jiraOperation('GET', '/rest/api/3/issue/10042/transitions'), () => wait(1));
+      await timedTracker('linear', 'IssueList', () => wait(1));
+      return m.spans;
+    });
+
+    // Assert
+    expect(spans.get('tracker')?.count).toBe(3);
+    expect(trackerOpsOf(spans)).toEqual({
+      'jira GET /rest/api/3/issue/:id/transitions': { ms: expect.any(Number), count: 2 },
+      'linear IssueList': { ms: expect.any(Number), count: 1 },
+    });
   });
 });

@@ -87,6 +87,32 @@ export function githubOpsOf(spans: Measurement['spans']): Record<string, Span> {
   );
 }
 
+// ---------- the issue trackers (#1049)
+
+// A call to JIRA or Linear counts in "tracker", as GitHub's in "github", and
+// in "tracker:<integration> <operation>": Linear's operation name, or JIRA's
+// method and path without its ids (an issue key or a number of three
+// digits or more is `:id`; the API's version, `3`, stays).
+export const TRACKER_SPAN = 'tracker';
+const TRACKER_OP = 'tracker:';
+
+export function timedTracker<T>(integration: string, operation: string, fn: () => Promise<T>): Promise<T> {
+  return timed(TRACKER_SPAN, () => timed(`${TRACKER_OP}${integration} ${operation}`, fn));
+}
+
+export const jiraOperation = (method: string, path: string): string =>
+  `${method} ${path
+    .split('?')[0]
+    .split('/')
+    .map((part) => (/^\d{3,}$|^[A-Z][A-Z0-9_]*-\d+$/.test(part) ? ':id' : part))
+    .join('/')}`;
+
+export function trackerOpsOf(spans: Measurement['spans']): Record<string, Span> {
+  return Object.fromEntries(
+    [...spans].filter(([name]) => name.startsWith(TRACKER_OP)).map(([name, s]) => [name.slice(TRACKER_OP.length), { ms: Math.round(s.ms), count: s.count }]),
+  );
+}
+
 // The Server-Timing header: the total so far, then each span with how many
 // times it ran (DevTools shows them under the request's Timing tab).
 export function serverTiming(measurement: Measurement, now = performance.now()): string {
