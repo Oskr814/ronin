@@ -65,7 +65,8 @@ export const SKILLS: Record<string, Skill> = {
   'fix-findings': async (run, t) => {
     const { cwd, prompt, emit } = run;
     const threads = [...prompt.matchAll(/Hilo con primer comentario (\d+):/g)].map((m) => Number(m[1]));
-    const asked = [...prompt.matchAll(/\(id (\d+), kind "/g)].map((m) => Number(m[1]));
+    // Only the requests from the dashboard: pr.reply answers them there.
+    const asked = [...prompt.matchAll(/\(id (\d+), kind "command"/g)].map((m) => Number(m[1]));
 
     for (const commentId of threads) {
       await act(cwd, 'pr.reply', { commentId, body: t.reply });

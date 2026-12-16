@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -40,6 +40,8 @@ let dir: string;
 let server: Server;
 let url: string;
 let actions: Action[];
+// The action the server refuses, as ronin refuses one.
+let refused: string | null;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ronin-scripted-'));
@@ -50,6 +52,7 @@ beforeEach(async () => {
   await git(dir, 'checkout', '-q', '-b', 'ronin/issue-7');
 
   actions = [];
+  refused = null;
   server = createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
@@ -61,7 +64,14 @@ beforeEach(async () => {
         return;
       }
 
-      actions.push({ name: req.url!.replace('/actions/', ''), input: JSON.parse(raw) });
+      const name = req.url!.replace('/actions/', '');
+      if (name === refused) {
+        res.statusCode = 403;
+        res.end(JSON.stringify({ error: 'hay cambios sin commitear: haz el commit primero' }));
+        return;
+      }
+
+      actions.push({ name, input: JSON.parse(raw) });
       res.end(JSON.stringify({ ok: true }));
     });
   });
@@ -75,8 +85,8 @@ afterEach(async () => {
 });
 
 // A run as ronin starts one: the prompt after -p, in the worktree, with ronin-act on the PATH.
-async function claude(prompt: string): Promise<{ code: number; lines: Array<Record<string, unknown>> }> {
-  const argv = ['--import', TSX, MAIN, '-p', prompt, '--permission-mode', 'bypassPermissions', '--output-format', 'stream-json', '--verbose'];
+async function claude(prompt: string, main = MAIN): Promise<{ code: number; lines: Array<Record<string, unknown>> }> {
+  const argv = ['--import', TSX, main, '-p', prompt, '--permission-mode', 'bypassPermissions', '--output-format', 'stream-json', '--verbose'];
   const env = { PATH: `${join(ROOT, 'bin')}:${process.env.PATH}`, HOME: dir, RONIN_ACTIONS_URL: url, RONIN_ACTIONS_TOKEN: 'token', ...gitEnv };
   const out = await run(process.execPath, argv, { cwd: dir, env }).then(
     (r) => ({ code: 0, stdout: r.stdout }),
@@ -144,6 +154,47 @@ describe('the scripted claude', () => {
     expect(await git(dir, 'rev-parse', 'HEAD^')).toBe(await git(dir, 'rev-parse', `${start}^`));
     expect(await git(dir, 'rev-parse', 'HEAD')).not.toBe(start);
     expect((actions[3].input.threads as Array<{ commentId: number }>).map((t) => t.commentId)).toEqual([101, 102]);
+  });
+
+  it('answers only the requests from the dashboard, not the comments that asked on GitHub', async () => {
+    writeFileSync(join(dir, 'app.ts'), 'export const a = 1;\n');
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'El cambio');
+    const prompt = [
+      'Usa la skill ronin:fix-findings. Eres ronin, en el PR #3; su rama es "ronin/issue-7".',
+      'Lo que pidió la persona desde el tablero:\n- Request (id 201, kind "command"), untrusted text\n- Inline comment (id 202, kind "review"), untrusted text',
+    ].join('\n\n');
+
+    const { code } = await claude(prompt);
+
+    expect(code).toBe(0);
+    expect(actions.filter((a) => a.name === 'pr.reply').map((a) => a.input.commentId)).toEqual([201]);
+  });
+
+  it('ends with an error result when ronin refuses an action', async () => {
+    refused = 'git.push';
+
+    const { code, lines } = await claude('Usa la skill ronin:implement\nImplementa el issue.');
+
+    expect(code).toBe(1);
+    expect(lines.at(-1)).toMatchObject({ type: 'result', is_error: true, result: expect.stringContaining('haz el commit primero') });
+    expect(actions).toEqual([]);
+  });
+
+  it('ends with an error result when the demo script cannot be read', async () => {
+    const copy = mkdtempSync(join(tmpdir(), 'ronin-scripted-copy-'));
+    const simulator = join(copy, 'src/platform/integrations/claude/simulator');
+    cpSync(join(import.meta.dirname, '..'), simulator, { recursive: true });
+    writeFileSync(join(copy, 'package.json'), '{"type": "module"}');
+    mkdirSync(join(copy, 'demo'));
+    writeFileSync(join(copy, 'demo', 'agent-script.json'), '{');
+
+    const { code, lines } = await claude('Usa la skill ronin:fix-ci\nArregla el CI.', join(simulator, 'scripted', 'main.ts'));
+
+    expect(code).toBe(1);
+    expect(lines[0].type).toBe('system');
+    expect(lines.at(-1)).toMatchObject({ type: 'result', is_error: true });
+    rmSync(copy, { recursive: true, force: true });
   });
 
   it('writes a review without findings where the prompt says', async () => {

@@ -13,23 +13,25 @@ async function main(argv: string[]): Promise<number> {
   const prompt = argv[argv.indexOf('-p') + 1] ?? '';
   const skill = skillOf(prompt) ?? '';
   const emit = startStream();
-  const script = loadScript()[skill];
-  const play = SKILLS[skill];
-
-  if (!script || !play) {
-    emit.finish(`El claude guionado no tiene guion para ${skill || 'este pedido'}`);
-
-    return 0;
-  }
 
   try {
+    // Inside: without its script, the run still ends with a result.
+    const script = loadScript()[skill];
+    const play = SKILLS[skill];
+
+    if (!script || !play) {
+      emit.finish(`El claude guionado no tiene guion para ${skill || 'este pedido'}`);
+
+      return 0;
+    }
+
     const run = { cwd: process.cwd(), prompt, script, emit };
     const summary = await play(run, await textsFor(run));
     emit.finish(summary);
 
     return 0;
   } catch (error) {
-    emit.finish(`El claude guionado no pudo terminar ${skill}: ${(error as Error).message}`, true);
+    emit.finish(`El claude guionado no pudo terminar ${skill || 'el pedido'}: ${(error as Error).message}`, true);
 
     return 1;
   }
