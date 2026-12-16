@@ -39,9 +39,13 @@ export async function technicalOf(db: Querier, workId: string): Promise<WorkTech
   return options?.autonomy ? { ...technical, level: options.autonomy } : technical;
 }
 
-// planTasks(): the work planned, and its tasks as the plan's slices: a
-// title alone has no detail.
-export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, slices: Array<string | PlannedSlice>): Promise<void> {
+// A plan's slices: a title alone has no detail.
+export type PlanSlices = Array<string | PlannedSlice>;
+
+// planTasks(): the work planned, and its tasks as the plan's slices, by
+// position. A task already there keeps its state and its change, and its
+// title and detail follow; one past the plan's that never had a change goes.
+export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, slices: PlanSlices): Promise<void> {
   await trx
     .updateTable('works')
     .set({ options: sql`options || '{"planned": true}'::jsonb` })
