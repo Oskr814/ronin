@@ -1,6 +1,6 @@
 import type { ExternalRef } from '../contract/common.js';
 import type { ClosedReason, TaskView } from '../contract/issues.js';
-import { hasSubWorks, subWorkKey } from '../contract/sub-works.js';
+import { hasSubWorks, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
 import type { JiraClient } from './client.js';
 import { quoted, searchIssues } from './search.js';
@@ -18,6 +18,7 @@ import { PROPERTY, type JiraIssueNode } from './types.js';
 
 export interface JiraSubWorksCore {
   readonly connectionId: string;
+  readonly site: string;
   readonly client: JiraClient;
   readonly project: string;
   epicType(): Promise<string | null>;
@@ -31,25 +32,27 @@ interface ParentNode {
   fields: { summary: string; issuetype?: { hierarchyLevel?: number }; parent?: { key: string } | null };
 }
 
-export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalRef, tasks: TaskView[]): Promise<void> {
-  if (!hasSubWorks(tasks)) return;
+export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
+  if (!hasSubWorks(tasks)) return [];
 
   const epicType = await core.epicType();
-  if (!epicType) return;
+  if (!epicType) return [];
 
   const parent = await core.client.request<ParentNode>('GET', `/rest/api/3/issue/${encodeURIComponent(ref.id)}?fields=summary,issuetype,parent`);
   const own = parent.fields.issuetype?.hierarchyLevel !== 1;
   const epic = own ? await epicOf(core, parent, epicType) : parent.key;
   const children = await issuesOf(core, `parent = ${quoted(epic)} ORDER BY created ASC`);
   const keys = new Map<number, string>();
+  const made: SubWorkRef[] = [];
   const refOf = (id: string): ExternalRef => ({ connectionId: core.connectionId, kind: 'work', id });
 
   for (const task of [...tasks].sort((a, b) => a.position - b.position)) {
     const key = subWorkKey(task);
     const body = bodyOf(task, keys);
     const child = children.find((c) => c.properties?.ronin?.key === key);
-    const { id, key: issueKey } = child ?? (await made(core, task.title, body, key, { parent: { key: epic } }));
+    const { id, key: issueKey } = child ?? (await create(core, task.title, body, key, { parent: { key: epic } }));
     keys.set(task.position, issueKey);
+    made.push({ task: task.key!, ref: { ...refOf(id), url: `${core.site}/browse/${issueKey}` }, key: issueKey });
 
     // As JIRA keeps it: what's written comes back from its document format.
     const changed = child && (child.fields.summary !== task.title || adfToMarkdown(child.fields.description) !== adfToMarkdown(markdownToAdf(body)));
@@ -61,6 +64,8 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
   for (const gone of children.filter((c) => c.properties?.ronin?.key?.startsWith('task:') && !wanted.has(c.properties.ronin.key)))
     await core.close(refOf(gone.id), 'not_planned', null);
   if (own && tasks.every((t) => t.state === 'merged')) await core.close(refOf(epic), 'completed', null);
+
+  return made;
 }
 
 // The epic ronin made for the work, found by its key, or made now; the
@@ -72,13 +77,19 @@ async function epicOf(core: JiraSubWorksCore, work: ParentNode, epicType: string
   if (found) return found.key;
 
   // tone: keep, «slices» is how ronin names them everywhere.
-  const epic = await made(core, work.fields.summary, `Las slices de ${work.key}.`, key, { issuetype: { id: epicType } });
+  const epic = await create(core, work.fields.summary, `Las slices de ${work.key}.`, key, { issuetype: { id: epicType } });
   if (!work.fields.parent) await core.client.request('PUT', `/rest/api/3/issue/${work.id}`, { fields: { parent: { key: epic.key } } });
 
   return epic.key;
 }
 
-async function made(core: JiraSubWorksCore, summary: string, body: string, key: string, fields: Record<string, unknown>): Promise<{ id: string; key: string }> {
+async function create(
+  core: JiraSubWorksCore,
+  summary: string,
+  body: string,
+  key: string,
+  fields: Record<string, unknown>,
+): Promise<{ id: string; key: string }> {
   return core.client.request<{ id: string; key: string }>('POST', '/rest/api/3/issue', {
     fields: { project: { key: core.project }, issuetype: { id: await core.defaultType() }, summary, description: markdownToAdf(body), ...fields },
     properties: [{ key: PROPERTY, value: { key } }],

@@ -5,6 +5,7 @@ import { install } from '@platform/config/reach.js';
 import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
 import { closeWorkActions, linkActions, pauseActions, pausedUnblock, pendingActions, stuckActions, unblockAction } from './parts.js';
 import { actionComment } from './view.js';
+import { sliceOfIssue } from '../detail.js';
 
 // The actions that go straight to ronin, with a database to keep them.
 const DIRECT: ReadonlySet<ActionId> = new Set([
@@ -239,7 +240,9 @@ function baseActions(
   }
   const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
   const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
-  if (open && !issue) {
+  // A slice's sub-issue (#1002) is its work's: nothing to delegate.
+  const slice = ref.kind === 'issue' && gh ? sliceOfIssue(gh, `${gh.repo}#${ref.number}`) : null;
+  if (open && !issue && !slice) {
     const before: Array<Omit<ActionView, 'preview'>> = [
       {
         id: 'assign',

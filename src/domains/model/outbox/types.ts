@@ -6,6 +6,12 @@ import type { Notification, NotifyIntegration } from '@platform/integrations/con
 // The types of the domain that more than one of its files uses, or that
 // other domains use (#824). The ones a single file uses stay in it.
 
+// What a write made besides its own thing: the child works of a work's
+// tasks (#1002), each one kept by its task so the dashboard opens it.
+export interface MadeChildren {
+  children: Array<{ task: string; ref: ExternalRef; key: string }>;
+}
+
 export interface OperationPayloads {
   'issues.comment': { ref: ExternalRef; body: string };
   'issues.reflectState': { ref: ExternalRef; reflection: WorkReflection };

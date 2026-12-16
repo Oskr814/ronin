@@ -260,6 +260,22 @@ export function openSlice(issue: Item, prNumber: number | null) {
   return select(id);
 }
 
+// A slice planned with its detail (#1002) opens its issue in the tracker:
+// its detail, its comments and, on its other tab, its PR. One planned
+// before opens its PR, as it did.
+export function openSliceOf(issue: Item, slice: NonNullable<Item['slices']>[number]) {
+  if (!slice.issue) return openSlice(issue, slice.prNumber);
+  const id = slice.issue.id;
+  if (!itemById(id)) {
+    knowItem(id, 'issue', issue.repo);
+    const known = S.extra[id];
+    if (known) S.extra[id] = { ...known, title: slice.title, url: slice.issue.url } as Item;
+  }
+  // On its issue's tab, its detail, not on its PR's, as an issue with a PR opens.
+  S.doc[id] ??= 'issue';
+  return select(id);
+}
+
 // The snapshot's issue whose PR this is, when the PR isn't an item itself.
 function issueOfPr(id: string): string | null {
   const n = /^(.+)#(\d+)$/.exec(id);

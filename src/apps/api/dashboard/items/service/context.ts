@@ -9,7 +9,7 @@ import { autoMergeOf } from '@domains/model/pr-flags.js';
 import { stuckWritesOf } from '@domains/model/stuck-writes.js';
 import type { StuckWrites } from '@domains/model/types.js';
 import { readPreviewOf } from '@domains/previews/preview.js';
-import { itemDetail, movingPr, previewPrOf, refNumbers, resolveItem, stuckScope } from '../detail.js';
+import { itemDetail, movingPr, previewPrOf, refNumbers, resolveItem, sliceOfIssue, stuckScope } from '../detail.js';
 import type { Discussion, ItemRef, PreviewDetail, RepoGithub } from '../types.js';
 import { prFiles, warmPrFiles } from '../files.js';
 import { itemKindOf } from '../issue-doc.js';
@@ -57,7 +57,26 @@ export async function workRef(access: Access, id: string) {
     return { entry, ref, gh, changedSince };
   }
 
-  return (await closedWorkRef(access, id)) ?? pendingWorkRef(access, id);
+  return (await sliceIssueRef(access, id)) ?? (await closedWorkRef(access, id)) ?? pendingWorkRef(access, id);
+}
+
+// A slice's issue in another tracker (#1002): its page, with the slice's
+// PR, and never one to delegate (it's its work's).
+async function sliceIssueRef(access: Access, id: string) {
+  for (const entry of await visibleRepos(access)) {
+    const gh = await repoGithub(entry);
+    const found = sliceOfIssue(gh, id);
+    if (!gh || !found) continue;
+    const pr = found.slice.prNumber ?? undefined;
+    const keys = [...itemRunKeys(found.work.id, gh), ...(pr !== undefined ? [`${entry.productRepo}#${pr}`] : [])];
+    const runs = (await visibleRuns(access, HISTORY_DAYS)).filter((run) => keys.includes(itemKey(run)));
+    const changedSince = Math.max(0, ...runs.map((run) => Date.parse(run.endedAt ?? run.startedAt)));
+    const ref: ItemRef = { kind: 'work', id, key: found.slice.issue.key, tracker: found.slice.issue.tracker, ...(pr !== undefined ? { pr } : {}) };
+
+    return { entry, ref, gh, changedSince };
+  }
+
+  return null;
 }
 
 // A work that's done or discarded: its page still opens from a link (its

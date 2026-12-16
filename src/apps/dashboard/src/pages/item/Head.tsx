@@ -6,7 +6,8 @@ import { DecideBar, DecidedNote, type Decide } from './Decide.js';
 import { checksChip, Chips, GhPill, itemRef, runNames, type ItemPage } from './model.js';
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
-import { workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { sliceOfPage, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { SliceChips } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
 import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
 import { githubWebUrl, isGithubUrl } from '@apps/dashboard/src/lib/github-web.js';
@@ -131,9 +132,10 @@ export function Head({
   const snap = useSnapshot();
   const { item } = v;
   const w = useWords()(item.repo);
-  // A slice's PR says whose and which one, and goes back to its issue.
-  const spec = item.kind === 'pr' ? snap.items.find((i) => i.repo === item.repo && i.slices?.some((s) => s.prNumber === item.number)) : undefined;
-  const slice = spec?.slices?.find((s) => s.prNumber === item.number);
+  // A slice's page (its PR's, or its issue's since #1002) says whose and which one, and goes back to its issue.
+  const sliced = sliceOfPage(snap, item.id);
+  const spec = sliced?.issue;
+  const slice = sliced?.slice;
   // One of a tracker's project's issues (#954): the chip goes to the project.
   const project = projectOfItem(snap, item.id);
   // Another slice of the same issue going on: its run hangs on the issue.
@@ -184,19 +186,19 @@ export function Head({
   const title = (item.kind === 'issue' ? (d?.issue?.title ?? d?.work?.title) : item.kind === 'pr' ? prDoc?.title : undefined) || item.title;
   const pending = v.files.pending.length;
   // For an issue, what's said about its PR is said with the PR's number.
-  const of = item.kind === 'issue' && pr ? `#${pr.number}: ` : '';
+  const ofPr = item.kind === 'issue' && pr ? `#${pr.number}: ` : '';
   // A run's outcome is in the activity line, not here: "terminó bien" next to "conflictos" would read as the PR's.
   const chips: Array<[string, string]> = STATE_CHIP[item.status] && !(item.paused && item.status === 'waiting') ? [STATE_CHIP[item.status]] : [];
   // Paused by a person (#973): who and why, in the context column.
   if (item.paused) chips.push(['idle', 'pausado']);
-  if (prDoc?.mergeable === 'CONFLICTING') chips.push(['crit', `${of}conflictos con ${prDoc.baseRefName}`]);
+  if (prDoc?.mergeable === 'CONFLICTING') chips.push(['crit', `${ofPr}conflictos con ${prDoc.baseRefName}`]);
   const checks = checksChip(pr?.checks);
-  if (checks) chips.push([checks[0], of + checks[1]]);
-  if (pr?.reviewDecision === 'APPROVED') chips.push(['ok', `${of}aprobado`]);
-  else if (pr?.reviewDecision === 'CHANGES_REQUESTED') chips.push(['warn', `${of}cambios pedidos`]);
-  if (pr?.isDraft) chips.push(['idle', `${of}draft`]);
+  if (checks) chips.push([checks[0], ofPr + checks[1]]);
+  if (pr?.reviewDecision === 'APPROVED') chips.push(['ok', `${ofPr}aprobado`]);
+  else if (pr?.reviewDecision === 'CHANGES_REQUESTED') chips.push(['warn', `${ofPr}cambios pedidos`]);
+  if (pr?.isDraft) chips.push(['idle', `${ofPr}draft`]);
   // It didn't block the PR (#491): it's said here, and Acciones asks for it again.
-  if (d?.internalReviewFailed) chips.push(['warn', `${of}la review interna no corrió`]);
+  if (d?.internalReviewFailed) chips.push(['warn', `${ofPr}la review interna no corrió`]);
   const facts: string[] = [];
   if (item.slices?.length) facts.push(`${item.slices.filter((s) => s.status === 'merged').length} de ${item.slices.length} slices mergeadas`);
   if (item.note && item.status !== 'running' && !item.paused) facts.push(item.note);
@@ -270,11 +272,7 @@ export function Head({
       </div>
       <div className="state">
         <GhPill item={item} d={d} />
-        {spec && slice && (
-          <button className="chip plain goped" title={spec.title} onClick={() => shell.openItem(spec.id)}>
-            slice {slice.index + 1} de {spec.slices!.length} de #{spec.number}
-          </button>
-        )}
+        {spec && slice && <SliceChips issue={spec} slice={slice} own={item.kind === 'issue'} />}
         {spec && other && (
           <button className="chip run goped" title={`${other.title}: abrir ${w.issue.ref(spec.number ?? '')}`} onClick={() => shell.openItem(spec.id)}>
             ronin implementa la slice {other.index + 1}

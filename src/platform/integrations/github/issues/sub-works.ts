@@ -1,6 +1,6 @@
 import type { IdempotencyKey } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, NewWork, TaskView } from '@platform/integrations/contract/issues.js';
-import { subWorkKey } from '@platform/integrations/contract/sub-works.js';
+import { subWorkKey, type SubWorkRef } from '@platform/integrations/contract/sub-works.js';
 import type { GithubClient } from '../client.js';
 import { keptMarker, markerOf, type Repo, type RestIssue } from '../shared.js';
 
@@ -12,14 +12,22 @@ import { keptMarker, markerOf, type Repo, type RestIssue } from '../shared.js';
 
 export interface SubWorksCore {
   readonly client: GithubClient;
+  readonly connectionId: string;
   create(work: NewWork, key: IdempotencyKey): Promise<ExternalWork>;
   readIssue(repo: Repo, number: number): Promise<RestIssue>;
 }
 
-export async function reflectSubIssues(core: SubWorksCore, repo: Repo, parent: number, tasks: TaskView[], changeLink: (key: string) => string): Promise<void> {
+export async function reflectSubIssues(
+  core: SubWorksCore,
+  repo: Repo,
+  parent: number,
+  tasks: TaskView[],
+  changeLink: (key: string) => string,
+): Promise<SubWorkRef[]> {
   const path = `/repos/${repo.fullName}/issues`;
   const children = await core.client.paginate<RestIssue>(`${path}/${parent}/sub_issues`);
   const numbers = new Map<number, number>();
+  const made: SubWorkRef[] = [];
 
   for (const task of [...tasks].sort((a, b) => a.position - b.position)) {
     const key = subWorkKey(task);
@@ -32,6 +40,8 @@ export async function reflectSubIssues(core: SubWorksCore, repo: Repo, parent: n
       await core.client.rest('POST', `${path}/${parent}/sub_issues`, { sub_issue_id: child.id });
     }
     numbers.set(task.position, child.number);
+    const id = `${repo.fullName}#${child.number}`;
+    made.push({ task: task.key!, ref: { connectionId: core.connectionId, kind: 'work', id, url: child.html_url }, key: id });
 
     const next = keptMarker(child.body ?? '', body);
     const closes = task.state === 'merged' && child.state === 'open';
@@ -48,6 +58,8 @@ export async function reflectSubIssues(core: SubWorksCore, repo: Repo, parent: n
   for (const gone of children.filter((c) => c.state === 'open' && taskMarker(c) && !markers.has(taskMarker(c)!))) {
     await core.client.rest('PATCH', `${path}/${gone.number}`, { state: 'closed', state_reason: 'not_planned' });
   }
+
+  return made;
 }
 
 // The marker of a sub-issue ronin made for a task, if it's one.

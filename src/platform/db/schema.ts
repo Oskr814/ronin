@@ -849,6 +849,8 @@ export interface ExternalRefsTable {
   kind: string;
   external_id: string;
   url: string | null;
+  // Its key as people read it, where it isn't its id (0084, #1002): a slice's issue in Linear or JIRA.
+  key: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
 }
 

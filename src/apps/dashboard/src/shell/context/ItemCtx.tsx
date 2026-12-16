@@ -1,11 +1,12 @@
-import { Dot, duration, money, RunDot, runTitle } from '@apps/dashboard/src/lib/runs.js';
+import { Dot, duration, money, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { short } from '@ui/time.js';
-import { useWords } from '../hooks.js';
-import { SliceMark, workingSlice } from '../sidebar/SliceMark.js';
-import { type Item, itemRuns, openSlice, S } from '../state.js';
+import { useSnapshot, useWords } from '../hooks.js';
+import { sliceOfPage } from '../sidebar/SliceMark.js';
+import { type Item, itemRuns, S } from '../state.js';
 import { GithubCtx } from './GithubCtx.js';
 import { LinearCtx } from './LinearCtx.js';
-import { CHECK_STATE, prUrl, sliceState } from './model.js';
+import { CHECK_STATE } from './model.js';
+import { SlicesCtx } from './SlicesCtx.js';
 import { PausedCtx } from './PausedCtx.js';
 import { Preview } from './Preview.js';
 import { ItemProject } from './ProjectCtx.js';
@@ -17,8 +18,7 @@ export function ItemCtx({ item }: { item: Item }) {
   const shown = runs.length ? runs[Math.min(S.runIdx[item.id] ?? 0, runs.length - 1)] : null;
   const cost = runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0);
   const failed = runs.filter((run) => ['error', 'timeout', 'cut'].includes(run.state)).length;
-  const merged = item.slices?.filter((s) => s.status === 'merged').length ?? 0;
-  const working = workingSlice(item);
+  const parent = sliceOfPage(useSnapshot(), item.id);
   return (
     <>
       <GithubCtx item={item} />
@@ -44,68 +44,8 @@ export function ItemCtx({ item }: { item: Item }) {
       ) : null}
       <QuotaWait item={item} />
       <ItemProject item={item} />
-      {item.slices?.length ? (
-        <section className="orch">
-          <h3>Slices</h3>
-          <div className="parent">
-            <RunDot state={item.status} still />
-            <span>{w.issue.ref(item.number ?? '')}</span>
-            <small>
-              {merged} de {item.slices.length} {item.slices.length === 1 ? 'mergeada' : 'mergeadas'}
-            </small>
-          </div>
-          <div className="kidsx">
-            {item.slices.map((slice) => {
-              const now = slice.index === working;
-              const text =
-                now && slice.status === 'pending'
-                  ? 'ronin la implementa'
-                  : slice.status === 'pending' && item.paused
-                    ? 'en pausa'
-                    : sliceState(w)[slice.status][1];
-              const link = slice.prNumber ? prUrl(item.repo, slice.prNumber) : null;
-              const detail =
-                slice.status === 'open'
-                  ? [
-                      slice.checks && slice.checks !== 'none' ? `checks: ${CHECK_STATE[slice.checks][1]}` : null,
-                      slice.reviewDecision === 'APPROVED' ? 'aprobada' : slice.reviewDecision === 'CHANGES_REQUESTED' ? 'cambios pedidos' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')
-                  : '';
-              return (
-                <div key={slice.index} className={`sl ${slice.status === 'pending' && !now ? 'pending' : ''}`}>
-                  <SliceMark slice={slice} repo={item.repo} working={now} />
-                  {slice.prNumber !== null ? (
-                    <button
-                      className="slt"
-                      title={`Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}`}
-                      onClick={() => void openSlice(item, slice.prNumber)}
-                    >
-                      {slice.index + 1}. {slice.title}
-                    </button>
-                  ) : (
-                    <span>
-                      {slice.index + 1}. {slice.title}
-                    </span>
-                  )}
-                  {link ? (
-                    <a href={link} target="_blank" rel="noopener">
-                      {w.change.ref(slice.prNumber!)} ↗
-                    </a>
-                  ) : (
-                    <span />
-                  )}
-                  <small>
-                    {text}
-                    {detail ? `, ${detail}` : ''}
-                  </small>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+      {/* Its slices, or on a slice's page its issue's (#1002). */}
+      {item.slices?.length ? <SlicesCtx item={item} /> : parent ? <SlicesCtx item={parent.issue} /> : null}
       {item.pr?.checks?.length ? (
         <section>
           <h3>Checks de {w.change.ref(item.pr.number)}</h3>

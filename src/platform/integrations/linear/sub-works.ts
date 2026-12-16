@@ -1,6 +1,6 @@
 import type { ExternalRef } from '../contract/common.js';
 import type { ClosedReason, TaskView } from '../contract/issues.js';
-import { hasSubWorks, subWorkKey } from '../contract/sub-works.js';
+import { hasSubWorks, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 import { ISSUE_FIELDS, Q, type LinearIssueNode } from './queries.js';
@@ -27,8 +27,8 @@ export async function reflectLinearSubWorks(
   team: { client: LinearClient; teamId: string },
   parent: ExternalRef,
   tasks: TaskView[],
-): Promise<void> {
-  if (!hasSubWorks(tasks)) return;
+): Promise<SubWorkRef[]> {
+  if (!hasSubWorks(tasks)) return [];
 
   const data = await team.client.request<{ issue: { id: string; children: { nodes: LinearIssueNode[] } } | null }>('RoninChildren', CHILDREN, {
     id: parent.id,
@@ -36,6 +36,7 @@ export async function reflectLinearSubWorks(
   const children = data.issue?.children.nodes ?? [];
   const parentId = data.issue?.id ?? parent.id;
   const identifiers = new Map<number, string>();
+  const made: SubWorkRef[] = [];
   const refOf = (n: LinearIssueNode): ExternalRef => ({ connectionId: core.connectionId, kind: 'work', id: n.id, url: n.url });
 
   for (const task of [...tasks].sort((a, b) => a.position - b.position)) {
@@ -43,12 +44,13 @@ export async function reflectLinearSubWorks(
     const body = bodyOf(task, identifiers);
     let child = children.find((c) => (c.description ?? '').includes(marker));
     if (!child) {
-      const made = await team.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
+      const created = await team.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
         input: { teamId: team.teamId, parentId, title: task.title, description: withMarker(body, marker) },
       });
-      child = made.issueCreate.issue;
+      child = created.issueCreate.issue;
     }
     identifiers.set(task.position, child.identifier);
+    made.push({ task: task.key!, ref: refOf(child), key: child.identifier });
 
     const next = keptMarker(child.description ?? '', body);
     if (child.title !== task.title || next !== (child.description ?? ''))
@@ -59,6 +61,8 @@ export async function reflectLinearSubWorks(
   const markers = new Set(tasks.map((t) => markerOf(subWorkKey(t))));
   const gone = children.filter((c) => OPEN_TYPES.has(c.state.type) && isTaskChild(c) && ![...markers].some((m) => (c.description ?? '').includes(m)));
   for (const child of gone) await core.close(refOf(child), 'not_planned', null);
+
+  return made;
 }
 
 // A sub-issue ronin made for a task: its marker's key starts with task:.

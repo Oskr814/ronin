@@ -159,6 +159,28 @@ describe('resolveItem', () => {
     expect(resolveItem(555, gh)).toEqual({ kind: 'issue', number: 555, pr: 560 });
   });
 
+  it("opens a slice's sub-issue with the slice's PR, and the slice PR with its sub-issue (#1002)", () => {
+    const issue = (n: number) => ({
+      id: `acme/product#${n}`,
+      key: `acme/product#${n}`,
+      url: '',
+      tracker: { connectionId: '1', kind: 'work' as const, id: `acme/product#${n}` },
+    });
+    const work = GH.issues[0]!;
+    const gh = {
+      ...GH,
+      issues: [{ ...work, slices: [{ ...work.slices[0]!, issue: issue(845) }, { ...work.slices[1]!, issue: issue(846) }, work.slices[2]!] }],
+    };
+
+    const child = resolveItem(846, gh);
+    const merged = resolveItem(845, gh);
+    const pr = resolveItem(849, gh);
+
+    expect(child).toEqual({ kind: 'issue', number: 846, pr: 849 });
+    expect(merged).toEqual({ kind: 'issue', number: 845, pr: 801 });
+    expect(pr).toEqual({ kind: 'pr', number: 849, issue: 846 });
+  });
+
   it("falls back to what the item's runs say it is, and to nothing without them", () => {
     expect(resolveItem(12, GH, 'pr')).toEqual({ kind: 'pr', number: 12 });
     expect(resolveItem(12, GH)).toBeNull();

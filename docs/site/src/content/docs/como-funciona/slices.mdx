@@ -24,6 +24,8 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 
    Lo de cada slice lo escribe ronin: si cambias su título o su descripción a mano, ronin los vuelve a escribir en el siguiente cambio de una slice. Si el plan cambia, la de una slice que ya no está se cierra sin hacerse.
 
+   En el [tablero](/ronin/empezar/el-tablero/), cada slice se abre en ese issue: su detalle y sus comentarios, con su pull request en la pestaña de al lado.
+
    Un spec que se planeó antes de esto, y un plan que deja las slices sin detalle, las muestran como antes: en GitHub Issues, un checklist en la sección `## Slices`, al final de la descripción; en Linear y JIRA, solo en el tablero.
 
 5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`, o con el nombre que piden las reglas del repositorio, si las tiene (ver [El nombre de la rama](#el-nombre-de-la-rama)). ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Al mergearse, ronin cierra la de su slice en el tracker como completada. Cada pull request sale con el [auto-merge](/ronin/referencia/acciones/#auto-merge) activado: aprobado y en verde, se mergea solo.

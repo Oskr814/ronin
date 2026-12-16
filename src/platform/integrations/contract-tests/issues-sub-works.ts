@@ -36,6 +36,23 @@ export function describeSubWorks(h: () => IssuesHarness): void {
     expect(children[1]!.body).toContain(`Depende de ${first.includes('#') ? `#${first.split('#')[1]}` : first}`);
   });
 
+  it('devuelve el hijo de cada tarea con su clave, la misma cada vez', async (ctx) => {
+    const issues = h().integration;
+    if (!issues.capabilities.subWorks) return ctx.skip();
+    const ref = await h().world.createWork({ title: 'Con slices' });
+    const tasks = [task(1, 'La tabla'), task(2, 'La pantalla')];
+
+    const made = await issues.reflectTasks!(ref, tasks);
+    const again = await issues.reflectTasks!(ref, tasks);
+
+    const children = await h().world.subWorks!(ref);
+    expect(made?.map((m) => [m.task, m.key, m.ref.kind])).toEqual([
+      ['t-1', children[0]!.key, 'work'],
+      ['t-2', children[1]!.key, 'work'],
+    ]);
+    expect(again).toEqual(made);
+  });
+
   it('cierra el hijo de una tarea mergeada como hecho, y el de una que ya no está, sin hacerlo', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();

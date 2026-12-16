@@ -33,6 +33,10 @@ export interface SliceView {
   draft?: boolean;
   checks?: 'passed' | 'pending' | 'failed' | 'none';
   reviewDecision?: OpenPr['reviewDecision'];
+  // Planned with its detail (#1002): the slices it needs, counted from 0,
+  // and its issue in the tracker, the page it opens.
+  dependsOn?: number[];
+  issue?: { id: string; key: string; url: string };
 }
 
 export interface PrView {
@@ -208,6 +212,8 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
                   : 'closed'
                 : 'pending',
           ...(open ? { checks: checksOf(open), reviewDecision: open.reviewDecision, ...(open.isDraft ? { draft: true } : {}) } : {}),
+          ...(slice.dependsOn ? { dependsOn: slice.dependsOn } : {}),
+          ...(slice.issue ? { issue: { id: slice.issue.id, key: slice.issue.key, url: slice.issue.url } } : {}),
         };
       });
       const moving = slices.find((s) => s.status === 'open');

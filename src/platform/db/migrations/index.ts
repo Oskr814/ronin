@@ -82,6 +82,7 @@ import * as m0080 from './0080_pr_change_into.js';
 import * as m0081 from './0081_claude_account_profiles.js';
 import * as m0082 from './0082_pr_question_resolved.js';
 import * as m0083 from './0083_task_detail.js';
+import * as m0084 from './0084_external_ref_key.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -171,4 +172,5 @@ export const migrations: Record<string, Migration> = {
   '0081_claude_account_profiles': m0081,
   '0082_pr_question_resolved': m0082,
   '0083_task_detail': m0083,
+  '0084_external_ref_key': m0084,
 };

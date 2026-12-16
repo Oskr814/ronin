@@ -525,6 +525,31 @@ describe('the shell, in React', () => {
     expect([...container.querySelectorAll('.tab .l')].map((t) => t.textContent).at(-1)).toBe('#4');
   });
 
+  it('opens a slice planned with its detail on its issue, with whose it is, what it needs and the arrows (#1002)', async () => {
+    const issue = (n: number) => ({ id: `acme/web#${n}`, key: `acme/web#${n}`, url: `https://github.com/acme/web/issues/${n}` });
+    const slices = [
+      { index: 0, title: 'Columnas', prNumber: 5, status: 'merged', dependsOn: [], issue: issue(11) },
+      { index: 1, title: 'Endpoint', prNumber: 4, status: 'open', dependsOn: [0], issue: issue(12) },
+      { index: 2, title: 'Pestaña', prNumber: null, status: 'pending', dependsOn: [1], issue: issue(13) },
+    ];
+    snap = { ...SNAP, items: ITEMS.map((item) => (item.id === 'acme/web#3' ? { ...item, slices } : item)) };
+    const { container } = await open('/acme/web/issues/3');
+    const kid = (title: string) => [...container.querySelectorAll('.pgroup .kid')].find((k) => k.textContent?.includes(title))!;
+
+    fireEvent.click(kid('Endpoint'));
+    await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/12'));
+    expect(location.search).toBe('?tab=issue');
+
+    const chips = [...container.querySelectorAll('.head .goped')].map((c) => c.textContent);
+    expect(chips).toEqual(['slice 2 de 3 de #3', 'depende de la slice 1']);
+    expect(kid('Endpoint').getAttribute('aria-current')).toBe('true');
+    expect(container.querySelector('.sl-list li.here')?.textContent).toContain('Endpoint');
+    expect(container.querySelector('.sl-list li.here small')?.textContent).toContain('#12');
+    fireEvent.click(container.querySelector('.slice-nav [aria-label="Slice siguiente"]')!);
+    await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/13'));
+    expect(container.querySelector('.sl-list li.here small')?.textContent).toBe('#13 · espera la slice 2');
+  });
+
   it('marks the slice ronin implements as running, and opens its issue', async () => {
     const slices = [
       { index: 0, title: 'Columnas', prNumber: 5, status: 'open' },
