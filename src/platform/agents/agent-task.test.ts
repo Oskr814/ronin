@@ -69,6 +69,10 @@ vi.mock('./skills.js', async (importOriginal) => ({
   currentInstructions: () => currentInstructions(),
 }));
 
+// What the agent left running, killed when the run ends (#1066).
+const killRunLeftovers = vi.fn((_mark: string): number[] => []);
+vi.mock('./leftovers.js', () => ({ killRunLeftovers: (mark: string) => killRunLeftovers(mark) }));
+
 const { runAgentTask, runOn, needsInfoWithoutQuestions } = await import('./agent-task.js');
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
 const { IntegrationError } = await import('../integrations/contract/errors.js');
@@ -229,6 +233,21 @@ describe('runAgentTask — checkout', () => {
     runAgent.mockResolvedValueOnce('Opened PR #42.\nRONIN_STATUS: done');
 
     expect(await runAgentTask(task({ type: 'fix-issue', issueNumber: 228 }))).toBe('Opened PR #42.\nRONIN_STATUS: done');
+  });
+
+  it('marks what the agent starts with its run, and kills what it left running when the run ends, however it ends (#1066)', async () => {
+    // Arrange
+    runAgent.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('boom'));
+
+    // Act
+    await runAgentTask(task({ type: 'fix-issue', issueNumber: 228 }));
+    await expect(runAgentTask(task({ type: 'fix-issue', issueNumber: 228 }))).rejects.toThrow('boom');
+
+    // Assert
+    const marks = runAgent.mock.calls.map(([, workspace]) => (workspace as { env: Record<string, string> }).env.RONIN_AGENT_RUN);
+    expect(marks).toEqual([expect.stringMatching(new RegExp(`^${process.pid}:.+`)), expect.stringMatching(new RegExp(`^${process.pid}:.+`))]);
+    expect(marks[0]).not.toBe(marks[1]);
+    expect(killRunLeftovers.mock.calls.map(([mark]) => mark)).toEqual(marks);
   });
 
   it('hands claude -p the MCP config it gives', async () => {

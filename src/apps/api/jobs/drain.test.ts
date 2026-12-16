@@ -37,6 +37,27 @@ describe('what the runner waits for before it goes', () => {
     expect(busyProcesses(dir, 100).sort()).toEqual([200, 201]);
   });
 
+  it("doesn't wait for what a finished run left running, only for what a run going on started (#1066)", () => {
+    // Arrange
+    dir = mkdtempSync(join(tmpdir(), 'proc-'));
+    proc(1, 0, RUNNER, 'S', 'docker-init');
+    proc(100, 1, RUNNER);
+    // The job running an agent, and what its agent started.
+    proc(150, 100, RUNNER, 'S', 'node job');
+    proc(160, 1, RUNNER, 'S', 'node', 'RONIN_AGENT_RUN=150:run-1\0');
+    // A dev server an agent left: its job (151) is gone.
+    proc(170, 1, RUNNER, 'S', 'nest', 'PATH=/usr/bin\0RONIN_AGENT_RUN=151:run-0\0');
+    // Its job's pid, now a zombie: gone too.
+    proc(152, 1, RUNNER, 'Z');
+    proc(171, 1, RUNNER, 'S', 'node', 'RONIN_AGENT_RUN=152:run-2\0');
+
+    // Act
+    const busy = busyProcesses(dir, 100).sort();
+
+    // Assert
+    expect(busy).toEqual([150, 160]);
+  });
+
   it('goes once nothing is left, saying how many are still running', async () => {
     const left = [2, 1, 0];
     const report = vi.fn();
