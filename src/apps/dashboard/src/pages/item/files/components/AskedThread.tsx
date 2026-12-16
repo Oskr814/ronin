@@ -5,7 +5,6 @@ import { useExpanded } from '@apps/dashboard/src/pages/item/Doc.js';
 import { AskContext, waiting, type PrQuestion } from '../companion.js';
 import { changeGoing, usePrChanges } from '../changes.js';
 import { ThreadMsg } from './ThreadMsg.js';
-import { MAX_PR_QUESTION } from '@domains/review/companion/limits.js';
 
 // A question asked about some lines and ronin's answer (#898), as a thread
 // like a review's: under the lines, or on top of the file when they're no
@@ -17,6 +16,8 @@ import { MAX_PR_QUESTION } from '@domains/review/companion/limits.js';
 // Resolved, as a review's thread, it starts folded; a long one shows its
 // first question and the last turns, and the ones between on a click.
 const RECENT = 2;
+// What the API takes: MAX_PR_QUESTION in domains/review.
+const MAX_QUESTION = 4000;
 
 export function AskedThread({ item, q, replies = [], repo, headSha }: { item: string; q: PrQuestion; replies?: PrQuestion[]; repo: string; headSha: string }) {
   const asking = useContext(AskContext);
@@ -192,7 +193,7 @@ export function AskedThread({ item, q, replies = [], repo, headSha }: { item: st
                 autoFocus
                 rows={4}
                 value={box}
-                maxLength={MAX_PR_QUESTION}
+                maxLength={MAX_QUESTION}
                 aria-label="Respuesta a ronin"
                 placeholder="Respuesta a ronin. Ctrl+Enter la envía."
                 disabled={sending}

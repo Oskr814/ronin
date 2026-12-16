@@ -13,7 +13,7 @@ import type { StoredQuestion } from './store.js';
 
 export { broughtBack, closeKept, closeOrphanChanges, keptChanges, prsWithChanges } from './kept-store.js';
 
-export { MAX_CHANGE_REQUEST } from './limits.js';
+export const MAX_CHANGE_REQUEST = 2000;
 export const MAX_CHANGE_REPLY = 6000;
 // A change or an action still going long after: its process went.
 const STALE_MS = 20 * 60_000;

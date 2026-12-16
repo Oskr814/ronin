@@ -9,7 +9,8 @@ import { changesWait } from './changes-store.js';
 // opens the PR; and the companion's own row: when someone last looked at
 // the PR, and when its process was launched and last said it's up.
 
-export { MAX_PR_QUESTION } from './limits.js';
+// The dashboard's boxes take as much (AskedThread.tsx, DraftComments.tsx).
+export const MAX_PR_QUESTION = 4000;
 // The change an answer proposes, as it was before questions got longer.
 const MAX_PROPOSED_CHANGE = 1000;
 export const MAX_PR_QUOTE = 2000;
