@@ -26,12 +26,45 @@ export function handleGit(req: IncomingMessage, res: ServerResponse, sim: Github
   const stderr: Buffer[] = [];
   let head = Buffer.alloc(0);
   let started = false;
+  let answered = false;
+
+  // An answer without the CGI's: once, and only if it hadn't begun.
+  const fail = (message: string) => {
+    if (answered) return;
+
+    answered = true;
+    if (!started) res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }).end(`${message}\n`);
+    else res.destroy();
+  };
+
+  // The client went away (or the simulator stopped) before the answer:
+  // http-backend would wait for the rest of the body forever.
+  const abandon = () => {
+    if (res.writableFinished) return;
+
+    answered = true;
+    child.stdin.destroy();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  };
 
   req.pipe(child.stdin);
+  req.on('close', () => {
+    if (!req.complete) abandon();
+  });
+  res.on('close', abandon);
   child.stdin.on('error', () => undefined);
   child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
 
+  // It couldn't start (no git, no file descriptors left).
+  child.on('error', (e) => {
+    req.unpipe(child.stdin);
+    req.resume();
+    fail(`No se pudo ejecutar git http-backend: ${e.message}`);
+  });
+
   child.stdout.on('data', (chunk: Buffer) => {
+    if (answered) return;
+
     if (started) {
       res.write(chunk);
       return;
@@ -48,13 +81,14 @@ export function handleGit(req: IncomingMessage, res: ServerResponse, sim: Github
 
   child.on('close', (code) => {
     if (isPush && code === 0) syncQuietly(sim, fullName);
+    if (answered) return;
 
     if (!started) {
-      const message = Buffer.concat(stderr).toString('utf8').trim() || 'git http-backend no contestó';
-      res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }).end(`${message}\n`);
+      fail(Buffer.concat(stderr).toString('utf8').trim() || 'git http-backend no contestó');
       return;
     }
 
+    answered = true;
     res.end();
   });
 }

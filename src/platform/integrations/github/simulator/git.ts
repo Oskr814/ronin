@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 // The simulated GitHub's code (#1018): one bare repo per repository, under
 // the root, at <owner>/<repo>.git, as git-http-backend serves it. Commits
@@ -16,8 +16,12 @@ const IDENTITY = {
 
 export class SimGit {
   private nextIndex = 0;
+  // Absolute: git runs with cwd and GIT_DIR both at the repo.
+  readonly root: string;
 
-  constructor(readonly root: string) {}
+  constructor(root: string) {
+    this.root = resolve(root);
+  }
 
   dirOf(fullName: string): string {
     return join(this.root, `${fullName}.git`);

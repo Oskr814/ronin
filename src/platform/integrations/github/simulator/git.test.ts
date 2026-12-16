@@ -2,9 +2,10 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { request } from 'node:http';
+import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GithubClient } from '../client.js';
 import { startGithubSimulator, type RunningSimulator } from './server.js';
 
@@ -124,5 +125,51 @@ describe('simulador de GitHub: git por HTTP', () => {
     expect(sha).not.toBe(before);
     expect(gh.sim.repo(REPO).branches.get('feature/a')).toBe(sha);
     expect(gh.sim.git!.isAncestor(REPO, before!, sha)).toBe(true);
+  });
+});
+
+// The http-backends this process has running now.
+const backends = async () => {
+  try {
+    return (await run('pgrep', ['-P', String(process.pid), '-f', 'http-backend'])).stdout.trim().split('\n').filter(Boolean).length;
+  } catch {
+    return 0;
+  }
+};
+
+describe('simulador de GitHub: git por HTTP, cuando algo falla', () => {
+  it('answers 500 and keeps serving when git cannot start', async () => {
+    const path = process.env.PATH;
+    process.env.PATH = '/nonexistent';
+
+    const failed = await fetch(`${gh.url}/git/${REPO}.git/info/refs?service=git-upload-pack`, { signal: AbortSignal.timeout(2000) }).finally(
+      () => (process.env.PATH = path),
+    );
+    const after = await clone();
+
+    expect(failed.status).toBe(500);
+    expect(readFileSync(join(after, 'README.md'), 'utf8')).toBe('hola\n');
+  });
+
+  it('stops http-backend when the client goes away in the middle of a push', async () => {
+    const url = new URL(`${gh.url}/git/${REPO}.git/git-receive-pack`);
+    const req = request(url, { method: 'POST', headers: { 'content-type': 'application/x-git-receive-pack-request' } });
+    req.on('error', () => undefined);
+    // Half a command: receive-pack waits for the rest.
+    req.write(`0098${'0'.repeat(40)} `);
+    await vi.waitFor(async () => expect(await backends()).toBe(1), { timeout: 3000 });
+
+    req.destroy();
+
+    await vi.waitFor(async () => expect(await backends()).toBe(0), { timeout: 3000 });
+  });
+
+  it('takes a gitRoot relative to the working directory', async () => {
+    const other = await startGithubSimulator({ gitRoot: relative(process.cwd(), join(root, 'relative')) });
+    other.sim.addRepo(REPO, { files: { 'README.md': 'relativo\n' } });
+
+    await git(work, 'clone', `${other.url}/git/${REPO}.git`, 'rel').finally(() => other.stop());
+
+    expect(readFileSync(join(work, 'rel', 'README.md'), 'utf8')).toBe('relativo\n');
   });
 });
