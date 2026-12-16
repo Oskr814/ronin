@@ -2,8 +2,16 @@ import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { operationOf } from '../client.js';
+import { handleAdmin } from './admin.js';
+import { handleGit } from './git-http.js';
 import { graphqlOperation } from './graphql.js';
 import { matchRoute, type RestResult } from './rest.js';
+import { handleWeb } from './web.js';
+// Their routes and operations join rest.ts's and graphql.ts's.
+import './rest-code.js';
+import './rest-extras.js';
+import './graphql-code.js';
+import './graphql-extras.js';
 import { GithubSimulator, SimGraphqlError, SimHttpError, SimPartial, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
 
 // The simulated GitHub over real HTTP (#501, S3 step 1): the adapters'
@@ -26,17 +34,46 @@ export interface RunningSimulator {
 
 const DOCS = 'https://docs.github.com/rest';
 
-export async function startGithubSimulator(opts: SimulatorOptions & { sim?: GithubSimulator } = {}): Promise<RunningSimulator> {
+// host and port: where it listens; 127.0.0.1 and a free port by default.
+// admin: the seeding API under /_sim/ (admin.ts); only the CLI turns it on.
+export async function startGithubSimulator(
+  opts: SimulatorOptions & { sim?: GithubSimulator; host?: string; port?: number; admin?: boolean } = {},
+): Promise<RunningSimulator> {
   const sim = opts.sim ?? new GithubSimulator(opts);
   const usage = new Map<string, { used: number; resetAt: number }>();
+  const host = opts.host ?? '127.0.0.1';
   let api = '';
 
   const server = createServer((req, res) => {
+    // Git's packs are binary: they go to git http-backend as they come.
+    if (req.url?.startsWith('/git/')) {
+      handleGit(req, res, sim);
+      return;
+    }
+
+    // The seeding API: without admin, it doesn't exist.
+    if (req.url?.startsWith('/_sim/')) {
+      if (!opts.admin) {
+        req.resume();
+        send(res, 404, { message: 'Not Found', documentation_url: DOCS });
+        return;
+      }
+
+      void readBody(req).then((raw) => handleAdmin(sim, req, res, raw));
+      return;
+    }
+
+    // The pages a browser opens: no token, and never over the REST routes.
+    if (handleWeb(sim, req, res)) {
+      req.resume();
+      return;
+    }
+
     void readBody(req).then((raw) => handle(sim, usage, api, req, res, raw));
   });
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await new Promise<void>((resolve) => server.listen(opts.port ?? 0, host, resolve));
+  api = `http://${urlHost(host)}:${(server.address() as AddressInfo).port}`;
 
   return {
     sim,
@@ -47,6 +84,13 @@ export async function startGithubSimulator(opts: SimulatorOptions & { sim?: Gith
         server.close(() => resolve());
       }),
   };
+}
+
+// The address to reach it at: on every interface, through 127.0.0.1.
+function urlHost(host: string): string {
+  if (host === '0.0.0.0' || host === '::') return '127.0.0.1';
+
+  return host.includes(':') ? `[${host}]` : host;
 }
 
 // A weak ETag of what a GET answers, like GitHub's: the same body, the same tag.
@@ -116,7 +160,9 @@ function handle(
   const asked = req.headers['if-none-match'];
   if (method === 'GET' && !isGraphql && !fault && asked) {
     const route = matchRoute(method, url.pathname);
-    const result = route ? tryRoute(() => route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api })) : null;
+    const result = route
+      ? tryRoute(() => route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api, accept: req.headers.accept ?? '' }))
+      : null;
     if (result && (result.status ?? 200) === 200 && etagOf(result.body) === asked) {
       res.writeHead(304, { ...rateLimitHeaders(sim, usage, viewer, 'core', false).headers, etag: asked }).end();
       return;
@@ -141,11 +187,19 @@ function handle(
   }
 
   try {
-    const result = route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api });
+    const result = route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api, accept: req.headers.accept ?? '' });
     const link = result.page ? linkOf(api, url, result.page) : null;
 
     const etag: Record<string, string> = method === 'GET' && (result.status ?? 200) === 200 ? { etag: etagOf(result.body) } : {};
-    send(res, result.status ?? 200, result.body, { ...limit.headers, ...(link ? { link } : {}), ...etag });
+    const headers = { ...limit.headers, ...(link ? { link } : {}), ...etag };
+
+    if (result.contentType) {
+      res.writeHead(result.status ?? 200, { ...headers, 'content-type': result.contentType });
+      res.end(result.body as string | Buffer);
+      return;
+    }
+
+    send(res, result.status ?? 200, result.body, headers);
   } catch (error) {
     sendError(res, error, limit.headers);
   }
@@ -167,7 +221,7 @@ function sendGraphql(
 
   try {
     const variables = (body.variables ?? {}) as Record<string, unknown>;
-    const result = run({ sim, viewer, variables });
+    const result = run({ sim, viewer, variables, query: String(body.query ?? '') });
 
     if (result instanceof SimPartial) {
       const errors = result.errors.map((e) => ({ type: e.type, message: e.message, ...(e.path ? { path: e.path } : {}) }));

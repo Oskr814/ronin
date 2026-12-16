@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
 import { FakeClock } from '@platform/integrations/fakes/common.js';
+import { SimGit } from './git.js';
+import { addThread, type NewThread } from './threads.js';
+import { setWebUrl } from './web-url.js';
 import {
   SimHttpError,
   validationFailed,
+  type SimAutoCheck,
   type SimComment,
   type SimProtection,
   type SimPull,
@@ -22,6 +26,9 @@ export class SimRecords {
   readonly rateLimit: number;
   readonly repos = new Map<string, SimRepo>();
   readonly requests: SimRequest[] = [];
+  // The code, in bare repos, when started with gitRoot.
+  readonly git: SimGit | null;
+  readonly autoCheck: SimAutoCheck | null;
   private readonly users = new Map<string, SimUser>();
   private readonly tokens = new Map<string, SimUser>();
   private nextId = 1000;
@@ -29,6 +36,9 @@ export class SimRecords {
   constructor(opts: SimulatorOptions = {}) {
     this.clock = opts.clock ?? new FakeClock();
     this.rateLimit = opts.rateLimit ?? 5000;
+    setWebUrl(opts.webUrl);
+    this.git = opts.gitRoot ? new SimGit(opts.gitRoot) : null;
+    this.autoCheck = this.git ? (opts.autoCheck === undefined ? { name: 'ci', conclusion: 'success' } : opts.autoCheck) : null;
   }
 
   // Now, in whole seconds like GitHub's timestamps.
@@ -50,9 +60,19 @@ export class SimRecords {
 
   // ── Users and tokens ──
 
-  addUser(login: string, opts: { token?: string; type?: SimUser['type']; permission?: SimUser['permission'] } = {}): { user: SimUser; token: string } {
+  addUser(
+    login: string,
+    opts: { token?: string; type?: SimUser['type']; permission?: SimUser['permission']; bypassRules?: boolean } = {},
+  ): { user: SimUser; token: string } {
     const id = this.id();
-    const user: SimUser = { id, nodeId: `U_${id}`, login, type: opts.type ?? 'User', permission: opts.permission ?? 'write' };
+    const user: SimUser = {
+      id,
+      nodeId: `U_${id}`,
+      login,
+      type: opts.type ?? 'User',
+      permission: opts.permission ?? 'write',
+      bypassRules: opts.bypassRules ?? false,
+    };
     const token = opts.token ?? `ghp_sim_${login.replace(/\W/g, '')}_${id}`;
 
     this.users.set(login, user);
@@ -78,7 +98,10 @@ export class SimRecords {
 
   // ── Repos and branches ──
 
-  addRepo(fullName: string, opts: { defaultBranch?: string; allowAutoMerge?: boolean; workflows?: string[] } = {}): SimRepo {
+  // In git mode, its bare repo starts with the files on the default branch.
+  addRepo(fullName: string, opts: { defaultBranch?: string; allowAutoMerge?: boolean; workflows?: string[]; files?: Record<string, string> } = {}): SimRepo {
+    if (opts.files && !this.git) throw new Error('simulador: los archivos de un repositorio piden gitRoot');
+
     const [owner = '', name = ''] = fullName.split('/');
     const id = this.id();
     const repo: SimRepo = {
@@ -97,10 +120,20 @@ export class SimRecords {
       protection: new Map(),
       shas: new Set(),
       workflows: opts.workflows ?? ['.github/workflows/ci.yml'],
+      runs: [],
+      tags: new Map(),
+      releases: [],
+      gitDir: this.git?.dirOf(fullName) ?? null,
     };
 
     this.repos.set(fullName, repo);
-    this.push(fullName, repo.defaultBranch);
+
+    if (this.git) {
+      this.git.init(fullName, repo.defaultBranch, opts.files ?? { 'README.md': `# ${name}\n` });
+      this.syncRefs(fullName);
+    } else {
+      this.push(fullName, repo.defaultBranch);
+    }
 
     return repo;
   }
@@ -113,20 +146,57 @@ export class SimRecords {
   }
 
   // A commit on the branch, creating it; open pull requests from it move
-  // their head. Returns the new sha.
+  // their head. Returns the new sha. In git mode, a real commit that adds an
+  // empty file, for whoever only wants a new sha.
   push(fullName: string, branch: string): string {
     const repo = this.repo(fullName);
-    const sha = this.newSha(repo, branch);
 
+    if (this.git) {
+      const n = this.id();
+      const sha = this.git.commit(fullName, branch, { [`.sim/push-${n}`]: '' }, `Push ${n}`);
+      this.syncRefs(fullName);
+
+      return sha;
+    }
+
+    const sha = this.newSha(repo, branch);
+    this.moveBranch(repo, branch, sha);
+
+    return sha;
+  }
+
+  // Reads the branches of the bare repo again (after a push over HTTP, or a
+  // commit of SimGit's): each branch that changed moves its open pull
+  // requests' head, and the CI marks the autoCheck on the new head.
+  syncRefs(fullName: string): void {
+    const repo = this.repo(fullName);
+    if (!this.git) return;
+
+    const refs = this.git.refs(fullName);
+
+    for (const branch of [...repo.branches.keys()]) if (!refs.has(branch)) repo.branches.delete(branch);
+
+    for (const [branch, sha] of refs) {
+      if (repo.branches.get(branch) === sha) continue;
+
+      repo.shas.add(sha);
+      this.moveBranch(repo, branch, sha);
+      this.pushed(fullName, sha);
+    }
+  }
+
+  // What the CI does with a new head; GithubSimulator marks the autoCheck.
+  protected pushed(_fullName: string, _sha: string): void {}
+
+  private moveBranch(repo: SimRepo, branch: string, sha: string): void {
     repo.branches.set(branch, sha);
+
     for (const item of repo.items.values()) {
       if (item.pull && item.state === 'open' && item.pull.head === branch) {
         item.pull.headSha = sha;
         this.touch(item);
       }
     }
-
-    return sha;
   }
 
   // Branch rules of the base: approvals and checks required to merge.
@@ -239,6 +309,8 @@ export class SimRecords {
       autoMerge: null,
       reviews: [],
       reviewComments: [],
+      threads: [],
+      viewed: new Map(),
     };
 
     return this.newItem(fullName, by, input.title, input.body ?? '', pull);
@@ -315,7 +387,7 @@ export class SimRecords {
   comment(item: SimItem, by: SimUser, body: string): SimComment {
     const id = this.id();
     const now = this.now();
-    const comment: SimComment = { id, nodeId: `IC_${id}`, body, user: by, createdAt: now, updatedAt: now };
+    const comment: SimComment = { id, nodeId: `IC_${id}`, body, user: by, createdAt: now, updatedAt: now, reactions: [] };
 
     item.comments.push(comment);
     this.touch(item);
@@ -323,34 +395,10 @@ export class SimRecords {
     return comment;
   }
 
-  // A comment on a line of the diff, on a commit of the pull request.
-  reviewComment(
-    item: SimItem & { pull: SimPull },
-    by: SimUser,
-    input: { body: string; path: string; line: number; side?: 'LEFT' | 'RIGHT'; commitId: string },
-  ): SimReviewComment {
-    if (!this.repo(item.repo).shas.has(input.commitId)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'commit_id', code: 'invalid' }]);
-    if (!input.path || !(input.line > 0)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'line', code: 'invalid' }]);
-
-    const id = this.id();
-    const now = this.now();
-    const comment: SimReviewComment = {
-      id,
-      nodeId: `PRRC_${id}`,
-      body: input.body,
-      user: by,
-      createdAt: now,
-      updatedAt: now,
-      path: input.path,
-      line: input.line,
-      side: input.side ?? 'RIGHT',
-      commitId: input.commitId,
-    };
-
-    item.pull.reviewComments.push(comment);
-    this.touch(item);
-
-    return comment;
+  // A comment on the diff that starts a thread, on a commit of the pull
+  // request: on a line, a range (startLine) or the whole file (line null).
+  reviewComment(item: SimItem & { pull: SimPull }, by: SimUser, input: NewThread): SimReviewComment {
+    return addThread(this, item, by, input);
   }
 
   protected firstUser(): string {

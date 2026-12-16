@@ -2194,6 +2194,15 @@ ronin se hace cargo, sin revisión humana, de lo que ya demostró hacer bien, y 
 - **La revisión periódica** (`domains/develop/autonomy/improve.ts`, job `improve`, skill `improve`, tabla `improvement_proposals`): el planificador encola una por repositorio los lunes desde las 12:00 UTC, una vez por semana (`improveDue`). `evidenceOf` junta los casos de la semana: las decisiones del equipo sobre los pedidos, como los guarda el modelo (#839) (rechazos con su motivo, enfoques de «otra forma», lo que volvió a revisión o alguien frenó) y los resultados que pasaron del alcance estimado o de la propuesta. Con menos de tres casos no corre. El agente lee el checkout de la base, sellado, y propone hasta diez mejoras de tres clases, cada una con por qué y sus casos. Un lineamiento se aplica como un issue en el repositorio del producto, que es privado y puede llevar los casos. Una indicación pasa a ser la versión siguiente de las de esa skill. Un cambio a ronin se escribe sin datos del producto y se aplica a mano. Nada cambia sin una persona.
 - **Zonas** (`platform/agents/zones.ts`): una sección `## Zonas` de cualquier `ARCHITECTURE.md`, con tres niveles (`### Del equipo`, `### De cuidado`, `### Compartidas`) y un glob por ítem, relativo a la carpeta del archivo. El alcance de un cambio lo deciden reglas sobre los archivos que toca, no un agente interpretando qué es sensible: en la prueba con el historial, sin una lista el agente marcaba de más 18 de 32 pedidos, y con la lista, 1.
 
+### 25. El simulador de GitHub como servicio (#1018)
+
+El simulador de GitHub (`platform/integrations/github/simulator/`) también corre solo, para la demo: `node dist/apps/cli/github-sim.js` (`apps/cli/github-sim.ts`) lee `SIM_HOST` (por defecto `0.0.0.0`), `SIM_PORT` (`3961`), `SIM_GIT_ROOT` (obligatoria: donde guarda los repositorios en git), `SIM_WEB_URL` (la dirección que abre el navegador, de la que salen los `html_url`; `SimulatorOptions.webUrl`, por defecto `https://github.com`) y `SIM_USERS` (`login:token:permission`, separados por comas). Atiende en el mismo puerto:
+
+- **La API REST y GraphQL**, con el token de cada usuario, como `api.github.com`.
+- **Git por HTTP** en `/git/<owner>/<repo>.git`, sin autenticación.
+- **Las páginas web** (`web.ts`): `/<owner>/<repo>`, `/issues/<n>`, `/pull/<n>`, `/commit/<sha>` y `/blob/<ref>/<ruta>`, en HTML mínimo con el aviso «GitHub simulado de la demo de ronin». Sin autenticación, y sin tapar las rutas de la API.
+- **La API de siembra** bajo `/_sim/` (`admin.ts`), solo si el servidor arrancó con `admin: true`, que solo pone el CLI: `POST /_sim/users`, `POST /_sim/repos` (da 409 si el repositorio ya existe) y `POST /_sim/repos/<owner>/<repo>/commits`. Sin autenticación: vive en la red de la demo.
+
 ## Estado actual
 
 - [x] Definir el esqueleto del supervisor (script + estructura de tick) — ver §3.1 y `src/`

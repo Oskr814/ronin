@@ -1,3 +1,6 @@
+import { pullPaths } from './pull-code.js';
+import { WEB } from './web-url.js';
+import type { SimGitCommit, SimGitEntry, SimGitFile } from './git.js';
 import type { GithubSimulator, SimCheckRun, SimComment, SimItem, SimPull, SimRepo, SimReview, SimReviewComment, SimStatus, SimUser } from './state.js';
 
 // The simulator's state as GitHub's JSON: the REST shapes with the real
@@ -5,7 +8,9 @@ import type { GithubSimulator, SimCheckRun, SimComment, SimItem, SimPull, SimRep
 // answer with. Only the fields ronin reads, or might; the recordings of the
 // real API (S3 step 1, PR 4) check that they keep its shape.
 
-const WEB = 'https://github.com';
+export { WEB };
+
+const REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
 
 export function iso(date: Date | null): string | null {
   return date ? date.toISOString().replace(/\.\d{3}Z$/, 'Z') : null;
@@ -82,6 +87,7 @@ export function pullJson(sim: GithubSimulator, item: SimItem & { pull: SimPull }
   const { pull } = item;
   const repo = sim.repo(item.repo);
   const blocker = item.state === 'open' ? sim.mergeBlocker(item) : null;
+  const mergeable = sim.mergeableOf(item);
 
   return {
     id: item.id,
@@ -112,13 +118,20 @@ export function pullJson(sim: GithubSimulator, item: SimItem & { pull: SimPull }
       ? {
           merged: pull.merged,
           merged_by: pull.mergedBy ? userJson(pull.mergedBy) : null,
-          mergeable: item.state === 'open' ? pull.mergeable : null,
-          mergeable_state: item.state !== 'open' ? 'unknown' : pull.draft ? 'draft' : pull.mergeable === false ? 'dirty' : blocker ? 'blocked' : 'clean',
+          mergeable: item.state === 'open' ? mergeable : null,
+          mergeable_state: item.state !== 'open' ? 'unknown' : pull.draft ? 'draft' : mergeable === false ? 'dirty' : blocker ? 'blocked' : 'clean',
           comments: item.comments.length,
           review_comments: pull.reviewComments.length,
         }
       : {}),
   };
+}
+
+// A comment's reactions as REST sums them up, each content with its count.
+export function reactionsJson(comment: SimComment, url: string) {
+  const counts = Object.fromEntries(REACTIONS.map((r) => [r, comment.reactions.filter((x) => x.content === r).length]));
+
+  return { url: `${url}/reactions`, total_count: comment.reactions.length, ...counts };
 }
 
 export function commentJson(item: SimItem, comment: SimComment, api: string) {
@@ -133,26 +146,39 @@ export function commentJson(item: SimItem, comment: SimComment, api: string) {
     html_url: `${WEB}/${item.repo}/${item.pull ? 'pull' : 'issues'}/${item.number}#issuecomment-${comment.id}`,
     issue_url: `${api}/repos/${item.repo}/issues/${item.number}`,
     url: `${api}/repos/${item.repo}/issues/comments/${comment.id}`,
+    reactions: reactionsJson(comment, `${api}/repos/${item.repo}/issues/comments/${comment.id}`),
   };
 }
 
-export function reviewCommentJson(item: SimItem, comment: SimReviewComment, api: string) {
+export function reviewCommentUrl(item: SimItem, comment: SimReviewComment): string {
+  return `${WEB}/${item.repo}/pull/${item.number}#discussion_r${comment.id}`;
+}
+
+export function reviewCommentJson(item: SimItem & { pull: SimPull }, comment: SimReviewComment, api: string) {
+  const thread = item.pull.threads.find((t) => t.id === comment.threadId);
+  const first = thread?.comments[0];
+
   return {
     id: comment.id,
     node_id: comment.nodeId,
     body: comment.body,
     user: userJson(comment.user),
     path: comment.path,
+    subject_type: comment.line === null ? 'file' : 'line',
     line: comment.line,
+    original_line: comment.line,
+    start_line: comment.startLine,
     side: comment.side,
     commit_id: comment.commitId,
     original_commit_id: comment.commitId,
-    pull_request_review_id: null,
+    pull_request_review_id: comment.reviewId,
+    ...(first && first.id !== comment.id ? { in_reply_to_id: first.id } : {}),
     created_at: iso(comment.createdAt),
     updated_at: iso(comment.updatedAt),
-    html_url: `${WEB}/${item.repo}/pull/${item.number}#discussion_r${comment.id}`,
+    html_url: reviewCommentUrl(item, comment),
     pull_request_url: `${api}/repos/${item.repo}/pulls/${item.number}`,
     url: `${api}/repos/${item.repo}/pulls/comments/${comment.id}`,
+    reactions: reactionsJson(comment, `${api}/repos/${item.repo}/pulls/comments/${comment.id}`),
   };
 }
 
@@ -204,9 +230,105 @@ export function checkRunJson(run: SimCheckRun) {
   };
 }
 
+// ── Code (git mode) ──
+
+// GitHub's contents API gives a file's bytes up to 1 MB; past that, read raw.
+const MAX_CONTENT = 1024 * 1024;
+
+export function fileJson(repo: string, sha: string, file: SimGitFile) {
+  return {
+    filename: file.path,
+    status: file.status,
+    additions: file.additions,
+    deletions: file.deletions,
+    changes: file.additions + file.deletions,
+    blob_url: `${WEB}/${repo}/blob/${sha}/${file.path}`,
+    ...(file.previousPath ? { previous_filename: file.previousPath } : {}),
+    ...(file.patch !== null ? { patch: file.patch } : {}),
+  };
+}
+
+// The commit's author and committer aren't GitHub users: only git's names.
+export function commitJson(repo: string, commit: SimGitCommit, api: string, files?: SimGitFile[]) {
+  const additions = files?.reduce((n, f) => n + f.additions, 0) ?? 0;
+  const deletions = files?.reduce((n, f) => n + f.deletions, 0) ?? 0;
+
+  return {
+    sha: commit.sha,
+    node_id: `C_${commit.sha}`,
+    commit: {
+      message: commit.message,
+      author: commit.author,
+      committer: commit.committer,
+      tree: { sha: commit.tree, url: `${api}/repos/${repo}/git/trees/${commit.tree}` },
+      url: `${api}/repos/${repo}/git/commits/${commit.sha}`,
+    },
+    author: null,
+    committer: null,
+    parents: commit.parents.map((sha) => ({ sha, url: `${api}/repos/${repo}/commits/${sha}`, html_url: `${WEB}/${repo}/commit/${sha}` })),
+    html_url: `${WEB}/${repo}/commit/${commit.sha}`,
+    url: `${api}/repos/${repo}/commits/${commit.sha}`,
+    ...(files ? { stats: { additions, deletions, total: additions + deletions }, files: files.map((f) => fileJson(repo, commit.sha, f)) } : {}),
+  };
+}
+
+export function compareJson(
+  repo: string,
+  api: string,
+  at: { base: SimGitCommit; head: SimGitCommit; mergeBase: SimGitCommit; ahead: SimGitCommit[]; behind: number; files: SimGitFile[] },
+) {
+  const { ahead, behind } = at;
+  const status = ahead.length === 0 ? (behind === 0 ? 'identical' : 'behind') : behind === 0 ? 'ahead' : 'diverged';
+  const head = at.head.sha;
+
+  return {
+    status,
+    ahead_by: ahead.length,
+    behind_by: behind,
+    total_commits: ahead.length,
+    base_commit: commitJson(repo, at.base, api),
+    merge_base_commit: commitJson(repo, at.mergeBase, api),
+    commits: ahead.map((c) => commitJson(repo, c, api)),
+    files: at.files.map((f) => fileJson(repo, head, f)),
+    html_url: `${WEB}/${repo}/compare/${at.base.sha}...${head}`,
+    url: `${api}/repos/${repo}/compare/${at.base.sha}...${head}`,
+  };
+}
+
+// A file in base64 (empty past 1 MB, like GitHub), or a directory's entries.
+export function contentJson(repo: string, ref: string, entry: SimGitEntry, api: string) {
+  const url = (path: string) => `${api}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`;
+
+  if (entry.type === 'dir') {
+    return entry.entries.map((e) => ({
+      type: e.type,
+      name: e.name,
+      path: e.path,
+      sha: e.sha,
+      size: e.size,
+      url: url(e.path),
+      html_url: `${WEB}/${repo}/${e.type === 'dir' ? 'tree' : 'blob'}/${ref}/${e.path}`,
+    }));
+  }
+
+  const big = entry.content.length > MAX_CONTENT;
+
+  return {
+    type: 'file',
+    name: entry.path.split('/').at(-1),
+    path: entry.path,
+    sha: entry.sha,
+    size: entry.content.length,
+    encoding: big ? 'none' : 'base64',
+    content: big ? '' : entry.content.toString('base64'),
+    url: url(entry.path),
+    html_url: `${WEB}/${repo}/blob/${ref}/${entry.path}`,
+  };
+}
+
 // ── GraphQL nodes ──
 
-function actorNode(user: SimUser) {
+export function actorNode(user: SimUser) {
   return { __typename: user.type, login: user.login, databaseId: user.id, id: user.nodeId };
 }
 
@@ -263,11 +385,14 @@ function rollupNode(sim: GithubSimulator, repo: SimRepo, sha: string) {
   };
 }
 
+const mergeableNode = (mergeable: boolean | null) => (mergeable === null ? 'UNKNOWN' : mergeable ? 'MERGEABLE' : 'CONFLICTING');
+
 export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }) {
   const { pull } = item;
   const repo = sim.repo(item.repo);
   const latest = new Map<string, SimReview>();
-  for (const r of pull.reviews) latest.set(r.user.login, r);
+  for (const r of pull.reviews) if (r.state !== 'PENDING') latest.set(r.user.login, r);
+  const paths = pullPaths(sim, item);
 
   return {
     __typename: 'PullRequest',
@@ -285,7 +410,7 @@ export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     headRefName: pull.head,
     headRefOid: pull.headSha,
     baseRefName: pull.base,
-    mergeable: pull.mergeable === null ? 'UNKNOWN' : pull.mergeable ? 'MERGEABLE' : 'CONFLICTING',
+    mergeable: mergeableNode(sim.mergeableOf(item)),
     reviewDecision: sim.reviewDecision(item),
     autoMergeRequest: pull.autoMerge
       ? { enabledBy: actorNode(pull.autoMerge.enabledBy), mergeMethod: pull.autoMerge.mergeMethod, enabledAt: iso(pull.autoMerge.enabledAt) }
@@ -296,8 +421,9 @@ export function pullNode(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     createdAt: iso(item.createdAt),
     updatedAt: iso(item.updatedAt),
     closedAt: iso(item.closedAt),
-    // The simulator keeps no files: a pull request changes one.
-    changedFiles: 1,
+    // Without git the simulator keeps no files: a pull request changes one.
+    changedFiles: paths ? paths.length : 1,
+    isCrossRepository: false,
     latestReviews: {
       nodes: [...latest.values()].map((r) => ({
         author: actorNode(r.user),

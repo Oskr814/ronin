@@ -32,6 +32,8 @@ export interface GraphqlContext {
   sim: GithubSimulator;
   viewer: SimUser;
   variables: Record<string, unknown>;
+  // The query's text: what tells apart the queries without a name.
+  query: string;
 }
 
 type Operation = (ctx: GraphqlContext) => unknown;
@@ -42,21 +44,26 @@ export function graphqlOperation(name: string): Operation | null {
   return operations.get(name) ?? null;
 }
 
-function str(ctx: GraphqlContext, name: string): string {
+// Another file's operation (graphql-code.ts) joins these.
+export function operation(name: string, run: Operation): void {
+  operations.set(name, run);
+}
+
+export function str(ctx: GraphqlContext, name: string): string {
   const value = ctx.variables[name];
   if (typeof value !== 'string') throw new SimGraphqlError('INVALID', `Variable $${name} of type String! was provided invalid value`);
 
   return value;
 }
 
-function repoOf(ctx: GraphqlContext): string {
+export function repoOf(ctx: GraphqlContext): string {
   const fullName = `${str(ctx, 'owner')}/${str(ctx, 'name')}`;
   if (!ctx.sim.repos.has(fullName)) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a Repository with the name '${fullName}'.`, ['repository']);
 
   return fullName;
 }
 
-function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimItem {
+export function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimItem {
   const fullName = repoOf(ctx);
   const number = Number(ctx.variables.number);
   const item = ctx.sim.repos.get(fullName)!.items.get(number);
@@ -69,17 +76,17 @@ function itemOf(ctx: GraphqlContext, kind: 'issue' | 'pullRequest'): SimItem {
   return item;
 }
 
-function pullById(ctx: GraphqlContext, operation: string): SimItem & { pull: SimPull } {
+export function pullById(ctx: GraphqlContext, field: string): SimItem & { pull: SimPull } {
   const id = str(ctx, 'pullRequestId');
   const item = ctx.sim.itemByNodeId(id);
-  if (!item?.pull) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a node with the global id of '${id}'`, [operation]);
-  if (ctx.viewer.permission !== 'write') throw new SimGraphqlError('FORBIDDEN', 'Resource not accessible by personal access token', [operation]);
+  if (!item?.pull) throw new SimGraphqlError('NOT_FOUND', `Could not resolve to a node with the global id of '${id}'`, [field]);
+  if (ctx.viewer.permission !== 'write') throw new SimGraphqlError('FORBIDDEN', 'Resource not accessible by personal access token', [field]);
 
   return item as SimItem & { pull: SimPull };
 }
 
 // A connection's page; the cursor is the position, opaque like GitHub's.
-function connection<T>(items: T[], ctx: GraphqlContext) {
+export function connection<T>(items: T[], ctx: GraphqlContext) {
   const first = Math.min(Number(ctx.variables.first ?? 50) || 50, 100);
   const after = typeof ctx.variables.after === 'string' ? Number(Buffer.from(ctx.variables.after, 'base64').toString().replace('cursor:', '')) : 0;
   const nodes = items.slice(after, after + first);
