@@ -14,6 +14,8 @@ export interface RestContext {
   body: Record<string, unknown>;
   // The simulator's REST root, for the url fields.
   api: string;
+  // What the client asked to get back (Accept).
+  accept: string;
 }
 
 export interface RestResult {
@@ -21,6 +23,8 @@ export interface RestResult {
   body: unknown;
   // A list's page, for the Link header.
   page?: { page: number; perPage: number; total: number };
+  // A body that isn't JSON (a raw file): sent as is, with this type.
+  contentType?: string;
 }
 
 interface Route {
@@ -29,11 +33,11 @@ interface Route {
   handler: (ctx: RestContext) => RestResult;
 }
 
-const REPO = '/repos/([^/]+)/([^/]+)';
+export const REPO = '/repos/([^/]+)/([^/]+)';
 
 const routes: Route[] = [];
 
-function route(method: string, path: string, handler: Route['handler']): void {
+export function route(method: string, path: string, handler: Route['handler']): void {
   routes.push({ method, pattern: new RegExp(`^${path}$`), handler });
 }
 
@@ -50,13 +54,13 @@ export function matchRoute(method: string, path: string): { handler: Route['hand
 
 // ── Helpers ──
 
-function repoOf(ctx: RestContext): string {
+export function repoOf(ctx: RestContext): string {
   const [owner, name] = ctx.params;
 
   return `${owner}/${name}`;
 }
 
-function numberOf(ctx: RestContext, at = 2): number {
+export function numberOf(ctx: RestContext, at = 2): number {
   return Number(ctx.params[at]);
 }
 
@@ -64,7 +68,7 @@ function requireWrite(viewer: SimUser): void {
   if (viewer.permission !== 'write') throw new SimHttpError(403, 'Resource not accessible by personal access token');
 }
 
-function paginated<T>(items: T[], query: URLSearchParams, map: (item: T) => unknown): RestResult {
+export function paginated<T>(items: T[], query: URLSearchParams, map: (item: T) => unknown): RestResult {
   const perPage = Math.min(Number(query.get('per_page') ?? 30) || 30, 100);
   const page = Math.max(Number(query.get('page') ?? 1) || 1, 1);
   const slice = items.slice((page - 1) * perPage, page * perPage);
@@ -315,7 +319,11 @@ route('PUT', `${REPO}/pulls/(\\d+)/merge`, (ctx) => {
   const item = pullOf(ctx);
   requireWrite(ctx.viewer);
 
-  const sha = ctx.sim.merge(item, ctx.viewer, { sha: ctx.body.sha as string | undefined });
+  const method = ctx.body.merge_method ?? 'merge';
+  if (method !== 'merge' && method !== 'squash' && method !== 'rebase')
+    throw validationFailed([{ resource: 'PullRequest', field: 'merge_method', code: 'invalid' }]);
+
+  const sha = ctx.sim.merge(item, ctx.viewer, { sha: ctx.body.sha as string | undefined, method });
 
   return { body: { sha, merged: true, message: 'Pull Request successfully merged' } };
 });

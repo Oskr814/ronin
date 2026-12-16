@@ -1,3 +1,4 @@
+import { mergeInGit, type SimMergeMethod } from './merge-git.js';
 import { SimRecords } from './state-records.js';
 import {
   SimGraphqlError,
@@ -27,6 +28,17 @@ import {
 
 export * from './state-types.js';
 export { SimRecords } from './state-records.js';
+
+export type { SimMergeMethod } from './merge-git.js';
+
+const METHODS: Record<SimAutoMerge['mergeMethod'], SimMergeMethod> = { MERGE: 'merge', SQUASH: 'squash', REBASE: 'rebase' };
+
+// GitHub's message for the commit its merge button makes.
+function mergeMessage(item: SimItem, owner: string, method: SimMergeMethod): string {
+  if (method === 'merge') return `Merge pull request #${item.number} from ${owner}/${item.pull!.head}\n\n${item.title}`;
+
+  return `${item.title} (#${item.number})`;
+}
 
 export class GithubSimulator extends SimRecords {
   private readonly faults: { fault: SimFault; match?: SimFaultMatch }[] = [];
@@ -183,23 +195,13 @@ export class GithubSimulator extends SimRecords {
   }
 
   // As PUT /pulls/{n}/merge.
-  merge(item: SimItem & { pull: SimPull }, by: SimUser, opts: { sha?: string } = {}): string {
+  merge(item: SimItem & { pull: SimPull }, by: SimUser, opts: { sha?: string; method?: SimMergeMethod } = {}): string {
     if (opts.sha && opts.sha !== item.pull.headSha) throw new SimHttpError(409, 'Head branch was modified. Review and try the merge again.');
 
     const blocker = this.mergeBlocker(item);
     if (blocker) throw new SimHttpError(405, blocker);
 
-    const repo = this.repo(item.repo);
-    const sha = this.newSha(repo, `merge-${item.number}`);
-    const now = this.now();
-
-    repo.branches.set(item.pull.base, sha);
-    Object.assign(item.pull, { merged: true, mergedAt: now, mergedBy: by, mergeCommitSha: sha, autoMerge: null });
-    item.state = 'closed';
-    item.closedAt = now;
-    this.touch(item);
-
-    return sha;
+    return this.land(item, by, opts.method ?? 'merge');
   }
 
   // A person merges it by hand in GitHub, past any rule.
@@ -207,15 +209,27 @@ export class GithubSimulator extends SimRecords {
     const item = this.pull(fullName, number);
     if (item.state !== 'open') return;
 
-    const repo = this.repo(fullName);
-    const sha = this.newSha(repo, `merge-${number}`);
+    this.land(item, this.user(by), 'merge');
+  }
+
+  // The merge commit on the base (in git mode, a real one), and the pull
+  // request closed as merged. In git mode the base moves last, once it's
+  // closed: the CI's check on the new base can set off other auto-merges.
+  private land(item: SimItem & { pull: SimPull }, by: SimUser, method: SimMergeMethod): string {
+    const repo = this.repo(item.repo);
+    const sha = this.git
+      ? mergeInGit(this.git, item.repo, item.pull.base, item.pull.headSha, method, mergeMessage(item, repo.owner, method))
+      : this.newSha(repo, `merge-${item.number}`);
     const now = this.now();
 
-    repo.branches.set(item.pull.base, sha);
-    Object.assign(item.pull, { merged: true, mergedAt: now, mergedBy: this.user(by), mergeCommitSha: sha, autoMerge: null });
+    if (!this.git) repo.branches.set(item.pull.base, sha);
+    Object.assign(item.pull, { merged: true, mergedAt: now, mergedBy: by, mergeCommitSha: sha, autoMerge: null });
     item.state = 'closed';
     item.closedAt = now;
     this.touch(item);
+    this.syncRefs(item.repo);
+
+    return sha;
   }
 
   setDraft(item: SimItem & { pull: SimPull }, draft: boolean): void {
@@ -250,7 +264,14 @@ export class GithubSimulator extends SimRecords {
       const pull = item.pull;
       if (!pull?.autoMerge || item.state !== 'open') continue;
 
-      if (this.mergeBlocker(item as SimItem & { pull: SimPull }) === null) this.merge(item as SimItem & { pull: SimPull }, pull.autoMerge.enabledBy);
+      if (this.mergeBlocker(item as SimItem & { pull: SimPull }) !== null) continue;
+
+      try {
+        this.merge(item as SimItem & { pull: SimPull }, pull.autoMerge.enabledBy, { method: METHODS[pull.autoMerge.mergeMethod] });
+      } catch (error) {
+        // In conflict with its base: it waits, as in GitHub.
+        if (!(error instanceof SimHttpError && error.status === 405)) throw error;
+      }
     }
   }
 

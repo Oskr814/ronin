@@ -100,10 +100,35 @@ describe('simulador de GitHub: git por HTTP', () => {
     const sha = await git(dir, 'rev-parse', 'HEAD');
 
     await git(dir, 'push', '--force-with-lease');
+    const files = await ana.rest<{ filename: string; patch: string }[]>('GET', `/repos/${REPO}/pulls/${pr.number}/files`);
 
     expect(sha).not.toBe(first);
     expect(gh.sim.pull(REPO, pr.number).pull.headSha).toBe(sha);
     expect(gh.sim.git!.isAncestor(REPO, first, sha)).toBe(false);
+    expect(files.data.map((f) => [f.filename, f.patch])).toEqual([['a.txt', '@@ -0,0 +1 @@\n+otro']]);
+  });
+
+  it('takes a branch rebased on a new base, in the same pull request', async () => {
+    const dir = await clone();
+    await git(dir, 'checkout', '-b', 'demo');
+    const first = await commitFile(dir, 'a.txt', 'uno\n', 'Uno');
+    await git(dir, 'push', '-u', 'origin', 'demo');
+    const pr = gh.sim.createPull(REPO, gh.sim.user('ana'), { title: 'Demo', head: 'demo', base: 'main' });
+    const main = gh.sim.git!.commit(REPO, 'main', { 'README.md': 'hola mundo\n' }, 'Cambia el README');
+    gh.sim.syncRefs(REPO);
+    await git(dir, 'fetch', 'origin');
+    await git(dir, 'rebase', 'origin/main');
+    const sha = await git(dir, 'rev-parse', 'HEAD');
+
+    await git(dir, 'push', '--force-with-lease');
+    const files = await ana.rest<{ filename: string }[]>('GET', `/repos/${REPO}/pulls/${pr.number}/files`);
+    const pull = await ana.rest<{ head: { sha: string }; base: { sha: string } }>('GET', `/repos/${REPO}/pulls/${pr.number}`);
+
+    expect(sha).not.toBe(first);
+    expect(gh.sim.git!.isAncestor(REPO, main, sha)).toBe(true);
+    expect(pull.data.head.sha).toBe(sha);
+    expect(pull.data.base.sha).toBe(main);
+    expect(files.data.map((f) => f.filename)).toEqual(['a.txt']);
   });
 
   it('takes a push bigger than git sends in one piece', async () => {

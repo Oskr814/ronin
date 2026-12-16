@@ -1,3 +1,4 @@
+import type { SimGitCommit, SimGitEntry, SimGitFile } from './git.js';
 import type { GithubSimulator, SimCheckRun, SimComment, SimItem, SimPull, SimRepo, SimReview, SimReviewComment, SimStatus, SimUser } from './state.js';
 
 // The simulator's state as GitHub's JSON: the REST shapes with the real
@@ -201,6 +202,102 @@ export function checkRunJson(run: SimCheckRun) {
     started_at: iso(run.startedAt),
     completed_at: iso(run.completedAt),
     app: { slug: 'github-actions' },
+  };
+}
+
+// ── Code (git mode) ──
+
+// GitHub's contents API gives a file's bytes up to 1 MB; past that, read raw.
+const MAX_CONTENT = 1024 * 1024;
+
+export function fileJson(repo: string, sha: string, file: SimGitFile) {
+  return {
+    filename: file.path,
+    status: file.status,
+    additions: file.additions,
+    deletions: file.deletions,
+    changes: file.additions + file.deletions,
+    blob_url: `${WEB}/${repo}/blob/${sha}/${file.path}`,
+    ...(file.previousPath ? { previous_filename: file.previousPath } : {}),
+    ...(file.patch !== null ? { patch: file.patch } : {}),
+  };
+}
+
+// The commit's author and committer aren't GitHub users: only git's names.
+export function commitJson(repo: string, commit: SimGitCommit, api: string, files?: SimGitFile[]) {
+  const additions = files?.reduce((n, f) => n + f.additions, 0) ?? 0;
+  const deletions = files?.reduce((n, f) => n + f.deletions, 0) ?? 0;
+
+  return {
+    sha: commit.sha,
+    node_id: `C_${commit.sha}`,
+    commit: {
+      message: commit.message,
+      author: commit.author,
+      committer: commit.committer,
+      tree: { sha: commit.tree, url: `${api}/repos/${repo}/git/trees/${commit.tree}` },
+      url: `${api}/repos/${repo}/git/commits/${commit.sha}`,
+    },
+    author: null,
+    committer: null,
+    parents: commit.parents.map((sha) => ({ sha, url: `${api}/repos/${repo}/commits/${sha}`, html_url: `${WEB}/${repo}/commit/${sha}` })),
+    html_url: `${WEB}/${repo}/commit/${commit.sha}`,
+    url: `${api}/repos/${repo}/commits/${commit.sha}`,
+    ...(files ? { stats: { additions, deletions, total: additions + deletions }, files: files.map((f) => fileJson(repo, commit.sha, f)) } : {}),
+  };
+}
+
+export function compareJson(
+  repo: string,
+  api: string,
+  at: { base: SimGitCommit; head: SimGitCommit; mergeBase: SimGitCommit; ahead: SimGitCommit[]; behind: number; files: SimGitFile[] },
+) {
+  const { ahead, behind } = at;
+  const status = ahead.length === 0 ? (behind === 0 ? 'identical' : 'behind') : behind === 0 ? 'ahead' : 'diverged';
+  const head = at.head.sha;
+
+  return {
+    status,
+    ahead_by: ahead.length,
+    behind_by: behind,
+    total_commits: ahead.length,
+    base_commit: commitJson(repo, at.base, api),
+    merge_base_commit: commitJson(repo, at.mergeBase, api),
+    commits: ahead.map((c) => commitJson(repo, c, api)),
+    files: at.files.map((f) => fileJson(repo, head, f)),
+    html_url: `${WEB}/${repo}/compare/${at.base.sha}...${head}`,
+    url: `${api}/repos/${repo}/compare/${at.base.sha}...${head}`,
+  };
+}
+
+// A file in base64 (empty past 1 MB, like GitHub), or a directory's entries.
+export function contentJson(repo: string, ref: string, entry: SimGitEntry, api: string) {
+  const url = (path: string) => `${api}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`;
+
+  if (entry.type === 'dir') {
+    return entry.entries.map((e) => ({
+      type: e.type,
+      name: e.name,
+      path: e.path,
+      sha: e.sha,
+      size: e.size,
+      url: url(e.path),
+      html_url: `${WEB}/${repo}/${e.type === 'dir' ? 'tree' : 'blob'}/${ref}/${e.path}`,
+    }));
+  }
+
+  const big = entry.content.length > MAX_CONTENT;
+
+  return {
+    type: 'file',
+    name: entry.path.split('/').at(-1),
+    path: entry.path,
+    sha: entry.sha,
+    size: entry.content.length,
+    encoding: big ? 'none' : 'base64',
+    content: big ? '' : entry.content.toString('base64'),
+    url: url(entry.path),
+    html_url: `${WEB}/${repo}/blob/${ref}/${entry.path}`,
   };
 }
 

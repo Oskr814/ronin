@@ -5,6 +5,8 @@ import { operationOf } from '../client.js';
 import { handleGit } from './git-http.js';
 import { graphqlOperation } from './graphql.js';
 import { matchRoute, type RestResult } from './rest.js';
+// Its routes join rest.ts's.
+import './rest-code.js';
 import { GithubSimulator, SimGraphqlError, SimHttpError, SimPartial, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
 
 // The simulated GitHub over real HTTP (#501, S3 step 1): the adapters'
@@ -132,7 +134,9 @@ function handle(
   const asked = req.headers['if-none-match'];
   if (method === 'GET' && !isGraphql && !fault && asked) {
     const route = matchRoute(method, url.pathname);
-    const result = route ? tryRoute(() => route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api })) : null;
+    const result = route
+      ? tryRoute(() => route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api, accept: req.headers.accept ?? '' }))
+      : null;
     if (result && (result.status ?? 200) === 200 && etagOf(result.body) === asked) {
       res.writeHead(304, { ...rateLimitHeaders(sim, usage, viewer, 'core', false).headers, etag: asked }).end();
       return;
@@ -157,11 +161,19 @@ function handle(
   }
 
   try {
-    const result = route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api });
+    const result = route.handler({ sim, viewer, params: route.params, query: url.searchParams, body, api, accept: req.headers.accept ?? '' });
     const link = result.page ? linkOf(api, url, result.page) : null;
 
     const etag: Record<string, string> = method === 'GET' && (result.status ?? 200) === 200 ? { etag: etagOf(result.body) } : {};
-    send(res, result.status ?? 200, result.body, { ...limit.headers, ...(link ? { link } : {}), ...etag });
+    const headers = { ...limit.headers, ...(link ? { link } : {}), ...etag };
+
+    if (result.contentType) {
+      res.writeHead(result.status ?? 200, { ...headers, 'content-type': result.contentType });
+      res.end(result.body as string | Buffer);
+      return;
+    }
+
+    send(res, result.status ?? 200, result.body, headers);
   } catch (error) {
     sendError(res, error, limit.headers);
   }
