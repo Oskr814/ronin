@@ -15,6 +15,8 @@ vi.mock('@platform/config/config.js', () => ({
 }));
 
 const planTasks = vi.fn();
+// The work's tasks as the model has them; without detail by default (#1002).
+const slices = vi.fn(async (_target: unknown): Promise<unknown[]> => []);
 const openChange = vi.fn();
 const openWorkChange = vi.fn(async () => ({ number: 45, url: 'https://github.com/northwind/shoppingcart/pull/45' }));
 const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
@@ -30,6 +32,7 @@ vi.mock('@domains/develop/autonomy/propose.js', () => ({ estimateWork: (proposal
 vi.mock('@domains/model/writes.js', () => ({
   modelWrites: () => ({
     planTasks: (...args: unknown[]) => planTasks(...args),
+    slices: (target: unknown) => slices(target),
     propose: (...args: unknown[]) => propose(...(args as [])),
     openChange: (...args: unknown[]) => openChange(...args),
     openWorkChange: (...args: unknown[]) => openWorkChange(...(args as [])),
@@ -129,6 +132,25 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.prompt).toContain('<<<SLICE_START>>>Add foo<<<SLICE_END>>>');
     // Its PR never closes the issue: ronin does, after the last slice.
     expect(task.prompt).toContain('no cierra el issue: ronin le pone en la primera línea la referencia');
+  });
+
+  it('gives a slice the detail its plan left, and the slices it needs (#1002)', async () => {
+    slices.mockResolvedValueOnce([
+      { index: 0, title: 'La tabla', checked: true, prNumber: 40 },
+      { index: 1, title: 'La pantalla', checked: false, prNumber: null, detail: { body: 'Lista los pedidos.\n\n- Con filtros', dependsOn: [1] } },
+    ]);
+
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 1, sliceTitle: 'La pantalla' });
+
+    expect(slices).toHaveBeenCalledWith(228);
+    expect(task.prompt).toContain('<<<DETALLE_START>>>\nLista los pedidos.\n\n- Con filtros\n<<<DETALLE_END>>>');
+    expect(task.prompt).toContain('Depende de las slices 1');
+  });
+
+  it('says nothing of a detail a slice without one does not have', async () => {
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Add foo' });
+
+    expect(task.prompt).not.toContain('DETALLE');
   });
 
   it("opens the PR of a slice through the model, tied to its work without closing it; fix-issue's closes it (#501, B4)", async () => {
@@ -295,10 +317,12 @@ describe('sliceTask — plan (#257)', () => {
       specPaths: ['docs/ronin/specs/a.md', 'docs/ronin/specs/b.md'],
     });
 
-    await tasks!(['La tabla', 'La pantalla']);
+    const slices = [{ title: 'La tabla', body: 'Crea la tabla.', dependsOn: [] }];
+
+    await tasks!(slices);
 
     expect(actions).toEqual({ threads: [], triggers: [], allowed: ['work.propose', 'tasks.set', 'result.report'] });
-    expect(planTasks).toHaveBeenCalledWith(228, ['La tabla', 'La pantalla']);
+    expect(planTasks).toHaveBeenCalledWith(228, slices);
     expect(prompt).toContain('ronin:plan-slices');
     expect(prompt).toContain('- docs/ronin/specs/a.md\n- docs/ronin/specs/b.md');
     expect(prompt).not.toContain('## Slices');

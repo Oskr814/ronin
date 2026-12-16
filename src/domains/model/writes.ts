@@ -12,7 +12,19 @@ import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
 import { BLOCK_LABELED, refKey } from './keys.js';
-import type { WorkTarget, TickState, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkPause, WorkRef, WorkTechnical } from './types.js';
+import type {
+  WorkTarget,
+  TickState,
+  ClosedAs,
+  ModelSlice,
+  ModelWritesDeps,
+  PlannedSlice,
+  OpenTaskChange,
+  SlicePr,
+  WorkPause,
+  WorkRef,
+  WorkTechnical,
+} from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 import {
@@ -94,16 +106,16 @@ export class ModelWrites {
     });
   }
 
-  // The plan's tasks, in order: one per slice, by position. A task already
-  // there keeps its state and its change, and its title follows; one past
-  // the plan's that never had a change goes.
+  // The plan's tasks, in order: one per slice, by position, with its detail
+  // (#1002). A task already there keeps its state and its change, and its
+  // title and detail follow; one past the plan's that never had a change goes.
   //
   // A planned work isn't a direct issue anymore, whatever its origin: a
   // portal request or an assigned issue that went through a /spec has its
   // slices, and each one is an implement-slice, not one fix-issue that
   // closes it all. The work keeps it in its options (`planned`).
-  async planTasks(target: WorkTarget, titles: string[]): Promise<void> {
-    await this.on(target, 'tareas', (trx, work) => syncPlanTasks(trx, this.ctx, work, titles));
+  async planTasks(target: WorkTarget, slices: Array<string | PlannedSlice>): Promise<void> {
+    await this.on(target, 'tareas', (trx, work) => syncPlanTasks(trx, this.ctx, work, slices));
   }
 
   // The technical proposal a run left before the code (#839).
