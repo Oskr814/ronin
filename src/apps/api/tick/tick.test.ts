@@ -1292,6 +1292,19 @@ describe('specPathsOf', () => {
     expect(specPathsOf(body)).toEqual(['docs/specs/a.md', 'plans/a.md']);
     expect(specPathsOf('Sin spec.')).toEqual([]);
   });
+
+  it('reads them too when GitHub web is at another address', async () => {
+    const { config } = (await import('@platform/config/config.js')) as unknown as { config: { githubWebUrl: string } };
+    config.githubWebUrl = 'http://127.0.0.1:3961';
+    const body =
+      '- [docs/specs/a.md](http://127.0.0.1:3961/contoso/contoso/blob/develop/docs/specs/a.md)\n- [b](http://127.0.0.1:3961/otra/cosa/blob/main/b.md)';
+
+    try {
+      expect(specPathsOf(body)).toEqual(['docs/specs/a.md']);
+    } finally {
+      config.githubWebUrl = 'https://github.com';
+    }
+  });
 });
 
 // #508: what a person waits on goes first, in the pool and for the slots.
