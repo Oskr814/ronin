@@ -34,7 +34,7 @@ export interface LinearCommentNode {
   user: { name: string } | null;
 }
 
-const ISSUE_FIELDS =
+export const ISSUE_FIELDS =
   'id identifier title description url createdAt updatedAt creator { id name } state { id name type } assignee { id name } labels { nodes { id name } } cycle { id }';
 
 export interface LinearPlanningNodes {

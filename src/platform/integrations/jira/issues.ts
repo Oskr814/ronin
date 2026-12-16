@@ -11,8 +11,10 @@ import {
   type NewWork,
   type WorkComment,
   type WorkReflection,
+  type TaskView,
   type WorkType,
 } from '../contract/issues.js';
+import { reflectJiraSubWorks } from './sub-works.js';
 import type { TrackerStatuses } from '../contract/states.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
@@ -68,7 +70,7 @@ export class JiraIssues implements IssuesIntegration {
   readonly actor: Actor;
   readonly capabilities: Readonly<IssuesCapabilities> = {
     tasks: 'none',
-    subWorks: false,
+    subWorks: true,
     customStates: true,
     transitions: true,
     webhooks: false,
@@ -244,6 +246,21 @@ export class JiraIssues implements IssuesIntegration {
     await this.reflectState(ref, { state: reason === 'completed' ? 'done' : 'discarded', blocked: node.fields.labels.includes(this.blockedLabel) });
 
     return true;
+  }
+
+  // With the detail of every task, the issues of an epic (#1002, sub-works.ts).
+  // Without it, JIRA doesn't show them (capabilities.tasks).
+  reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+    const core = {
+      connectionId: this.connectionId,
+      client: this.client,
+      project: this.project,
+      epicType: () => this.workflow.epicType(),
+      defaultType: () => this.workflow.typeFor(undefined),
+      close: (r: ExternalRef, why: ClosedReason) => this.close(r, why, null),
+    };
+
+    return reflectJiraSubWorks(core, ref, tasks);
   }
 
   async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {

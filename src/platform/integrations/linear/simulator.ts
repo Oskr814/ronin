@@ -20,6 +20,8 @@ interface SimIssue {
   labelIds: string[];
   projectId?: string | null;
   cycleId?: string | null;
+  // The issue it's a sub-issue of (#1002).
+  parentId?: string | null;
   // Who opened it: the API key's owner through issueCreate; nobody known otherwise.
   creatorId?: string | null;
   createdAt: string;
@@ -145,7 +147,10 @@ export class LinearSimulator {
     return issue;
   }
 
-  editIssue(id: string, patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds' | 'projectId' | 'cycleId'>>) {
+  editIssue(
+    id: string,
+    patch: Partial<Pick<SimIssue, 'title' | 'description' | 'stateId' | 'assigneeId' | 'labelIds' | 'projectId' | 'cycleId' | 'parentId'>>,
+  ) {
     Object.assign(this.issues.get(id)!, patch, { updatedAt: this.tick() });
   }
 
@@ -264,6 +269,11 @@ export class LinearSimulator {
         const issue = this.issues.get(id);
         return issue ? reply(200, { data: { issue: this.node(issue) } }) : notFound('Issue');
       }
+      case 'RoninChildren': {
+        const issue = this.issues.get(id);
+        const children = [...this.issues.values()].filter((i) => i.parentId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        return reply(200, { data: { issue: issue ? { id, children: { nodes: children.map((c) => this.node(c)) } } : null } });
+      }
       case 'RoninChanged': {
         const since = vars.since as string;
         const all = [...this.issues.values()]
@@ -334,8 +344,10 @@ export class LinearSimulator {
           assigneeId?: string;
           projectId?: string;
           cycleId?: string;
+          parentId?: string;
         };
         if (!this.teams.has(input.teamId)) return notFound('Team');
+        if (input.parentId && !this.issues.has(input.parentId)) return notFound('Issue');
         if (input.projectId && !this.projects.has(input.projectId)) return notFound('Project');
         if (input.cycleId && !this.teams.get(input.teamId)!.cycles.some((c) => c.id === input.cycleId)) return notFound('Cycle');
         const issue = this.createIssue(input.teamId, { title: input.title, description: input.description });
@@ -344,6 +356,7 @@ export class LinearSimulator {
           assigneeId: input.assigneeId ?? null,
           projectId: input.projectId ?? null,
           cycleId: input.cycleId ?? null,
+          parentId: input.parentId ?? null,
           creatorId: this.viewerId,
         });
         return reply(200, { data: { issueCreate: { issue: this.node(issue) } } });
@@ -442,7 +455,14 @@ export class LinearSimulator {
       case 'RoninUpdate': {
         const issue = this.issues.get(id);
         if (!issue) return notFound('Issue');
-        const input = vars.input as { stateId?: string; assigneeId?: string | null; labelIds?: string[]; description?: string; cycleId?: string };
+        const input = vars.input as {
+          stateId?: string;
+          assigneeId?: string | null;
+          labelIds?: string[];
+          title?: string;
+          description?: string;
+          cycleId?: string;
+        };
         this.editIssue(id, input);
         return reply(200, { data: { issueUpdate: { success: true } } });
       }
