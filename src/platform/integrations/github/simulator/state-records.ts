@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { FakeClock } from '@platform/integrations/fakes/common.js';
 import { SimGit } from './git.js';
 import { addThread, type NewThread } from './threads.js';
+import { setWebUrl } from './web-url.js';
 import {
   SimHttpError,
   validationFailed,
@@ -35,6 +36,7 @@ export class SimRecords {
   constructor(opts: SimulatorOptions = {}) {
     this.clock = opts.clock ?? new FakeClock();
     this.rateLimit = opts.rateLimit ?? 5000;
+    setWebUrl(opts.webUrl);
     this.git = opts.gitRoot ? new SimGit(opts.gitRoot) : null;
     this.autoCheck = this.git ? (opts.autoCheck === undefined ? { name: 'ci', conclusion: 'success' } : opts.autoCheck) : null;
   }

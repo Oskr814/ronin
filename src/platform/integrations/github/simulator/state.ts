@@ -18,8 +18,7 @@ import {
   type SimWorkflowRun,
 } from './state-types.js';
 import { sendReview } from './threads.js';
-
-const WEB = 'https://github.com';
+import { WEB } from './web-url.js';
 
 // The simulated GitHub's state (#501, S3 step 1): users with their tokens,
 // repos with branches, issues and pull requests (one number space, as in

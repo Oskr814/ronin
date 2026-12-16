@@ -1,4 +1,5 @@
 import { pullPaths } from './pull-code.js';
+import { WEB } from './web-url.js';
 import type { SimGitCommit, SimGitEntry, SimGitFile } from './git.js';
 import type { GithubSimulator, SimCheckRun, SimComment, SimItem, SimPull, SimRepo, SimReview, SimReviewComment, SimStatus, SimUser } from './state.js';
 
@@ -7,7 +8,7 @@ import type { GithubSimulator, SimCheckRun, SimComment, SimItem, SimPull, SimRep
 // answer with. Only the fields ronin reads, or might; the recordings of the
 // real API (S3 step 1, PR 4) check that they keep its shape.
 
-export const WEB = 'https://github.com';
+export { WEB };
 
 const REACTIONS = ['+1', '-1', 'laugh', 'confused', 'heart', 'hooray', 'rocket', 'eyes'];
 

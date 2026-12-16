@@ -271,6 +271,8 @@ export interface SimulatorOptions {
   gitRoot?: string;
   // The check the CI marks on each new head, in git mode; null: none.
   autoCheck?: SimAutoCheck | null;
+  // The address the html_url links point at (what a browser opens); https://github.com by default.
+  webUrl?: string;
 }
 
 export interface SimAutoCheck {

@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { operationOf } from '../client.js';
+import { handleAdmin } from './admin.js';
 import { handleGit } from './git-http.js';
 import { graphqlOperation } from './graphql.js';
 import { matchRoute, type RestResult } from './rest.js';
+import { handleWeb } from './web.js';
 // Their routes and operations join rest.ts's and graphql.ts's.
 import './rest-code.js';
 import './rest-extras.js';
@@ -33,7 +35,10 @@ export interface RunningSimulator {
 const DOCS = 'https://docs.github.com/rest';
 
 // host and port: where it listens; 127.0.0.1 and a free port by default.
-export async function startGithubSimulator(opts: SimulatorOptions & { sim?: GithubSimulator; host?: string; port?: number } = {}): Promise<RunningSimulator> {
+// admin: the seeding API under /_sim/ (admin.ts); only the CLI turns it on.
+export async function startGithubSimulator(
+  opts: SimulatorOptions & { sim?: GithubSimulator; host?: string; port?: number; admin?: boolean } = {},
+): Promise<RunningSimulator> {
   const sim = opts.sim ?? new GithubSimulator(opts);
   const usage = new Map<string, { used: number; resetAt: number }>();
   const host = opts.host ?? '127.0.0.1';
@@ -43,6 +48,24 @@ export async function startGithubSimulator(opts: SimulatorOptions & { sim?: Gith
     // Git's packs are binary: they go to git http-backend as they come.
     if (req.url?.startsWith('/git/')) {
       handleGit(req, res, sim);
+      return;
+    }
+
+    // The seeding API: without admin, it doesn't exist.
+    if (req.url?.startsWith('/_sim/')) {
+      if (!opts.admin) {
+        req.resume();
+        send(res, 404, { message: 'Not Found', documentation_url: DOCS });
+        return;
+      }
+
+      void readBody(req).then((raw) => handleAdmin(sim, req, res, raw));
+      return;
+    }
+
+    // The pages a browser opens: no token, and never over the REST routes.
+    if (handleWeb(sim, req, res)) {
+      req.resume();
       return;
     }
 
