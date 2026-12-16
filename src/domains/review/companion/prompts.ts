@@ -133,11 +133,13 @@ export function changeText(c: StoredChange, file: ChangedFile | undefined, undon
     `El pedido: ${c.request}`,
     [
       'Esta vez sí cambias archivos: haz el cambio en el clon, con Edit y Write, lo justo para lo que se pide y siguiendo cómo está escrito el resto del código.',
+      'Si el cambio toca comportamiento, agrega o actualiza sus pruebas donde el repositorio ya prueba eso, y córrelas antes de terminar: solo las que tocan lo que cambiaste, una corrida, con el comando de pruebas del repositorio (`pnpm test <archivo>` o el que diga su `package.json`). Si fallan por tu cambio, corrígelo.',
+      'Para borrar un archivo, corre `git rm <ruta>`. Corre cada comando solo, sin encadenarle otros: se permiten `git rm` y los de construcción y pruebas del repositorio, y los demás (`sed`, `cat`) se rechazan. Que se rechace uno no quiere decir que los demás no estén permitidos.',
       'No haces commits: ronin hace un commit con los archivos que escribas, sin subirlo, y la preview de la rama, si está arriba, lo muestra al recargarse.',
       'Si lo que se pide es un dato de la preview (un registro, un estado, un flag en la base), ajústalo en su base con `ronin-act app.exec`, como dice la skill.',
       'Si es una pregunta, contéstala sin cambiar nada, directo: no digas que no cambiaste nada ni que es una pregunta.',
       'Si el pedido no se entiende, no conviene o ya está hecho, no cambies nada y explica por qué.',
-      'Responde en español, corto: si cambiaste algo, qué y dónde, y termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
+      'Responde en español, corto: si cambiaste algo, qué y dónde, qué pruebas corriste y si pasan, y termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
     ].join(' '),
   ]
     .filter(Boolean)

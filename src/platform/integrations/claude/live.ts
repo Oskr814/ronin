@@ -61,15 +61,40 @@ export function stepLine(name: string, input: Record<string, unknown>, cwd: stri
   }
 }
 
-// The file a tool call writes, relative to the checkout; null for one that
-// only reads, or writes outside it.
-export function editedPath(name: string, input: Record<string, unknown>, cwd: string): string | null {
-  if (name !== 'Edit' && name !== 'Write') return null;
-  const value = String(input.file_path ?? '');
-  if (!value) return null;
-  const path = value.startsWith('/') ? relative(cwd, value) : value;
+// The files a tool call writes, relative to the checkout: the one Edit or
+// Write writes, or the ones `git rm` deletes (the companion's way to delete
+// a file); none for one that only reads, or writes outside it.
+export function editedPaths(name: string, input: Record<string, unknown>, cwd: string): string[] {
+  const inside = (value: string) => {
+    const path = value.startsWith('/') ? relative(cwd, value) : value;
 
-  return path && !path.startsWith('..') ? path : null;
+    return path && !path.startsWith('..') ? [path] : [];
+  };
+  if (name === 'Edit' || name === 'Write') return inside(String(input.file_path ?? ''));
+  if (name !== 'Bash') return [];
+
+  return removedPaths(String(input.command ?? '')).flatMap(inside);
+}
+
+// The paths of a `git rm` command line: its words after the flags, without
+// their quotes. Nothing for any other command.
+export function removedPaths(command: string): string[] {
+  const words = command.trim().match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
+  if (words[0] !== 'git' || words[1] !== 'rm') return [];
+
+  const paths: string[] = [];
+  let flags = true;
+  for (const word of words.slice(2)) {
+    if (flags && word === '--') {
+      flags = false;
+      continue;
+    }
+
+    if (flags && word.startsWith('-')) continue;
+    paths.push(word.replace(/^(['"])(.*)\1$/, '$2'));
+  }
+
+  return paths;
 }
 
 // Its command line: stream-json both ways, the plugin's skills, the tools
@@ -297,8 +322,7 @@ export class LiveClaude implements LiveAgent {
         if (block.type !== 'tool_use') continue;
         const line = stepLine(block.name, block.input ?? {}, this.opts.cwd);
         if (line) this.turn.onStep(line);
-        const edited = editedPath(block.name, block.input ?? {}, this.opts.cwd);
-        if (edited) this.turn.onEdit(edited);
+        for (const edited of editedPaths(block.name, block.input ?? {}, this.opts.cwd)) this.turn.onEdit(edited);
       }
     } else if (event.type === 'result') {
       const reply = String(event.result ?? '').trim();

@@ -51,9 +51,6 @@ interface View {
   proto?: { n: number; issue: string; version: number };
 }
 
-// A request this long is worth stopping and asking as a normal run.
-const LONG_STEPS = 10;
-
 const ui = {
   view: null as View | null,
   open: true,
@@ -241,11 +238,9 @@ function request(v: View, r: Request): string {
     const now = r.steps[r.steps.length - 1] ?? 'Leyendo el pedido';
     const before = r.steps.slice(0, -1);
     const started = Date.parse(r.startedAt);
-    const long = r.steps.length >= LONG_STEPS;
     return `${me}<div class="msg ai">${open ? list(before) : ''}
       <div class="now-l"><span class="dot live"></span><span>${esc(now)}</span></div>
-      <div class="meta">paso ${Math.max(1, r.steps.length)} · <span data-clock="${started}">${fmt(Date.now() - started)}</span>${before.length ? ` · <button class="lk" data-steps="${r.n}">${open ? 'ocultar pasos' : 'ver los pasos'}</button>` : ''}</div>
-      ${long && owner() ? '<div class="sys">Va largo para un ajuste en vivo. Si es un cambio grande, puede convenir pedirlo como una corrida normal, con su review.</div>' : ''}</div>`;
+      <div class="meta">paso ${Math.max(1, r.steps.length)} · <span data-clock="${started}">${fmt(Date.now() - started)}</span>${before.length ? ` · <button class="lk" data-steps="${r.n}">${open ? 'ocultar pasos' : 'ver los pasos'}</button>` : ''}</div></div>`;
   }
 
   const lastUndoable = !v.proto && owner() && !v.heldBy && v.status === 'open' && !v.working && r.n === lastDone(v);

@@ -58,8 +58,10 @@ async function git(c: LiveCheckout, args: string[]): Promise<string> {
 
 const rootGit = async (repo: string, args: string[]) => (await host().exec('git', args, { cwd: repo })).stdout.trim();
 
-// Which of `paths` differ from HEAD now: what a change left to commit.
-async function dirty(c: LiveCheckout, paths: string[]): Promise<string[]> {
+// Which of `paths` differ from HEAD now: what a change left to commit, and
+// whether its index already has it as it goes (a file deleted with `git rm`,
+// which `git add` no longer finds).
+async function dirty(c: LiveCheckout, paths: string[]): Promise<{ path: string; staged: boolean }[]> {
   if (!paths.length) return [];
 
   const out = await git(c, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...paths]);
@@ -67,7 +69,7 @@ async function dirty(c: LiveCheckout, paths: string[]): Promise<string[]> {
   return out
     .split('\0')
     .filter((entry) => entry.length > 3)
-    .map((entry) => entry.slice(3));
+    .map((entry) => ({ path: entry.slice(3), staged: entry.startsWith('D ') }));
 }
 
 // A commit in the workshop, on a branch named as the PR's: the workshop
@@ -99,10 +101,12 @@ export async function commitChange(
   c: LiveCheckout,
   opts: { paths: string[]; subject: string; body: string; branch: string },
 ): Promise<{ sha: string; files: string[] } | null> {
-  const files = await dirty(c, opts.paths);
-  if (!files.length) return null;
+  const changed = await dirty(c, opts.paths);
+  if (!changed.length) return null;
 
-  await git(c, ['add', '-A', '--', ...files]);
+  const files = changed.map((f) => f.path);
+  const toAdd = changed.filter((f) => !f.staged).map((f) => f.path);
+  if (toAdd.length) await git(c, ['add', '-A', '--', ...toAdd]);
   try {
     await commitOnBranch(c, opts.branch, ['-m', opts.subject, ...(opts.body ? ['-m', opts.body] : [])]);
   } catch (error) {
@@ -113,9 +117,14 @@ export async function commitChange(
   return { sha: await headSha(c), files };
 }
 
-// What a change that didn't end left in the files it wrote, as HEAD has them.
+// What a change that didn't end left in the files it wrote, as HEAD has them,
+// and out of the index: a file deleted with `git rm` is staged as deleted,
+// and the next change's commit would take it.
 export async function dropEdits(c: LiveCheckout, paths: string[]): Promise<void> {
+  if (!paths.length) return;
+
   await restore(c, (await git(c, ['rev-parse', 'HEAD^{tree}'])).trim(), paths);
+  await git(c, ['reset', '--quiet', '--', ...paths]);
 }
 
 // The last commit gone, its files as they were before it. Only that one:
