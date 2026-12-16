@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 // the person who writes it, as on GitHub.
 
 export interface DemoSeed {
-  repo: { fullName: string; files: Record<string, string> };
+  // requiredApprovals: its main branch's protection, as a product repo's.
+  repo: { fullName: string; files: Record<string, string>; requiredApprovals?: number };
   people: Array<{ login: string; token: string }>;
   issues: Array<{ title: string; body: string; state?: 'open' | 'closed'; by: string; then?: 'delegate' | 'comment' | 'spec' }>;
   pulls: Array<{
@@ -80,7 +81,13 @@ export async function seedWorld(
   }
 
   const repo = seed.repo.fullName;
-  const created = await call(simUrl, `crear el repositorio ${repo}`, '/_sim/repos', { fullName: repo, files: seed.repo.files }, { conflictOk: true });
+  const created = await call(
+    simUrl,
+    `crear el repositorio ${repo}`,
+    '/_sim/repos',
+    { fullName: repo, files: seed.repo.files, requiredApprovals: seed.repo.requiredApprovals ?? 0 },
+    { conflictOk: true },
+  );
   if (created.status === 409) {
     if (!(await seededWhole(simUrl, seed, demoToken)))
       throw new SeedError(

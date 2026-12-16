@@ -4,6 +4,7 @@
   ],
   "repo": {
     "fullName": "northwind/shoppingcart",
+    "requiredApprovals": 1,
     "files": {
       "README.md": "# shoppingcart\n\nLa tienda de Northwind: el carrito, sus pedidos y su resumen.\n\n## Cómo correrla\n\n```sh\nnpm install\nnpm test\n```\n",
       "package.json": "{\n  \"name\": \"shoppingcart\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",

@@ -259,9 +259,21 @@ export class GithubSimulator extends SimRecords {
     item.state = 'closed';
     item.closedAt = now;
     this.touch(item);
+    if (item.pull.base === repo.defaultBranch) this.closeLinkedIssues(item);
     this.syncRefs(item.repo);
 
     return sha;
+  }
+
+  // As GitHub does when a pull request lands on the default branch: the
+  // issues its description closes («Closes #1», «Fixes #2», «Resolves #3»).
+  private closeLinkedIssues(item: SimItem): void {
+    const repo = this.repo(item.repo);
+
+    for (const [, number] of item.body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi)) {
+      const issue = repo.items.get(Number(number));
+      if (issue && !issue.pull && issue.state === 'open') this.close(issue, 'completed');
+    }
   }
 
   setDraft(item: SimItem & { pull: SimPull }, draft: boolean): void {

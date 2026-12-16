@@ -65,7 +65,12 @@ function createRepo(sim: GithubSimulator, body: Record<string, unknown>): { sha:
   if (sim.repos.has(fullName) || existsSync(sim.git.dirOf(fullName))) throw new AdminError(409, `Ya existe el repositorio ${fullName}`);
 
   const defaultBranch = text(body.defaultBranch);
+  const approvals = body.requiredApprovals ?? 0;
+  if (!Number.isInteger(approvals) || (approvals as number) < 0) throw new AdminError(422, 'requiredApprovals tiene que ser un entero desde 0');
+
   const repo = sim.addRepo(fullName, { ...(defaultBranch ? { defaultBranch } : {}), files: files(body.files) });
+  // Its main branch protected as a product repo's: the approvals a merge needs.
+  if ((approvals as number) > 0) sim.protect(fullName, repo.defaultBranch, { requiredApprovals: approvals as number });
 
   return { sha: repo.branches.get(repo.defaultBranch) ?? '' };
 }
