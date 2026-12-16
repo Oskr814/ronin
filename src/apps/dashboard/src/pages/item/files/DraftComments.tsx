@@ -116,6 +116,10 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
   );
 }
 
+// What the API takes: MAX_PR_QUESTION and MAX_CHANGE_REQUEST in domains/review.
+const MAX_QUESTION = 4000;
+const MAX_CHANGE = 2000;
+
 export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   const [text, setText] = useState(c.text);
   // On a PR, a question goes right away to its companion (#898), and its answer shows where it was asked.
@@ -167,6 +171,7 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
           <textarea
             autoFocus
             value={text}
+            maxLength={now ? (changing ? MAX_CHANGE : MAX_QUESTION) : undefined}
             aria-label={KIND_LABEL[c.kind]}
             placeholder={KIND_HINT[c.kind]}
             onChange={(e) => setText(e.target.value)}

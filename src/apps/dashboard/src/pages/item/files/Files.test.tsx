@@ -305,10 +305,12 @@ describe('Archivos', () => {
     // Act
     fireEvent.mouseUp(to);
     fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Por qué 4?' } });
+    const box = screen.getByRole('textbox', { name: 'Pregunta' }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '¿Por qué 4?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
 
     // Assert
+    expect(box.maxLength).toBe(4000);
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
       '/api/items/acme%2Ftienda%2350/files/questions',
