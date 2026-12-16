@@ -1,0 +1,61 @@
+{
+  "plan-slices": {
+    "files": {
+      "src/carrito/descuento.ts": "",
+      "src/carrito/resumen.ts": ""
+    },
+    "title": "Aplicar el descuento en el resumen del carrito",
+    "summary": "Una slice: el descuento se calcula en el carrito y se muestra en su resumen."
+  },
+  "implement": {
+    "title": "El resumen del carrito muestra el descuento",
+    "body": "## Qué cambió\n\nEl resumen del carrito muestra el descuento aplicado y el total con el descuento.\n\n## Cómo probarlo\n\n1. Agregar un producto con descuento al carrito.\n2. Abrir el resumen: aparece el descuento y el total baja.",
+    "summary": "Abrí el pull request de {branch}: el resumen del carrito muestra el descuento."
+  },
+  "fix-findings": {
+    "reply": "Listo: lo cambié en el último commit.",
+    "summary": "Atendí lo que se pidió en el pull request y subí el cambio."
+  },
+  "review-pr": {
+    "summary": "Revisé el pull request: no encontré problemas."
+  },
+  "resolve-conflicts": {
+    "summary": "Quedó el lado de la rama en cada conflicto; los tests no se corrieron."
+  },
+  "fix-ci": {
+    "summary": "El CI falló por un problema de la máquina que lo corre, no del cambio: no cambié nada."
+  },
+  "write-spec": {
+    "title": "Descuento en el carrito",
+    "reply": "Actualicé el spec.",
+    "sections": [
+      {
+        "title": "El problema",
+        "body": "El carrito no muestra el descuento que tiene un producto: quien compra ve el precio sin descuento hasta pagar.\n\n- **R1.** Cuando un producto del carrito tiene descuento, entonces el resumen muestra el descuento y el total con el descuento.",
+        "reply": "Escribí el primer borrador del spec: el problema y un requisito.\n\n¿El descuento es por producto o por cliente?",
+        "suggestions": ["Por producto", "Por cliente"]
+      },
+      {
+        "title": "Decisiones",
+        "body": "- ¿Por producto o por cliente? Por cliente, según el equipo.\n- **R2.** Cuando el cliente tiene un descuento, entonces se aplica a todo el carrito.",
+        "reply": "Lo dejé en Decisiones y agregué el requisito R2.\n\n¿Hay un tope para el descuento?",
+        "suggestions": ["Sí, del 30 %", "Sin tope"]
+      },
+      {
+        "title": "El tope",
+        "body": "- **R3.** Cuando el descuento pasa del 30 %, entonces se aplica el 30 %.",
+        "reply": "Agregué el tope como R3. No quedan preguntas importantes: el spec está listo para revisar."
+      }
+    ]
+  },
+  "present-pr": {
+    "summary": "El resumen del carrito no mostraba el descuento de los productos.",
+    "body": "Calcula el descuento en el carrito y lo muestra en el resumen, junto al total."
+  },
+  "live-edit": {
+    "files": {
+      "src/carrito/resumen.ts": "export const textoDelDescuento = (ahorro: number) => `Ahorras ${ahorro} con el descuento`;\n"
+    },
+    "reply": "Cambié el texto del descuento en src/carrito/resumen.ts: ahora dice cuánto se ahorra.\n\nCommit: El resumen del carrito dice cuánto se ahorra"
+  }
+}

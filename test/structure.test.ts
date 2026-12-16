@@ -52,11 +52,13 @@ describe('the layers of src/', () => {
   // directly — `claude -p`, `codex` (#921) and its workers. GitHub goes by
   // its API, through the integration (#970). The GitHub simulator (#1018)
   // is GitHub, not ronin: it keeps its bare repos and serves them with its
-  // own git.
+  // own git. The scripted claude of the demo (#1018) is a stand-in for the
+  // `claude` command, not ronin: it runs git and ronin-act as an agent does.
   it("only platform/host and ronin's own launchers start processes", () => {
     const allowed = [
       'platform/host/host.ts',
       'platform/integrations/claude/process.ts',
+      'platform/integrations/claude/simulator/scripted/commands.ts',
       'platform/integrations/codex/process.ts',
       'platform/integrations/github/simulator/git.ts',
       'platform/integrations/github/simulator/git-http.ts',

@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// The scripted claude of the demo (#1018): set as CLAUDE_COMMAND, it stands
+// in for `claude -p` and plays each run by its skill, with the texts of
+// demo/agent-script.json. Needs `pnpm build`.
+import '../dist/platform/integrations/claude/simulator/scripted/main.js';
