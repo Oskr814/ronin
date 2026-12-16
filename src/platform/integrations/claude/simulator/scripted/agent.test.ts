@@ -143,7 +143,7 @@ describe('the scripted claude through the Claude agent', () => {
       ]);
       const pulls = running().sim.pullsOf(REPO, BRANCH);
       expect(pulls).toHaveLength(1);
-      expect(pulls[0]).toMatchObject({ state: 'open', title: 'El resumen del carrito muestra el descuento' });
+      expect(pulls[0]).toMatchObject({ state: 'open', title: 'La lista de pedidos se filtra por estado' });
       expect(await git(repo, 'ls-remote', 'origin', `refs/heads/${BRANCH}`)).toContain(await git(worktree, 'rev-parse', 'HEAD'));
     },
     TIMEOUT,

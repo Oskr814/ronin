@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startGithubSimulator, type RunningSimulator } from '@platform/integrations/github/simulator/server.js';
+import { loadScript } from '@platform/integrations/claude/simulator/scripted/script.js';
 import { loadSeed, seedWorld } from './world.js';
 
 // The demo's world (#1018): demo/seed.json in the simulator, through its
@@ -54,14 +55,17 @@ describe('demo-seed world', () => {
     expect(comments.map((c) => [c.path, c.body, c.user.login])).toEqual(seed.pulls[0]!.threads!.map((t) => [t.path, t.body, t.by]));
   });
 
-  it('cada issue que sigue en flows existe y el repositorio tiene el archivo que cambia el claude guionado', () => {
+  it('cada issue que sigue en flows existe y el repositorio tiene los archivos que cambia el claude guionado', () => {
     const seed = loadSeed();
 
     const then = seed.issues.map((i) => i.then).filter(Boolean);
+    const script = loadScript();
+    const changed = ['plan-slices', 'implement', 'fix-findings', 'live-edit'].flatMap((skill) => Object.keys(script[skill]?.files ?? {}));
 
     expect(then.sort()).toEqual(['comment', 'delegate', 'spec']);
     expect(seed.issues.find((i) => i.then === 'delegate')?.title).toBe('Agregar el filtro por estado');
-    expect(Object.keys(seed.repo.files)).toContain('src/carrito/resumen.ts');
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.filter((path) => !(path in seed.repo.files))).toEqual([]);
     expect(seed.people.map((p) => p.login).sort()).toEqual(['ana', 'beto']);
   });
 

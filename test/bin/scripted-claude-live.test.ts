@@ -83,6 +83,6 @@ describe('the live answers of the scripted claude', () => {
     const { text, subject } = changeReply(reply);
 
     expect(text).not.toContain('Commit:');
-    expect(subject).toBe('El resumen del carrito dice cuánto se ahorra');
+    expect(subject).toBe('La lista de pedidos dice qué estado filtra');
   });
 });
