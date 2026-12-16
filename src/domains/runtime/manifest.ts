@@ -2,6 +2,7 @@ import { join, matchesGlob } from 'node:path';
 import { host } from '@platform/host/host.js';
 import { config } from '@platform/config/config.js';
 import { currentRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { parseAgentBlock } from '@platform/agents/agent-setup/manifest.js';
 import type { AppDefinition, AppSnapshot, AppStep, LoginStep, Viewport, TemplateContext } from './types.js';
 
 // The app manifest: how to bring each of a product repo's apps up in a
@@ -266,11 +267,16 @@ export function parseAppManifest(raw: string): AppManifest {
   } catch (error) {
     throw new Error(`${APP_MANIFEST_FILE} no es JSON válido: ${(error as Error).message}`);
   }
-  if (!isObject(parsed) || !isObject(parsed.apps) || Object.keys(parsed.apps).length === 0) {
+  if (!isObject(parsed)) throw new Error(`${APP_MANIFEST_FILE} debe ser un objeto`);
+  // `agent` (#1044): how to prepare the repo for the agent's runs, which
+  // platform/agents/agent-setup reads. A repo may have it and no app.
+  const agent = parseAgentBlock(parsed.agent, `${APP_MANIFEST_FILE}.agent`);
+  const onlyAgent = agent?.setup !== undefined && parsed.apps === undefined;
+  if (!onlyAgent && (!isObject(parsed.apps) || Object.keys(parsed.apps).length === 0)) {
     throw new Error(`${APP_MANIFEST_FILE} debe tener \`apps\` con al menos una aplicación`);
   }
   const apps: Record<string, AppDefinition> = {};
-  for (const [name, app] of Object.entries(parsed.apps)) apps[name] = parseApp(app, `${APP_MANIFEST_FILE}.apps.${name}`);
+  for (const [name, app] of Object.entries(isObject(parsed.apps) ? parsed.apps : {})) apps[name] = parseApp(app, `${APP_MANIFEST_FILE}.apps.${name}`);
   return { apps };
 }
 

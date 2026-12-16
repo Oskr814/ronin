@@ -1,11 +1,11 @@
 ---
 title: "ronin.app.json"
-description: "El manifiesto que dice cómo levantar cada aplicación, para previews, prototipos y exploración: lo guarda y lo repara ronin, y un ronin.app.json en el repositorio es solo su punto de partida."
+description: "El manifiesto que dice cómo levantar cada aplicación, para previews, prototipos y exploración, y cómo preparar el entorno del agente: lo guarda y lo repara ronin, y un ronin.app.json en el repositorio es solo su punto de partida."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-El manifiesto de aplicaciones dice cómo levantar cada aplicación de un repositorio en un worktree aislado. Lo necesitan las [previews](/ronin/guias/probar-con-preview/), los prototipos, los spikes (para elegir la aplicación), la [exploración](/ronin/guias/explorar-una-app/) y el portal.
+El manifiesto de aplicaciones dice cómo levantar cada aplicación de un repositorio en un worktree aislado. Lo necesitan las [previews](/ronin/guias/probar-con-preview/), los prototipos, los spikes (para elegir la aplicación), la [exploración](/ronin/guias/explorar-una-app/) y el portal. También dice cómo [preparar el entorno del agente](#preparar-el-entorno-del-agente) cuando el repositorio no es de Node.
 
 **Lo guarda ronin, no el repositorio.** Es información que le sirve a ronin, no al equipo: su agente lo escribe y lo arregla cuando una preview no levanta ([abajo](#lo-mantiene-ronin)), y queda en ronin con sus versiones. Un `ronin.app.json` en la raíz del repositorio es solo el punto de partida, mientras ronin no guarda uno. Sus comandos corren en el runner con la misma confianza que el `CLAUDE.md` del repositorio.
 
@@ -123,6 +123,48 @@ La copia es de una clave: el manifiesto de la aplicación, los archivos de `seed
 <Aside type="caution">
 Un paso que carga datos desde el runner, sin `{{compose}}` (por ejemplo, un seed que se conecta a `{{ports.db.5432}}`), vuelve a correr sobre los datos de la copia: tiene que poder correr dos veces. Si no, conviene pasarlo a `{{compose}} exec`.
 </Aside>
+
+## Preparar el entorno del agente
+
+La imagen de ronin trae Node, git y Chromium. Si el lint o los tests de un repositorio necesitan otro lenguaje (Ruby, Python, un compilador para dependencias nativas), el bloque `agent.setup` dice cómo prepararlo. ronin lo corre una vez y cada corrida del agente lo encuentra listo, en vez de armarlo por su cuenta cada vez:
+
+```json
+{
+  "agent": {
+    "setup": {
+      "steps": [
+        { "run": "curl -fsSL https://mise.run | MISE_INSTALL_PATH={{tools}}/bin/mise sh", "name": "mise" },
+        { "run": "mise install", "name": "lenguaje" },
+        { "run": "mise exec -- bundle install", "name": "gemas" }
+      ],
+      "rerunOn": [".tool-versions", "Gemfile.lock"],
+      "path": ["{{tools}}/bin", "{{tools}}/mise/shims"],
+      "env": { "MISE_DATA_DIR": "{{tools}}/mise", "BUNDLE_PATH": "{{tools}}/bundle" }
+    }
+  }
+}
+```
+
+Va en la raíz del manifiesto, junto a `apps`, no dentro de una aplicación:
+
+```json
+{ "apps": { "backoffice": { "…": "…" } }, "agent": { "setup": { "…": "…" } } }
+```
+
+| Campo | Qué es |
+|---|---|
+| `steps` | Los comandos, en orden: `run`, y opcionales `name`, `cwd` y `timeoutSeconds` (30 minutos por defecto). Corren sobre una copia de la rama base. |
+| `rerunOn` | Opcional. Globs sobre las rutas del repositorio: cuando lo que encuentran cambia en la rama base, la preparación vuelve a correr. Sin esto, solo vuelve a correr si cambia el bloque. |
+| `path` | Opcional. Carpetas que van antes del `PATH` de cada corrida, en ese orden. |
+| `env` | Opcional. Variables para cada corrida. `PATH`, `HOME` y `RONIN_TOOLS` las pone ronin. |
+
+`{{tools}}` es la carpeta donde queda lo que instala la preparación, la única variable que aceptan estos campos. Durante la preparación, `HOME` también apunta ahí, así que lo que una herramienta instala por defecto en el `HOME` queda guardado.
+
+- **Cuándo corre:** antes de la primera corrida del agente que la necesita. Esa corrida espera a que termine; las siguientes la usan directamente.
+- **Dónde queda:** en una carpeta por repositorio, por arquitectura (una instalación en arm64 prepara la suya) y por versión de lo que declara `rerunOn`. Se guardan las dos versiones más recientes.
+- **Cómo corre:** como un usuario de agente, sin nada del entorno de ronin. Al terminar, la carpeta queda de solo lectura para las corridas del repositorio: ninguna puede cambiarla para las siguientes.
+- **Si falla,** la corrida sigue, y el agente sabe que falló y por qué, para que no intente armar el entorno por su cuenta. ronin vuelve a intentarlo después de una hora, o antes si cambia lo que declara `rerunOn`.
+- **Un repositorio sin aplicaciones** puede tener solo `agent`, sin `apps`.
 
 ## Probarlo
 

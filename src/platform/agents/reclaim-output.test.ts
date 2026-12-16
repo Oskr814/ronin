@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtemp, mkdir, readFile, readdir, symlink, writeFile, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { reclaimOutput } from './agent-task.js';
+import { reclaimOutput } from './run-output.js';
 
 describe('reclaimOutput', () => {
   it("keeps the agent's regular files and drops every link", async () => {

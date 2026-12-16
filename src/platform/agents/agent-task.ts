@@ -37,6 +37,9 @@ import { getDb } from '../db/db.js';
 import { workspaceOf } from '../integrations/registry/credentials.js';
 import type { AgentTask, PreparedTask, TaskCheckout } from './agent-task-types.js';
 import { inWorkshop, isWorkshopCheckout } from './workshop.js';
+import { handOutput, reclaimOutput } from './run-output.js';
+import { prepareAgentTools, withToolsPath } from './agent-setup/setup.js';
+import { toolsLine } from './agent-setup/prompt.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
@@ -92,39 +95,6 @@ async function checkoutDir(checkout: Exclude<TaskCheckout, { kind: 'dir' }>, bra
 // as ronin.
 function runsAsAgent({ checkout, actions, sealed }: PreparedTask): boolean {
   return Boolean((actions && (checkout.kind === 'pr-branch' || checkout.kind === 'branch')) || sealed);
-}
-
-// The run's output directory goes to the agent's user, with what ronin left
-// there for it to read.
-async function handOutput(dir: string, user: AgentUser): Promise<void> {
-  await host().fs.mkdir(dir, { recursive: true });
-  await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, dir]);
-  await host().exec('chmod', ['700', dir]);
-}
-
-// And back to root before the task reads it: the directory, moved aside in
-// one step so nothing of the agent's can still change it, and only its
-// regular files brought back — never a link, which could point root at a
-// file the agent can't read (a review publishes what it finds there).
-export async function reclaimOutput(dir: string): Promise<void> {
-  const aside = `${dir}.agent-${Date.now()}`;
-  await host().fs.rename(dir, aside);
-  await host().fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  const walk = async (from: string, to: string): Promise<void> => {
-    for (const entry of await host().fs.readdir(from, { withFileTypes: true })) {
-      if (entry.isFile()) {
-        await host().fs.rename(join(from, entry.name), join(to, entry.name));
-      } else if (entry.isDirectory()) {
-        await host().fs.mkdir(join(to, entry.name), { recursive: true, mode: 0o700 });
-        await walk(join(from, entry.name), join(to, entry.name));
-      }
-    }
-  };
-  try {
-    await walk(aside, dir);
-  } finally {
-    await host().fs.rm(aside, { recursive: true, force: true });
-  }
 }
 
 // The user a run goes as: a checkout's own when it runs in one that has a
@@ -217,10 +187,14 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const instructions = await workspaceInstructions(task.type);
   // The manifest ronin keeps for a repo that can't have one (#925).
   const manifest = await storedManifestLine(worktreeDir);
+  // The repo's environment, prepared once for every run (#1044).
+  const tools = await prepareAgentTools().catch((error) => (log.error(`${task.type}: no se pudo preparar el entorno del repositorio`, error), null));
   const prompt =
     asked +
     (await tableroContext(task, actions?.triggers ?? [])) +
-    [guides, manifest, instructions.line, conversation?.interrupted ? INTERRUPTED_RULE : ''].map((line) => (line ? `\n\n${line}` : '')).join('');
+    [guides, manifest, toolsLine(tools), instructions.line, conversation?.interrupted ? INTERRUPTED_RULE : '']
+      .map((line) => (line ? `\n\n${line}` : ''))
+      .join('');
 
   // The repo's agent (#921), Claude's or Codex's.
   const agent = repoAgent();
@@ -322,7 +296,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       path: worktreeDir,
       env: {
         ...(config.githubToken ? { GH_TOKEN: config.githubToken } : {}),
-        ...(server ? { PATH: `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}`, RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token } : {}),
+        ...(tools?.status === 'ready' ? tools.env : {}),
+        PATH: withToolsPath(tools, server ? `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}` : (process.env.PATH ?? '')),
+        ...(server ? { RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token } : {}),
         ...(readToken ? { GH_TOKEN: readToken } : {}),
         ...(as ? { HOME: as.home } : {}),
       },
