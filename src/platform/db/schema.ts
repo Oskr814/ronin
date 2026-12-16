@@ -26,7 +26,8 @@ export interface TaskSettingsTable {
   updated_at: Stamp;
 }
 
-// The plan each Claude account pays (Ajustes → Workspaces, claude-plans.ts).
+// The plan each Claude account paid, as chosen in Ajustes until it came from
+// the account itself (#1050): no longer read or written.
 export interface ClaudeAccountPlansTable {
   account: string;
   choice: Json<unknown>;
@@ -214,6 +215,13 @@ export interface ClaudeUsageHistoryTable {
 }
 
 // The models of each agent account (#1019, platform/agents/agent-models.ts).
+// The plan of each Claude account as Anthropic said it (#1050).
+export interface ClaudeAccountProfilesTable {
+  account: string;
+  plan: string;
+  read_at: ColumnType<Date, string, string>;
+}
+
 export interface AgentModelsTable {
   integration: string;
   account: string;
@@ -999,6 +1007,7 @@ export interface Database {
   claude_usage_history: ClaudeUsageHistoryTable;
   quotas: QuotasTable;
   agent_models: AgentModelsTable;
+  claude_account_profiles: ClaudeAccountProfilesTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;

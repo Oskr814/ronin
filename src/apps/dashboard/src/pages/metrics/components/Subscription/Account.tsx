@@ -9,10 +9,16 @@ import { Table } from './Table.js';
 import { WeekChart } from './WeekChart.js';
 import { WeeksChart } from './WeeksChart.js';
 
+// Team and Enterprise are paid apart (#1050): no price to compare with.
+const PAID_APART = ['team', 'enterprise'];
+
 export function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
   const shell = useShell();
   const words = useCommonWords();
   const w = c.week;
+  const apart = PAID_APART.includes(c.plan.id);
+  const price = c.plan.priceUsd !== null ? `${money(c.plan.priceUsd)} al mes` : apart ? 'se paga aparte' : 'sin precio';
+  const noRatio = apart ? 'El plan se paga aparte: no tiene precio para comparar.' : 'Sin el precio del plan: no se pudo leer de la cuenta.';
   const tile = (label: string, value: ReactNode, detail: ReactNode, extra: ReactNode = null) => (
     <div className="tile">
       <div className="l">{label}</div>
@@ -81,12 +87,11 @@ export function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
       <div className="su-h">
         <h2>{c.account}</h2>
         <span className="su-plan">
-          Plan <b>{c.plan.name}</b>
-          {c.plan.source === 'defecto' ? ' (por defecto)' : ''} · {c.plan.priceUsd === null ? 'sin precio' : `${money(c.plan.priceUsd)} al mes`}
+          Plan <b>{c.plan.name}</b> · {price}
           {c.repos.length ? ` · ${c.repos.join(', ')}` : ''}
         </span>
         <button className="link" onClick={() => shell.openSettings('workspaces', 'default/claude')}>
-          Cambiar el plan
+          Ver la cuenta
         </button>
       </div>
       <div className="tiles su-tiles">
@@ -145,7 +150,7 @@ export function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
         {tile(
           'Rinde',
           v.ratio === null ? '—' : `${num(v.ratio, v.ratio < 1 ? 2 : 1)}×`,
-          v.ratio === null ? 'Falta el precio del plan.' : `${money(v.equivUsd)} en API por ${money(v.priceUsd)} de plan, últimos ${v.days} días (solo ronin)`,
+          v.ratio === null ? noRatio : `${money(v.equivUsd)} en API por ${money(v.priceUsd)} de plan, últimos ${v.days} días (solo ronin)`,
         )}
       </div>
       <div className="mt-g2 su-g">

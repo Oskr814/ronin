@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { AccountCards, plansLead } from '@apps/dashboard/src/pages/settings/Accounts.js';
+import { AccountCards, PLANS_LEAD } from '@apps/dashboard/src/pages/settings/Accounts.js';
 import type { Page } from '@apps/dashboard/src/pages/settings/model.js';
 import { onCommit, Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
@@ -82,7 +82,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
     <>
       <p className="lead">
         La cuenta de Claude que corre las tareas de {w?.name ?? 'este workspace'}, con su token: sácalo con{' '}
-        <code>docker compose exec ronin claude setup-token</code> y pégalo aquí. Dura un año y no se vuelve a mostrar.{plansLead(data.accounts)}
+        <code>docker compose exec ronin claude setup-token</code> y pégalo aquí. Dura un año y no se vuelve a mostrar.{PLANS_LEAD}
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
       <Sec title="Cuenta">

@@ -81,13 +81,12 @@ const ACCESS = {
   ],
 };
 const ACCOUNTS = {
-  plans: [{ id: 'max5', name: 'Max 5×', priceUsd: 100 }],
   cuentas: [
     {
       account: 'acme',
       claudeConfigDir: '/claude/acme',
       repos: ['acme/tienda'],
-      plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' },
+      plan: { id: 'max5', name: 'Max 5×', priceUsd: 100 },
       usage: null,
       quota: null,
       tokenSet: false,

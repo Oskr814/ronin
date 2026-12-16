@@ -6,10 +6,12 @@ import { UsageRow } from './components/Accounts/Usage.js';
 import type { Account, Accounts as AccountsData } from './model.js';
 
 // The Claude accounts (#234), the agents of Integraciones (#501): the plan
-// each account pays, for Métricas → Suscripción; the token its runs go on,
-// pasted here and never shown again (only whether there is one).
+// each account pays, as its login says (#1050), for Métricas → Suscripción;
+// the token its runs go on, pasted here and never shown again (only whether
+// there is one).
 
-const usd = (n: number | null) => (n === null ? '—' : `$${n}`);
+// Team and Enterprise are paid apart (#1050): no price.
+const PAID_APART = ['team', 'enterprise'];
 
 // In Integraciones → Claude (#501; it was the section Cuentas de Claude):
 // one card per account, each an agent connection.
@@ -30,19 +32,16 @@ export function AccountCards({ d, only, tokens = true }: { d: AccountsData | und
       {d.cuentas
         .filter((c) => !only || only.includes(c.account))
         .map((c) => (
-          <Card key={c.account} c={c} d={d} tokens={tokens} />
+          <Card key={c.account} c={c} tokens={tokens} />
         ))}
     </>
   );
 }
 
 // What the plan of an account is for, said once above the cards.
-export const plansLead = (d: AccountsData | undefined) => {
-  const def = d?.plans.find((p) => p.id === 'max5');
-  return def ? ` El plan sirve para calcular en Métricas cuánto rinde cada una; una cuenta sin elegir cuenta como ${def.name} (${usd(def.priceUsd)}).` : '';
-};
+export const PLANS_LEAD = ' El plan de cada una sale de su inicio de sesión y sirve para calcular en Métricas cuánto rinde.';
 
-function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }) {
+function Card({ c, tokens }: { c: Account; tokens: boolean }) {
   // One person on their machine (#503, #617): claude runs there, not in the container.
   const personal = useSnapshot().install?.people === 'one';
   const shell = useShell();
@@ -50,41 +49,8 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
   const change = useChange();
   const a = c.account;
   const p = c.plan;
-  const def = d.plans.find((x) => x.id === 'max5')!;
-  const list = d.plans.find((x) => x.id === p.plan)?.priceUsd ?? null;
-  const save = (body: { plan?: string | null; priceUsd?: number | null }) =>
-    change(async () => {
-      if (Number.isNaN(body.priceUsd)) throw new Error('El precio tiene que ser un número.');
-      const { cuenta } = (await ok(client.api.settings.accounts[':account'].$post({ param: { account: a }, json: body }))) as { cuenta: Account };
-      queryClient.setQueryData<AccountsData>(['settings', 'accounts'], (x) => x && { ...x, cuentas: x.cuentas.map((y) => (y.account === a ? cuenta : y)) });
-      shell.toast(`Guardado: ${a} en ${cuenta.plan.name}${cuenta.plan.priceUsd === null ? '' : `, $${cuenta.plan.priceUsd} al mes`}.`);
-    });
-  const planSrc =
-    p.source === 'tablero' ? (
-      <>
-        <span className="aj-ov">● Cambiado en el tablero</span>
-        <button data-ajplanreset={a} onClick={() => void save({ plan: null })}>
-          Volver al de por defecto ({def.name})
-        </button>
-      </>
-    ) : (
-      <span>Por defecto: {def.name}</span>
-    );
-  const priceSrc =
-    list === null ? (
-      <span>{p.name} no tiene precio de lista: pon lo que pagan al mes.</span>
-    ) : p.priceUsd === list ? (
-      <span>El de lista de {p.name}</span>
-    ) : (
-      <>
-        <span>
-          El de lista de {p.name} es {usd(list)}
-        </span>
-        <button data-ajprice={a} data-v="" onClick={() => void save({ priceUsd: null })}>
-          Usar {usd(list)}
-        </button>
-      </>
-    );
+  const apart = PAID_APART.includes(p.id);
+  const price = p.priceUsd !== null ? `$${p.priceUsd} al mes` : apart ? 'Se paga aparte' : 'Sin precio';
   // A token changes what Integraciones says is missing (#501): read again.
   const update = (cuenta: Account) => {
     queryClient.setQueryData<AccountsData>(['settings', 'accounts'], (x) => x && { ...x, cuentas: x.cuentas.map((y) => (y.account === a ? cuenta : y)) });
@@ -124,42 +90,13 @@ function Card({ c, d, tokens }: { c: Account; d: AccountsData; tokens: boolean }
       <div className="aj-card">
         <Row
           label="Plan"
+          desc="El que dice su inicio de sesión; cambia solo cuando cambia la suscripción."
           ctl={
-            <select className="aj-in" data-ajplan={a} aria-label={`Plan de ${a}`} defaultValue={p.plan} ref={onCommit((el) => void save({ plan: el.value }))}>
-              {d.plans.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                  {x.priceUsd === null ? '' : ` · $${x.priceUsd}`}
-                </option>
-              ))}
-            </select>
+            <span className="aj-ro" data-ajplan={a}>
+              {p.name}
+            </span>
           }
-          src={planSrc}
-        />
-        <Row
-          label="Precio al mes"
-          desc="En dólares. Se completa con el del plan."
-          ctl={
-            <>
-              <span className="aj-unit pre">$</span>
-              <input
-                className="aj-num"
-                type="number"
-                min="0"
-                step="1"
-                data-ajprice={a}
-                defaultValue={p.priceUsd ?? ''}
-                placeholder="—"
-                aria-label={`Precio al mes de ${a}`}
-                ref={onCommit((el) => {
-                  const value = Number(el.value);
-                  void save({ priceUsd: el.value.trim() === '' ? null : Number.isFinite(value) ? value : NaN });
-                })}
-              />
-              <span className="aj-unit">al mes</span>
-            </>
-          }
-          src={priceSrc}
+          src={<span>{price}</span>}
         />
         {tokens ? (
           <Row

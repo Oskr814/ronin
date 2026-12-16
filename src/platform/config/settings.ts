@@ -1,5 +1,4 @@
 import { log } from '../logger.js';
-import type { AccountPlanChoice } from '../claude/claude-plans.js';
 
 // The settings of the installation that can be changed from the dashboard
 // (#174), only there (#840): what wins is the dashboard's value, then the
@@ -108,8 +107,6 @@ export interface SettingsFile {
   values: Record<string, SettingValue>;
   // Per task type, its own model and effort.
   tasks?: Record<string, { model?: string; effort?: string }>;
-  // Per Claude account, the plan it pays (claude-plans.ts).
-  accounts?: Record<string, AccountPlanChoice>;
 }
 
 // Why a value can't be saved, or null if it can.

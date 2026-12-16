@@ -88,7 +88,7 @@ export function Subscription() {
         </p>
         <p>
           <b>Rinde</b> compara lo que habrían costado las corridas de ronin en la API con el precio del plan. No cuenta lo que usan otros con la misma cuenta.
-          El plan se elige en Ajustes → Workspaces → Claude, en cada cuenta.
+          El plan sale de la cuenta de Claude: lo dice su inicio de sesión. Team y Enterprise se pagan aparte y no tienen precio para comparar.
         </p>
       </details>
     </div>

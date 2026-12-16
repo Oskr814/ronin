@@ -197,7 +197,8 @@ export interface Account {
   account: string;
   claudeConfigDir: string;
   repos: string[];
-  plan: { plan: string; name: string; priceUsd: number | null; source: string };
+  // What its login says (#1050): Desconocido when it can't be read.
+  plan: Plan;
   usage: { measuredAt: string; fiveHour?: UsageWindow; sevenDay?: UsageWindow; probe?: QuotaProbe } | null;
   // Its state in the quota registry (#508).
   quota: { state: 'available' | 'exhausted' | 'unknown'; resetAt?: string; resetEstimated?: boolean; window?: 'five_hour' | 'seven_day' } | null;
@@ -205,7 +206,6 @@ export interface Account {
   tokenSet: boolean;
 }
 export interface Accounts {
-  plans: Plan[];
   cuentas: Account[];
 }
 

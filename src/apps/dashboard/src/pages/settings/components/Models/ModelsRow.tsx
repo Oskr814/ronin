@@ -58,9 +58,11 @@ export function ModelsRow({
     if (!answered || !list) return;
 
     setAskedAt(null);
+    // A Claude account's plan is read with its models (#1050).
+    if (integration === 'claude') void queryClient.invalidateQueries({ queryKey: ['settings', 'accounts'] });
     if (list.error && list.triedAt !== list.measuredAt) shell.toast(`No se pudieron leer los modelos de ${account}. ${list.error}`);
     else shell.toast(`Listo: ${list.models.length} modelos de ${account}.`);
-  }, [answered, list, account, shell]);
+  }, [answered, list, account, shell, integration, queryClient]);
 
   const ask = async () => {
     try {
