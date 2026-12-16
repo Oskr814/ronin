@@ -73,7 +73,9 @@ export function AskedThread({ item, q, replies = [], repo, headSha }: { item: st
     if (!asking || sending) return;
 
     setSending(true);
-    await asking.resolve(q.id, !resolved);
+    // What's kept is the change from the default, which this flips: back to
+    // the new one (resolved, folded; open again, open).
+    if (await asking.resolve(q.id, !resolved)) setExpanded(key, false);
     setSending(false);
   };
 

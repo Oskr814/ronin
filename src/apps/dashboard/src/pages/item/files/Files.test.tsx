@@ -808,6 +808,23 @@ describe('Archivos', () => {
     expect(thread.open).toBe(false);
   });
 
+  it('leaves a thread reopened open, though it was opened while resolved', async () => {
+    // Arrange
+    questions = [answered({ resolvedBy: 'beto-dev' })];
+    openPr();
+    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+    const thread = document.querySelector<HTMLDetailsElement>('.dthread.asked')!;
+    thread.open = true;
+    fireEvent(thread, new Event('toggle'));
+
+    // Act
+    fireEvent.click(await within(thread).findByRole('button', { name: 'Reabrir' }));
+
+    // Assert
+    await within(thread).findByRole('button', { name: 'Resolver conversación' });
+    expect(thread.open).toBe(true);
+  });
+
   it('deletes a thread once confirmed, also one someone else opened', async () => {
     // Arrange
     questions = [answered({ askedBy: 'beto-dev' }), answered({ id: '2', path: 'web/src/orden.ts' })];
