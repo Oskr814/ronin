@@ -1,0 +1,14 @@
+import type { TaskView } from './issues.js';
+
+// A work's tasks as child works (#1002, the issues contract's reflectTasks).
+
+// Whether they're child works: every task with its detail. A spec planned
+// before #1002, or a direct issue's one task, shows as it did.
+export function hasSubWorks(tasks: TaskView[]): boolean {
+  return tasks.length > 0 && tasks.every((t) => typeof t.body === 'string' && t.key !== undefined);
+}
+
+// The key a task's child work is made once by.
+export function subWorkKey(task: TaskView): string {
+  return `task:${task.key ?? task.position}`;
+}

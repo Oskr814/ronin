@@ -265,6 +265,7 @@ export class SimRecords {
       updatedAt: now,
       closedAt: null,
       pull,
+      subIssues: [],
     };
 
     repo.items.set(number, item);

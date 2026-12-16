@@ -21,6 +21,8 @@ import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
 import { close, commentAs, createAs, type GithubIssuesCore } from './issues/person.js';
 import { searchIssues } from './issues/search.js';
+import { reflectSubIssues } from './issues/sub-works.js';
+import { hasSubWorks } from '../contract/sub-works.js';
 import { assigned, closedWorks, openWorks } from './issues/lists.js';
 import {
   commentOnce,
@@ -52,8 +54,9 @@ import {
 // GithubCode. GitHub has no states of its own beyond open and closed, and
 // ronin doesn't use its labels (#970): a state is reflected only by closing
 // the issue (STATES), never by reopening it, and a block isn't shown, the model and
-// the dashboard keep it. A work's tasks show as the slice checklist of its
-// description (checklist.ts): no sub-issues.
+// the dashboard keep it. A work's tasks show as sub-issues when they have
+// their detail (#1002), else as the slice checklist of its description
+// (checklist.ts).
 
 // What one WorkState looks like on GitHub: open or closed, and why it was
 // closed. An open one is how ronin leaves it: reflecting it doesn't reopen
@@ -128,6 +131,7 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
     this.actor = actorOf(opts.profile, opts.identity);
     this.capabilities = {
       tasks: 'checklist',
+      subWorks: true,
       customStates: false,
       transitions: false,
       webhooks: opts.webhooks ?? true,
@@ -233,11 +237,21 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
     await this.client.rest('PATCH', `/repos/${repo.fullName}/issues/${number}`, { state: 'closed', state_reason: reason });
   }
 
-  // The slice checklist of its description, from the tasks: the lines it
-  // had are replaced, the rest of the description stays. Already like
-  // that: nothing.
+  // With their detail, its sub-issues (#1002, issues/sub-works.ts).
+  // Without it, the slice checklist of its description: the lines it had
+  // are replaced, the rest of the description stays. Already like that:
+  // nothing.
   async reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
     const { repo, number } = this.parseRef(ref);
+    if (hasSubWorks(tasks)) {
+      const core = {
+        client: this.client,
+        create: (w: NewWork, k: IdempotencyKey) => this.create(w, k),
+        readIssue: (r: Repo, n: number) => this.readIssue(r, n),
+      };
+      return reflectSubIssues(core, repo, number, tasks, (key) => changeLink(repo, key));
+    }
+
     const issue = await this.readIssue(repo, number);
     const body = issue.body ?? '';
     const lines = [...tasks]

@@ -435,7 +435,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
   });
 
   it('fails an operation the connection does not support without calling it, as a block', async () => {
-    const noSubtasks = new FakeIssues({ connectionId: appConn, clock, capabilities: { tasks: 'none' } });
+    const noSubtasks = new FakeIssues({ connectionId: appConn, clock, capabilities: { tasks: 'none', subWorks: false } });
     const ref = noSubtasks.world.createWork({ title: 'El total' });
     await enqueueWrite(
       db,

@@ -84,6 +84,7 @@ describe('JiraIssues', () => {
     expect(issues.actor).toEqual({ profile: 'personal', distinctActor: false, identity: { id: sim.viewer, login: 'ronin' } });
     expect(issues.capabilities).toEqual({
       tasks: 'none',
+      subWorks: false,
       customStates: true,
       transitions: true,
       webhooks: false,

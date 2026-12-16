@@ -93,6 +93,8 @@ export function commentRef(connectionId: string, comment: { id: string; url: str
 // An issue as GitHub's issues list and GET /issues/N give it; a pull
 // request comes with `pull_request`.
 export interface RestIssue {
+  // GitHub's id of it, not its number: what a sub-issue is attached by.
+  id?: number;
   number: number;
   title: string;
   body: string | null;

@@ -123,7 +123,7 @@ export function showsTasks(connectionId: string): Promise<boolean> {
   if (!known) {
     known = registry()
       .then((r) => r.resolve(connectionId, 'issues'))
-      .then((issues) => issues.capabilities.tasks !== 'none');
+      .then((issues) => issues.capabilities.tasks !== 'none' || issues.capabilities.subWorks);
     // A connection that can't be built now is asked again next time.
     known.catch(() => shown.delete(connectionId));
     shown.set(connectionId, known);

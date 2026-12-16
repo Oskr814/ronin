@@ -18,6 +18,8 @@ import {
 } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 import { FakeIssuesWorld } from './issues/world.js';
+import { reflectSubWorks } from './issues/sub-works.js';
+import { hasSubWorks } from '../contract/sub-works.js';
 import type { StoredWork } from './issues/types.js';
 
 export { FakeIssuesWorld };
@@ -70,6 +72,7 @@ const OPEN_CLOSED: Record<WorkState, string> = {
 
 const DEFAULT_CAPS: IssuesCapabilities = {
   tasks: 'subtasks',
+  subWorks: true,
   customStates: true,
   transitions: false,
   webhooks: true,
@@ -124,7 +127,7 @@ export class FakeIssues implements IssuesIntegration {
     this.pageSize = opts.pageSize ?? 50;
     this.blocks = opts.blocks ?? true;
     this.world = new FakeIssuesWorld(this);
-    if (this.capabilities.tasks !== 'none') this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
+    if (this.capabilities.tasks !== 'none' || this.capabilities.subWorks) this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
     if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
     if (this.capabilities.planning) {
       Object.assign(this.plan, structuredClone(opts.planning ?? { projects: [], cycles: [], people: [] }));
@@ -344,6 +347,7 @@ export class FakeIssues implements IssuesIntegration {
     this.failures.check('reflectTasks');
 
     const work = this.find(ref);
+    if (this.capabilities.subWorks && hasSubWorks(tasks)) return reflectSubWorks(this, work, tasks);
     const next = tasks.map((t) => ({ ...t })).sort((a, b) => a.position - b.position);
     if (JSON.stringify(next) === JSON.stringify(work.tasks)) return;
 
@@ -392,6 +396,7 @@ export class FakeIssues implements IssuesIntegration {
       assignee: input.assignee ?? null,
       comments: [],
       tasks: [],
+      parent: null,
       closedBy: null,
       createdAt: this.clock.now(),
       updatedAt: this.clock.now(),
@@ -405,6 +410,10 @@ export class FakeIssues implements IssuesIntegration {
   /** @internal */ propose(ref: ExternalRef, by: IdentityRef | null): void {
     this.find(ref);
     this.proposalList.push({ ref, proposedBy: by, at: this.clock.now(), seq: this.log.bump() });
+  }
+
+  /** @internal */ childrenOf(parent: StoredWork): StoredWork[] {
+    return [...this.works.values()].filter((w) => w.parent === parent.id);
   }
 
   /** @internal */ refOf(work: StoredWork): ExternalRef {
@@ -430,6 +439,10 @@ export class FakeIssues implements IssuesIntegration {
       .filter(({ w, view }) => view.status === 'open' && (!project || !w.project || w.project === project.repo))
       .sort((a, b) => b.w.updatedAt.getTime() - a.w.updatedAt.getTime() || b.w.seq - a.w.seq)
       .map(({ view }) => view);
+  }
+
+  /** @internal */ viewOf(work: StoredWork): ExternalWork {
+    return this.view(work);
   }
 
   private view(work: StoredWork): ExternalWork {

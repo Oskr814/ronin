@@ -142,11 +142,19 @@ function harness(opts: SetupOptions = {}): () => Promise<IssuesPersonHarness> {
             state: s.checked ? 'merged' : 'pending',
             change: s.prNumber === null ? null : `${REPO}#${s.prNumber}`,
           })),
+        subWorks: async (ref) => {
+          const parent = sim.item(REPO, numberOf(ref));
+          const children = parent.subIssues.map((n) => issueRef(issues.connectionId, n));
+
+          return Promise.all(children.map((c) => issues.get(c)));
+        },
         rateLimitNext: async () => sim.rateLimitNext(),
       },
     };
   };
 }
+
+const issueRef = (connectionId: string, number: number): ExternalRef => ({ connectionId, kind: 'work', id: `${REPO}#${number}` });
 
 describeIssuesContract('GitHub simulado, con una app', harness());
 describeIssuesContract('GitHub simulado, con una cuenta de servicio', harness({ profile: 'service_account' }));
@@ -159,12 +167,13 @@ describeIssuesPersonContract('GitHub simulado, sin los tokens de las personas', 
 describe('GithubIssues', () => {
   const labelsOf = (s: Setup, ref: ExternalRef) => [...s.sim.item(REPO, numberOf(ref)).labels].sort();
 
-  it('shows tasks as a checklist; no custom states or proposals; webhooks are configurable', async () => {
+  it('shows tasks as a checklist, or as sub-issues with their detail; no custom states or proposals; webhooks are configurable', async () => {
     const on = await setup();
     const off = await setup({ webhooks: false });
 
     expect(on.issues.capabilities).toEqual({
       tasks: 'checklist',
+      subWorks: true,
       customStates: false,
       transitions: false,
       webhooks: true,

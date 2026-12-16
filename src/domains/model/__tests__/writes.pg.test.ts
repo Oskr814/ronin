@@ -1,3 +1,4 @@
+import type { TaskView } from '@platform/integrations/contract/issues.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workBaseOf } from '../work-base.js';
 import type { Db } from '@platform/db/db.js';
@@ -909,10 +910,23 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
   });
 
   describe('the reflection of the tasks, by the outbox', () => {
+    // Without each task's key, its id in the model, and its detail, which have tests of their own.
     const queuedTasks = async () =>
-      (await db.selectFrom('outbox').select(['operation', 'payload']).where('operation', '=', 'issues.reflectTasks').orderBy('id').execute()).map(
-        (r) => (r.payload as { tasks: unknown }).tasks,
+      (await db.selectFrom('outbox').select(['operation', 'payload']).where('operation', '=', 'issues.reflectTasks').orderBy('id').execute()).map((r) =>
+        (r.payload as { tasks: TaskView[] }).tasks.map(({ key: _key, body: _body, dependsOn: _dependsOn, ...rest }) => rest),
       );
+
+    it('queues each task with its key and its detail, for a tracker that makes child works of them (#1002)', async () => {
+      const shown = new ModelWrites({ db, repo: REPO, source: 'tick', showsTasks: async (id) => id === conn });
+
+      await shown.planTasks(12, [{ title: 'El total con IVA', body: 'Suma el IVA.', dependsOn: [] }]);
+
+      const [row] = await db.selectFrom('outbox').select('payload').where('operation', '=', 'issues.reflectTasks').execute();
+      const id = (await db.selectFrom('tasks').select('id').where('work_id', '=', work).executeTakeFirstOrThrow()).id;
+      expect((row!.payload as { tasks: TaskView[] }).tasks).toEqual([
+        { position: 1, title: 'El total con IVA', state: 'pending', change: null, key: id, body: 'Suma el IVA.', dependsOn: [] },
+      ]);
+    });
 
     it('queues the tasks when they change, with their change, and nothing for a write that leaves them alone', async () => {
       const shown = new ModelWrites({ db, repo: REPO, source: 'tick', showsTasks: async (id) => id === conn });
