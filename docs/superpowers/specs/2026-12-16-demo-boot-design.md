@@ -107,9 +107,9 @@ Un administrador y uno de solo lectura, con contraseñas fijas de demo, impresas
 
 ### 7. El arranque
 
-- `pnpm demo` levanta `compose.demo.yml` (proyecto `ronin-demo`, puertos propios en `127.0.0.1`), espera a que estén arriba, siembra e imprime la URL y las cuentas. `pnpm demo down` lo baja.
-- Un `ronin.app.json` en la raíz de ronin con lo mismo, para abrirlo como preview.
-- Al arrancar, si el entorno trae un token de GitHub, de Claude o de Codex, o una URL de base que no es la suya, no arranca y dice por qué. Como preview, la definición de `ronin.app.json` no le pasa ninguna de esas variables; si las heredara, el chequeo lo detiene igual, que es lo que se quiere.
+- `pnpm demo` levanta `compose.demo.yml` (proyecto `ronin-demo`, puertos propios en `127.0.0.1`: el tablero en el 3970 y el simulador en el 3971, o los de `RONIN_DEMO_PORT` y `RONIN_DEMO_SIM_PORT`), espera a que estén arriba, siembra e imprime la URL y las cuentas. `pnpm demo down` lo baja.
+- Abrirla como preview de ronin, con un `ronin.app.json` en la raíz, va en un paso posterior: `scripts/demo.sh` levanta siempre el mismo proyecto de compose (`ronin-demo`), y una preview necesita uno propio, con sus puertos.
+- Al arrancar, si el entorno trae un token de GitHub, de Claude o de Codex, o una URL de base que no es la de su `postgres`, no arranca y dice por qué.
 
 ### 8. Agente real (después)
 

@@ -13,7 +13,7 @@ const goodEnv = (): NodeJS.ProcessEnv => ({
   RONIN_DEMO_TOKEN: 'sim-token',
   RONIN_GITHUB_TOKEN: 'sim-token',
   GH_TOKEN: 'sim-token',
-  RONIN_GITHUB_API_URL: 'http://github-sim:3961',
+  RONIN_GITHUB_API_URL: 'http://github-sim:3971',
   CLAUDE_COMMAND: '/app/bin/scripted-claude',
   RONIN_MAIL_DIR: '/data/mail',
 });
@@ -75,7 +75,7 @@ describe('demoGuard', () => {
   });
 
   it('acepta un host parecido a github.com', () => {
-    const env = { ...goodEnv(), RONIN_GITHUB_API_URL: 'http://github.com.example.test:3961' };
+    const env = { ...goodEnv(), RONIN_GITHUB_API_URL: 'http://github.com.example.test:3971' };
 
     expect(demoGuard(env)).toEqual([]);
   });

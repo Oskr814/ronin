@@ -2196,12 +2196,16 @@ ronin se hace cargo, sin revisión humana, de lo que ya demostró hacer bien, y 
 
 ### 25. El simulador de GitHub como servicio (#1018)
 
-El simulador de GitHub (`platform/integrations/github/simulator/`) también corre solo, para la demo: `node dist/apps/cli/github-sim.js` (`apps/cli/github-sim.ts`) lee `SIM_HOST` (por defecto `0.0.0.0`), `SIM_PORT` (`3961`), `SIM_GIT_ROOT` (obligatoria: donde guarda los repositorios en git), `SIM_WEB_URL` (la dirección que abre el navegador, de la que salen los `html_url`; `SimulatorOptions.webUrl`, por defecto `https://github.com`) y `SIM_USERS` (`login:token:permission`, separados por comas). Atiende en el mismo puerto:
+El simulador de GitHub (`platform/integrations/github/simulator/`) también corre solo, para la demo: `node dist/apps/cli/github-sim.js` (`apps/cli/github-sim.ts`) lee `SIM_HOST` (por defecto `0.0.0.0`), `SIM_PORT` (`3971`), `SIM_GIT_ROOT` (obligatoria: donde guarda los repositorios en git), `SIM_WEB_URL` (la dirección que abre el navegador, de la que salen los `html_url`; `SimulatorOptions.webUrl`, por defecto `https://github.com`) y `SIM_USERS` (`login:token:permission`, separados por comas). Atiende en el mismo puerto:
 
 - **La API REST y GraphQL**, con el token de cada usuario, como `api.github.com`.
 - **Git por HTTP** en `/git/<owner>/<repo>.git`, sin autenticación.
 - **Las páginas web** (`web.ts`): `/<owner>/<repo>`, `/issues/<n>`, `/pull/<n>`, `/commit/<sha>` y `/blob/<ref>/<ruta>`, en HTML mínimo con el aviso «GitHub simulado de la demo de ronin». Sin autenticación, y sin tapar las rutas de la API.
-- **La API de siembra** bajo `/_sim/` (`admin.ts`), solo si el servidor arrancó con `admin: true`, que solo pone el CLI: `POST /_sim/users`, `POST /_sim/repos` (da 409 si el repositorio ya existe) y `POST /_sim/repos/<owner>/<repo>/commits`. Sin autenticación: vive en la red de la demo.
+- **La API de siembra** bajo `/_sim/` (`admin.ts`), solo si el servidor arrancó con `admin: true`, que solo pone el CLI: `POST /_sim/users`, `POST /_sim/repos` (da 409 si el repositorio ya existe; con `requiredApprovals`, protege su rama principal con esas aprobaciones, como la de un repositorio de producto) y `POST /_sim/repos/<owner>/<repo>/commits`. Sin autenticación: vive en la red de la demo.
+
+Como GitHub, un pull request que se mergea en la rama principal cierra los issues que nombra su descripción con `Closes #n`, `Fixes #n` o `Resolves #n` (`closeLinkedIssues` en `state.ts`).
+
+La demo (`compose.demo.yml`, `scripts/demo.sh`, [La demo](https://oskr814.github.io/ronin/contribuir/demo/)) es el proyecto de compose `ronin-demo`: `postgres` y el simulador con sus datos en `tmpfs`, y `ronin` en un solo proceso (sin `RONIN_ROLE`), detrás de `docker/demo-entrypoint.sh`, sin webhooks ni publicación con Tailscale (`RONIN_PUBLISH_DASHBOARD=off`). El tablero y el simulador publican en `127.0.0.1:3970` y `127.0.0.1:3971` (`RONIN_DEMO_PORT`, `RONIN_DEMO_SIM_PORT`). `scripts/demo.sh up` la baja, construye `ronin:demo`, corre `demo-seed world`, `migrate` y `demo-seed ronin` con `compose run`, levanta ronin y corre `demo-seed flows` dentro de su contenedor. `check` prueba que el tablero contesta, que `demo-admin` entra, que el simulador tiene un solo pull request del issue delegado y que hay un correo en el buzón.
 
 ## Estado actual
 

@@ -37,7 +37,8 @@
     "db:migrate": "tsx --env-file=.env scripts/db-migrate.ts",
     "connections": "tsx --env-file=.env src/apps/cli/connections.ts",
     "accounts": "tsx --env-file=.env src/apps/cli/accounts.ts",
-    "manifest": "tsx --env-file=.env src/apps/cli/manifest.ts"
+    "manifest": "tsx --env-file=.env src/apps/cli/manifest.ts",
+    "demo": "bash scripts/demo.sh"
   },
   "dependencies": {
     "@hono/node-server": "2.1.3",

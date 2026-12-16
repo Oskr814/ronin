@@ -95,6 +95,10 @@ COPY --chmod=755 bin ./bin
 COPY templates ./templates
 COPY .env.example ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
+# The demo (#1018, compose.demo.yml): its entrypoint, its seed and the
+# scripted claude's lines (bin/scripted-claude is in bin/ above).
+COPY --chmod=755 docker/demo-entrypoint.sh ./docker/demo-entrypoint.sh
+COPY demo ./demo
 
 # What ronin writes next to itself (process.cwd()) goes to the data volume:
 # the workers' logs and the slot files of an installation without Postgres.
