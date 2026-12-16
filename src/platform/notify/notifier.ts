@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import nodemailer from 'nodemailer';
 import { config } from '../config/config.js';
 import { log } from '../logger.js';
@@ -53,6 +55,26 @@ function transport() {
   });
 }
 
+// Whether ronin can send email: a mailbox directory (the demo, development)
+// or a Gmail account.
+export function mailEnabled(): boolean {
+  return Boolean(config.mailDir || config.gmailUser);
+}
+
+let mailSeq = 0;
+
+// With RONIN_MAIL_DIR the email is not sent: it is a file in that directory,
+// <ISO>-<n>.json. The counter keeps two emails of the same millisecond apart.
+async function dropInMailbox(dir: string, mail: { to: string; subject: string; text: string; html?: string }): Promise<void> {
+  await mkdir(dir, { recursive: true });
+
+  mailSeq += 1;
+  const name = `${new Date().toISOString()}-${mailSeq}.json`;
+  const { to, subject, text, html } = mail;
+
+  await writeFile(join(dir, name), JSON.stringify({ to, subject, text, html }, null, 2));
+}
+
 export interface Mail {
   to: string;
   subject: string;
@@ -66,6 +88,7 @@ export interface Mail {
 // account as the blockers. Unlike notifyBlocker it throws: the caller says
 // whether the email went out.
 export async function sendMail(mail: Mail, fromName = 'ronin'): Promise<void> {
+  if (config.mailDir) return dropInMailbox(config.mailDir, mail);
   if (!config.gmailUser) throw new Error('no hay correo configurado (GMAIL_USER)');
 
   await transport().sendMail({ from: `"${fromName}" <${config.gmailUser}>`, ...mail });
@@ -133,16 +156,18 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
   ].filter((line): line is string => line !== null);
 
   // Personal mode without email (#503): the dashboard shows the block.
-  if (!config.gmailUser) return;
+  if (!mailEnabled()) return;
 
   try {
-    await transport().sendMail({
-      from: config.gmailUser,
+    const message = {
       // Who of the team chose blockers for the repo, or NOTIFY_TO (#174).
       to: await blockerRecipients(notification.issueUrl),
       subject: `[ronin] Bloqueo: ${notification.reason}`,
       text: lines.join('\n'),
-    });
+    };
+
+    if (config.mailDir) await dropInMailbox(config.mailDir, message);
+    else await transport().sendMail({ from: config.gmailUser, ...message });
   } catch (error) {
     log.error(`notifyBlocker: no se pudo enviar el email para "${notification.reason}"`, error);
   }

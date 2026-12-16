@@ -41,8 +41,12 @@ const personal = install.ownAccount
   ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.'), apiUrl: githubApiUrl })
   : null;
 
-// Required on a server; with one person on their machine, empty when unset.
-const serverEnv = (name: string): string => (install.people === 'one' ? (process.env[name] ?? '') : requireEnv(name));
+// RONIN_MAIL_DIR: the emails go to files in that directory instead of Gmail
+// (the demo, development), so the Gmail variables are not required.
+const mailDir = process.env.RONIN_MAIL_DIR || null;
+
+// Required on a server; with one person on their machine or a mail dir, empty when unset.
+const serverEnv = (name: string): string => (install.people === 'one' || mailDir ? (process.env[name] ?? '') : requireEnv(name));
 
 export const config = {
   // The preset it was installed with, personal or team: what reads it
@@ -146,6 +150,7 @@ export const config = {
   // incident, inside notifier.ts's transport()/notifyBlocker instead of at
   // startup where a human would actually notice it. In personal mode the dev
   // sees blockers in the dashboard; without these, no email goes out.
+  mailDir,
   gmailUser: serverEnv('GMAIL_USER'),
   gmailAppPassword: serverEnv('GMAIL_APP_PASSWORD'),
   notifyTo: serverEnv('NOTIFY_TO'),

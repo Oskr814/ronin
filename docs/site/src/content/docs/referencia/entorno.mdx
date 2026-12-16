@@ -72,6 +72,7 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 |---|---|---|
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una contraseña de aplicación. Opcionales en modo personal. |
 | `NOTIFY_TO` | — | Respaldo: a quién va lo que nadie eligió recibir en Ajustes. |
+| `RONIN_MAIL_DIR` | — | Para la demo y el desarrollo: una carpeta donde ronin deja cada correo como un archivo `<fecha>-<n>.json` (`to`, `subject`, `text`, `html`) en vez de mandarlo. No sale ningún correo, y `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` dejan de ser obligatorias. |
 
 Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 
