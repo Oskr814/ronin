@@ -1,0 +1,28 @@
+{
+  "plan-slices": {
+    "files": {
+      "src/carrito/descuento.ts": "",
+      "src/carrito/resumen.ts": ""
+    },
+    "title": "Aplicar el descuento en el resumen del carrito",
+    "summary": "Una slice: el descuento se calcula en el carrito y se muestra en su resumen."
+  },
+  "implement": {
+    "title": "El resumen del carrito muestra el descuento",
+    "body": "## Qué cambió\n\nEl resumen del carrito muestra el descuento aplicado y el total con el descuento.\n\n## Cómo probarlo\n\n1. Agregar un producto con descuento al carrito.\n2. Abrir el resumen: aparece el descuento y el total baja.",
+    "summary": "Abrí el pull request de {branch}: el resumen del carrito muestra el descuento."
+  },
+  "fix-findings": {
+    "reply": "Listo: lo cambié en el último commit.",
+    "summary": "Atendí lo que se pidió en el pull request y subí el cambio."
+  },
+  "review-pr": {
+    "summary": "Revisé el pull request: no encontré problemas."
+  },
+  "resolve-conflicts": {
+    "summary": "Quedó el lado de la rama en cada conflicto; los tests no se corrieron."
+  },
+  "fix-ci": {
+    "summary": "El CI falló por un problema de la máquina que lo corre, no del cambio: no cambié nada."
+  }
+}
