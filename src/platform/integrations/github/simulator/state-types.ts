@@ -14,6 +14,16 @@ export interface SimUser {
   type: 'User' | 'Bot';
   // read: can see, not write (a 403 on writes).
   permission: 'read' | 'write';
+  // May merge past the base's rules (an admin, an account in a ruleset's
+  // bypass list): GitHub's REST merge lets it without asking.
+  bypassRules: boolean;
+}
+
+export interface SimReaction {
+  id: number;
+  content: string;
+  user: SimUser;
+  createdAt: Date;
 }
 
 export interface SimComment {
@@ -23,16 +33,39 @@ export interface SimComment {
   user: SimUser;
   createdAt: Date;
   updatedAt: Date;
+  reactions: SimReaction[];
 }
 
+// A comment on the diff, always in a thread: the thread's place is its
+// first comment's. A pending one is in its author's pending review, and
+// only they see it.
 export interface SimReviewComment extends SimComment {
   path: string;
-  line: number;
+  // null: on the whole file.
+  line: number | null;
+  startLine: number | null;
   side: 'LEFT' | 'RIGHT';
   commitId: string;
+  threadId: number;
+  reviewId: number | null;
+  pending: boolean;
 }
 
-export type SimReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
+export interface SimThread {
+  id: number;
+  nodeId: string;
+  path: string;
+  subjectType: 'LINE' | 'FILE';
+  side: 'LEFT' | 'RIGHT';
+  // Where it was written, on the commit it was written on.
+  line: number | null;
+  startLine: number | null;
+  commitId: string;
+  resolved: boolean;
+  comments: SimReviewComment[];
+}
+
+export type SimReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING';
 
 export interface SimReview {
   id: number;
@@ -41,7 +74,8 @@ export interface SimReview {
   state: SimReviewState;
   body: string;
   commitId: string;
-  submittedAt: Date;
+  // null while it's pending.
+  submittedAt: Date | null;
 }
 
 export interface SimAutoMerge {
@@ -63,7 +97,11 @@ export interface SimPull {
   mergeable: boolean | null;
   autoMerge: SimAutoMerge | null;
   reviews: SimReview[];
+  // Every comment on the diff, oldest first; each is also in its thread.
   reviewComments: SimReviewComment[];
+  threads: SimThread[];
+  // Who marked which files as viewed, and on what head.
+  viewed: Map<string, Map<string, string>>;
 }
 
 export interface SimItem {
@@ -108,6 +146,33 @@ export interface SimCheckRun {
   detailsUrl: string | null;
   startedAt: Date;
   completedAt: Date | null;
+  // A job of a workflow run: its run and what it printed.
+  runId: number | null;
+  log: string | null;
+}
+
+// A run of GitHub Actions, on a branch or a tag (headBranch).
+export interface SimWorkflowRun {
+  id: number;
+  name: string;
+  headSha: string;
+  headBranch: string | null;
+  event: string;
+  status: 'queued' | 'in_progress' | 'completed';
+  conclusion: 'success' | 'failure' | null;
+  createdAt: Date;
+}
+
+export interface SimRelease {
+  id: number;
+  nodeId: string;
+  tagName: string;
+  name: string;
+  body: string;
+  prerelease: boolean;
+  author: SimUser;
+  createdAt: Date;
+  publishedAt: Date;
 }
 
 export interface SimProtection {
@@ -133,6 +198,10 @@ export interface SimRepo {
   shas: Set<string>;
   // Its GitHub Actions workflows, by path; none: the repo runs no CI.
   workflows: string[];
+  runs: SimWorkflowRun[];
+  // Each tag with its commit.
+  tags: Map<string, string>;
+  releases: SimRelease[];
   // Its bare repo, when the simulator keeps the code in git.
   gitDir: string | null;
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { FakeClock } from '@platform/integrations/fakes/common.js';
 import { SimGit } from './git.js';
+import { addThread, type NewThread } from './threads.js';
 import {
   SimHttpError,
   validationFailed,
@@ -57,9 +58,19 @@ export class SimRecords {
 
   // ── Users and tokens ──
 
-  addUser(login: string, opts: { token?: string; type?: SimUser['type']; permission?: SimUser['permission'] } = {}): { user: SimUser; token: string } {
+  addUser(
+    login: string,
+    opts: { token?: string; type?: SimUser['type']; permission?: SimUser['permission']; bypassRules?: boolean } = {},
+  ): { user: SimUser; token: string } {
     const id = this.id();
-    const user: SimUser = { id, nodeId: `U_${id}`, login, type: opts.type ?? 'User', permission: opts.permission ?? 'write' };
+    const user: SimUser = {
+      id,
+      nodeId: `U_${id}`,
+      login,
+      type: opts.type ?? 'User',
+      permission: opts.permission ?? 'write',
+      bypassRules: opts.bypassRules ?? false,
+    };
     const token = opts.token ?? `ghp_sim_${login.replace(/\W/g, '')}_${id}`;
 
     this.users.set(login, user);
@@ -107,6 +118,9 @@ export class SimRecords {
       protection: new Map(),
       shas: new Set(),
       workflows: opts.workflows ?? ['.github/workflows/ci.yml'],
+      runs: [],
+      tags: new Map(),
+      releases: [],
       gitDir: this.git?.dirOf(fullName) ?? null,
     };
 
@@ -293,6 +307,8 @@ export class SimRecords {
       autoMerge: null,
       reviews: [],
       reviewComments: [],
+      threads: [],
+      viewed: new Map(),
     };
 
     return this.newItem(fullName, by, input.title, input.body ?? '', pull);
@@ -369,7 +385,7 @@ export class SimRecords {
   comment(item: SimItem, by: SimUser, body: string): SimComment {
     const id = this.id();
     const now = this.now();
-    const comment: SimComment = { id, nodeId: `IC_${id}`, body, user: by, createdAt: now, updatedAt: now };
+    const comment: SimComment = { id, nodeId: `IC_${id}`, body, user: by, createdAt: now, updatedAt: now, reactions: [] };
 
     item.comments.push(comment);
     this.touch(item);
@@ -377,34 +393,10 @@ export class SimRecords {
     return comment;
   }
 
-  // A comment on a line of the diff, on a commit of the pull request.
-  reviewComment(
-    item: SimItem & { pull: SimPull },
-    by: SimUser,
-    input: { body: string; path: string; line: number; side?: 'LEFT' | 'RIGHT'; commitId: string },
-  ): SimReviewComment {
-    if (!this.repo(item.repo).shas.has(input.commitId)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'commit_id', code: 'invalid' }]);
-    if (!input.path || !(input.line > 0)) throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'line', code: 'invalid' }]);
-
-    const id = this.id();
-    const now = this.now();
-    const comment: SimReviewComment = {
-      id,
-      nodeId: `PRRC_${id}`,
-      body: input.body,
-      user: by,
-      createdAt: now,
-      updatedAt: now,
-      path: input.path,
-      line: input.line,
-      side: input.side ?? 'RIGHT',
-      commitId: input.commitId,
-    };
-
-    item.pull.reviewComments.push(comment);
-    this.touch(item);
-
-    return comment;
+  // A comment on the diff that starts a thread, on a commit of the pull
+  // request: on a line, a range (startLine) or the whole file (line null).
+  reviewComment(item: SimItem & { pull: SimPull }, by: SimUser, input: NewThread): SimReviewComment {
+    return addThread(this, item, by, input);
   }
 
   protected firstUser(): string {

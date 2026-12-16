@@ -1,4 +1,5 @@
 import type { SimGit } from './git.js';
+import { pullBaseSha } from './pull-code.js';
 import { commitJson, compareJson, contentJson, fileJson } from './json.js';
 import { numberOf, paginated, REPO, repoOf, route, type RestContext } from './rest.js';
 import { SimHttpError } from './state.js';
@@ -16,16 +17,14 @@ function gitOf(ctx: RestContext): { git: SimGit; fullName: string } {
   return { git: ctx.sim.git, fullName };
 }
 
-// What a pull request changes: from where it meets its base (the base before
-// the merge, once merged) to its head.
+// What a pull request changes (pull-code.ts).
 function pullRange(ctx: RestContext): { git: SimGit; fullName: string; from: string; to: string } {
   const { git, fullName } = gitOf(ctx);
-  const { pull } = ctx.sim.pull(fullName, numberOf(ctx));
-  const base = pull.merged && pull.mergeCommitSha ? `${pull.mergeCommitSha}^1` : ctx.sim.repo(fullName).branches.get(pull.base);
-  const from = base ? git.mergeBase(fullName, base, pull.headSha) : null;
+  const item = ctx.sim.pull(fullName, numberOf(ctx));
+  const from = pullBaseSha(ctx.sim, item);
   if (!from) throw new SimHttpError(404, 'Not Found');
 
-  return { git, fullName, from, to: pull.headSha };
+  return { git, fullName, from, to: item.pull.headSha };
 }
 
 route('GET', `${REPO}/contents/(.+)`, (ctx) => {

@@ -64,7 +64,7 @@ export function numberOf(ctx: RestContext, at = 2): number {
   return Number(ctx.params[at]);
 }
 
-function requireWrite(viewer: SimUser): void {
+export function requireWrite(viewer: SimUser): void {
   if (viewer.permission !== 'write') throw new SimHttpError(403, 'Resource not accessible by personal access token');
 }
 
@@ -95,7 +95,7 @@ function stringList(value: unknown, field: string): string[] {
   return value as string[];
 }
 
-function pullOf(ctx: RestContext): SimItem & { pull: SimPull } {
+export function pullOf(ctx: RestContext): SimItem & { pull: SimPull } {
   return ctx.sim.pull(repoOf(ctx), numberOf(ctx));
 }
 
@@ -328,21 +328,25 @@ route('PUT', `${REPO}/pulls/(\\d+)/merge`, (ctx) => {
   return { body: { sha, merged: true, message: 'Pull Request successfully merged' } };
 });
 
+// A pending review, and its comments, are only its author's.
 route('GET', `${REPO}/pulls/(\\d+)/reviews`, (ctx) => {
   const item = pullOf(ctx);
+  const reviews = item.pull.reviews.filter((r) => r.state !== 'PENDING' || r.user.login === ctx.viewer.login);
 
-  return paginated(item.pull.reviews, ctx.query, (r) => reviewJson(item, r));
+  return paginated(reviews, ctx.query, (r) => reviewJson(item, r));
 });
 
 route('GET', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
   const item = pullOf(ctx);
+  const comments = item.pull.reviewComments.filter((c) => !c.pending);
 
-  return paginated(item.pull.reviewComments, ctx.query, (c) => reviewCommentJson(item, c, ctx.api));
+  return paginated(comments, ctx.query, (c) => reviewCommentJson(item, c, ctx.api));
 });
 
+// On a line, a range (start_line) or the whole file (subject_type: file).
 route('POST', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
   const item = pullOf(ctx);
-  const { body, commit_id: commitId, path, line, side } = ctx.body;
+  const { body, commit_id: commitId, path, line, start_line: startLine, side, subject_type: subject } = ctx.body;
   requireWrite(ctx.viewer);
   if (typeof body !== 'string' || body === '') throw validationFailed([{ resource: 'PullRequestReviewComment', field: 'body', code: 'missing_field' }]);
 
@@ -350,7 +354,8 @@ route('POST', `${REPO}/pulls/(\\d+)/comments`, (ctx) => {
     body,
     commitId: String(commitId ?? ''),
     path: String(path ?? ''),
-    line: Number(line),
+    line: subject === 'file' ? null : Number(line),
+    startLine: subject === 'file' || startLine === undefined || startLine === null ? null : Number(startLine),
     side: side === 'LEFT' ? 'LEFT' : 'RIGHT',
   });
 

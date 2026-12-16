@@ -5,8 +5,11 @@ import { operationOf } from '../client.js';
 import { handleGit } from './git-http.js';
 import { graphqlOperation } from './graphql.js';
 import { matchRoute, type RestResult } from './rest.js';
-// Its routes join rest.ts's.
+// Their routes and operations join rest.ts's and graphql.ts's.
 import './rest-code.js';
+import './rest-extras.js';
+import './graphql-code.js';
+import './graphql-extras.js';
 import { GithubSimulator, SimGraphqlError, SimHttpError, SimPartial, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
 
 // The simulated GitHub over real HTTP (#501, S3 step 1): the adapters'
@@ -195,7 +198,7 @@ function sendGraphql(
 
   try {
     const variables = (body.variables ?? {}) as Record<string, unknown>;
-    const result = run({ sim, viewer, variables });
+    const result = run({ sim, viewer, variables, query: String(body.query ?? '') });
 
     if (result instanceof SimPartial) {
       const errors = result.errors.map((e) => ({ type: e.type, message: e.message, ...(e.path ? { path: e.path } : {}) }));

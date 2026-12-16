@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { expectIntegrationError } from '@platform/integrations/contract-tests/common.js';
+import { repoWorkActivity } from '../activity.js';
 import { GithubClient } from '../client.js';
+import { GithubCode } from '../code.js';
+import { GithubProjects } from '../projects.js';
+import { repoOf } from '../shared.js';
 import { startGithubSimulator, type RunningSimulator } from './server.js';
 
 // The simulated GitHub, through the client: it keeps the state the API
@@ -377,5 +381,51 @@ describe('simulador de GitHub: el mundo', () => {
 
     expect(await getPull(a.number)).toMatchObject({ state: 'closed', merged: true, merged_by: { login: 'beto' } });
     expect(gh.sim.pullsOf(REPO, 'feature/a')).toHaveLength(1);
+  });
+});
+
+// What the dashboard reads besides the code battery (code-change.sim.test.ts):
+// the branches to start from, Métricas and projects.
+describe('simulador de GitHub: lo demás que lee el tablero', () => {
+  const code = () =>
+    new GithubCode({ connectionId: 'conn', client: ana, profile: 'personal', identity: { id: '1', login: 'ana' }, clientFor: async () => ana });
+
+  it('lista las ramas con su pull request abierto, y filtra por nombre', async () => {
+    const a = await open('feature/a');
+    gh.sim.push(REPO, 'arreglo/b');
+
+    const all = await code().listBranches({ repo: REPO });
+    const some = await code().listBranches({ repo: REPO }, { query: 'feature' });
+
+    expect(all.map((b) => [b.name, b.change?.number ?? null]).sort()).toEqual([
+      ['arreglo/b', null],
+      ['feature/a', a.number],
+      ['main', null],
+    ]);
+    expect(some.map((b) => b.name)).toEqual(['feature/a']);
+  });
+
+  it('da la actividad de los pull requests y de los issues, con sus reviews', async () => {
+    const a = await open('feature/a');
+    gh.sim.createIssue(REPO, { title: 'Una issue', by: 'beto' });
+    gh.sim.approve(REPO, a.number, 'beto');
+
+    const changes = await code().activity({ repo: REPO }, null, { since: new Date(0) });
+    const work = await repoWorkActivity(ana, repoOf(REPO), null, { since: new Date(0) });
+
+    expect(changes.items.map((c) => [c.key, c.reviews.map((r) => [r.author?.login, r.state])])).toEqual([[`${REPO}#${a.number}`, [['beto', 'APPROVED']]]]);
+    expect(work.items.map((w) => w.title)).toEqual(['Una issue']);
+  });
+
+  it('sin sub-issues ni milestones, un issue no agrupa nada', async () => {
+    const issue = gh.sim.createIssue(REPO, { title: 'Una issue', by: 'ana' });
+    const projects = new GithubProjects({ connectionId: 'conn', client: ana, repos: [repoOf(REPO)] });
+    const ref = { connectionId: 'conn', kind: 'work', id: `${REPO}#${issue.number}` };
+
+    const of = await projects.of(ref);
+    const found = await projects.search(`#${issue.number}`);
+    const byName = await projects.search('Versión 2');
+
+    expect([of, found, byName]).toEqual([null, [], []]);
   });
 });

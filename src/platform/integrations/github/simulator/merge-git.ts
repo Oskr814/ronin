@@ -23,3 +23,14 @@ export function mergeInGit(git: SimGit, fullName: string, base: string, head: st
 
   return sha;
 }
+
+// Whether the head merges into the base as it is now, as GitHub works out
+// `mergeable` when a pull request is read: the same merge of the two trees,
+// without committing it. null while either is missing.
+export function mergeableInGit(git: SimGit, fullName: string, base: string, head: string): boolean | null {
+  const baseSha = git.refs(fullName).get(base);
+  const headSha = git.commitSha(fullName, head);
+  if (!baseSha || !headSha) return null;
+
+  return git.mergeTree(fullName, baseSha, headSha) !== null;
+}

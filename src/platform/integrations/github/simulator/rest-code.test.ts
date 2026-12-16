@@ -178,6 +178,33 @@ describe('simulador de GitHub: el código de un pull request, desde git', () => 
     expect(sim.repo(REPO).branches.get('main')).toBe(main);
     expect(sim.pull(REPO, other.number).state).toBe('open');
   });
+  it('reports a pull request whose base got a conflicting commit as not mergeable', async () => {
+    const { sim, code, client, pr } = await withPull();
+    const before = await code.getChange(refOf(pr.number));
+    sim.git!.commit(REPO, 'main', { 'README.md': 'chau\n' }, 'Otro README en main');
+    sim.syncRefs(REPO);
+
+    const after = await code.getChange(refOf(pr.number));
+    const { data } = await client.rest<{ mergeable: boolean | null; mergeable_state: string }>('GET', `/repos/${REPO}/pulls/${pr.number}`);
+
+    expect(before.mergeable).toBe(true);
+    expect(after.mergeable).toBe(false);
+    expect(data).toMatchObject({ mergeable: false, mergeable_state: 'dirty' });
+  });
+
+  it('reports it mergeable again once its head takes the same change', async () => {
+    const { sim, code, pr } = await withPull();
+    sim.git!.commit(REPO, 'main', { 'README.md': 'chau\n' }, 'Otro README en main');
+    sim.syncRefs(REPO);
+    const conflicting = await code.getChange(refOf(pr.number));
+    sim.git!.commit(REPO, 'demo', { 'README.md': 'chau\n' }, 'Toma el README de main');
+    sim.syncRefs(REPO);
+
+    const resolved = await code.getChange(refOf(pr.number));
+
+    expect(conflicting.mergeable).toBe(false);
+    expect(resolved.mergeable).toBe(true);
+  });
 });
 
 describe('simulador de GitHub: el código de un pull request, sin git', () => {

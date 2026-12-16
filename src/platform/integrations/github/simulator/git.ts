@@ -205,6 +205,27 @@ export class SimGit {
     return files;
   }
 
+  // The paths that changed from one commit to another, renames by their new path.
+  changedPaths(fullName: string, from: string, to: string): string[] {
+    return this.exec(this.dirOf(fullName), ['diff', '-z', '-M', '--name-only', from, to]).split('\0').filter(Boolean);
+  }
+
+  // The blob of a file at a commit; null when it isn't there.
+  blobSha(fullName: string, ref: string, path: string): string | null {
+    if (ref.startsWith('-')) return null;
+
+    try {
+      return this.run(this.dirOf(fullName), ['rev-parse', '--verify', '--quiet', `${ref}:${path.replace(/^\/+/, '')}`]) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  // A lightweight tag on the commit.
+  tag(fullName: string, name: string, sha: string): void {
+    this.run(this.dirOf(fullName), ['update-ref', `refs/tags/${name}`, sha]);
+  }
+
   // A file's bytes or a directory's entries at a commit; null when the path isn't there.
   entryAt(fullName: string, ref: string, path: string): SimGitEntry | null {
     const dir = this.dirOf(fullName);
