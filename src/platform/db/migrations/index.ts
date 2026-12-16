@@ -80,6 +80,7 @@ import * as m0078 from './0078_agent_models.js';
 import * as m0079 from './0079_pr_visits.js';
 import * as m0080 from './0080_pr_change_into.js';
 import * as m0081 from './0081_claude_account_profiles.js';
+import * as m0082 from './0082_pr_question_resolved.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -167,4 +168,5 @@ export const migrations: Record<string, Migration> = {
   '0079_pr_visits': m0079,
   '0080_pr_change_into': m0080,
   '0081_claude_account_profiles': m0081,
+  '0082_pr_question_resolved': m0082,
 };

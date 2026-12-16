@@ -5,7 +5,17 @@
 
 export { closeChangesOfClosed, ensureCompanion, keepCompanion, keepWantedChanges } from './companion/launch.js';
 export { ChangeRefused, MAX_CHANGE_REQUEST, askChange, askChangeAction, listChanges, pendingChanges } from './companion/changes-store.js';
-export { MAX_PR_QUESTION, MAX_PR_QUOTE, askPrQuestion, listPrQuestions, prQuestion, stampCompanion, threadOpener } from './companion/store.js';
+export {
+  MAX_PR_QUESTION,
+  MAX_PR_QUOTE,
+  askPrQuestion,
+  deleteThread,
+  listPrQuestions,
+  prQuestion,
+  resolveThread,
+  stampCompanion,
+  threadOpener,
+} from './companion/store.js';
 export type { Asked, ChangeActionKind, ChangeAsked, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';

@@ -30,7 +30,7 @@ import { ReviewButton } from './components/ReviewButton.js';
 import { Toolbar } from './components/Toolbar.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
-import { AskContext, useAskPr, usePrQuestions, useWatch, type Asking } from './companion.js';
+import { AskContext, useAskPr, useDeleteThread, usePrQuestions, useResolveThread, useWatch, type Asking } from './companion.js';
 import { unsentByFile, useAskChange, usePrChanges } from './changes.js';
 import { changesShown } from './components/ChangeActions.js';
 import { RoninList } from './components/RoninList.js';
@@ -89,6 +89,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const companionOn = Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones'));
   useWatch(key, companionOn);
   const askPr = useAskPr(key);
+  const resolveThread = useResolveThread(key);
+  const deleteThread = useDeleteThread(key);
   const askChange = useAskChange(key);
   // The changes asked of it (part 6). With the questions, what was asked of ronin (#960):
   // counted by file in the tree, listed behind the toolbar's «ronin · N», marked on their lines.
@@ -240,6 +242,24 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               return true;
             } catch (e) {
               if (!api.failed(e)) shell.toast(`No se pudo pedir el cambio: ${(e as Error).message}`);
+              return false;
+            }
+          },
+          async resolve(rootId, on) {
+            try {
+              await resolveThread(rootId, on);
+              return true;
+            } catch (e) {
+              if (!api.failed(e)) shell.toast(`No se pudo ${on ? 'resolver' : 'reabrir'} la conversación: ${(e as Error).message}`);
+              return false;
+            }
+          },
+          async remove(rootId) {
+            try {
+              await deleteThread(rootId);
+              return true;
+            } catch (e) {
+              if (!api.failed(e)) shell.toast(`No se pudo borrar la conversación: ${(e as Error).message}`);
               return false;
             }
           },

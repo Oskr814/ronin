@@ -21,8 +21,11 @@ export interface PrQuestion {
   askedAt: string;
   // Asked after an answer, in its thread: the question that opened it.
   parentId: string | null;
-  // What ronin read in it as asking for a change: offered, made only on a click.
+  // What ronin read in it as asking for a change: offered, made on a click
+  // or once the person agrees to it in a reply.
   proposedChange: string | null;
+  // On the question that opens a thread: who resolved it. Null: open.
+  resolvedBy: string | null;
 }
 
 export interface Asked {

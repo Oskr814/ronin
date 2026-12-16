@@ -19,6 +19,7 @@ const question = (over: Partial<PrQuestion> = {}): PrQuestion => ({
   askedAt: at,
   parentId: null,
   proposedChange: null,
+  resolvedBy: null,
   ...over,
 });
 const change = (over: Partial<PrChange> = {}): PrChange => ({

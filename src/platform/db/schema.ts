@@ -535,6 +535,9 @@ export interface PrQuestionsTable {
   parent_id: string | null;
   // What ronin read as a change asked in it, offered to be made.
   proposed_change: string | null;
+  // On the question that opens a thread: who resolved it, and when. Null: open.
+  resolved_by: string | null;
+  resolved_at: MaybeStamp;
 }
 
 // A PR's companion (#898): when someone last had it open, and when its

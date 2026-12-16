@@ -44,6 +44,7 @@ const files = {
 };
 let mine: { viewed: string[]; review: unknown } = { viewed: [], review: null };
 let posted: Array<[string, unknown]> = [];
+let deleted: string[] = [];
 let clicks: Array<{ what: string; ms: number }> = [];
 let asked: string[] = [];
 // A write held until it's let go, and one GitHub says no to (#368).
@@ -64,6 +65,7 @@ beforeEach(() => {
   gate = null;
   failNext = null;
   posted = [];
+  deleted = [];
   clicks = [];
   asked = [];
   questions = [];
@@ -109,6 +111,15 @@ beforeEach(() => {
         const q = JSON.parse(String(init?.body ?? 'null')) as Record<string, unknown>;
         posted.push([url, q]);
         return json({ question: { id: '7', ...q, answer: null, status: 'pending', error: null, askedBy: 'carla-dev', askedAt: at } });
+      }
+      if (init?.method === 'DELETE') {
+        deleted.push(url);
+        return json({});
+      }
+      if (url.endsWith('/resolve')) {
+        const body = JSON.parse(String(init?.body ?? 'null')) as { resolved: boolean };
+        posted.push([url, body]);
+        return json({ resolvedBy: body.resolved ? 'carla-dev' : null });
       }
       // The whole file at the head, for "show more lines".
       if (url.includes('/files/content')) return json({ sha: 'def5678', text: WHOLE[new URL(url, 'http://x').searchParams.get('path') ?? ''] ?? '' });
@@ -688,6 +699,7 @@ describe('Archivos', () => {
     askedAt: at,
     parentId: null,
     proposedChange: null,
+    resolvedBy: null,
     ...over,
   });
   const openPr = () =>
@@ -734,6 +746,99 @@ describe('Archivos', () => {
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/changes', { headSha: 'def5678', questionId: '2', request: '' }]);
     expect(await screen.findByText(/Hecho, sin enviar/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Hacer el cambio' })).toBeNull();
+  });
+
+  it('offers to make only the last change ronin proposed in the thread, as it was refined', async () => {
+    // Arrange
+    questions = [
+      answered({ question: 'Hazlo con 5', answer: 'Cambiaría el 4 por 5.', proposedChange: 'Poner 5 en vez de 4' }),
+      answered({
+        id: '2',
+        parentId: '1',
+        question: 'Mejor 6, y en las dos listas',
+        answer: 'Cambiaría el 4 por 6 en las dos.',
+        proposedChange: 'Poner 6 en las dos listas',
+      }),
+    ];
+    openPr();
+
+    // Act
+    const buttons = await screen.findAllByRole('button', { name: 'Hacer el cambio' });
+    fireEvent.click(buttons[0]!);
+
+    // Assert
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.closest('.turn')?.getAttribute('data-question')).toBe('2');
+    await waitFor(() => expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/changes', { headSha: 'def5678', questionId: '2', request: '' }]));
+  });
+
+  it("shows a long thread's first question and its last turns, and the ones between on a click", async () => {
+    // Arrange
+    questions = [
+      answered({ question: 'Primera' }),
+      ...['Segunda', 'Tercera', 'Cuarta', 'Quinta'].map((question, i) => answered({ id: String(i + 2), parentId: '1', question })),
+    ];
+    openPr();
+    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+    const thread = document.querySelector<HTMLElement>('.dthread.asked')!;
+    const said = () => [...thread.querySelectorAll('.turn')].map((t) => t.getAttribute('data-question'));
+    const folded = said();
+
+    // Act
+    fireEvent.click(within(thread).getByRole('button', { name: 'Mostrar 4 mensajes anteriores' }));
+
+    // Assert
+    expect(folded).toEqual(['1', '4', '5']);
+    expect(said()).toEqual(['1', '2', '3', '4', '5']);
+  });
+
+  it('resolves a thread of questions for everyone, and it folds as a resolved review thread', async () => {
+    // Arrange
+    questions = [answered()];
+    openPr();
+    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+    const thread = document.querySelector<HTMLDetailsElement>('.dthread.asked')!;
+
+    // Act
+    fireEvent.click(within(thread).getByRole('button', { name: 'Resolver conversación' }));
+
+    // Assert
+    await waitFor(() => expect(within(thread).getByText('resuelto')).toBeTruthy());
+    expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/questions/1/resolve', { resolved: true }]]);
+    expect(thread.open).toBe(false);
+  });
+
+  it('leaves a thread reopened open, though it was opened while resolved', async () => {
+    // Arrange
+    questions = [answered({ resolvedBy: 'beto-dev' })];
+    openPr();
+    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+    const thread = document.querySelector<HTMLDetailsElement>('.dthread.asked')!;
+    thread.open = true;
+    fireEvent(thread, new Event('toggle'));
+
+    // Act
+    fireEvent.click(await within(thread).findByRole('button', { name: 'Reabrir' }));
+
+    // Assert
+    await within(thread).findByRole('button', { name: 'Resolver conversación' });
+    expect(thread.open).toBe(true);
+  });
+
+  it('deletes a thread once confirmed, also one someone else opened', async () => {
+    // Arrange
+    questions = [answered({ askedBy: 'beto-dev' }), answered({ id: '2', path: 'web/src/orden.ts' })];
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    openPr();
+    await waitFor(() => expect(document.querySelectorAll('.dthread.asked')).toHaveLength(2));
+    const [theirs] = [...document.querySelectorAll<HTMLElement>('.dthread.asked')];
+
+    // Act
+    fireEvent.click(within(theirs!).getByRole('button', { name: 'Borrar conversación' }));
+
+    // Assert
+    await waitFor(() => expect(document.querySelectorAll('.dthread.asked')).toHaveLength(1));
+    expect(deleted).toEqual(['/api/items/acme%2Ftienda%2350/files/questions/1']);
   });
 
   // What was asked of ronin (#960): a question on line 3 of Lista.tsx, and a change asked from a selection of lines 2–3.

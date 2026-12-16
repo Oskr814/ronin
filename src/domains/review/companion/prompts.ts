@@ -45,7 +45,10 @@ export function questionText(q: StoredQuestion, file: ChangedFile | undefined, c
       ? `\n\nOjo: el clon está en ${cloneAt.slice(0, 7)}, no en ${q.headSha.slice(0, 7)}, el commit que la persona ve: lo que leas puede no coincidir.`
       : '';
   const thread = earlier
-    .map((e) => `**${e.askedBy}:** ${e.question}\n\n**Tú:** ${e.status === 'answered' && e.answer ? e.answer : '(sin respuesta)'}`)
+    .map(
+      (e) =>
+        `**${e.askedBy}:** ${e.question}\n\n**Tú:** ${e.status === 'answered' && e.answer ? e.answer : '(sin respuesta)'}${e.proposedChange ? `\n\nCAMBIO: ${e.proposedChange}` : ''}`,
+    )
     .join('\n\n');
 
   return [
@@ -56,6 +59,10 @@ export function questionText(q: StoredQuestion, file: ChangedFile | undefined, c
     file?.patch ? `El diff de ese archivo:\n\`\`\`diff\n${clip(file.patch, MAX_PATCH)}\n\`\`\`` : '',
     thread ? `Lo que ya se habló en esta conversación:\n\n${clip(thread, MAX_EARLIER)}` : '',
     earlier.length ? `Lo que pregunta ahora: ${q.question}` : `La pregunta: ${q.question}`,
+    // A thread deleted to ask again from scratch (after a fix, say): its answers still in the session.
+    earlier.length
+      ? ''
+      : 'Es una conversación nueva: si en esta sesión ya te preguntaron algo parecido, respóndelo de cero, leyendo el código como está ahora, sin apoyarte en lo que respondiste antes.',
     `Responde en español, en Markdown, corto y al punto: lo que la persona necesita para entender estas líneas. Lee el código del clon si hace falta. No cambies archivos.${stale}`,
     CHANGE_ASKED,
   ]
@@ -64,23 +71,33 @@ export function questionText(q: StoredQuestion, file: ChangedFile | undefined, c
 }
 
 // What's written in a thread may ask for a change instead of a question:
-// ronin doesn't make it there, it says what it would change and marks it,
-// and the person makes it with a click (readProposed).
-const CHANGE_ASKED = `Si lo que escribe pide cambiar el código (hazlo, cámbialo, agrega…) y no es una pregunta, no lo cambies: di en una o dos líneas qué cambiarías y en qué archivos, y termina con una línea aparte que empiece con \`${'CAMBIO:'}\` y diga el cambio en una frase, como se lo pedirías a quien lo hace. Si es una pregunta, no pongas esa línea.`;
+// ronin doesn't make it at once, it says what it would change and marks it
+// (CAMBIO), and goes on refining it as the thread goes. Once the person
+// agrees, it marks it to be made (APLICAR) and ronin makes it then; the
+// person can also make the last one offered with a click (readProposed).
+const CHANGE_ASKED = [
+  `Si lo que escribe pide cambiar el código (hazlo, cámbialo, agrega…) y no es una pregunta, todavía no lo cambies: di en una o dos líneas qué cambiarías y en qué archivos, y termina con una línea aparte que empiece con \`CAMBIO:\` y diga el cambio completo, como se lo pedirías a quien lo hace sin haber leído esta conversación.`,
+  `Mientras la conversación siga afinando ese cambio, cada respuesta termina otra vez con su línea \`CAMBIO:\`, con el cambio como quedó con todo lo que se dijo.`,
+  `Cuando la persona da el visto bueno (sí, hazlo, aplícalo, adelante, o una última precisión junto con el visto bueno), responde en una línea qué se va a hacer y termina con una línea aparte que empiece con \`APLICAR:\` y el cambio completo, como quedó: ronin lo hace en ese momento. Si no queda claro que lo aprueba, pregúntalo y vuelve a terminar con \`CAMBIO:\`.`,
+  `No anuncies que es un pedido de cambio ni le digas a la persona con qué palabras aprobarlo: la caja ya le ofrece hacerlo.`,
+  `Si es una pregunta, no pongas ninguna de las dos líneas.`,
+].join(' ');
 
-// The answer without its change line, and the change it offers, if any.
-export function readProposed(reply: string): { answer: string; proposed: string | null } {
+// The answer without its change line, the change it offers, and whether
+// the person already agreed to it (APLICAR): then ronin makes it.
+export function readProposed(reply: string): { answer: string; proposed: string | null; apply: boolean } {
   const lines = reply.trimEnd().split('\n');
-  const marked = (l: string) => /^\s*\**CAMBIO:\**/.test(l);
-  const at = lines.length - 1 - [...lines].reverse().findIndex(marked);
-  if (!lines.some(marked)) return { answer: reply, proposed: null };
+  const mark = /^\s*\**(CAMBIO|APLICAR):\**\s*/;
+  const at = lines.length - 1 - [...lines].reverse().findIndex((l) => mark.test(l));
+  if (!lines.some((l) => mark.test(l))) return { answer: reply, proposed: null, apply: false };
 
-  const proposed = lines[at]!.replace(/^\s*\**CAMBIO:\**\s*/, '')
-    .replace(/^`|`$/g, '')
+  const apply = lines[at]!.match(mark)![1] === 'APLICAR';
+  const proposed = lines[at]!.replace(mark, '')
+    .replace(/^`([^`]*)`$/, '$1')
     .trim();
   const answer = [...lines.slice(0, at), ...lines.slice(at + 1)].join('\n').trim();
 
-  return proposed ? { answer: answer || proposed, proposed } : { answer: reply, proposed: null };
+  return proposed ? { answer: answer || proposed, proposed, apply } : { answer: reply, proposed: null, apply: false };
 }
 
 // Asked to present the PR (#898, part 3): the light presentation, as the

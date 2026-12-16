@@ -11,6 +11,7 @@ const { launchWorker } = await import('@platform/workers/worker-launch.js');
 const { wantedWorkshops, setAsideClosed } = await import('@platform/agents/workshop.js');
 const { codeOf } = await import('@platform/integrations/registry/code-of.js');
 const {
+  askAgreedChange,
   askChange,
   askChangeAction,
   broughtBack,
@@ -24,7 +25,7 @@ const {
   ChangeRefused,
 } = await import('../changes-store.js');
 const { closeChangesOfClosed, keepWantedChanges } = await import('../launch.js');
-const { somethingWaits } = await import('../store.js');
+const { askPrQuestion, somethingWaits } = await import('../store.js');
 
 const AT = { repo: 'northwind/shoppingcart', pr: 12, headSha: 'aaa111', path: null, from: null, to: null, quote: '', request: 'El botón en naranja' };
 const DONE = { status: 'done' as const, reply: 'Cambié el color.', subject: 'Botón naranja', commitSha: 'bbb222', files: ['app.css'], costUsd: 0.02 };
@@ -62,6 +63,32 @@ describe.skipIf(!TEST_DATABASE_URL)("the changes asked of a PR's companion", () 
       [mine.id, 'pending', null],
     ]);
     expect(await somethingWaits(db, AT.repo, AT.pr)).toBe(true);
+  });
+
+  it("asks the change agreed to in a question's thread in its asker's name, once, and says why when it can't", async () => {
+    // Arrange
+    const q = await askPrQuestion(
+      db,
+      { repo: AT.repo, pr: AT.pr, headSha: 'aaa111', path: 'src/a.ts', from: 3, to: 4, quote: 'x', question: 'Hazlo' },
+      'ana-dev',
+    );
+    const theirs = await askPrQuestion(
+      db,
+      { repo: AT.repo, pr: AT.pr, headSha: 'aaa111', path: 'src/b.ts', from: 1, to: 1, quote: 'y', question: 'Dale' },
+      'luis-dev',
+    );
+
+    // Act
+    const made = await askAgreedChange(db, q, 'Poner 6 en las dos listas');
+    const again = await askAgreedChange(db, q, 'Poner 6 en las dos listas');
+    const other = await askAgreedChange(db, theirs, 'Quitar el borde');
+
+    // Assert
+    const [change] = (await listChanges(db, AT.repo, AT.pr)).changes;
+    expect(made).toBeNull();
+    expect(change).toMatchObject({ askedBy: 'ana-dev', path: 'src/a.ts', from: 3, to: 4, request: 'Poner 6 en las dos listas', questionId: q.id });
+    expect(again).toBe('ese cambio ya se pidió');
+    expect(other).toMatch(/^ana-dev tiene cambios sin enviar/);
   });
 
   it('takes actions only from their owner, and frees the PR once they are sent', async () => {
