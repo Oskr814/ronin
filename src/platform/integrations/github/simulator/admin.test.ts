@@ -86,6 +86,15 @@ describe('simulador de GitHub: API de siembra', () => {
     expect(again.status).toBe(409);
   });
 
+  it.each(['../x', '..', '.', 'a/..', './b', '.x/y', 'a/.git', 'a b/c'])('rechaza el nombre %s y no crea nada fuera de gitRoot', async (fullName) => {
+    await start(true);
+
+    const res = await post('/_sim/repos', { fullName, files: { 'README.md': 'a' } });
+
+    expect(res.status).toBe(422);
+    expect(existsSync(join(root, '..', 'x.git'))).toBe(false);
+  });
+
   it('sin admin, /_sim/ no existe', async () => {
     await start(false);
 

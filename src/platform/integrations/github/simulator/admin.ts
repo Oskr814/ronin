@@ -7,6 +7,8 @@ import type { GithubSimulator, SimUser } from './state.js';
 // no authentication: like /git/, it lives in the demo's network. It answers
 // JSON; its messages are for whoever seeds the demo.
 
+// Each part without a leading dot: no ., .. or .git, and nothing that leaves gitRoot.
+const NAME = /^[\w-][\w.-]*\/[\w-][\w.-]*$/;
 const REPO = /^\/_sim\/repos\/([^/]+\/[^/]+)\/commits$/;
 export const PERMISSIONS: SimUser['permission'][] = ['read', 'write'];
 
@@ -56,7 +58,7 @@ function createUser(sim: GithubSimulator, body: Record<string, unknown>): { toke
 
 function createRepo(sim: GithubSimulator, body: Record<string, unknown>): { sha: string } {
   const fullName = text(body.fullName);
-  if (!/^[^/\s]+\/[^/\s]+$/.test(fullName)) throw new AdminError(422, 'El fullName tiene que ser owner/repo');
+  if (!NAME.test(fullName)) throw new AdminError(422, 'El fullName tiene que ser owner/repo, con letras, números, guiones y puntos, sin empezar con punto');
   if (!sim.git) throw new AdminError(500, 'El simulador no tiene gitRoot');
 
   // Its bare repo may already be there from an earlier run: a second first commit would stack on it.

@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GithubClient } from '../client.js';
+import { SimGit } from './git.js';
 import { startGithubSimulator, type RunningSimulator } from './server.js';
 
 // The simulated GitHub keeps the code in bare git repos and serves them over
@@ -196,5 +197,15 @@ describe('simulador de GitHub: git por HTTP, cuando algo falla', () => {
     await git(work, 'clone', `${other.url}/git/${REPO}.git`, 'rel').finally(() => other.stop());
 
     expect(readFileSync(join(work, 'rel', 'README.md'), 'utf8')).toBe('relativo\n');
+  });
+});
+
+describe('SimGit: nombres', () => {
+  it('no resuelve un repositorio fuera de su raíz', () => {
+    const sim = new SimGit('/tmp/ronin-sim-root');
+
+    expect(() => sim.dirOf('../x')).toThrow('fuera');
+    expect(() => sim.dirOf('a/../../x')).toThrow('fuera');
+    expect(sim.dirOf('northwind/shoppingcart')).toBe('/tmp/ronin-sim-root/northwind/shoppingcart.git');
   });
 });

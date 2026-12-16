@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 // The simulated GitHub's code (#1018): one bare repo per repository, under
 // the root, at <owner>/<repo>.git, as git-http-backend serves it. Commits
@@ -68,7 +68,10 @@ export class SimGit {
   }
 
   dirOf(fullName: string): string {
-    return join(this.root, `${fullName}.git`);
+    const dir = join(this.root, `${fullName}.git`);
+    if (!dir.startsWith(this.root + sep)) throw new Error(`simulador: ${fullName} queda fuera de gitRoot`);
+
+    return dir;
   }
 
   // A new bare repo with one commit of the files on the branch, its HEAD.
