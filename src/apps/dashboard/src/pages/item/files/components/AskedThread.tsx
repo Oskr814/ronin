@@ -5,6 +5,7 @@ import { useExpanded } from '@apps/dashboard/src/pages/item/Doc.js';
 import { AskContext, waiting, type PrQuestion } from '../companion.js';
 import { changeGoing, usePrChanges } from '../changes.js';
 import { ThreadMsg } from './ThreadMsg.js';
+import { MAX_PR_QUESTION } from '@domains/review/companion/limits.js';
 
 // A question asked about some lines and ronin's answer (#898), as a thread
 // like a review's: under the lines, or on top of the file when they're no
@@ -191,6 +192,7 @@ export function AskedThread({ item, q, replies = [], repo, headSha }: { item: st
                 autoFocus
                 rows={4}
                 value={box}
+                maxLength={MAX_PR_QUESTION}
                 aria-label="Respuesta a ronin"
                 placeholder="Respuesta a ronin. Ctrl+Enter la envía."
                 disabled={sending}

@@ -7,6 +7,7 @@ import { itemParam } from '../model.js';
 import { showCommand } from '../Commands.js';
 import { rereadFiles } from './model.js';
 import { AskContext } from './companion.js';
+import { MAX_CHANGE_REQUEST, MAX_PR_QUESTION } from '@domains/review/companion/limits.js';
 import {
   clearComments,
   commentsMessage,
@@ -167,6 +168,7 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
           <textarea
             autoFocus
             value={text}
+            maxLength={now ? (changing ? MAX_CHANGE_REQUEST : MAX_PR_QUESTION) : undefined}
             aria-label={KIND_LABEL[c.kind]}
             placeholder={KIND_HINT[c.kind]}
             onChange={(e) => setText(e.target.value)}

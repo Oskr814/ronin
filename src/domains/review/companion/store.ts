@@ -9,7 +9,9 @@ import { changesWait } from './changes-store.js';
 // opens the PR; and the companion's own row: when someone last looked at
 // the PR, and when its process was launched and last said it's up.
 
-export const MAX_PR_QUESTION = 1000;
+export { MAX_PR_QUESTION } from './limits.js';
+// The change an answer proposes, as it was before questions got longer.
+const MAX_PROPOSED_CHANGE = 1000;
 export const MAX_PR_QUOTE = 2000;
 export const MAX_ANSWER = 6000;
 
@@ -227,7 +229,7 @@ export async function finishPrQuestion(
     .set({
       status: 'answer' in outcome ? 'answered' : 'failed',
       answer: 'answer' in outcome ? outcome.answer.slice(0, MAX_ANSWER) : null,
-      proposed_change: 'answer' in outcome ? (outcome.proposedChange?.slice(0, MAX_PR_QUESTION) ?? null) : null,
+      proposed_change: 'answer' in outcome ? (outcome.proposedChange?.slice(0, MAX_PROPOSED_CHANGE) ?? null) : null,
       error: 'error' in outcome ? outcome.error.slice(0, 300) : null,
       cost_usd: 'answer' in outcome ? outcome.costUsd : null,
       answered_at: sql<string>`now()`,
