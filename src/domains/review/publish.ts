@@ -23,6 +23,7 @@ import {
 } from './scope.js';
 import { pinReviewedSha } from '@platform/git/worktree.js';
 import { neutralizeMentions, renderClosing, renderFindingComment, renderReviewSummary, reviewMarker } from './render.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // The external review end to end: run the agent, validate the findings.json
 // it wrote, place and render every finding, and publish through the code
@@ -180,7 +181,7 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
     ...(scope.mode === 'incremental' ? { scopeOf: (f: ReviewFinding) => (isOnChangedCode(f, scope.changed) ? 'changed' : 'reviewed') } : {}),
   };
   const resolvedIds = new Set(output.resolveThreads.map((r) => r.threadId));
-  const prUrl = `https://github.com/${repo}/pull/${candidate.prNumber}`;
+  const prUrl = githubWeb(`${repo}/pull/${candidate.prNumber}`);
 
   const summary = renderReviewSummary({ ...placed, minor }, ctx);
   const closing = published.length > 0 ? '' : renderClosing(closingState(candidate.openThreads, resolvedIds, prUrl));

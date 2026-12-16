@@ -10,6 +10,7 @@ import { Dot } from './Dot.js';
 import { sevClass, sevLabel } from './model.js';
 import { Thread } from './Thread.js';
 import { Vp } from './Vp.js';
+import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // The finding on the right of the Fichas tab (#93): its banner, what
 // happens and what was expected, its screenshots, its proposal and its thread.
@@ -121,7 +122,7 @@ export function Ficha({
               <p>
                 Issue{' '}
                 {typeof f.issue === 'number' ? (
-                  <a href={`https://github.com/${item.repo}/issues/${f.issue}`} target="_blank" rel="noopener">
+                  <a href={githubWebUrl(`${item.repo}/issues/${f.issue}`)} target="_blank" rel="noopener">
                     #{f.issue}
                   </a>
                 ) : (

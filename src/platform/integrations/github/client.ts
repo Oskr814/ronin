@@ -6,8 +6,6 @@ import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type Rat
 // CLI. Every failure comes out as an IntegrationError, so the adapters and
 // the outbox decide with its code alone (docs/INTEGRATIONS.md §4, §7).
 
-export const GITHUB_API_URL = 'https://api.github.com';
-
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 // A secondary limit without Retry-After: GitHub asks to wait at least a minute.
@@ -22,7 +20,7 @@ export interface GithubClientOptions {
   // token runs out in an hour and is minted again (#610).
   token: string | (() => Promise<string>);
   // The REST root: https://api.github.com, a GHES' /api/v3, or the simulator.
-  baseUrl?: string;
+  baseUrl: string;
   // Defaults to `${baseUrl}/graphql`.
   graphqlUrl?: string;
   timeoutMs?: number;
@@ -57,7 +55,7 @@ export class GithubClient {
 
   constructor(opts: GithubClientOptions) {
     this.token = opts.token;
-    this.baseUrl = (opts.baseUrl ?? GITHUB_API_URL).replace(/\/+$/, '');
+    this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
     this.graphqlUrl = opts.graphqlUrl ?? `${this.baseUrl}/graphql`;
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.onRateLimit = opts.onRateLimit;

@@ -7,6 +7,7 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { fichaKey, pedidosOf, postFichaComment, type FindingCard } from '@apps/dashboard/src/pages/item/fichas.js';
 import { Avatar, sameLogin } from '@apps/dashboard/src/pages/item/model.js';
+import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // What's written in each finding's box, by finding. Kept while the person is elsewhere.
 const drafts = new Map<string, string>();
@@ -91,7 +92,7 @@ export function Thread({ v, data, f }: { v: ItemView; data: Exploration; f: Find
     })),
   ].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
   const talked = f.comments.length + asked.length;
-  const files = /^[\w.-]+\/[\w.-]+$/.test(item.repo) ? `https://github.com/${item.repo}/pull/${item.number}` : null;
+  const files = /^[\w.-]+\/[\w.-]+$/.test(item.repo) ? githubWebUrl(`${item.repo}/pull/${item.number}`) : null;
   // Optimistic (#368): in the thread at once, as being sent, with the box
   // free; out of it, and its text back in the box, if GitHub says no.
   const send = async () => {

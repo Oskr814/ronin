@@ -1,7 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '@platform/config/config.js';
-import { GITHUB_API_URL } from '@platform/integrations/github/client.js';
 import { log } from '@platform/logger.js';
 
 // An update's screenshots (#462), as the old changelog showed them: the
@@ -25,19 +24,22 @@ export function imageSource(raw: string, repo: string): { url: string; auth: boo
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || /\/antes-\d+\.[a-z]+$/i.test(url.pathname)) return null;
+  // GitHub's web: github.com, or where the installation points it (http, a
+  // simulator). config.ts already checked that it parses.
+  const web = new URL(config.githubWebUrl);
+  if ((url.protocol !== 'https:' && url.origin !== web.origin) || /\/antes-\d+\.[a-z]+$/i.test(url.pathname)) return null;
   const [owner, name] = repo.split('/');
   // An image uploaded to the PR's description or a comment.
-  if (url.hostname === 'github.com' && /^\/user-attachments\/assets\/[\w-]+$/.test(url.pathname)) return { url: url.href, auth: true };
+  if (url.host === web.host && /^\/user-attachments\/assets\/[\w-]+$/.test(url.pathname)) return { url: url.href, auth: true };
   // A signed link GitHub already gave: it carries its own access.
   if (url.hostname === 'private-user-images.githubusercontent.com') return { url: url.href, auth: false };
   // A file of the repo (the evidence branch): through the API, in raw.
-  const blob = url.hostname === 'github.com' ? /^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/(.+)$/.exec(url.pathname) : null;
+  const blob = url.host === web.host ? /^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/(.+)$/.exec(url.pathname) : null;
   const rawFile = url.hostname === 'raw.githubusercontent.com' ? /^\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url.pathname) : null;
   const m = blob ?? rawFile;
   if (m && m[1].toLowerCase() === owner.toLowerCase() && m[2].toLowerCase() === name.toLowerCase()) {
     return {
-      url: `${GITHUB_API_URL}/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`,
+      url: `${config.githubApiUrl}/repos/${owner}/${name}/contents/${m[4]}?ref=${encodeURIComponent(m[3])}`,
       auth: true,
       accept: 'application/vnd.github.raw',
     };

@@ -21,6 +21,7 @@ vi.mock('@platform/config/config.js', () => ({
     retargetRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
     githubLogin: 'ronin',
+    githubWebUrl: 'https://github.com',
     runnerId: 'runner-1',
     issueErrorRetryLimit: 3,
     // Needed by runJobs — with an undefined limit the pool starts nothing
@@ -1290,6 +1291,19 @@ describe('specPathsOf', () => {
 
     expect(specPathsOf(body)).toEqual(['docs/specs/a.md', 'plans/a.md']);
     expect(specPathsOf('Sin spec.')).toEqual([]);
+  });
+
+  it('reads them too when GitHub web is at another address', async () => {
+    const { config } = (await import('@platform/config/config.js')) as unknown as { config: { githubWebUrl: string } };
+    config.githubWebUrl = 'http://127.0.0.1:3961';
+    const body =
+      '- [docs/specs/a.md](http://127.0.0.1:3961/contoso/contoso/blob/develop/docs/specs/a.md)\n- [b](http://127.0.0.1:3961/otra/cosa/blob/main/b.md)';
+
+    try {
+      expect(specPathsOf(body)).toEqual(['docs/specs/a.md']);
+    } finally {
+      config.githubWebUrl = 'https://github.com';
+    }
   });
 });
 

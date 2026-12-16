@@ -5,6 +5,7 @@ import { TrackerFields } from './NewIssueFields.js';
 import { useCommonWords, useWords } from './hooks.js';
 import { capital, type Words } from '../lib/words.js';
 import { changed, closeExploreNow, closeNewIssue, linearRepos, LINK_ENTRY, md, repoShort, S, sendNewIssue, toggleKeysHelp, trackerOfRepo } from './state.js';
+import { isGithubUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // What opens on top of the page, on the body: a note, the keys' help, a new
 // issue, Explorar ahora, and the notice to log in again in another tab.
@@ -24,7 +25,7 @@ export function Toast() {
         </span>
       )}
       {t.message}
-      {t.url && t.url.startsWith('https://github.com/') ? (
+      {t.url && isGithubUrl(t.url) ? (
         <>
           {' '}
           <a href={t.url} target="_blank" rel="noopener">

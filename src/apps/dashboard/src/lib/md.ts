@@ -1,5 +1,6 @@
 import { marked } from '@apps/dashboard/vendor/marked.esm.js';
 import DOMPurify from '@apps/dashboard/vendor/purify.esm.js';
+import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // Markdown from GitHub. Whatever comes from there (a PR from anyone, a
 // comment) is untrusted: it's parsed by marked and then cleaned by DOMPurify
@@ -132,7 +133,7 @@ function linkRefs(root: DocumentFragment, repo: string) {
       const at = m.index + m[1].length;
       frag.append(text.slice(last, at));
       const link = document.createElement('a');
-      link.href = `https://github.com/${repo}/issues/${m[2]}`;
+      link.href = githubWebUrl(`${repo}/issues/${m[2]}`);
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.dataset.ref = `${repo}#${m[2]}`;

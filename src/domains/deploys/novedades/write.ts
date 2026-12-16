@@ -18,6 +18,7 @@ import { updateTask } from './prompts.js';
 import type { UpdateApp, UpdateItem, UpdateSection } from './types.js';
 import { downloadImage, MAX_IMAGES_PER_ITEM } from './media.js';
 import { claimWriting, getUpdate, MAX_ATTEMPTS, saveUpdate, SECTIONS, updateMediaDir } from './store.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Writes a release's entry in Novedades (#462): the write-update run reads
 // its PRs and leaves a summary per app and an item per change people will
@@ -154,7 +155,7 @@ export async function writeUpdate(record: DeployRecord): Promise<void> {
     }
     await saveUpdate({ ...entry, state: 'failed', error: message }).catch(() => {});
     await notifyBlocker({
-      issueUrl: record.url || `https://github.com/${record.repo}/releases/tag/${record.tag}`,
+      issueUrl: record.url || githubWeb(`${record.repo}/releases/tag/${record.tag}`),
       reason: `No se pudo escribir la novedad de ${record.tag} (intento ${entry.attempts}): ${message}`,
     }).catch(() => {});
   }

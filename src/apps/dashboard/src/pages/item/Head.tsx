@@ -9,6 +9,7 @@ import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 import { workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
 import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
+import { githubWebUrl, isGithubUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding a PR
 // of ronin's, reviewing anyone's, the actions), and where it stands. An
@@ -150,11 +151,12 @@ export function Head({
     </button>
   );
   if (v.exploration) {
-    const url = item.url?.startsWith('https://github.com/')
-      ? item.url
-      : /^[\w.-]+\/[\w.-]+$/.test(item.repo) && item.number !== undefined
-        ? `https://github.com/${item.repo}/${item.kind === 'pr' ? 'pull' : 'issues'}/${item.number}`
-        : null;
+    const url =
+      item.url && isGithubUrl(item.url)
+        ? item.url
+        : /^[\w.-]+\/[\w.-]+$/.test(item.repo) && item.number !== undefined
+          ? githubWebUrl(`${item.repo}/${item.kind === 'pr' ? 'pull' : 'issues'}/${item.number}`)
+          : null;
     return (
       <XplHead
         r={v.exploration}

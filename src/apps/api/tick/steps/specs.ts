@@ -26,6 +26,7 @@ import { adoptRepoIssue, repoTracker, createTrackerWork } from '@domains/model/t
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { prUrl, setState, claim, issueUrl, rootBranchName } from '../work.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Exported for direct unit testing — otherwise only reachable through
 // discoverAssignedSpecs, which needs a lot of unrelated mocking to exercise.
@@ -39,7 +40,7 @@ export async function renderTrackingIssueBody(specPaths: string[]): Promise<stri
 }
 
 function specLinks(specPaths: string[]): string {
-  const repoUrl = `https://github.com/${activeRepo().productRepo}`;
+  const repoUrl = githubWeb(activeRepo().productRepo);
   return specPaths.map((p) => `- [${p}](${repoUrl}/blob/${rootBranchName()}/${p})`).join('\n');
 }
 
@@ -279,8 +280,8 @@ export async function runPlan(issue: TaskIssue, specPaths: string[]): Promise<vo
 // adoptSpecOrigin): what its plan reads when it runs again. Exported for
 // direct unit testing.
 export function specPathsOf(body: string): string[] {
-  const blob = `https://github.com/${activeRepo().productRepo}/blob/`;
-  const paths = [...body.matchAll(/\]\((https:\/\/github\.com\/[^)\s]+)\)/g)]
+  const blob = githubWeb(`${activeRepo().productRepo}/blob/`);
+  const paths = [...body.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)]
     .map(([, url]) => url!)
     .filter((url) => url.toLowerCase().startsWith(blob.toLowerCase()))
     .map((url) => url.slice(blob.length).split('/').slice(1).join('/'))

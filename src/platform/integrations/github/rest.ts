@@ -1,3 +1,4 @@
+import { config } from '@platform/config/config.js';
 import { timedGithub } from '@platform/timing.js';
 import { noteRateLimit, readRateLimit } from './rate-limit.js';
 
@@ -6,8 +7,6 @@ import { noteRateLimit, readRateLimit } from './rate-limit.js';
 // (read-token.ts). Its headers, a timeout, and the time it takes counted as
 // Server-Timing's github. What an answer means (a 401, a 404) is each
 // caller's to say. A connection's calls go through its client (client.ts).
-
-export const GITHUB_API = 'https://api.github.com';
 
 const TIMEOUT_MS = 15_000;
 
@@ -24,7 +23,7 @@ export interface GithubRequest {
 export async function githubFetch(path: string, req: GithubRequest = {}): Promise<Response> {
   const authorization = req.authorization ?? (req.token ? `Bearer ${req.token}` : undefined);
   const response = await timedGithub(() =>
-    fetch(`${GITHUB_API}${path}`, {
+    fetch(`${config.githubApiUrl}${path}`, {
       method: req.method ?? 'GET',
       headers: {
         Accept: 'application/vnd.github+json',

@@ -11,7 +11,7 @@ let base = '';
 vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null, workByKey: async () => null, createTrackerWork: vi.fn() }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repo', worktreeBasePath: base }) }));
 vi.mock('@platform/config/config.js', () => ({
-  config: { githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
+  config: { githubLogin: 'ronin-agent', githubWebUrl: 'https://github.com', worktreeBaseRef: 'origin/main', exploreTimezone: 'America/Tegucigalpa' },
 }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 const processed = new Set<number>();

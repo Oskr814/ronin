@@ -14,7 +14,7 @@ import type { IssuesIntegration } from '@platform/integrations/contract/issues.j
 import type { NotifyIntegration } from '@platform/integrations/contract/notify.js';
 import { ClaudeAgent } from '@platform/integrations/claude/agent.js';
 import { CodexAgent } from '@platform/integrations/codex/agent.js';
-import { GITHUB_API_URL, GithubClient } from '@platform/integrations/github/client.js';
+import { GithubClient } from '@platform/integrations/github/client.js';
 import { GithubCode, type GithubMergeMethod } from '@platform/integrations/github/code.js';
 import { GithubIssues } from '@platform/integrations/github/issues.js';
 import { viewerOf } from '@platform/integrations/github/shared.js';
@@ -94,7 +94,7 @@ export interface RegistryOptions {
   personTokens: PersonTokens;
   // Where `config.tokenEnv` is read; process.env by default.
   env?: Record<string, string | undefined>;
-  // The GitHub API's root: api.github.com unless a test's simulator.
+  // The GitHub API's root: config.githubApiUrl unless a test's simulator.
   githubUrl?: string;
   // Opens `credential_sealed`. Without it, a sealed credential is
   // unauthorized.
@@ -140,7 +140,7 @@ interface Built {
 
 export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegistry {
   const env = opts.env ?? process.env;
-  const githubUrl = opts.githubUrl ?? GITHUB_API_URL;
+  const githubUrl = opts.githubUrl ?? config.githubApiUrl;
   const onRateLimit = opts.onRateLimit ?? ((token: string, reading: RateLimitReading) => noteRateLimit(token, reading));
   const connections = new Map<string, Promise<Built>>();
   const installations = opts.installations ?? new InstallationTokens({ baseUrl: githubUrl });
@@ -452,6 +452,7 @@ export function connectionRegistry(): ConnectionRegistry {
     credentialSecret: config.connectionsKey,
     // The same installation tokens the process works with (boot.ts).
     installations: installationTokens,
+    githubUrl: config.githubApiUrl,
   });
 
   return shared;

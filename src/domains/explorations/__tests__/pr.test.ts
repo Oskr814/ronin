@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main', githubLogin: 'ronin-agent' } }));
+vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main', githubLogin: 'ronin-agent', githubWebUrl: 'https://github.com' } }));
 const REPO_ENTRY = vi.hoisted(() => ({ productRepo: 'northwind/shoppingcart', worktreeBaseRef: 'origin/develop' }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => REPO_ENTRY, currentRepo: () => REPO_ENTRY }));
 const listIssuesWithLabel = vi.hoisted(() => vi.fn());

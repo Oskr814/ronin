@@ -8,6 +8,7 @@ import type { Present } from '../usePresent.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
 import { PresentButton } from './PresentButton.js';
 import { CommitPicker } from './CommitPicker.js';
+import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 interface Props {
   item: SnapshotItem;
@@ -71,7 +72,7 @@ export function Toolbar({
 }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
-  const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? `https://github.com/${item.repo}/pull/${data.pr}` : null;
+  const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? githubWebUrl(`${item.repo}/pull/${data.pr}`) : null;
   const setMode = (m: 'unified' | 'split') => {
     saveDiffMode(m);
     redraw();

@@ -8,6 +8,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import type { ModelSlice } from '@domains/model/types.js';
 import type { WorkTarget, WorkingWork } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // How the model, the branches and the logs name a work (#501, B6a): its
 // GitHub issue's number on GitHub Issues; its ref and its key on another
@@ -32,7 +33,7 @@ export const reviewIssueOf = (issue: TrackingIssue) => ({
 });
 
 export function prUrl(prNumber: number): string {
-  return `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
+  return githubWeb(`${activeRepo().productRepo}/pull/${prNumber}`);
 }
 
 // The work's state, in the model (#501, plan B, B2c): the tracker shows it
@@ -69,7 +70,7 @@ export async function getSlices(work: WorkTarget): Promise<ModelSlice[]> {
 }
 
 export function issueUrl(issueNumber: number): string {
-  return `https://github.com/${activeRepo().productRepo}/issues/${issueNumber}`;
+  return githubWeb(`${activeRepo().productRepo}/issues/${issueNumber}`);
 }
 
 // Bare branch name a bottom-of-stack PR's base should point at, e.g.

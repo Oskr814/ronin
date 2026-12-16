@@ -82,10 +82,18 @@ export async function sendMail(mail: Mail, fromName = 'ronin'): Promise<void> {
 // discoverDelegatedIssues in tick.ts, which run outside runIssueStep) —
 // aborting the entire tick over a failed *notification about* an unrelated
 // failure, instead of just failing to send one email.
+// The owner/name of an issue's URL on GitHub's web: github.com's, or the
+// installation's (RONIN_GITHUB_WEB_URL, the demo's simulator).
+function repoOfIssueUrl(url: string): string | null {
+  const base = ['https://github.com', config.githubWebUrl].find((web) => url.startsWith(`${web}/`));
+
+  return base ? (/^([^/]+\/[^/]+)\//.exec(url.slice(base.length + 1))?.[1] ?? null) : null;
+}
+
 // The repo is the one in the issue's URL; recipientsFor never fails a send:
 // whatever goes wrong reading the team, NOTIFY_TO gets it.
 async function blockerRecipients(issueUrl: string): Promise<string> {
-  const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(issueUrl)?.[1];
+  const repo = repoOfIssueUrl(issueUrl);
   if (!repo) return config.notifyTo;
   return recipientsFor(repo, undefined, 'bloqueo').catch(() => config.notifyTo);
 }

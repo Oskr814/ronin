@@ -25,6 +25,7 @@ import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
 import { readTeam } from '../access/team.js';
 import type { Db } from '@platform/db/db.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Ajustes → Workspaces (#501, PR 2 of the plan of 15 Nov), admins only:
 // a workspace's integrations by role: `?workspace=<slug>`, the default one
@@ -174,8 +175,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
         (await db.selectFrom('workspaces').select('id').where('code_connection_id', '=', code.id).where('id', '<>', workspace.id).executeTakeFirst()),
       ),
       // ronin's GitHub App, when it works as one (#610); one made here and not installed yet.
-      app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: `https://github.com/apps/${app.slug}` } : null,
-      pendingApp: pending?.slug ? { slug: pending.slug, install: `https://github.com/apps/${pending.slug}/installations/new` } : null,
+      app: app ? { slug: app.slug, appId: app.appId, installationId: app.installationId, url: githubWeb(`apps/${app.slug}`) } : null,
+      pendingApp: pending?.slug ? { slug: pending.slug, install: githubWeb(`apps/${pending.slug}/installations/new`) } : null,
     },
     issues: issues && { name: issues.name, integration: issues.integration, sameAsCode: issues.id === code?.id, repos },
     // What can be chosen for issues now: GitHub Issues, on the code

@@ -196,7 +196,7 @@ export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps =
 function probeDeps(db: Db): ProbeDeps {
   // Each repo with its workspace's GitHub (#688): another workspace's App
   // is the only one that sees its repos.
-  const clientOf = (repo: string) => new GithubClient({ token: identityOf(repo)?.token || defaultGithubToken() });
+  const clientOf = (repo: string) => new GithubClient({ token: identityOf(repo)?.token || defaultGithubToken(), baseUrl: config.githubApiUrl });
   return {
     repos: loadRepos,
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,

@@ -13,6 +13,7 @@ import { log } from '@platform/logger.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // ronin's GitHub App made from the dashboard (#610, 610b), admins only, in
 // three steps with GitHub in between:
@@ -31,9 +32,6 @@ import { install } from '@platform/config/reach.js';
 //         repos) comes back here too.
 // The state ties each step to the admin who started it and to the
 // workspace, for an hour.
-
-export const GITHUB_WEB = 'https://github.com';
-export const GITHUB_API = 'https://api.github.com';
 
 const STATE_TTL_MS = 60 * 60_000;
 const PURPOSE = 'github-app-manifest';
@@ -136,7 +134,7 @@ export async function appManifest(by: string, body: Record<string, unknown>, wor
     default_permissions: APP_PERMISSIONS,
     default_events: APP_EVENTS,
   };
-  const at = owner ? `${GITHUB_WEB}/organizations/${encodeURIComponent(owner)}/settings/apps/new` : `${GITHUB_WEB}/settings/apps/new`;
+  const at = owner ? githubWeb(`organizations/${encodeURIComponent(owner)}/settings/apps/new`) : githubWeb('settings/apps/new');
   return { action: `${at}?state=${encodeURIComponent(state)}`, manifest: JSON.stringify(manifest) };
 }
 
@@ -175,7 +173,7 @@ export async function appCreated(by: string, query: Record<string, unknown>, dep
   const connection = await codeConnectionOf(db, state.workspace);
   const fetchFn = deps.fetch ?? (fetch as unknown as AppFetch);
   const made = await json<Conversion>(
-    await fetchFn(`${deps.api ?? GITHUB_API}/app-manifests/${code}/conversions`, {
+    await fetchFn(`${deps.api ?? config.githubApiUrl}/app-manifests/${code}/conversions`, {
       method: 'POST',
       headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
     }),
@@ -195,7 +193,7 @@ export async function appCreated(by: string, query: Record<string, unknown>, dep
     .execute();
   await record({ login: by, what: 'Integraciones · código · GitHub App', from: '—', to: `creada: ${made.slug}, falta instalarla` });
   log.info(`integraciones: ${by} creó la GitHub App ${made.slug}; falta instalarla`);
-  return `${GITHUB_WEB}/apps/${encodeURIComponent(made.slug)}/installations/new?state=${encodeURIComponent(signState({ workspace: state.workspace, by }))}`;
+  return githubWeb(`apps/${encodeURIComponent(made.slug)}/installations/new?state=${encodeURIComponent(signState({ workspace: state.workspace, by }))}`);
 }
 
 // It's installed: the code connection becomes the App, once a token of the
@@ -219,7 +217,7 @@ export async function appInstalled(by: string, query: Record<string, unknown>, d
   const secrets = JSON.parse(opened) as AppSecrets;
 
   const fetchFn = deps.fetch ?? (fetch as unknown as AppFetch);
-  const api = deps.api ?? GITHUB_API;
+  const api = deps.api ?? config.githubApiUrl;
   // It has to work before it's kept.
   await mintInstallationToken({ appId, installationId }, secrets.privateKey, { baseUrl: api, fetch: fetchFn }).catch((error: unknown) => {
     throw new SettingsError(`GitHub no le da un token a la instalación: ${(error as Error).message}`, { status: 502 });

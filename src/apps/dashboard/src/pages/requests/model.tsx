@@ -2,6 +2,7 @@ import type { RequestDetail, RequestRow } from '@apps/dashboard/src/api.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import { repoShort } from '@apps/dashboard/src/lib/format.js';
+import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // What the list and a request's page share: the states, the steps a request
 // goes through and who it waits on, written as the portal's people and the
@@ -45,8 +46,8 @@ export const imagePath = (n: number, file: string) => `/api/requests/${n}/img/${
 export const firstName = (name: string | null | undefined) => String(name ?? '').split(' ')[0];
 export { repoShort } from '@apps/dashboard/src/lib/format.js';
 const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
-export const issueUrl = (repo: string, number: number) => (safeRepo(repo) ? `https://github.com/${repo}/issues/${number}` : null);
-export const prUrl = (repo: string, number: number) => (safeRepo(repo) ? `https://github.com/${repo}/pull/${number}` : null);
+export const issueUrl = (repo: string, number: number) => (safeRepo(repo) ? githubWebUrl(`${repo}/issues/${number}`) : null);
+export const prUrl = (repo: string, number: number) => (safeRepo(repo) ? githubWebUrl(`${repo}/pull/${number}`) : null);
 
 // `mine`: the one looking at it can decide it (#406).
 export function waitsLabel(p: Row, w: Words, mine = false): string {
