@@ -18,7 +18,16 @@
   frame.src = api ? `/__ronin/chat?api=${encodeURIComponent(api)}&v=${encodeURIComponent(version || '')}` : '/__ronin/chat';
   frame.title = 'ronin · cambios en la preview';
   frame.setAttribute('allow', 'clipboard-write');
-  const state = { open: true, left: false };
+  // Minimized until the chat says otherwise; hidden (Alt+Shift+R) stays hidden in the tab's pages.
+  const HIDDEN = '__ronin-live-hidden';
+  const remembered = () => {
+    try {
+      return sessionStorage.getItem(HIDDEN) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const state = { open: false, left: false, hidden: remembered() };
 
   function place() {
     const small = window.innerWidth <= 760;
@@ -39,7 +48,25 @@
       colorScheme: 'normal',
       borderRadius: state.open ? '12px' : '999px',
       boxShadow: state.open ? '0 16px 48px rgba(0,0,0,.45)' : '0 6px 20px rgba(0,0,0,.35)',
+      display: state.hidden ? 'none' : 'block',
     });
+  }
+
+  // By the key's place, not its letter: on a Mac, Alt changes the letter.
+  const isHideShortcut = (event) => event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyR';
+
+  function toggleHidden() {
+    state.hidden = !state.hidden;
+    try {
+      sessionStorage.setItem(HIDDEN, state.hidden ? '1' : '0');
+    } catch {
+      // Without storage, it's hidden until the next page.
+    }
+    if (state.hidden) {
+      stopPick(true);
+      if (document.activeElement === frame) frame.blur();
+    }
+    place();
   }
 
   const send = (message) => frame.contentWindow && frame.contentWindow.postMessage({ ronin: true, ...message }, ORIGIN);
@@ -195,6 +222,11 @@
   document.addEventListener(
     'keydown',
     (event) => {
+      if (isHideShortcut(event)) {
+        event.preventDefault();
+        toggleHidden();
+        return;
+      }
       if (picking && event.key === 'Escape') {
         event.preventDefault();
         stopPick(true);
@@ -202,7 +234,7 @@
       }
       const el = event.target;
       const typing = el instanceof HTMLElement && (el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName));
-      if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'e') send({ type: 'toggle-pick' });
+      if (!typing && !state.hidden && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'e') send({ type: 'toggle-pick' });
     },
     true,
   );
@@ -217,6 +249,7 @@
       tellPage();
     } else if (data.type === 'pick-start') startPick();
     else if (data.type === 'pick-stop') stopPick(false);
+    else if (data.type === 'toggle-hidden') toggleHidden();
     else if (data.type === 'reload') location.reload();
     else if (data.type === 'back-spec') {
       // Opened from the spec's conversation: back to it.

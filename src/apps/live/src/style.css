@@ -202,6 +202,9 @@ svg.i {
   height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  /* Without it, the column grows to the widest line that doesn't wrap (a long
+     branch in the header) and pushes the buttons out of the frame. */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 12px;
