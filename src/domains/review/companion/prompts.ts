@@ -133,6 +133,7 @@ export function changeText(c: StoredChange, file: ChangedFile | undefined, undon
     `El pedido: ${c.request}`,
     [
       'Esta vez sí cambias archivos: haz el cambio en el clon, con Edit y Write, lo justo para lo que se pide y siguiendo cómo está escrito el resto del código.',
+      'Para borrar un archivo, corre `git rm <ruta>` solo, sin encadenarle otros comandos: es el único comando para eso, y el borrado entra en el commit. Fuera de eso no corres comandos (ni tests ni `sed`): se rechazan, y que se rechace uno no quiere decir que `git rm` no esté permitido.',
       'No haces commits: ronin hace un commit con los archivos que escribas, sin subirlo, y la preview de la rama, si está arriba, lo muestra al recargarse.',
       'Si lo que se pide es un dato de la preview (un registro, un estado, un flag en la base), ajústalo en su base con `ronin-act app.exec`, como dice la skill.',
       'Si es una pregunta, contéstala sin cambiar nada, directo: no digas que no cambiaste nada ni que es una pregunta.',

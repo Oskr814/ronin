@@ -137,6 +137,7 @@ describe('a change asked of the companion', () => {
     expect(text).toMatch(/`Commit: <asunto del commit>`/);
     expect(text).toMatch(/Si es una pregunta, contéstala sin cambiar nada, directo/);
     expect(text).toMatch(/ajústalo en su base con `ronin-act app.exec`/);
+    expect(text).toMatch(/Para borrar un archivo, corre `git rm <ruta>` solo/);
   });
 
   it('gives back what the hooks printed when they refuse the commit, for the agent to fix', () => {
