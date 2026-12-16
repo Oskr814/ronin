@@ -19,3 +19,7 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 // «a» + «el …» is «al …».
 export const toThe = (the: string) => (the.startsWith('el ') ? `al ${the.slice(3)}` : `a ${the}`);
 export const ofThe = (the: string) => (the.startsWith('el ') ? `del ${the.slice(3)}` : `de ${the}`);
+
+// Alt+Shift+R hides the chat, seal and all, and shows it again. By the key's
+// place (code), not its letter: on a Mac, Alt changes the letter.
+export const isHideShortcut = (e: KeyboardEvent) => e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyR';

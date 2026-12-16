@@ -1,5 +1,7 @@
 import './style.css';
-import { esc, fmt, ICON, md, ofThe, plural, toThe } from './text.js';
+import { pill } from './main/pill.js';
+import type { Pick, Request, View } from './main/types.js';
+import { esc, fmt, ICON, isHideShortcut, md, ofThe, plural, toThe } from './text.js';
 
 // The chat of a live session (#752), in an iframe over the preview: it reads
 // the session as it changes (/__ronin/api/events) and asks it for things
@@ -7,53 +9,10 @@ import { esc, fmt, ICON, md, ofThe, plural, toThe } from './text.js';
 // the iframe, and lets the person point at an element: they talk by
 // postMessage, only with each other's own origin.
 
-interface Pick {
-  label: string;
-  selector?: string;
-  component?: string;
-  file?: string;
-}
-
-interface Request {
-  n: number;
-  text: string;
-  pick: Pick | null;
-  // queued: a spec's prototype makes one change at a time (#931).
-  status: 'queued' | 'working' | 'done' | 'stopped' | 'failed' | 'undone';
-  steps: string[];
-  reply: string | null;
-  startedAt: string;
-  endedAt: string | null;
-}
-
-interface View {
-  id: string;
-  prNumber: number;
-  owner: string;
-  role: 'owner' | 'viewer';
-  branch: string;
-  base: string;
-  head: string;
-  lastCommit: { subject: string; author: string };
-  status: 'open' | 'finishing' | 'closed';
-  // The preview went, or the chat's process stopped.
-  ended: { outcome: string; message?: string } | null;
-  working: { n: number; step: string | null; steps: number; startedAt: string } | null;
-  requests: Request[];
-  notices: Array<{ at: string; kind: 'commit' | 'info'; text: string }>;
-  files: Array<{ path: string; additions: number; deletions: number }>;
-  costUsd: number;
-  filesUrl: string | null;
-  change: { one: string; the: string };
-  // Someone else has changes not sent on the PR: only they ask for more.
-  heldBy: string | null;
-  // «Ajustar en vivo» a spec's prototype (#931): no PR, each change a version.
-  proto?: { n: number; issue: string; version: number };
-}
-
 const ui = {
   view: null as View | null,
-  open: true,
+  // Minimized until the person opens it: the app is what they came to see.
+  open: false,
   left: false,
   draft: '',
   picked: null as Pick | null,
@@ -77,6 +36,8 @@ const proto = () => ui.view?.proto ?? null;
 // The prototype's version the page around shows: a newer one, and it loads again, the chat as it was.
 const shownVersion = Number(new URLSearchParams(location.search).get('v') ?? '0');
 const KEPT = `ronin-live:${API}`;
+// Open or minimized, and on which side: the same in every page of the tab.
+const LAYOUT = `ronin-live-layout:${API}`;
 
 function newVersion(view: View): void {
   if (!view.proto || !shownVersion || view.proto.version <= shownVersion) return;
@@ -89,6 +50,11 @@ function restore(): void {
   sessionStorage.removeItem(KEPT);
   if (kept) Object.assign(ui, kept);
 }
+
+function restoreLayout(): void {
+  const kept = JSON.parse(sessionStorage.getItem(LAYOUT) ?? 'null') as { open: boolean; left: boolean } | null;
+  if (kept) Object.assign(ui, { open: Boolean(kept.open), left: Boolean(kept.left) });
+}
 const owner = () => ui.view?.role === 'owner';
 
 // --- talking to the page around ---
@@ -98,6 +64,7 @@ function toParent(message: Record<string, unknown>): void {
 }
 
 function layout(): void {
+  sessionStorage.setItem(LAYOUT, JSON.stringify({ open: ui.open, left: ui.left }));
   toParent({ type: 'layout', open: ui.open, left: ui.left });
 }
 
@@ -183,6 +150,8 @@ async function ask(text: string, pick: Pick | null): Promise<void> {
 
 // --- drawing ---
 
+const HIDE_HINT = 'Para ocultar el chat, o volver a mostrarlo, <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>R</kbd>.';
+
 function header(v: View): string {
   if (v.proto) return protoHeader(v, v.proto);
   const sub =
@@ -209,10 +178,10 @@ function chat(v: View): string {
     out.push(
       owner() && v.proto
         ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. Cada cambio es una versión nueva del prototipo, y la conversación del spec la ve.</p>
-            <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>.</p></div>`
+            <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>. ${HIDE_HINT}</p></div>`
         : owner()
           ? `<div class="hello"><p>Pide un cambio y lo ves aquí en unos segundos. ronin lo hace en el taller ${esc(ofThe(v.change.the))} y queda sin enviar hasta que lo envíes: entonces va ${esc(toThe(v.change.the))}.</p>
-            <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>.</p></div>`
+            <p class="m">Para señalar algo de la página, usa el puntero o <kbd>E</kbd>. ${HIDE_HINT}</p></div>`
           : `<div class="empty">Todavía nadie pidió cambios en ${v.proto ? 'este prototipo' : 'esta preview'}.</div>`,
     );
   }
@@ -322,26 +291,6 @@ function protoFooter(v: View, err: string): string {
   </div>`;
 }
 
-// Minimized: only ronin's seal, with what's going on as a mark on it (a
-// spinner while it works, how many files aren't sent) and said in its title.
-function pill(v: View | null): string {
-  const n = v?.files.length ?? 0;
-  const say = !v
-    ? 'Cambios con ronin'
-    : v.working
-      ? 'ronin está trabajando'
-      : v.status === 'closed'
-        ? 'Chat cerrado'
-        : n
-          ? plural(n, 'archivo sin enviar', 'archivos sin enviar')
-          : owner()
-            ? 'Pedir un cambio a ronin'
-            : 'Cambios con ronin';
-  const mark = v?.working ? '<span class="dot live"></span>' : n && v?.status !== 'closed' ? `<span class="bd">${n}</span>` : '';
-
-  return `<button class="pill" data-a="max" title="${say}" aria-label="${say}"><span class="seal">浪人</span>${mark}</button>`;
-}
-
 function render(opts: { focus?: boolean } = {}): void {
   const v = ui.view;
   const hadFocus = document.activeElement?.id;
@@ -350,7 +299,7 @@ function render(opts: { focus?: boolean } = {}): void {
   const scroll = body?.scrollTop ?? 0;
 
   if (!ui.open || !v) {
-    root.innerHTML = pill(v);
+    root.innerHTML = pill(v, owner());
     return;
   }
   const main = v.status === 'closed' ? ended(v) : ui.closing ? closing(v) : chat(v);
@@ -387,6 +336,12 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('keydown', (event) => {
   const el = event.target as HTMLElement;
+  if (isHideShortcut(event)) {
+    // The page around hides the frame; from here, it only hears it.
+    event.preventDefault();
+    toParent({ type: 'toggle-hidden' });
+    return;
+  }
   if (el.id === 'in' && event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
     if (ui.draft.trim() && (proto() || !ui.view?.working) && !ui.sending) void ask(ui.draft.trim(), ui.picked);
@@ -484,6 +439,7 @@ fetch(`${API}/state`)
   .then((res) => (res.ok ? (res.json() as Promise<View>) : null))
   .then((view) => {
     if (view) ui.view = view;
+    restoreLayout();
     restore();
     render();
     layout();
