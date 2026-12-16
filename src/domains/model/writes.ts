@@ -29,6 +29,7 @@ import {
   setPaused,
   stoppingBlock,
   syncPlanTasks,
+  type PlanSlices,
   technicalOf,
 } from './writes-steps.js';
 import { changeIdOf, closeChange, closedBy, createChange, createTask, lookupWork, refreshChange, taskAt, userOf, workOfChange } from './writes-rows.js';
@@ -94,16 +95,14 @@ export class ModelWrites {
     });
   }
 
-  // The plan's tasks, in order: one per slice, by position. A task already
-  // there keeps its state and its change, and its title follows; one past
-  // the plan's that never had a change goes.
+  // The plan's tasks, in order, with their detail (#1002): syncPlanTasks.
   //
   // A planned work isn't a direct issue anymore, whatever its origin: a
   // portal request or an assigned issue that went through a /spec has its
   // slices, and each one is an implement-slice, not one fix-issue that
   // closes it all. The work keeps it in its options (`planned`).
-  async planTasks(target: WorkTarget, titles: string[]): Promise<void> {
-    await this.on(target, 'tareas', (trx, work) => syncPlanTasks(trx, this.ctx, work, titles));
+  async planTasks(target: WorkTarget, slices: PlanSlices): Promise<void> {
+    await this.on(target, 'tareas', (trx, work) => syncPlanTasks(trx, this.ctx, work, slices));
   }
 
   // The technical proposal a run left before the code (#839).

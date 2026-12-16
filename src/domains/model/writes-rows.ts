@@ -107,10 +107,18 @@ export async function closeChange(trx: Querier, ctx: EventContext, repo: string,
   if (changeId && row?.state === 'open') await moveChange(trx, ctx, changeId, 'closed');
 }
 
-export async function createTask(trx: Querier, ctx: EventContext, work: WorkRef, position: number, title: string): Promise<void> {
+// `detail`: what a plan said of it (#1002); none for a direct issue's one task.
+export async function createTask(
+  trx: Querier,
+  ctx: EventContext,
+  work: WorkRef,
+  position: number,
+  title: string,
+  detail: { body: string | null; dependsOn: number[] } = { body: null, dependsOn: [] },
+): Promise<void> {
   const { id } = await trx
     .insertInto('tasks')
-    .values({ work_id: work.id, position, title, state: 'pending', change_id: null })
+    .values({ work_id: work.id, position, title, body: detail.body, depends_on: JSON.stringify(detail.dependsOn), state: 'pending', change_id: null })
     .returning('id')
     .executeTakeFirstOrThrow();
   await recordEvent(trx, ctx, { entity: { type: 'task', id }, kind: 'task.created', payload: { work: work.id, position, state: 'pending' } });

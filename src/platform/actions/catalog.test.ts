@@ -142,12 +142,50 @@ describe('tasks.set (#501, B3)', () => {
   it('takes one title per slice, in one line and without mentions, from one to thirty', async () => {
     expect(await validateAction(plan, 'tasks.set', { slices: [' La tabla ', 'La pantalla'] })).toEqual({
       name: 'tasks.set',
-      input: { slices: ['La tabla', 'La pantalla'] },
+      input: {
+        slices: [
+          { title: 'La tabla', body: null, dependsOn: [] },
+          { title: 'La pantalla', body: null, dependsOn: [] },
+        ],
+      },
     });
     expect(await refusal(validateAction(plan, 'tasks.set', { slices: [] }))).not.toBe('aceptada');
     expect(await refusal(validateAction(plan, 'tasks.set', { slices: ['La tabla\nY la pantalla'] }))).toContain('una línea');
     expect(await refusal(validateAction(plan, 'tasks.set', { slices: ['Que lo vea @alguien'] }))).toContain('@');
     expect(await refusal(validateAction(plan, 'tasks.set', { slices: Array.from({ length: 31 }, (_, i) => `Slice ${i}`) }))).not.toBe('aceptada');
+  });
+
+  it('takes each slice with its detail and the earlier slices it needs (#1002)', async () => {
+    const input = {
+      slices: [
+        { title: 'La tabla', body: ' Crea la tabla. ' },
+        { title: 'La pantalla', body: 'La lista.', dependsOn: [1] },
+      ],
+    };
+
+    const action = await validateAction(plan, 'tasks.set', input);
+
+    expect(action).toEqual({
+      name: 'tasks.set',
+      input: {
+        slices: [
+          { title: 'La tabla', body: 'Crea la tabla.', dependsOn: [] },
+          { title: 'La pantalla', body: 'La lista.', dependsOn: [1] },
+        ],
+      },
+    });
+  });
+
+  it('refuses a slice that needs itself or a later one, or a detail with a mention (#1002)', async () => {
+    const needsLater = { slices: [{ title: 'La tabla', body: 'Crea la tabla.', dependsOn: [2] }, 'La pantalla'] };
+    const needsItself = { slices: ['La tabla', { title: 'La pantalla', body: 'La lista.', dependsOn: [2] }] };
+    const mention = { slices: [{ title: 'La tabla', body: 'Que lo vea @alguien' }] };
+
+    const refusals = await Promise.all([needsLater, needsItself, mention].map((input) => refusal(validateAction(plan, 'tasks.set', input))));
+
+    expect(refusals[0]).toContain('anteriores');
+    expect(refusals[1]).toContain('anteriores');
+    expect(refusals[2]).toContain('@');
   });
 });
 

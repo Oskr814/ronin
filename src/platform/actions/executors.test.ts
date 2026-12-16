@@ -484,13 +484,19 @@ describe('tasks.set (#501, B3)', () => {
 
   it("hands the plan's slices to the run, which leaves them in the model", async () => {
     const tasks = vi.fn(async () => {});
+    const slices = [
+      { title: 'La tabla', body: null, dependsOn: [] },
+      { title: 'La pantalla', body: 'Lista los pedidos.', dependsOn: [1] },
+    ];
 
-    expect(await executeAction(scope, checkout, { name: 'tasks.set', input: { slices: ['La tabla', 'La pantalla'] } }, { tasks })).toEqual({});
-    expect(tasks).toHaveBeenCalledWith(['La tabla', 'La pantalla']);
+    expect(await executeAction(scope, checkout, { name: 'tasks.set', input: { slices } }, { tasks })).toEqual({});
+    expect(tasks).toHaveBeenCalledWith(slices);
   });
 
   it("refuses it in a run that doesn't plan", async () => {
-    await expect(executeAction(scope, checkout, { name: 'tasks.set', input: { slices: ['La tabla'] } })).rejects.toThrow(ActionRefused);
+    await expect(executeAction(scope, checkout, { name: 'tasks.set', input: { slices: [{ title: 'La tabla', body: null, dependsOn: [] }] } })).rejects.toThrow(
+      ActionRefused,
+    );
   });
 });
 

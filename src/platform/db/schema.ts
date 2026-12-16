@@ -832,6 +832,9 @@ export interface TasksTable {
   work_id: string;
   position: number;
   title: string;
+  // Its detail and the positions of the slices it needs (0083, #1002).
+  body: ColumnType<string | null, string | null | undefined, string | null>;
+  depends_on: ColumnType<number[], string | undefined, string>;
   state: TaskState;
   change_id: string | null;
   created_at: Created;

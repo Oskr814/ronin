@@ -8,7 +8,7 @@ import { InvalidMoveError } from '@domains/model/work/states.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
 import { WORKING } from './constants.js';
-import type { ClosedAs, ModelSlice, WorkPause, WorkRef, WorkTechnical } from './types.js';
+import type { ClosedAs, ModelSlice, PlannedSlice, WorkPause, WorkRef, WorkTechnical } from './types.js';
 
 // The steps of the model's writes that are more than a line (writes.ts):
 // each runs inside the write's transaction, on the work it found.
@@ -39,30 +39,44 @@ export async function technicalOf(db: Querier, workId: string): Promise<WorkTech
   return options?.autonomy ? { ...technical, level: options.autonomy } : technical;
 }
 
-// planTasks(): the work planned, and its tasks as the plan's titles.
-export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, titles: string[]): Promise<void> {
+// A plan's slices: a title alone has no detail.
+export type PlanSlices = Array<string | PlannedSlice>;
+
+// planTasks(): the work planned, and its tasks as the plan's slices, by
+// position. A task already there keeps its state and its change, and its
+// title and detail follow; one past the plan's that never had a change goes.
+export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, slices: PlanSlices): Promise<void> {
   await trx
     .updateTable('works')
     .set({ options: sql`options || '{"planned": true}'::jsonb` })
     .where('id', '=', work.id)
     .execute();
 
-  const have = await trx.selectFrom('tasks').select(['id', 'position', 'title', 'change_id', 'state']).where('work_id', '=', work.id).execute();
+  const have = await trx
+    .selectFrom('tasks')
+    .select(['id', 'position', 'title', 'body', 'depends_on', 'change_id', 'state'])
+    .where('work_id', '=', work.id)
+    .execute();
+  const planned = slices.map((s): PlannedSlice => (typeof s === 'string' ? { title: s, body: null, dependsOn: [] } : s));
 
-  for (const [i, title] of titles.entries()) {
+  for (const [i, slice] of planned.entries()) {
     const position = i + 1;
     const current = have.find((t) => t.position === position);
     if (!current) {
-      await createTask(trx, ctx, work, position, title);
+      await createTask(trx, ctx, work, position, slice.title, slice);
       continue;
     }
-    if (current.title === title) continue;
+    if (current.title === slice.title && current.body === slice.body && sameNumbers(current.depends_on, slice.dependsOn)) continue;
 
-    await trx.updateTable('tasks').set({ title, updated_at: new Date().toISOString() }).where('id', '=', current.id).execute();
+    await trx
+      .updateTable('tasks')
+      .set({ title: slice.title, body: slice.body, depends_on: JSON.stringify(slice.dependsOn), updated_at: new Date().toISOString() })
+      .where('id', '=', current.id)
+      .execute();
     await recordEvent(trx, ctx, { entity: { type: 'task', id: current.id }, kind: 'task.updated', payload: { work: work.id, position } });
   }
 
-  for (const extra of have.filter((t) => t.position > titles.length && t.change_id === null && t.state === 'pending')) {
+  for (const extra of have.filter((t) => t.position > planned.length && t.change_id === null && t.state === 'pending')) {
     await trx.deleteFrom('tasks').where('id', '=', extra.id).execute();
     await recordEvent(trx, ctx, {
       entity: { type: 'task', id: extra.id },
@@ -72,13 +86,15 @@ export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkR
   }
 }
 
+const sameNumbers = (a: number[], b: number[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+
 export async function readSlices(db: Db, workId: string): Promise<ModelSlice[]> {
   const rows = await db
     .selectFrom('tasks')
     .leftJoin('external_refs as ref', (join) =>
       join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
     )
-    .select(['tasks.position', 'tasks.title', 'tasks.state', 'ref.external_id'])
+    .select(['tasks.position', 'tasks.title', 'tasks.body', 'tasks.depends_on', 'tasks.state', 'ref.external_id'])
     .where('tasks.work_id', '=', workId)
     .orderBy('tasks.position')
     .execute();
@@ -88,6 +104,7 @@ export async function readSlices(db: Db, workId: string): Promise<ModelSlice[]> 
     title: r.title,
     checked: r.state === 'merged',
     prNumber: r.external_id ? Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)) : null,
+    ...(r.body !== null ? { detail: { body: r.body, dependsOn: r.depends_on } } : {}),
   }));
 }
 

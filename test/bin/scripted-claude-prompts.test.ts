@@ -8,8 +8,12 @@ import type { StoredChange } from '../../src/domains/review/companion/changes-st
 // prompt breaks this test instead of the demo. Here and not next to it:
 // platform/ may not import the domains.
 
-// Without the database: the branch a work was delegated on, and the bitácora.
+// Without the database: the branch a work was delegated on, the detail of its slices, and the bitácora.
 vi.mock('../../src/domains/model/work-base.js', () => ({ workBase: async () => null }));
+vi.mock('../../src/domains/model/writes.js', async (original) => ({
+  ...(await original<typeof import('../../src/domains/model/writes.js')>()),
+  modelWrites: () => ({ slices: async () => [] }),
+}));
 vi.mock('../../src/domains/knowledge/code.js', async (original) => ({
   ...(await original<typeof import('../../src/domains/knowledge/code.js')>()),
   withCodeKnowledge: <T>(task: T) => task,

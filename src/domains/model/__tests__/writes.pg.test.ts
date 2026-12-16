@@ -474,6 +474,25 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ]);
   });
 
+  it("keeps each slice's detail and the slices it needs, which follow a new plan (#1002)", async () => {
+    await model.planTasks(12, [
+      { title: 'El total con IVA', body: 'Suma el IVA.', dependsOn: [] },
+      { title: 'El recibo', body: 'Muestra el total.', dependsOn: [1] },
+    ]);
+    await model.planTasks(12, [
+      { title: 'El total con IVA', body: 'Suma el IVA y redondea.', dependsOn: [] },
+      { title: 'El recibo', body: 'Muestra el total.', dependsOn: [1] },
+    ]);
+
+    const slices = await model.slices(12);
+
+    expect(slices).toEqual([
+      { index: 0, title: 'El total con IVA', checked: false, prNumber: null, detail: { body: 'Suma el IVA y redondea.', dependsOn: [] } },
+      { index: 1, title: 'El recibo', checked: false, prNumber: null, detail: { body: 'Muestra el total.', dependsOn: [1] } },
+    ]);
+    expect((await kinds()).filter((k) => k.startsWith('tick:task.'))).toEqual(['tick:task.created', 'tick:task.created', 'tick:task.updated']);
+  });
+
   it("a slice's PR creates its change and puts the task in review; the work is in review once nothing is in draft", async () => {
     await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
     await model.planTasks(12, [titles[0]!]);

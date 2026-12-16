@@ -106,8 +106,16 @@ export interface RunKnowledge {
   learn(startSha: string, bitacora: string, learned: Record<string, unknown>): Promise<ActionResult>;
 }
 
+// A slice of a plan as tasks.set leaves it: its detail is null when the
+// plan gave only its title (#1002).
+export interface PlannedSlice {
+  title: string;
+  body: string | null;
+  dependsOn: number[];
+}
+
 // Where a plan's tasks go (tasks.set): the work's, in the model (B3, #501).
-export type RunTasks = (titles: string[]) => Promise<void>;
+export type RunTasks = (slices: PlannedSlice[]) => Promise<void>;
 
 // Where a work's technical proposal goes (work.propose, #839): the work's,
 // in the model, with the scope it gives.

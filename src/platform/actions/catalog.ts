@@ -11,6 +11,29 @@ import { withoutSignature } from '../integrations/contract/signature.js';
 // "only the threads listed") are checked in code instead. What an action
 // does is executors.ts's business.
 
+// A slice of a plan (tasks.set): its title, in one line, and its detail
+// (#1002): what it covers, its acceptance criteria and what it touches, and
+// the positions (from 1) of the slices before it that it needs.
+const sliceTitle = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine((s) => !s.includes('\n'), { message: 'un título por slice, en una línea' })
+  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' });
+
+const plannedSlice = z.object({
+  title: sliceTitle,
+  body: z
+    .string()
+    .trim()
+    .min(1)
+    .max(6000)
+    .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
+    .describe('El detalle, en Markdown: qué hace, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas'),
+  dependsOn: z.array(z.number().int().min(1)).max(30).default([]).describe('Las slices anteriores de las que depende, por su número desde 1'),
+});
+
 // A thread the run attends: the id of its first comment, which is what the
 // agent sees and names, and the GraphQL id resolving it needs.
 export interface ScopeThread {
@@ -234,21 +257,20 @@ export const ACTIONS = {
   },
   'tasks.set': {
     summary:
-      'Deja las slices del plan de esta corrida, en el orden en que se implementan: ronin las guarda y las muestra en el issue. Llamarla otra vez las reemplaza.',
+      'Deja las slices del plan de esta corrida, en el orden en que se implementan, cada una con su detalle: ronin las guarda y las muestra en el issue. Llamarla otra vez las reemplaza.',
     input: z.object({
       slices: z
-        .array(
-          z
-            .string()
-            .trim()
-            .min(1)
-            .max(200)
-            .refine((s) => !s.includes('\n'), { message: 'un título por slice, en una línea' })
-            .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }),
-        )
+        .array(z.union([sliceTitle, plannedSlice]).transform((s) => (typeof s === 'string' ? { title: s, body: null, dependsOn: [] } : s)))
         .min(1)
         .max(30)
-        .describe('El título de cada slice, corto y concreto, en orden'),
+        .superRefine((slices, ctx) => {
+          // A slice that failed its own checks comes as it was given: only the rest is looked at.
+          for (const [i, slice] of slices.entries()) {
+            if (Array.isArray(slice.dependsOn) && slice.dependsOn.some((n) => n > i))
+              ctx.addIssue({ code: 'custom', path: [i, 'dependsOn'], message: 'una slice depende solo de las anteriores' });
+          }
+        })
+        .describe('Cada slice, en orden: su título, o su título con su detalle y las slices de las que depende'),
     }),
   },
   'work.propose': {

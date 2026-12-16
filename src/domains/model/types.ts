@@ -41,13 +41,19 @@ export interface SlicePr {
   headSha?: string | null;
 }
 
+// A slice as a plan leaves it (tasks.set): its title, and its detail when
+// the plan gave one (#1002).
+export type { PlannedSlice } from '@platform/actions/executors.js';
+
 // A task as the tick reads it: by its slice's index (0-based), merged or
-// not, and its PR.
+// not, and its PR. `detail` only when its plan gave one (#1002): what it
+// covers and the positions (from 1) of the slices it needs.
 export interface ModelSlice {
   index: number;
   title: string;
   checked: boolean;
   prNumber: number | null;
+  detail?: { body: string; dependsOn: number[] };
 }
 
 export interface WorkRef {
