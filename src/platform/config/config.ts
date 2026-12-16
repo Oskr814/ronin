@@ -21,11 +21,24 @@ function requireEnv(name: string): string {
 // What the installation reaches and how it works (#617): its preset and
 // each setting (install.ts).
 const install = settingsFrom();
+// Where GitHub is (the demo points both at its simulator): the API, and the
+// web the links go to. Without the trailing slash, and checked once, here:
+// one that isn't an http(s) address stops the start.
+function githubAddress(name: string, fallback: string): string {
+  const value = (process.env[name] || fallback).replace(/\/+$/, '');
+  const url = URL.parse(value);
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) throw new Error(`${name} no es una dirección http o https válida: ${value}`);
+
+  return value;
+}
+
+const githubApiUrl = githubAddress('RONIN_GITHUB_API_URL', 'https://api.github.com');
+const githubWebUrl = githubAddress('RONIN_GITHUB_WEB_URL', 'https://github.com');
 const mode = install.preset;
 // With the dev's own account (#503), what the server asks for is derived:
 // the login from the dev's token, the session secret made once (personal.ts).
 const personal = install.ownAccount
-  ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.') })
+  ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.'), apiUrl: githubApiUrl })
   : null;
 
 // Required on a server; with one person on their machine, empty when unset.
@@ -106,6 +119,9 @@ export const config = {
   // Binario invocado para las corridas headless. Defaults to plain `claude`;
   // only change this if a genuinely different binary/wrapper script is used.
   claudeCommand: process.env.CLAUDE_COMMAND ?? 'claude',
+  // Direcciones de GitHub: la API y la web a la que van los enlaces.
+  githubApiUrl,
+  githubWebUrl,
   // The same for Codex (#921), when a workspace's agent is a Codex account.
   codexCommand: process.env.CODEX_COMMAND ?? 'codex',
   // Model and effort of every headless run, passed as --model/--effort. Set

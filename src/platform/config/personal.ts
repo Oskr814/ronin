@@ -35,8 +35,8 @@ interface Stored extends Partial<PersonalIdentity> {
 export interface PersonalOptions {
   token: string;
   dataDir: string;
-  // The GitHub API's root: api.github.com unless a test's simulator.
-  apiUrl?: string;
+  // The GitHub API's root (config.githubApiUrl).
+  apiUrl: string;
 }
 
 export const personalFile = (dataDir: string) => join(dataDir, 'personal.json');
@@ -58,7 +58,7 @@ export async function personalIdentity(opts: PersonalOptions): Promise<PersonalI
 }
 
 async function tokenLogin(opts: PersonalOptions): Promise<string> {
-  const client = new GithubClient({ token: opts.token, ...(opts.apiUrl ? { baseUrl: opts.apiUrl } : {}) });
+  const client = new GithubClient({ token: opts.token, baseUrl: opts.apiUrl });
   try {
     const { data } = await client.rest<{ login: string }>('GET', '/user');
     return data.login;

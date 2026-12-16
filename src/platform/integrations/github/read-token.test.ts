@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const githubApp = { appId: '', privateKeyPath: '' };
-vi.mock('@platform/config/config.js', () => ({ config: { githubApp } }));
+vi.mock('@platform/config/config.js', () => ({ config: { githubApp, githubApiUrl: 'https://api.github.com' } }));
 
 const { appJwt, mintReadToken, READ_PERMISSIONS, ReadTokenError } = await import('./read-token.js');
 

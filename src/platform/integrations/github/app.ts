@@ -1,6 +1,6 @@
 import { createSign } from 'node:crypto';
 import { IntegrationError } from '../contract/errors.js';
-import { GITHUB_API_URL } from './client.js';
+import { config } from '@platform/config/config.js';
 
 // ronin's GitHub App as a code connection's credential (#610): one of
 // ronin's two identities on GitHub, with a service account's token. What's
@@ -124,7 +124,7 @@ export async function mintInstallationToken(
 ): Promise<InstallationToken> {
   const now = opts.now ?? Date.now;
   const fetchFn = opts.fetch ?? (fetch as unknown as AppFetch);
-  const base = (opts.baseUrl ?? GITHUB_API_URL).replace(/\/+$/, '');
+  const base = (opts.baseUrl ?? config.githubApiUrl).replace(/\/+$/, '');
   const minted = await ask<{ token: string; expires_at: string }>(
     fetchFn,
     `${base}/app/installations/${app.installationId}/access_tokens`,
