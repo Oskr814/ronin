@@ -50,12 +50,16 @@ describe('the layers of src/', () => {
   // What runs on the code (git, docker, the dev servers) goes through
   // platform/host (#235, stage 4): only ronin's own processes start there
   // directly — `claude -p`, `codex` (#921) and its workers. GitHub goes by
-  // its API, through the integration (#970).
+  // its API, through the integration (#970). The GitHub simulator (#1018)
+  // is GitHub, not ronin: it keeps its bare repos and serves them with its
+  // own git.
   it("only platform/host and ronin's own launchers start processes", () => {
     const allowed = [
       'platform/host/host.ts',
       'platform/integrations/claude/process.ts',
       'platform/integrations/codex/process.ts',
+      'platform/integrations/github/simulator/git.ts',
+      'platform/integrations/github/simulator/git-http.ts',
       'platform/workers/worker-launch.ts',
     ];
     const starting = files(SRC)

@@ -133,6 +133,8 @@ export interface SimRepo {
   shas: Set<string>;
   // Its GitHub Actions workflows, by path; none: the repo runs no CI.
   workflows: string[];
+  // Its bare repo, when the simulator keeps the code in git.
+  gitDir: string | null;
 }
 
 // An HTTP answer the REST handlers throw: GitHub's status and body.
@@ -195,6 +197,16 @@ export interface SimulatorOptions {
   clock?: FakeClock;
   // The primary limit per token and hour, per resource (core, graphql).
   rateLimit?: number;
+  // Where the bare repos go: with it, the code lives in git and is served
+  // at /git/<owner>/<repo>.git. Without it, shas are made up.
+  gitRoot?: string;
+  // The check the CI marks on each new head, in git mode; null: none.
+  autoCheck?: SimAutoCheck | null;
+}
+
+export interface SimAutoCheck {
+  name: string;
+  conclusion: 'success' | 'failure';
 }
 
 export function validationFailed(errors: unknown[]): SimHttpError {

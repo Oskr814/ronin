@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { FakeClock } from '@platform/integrations/fakes/common.js';
+import { SimGit } from './git.js';
 import {
   SimHttpError,
   validationFailed,
+  type SimAutoCheck,
   type SimComment,
   type SimProtection,
   type SimPull,
@@ -22,6 +24,9 @@ export class SimRecords {
   readonly rateLimit: number;
   readonly repos = new Map<string, SimRepo>();
   readonly requests: SimRequest[] = [];
+  // The code, in bare repos, when started with gitRoot.
+  readonly git: SimGit | null;
+  readonly autoCheck: SimAutoCheck | null;
   private readonly users = new Map<string, SimUser>();
   private readonly tokens = new Map<string, SimUser>();
   private nextId = 1000;
@@ -29,6 +34,8 @@ export class SimRecords {
   constructor(opts: SimulatorOptions = {}) {
     this.clock = opts.clock ?? new FakeClock();
     this.rateLimit = opts.rateLimit ?? 5000;
+    this.git = opts.gitRoot ? new SimGit(opts.gitRoot) : null;
+    this.autoCheck = this.git ? (opts.autoCheck === undefined ? { name: 'ci', conclusion: 'success' } : opts.autoCheck) : null;
   }
 
   // Now, in whole seconds like GitHub's timestamps.
@@ -78,7 +85,10 @@ export class SimRecords {
 
   // ── Repos and branches ──
 
-  addRepo(fullName: string, opts: { defaultBranch?: string; allowAutoMerge?: boolean; workflows?: string[] } = {}): SimRepo {
+  // In git mode, its bare repo starts with the files on the default branch.
+  addRepo(fullName: string, opts: { defaultBranch?: string; allowAutoMerge?: boolean; workflows?: string[]; files?: Record<string, string> } = {}): SimRepo {
+    if (opts.files && !this.git) throw new Error('simulador: los archivos de un repositorio piden gitRoot');
+
     const [owner = '', name = ''] = fullName.split('/');
     const id = this.id();
     const repo: SimRepo = {
@@ -97,10 +107,17 @@ export class SimRecords {
       protection: new Map(),
       shas: new Set(),
       workflows: opts.workflows ?? ['.github/workflows/ci.yml'],
+      gitDir: this.git?.dirOf(fullName) ?? null,
     };
 
     this.repos.set(fullName, repo);
-    this.push(fullName, repo.defaultBranch);
+
+    if (this.git) {
+      this.git.init(fullName, repo.defaultBranch, opts.files ?? { 'README.md': `# ${name}\n` });
+      this.syncRefs(fullName);
+    } else {
+      this.push(fullName, repo.defaultBranch);
+    }
 
     return repo;
   }
@@ -113,20 +130,57 @@ export class SimRecords {
   }
 
   // A commit on the branch, creating it; open pull requests from it move
-  // their head. Returns the new sha.
+  // their head. Returns the new sha. In git mode, a real commit that adds an
+  // empty file, for whoever only wants a new sha.
   push(fullName: string, branch: string): string {
     const repo = this.repo(fullName);
-    const sha = this.newSha(repo, branch);
 
+    if (this.git) {
+      const n = this.id();
+      const sha = this.git.commit(fullName, branch, { [`.sim/push-${n}`]: '' }, `Push ${n}`);
+      this.syncRefs(fullName);
+
+      return sha;
+    }
+
+    const sha = this.newSha(repo, branch);
+    this.moveBranch(repo, branch, sha);
+
+    return sha;
+  }
+
+  // Reads the branches of the bare repo again (after a push over HTTP, or a
+  // commit of SimGit's): each branch that changed moves its open pull
+  // requests' head, and the CI marks the autoCheck on the new head.
+  syncRefs(fullName: string): void {
+    const repo = this.repo(fullName);
+    if (!this.git) return;
+
+    const refs = this.git.refs(fullName);
+
+    for (const branch of [...repo.branches.keys()]) if (!refs.has(branch)) repo.branches.delete(branch);
+
+    for (const [branch, sha] of refs) {
+      if (repo.branches.get(branch) === sha) continue;
+
+      repo.shas.add(sha);
+      this.moveBranch(repo, branch, sha);
+      this.pushed(fullName, sha);
+    }
+  }
+
+  // What the CI does with a new head; GithubSimulator marks the autoCheck.
+  protected pushed(_fullName: string, _sha: string): void {}
+
+  private moveBranch(repo: SimRepo, branch: string, sha: string): void {
     repo.branches.set(branch, sha);
+
     for (const item of repo.items.values()) {
       if (item.pull && item.state === 'open' && item.pull.head === branch) {
         item.pull.headSha = sha;
         this.touch(item);
       }
     }
-
-    return sha;
   }
 
   // Branch rules of the base: approvals and checks required to merge.

@@ -110,6 +110,11 @@ export class GithubSimulator extends SimRecords {
     return status;
   }
 
+  // In git mode, the CI marks the autoCheck on each new head.
+  protected override pushed(fullName: string, sha: string): void {
+    if (this.autoCheck) this.setCheck(fullName, sha, { name: this.autoCheck.name, conclusion: this.autoCheck.conclusion });
+  }
+
   // A branch's head, or the sha itself when the repo has it.
   shaOf(repo: SimRepo, ref: string): string | null {
     return repo.branches.get(ref) ?? (repo.shas.has(ref) ? ref : null);

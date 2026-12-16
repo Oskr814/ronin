@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { operationOf } from '../client.js';
+import { handleGit } from './git-http.js';
 import { graphqlOperation } from './graphql.js';
 import { matchRoute, type RestResult } from './rest.js';
 import { GithubSimulator, SimGraphqlError, SimHttpError, SimPartial, type SimFault, type SimUser, type SimulatorOptions } from './state.js';
@@ -26,17 +27,25 @@ export interface RunningSimulator {
 
 const DOCS = 'https://docs.github.com/rest';
 
-export async function startGithubSimulator(opts: SimulatorOptions & { sim?: GithubSimulator } = {}): Promise<RunningSimulator> {
+// host and port: where it listens; 127.0.0.1 and a free port by default.
+export async function startGithubSimulator(opts: SimulatorOptions & { sim?: GithubSimulator; host?: string; port?: number } = {}): Promise<RunningSimulator> {
   const sim = opts.sim ?? new GithubSimulator(opts);
   const usage = new Map<string, { used: number; resetAt: number }>();
+  const host = opts.host ?? '127.0.0.1';
   let api = '';
 
   const server = createServer((req, res) => {
+    // Git's packs are binary: they go to git http-backend as they come.
+    if (req.url?.startsWith('/git/')) {
+      handleGit(req, res, sim);
+      return;
+    }
+
     void readBody(req).then((raw) => handle(sim, usage, api, req, res, raw));
   });
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await new Promise<void>((resolve) => server.listen(opts.port ?? 0, host, resolve));
+  api = `http://${urlHost(host)}:${(server.address() as AddressInfo).port}`;
 
   return {
     sim,
@@ -47,6 +56,13 @@ export async function startGithubSimulator(opts: SimulatorOptions & { sim?: Gith
         server.close(() => resolve());
       }),
   };
+}
+
+// The address to reach it at: on every interface, through 127.0.0.1.
+function urlHost(host: string): string {
+  if (host === '0.0.0.0' || host === '::') return '127.0.0.1';
+
+  return host.includes(':') ? `[${host}]` : host;
 }
 
 // A weak ETag of what a GET answers, like GitHub's: the same body, the same tag.
