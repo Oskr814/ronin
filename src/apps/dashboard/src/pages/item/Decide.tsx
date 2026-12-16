@@ -2,20 +2,18 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
 import { showCommand } from './Commands.js';
 import { changed, reviewed, unreviewed, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { checksChip, itemParam, oneOr, type ItemPage } from './model.js';
 import { questionsOf } from './Questions.js';
 import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
 // Deciding a PR ronin opened (#195): its page asks what's decided, not how
-// to review it: merge it, ask ronin for an adjustment, or close it. Always
-// in the header, so on every tab, and a key away (A, P, X). A PR by anyone
-// else keeps the review panel.
+// to review it: merge it or close it. Always in the header, so on every tab,
+// and a key away (A, X). A change is asked of the PR's companion, in its
+// workshop (Archivos, the preview's chat). A PR by anyone else keeps the
+// review panel.
 
-export type DecideKind = 'approve' | 'adjust' | 'close';
-export const decideQuick = (w: Words) => ['Agregar un test para este caso', 'Revertir una de las decisiones propias', `Separar esto en otro ${w.change.one}`];
-const QUICK_COUNT = 3;
+export type DecideKind = 'approve' | 'close';
 
 export interface Deciding {
   kind: DecideKind;
@@ -41,7 +39,6 @@ export function useDecide(v: ItemPage | null) {
   const words = useWords();
   const [p, setP] = useState<Deciding | null>(null);
   const [focusText, setFocusText] = useState(0);
-  const pending = v?.files.pending.length ?? 0;
   const open = (kind: DecideKind) => {
     if (!v || deciding(v.item.id)) return;
     // Closing a spec usually drops that spec, not what its issue asks for.
@@ -58,7 +55,6 @@ export function useDecide(v: ItemPage | null) {
   // comes back with what was written and why.
   const send = async () => {
     if (!v || !p || p.sending || deciding(v.item.id)) return;
-    if (p.kind === 'adjust' && !p.text.trim() && !pending) return;
     const id = v.item.id;
     const given = p;
     const shown = clickTimer('decision');
@@ -84,13 +80,7 @@ export function useDecide(v: ItemPage | null) {
             : sent.approvedHere
               ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
               : `Aprobaste ${w.change.the}.`
-          : given.kind === 'adjust'
-            ? spec
-              ? 'Se lo mandaste a la conversación del spec: ronin contesta ahí.'
-              : sent.command
-                ? 'Se lo pediste a ronin: empieza ahora y responde en el Historial.'
-                : `Se lo mandaste a ronin${pending ? ` con ${oneOr(pending, 'un comentario', `${pending} comentarios`)} de Archivos` : ''}: lo toma en el próximo tick.`
-            : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
+          : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
         sent.url,
       );
       shown(v.files.reread());
@@ -100,16 +90,11 @@ export function useDecide(v: ItemPage | null) {
       changed();
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
       const error = `No se pudo: ${(e as Error).message}`;
-      shell.toast(`${given.kind === 'approve' ? 'No se aprobó' : given.kind === 'adjust' ? 'No se mandó el ajuste' : 'No se cerró'}: ${(e as Error).message}`);
+      shell.toast(`${given.kind === 'approve' ? 'No se aprobó' : 'No se cerró'}: ${(e as Error).message}`);
       setP({ ...given, sending: false, error });
     }
   };
-  const addQuick = (i: number) => {
-    if (!p || !v) return;
-    setP({ ...p, text: `${p.text.trim() ? `${p.text.replace(/\s+$/, '')}\n` : ''}${decideQuick(words(v.item.repo))[i]}.` });
-    setFocusText((n) => n + 1);
-  };
-  return { p, setP, open, send, addQuick, focusText, refocus: () => setFocusText((n) => n + 1), close: () => setP(null) };
+  return { p, setP, open, send, focusText, refocus: () => setFocusText((n) => n + 1), close: () => setP(null) };
 }
 export type Decide = ReturnType<typeof useDecide>;
 
@@ -119,19 +104,12 @@ export function DecidedNote({ id, repo }: { id: string; repo: string }) {
   const done = decided.get(id);
   if (!done?.sending) return null;
 
-  const going =
-    done.kind === 'approve'
-      ? done.spec
-        ? 'Aprobando el spec…'
-        : `Aprobando ${w.change.the}…`
-      : done.kind === 'adjust'
-        ? 'Mandándole el ajuste a ronin…'
-        : `Cerrando ${w.change.the}…`;
+  const going = done.kind === 'approve' ? (done.spec ? 'Aprobando el spec…' : `Aprobando ${w.change.the}…`) : `Cerrando ${w.change.the}…`;
   return <div className="decided pending">{going}</div>;
 }
 
 // What the dropdown's button says while it waits for the server.
-const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', adjust: 'Enviando…', close: 'Cerrando…' };
+const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', close: 'Cerrando…' };
 
 export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {
   useShellVersion();
@@ -158,7 +136,6 @@ export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {
   return (
     <div className="actions dwrap">
       {button('close', 'gh dbtn danger', 'Cerrar', 'X', `Cerrar ${w.change.the} (X)`)}
-      {button('adjust', 'gh dbtn run', 'Ajustar', 'P', 'Pedirle un ajuste a ronin (P)')}
       {button('approve', 'act-btn dbtn ok', 'Aprobar', 'A', spec ? 'Aprobar el spec: ronin lo mergea y arranca (A)' : 'Aprobar y mergear (A)')}
       {p && <Drop v={v} decide={decide} p={p} />}
     </div>
@@ -173,7 +150,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   const pr = d.pr!;
   const n = v.files.pending.length;
   const me = session.me;
-  // The text keeps the focus when it's asked for (opened, a suggestion added), its end selected.
+  // The text keeps the focus when it's asked for (opened), its end selected.
   useLayoutEffect(() => {
     const el = text.current;
     if (!el) return;
@@ -185,7 +162,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   const footer = (keys: string, cls: string, label: string, disabled = false) => (
     <footer>
       <span className="m">
-        <kbd>{keys}</kbd> {p.kind === 'approve' ? 'confirma' : p.kind === 'close' ? 'cierra' : 'manda'} · <kbd>Esc</kbd>
+        <kbd>{keys}</kbd> {p.kind === 'approve' ? 'confirma' : 'cierra'} · <kbd>Esc</kbd>
       </span>
       <button className="btn-s" onClick={decide.close}>
         Cancelar
@@ -205,7 +182,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           {n > 0 && (
             <p className="warnbox">
               {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero ronin no{' '}
-              {n === 1 ? 'lo atiende' : 'los atiende'}: para eso, <b>Ajustar</b>.
+              {n === 1 ? 'lo atiende' : 'los atiende'}: un cambio se le pide al compañero, en Archivos.
             </p>
           )}
         </div>
@@ -228,7 +205,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       <>Tiene conflictos con {pr.baseRefName ?? 'la base'}: no se va a mergear hasta que se resuelvan.</>
     ) : checks?.[0] === 'crit' ? (
       <>
-        <span className="crit">Un check falla: no se va a mergear hasta que pase.</span> Quizá conviene <b>Ajustar</b>.
+        <span className="crit">Un check falla: no se va a mergear hasta que pase.</span>
       </>
     ) : checks?.[0] === 'run' ? (
       'ronin lo mergea apenas pasen los checks.'
@@ -251,7 +228,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           {n > 0 && (
             <p className="warnbox">
               {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero ronin no{' '}
-              {n === 1 ? 'lo atiende' : 'los atiende'}: para eso, <b>Ajustar</b>.
+              {n === 1 ? 'lo atiende' : 'los atiende'}: un cambio se le pide al compañero, en Archivos.
             </p>
           )}
         </div>
@@ -260,85 +237,44 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       </div>
     );
   }
-  if (p.kind === 'close') {
-    const issue = v.item.kind === 'issue' ? v.item.number : d.issue?.number;
-    return (
-      <div className="drop crit" role="dialog" aria-label={`Cerrar ${w.change.the}`}>
-        <textarea
-          id="dtext"
-          ref={text}
-          rows={3}
-          placeholder={`Por qué se cierra (opcional). Queda como comentario en ${w.change.the}.`}
-          value={p.text}
-          onChange={(e) => decide.setP({ ...p, text: e.target.value })}
-        />
-        {d.pedido && issue !== undefined && (
-          <p className="help">
-            Es el pedido P-{d.pedido.number} del portal: si también se cierra el issue, este motivo le llega a quien lo pidió, en el portal y por correo. Sin
-            motivo, recibe el aviso de siempre.
-          </p>
-        )}
-        {issue !== undefined && (
-          <label className="dchk">
-            <input type="checkbox" id="dissue" checked={p.closeIssue} onChange={(e) => decide.setP({ ...p, closeIssue: e.target.checked })} />
-            <span>
-              Cerrar también {w.issue.the} {w.issue.ref(issue)} <kbd>I</kbd>
-              <small>
-                {spec
-                  ? 'Si queda abierto, sigue como estaba: se puede volver a pedir el /spec.'
-                  : `Si queda abierto, ronin lo bloquea y avisa: se queda sin ${w.change.one} para seguir.`}
-              </small>
-            </span>
-          </label>
-        )}
-        {err}
-        {footer('Ctrl ↵', 'danger-solid', `Cerrar ${w.change.the}`)}
-      </div>
-    );
-  }
+  const issue = v.item.kind === 'issue' ? v.item.number : d.issue?.number;
   return (
-    <div className="drop" role="dialog" aria-label="Pedir un ajuste">
+    <div className="drop crit" role="dialog" aria-label={`Cerrar ${w.change.the}`}>
       <textarea
         id="dtext"
         ref={text}
-        rows={4}
-        placeholder="¿Qué debería cambiar ronin?"
+        rows={3}
+        placeholder={`Por qué se cierra (opcional). Queda como comentario en ${w.change.the}.`}
         value={p.text}
         onChange={(e) => decide.setP({ ...p, text: e.target.value })}
       />
-      {!spec && (
-        <div className="quick">
-          {decideQuick(w).map((q, i) => (
-            <button key={q} onClick={() => decide.addQuick(i)}>
-              <kbd>{i + 1}</kbd> {q}
-            </button>
-          ))}
-        </div>
+      {d.pedido && issue !== undefined && (
+        <p className="help">
+          Es el pedido P-{d.pedido.number} del portal: si también se cierra el issue, este motivo le llega a quien lo pidió, en el portal y por correo. Sin
+          motivo, recibe el aviso de siempre.
+        </p>
       )}
-      {n > 0 && <div className="carry">✎ Incluye {oneOr(n, 'tu comentario', `tus ${n} comentarios`)} de Archivos</div>}
-      <p className="how">
-        {spec ? (
-          <>
-            Va a la conversación del spec como un mensaje tuyo{n ? `, con ${oneOr(n, 'tu comentario', `tus ${n} comentarios`)}, que dejan GitHub` : ''}. ronin
-            cambia el spec en un commit nuevo y contesta ahí.
-          </>
-        ) : n ? (
-          <>
-            Se manda una revisión con {oneOr(n, 'tu comentario', `tus ${n} comentarios`)} a tu nombre, y ronin los atiende con este texto. Su respuesta queda
-            aquí.
-          </>
-        ) : (
-          <>Va a ronin, no a GitHub, y su respuesta queda aquí.</>
-        )}
-      </p>
+      {issue !== undefined && (
+        <label className="dchk">
+          <input type="checkbox" id="dissue" checked={p.closeIssue} onChange={(e) => decide.setP({ ...p, closeIssue: e.target.checked })} />
+          <span>
+            Cerrar también {w.issue.the} {w.issue.ref(issue)} <kbd>I</kbd>
+            <small>
+              {spec
+                ? 'Si queda abierto, sigue como estaba: se puede volver a pedir el /spec.'
+                : `Si queda abierto, ronin lo bloquea y avisa: se queda sin ${w.change.one} para seguir.`}
+            </small>
+          </span>
+        </label>
+      )}
       {err}
-      {footer('Ctrl ↵', 'primary', 'Mandar a ronin', !p.text.trim() && !n)}
+      {footer('Ctrl ↵', 'danger-solid', `Cerrar ${w.change.the}`)}
     </div>
   );
 }
 
-// The keys of an open adjustment or closing, with the focus off its text:
-// 1–3 a suggestion, I the issue's box, Ctrl ↵ sends. Any other key goes back
+// The keys of an open closing, with the focus off its text: I the issue's
+// box, Ctrl ↵ sends. Any other key goes back
 // to the text and is typed there, so nothing typed lands somewhere else.
 // True when the key was its.
 export function decideKey(event: KeyboardEvent, decide: Decide): boolean {
@@ -354,13 +290,7 @@ export function decideKey(event: KeyboardEvent, decide: Decide): boolean {
   if (at === text || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return false;
   // A button or the box of the dropdown keep their space.
   if (event.key === ' ' && at?.closest('.drop')) return false;
-  // The suggestions are about code: a spec's adjustment has none.
-  if (p.kind === 'adjust' && Number(event.key) >= 1 && Number(event.key) <= QUICK_COUNT && document.querySelector('.drop .quick')) {
-    event.preventDefault();
-    decide.addQuick(Number(event.key) - 1);
-    return true;
-  }
-  if (p.kind === 'close' && event.key.toLowerCase() === 'i' && document.getElementById('dissue')) {
+  if (event.key.toLowerCase() === 'i' && document.getElementById('dissue')) {
     event.preventDefault();
     decide.setP({ ...p, closeIssue: !p.closeIssue });
     return true;

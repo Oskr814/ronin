@@ -1,9 +1,10 @@
-import { oneOr, type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
+import { type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { ReviewPanel, type Review } from '@apps/dashboard/src/pages/item/Review.js';
 import type { PendingReview } from '../diff.js';
 
-// The toolbar's review: what Ajustar carries to ronin, or finishing the
-// person's review, or starting one, with its panel under the button.
+// The toolbar's review: finishing the person's review, or starting one,
+// with its panel under the button. On a PR decided from the header
+// (Aprobar, Cerrar), only finishing one: Aprobar is its approval.
 export function ReviewButton({ v, review, pending, own }: { v: ItemPage; review: Review; pending: number; own: PendingReview | null }) {
   const reviewOpen = review.p?.at === 'files';
   const rwrap = (button: React.ReactNode) => (
@@ -16,24 +17,18 @@ export function ReviewButton({ v, review, pending, own }: { v: ItemPage; review:
     e.stopPropagation();
     review.open('files');
   };
-  const carry = v.decidable
-    ? pending > 0 && (
-        <span className="m dcarry">
-          {oneOr(pending, 'Un comentario', `${pending} comentarios`)} para ronin: los lleva <b>Ajustar</b> <kbd>P</kbd>
-        </span>
-      )
-    : own
-      ? rwrap(
-          <button className="btn-s primary frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
-            Terminar revisión <span className="rn">{pending}</span> ▾
-          </button>,
-        )
-      : v.reviewable &&
-        rwrap(
-          <button className="btn-s frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
-            Revisar ▾
-          </button>,
-        );
+  if (own)
+    return rwrap(
+      <button className="btn-s primary frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
+        Terminar revisión <span className="rn">{pending}</span> ▾
+      </button>,
+    );
 
-  return carry || null;
+  if (v.decidable || !v.reviewable) return null;
+
+  return rwrap(
+    <button className="btn-s frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
+      Revisar ▾
+    </button>,
+  );
 }

@@ -8983,10 +8983,6 @@ select.aj-in {
 .gh.dbtn.danger {
   color: var(--crit);
 }
-.gh.dbtn.run {
-  color: var(--run);
-  border-color: color-mix(in srgb, var(--run) 45%, var(--rule));
-}
 .act-btn.dbtn.ok {
   background: var(--ok);
   color: #0d1a0c;
@@ -9062,39 +9058,9 @@ select.aj-in {
   resize: vertical;
   outline: none;
 }
-.drop .quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  padding: 0 var(--s-3) var(--s-2);
-}
-.drop .quick button {
-  font-size: 12px;
-  padding: 2px var(--s-2);
-  border-radius: 999px;
-  border: 1px solid var(--rule);
-  color: var(--ink-2);
-}
-.drop .quick button:hover {
-  background: var(--hover);
-}
-.drop .quick kbd,
 .drop .dchk kbd {
   font-size: 10.5px;
   padding: 0 var(--s-1);
-}
-.drop .carry {
-  margin: 0 var(--s-3) var(--s-2);
-  padding: var(--s-2) var(--s-2);
-  border-radius: 6px;
-  background: var(--run-bg);
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.drop .how {
-  margin: 0 var(--s-3) var(--s-2);
-  font-size: 12px;
-  color: var(--faint);
 }
 .drop code,
 .decided code {
@@ -9293,10 +9259,6 @@ select.aj-in {
 .keys-dlg dd {
   margin: 0;
   color: var(--ink-2);
-}
-.fbar .dcarry kbd,
-.dcarry kbd {
-  margin-left: 2px;
 }
 
 /* Métricas (#222) */

@@ -120,7 +120,7 @@ describe('runDecision on a spec ronin wrote', () => {
     expect(autoMergeDirect).not.toHaveBeenCalled();
   });
 
-  describe('an adjustment goes to its conversation', () => {
+  describe('what is asked of it goes to its conversation', () => {
     const OPEN = { id: 's1', repo: 'acme/product', issue: '912', item: 'acme/product#912', status: 'idle' };
     beforeEach(() => {
       getDb.mockReturnValue(DB);
@@ -128,7 +128,7 @@ describe('runDecision on a spec ronin wrote', () => {
     });
 
     it('as a message of the person, and wakes it', async () => {
-      const done = await run({ decision: 'adjust', text: 'Suma los clientes sin pedidos' }, SPEC);
+      const done = await run({ decision: 'answer', text: 'Suma los clientes sin pedidos' }, SPEC);
 
       expect(openSessionOf).toHaveBeenCalledWith(DB, 'acme/product', '912');
       expect(addMessage).toHaveBeenCalledWith(DB, OPEN, { author: 'oskr814', text: 'Suma los clientes sin pedidos', status: 'queued' });
@@ -138,24 +138,11 @@ describe('runDecision on a spec ronin wrote', () => {
       expect(await commentsSent()).toEqual([]);
     });
 
-    it('with the comments left in Archivos, which leave GitHub', async () => {
-      // Arrange
-      await leavePending('Falta el caso vacío');
-
-      // Act
-      await run({ decision: 'adjust', text: '' }, SPEC);
-
-      // Assert
-      expect(addMessage).toHaveBeenCalledWith(DB, OPEN, { author: 'oskr814', text: `En \`${PATH}\`, línea 1:\nFalta el caso vacío`, status: 'queued' });
-      expect(await pendingNow()).toBeNull();
-      expect(await reviewsSent()).toEqual([]);
-    });
-
     it('not without a conversation open, nor empty', async () => {
       openSessionOf.mockResolvedValueOnce(null);
 
-      await expect(run({ decision: 'adjust', text: 'Otra sección' }, SPEC)).rejects.toThrow('este spec no tiene una conversación abierta en ronin');
-      await expect(run({ decision: 'adjust', text: '' }, SPEC)).rejects.toThrow('escribe qué debería cambiar ronin');
+      await expect(run({ decision: 'answer', text: 'Otra sección' }, SPEC)).rejects.toThrow('este spec no tiene una conversación abierta en ronin');
+      await expect(run({ decision: 'answer', text: '' }, SPEC)).rejects.toThrow('elige o escribe al menos una respuesta');
       expect(addMessage).not.toHaveBeenCalled();
     });
   });
@@ -165,6 +152,8 @@ describe('runDecision', () => {
   it("refuses a draft, and a decision that doesn't exist", async () => {
     await expect(run({ decision: 'approve' }, { isDraft: true })).rejects.toThrow(DecisionError);
     await expect(run({ decision: 'merge' })).rejects.toThrow('no existe esa decisión');
+    // Ajustar is gone: a change is asked of the PR's companion, in its workshop.
+    await expect(run({ decision: 'adjust', text: 'y un test' })).rejects.toThrow('no existe esa decisión');
     expect(await reviewsSent()).toEqual([]);
   });
 
@@ -193,40 +182,6 @@ describe('runDecision', () => {
     expect((await fake.discussion(REF)).threads.map((t) => t.comments[0]?.body)).toEqual(['Ojo con esto']);
     expect((await reviewsSent()).map((r) => r.state)).toEqual(['approved', 'approved']);
     expect(autoMergeDirect).not.toHaveBeenCalled();
-  });
-
-  it('asks ronin for an adjustment: the review-request flow', async () => {
-    expect(await run({ decision: 'adjust', text: ' sin dirección, estimá el envío ' })).toEqual({ command: { id: 'C1' } });
-    expect(createCommand).toHaveBeenCalledWith(null, {
-      repo: 'acme/product',
-      number: 918,
-      kind: 'adjust',
-      args: { text: 'sin dirección, estimá el envío' },
-      requestedBy: 'oskr814',
-    });
-    expect(await commentsSent()).toEqual([]);
-    expect(await reviewsSent()).toEqual([]);
-  });
-
-  it('sends the line comments as a review and asks ronin for them with the text, when there are some', async () => {
-    // Arrange
-    await leavePending();
-
-    // Act
-    await run({ decision: 'adjust', text: 'y un test' });
-    await leavePending();
-    await run({ decision: 'adjust' });
-
-    // Assert
-    expect((await reviewsSent()).map((r) => r.state)).toEqual(['commented', 'commented']);
-    expect(askedText(0)).toBe('/fix-comments\n\ny un test');
-    expect(askedText(1)).toBe('/fix-comments');
-  });
-
-  it('refuses an empty adjustment, and one that reads as a command', async () => {
-    await expect(run({ decision: 'adjust', text: '  ' })).rejects.toThrow('escribe qué debería cambiar ronin');
-    await expect(run({ decision: 'adjust', text: '/auto-merge' })).rejects.toThrow('usa Acciones');
-    expect(createCommand).not.toHaveBeenCalled();
   });
 
   it('answers the questions to ronin, leaving the pending comments of Archivos alone', async () => {

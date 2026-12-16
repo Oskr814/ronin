@@ -17,7 +17,6 @@ let sendingCount = 0;
 interface Args {
   key: string;
   repo: string;
-  decidable: boolean | undefined;
   w: Words;
   read: FilesRead | undefined;
   comp: Composing | null;
@@ -28,7 +27,7 @@ interface Args {
 
 // Writing a comment: opening the composer with the focus in it, sending it
 // out at once or into the person's review, a suggestion, or asking ronin.
-export function useComposer({ key, repo, decidable, w, read, comp, setComp, api, files }: Args) {
+export function useComposer({ key, repo, w, read, comp, setComp, api, files }: Args) {
   const shell = useShell();
   const session = useSession();
   const qc = useQueryClient();
@@ -147,13 +146,7 @@ export function useComposer({ key, repo, decidable, w, read, comp, setComp, api,
     try {
       await action(body);
       setComp(null);
-      shell.toast(
-        m === 'edit'
-          ? 'Guardado en tu revisión.'
-          : started
-            ? `Empezaste una revisión: nadie la ve hasta que la mandes${decidable ? ' con Ajustar' : ''}.`
-            : 'Sumado a tu revisión.',
-      );
+      shell.toast(m === 'edit' ? 'Guardado en tu revisión.' : started ? 'Empezaste una revisión: nadie la ve hasta que la mandes.' : 'Sumado a tu revisión.');
       shown(rereadFiles(qc, shell, key));
     } catch (e) {
       if (failed(e)) return;

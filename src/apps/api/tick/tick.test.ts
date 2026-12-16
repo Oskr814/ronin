@@ -1479,7 +1479,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(runInternalReview).toHaveBeenCalled();
   });
 
-  it('sends Ajustar to fix-findings with the open threads, in the same run as the other requests (#836)', async () => {
+  it('sends fix-comments to fix-findings with the open threads, in the same run as the other requests (#836)', async () => {
     planWork.mockResolvedValueOnce(planned([{ kind: 'answer', change: KEY }])).mockResolvedValueOnce(planned([]));
     const asked = { id: 9, kind: 'command', body: '/fix-comments\n\ny un test', reactionsEyes: 0, authorLogin: 'ana' };
     const question = { id: 10, kind: 'command', body: '¿Por qué redondea así?', reactionsEyes: 0, authorLogin: 'ana' };

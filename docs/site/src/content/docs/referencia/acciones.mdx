@@ -107,7 +107,7 @@ Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo: 
 Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y *Pedir un spec*, que abre su conversación. No ofrece el spike, que un trabajo de otro tracker no admite. El proyecto y el ciclo elegidos se ponen al crearlo, si son del equipo del tracker. Si el tracker tiene tipos de incidencia y el proyecto ofrece más de uno (JIRA: Tarea, Error, Historia…), el campo **Tipo** elige con cuál se crea; viene marcado el [tipo por defecto](/ronin/operar/ajustes/#integraciones) de la conexión.
 
 <Aside type="note">
-En un pull request de ronin, los ajustes y las respuestas a sus preguntas se piden con [**Ajustar**](/ronin/guias/decidir-un-pr/); en el de una persona, con *Ajustar* en Acciones o desde [Archivos](/ronin/guias/revisar-un-pr/).
+Un cambio en un pull request se le pide al compañero, en su taller: desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la preview. Las respuestas a las preguntas de ronin se mandan desde [la ficha](/ronin/guias/decidir-un-pr/#las-preguntas).
 </Aside>
 
 ## Qué hace cada pedido
@@ -118,16 +118,13 @@ En un pull request de ronin, los ajustes y las respuestas a sus preguntas se pid
 - **En el pull request de una persona (no fork):** lo aplica en su rama.
 - **En un fork:** no puede subir a su rama, y lo dice donde se pidió.
 
-Un ajuste solo con texto también lleva los hilos de review abiertos del pull request: ronin contesta y resuelve los que toca el pedido, y deja los demás como están.
+Un ajuste también lleva los hilos de review abiertos del pull request: ronin contesta y resuelve los que toca el pedido, y deja los demás como están.
 
 Mientras trabaja, el pull request muestra el check `ronin/review`, el mismo para todo lo que ronin hace en el pull request. Es informativo y nunca bloquea el merge.
 
 ### Atender los comentarios
 
-Con comentarios de línea de [Archivos](/ronin/guias/revisar-un-pr/), *Ajustar* manda la revisión a tu nombre y le pide a ronin que recorra todos los hilos de review **todavía abiertos**: aplica los cambios concretos, responde en cada hilo y resuelve los que cambió. Todo va en un solo amend y force-push.
-
-- **En un pull request de ronin**, toma solo los hilos que él no abrió.
-- **En el pull request de una persona**, toma todos, también los de sus propias reviews anteriores.
+En un pull request de ronin, al mandar tu revisión desde [Archivos](/ronin/guias/revisar-un-pr/#la-revisión) con **Que ronin los atienda ahora**, ronin recorre todos los hilos de review **todavía abiertos** que él no abrió: aplica los cambios concretos, responde en cada hilo y resuelve los que cambió. Todo va en un solo amend y force-push.
 
 <Aside type="tip">
 Para excluir un hilo, resuélvelo antes de pedirlo: los hilos resueltos no se listan.

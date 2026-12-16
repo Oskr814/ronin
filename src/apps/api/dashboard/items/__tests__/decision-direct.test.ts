@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDb, type Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { listCommands } from '@platform/commands/store.js';
 import type { Discussion } from '../types.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
@@ -61,33 +60,34 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     await db.deleteFrom('commands').execute();
   });
 
-  it('keeps an adjustment as a command and wakes the PR and its issue, without a comment', async () => {
-    const done = await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Agregá un test para el total en cero' }, 'ronin-agent', wake);
+  it('keeps an answer as a command and wakes the PR and its issue, without a comment', async () => {
+    const done = await runDecision(ENTRY, target(), SESSION, { decision: 'answer', text: '1. Sí' }, 'ronin-agent', wake);
+
     expect(done.command).toMatchObject({
       repo: 'acme/product',
       number: 918,
-      kind: 'adjust',
+      kind: 'answer',
       requestedBy: 'ana-dev',
-      args: { text: 'Agregá un test para el total en cero' },
+      args: { text: '1. Sí' },
       status: 'queued',
     });
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
     expect(await written()).toEqual({ comments: [], reviews: [] });
-    const answered = await runDecision(ENTRY, target(), SESSION, { decision: 'answer', text: '1. Sí' }, 'ronin-agent', wake);
-    expect(answered.command?.kind).toBe('answer');
-    expect((await listCommands(db, 'acme/product', [918])).map((c) => c.kind)).toEqual(['answer', 'adjust']);
   });
 
-  it("asks it the same on a PR a person opened, waking the review's flow, which pushes to that branch", async () => {
+  it("asks a change from a file on a PR a person opened, waking the review's flow, which pushes to that branch", async () => {
+    const files = { ...FILES, files: [{ path: 'src/total.ts', status: 'modified' as const, additions: 1, deletions: 0 }] };
+
     const done = await runDecision(
       ENTRY,
-      target({ author: 'ana-dev', headRefName: 'feat/telefono' }),
+      { ...target({ author: 'ana-dev', headRefName: 'feat/telefono' }), files },
       SESSION,
-      { decision: 'adjust', text: 'Agregá un test para el total en cero' },
+      { decision: 'adjust-line', text: 'Agregá un test para el total en cero', path: 'src/total.ts', subject: 'file' },
       'ronin-agent',
       wake,
     );
-    expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'Agregá un test para el total en cero' } });
+
+    expect(done.command).toMatchObject({ kind: 'adjust', args: { text: 'En `src/total.ts`:\n\nAgregá un test para el total en cero' } });
     expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918'], ['review']);
   });
 
@@ -111,15 +111,5 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     await expect(
       runDecision(ENTRY, { ...target(), files }, SESSION, { decision: 'adjust-line', text: 'x', path: 'otro.ts', subject: 'file' }, 'ronin-agent', wake),
     ).rejects.toThrow('el pull request no cambia ese archivo');
-  });
-
-  it('sends the line comments from Archivos as a review, and asks ronin for them as a command (#831)', async () => {
-    await leavePending();
-
-    await runDecision(ENTRY, target(), SESSION, { decision: 'adjust', text: 'Mirá los comentarios' }, 'ronin-agent', wake);
-
-    expect(await written()).toEqual({ comments: [], reviews: ['commented'] });
-    expect((await listCommands(db, 'acme/product', [918])).map((c) => c.args.text)).toEqual(['/fix-comments\n\nMirá los comentarios']);
-    expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
   });
 });

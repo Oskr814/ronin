@@ -96,7 +96,7 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
           // ronin itself opened in an earlier automatic review — the person
           // asking gets to decide the bot's own past findings are fair game
           // too, unlike on ronin's own PR (which only ever sees threads it
-          // didn't open itself). With Ajustar they're what's asked; with a
+          // didn't open itself). With fix-comments they're what's asked; with a
           // request in words, the agent answers the ones it touches.
           const openThreads = (await threadsOf(repo, pr.number))
             .filter((t) => !t.isResolved)

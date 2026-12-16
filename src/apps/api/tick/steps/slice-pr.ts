@@ -92,8 +92,8 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   }
 
   try {
-    // Every request carries the open threads (#995): with Ajustar they're
-    // what's asked, otherwise the agent answers the ones the request touches.
+    // Every request carries the open threads (#995): with the review's
+    // fix-comments they're what's asked, otherwise the agent answers the ones the request touches.
     const openThreads = await othersOpenThreads(pr.number);
     await setRoninStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…');
     await runAgentTask(reviewTask({ type: 'fix-findings', from: 'person', pr: 'own', ...reviewIssueOf(issue), prNumber: pr.number, asked, openThreads }));

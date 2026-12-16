@@ -548,6 +548,52 @@ describe('Archivos', () => {
     await waitFor(() => expect(posted).toHaveLength(3));
     expect(posted[2]).toEqual([FILES, { action: 'submit', event: 'REQUEST_CHANGES', text: '', commitId: 'def5678', fixComments: false, autoMerge: false }]);
   });
+  // A PR decided from the header (Aprobar, Cerrar) has no Ajustar: a review started is sent as any other.
+  const ready = () =>
+    itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: { ...PR, pr: { ...PR.pr!, isDraft: false } }, doc: 'files', me: 'carla-dev' });
+
+  it('offers no Revisar on a PR decided from the header', async () => {
+    // Act
+    show(ready());
+    await screen.findAllByRole('button', { name: 'Comentar el archivo' });
+
+    // Assert
+    expect(document.querySelector('.ftool .frevb')).toBeNull();
+  });
+
+  it('sends a review started on a PR decided from the header with Terminar revisión', async () => {
+    // Arrange
+    mine = {
+      viewed: [],
+      review: {
+        id: 'R1',
+        threads: [
+          {
+            id: 'PT1',
+            path: 'web/src/orden.ts',
+            subject: 'line',
+            side: 'RIGHT',
+            line: 1,
+            startLine: null,
+            originalLine: 1,
+            isNew: true,
+            comments: [{ id: 'PC1', body: 'Sobra.', createdAt: at }],
+          },
+        ],
+      },
+    };
+    show(ready());
+    await screen.findByText('Sobra.');
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: /Terminar revisión/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mandar revisión' }));
+
+    // Assert
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual([FILES, expect.objectContaining({ action: 'submit', event: 'COMMENT', commitId: 'def5678' })]);
+  });
+
   it('shows the presentation above the diffs: the files by category, the trivial ones and the findings folded (#898)', async () => {
     // Arrange
     presentation = PRESENTED;

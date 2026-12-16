@@ -1,11 +1,11 @@
 ---
 title: "Decidir un pull request"
-description: "Leer la descripción por secciones y aprobar, ajustar o cerrar desde el encabezado de la ficha."
+description: "Leer la descripción por secciones y aprobar o cerrar desde el encabezado de la ficha."
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Un pull request que abrió ronin se decide leyendo su descripción, no recorriendo el diff línea por línea. Siempre tiene las mismas secciones (salvo que el repositorio tenga su template, [ver abajo](#si-el-repositorio-tiene-su-template)), y la pestaña **Descripción** del tablero las muestra por separado. Si le pides un ajuste y cambia el código, ronin también pone al día la descripción, para que siga contando el pull request como está:
+Un pull request que abrió ronin se decide leyendo su descripción, no recorriendo el diff línea por línea. Siempre tiene las mismas secciones (salvo que el repositorio tenga su template, [ver abajo](#si-el-repositorio-tiene-su-template)), y la pestaña **Descripción** del tablero las muestra por separado. Si le pides un cambio y cambia el código, ronin también pone al día la descripción, para que siga contando el pull request como está:
 
 | Sección | Qué dice |
 |---|---|
@@ -19,7 +19,7 @@ Un pull request que abrió ronin se decide leyendo su descripción, no recorrien
 ![La pestaña del pull request en el tablero, con la descripción por secciones y las decisiones propias destacadas](../../../assets/capturas/pr-descripcion.png)
 
 <Aside type="tip" title="Lo que más vale mirar">
-Las **decisiones propias** van destacadas. Si una no te convence, es lo primero que conviene ajustar.
+Las **decisiones propias** van destacadas. Si una no te convence, es lo primero que conviene cambiar: pídeselo al compañero en [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero).
 </Aside>
 
 Los comentarios debajo se leen como en GitHub: el markdown, las tablas y lo que va en `<details>`. Las imágenes de Sonar (el badge del quality gate y sus iconos) las trae ronin, sin abrir la CSP, y quedan en la misma línea que su texto. Cualquier otra imagen de afuera sale como un enlace `[imagen]`. Una review que solo trae un comentario HTML (el marcador de un bot) no se muestra: en GitHub tampoco se ve. Para otro host, `DASHBOARD_MD_IMAGE_HOSTS` en [Variables de entorno](/ronin/referencia/entorno/#servidor-y-tablero).
@@ -34,44 +34,38 @@ Si la descripción tiene preguntas, la ficha las muestra debajo del encabezado, 
 
 No hace falta contestarlas todas a la vez: las que no respondiste quedan. Mientras quede alguna, el pull request no se mergea solo, aunque lo apruebes: **Aprobar** te lo avisa.
 
-## Las tres decisiones
+## Las decisiones
 
-Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull request abierto que no sea borrador, lo haya abierto ronin o una persona. En el pull request de una persona, **Ajustar** hace que ronin suba los cambios a la rama de ese pull request, con los hilos de review abiertos. Si el pull request viene de un fork, ronin no puede subir nada y lo dice en el pedido. Cada una se despliega debajo del botón y te dice qué se va a mandar, a tu nombre, antes de mandarlo.
+Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull request abierto que no sea borrador, lo haya abierto ronin o una persona: **Aprobar** y **Cerrar**. Un cambio no se decide aquí: se le pide al compañero del pull request, en su taller, desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la [preview](/ronin/guias/probar-con-preview/). Cada una se despliega debajo del botón y te dice qué se va a mandar, a tu nombre, antes de mandarlo.
 
 <CardGrid>
   <Card title="Aprobar · A" icon="approve-check-circle">
     Aprueba el pull request y le pide el auto-merge a ronin, que lo mergea cuando pasen los checks. Si ya tiene auto-merge o tiene conflictos, solo aprueba. Si quedan preguntas, te avisa que no se va a mergear hasta que las contestes. En el [modo personal](/ronin/operar/modo-personal/#cómo-trabaja), un pull request tuyo se aprueba en ronin, porque GitHub no deja aprobar el propio, y ronin lo mergea igual. `↵` confirma.
-  </Card>
-  <Card title="Ajustar · P" icon="pencil">
-    Escribes qué debería cambiar y se lo pides a ronin directo, sin un comentario en GitHub: empieza en ese momento, y el pedido y su respuesta quedan entre los comentarios del pull request y en el historial del ítem, a la vista de todos. `Ctrl ↵` manda.
   </Card>
   <Card title="Cerrar · X" icon="close">
     Un motivo opcional, que queda como comentario, y el pull request cerrado. **Cerrar también el issue** viene marcado. `Ctrl ↵` confirma. Si el pull request es de un [pedido del portal](/ronin/guias/pedidos-del-portal/) y cierras también el issue, el motivo le llega a quien lo pidió, tal cual, en la conversación y por correo.
   </Card>
 </CardGrid>
 
-![Ajustar desplegado: el texto del ajuste, las frases rápidas y lo que se va a comentar](../../../assets/capturas/ajustar.png)
-
-Lo que decides se ve en el momento, sin esperar a GitHub: el panel se cierra, la ficha dice *Aprobando el pull request…* (o *Cerrando*, o *Mandándole el ajuste*) y los tres botones quedan en espera hasta que GitHub lo confirma. Entonces un aviso abajo dice qué se hizo. Al aprobar, el pull request ya figura *aprobado* en la ficha y en la lista. Si GitHub no lo toma, se deshace y el panel vuelve con lo que habías escrito y el motivo.
+Lo que decides se ve en el momento, sin esperar a GitHub: el panel se cierra, la ficha dice *Aprobando el pull request…* (o *Cerrando*) y los botones quedan en espera hasta que GitHub lo confirma. Entonces un aviso abajo dice qué se hizo. Al aprobar, el pull request ya figura *aprobado* en la ficha y en la lista. Si GitHub no lo toma, se deshace y el panel vuelve con lo que habías escrito y el motivo.
 
 <Aside type="caution">
 Si cierras el pull request y dejas el issue abierto, ronin lo bloquea y te avisa: se queda sin pull request para seguir.
 </Aside>
 
-## Ajustar con comentarios en líneas
+## Los comentarios en líneas
 
 En **Archivos**, un Markdown (`.md`) se ve formateado, con sus diagramas Mermaid dibujados (cada uno entero al principio; se acerca con los botones, con <kbd>Ctrl</kbd> y la rueda o con doble clic, se mueve arrastrándolo y se ve en pantalla completa), y **Código** en su encabezado muestra el diff para comentarlo, como el *rich diff* de GitHub pero al revés: formateado por defecto.
 
-En un pull request de ronin, la pestaña **Archivos** sirve para comentar líneas, pero no tiene **Terminar revisión**: tus comentarios pendientes los lleva **Ajustar**, y la barra dice cuántos hay. Al mandarlo, se manda tu revisión y después se le pide a ronin que atienda los comentarios, con tu texto.
+Los comentarios en líneas de un pull request que se decide desde el encabezado son una revisión como en cualquier otro: **Terminar revisión** (`R`) la manda a GitHub, a tu nombre, y la barra dice cuántos comentarios lleva. **Aprobar** también los manda, con la aprobación. ronin no atiende una revisión por su cuenta: un cambio se le pide al compañero.
 
-Para pedir un cambio puntual, sin juntar comentarios: haz clic en una línea (Shift+clic para un rango) o en **Comentar archivo**, escribe qué debería cambiar y **Pedírselo a ronin**. Le llega a ronin al instante, con el archivo y las líneas, y responde en el historial, como un ajuste. No se comenta nada en GitHub ni toca tu revisión pendiente. Sirve también en el pull request de una persona, que no esté en draft.
+Para pedir un cambio puntual sin el compañero: haz clic en una línea (Shift+clic para un rango) o en **Comentar archivo**, escribe qué debería cambiar y **Pedírselo a ronin**. Le llega a ronin al instante, con el archivo y las líneas, y responde en el historial. No se comenta nada en GitHub ni toca tu revisión pendiente. Sirve también en el pull request de una persona, que no esté en draft.
 
-Mientras escribes, el texto no se pierde con los refrescos del tablero. Con el foco fuera del texto:
+Mientras escribes el motivo de un cierre, el texto no se pierde con los refrescos del tablero. Con el foco fuera del texto:
 
 | Tecla | Qué hace |
 |---|---|
-| `1`–`3` | Suma una frase rápida al ajuste |
 | `I` | Marca o desmarca *Cerrar también el issue* |
-| `Ctrl ↵` | Manda |
+| `Ctrl ↵` | Cierra |
 
-En el pull request de un spec que escribió ronin (el de [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec)), la barra cambia un poco: **Aprobar** no pide el auto-merge, porque aprobarlo es la señal para que ronin lo mergee y arranque las slices. **Ajustar** manda el texto, con los comentarios de Archivos, a la conversación del spec, en la pestaña Issue: ronin contesta ahí, y cada respuesta que cambia el spec es un commit nuevo. **Cerrar** deja el issue como estaba, y termina su conversación. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin).
+En el pull request de un spec que escribió ronin (el de [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec)), la barra cambia un poco: **Aprobar** no pide el auto-merge, porque aprobarlo es la señal para que ronin lo mergee y arranque las slices. Lo que se le pide al spec va a su conversación, en la pestaña Issue: ronin contesta ahí, y cada respuesta que cambia el spec es un commit nuevo. **Cerrar** deja el issue como estaba, y termina su conversación. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin).

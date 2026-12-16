@@ -10,7 +10,7 @@ import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 // - With no change open: start the next task, plan again, block, or finish.
 // - Each open change, from the bottom of the stack up: wait (and why), run
 //   the internal review or fix-e2e, or block, which stops there. A review
-//   asking for changes waits for Ajustar (#836).
+//   asking for changes waits for a request from the tablero (#836).
 // - With stackPrs, also the next task while the stack is open.
 // An agent's run waits instead when the agent has no quota (#508).
 // A paused work (#973) waits whole: it runs nothing and counts nothing, and
@@ -92,8 +92,9 @@ function decideChange(work: WorkSnapshot, change: ChangeView, isBottom: boolean,
     if (change.checks === 'passing' && change.reviewDecision === 'approved') return { kind: 'wait', reason: 'approved', change: key };
   }
 
-  // A person asked for changes in a review (#836): they're asked for from the
-  // tablero, with Ajustar, which comes in as a request; until then it waits.
+  // A person asked for changes in a review (#836): ronin doesn't take it on
+  // its own. A change is asked of the PR's companion, in its workshop, or
+  // comes in as a request from the tablero; until then it waits.
   if (change.reviewDecision === 'changes_requested') return { kind: 'wait', reason: 'changes_requested', change: key };
 
   // Only the bottom change runs CI against the root branch.

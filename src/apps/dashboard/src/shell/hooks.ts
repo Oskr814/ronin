@@ -218,7 +218,7 @@ export interface ItemView {
   // read.
   tabs: Array<[string, string]>;
   doc: string | null;
-  // A PR of ronin's that's decided here (Aprobar, Ajustar, Cerrar), or
+  // A PR of ronin's that's decided here (Aprobar, Cerrar), or
   // anyone's PR that's reviewed here.
   decidable: boolean;
   reviewable: boolean;

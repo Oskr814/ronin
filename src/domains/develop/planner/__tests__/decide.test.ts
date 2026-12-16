@@ -77,15 +77,15 @@ describe('decide, on the bottom change', () => {
     ],
     ['waits for the quota to run the internal review', { internalReviewDue: true }, { quota: false }, { kind: 'wait', reason: 'quota', change: KEY }],
     ['waits for a person to merge it, approved and green', { reviewDecision: 'approved' }, {}, { kind: 'wait', reason: 'approved', change: KEY }],
-    // A review asking for changes is answered from the tablero, with Ajustar (#836).
+    // A review asking for changes is answered from the tablero (#836).
     [
-      'waits for Ajustar when a person asked for changes, without the internal review',
+      'waits for a request when a person asked for changes, without the internal review',
       { reviewDecision: 'changes_requested', internalReviewDue: true },
       {},
       { kind: 'wait', reason: 'changes_requested', change: KEY },
     ],
     [
-      'waits for Ajustar however many attempts it had, and never blocks for it',
+      'waits for a request however many attempts it had, and never blocks for it',
       { reviewDecision: 'changes_requested', attempts: 9 },
       {},
       { kind: 'wait', reason: 'changes_requested', change: KEY },
@@ -167,7 +167,7 @@ describe('decide, on a stack', () => {
     ]);
   });
 
-  it('waits for Ajustar on a request for changes above the bottom too', () => {
+  it('waits for a request on a review asking for changes above the bottom too', () => {
     const above = change({ key: ABOVE, position: 2, base: 'ronin/12/slice-1', reviewDecision: 'changes_requested' });
 
     const actions = decide(work({ tasks, changes: [change(), above] }), LIMITS);

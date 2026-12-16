@@ -158,7 +158,7 @@ const newIssuesScope = (asked: { fromIssue?: number } | undefined) => (asked ? {
 
 // What a person asked on a PR, through the fix-findings skill and ronin's
 // actions (#836): their requests from the tablero, each answered where it
-// was asked, and the open review threads (#995). With Ajustar the threads
+// was asked, and the open review threads (#995). With fix-comments the threads
 // are what's asked, each answered and resolved in its thread when it changed
 // code; with a request in words they're context, and only the ones it
 // touches are answered. Every body here is written by whoever left it:
@@ -183,7 +183,7 @@ async function personFindings(task: {
     .join('\n');
   const threads = task.openThreads.filter((t) => t.commentId !== undefined);
   const threadList = threads.map((t) => `- Hilo con primer comentario ${t.commentId}: ${fence('THREAD', t.body)}`).join('\n');
-  // Without Ajustar, the threads are only what the request may touch (#995).
+  // Without fix-comments, the threads are only what the request may touch (#995).
   const threadsNote = task.asked.some(isFixCommentsRequest)
     ? ''
     : '\n\nNo se pidió atender estos hilos: contesta y resuelve solo los que toca lo que se pidió, y deja los demás como están.';
