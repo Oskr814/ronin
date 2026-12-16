@@ -1,4 +1,5 @@
 import { startStream } from './emit.js';
+import { converse } from './live.js';
 import { loadScript } from './script.js';
 import { SKILLS, skillOf, textsFor } from './skills.js';
 
@@ -7,7 +8,8 @@ import { SKILLS, skillOf, textsFor } from './skills.js';
 // claude (integrations/claude/process.ts), in the run's worktree: the skill
 // comes from the prompt's first line, and what it does with it from
 // skills.ts and demo/agent-script.json. It prints stream-json as claude
-// does and exits with 0, or with 1 when a step fails.
+// does and exits with 0, or with 1 when a step fails. With
+// `--input-format stream-json` it's a live conversation instead (live.ts).
 
 async function main(argv: string[]): Promise<number> {
   const prompt = argv[argv.indexOf('-p') + 1] ?? '';
@@ -37,4 +39,7 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const live = argv[argv.indexOf('--input-format') + 1] === 'stream-json';
+
+process.exitCode = live ? await converse(argv) : await main(argv);

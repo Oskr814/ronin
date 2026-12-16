@@ -11,6 +11,16 @@ export interface SkillScript {
   body?: string;
   summary?: string;
   reply?: string;
+  // The spec's sections, one per turn of its conversation (live.ts).
+  sections?: SpecSection[];
+}
+
+export interface SpecSection {
+  title: string;
+  body: string;
+  reply?: string;
+  // The answers it suggests to its question; the first one, recommended.
+  suggestions?: string[];
 }
 
 export type AgentScript = Record<string, SkillScript>;
