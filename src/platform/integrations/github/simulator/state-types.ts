@@ -122,6 +122,8 @@ export interface SimItem {
   closedAt: Date | null;
   // Set for a pull request.
   pull: SimPull | null;
+  // The numbers of its sub-issues, in the order they were attached (#1002).
+  subIssues: number[];
 }
 
 export type SimStatusState = 'pending' | 'success' | 'failure' | 'error';

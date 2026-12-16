@@ -86,6 +86,7 @@ export class LinearIssues implements IssuesIntegration {
   readonly actor: Actor;
   readonly capabilities: Readonly<IssuesCapabilities> = {
     tasks: 'none',
+    subWorks: false,
     customStates: true,
     transitions: false,
     webhooks: false,

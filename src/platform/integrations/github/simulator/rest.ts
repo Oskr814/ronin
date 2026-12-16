@@ -198,6 +198,28 @@ route('PATCH', `${REPO}/issues/(\\d+)`, (ctx) => {
   return { body: issueJson(item, ctx.api) };
 });
 
+// Sub-issues (#1002): attached by the child's id, not its number; a child
+// already attached somewhere can't be attached again.
+route('GET', `${REPO}/issues/(\\d+)/sub_issues`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  const children = item.subIssues.map((n) => ctx.sim.item(repoOf(ctx), n));
+
+  return paginated(children, ctx.query, (c) => issueJson(c, ctx.api));
+});
+
+route('POST', `${REPO}/issues/(\\d+)/sub_issues`, (ctx) => {
+  const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
+  requireWrite(ctx.viewer);
+  const child = [...ctx.sim.repo(repoOf(ctx)).items.values()].find((i) => i.id === ctx.body.sub_issue_id && !i.pull);
+  if (!child) throw validationFailed([{ resource: 'Issue', field: 'sub_issue_id', code: 'invalid' }]);
+  const attached = [...ctx.sim.repo(repoOf(ctx)).items.values()].some((i) => i.subIssues.includes(child.number));
+  if (attached) throw validationFailed([{ resource: 'Issue', field: 'sub_issue_id', code: 'already_exists' }]);
+
+  item.subIssues.push(child.number);
+
+  return { status: 201, body: issueJson(item, ctx.api) };
+});
+
 route('GET', `${REPO}/issues/(\\d+)/comments`, (ctx) => {
   const item = ctx.sim.item(repoOf(ctx), numberOf(ctx));
 

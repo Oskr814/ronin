@@ -1,5 +1,5 @@
 import type { ExternalRef, IdempotencyKey, IdentityRef } from '@platform/integrations/contract/common.js';
-import type { TaskView } from '@platform/integrations/contract/issues.js';
+import type { ExternalWork, TaskView } from '@platform/integrations/contract/issues.js';
 import type { FakeIssues } from '../issues.js';
 import type { StoredWork } from './types.js';
 
@@ -73,6 +73,11 @@ export class FakeIssuesWorld {
 
   tasks(ref: ExternalRef): TaskView[] {
     return this.fake.find(ref).tasks.map((t) => ({ ...t }));
+  }
+
+  // Its child works (#1002), as the tracker shows them, oldest first.
+  subWorks(ref: ExternalRef): ExternalWork[] {
+    return this.fake.childrenOf(this.fake.find(ref)).map((c) => this.fake.viewOf(c));
   }
 
   /** @internal */ addComment(work: StoredWork, body: string, key: IdempotencyKey | null, author: IdentityRef | null): ExternalRef {

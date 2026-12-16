@@ -31,6 +31,8 @@ export interface StoredWork {
   comments: StoredComment[];
   // The tasks as the tracker shows them.
   tasks: TaskView[];
+  // The id of the work it's a child of (#1002), if it is one.
+  parent: string | null;
   // The key of the change that closed it (world.close).
   closedBy: string | null;
   createdAt: Date;

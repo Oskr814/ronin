@@ -17,9 +17,11 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 
 3. **El issue de tracking.** El spec de ronin sigue en **el mismo issue de donde salió**: su descripción queda como la escribió la persona, con los enlaces al spec al final. El de una persona abre un issue `[spec] …` nuevo.
 
-4. **El plan:** un agente lee el spec y el código, y parte el trabajo en slices. ronin las guarda como las tareas del trabajo y las muestra en el issue como un checklist, en la sección `## Slices`. En el issue de donde salió el spec, agrega esa sección al final, sin tocar la descripción. El checklist lo escribe ronin: si lo editas a mano, ronin lo vuelve a escribir en el siguiente cambio de una slice.
+4. **El plan:** un agente lee el spec y el código, y parte el trabajo en slices, cada una con su detalle: lo que hace, sus criterios de aceptación, lo que toca, sus pruebas y de qué slices depende. ronin las guarda como las tareas del trabajo y, en GitHub Issues, crea un **sub-issue** del issue por cada una, con su detalle, sin tocar la descripción del issue. El sub-issue lo escribe ronin: si cambias su título o su descripción a mano, ronin los vuelve a escribir en el siguiente cambio de una slice. Si el plan cambia, el sub-issue de una slice que ya no está se cierra como *not planned*.
 
-5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`, o con el nombre que piden las reglas del repositorio, si las tiene (ver [El nombre de la rama](#el-nombre-de-la-rama)). ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Cada pull request sale con el [auto-merge](/ronin/referencia/acciones/#auto-merge) activado: aprobado y en verde, se mergea solo.
+   En Linear y JIRA, por ahora, las slices se ven solo en el tablero. En GitHub Issues, un spec que se planeó antes de esto, y un plan que deja las slices sin detalle, las muestran como antes: un checklist en la sección `## Slices`, al final de la descripción.
+
+5. **Una slice, un pull request**, en una rama `ronin/<issue>/slice-<n>`, o con el nombre que piden las reglas del repositorio, si las tiene (ver [El nombre de la rama](#el-nombre-de-la-rama)). ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una slice nunca cierra el issue. Su sub-issue lo enlaza, y al mergearse ronin lo cierra como completado. Cada pull request sale con el [auto-merge](/ronin/referencia/acciones/#auto-merge) activado: aprobado y en verde, se mergea solo.
 
 6. **Al mergearse la última**, ronin da el trabajo por terminado y cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que su pedido está resuelto.
 
@@ -52,7 +54,7 @@ En cada vuelta, ronin mira el pull request de la slice en curso:
 | El CI falla | Lo arregla. Si la misma falla se repite, se bloquea y avisa. |
 | El CI pasa y todavía no revisó ese commit | Revisa su propio código sin publicar nada: corrige lo crítico e importante y deja las decisiones como preguntas en la descripción. Ver [la review de ronin](/ronin/como-funciona/review/#los-pull-requests-de-ronin). |
 | Está aprobado, en verde, revisado y sin preguntas | Lo mergea el auto-merge, o espera a que lo mergee una persona. |
-| Lo mergeó una persona | Marca la slice como mergeada (también en el checklist del issue) y sigue con la siguiente. |
+| Lo mergeó una persona | Marca la slice como mergeada (cierra su sub-issue, o la marca en el checklist del issue) y sigue con la siguiente. |
 
 <Aside type="note">
 Los límites antes de bloquear están en [Cuándo se bloquea](/ronin/referencia/bloqueos/).

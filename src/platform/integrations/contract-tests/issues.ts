@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from '../contract/code.js';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
-import type { IssuesIntegration, TaskView } from '../contract/issues.js';
+import type { ExternalWork, IssuesIntegration, TaskView } from '../contract/issues.js';
 import { expectActorConsistent, expectIntegrationError, expectOptional, readAll } from './common.js';
 import { describeIssuesReads } from './issues-reads.js';
+import { describeSubWorks } from './issues-sub-works.js';
 
 // The issues role's contract battery (#501, §10). It runs against the fake
 // now and, from S3, against each real adapter with its API's recorded
@@ -28,6 +29,8 @@ export interface IssuesWorld {
   // Unless capabilities.tasks is 'none': its tasks as the tracker shows
   // them (its sub-issues, its checklist).
   tasks?(ref: ExternalRef): Promise<TaskView[]>;
+  // With capabilities.subWorks: its child works, oldest first (#1002).
+  subWorks?(ref: ExternalRef): Promise<ExternalWork[]>;
   // With capabilities.proposals: a person proposes it from the tracker.
   propose?(ref: ExternalRef): Promise<void>;
   // With capabilities.transitions: a work and a state the tracker has no way to.
@@ -76,6 +79,7 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     });
 
     describeIssuesReads(() => h);
+    describeSubWorks(() => h);
 
     it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
       expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none');

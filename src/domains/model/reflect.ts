@@ -106,7 +106,7 @@ export async function reflectWork(trx: Querier, given: ReflectedWork, shown?: Wo
 }
 
 // Queues the tasks the tracker shows (B3: the model has them, and GitHub
-// Issues shows them as its checklist), unless they're the ones queued last.
+// Issues shows them as its checklist, or as sub-issues with their detail, #1002), unless they're the ones queued last.
 // Only for a work whose tracker shows tasks: the outbox fails the operation
 // on one that doesn't. `work` is the issue the caller knows shows them: if
 // that isn't on the workspace's tracker, nothing is queued. Returns whether
@@ -120,11 +120,20 @@ export async function reflectWorkTasks(trx: Querier, work: ReflectedWork): Promi
     .leftJoin('external_refs as ref', (join) =>
       join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
     )
-    .select(['tasks.position', 'tasks.title', 'tasks.state', 'ref.external_id'])
+    .select(['tasks.id', 'tasks.position', 'tasks.title', 'tasks.body', 'tasks.depends_on', 'tasks.state', 'ref.external_id'])
     .where('tasks.work_id', '=', work.id)
     .orderBy('tasks.position')
     .execute();
-  const tasks: TaskView[] = rows.map((r) => ({ position: r.position, title: r.title, state: r.state, change: r.external_id ?? null }));
+  // With its detail (#1002): a tracker with child works makes one of each.
+  const tasks: TaskView[] = rows.map((r) => ({
+    position: r.position,
+    title: r.title,
+    state: r.state,
+    change: r.external_id ?? null,
+    key: r.id,
+    body: r.body,
+    dependsOn: r.depends_on,
+  }));
 
   const last = await trx
     .selectFrom('outbox')
@@ -152,5 +161,5 @@ export async function reflectWorkTasks(trx: Querier, work: ReflectedWork): Promi
 }
 
 function fieldsOf(t: TaskView): unknown[] {
-  return [t.position, t.title, t.state, t.change ?? null];
+  return [t.position, t.title, t.state, t.change ?? null, t.key ?? null, t.body ?? null, t.dependsOn ?? []];
 }

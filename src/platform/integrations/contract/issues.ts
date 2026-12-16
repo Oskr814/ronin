@@ -15,6 +15,11 @@ export type TasksShown = 'subtasks' | 'checklist' | 'none';
 export interface IssuesCapabilities {
   // Unless 'none', reflectTasks exists.
   tasks: TasksShown;
+  // Whether a work's tasks, when all of them have their detail (a plan's
+  // slices, #1002), are child works of it: GitHub's sub-issues. With it,
+  // reflectTasks exists too. Tasks without detail (a spec planned before,
+  // a direct issue's one task) still show as `tasks` says.
+  subWorks: boolean;
   // States of its own (In Review, QA…) instead of just open and closed.
   customStates: boolean;
   // Moving a state goes through transitions that depend on the current one
@@ -117,6 +122,12 @@ export interface TaskView {
   state: TaskState;
   // The key of its change in the code integration (owner/repo#N), if it has one.
   change: string | null;
+  // The task's own id in the model, which a child work is made once by
+  // (#1002), its detail and the positions of the tasks it needs. Without
+  // detail, it isn't a child work.
+  key?: string;
+  body?: string | null;
+  dependsOn?: number[];
 }
 
 // A work ronin creates in the tracker (#501, B7): a request from the
@@ -227,10 +238,16 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // how the tracker reads it: "Closes #12" in GitHub Issues, "Fixes ENG-12"
   // in Linear. One line, no line breaks.
   changeReference(ref: ExternalRef, opts: { closes: boolean; project: ProjectRef }): Promise<string>;
-  // Unless capabilities.tasks is 'none': the tracker shows these tasks, all
-  // of them (its sub-issues, its checklist), so repeating it writes nothing
-  // new. A checklist shows what it can: each task's title, whether it's
-  // merged and its change.
+  // Unless capabilities.tasks is 'none' and there are no subWorks: the
+  // tracker shows these tasks, all of them (its sub-issues, its checklist),
+  // so repeating it writes nothing new. A checklist shows what it can: each
+  // task's title, whether it's merged and its change.
+  //
+  // With capabilities.subWorks and every task with its detail (#1002), each
+  // is a child work of `ref`, made once by its key: its title and its detail
+  // follow the task, with the children it needs and its change; merged, it
+  // closes as done. A child ronin made for a task that's no longer there
+  // closes as not planned. One a person closed stays closed.
   reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<void>;
   // Iff capabilities.proposals.
   proposals?(cursor: Cursor | null): Promise<Page<Proposal>>;

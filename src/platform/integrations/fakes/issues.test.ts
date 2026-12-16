@@ -36,6 +36,7 @@ function harness(opts: FakeIssuesOptions = {}): () => Promise<IssuesPersonHarnes
           return 'ana';
         },
         tasks: async (ref) => fake.world.tasks(ref),
+        subWorks: async (ref) => fake.world.subWorks(ref),
         propose: async (ref) => fake.world.propose(ref, ana),
         image: async (url) => fake.images.get(url) ?? null,
         planned: async (ref) => fake.world.planned(ref),
