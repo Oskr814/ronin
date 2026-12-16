@@ -74,6 +74,28 @@ export function useAskPr(key: string) {
   };
 }
 
+// A thread of questions resolved (`on`), or open again: shown so at once.
+export function useResolveThread(key: string) {
+  const qc = useQueryClient();
+
+  return async (rootId: string, on: boolean): Promise<void> => {
+    const { resolvedBy } = (await ok(
+      client.api.items[':id'].files.questions[':qid'].resolve.$post({ param: { ...itemParam(key), qid: rootId }, json: { resolved: on } }),
+    )) as { resolvedBy: string | null };
+    qc.setQueryData<PrQuestion[]>(prQuestionsKey(key), (old) => (old ?? []).map((q) => (q.id === rootId ? { ...q, resolvedBy } : q)));
+  };
+}
+
+// A thread of questions gone, with every question in it.
+export function useDeleteThread(key: string) {
+  const qc = useQueryClient();
+
+  return async (rootId: string): Promise<void> => {
+    await ok(client.api.items[':id'].files.questions[':qid'].$delete({ param: { ...itemParam(key), qid: rootId } }));
+    qc.setQueryData<PrQuestion[]>(prQuestionsKey(key), (old) => (old ?? []).filter((q) => q.id !== rootId && q.parentId !== rootId));
+  };
+}
+
 // What a draft «Pregunta» does on a PR: it goes right away, to the
 // companion, instead of waiting for the review (#898). Null elsewhere.
 export interface Asking {
@@ -82,6 +104,10 @@ export interface Asking {
   reply: (parentId: string, question: string) => Promise<boolean>;
   // Makes the change ronin offered in its answer to that question.
   make: (questionId: string) => Promise<boolean>;
+  // Resolves the thread that question opens, or opens it again.
+  resolve: (rootId: string, on: boolean) => Promise<boolean>;
+  // Deletes that thread, for everyone.
+  remove: (rootId: string) => Promise<boolean>;
   // A «Cambio» goes right away too (part 6): ronin makes it in the PR's
   // workshop, without pushing it.
   change: (at: Omit<AskAt, 'headSha'>, request: string) => Promise<boolean>;

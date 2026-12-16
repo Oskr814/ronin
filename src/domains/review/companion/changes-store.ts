@@ -3,6 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { keptChanges, keptWhere } from './kept-store.js';
 import type { ChangeActionKind, ChangeAsked, ChangePick, ChangesView, PrChange, PrChangeAction, PrChangeStatus, SendHow } from './types.js';
+import type { StoredQuestion } from './store.js';
 
 // The changes asked of a PR's companion (#898, part 6) and what's asked of
 // them, for everyone who opens the PR. One person at a time asks for
@@ -292,6 +293,21 @@ export async function closeChanges(db: Db, repo: string, pr: number, status: 'se
 
 export async function undoneChange(db: Db, id: string): Promise<void> {
   await db.updateTable('pr_changes').set({ status: 'undone' }).where('id', '=', id).execute();
+}
+
+// The change the person agreed to in a question's thread: asked in their
+// name, on the thread's lines, as clicking Hacer el cambio would. Why it
+// can't be (someone else has changes, some are set apart), when it can't.
+export async function askAgreedChange(db: Db, q: StoredQuestion, request: string): Promise<string | null> {
+  const asked = { repo: q.repo, pr: q.pr, headSha: q.headSha, path: q.path, from: q.from, to: q.to, quote: q.quote, request, questionId: q.id };
+  try {
+    await askChange(db, asked, q.askedBy);
+
+    return null;
+  } catch (error) {
+    if (error instanceof ChangeRefused) return error.message;
+    throw error;
+  }
 }
 
 // What's asked of the pending changes, or of the ones kept apart (#1028).

@@ -39,7 +39,7 @@ import type { CompanionRequest } from './types.js';
 import { BUILD_COMMANDS, changeHandlers } from './changes.js';
 import { editResume } from './resume.js';
 import { startCompanionActions, type CompanionActions } from './actions.js';
-import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
+import { askAgreedChange, claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
 
 const request = workerRequest<CompanionRequest>();
 
@@ -207,8 +207,10 @@ async function main(): Promise<void> {
         );
         if (!result.ok || !result.reply) return finishPrQuestion(db, q.id, { error: result.reply.split('\n')[0] || 'el agente no respondió' });
 
-        // A change asked in it: offered, not made.
-        const { answer: text, proposed } = readProposed(result.reply);
+        // A change asked in it: offered, and made once the person agrees to it.
+        const { answer, proposed, apply } = readProposed(result.reply);
+        const refused = apply && proposed ? await askAgreedChange(db, q, proposed) : null;
+        const text = refused ? `${answer}\n\nNo se pudo hacer: ${refused}.` : answer;
         await finishPrQuestion(db, q.id, { answer: text, costUsd: result.cost, proposedChange: proposed });
       };
       // The light presentation (part 3): its JSON checked against the diff;

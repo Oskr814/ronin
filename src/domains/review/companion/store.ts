@@ -33,6 +33,7 @@ const COLUMNS = [
   'asked_at',
   'parent_id',
   'proposed_change',
+  'resolved_by',
 ] as const;
 type Row = {
   id: string;
@@ -51,6 +52,7 @@ type Row = {
   asked_at: Date;
   parent_id: string | null;
   proposed_change: string | null;
+  resolved_by: string | null;
 };
 
 export type StoredQuestion = PrQuestion & { repo: string; pr: number };
@@ -76,6 +78,7 @@ function toQuestion(row: Row, now = Date.now()): StoredQuestion {
     askedAt: row.asked_at.toISOString(),
     parentId: row.parent_id === null ? null : String(row.parent_id),
     proposedChange: row.proposed_change,
+    resolvedBy: row.resolved_by,
   };
 }
 
@@ -99,9 +102,44 @@ export async function askPrQuestion(db: Db, q: Asked, by: string): Promise<Store
     })
     .returning(COLUMNS)
     .executeTakeFirstOrThrow();
+  // A reply in a resolved thread opens it again.
+  if (q.parentId) await resolveThread(db, q.repo, q.pr, q.parentId, null);
   told(db, q.repo, q.pr);
 
   return toQuestion(row);
+}
+
+// A thread gone, with every question in it (they go with the one that opens
+// it), for anyone who opens the PR. Anyone who can ask can delete one, as
+// on GitHub whoever can write deletes a comment. A change made from it
+// stays, without the link back. False when there's no such thread.
+export async function deleteThread(db: Db, repo: string, pr: number, rootId: string): Promise<boolean> {
+  const done = await db
+    .deleteFrom('pr_questions')
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('id', '=', rootId)
+    .where('parent_id', 'is', null)
+    .executeTakeFirst();
+  told(db, repo, pr);
+
+  return Number(done.numDeletedRows) > 0;
+}
+
+// A thread resolved by `by`, or open again (null), on the question that
+// opens it. False when there's no such thread.
+export async function resolveThread(db: Db, repo: string, pr: number, rootId: string, by: string | null): Promise<boolean> {
+  const done = await db
+    .updateTable('pr_questions')
+    .set({ resolved_by: by, resolved_at: by ? sql`now()` : null })
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('id', '=', rootId)
+    .where('parent_id', 'is', null)
+    .executeTakeFirst();
+  told(db, repo, pr);
+
+  return Number(done.numUpdatedRows) > 0;
 }
 
 export async function listPrQuestions(db: Db, repo: string, pr: number): Promise<PrQuestion[]> {

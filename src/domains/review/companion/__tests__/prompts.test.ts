@@ -21,6 +21,7 @@ const Q: StoredQuestion = {
   askedAt: '2026-12-07T00:00:00Z',
   parentId: null,
   proposedChange: null,
+  resolvedBy: null,
 };
 const FILE = { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3 +3 @@\n-const x = 30;\n+const x = 40;' } as never;
 
@@ -32,12 +33,13 @@ describe("the companion's messages", () => {
     expect(text).toContain('const x = 40;');
     expect(text).toContain('+const x = 40;');
     expect(text).toContain('¿Por qué 40?');
+    expect(text).toContain('respóndelo de cero');
     expect(text).not.toContain('Ojo');
   });
 
   it('goes on in a thread with what was asked and answered before in it', () => {
     // Arrange
-    const first = { ...Q, status: 'answered' as const, answer: 'Es el límite del carrito.' };
+    const first = { ...Q, status: 'answered' as const, answer: 'Es el límite del carrito.', proposedChange: 'Subirlo a 50' };
     const next = { ...Q, id: '2', parentId: '1', question: '¿Y si pasa de 40?' };
 
     // Act
@@ -45,8 +47,9 @@ describe("the companion's messages", () => {
 
     // Assert
     expect(text).toContain('ana-dev sigue la conversación sobre `src/a.ts`, líneas 3–5');
-    expect(text).toContain('**ana-dev:** ¿Por qué 40?\n\n**Tú:** Es el límite del carrito.');
+    expect(text).toContain('**ana-dev:** ¿Por qué 40?\n\n**Tú:** Es el límite del carrito.\n\nCAMBIO: Subirlo a 50');
     expect(text).toContain('Lo que pregunta ahora: ¿Y si pasa de 40?');
+    expect(text).not.toContain('respóndelo de cero');
     expect(text).toContain('const x = 40;');
   });
 
@@ -56,8 +59,16 @@ describe("the companion's messages", () => {
     const plain = readProposed('Es el tope del carrito.');
 
     // Assert
-    expect(offered).toEqual({ answer: 'Cambiaría el 40 por 50 en `src/a.ts`.', proposed: 'Poner 50 en vez de 40' });
-    expect(plain).toEqual({ answer: 'Es el tope del carrito.', proposed: null });
+    expect(offered).toEqual({ answer: 'Cambiaría el 40 por 50 en `src/a.ts`.', proposed: 'Poner 50 en vez de 40', apply: false });
+    expect(plain).toEqual({ answer: 'Es el tope del carrito.', proposed: null, apply: false });
+  });
+
+  it('tells a change the person agreed to, to make it then', () => {
+    // Act
+    const agreed = readProposed('Pongo 60 en las dos listas.\n\n**APLICAR:** Poner 60 en `src/a.ts` y `src/b.ts`');
+
+    // Assert
+    expect(agreed).toEqual({ answer: 'Pongo 60 en las dos listas.', proposed: 'Poner 60 en `src/a.ts` y `src/b.ts`', apply: true });
   });
 
   it('warns when the clone is on another commit', () => {

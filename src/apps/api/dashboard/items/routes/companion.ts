@@ -5,7 +5,17 @@ import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middlewar
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
 import { ensureCompanion, keepCompanion } from '@domains/review/companion/launch.js';
-import { askPrQuestion, listPrQuestions, MAX_PR_QUESTION, MAX_PR_QUOTE, prQuestion, stampCompanion, threadOpener } from '@domains/review/companion/store.js';
+import {
+  askPrQuestion,
+  listPrQuestions,
+  MAX_PR_QUESTION,
+  MAX_PR_QUOTE,
+  prQuestion,
+  stampCompanion,
+  threadOpener,
+  resolveThread,
+  deleteThread,
+} from '@domains/review/companion/store.js';
 import type { Asked, ChangeActionKind, ChangeAsked, SendHow } from '@domains/review/companion/types.js';
 import { askChange, askChangeAction, ChangeRefused, listChanges, MAX_CHANGE_REQUEST } from '@domains/review/companion/changes-store.js';
 import { prOfItem } from '../service.js';
@@ -82,6 +92,35 @@ export function companionRoutes() {
         log.info(`tablero: ${c.env.session.login} preguntó sobre ${repo}#${ctx.prNumber} ${at.path}${at.parentId ? ' (en un hilo)' : ''}`);
 
         return c.json({ question: asked }, 200);
+      })
+      // { resolved }: a thread of questions resolved, or open again, for everyone, as a review's on GitHub.
+      .post('/:id/files/questions/:qid/resolve', onlyJson, jsonBody(MAX_BODY, 'falta si se resuelve'), anyObject(), async (c) => {
+        const given = c.req.valid('json');
+        const ctx = await prOfItem(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+
+        if (typeof given.resolved !== 'boolean') return c.json({ error: 'falta si se resuelve' }, 400);
+        const qid = c.req.param('qid');
+        const by = given.resolved ? c.env.session.login : null;
+        const done = /^\d+$/.test(qid) && (await resolveThread(getDb(), ctx.entry.productRepo, ctx.prNumber, qid, by));
+        if (!done) return c.json({ error: 'esa conversación ya no está' }, 404);
+
+        return c.json({ resolvedBy: by }, 200);
+      })
+      // A thread of questions gone for everyone.
+      .delete('/:id/files/questions/:qid', async (c) => {
+        const ctx = await prOfItem(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_PR, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+
+        const qid = c.req.param('qid');
+        const done = /^\d+$/.test(qid) && (await deleteThread(getDb(), ctx.entry.productRepo, ctx.prNumber, qid));
+        if (!done) return c.json({ error: 'esa conversación ya no está' }, 404);
+
+        return c.json({}, 200);
       })
       // The changes asked of the companion (part 6), and who owns the pending ones.
       .get('/:id/changes', async (c) => {

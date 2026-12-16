@@ -7,8 +7,20 @@ vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: vi.fn(() =>
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { launchWorker } = await import('@platform/workers/worker-launch.js');
-const { askPrQuestion, claimNext, companionAges, failWaiting, finishPrQuestion, listPrQuestions, prThread, requeue, stampCompanion, threadOpener } =
-  await import('../store.js');
+const {
+  askPrQuestion,
+  claimNext,
+  companionAges,
+  deleteThread,
+  failWaiting,
+  finishPrQuestion,
+  listPrQuestions,
+  prThread,
+  requeue,
+  resolveThread,
+  stampCompanion,
+  threadOpener,
+} = await import('../store.js');
 const { askChange, ChangeRefused } = await import('../changes-store.js');
 const { ensureCompanion, keepCompanion } = await import('../launch.js');
 const { claimPresentation, getPresentation, requestPresentation } = await import('@domains/review/present/store.js');
@@ -65,6 +77,41 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's companion: its questions and its pro
     ]);
     expect(opener?.id).toBe(first.id);
     expect(twice).toBeInstanceOf(ChangeRefused);
+  });
+
+  it('resolves a thread on its first question, and a reply in it opens it again', async () => {
+    // Arrange
+    const first = await askPrQuestion(db, AT, 'ana-dev');
+    const reply = await askPrQuestion(db, { ...AT, question: 'Hazlo 50', parentId: first.id }, 'ana-dev');
+
+    // Act
+    const onReply = await resolveThread(db, AT.repo, AT.pr, reply.id, 'luis-dev');
+    const done = await resolveThread(db, AT.repo, AT.pr, first.id, 'luis-dev');
+    const resolved = (await listPrQuestions(db, AT.repo, AT.pr)).find((q) => q.id === first.id)?.resolvedBy;
+    await askPrQuestion(db, { ...AT, question: 'Y en la otra lista', parentId: first.id }, 'ana-dev');
+    const reopened = (await listPrQuestions(db, AT.repo, AT.pr)).find((q) => q.id === first.id)?.resolvedBy;
+
+    // Assert
+    expect(onReply).toBe(false);
+    expect(done).toBe(true);
+    expect(resolved).toBe('luis-dev');
+    expect(reopened).toBeNull();
+  });
+
+  it('deletes a thread with its replies, by anyone, and leaves the change made from it', async () => {
+    // Arrange
+    const first = await askPrQuestion(db, AT, 'ana-dev');
+    const reply = await askPrQuestion(db, { ...AT, question: 'Hazlo 50', parentId: first.id }, 'ana-dev');
+    await askChange(db, { ...AT, request: 'Poner 50', questionId: reply.id }, 'ana-dev');
+
+    // Act
+    const onReply = await deleteThread(db, AT.repo, AT.pr, reply.id);
+    const done = await deleteThread(db, AT.repo, AT.pr, first.id);
+
+    // Assert
+    expect([onReply, done]).toEqual([false, true]);
+    expect(await listPrQuestions(db, AT.repo, AT.pr)).toEqual([]);
+    expect(await db.selectFrom('pr_changes').select(['request', 'question_id']).execute()).toEqual([{ request: 'Poner 50', question_id: null }]);
   });
 
   it('fails what still waits when the process cannot go on, and what was left unanswered too long', async () => {

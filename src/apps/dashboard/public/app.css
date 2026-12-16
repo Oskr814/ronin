@@ -4257,6 +4257,20 @@ table.fdiff td.asked {
   padding: var(--s-1) var(--s-3);
   font-size: 12px;
 }
+/* The turns hidden in the middle of a long thread, as GitHub's hidden items. */
+.dthread .tmore {
+  display: block;
+  width: 100%;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-top: 1px dashed var(--rule);
+  border-bottom: 1px dashed var(--rule);
+  background: var(--panel);
+  color: var(--link, var(--muted));
+  font-size: 12.5px;
+  text-align: center;
+  cursor: pointer;
+}
 .dcomp {
   margin: var(--s-2) var(--s-3) var(--s-2) var(--s-7);
   max-width: 780px;
