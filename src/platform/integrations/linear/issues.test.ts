@@ -57,6 +57,10 @@ async function harness(): Promise<IssuesHarness> {
         const file = sim.files.get(url);
         return file ? { name: file.name, contentType: file.contentType, size: file.size } : null;
       },
+      subWorks: async (r) => {
+        const children = [...sim.issues.values()].filter((i) => i.parentId === r.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        return Promise.all(children.map((c) => issues.get(ref(c.id))));
+      },
       rateLimitNext: async () => sim.rateLimitNext(),
     },
   };

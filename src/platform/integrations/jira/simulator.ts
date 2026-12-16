@@ -28,6 +28,8 @@ interface SimIssue {
   property: { key?: string } | null;
   // The issue type's id it was created as (#1022).
   type?: string;
+  // The key of the epic it's in (#1002).
+  parent?: string | null;
   created: string;
   updated: string;
 }
@@ -180,6 +182,8 @@ export class JiraSimulator {
         created: i.created.replace('Z', '+0000'),
         updated: i.updated.replace('Z', '+0000'),
         project: { key: i.project },
+        issuetype: { id: i.type ?? '3', hierarchyLevel: TYPES.find((t) => t.id === (i.type ?? '3'))?.hierarchyLevel ?? 0 },
+        ...(i.parent ? { parent: { key: i.parent, fields: { issuetype: { hierarchyLevel: 1 } } } } : {}),
       },
       ...(withKey ? { properties: i.property ? { ronin: i.property } : {} } : {}),
     };
@@ -230,7 +234,10 @@ export class JiraSimulator {
     if (method === 'POST' && p === '/rest/api/3/issue') {
       const project = b.fields?.project?.key as string;
       if (!this.projects.has(project)) return reply(400, { errorMessages: [], errors: { project: 'Specify a valid project ID or key' } });
-      if (b.fields?.issuetype?.id !== '3' && b.fields?.issuetype?.id !== '2') return reply(400, { errors: { issuetype: 'Specify a valid issue type' } });
+      if (!['1', '2', '3'].includes(b.fields?.issuetype?.id)) return reply(400, { errors: { issuetype: 'Specify a valid issue type' } });
+      const parent = b.fields.parent?.key ? this.find(b.fields.parent.key) : null;
+      if (b.fields.parent && (b.fields.issuetype.id === '1' || parent?.type !== '1'))
+        return reply(400, { errors: { parent: 'El padre tiene que ser un épico' } });
       const labels = (b.fields.labels ?? []) as string[];
       if (labels.some((l) => /\s/.test(l))) return reply(400, { errors: { labels: 'Labels cannot contain spaces' } });
       const issue = this.createIssue(project, { summary: b.fields.summary, by: this.viewer });
@@ -239,6 +246,7 @@ export class JiraSimulator {
       issue.assignee = b.fields.assignee?.accountId ?? null;
       issue.property = (b.properties ?? []).find((x: { key: string }) => x.key === 'ronin')?.value ?? null;
       issue.type = b.fields.issuetype.id;
+      issue.parent = parent?.key ?? null;
       return reply(201, { id: issue.id, key: issue.key });
     }
 
@@ -251,6 +259,7 @@ export class JiraSimulator {
     if (method === 'PUT' && sub === '') {
       if (b.fields?.description !== undefined) issue.description = b.fields.description;
       if (b.fields?.summary !== undefined) issue.summary = b.fields.summary;
+      if (b.fields?.parent !== undefined) issue.parent = b.fields.parent?.key ?? null;
       for (const op of (b.update?.labels ?? []) as Array<{ add?: string; remove?: string }>) {
         if (op.add && !issue.labels.includes(op.add)) issue.labels.push(op.add);
         if (op.remove) issue.labels = issue.labels.filter((l) => l !== op.remove);
@@ -334,6 +343,8 @@ export class JiraSimulator {
     for (const clause of clauses) {
       let m: RegExpExecArray | null;
       if ((m = /^project = "(.+)"$/.exec(clause))) found = found.filter((i) => i.project === m![1]);
+      else if ((m = /^parent = "(.+)"$/.exec(clause))) found = found.filter((i) => i.parent === m![1]);
+      else if ((m = /^issuetype = "(.+)"$/.exec(clause))) found = found.filter((i) => (i.type ?? '3') === m![1]);
       else if (clause === 'statusCategory != Done') found = found.filter((i) => this.statusOf(i.id).category !== 'done');
       else if (clause === 'assignee = currentUser()') found = found.filter((i) => i.assignee === this.viewer);
       else if (clause === 'reporter = currentUser()') found = found.filter((i) => i.reporter === this.viewer);

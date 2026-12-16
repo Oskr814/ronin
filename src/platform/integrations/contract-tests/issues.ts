@@ -82,7 +82,7 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     describeSubWorks(() => h);
 
     it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
-      expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none');
+      expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none' || issues.capabilities.subWorks);
       expectOptional(issues, 'proposals', issues.capabilities.proposals);
       for (const op of ['planning', 'createProject', 'setCycle'] as const) expectOptional(issues, op, issues.capabilities.planning);
     });
@@ -413,7 +413,7 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     });
 
     it('muestra las tareas como puede, y repetirlo no escribe nada', async (ctx) => {
-      if (!issues.reflectTasks) return ctx.skip();
+      if (!issues.reflectTasks || issues.capabilities.tasks === 'none') return ctx.skip();
       if (!h.world.tasks) throw new Error('si muestra tareas, el harness tiene que dar tasks');
 
       const ref = await h.world.createWork({ title: 'Con tareas', body: 'Lo que pidió una persona' });

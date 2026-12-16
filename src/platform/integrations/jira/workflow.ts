@@ -197,11 +197,21 @@ export class JiraWorkflow {
     await this.client.request('POST', `/rest/api/3/issue/${node.id}/transitions`, { transition: { id: transition.id } });
   }
 
-  private issueTypes(): Promise<IssueType[]> {
+  // The project's epic type, the level above the standard ones (#1002): what
+  // the slices of a work are grouped in. null if the project has none.
+  async epicType(): Promise<string | null> {
+    return (await this.allTypes()).find((t) => !t.subtask && t.hierarchyLevel === 1)?.id ?? null;
+  }
+
+  private async issueTypes(): Promise<IssueType[]> {
+    return (await this.allTypes()).filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0);
+  }
+
+  private allTypes(): Promise<IssueType[]> {
     return this.typesRead.get(() =>
       this.client
         .request<{ issueTypes?: IssueType[]; values?: IssueType[] }>('GET', `/rest/api/3/issue/createmeta/${encodeURIComponent(this.project)}/issuetypes`)
-        .then((data) => (data.issueTypes ?? data.values ?? []).filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0)),
+        .then((data) => data.issueTypes ?? data.values ?? []),
     );
   }
 

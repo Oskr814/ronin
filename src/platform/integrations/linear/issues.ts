@@ -13,8 +13,11 @@ import {
   type Planning,
   type WorkComment,
   type WorkImage,
+  type TaskView,
   type WorkReflection,
 } from '../contract/issues.js';
+import { reflectLinearSubWorks } from './sub-works.js';
+import { uploadImage } from './upload.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
 import { teamWorkActivity } from './activity.js';
@@ -86,7 +89,7 @@ export class LinearIssues implements IssuesIntegration {
   readonly actor: Actor;
   readonly capabilities: Readonly<IssuesCapabilities> = {
     tasks: 'none',
-    subWorks: false,
+    subWorks: true,
     customStates: true,
     transitions: false,
     webhooks: false,
@@ -323,23 +326,15 @@ export class LinearIssues implements IssuesIntegration {
     return (data.issue?.attachments.nodes ?? []).some((a) => same(a.url) === same(url));
   }
 
-  // Linear signs a URL for the file, which goes there as is; the asset's URL
-  // is what a description shows it with. Only people of the organization
-  // see it.
-  async uploadImage(image: WorkImage): Promise<string> {
-    const data = await this.client.request<{
-      fileUpload: { success: boolean; uploadFile: { uploadUrl: string; assetUrl: string; headers: Array<{ key: string; value: string }> } | null };
-    }>('RoninUpload', Q.upload, { contentType: image.contentType, filename: image.name, size: image.data.byteLength });
-    const file = data.fileUpload.uploadFile;
-    if (!data.fileUpload.success || !file) throw new IntegrationError('invalid', `Linear no dio dónde subir ${image.name}`);
+  // Linear signs a URL for the file, which goes there as is (upload.ts).
+  uploadImage(image: WorkImage): Promise<string> {
+    return uploadImage(this.client, image);
+  }
 
-    const headers = Object.fromEntries([
-      ['Content-Type', image.contentType],
-      ['Cache-Control', 'public, max-age=31536000'],
-      ...file.headers.map((h) => [h.key, h.value]),
-    ]);
-    await this.client.upload(file.uploadUrl, headers, image.data);
-    return file.assetUrl;
+  // With the detail of every task, its sub-issues (#1002, sub-works.ts).
+  // Without it, Linear doesn't show them (capabilities.tasks).
+  reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<void> {
+    return reflectLinearSubWorks(this, { client: this.client, teamId: this.teamId }, ref, tasks);
   }
 
   // The team's projects (with a summary of each), its current and coming

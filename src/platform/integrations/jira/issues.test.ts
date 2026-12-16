@@ -58,6 +58,14 @@ async function harness(): Promise<IssuesHarness & { sim: JiraSimulator }> {
         sim.forbidden.add('Tareas por hacer → Finalizada');
         return { ref: made, state: 'done' };
       },
+      // The issues of the epic its slices are in: the work's own, or the one ronin made and put it in (#1002).
+      subWorks: async (r) => {
+        const work = sim.issues.get(r.id)!;
+        const epic = work.type === '1' ? work.key : work.parent;
+        const children = [...sim.issues.values()].filter((i) => epic && i.parent === epic && i.property?.key?.startsWith('task:'));
+
+        return Promise.all(children.map((c) => issues.get(ref(c.id))));
+      },
       rateLimitNext: async () => sim.rateLimitNext(),
     },
   };
@@ -84,7 +92,7 @@ describe('JiraIssues', () => {
     expect(issues.actor).toEqual({ profile: 'personal', distinctActor: false, identity: { id: sim.viewer, login: 'ronin' } });
     expect(issues.capabilities).toEqual({
       tasks: 'none',
-      subWorks: false,
+      subWorks: true,
       customStates: true,
       transitions: true,
       webhooks: false,
