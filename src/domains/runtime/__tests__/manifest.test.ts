@@ -82,6 +82,18 @@ describe('parseAppManifest', () => {
     expect(() => parseAppManifest('{"apps":{}}')).toThrow(/al menos una aplicación/);
   });
 
+  it("takes a repo that only prepares the agent's environment, with no app (#1044)", () => {
+    const parsed = parseAppManifest('{"agent": {"setup": {"steps": [{"run": "mise install"}]}}}');
+
+    expect(parsed.apps).toEqual({});
+  });
+
+  it('rejects an agent setup that is wrong, next to valid apps', () => {
+    const raw = JSON.stringify({ ...JSON.parse(manifest({})), agent: { setup: { steps: [{ run: 'x' }], env: { PATH: '/x' } } } });
+
+    expect(() => parseAppManifest(raw)).toThrow(/ronin\.app\.json\.agent\.setup\.env no puede definir PATH/);
+  });
+
   it('rejects invalid JSON', () => {
     expect(() => parseAppManifest('{')).toThrow(/no es JSON válido/);
   });
