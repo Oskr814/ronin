@@ -58,9 +58,9 @@ export interface ChangeDeps {
 type Done = 'done' | 'busy';
 
 // What the agent may run besides `ronin-act`, as its clone's sealed user:
-// the tools a repository builds and checks itself with, for what a refused
-// commit asks (a package of the monorepo built before the linter reads its
-// types). The same user's runs of ronin run anything, sealed as this. What
+// the tools a repository builds and checks itself with, for the tests of
+// what it changed and for what a refused commit asks (a package of the
+// monorepo built before the linter reads its types). The same user's runs of ronin run anything, sealed as this. What
 // goes in the commit is still what it wrote with Edit and Write, and deleted
 // with `git rm`: what these commands leave (a build, a store) stays out.
 export const BUILD_COMMANDS = ['pnpm', 'npm', 'npx', 'yarn', 'bun', 'make', 'bundle', 'uv', 'poetry', 'go', 'cargo', 'mvn', 'gradle', './gradlew', 'composer'];
