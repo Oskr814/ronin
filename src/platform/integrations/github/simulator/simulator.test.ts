@@ -137,6 +137,25 @@ describe('simulador de GitHub: pull requests', () => {
     expect(await getPull(pull.number)).toMatchObject({ state: 'closed', merged: true, merged_by: { login: 'beto' } });
   });
 
+  it('al mergear en la rama principal cierra los issues que dice su descripción', async () => {
+    const closes = (await ana.rest<Issue>('POST', `/repos/${REPO}/issues`, { title: 'Uno' })).data;
+    const stays = (await ana.rest<Issue>('POST', `/repos/${REPO}/issues`, { title: 'Dos' })).data;
+    gh.sim.push(REPO, 'feature/b');
+    const pull = (
+      await ana.rest<Pull>('POST', `/repos/${REPO}/pulls`, {
+        title: 'B',
+        head: 'feature/b',
+        base: 'main',
+        body: `Closes #${closes.number}, ve #${stays.number}`,
+      })
+    ).data;
+
+    await beto.rest('PUT', `/repos/${REPO}/pulls/${pull.number}/merge`, {});
+
+    expect((await ana.rest<Issue>('GET', `/repos/${REPO}/issues/${closes.number}`)).data).toMatchObject({ state: 'closed', state_reason: 'completed' });
+    expect((await ana.rest<Issue>('GET', `/repos/${REPO}/issues/${stays.number}`)).data.state).toBe('open');
+  });
+
   it('con reglas en la base, no mergea sin aprobación ni checks', async () => {
     gh.sim.protect(REPO, 'main', { requiredApprovals: 1, requiredChecks: ['ci'] });
     const pull = await open('feature/a');

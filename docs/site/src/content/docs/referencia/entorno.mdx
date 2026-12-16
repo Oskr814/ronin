@@ -72,6 +72,7 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 |---|---|---|
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | — | La cuenta que manda los correos, con una contraseña de aplicación. Opcionales en modo personal. |
 | `NOTIFY_TO` | — | Respaldo: a quién va lo que nadie eligió recibir en Ajustes. |
+| `RONIN_MAIL_DIR` | — | Para la demo y el desarrollo: una carpeta donde ronin deja cada correo como un archivo `<fecha>-<n>.json` (`to`, `subject`, `text`, `html`) en vez de mandarlo. No sale ningún correo, y `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` dejan de ser obligatorias. |
 
 Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 
@@ -91,6 +92,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_MD_IMAGE_HOSTS` | — | Hosts extra cuyas imágenes de un comentario el tablero trae por `/api/md-images`. Sonar (`sonarsource.github.io`, `sonarcloud.io`) ya va. Coma-separados, solo el hostname (`cdn.example.com`). La CSP no cambia: el navegador solo pide a ronin. |
 | `DASHBOARD_ADMINS` | — | Los administradores de respaldo. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
+| `RONIN_PUBLISH_DASHBOARD` | — | Con `off`, el contenedor no publica el tablero en la tailnet al arrancar (`tailscale serve`). Para donde no hay sidecar de Tailscale, como [la demo](/ronin/contribuir/demo/), que publica el puerto del tablero por su cuenta. |
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda: los repositorios, los workspaces, el equipo, Ajustes, Despliegues, Reuniones y el Portal. **Obligatoria:** sin ella, ronin no arranca. Ver [La base de datos](/ronin/operar/base-de-datos/). |
 | `RONIN_PG_PASSWORD`, `RONIN_PG_PORT` | — | La contraseña y el puerto local del Postgres de `compose.postgres.yml`. |
 | `TEST_DATABASE_URL` | — | Solo para las pruebas que necesitan un Postgres real. |

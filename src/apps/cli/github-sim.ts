@@ -1,6 +1,6 @@
 // The simulated GitHub as a service (#1018), for the demo's compose:
 //   node dist/apps/cli/github-sim.js
-// SIM_HOST (0.0.0.0), SIM_PORT (3961), SIM_GIT_ROOT (required: where the bare
+// SIM_HOST (0.0.0.0), SIM_PORT (3971), SIM_GIT_ROOT (required: where the bare
 // repos go), SIM_WEB_URL (the address a browser opens, for the links) and
 // SIM_USERS (login:token:permission, separated by commas).
 import { startGithubSimulator } from '@platform/integrations/github/simulator/server.js';
@@ -12,7 +12,7 @@ if (!gitRoot) {
   process.exit(1);
 }
 
-const port = Number(process.env.SIM_PORT || 3961);
+const port = Number(process.env.SIM_PORT || 3971);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
   console.error(`SIM_PORT no es un puerto válido: ${process.env.SIM_PORT}`);
   process.exit(1);

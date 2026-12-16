@@ -1,0 +1,81 @@
+---
+title: "La demo"
+description: "pnpm demo levanta ronin con un GitHub simulado, un Claude con guion y datos inventados, para probar el tablero sin tocar nada real."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`pnpm demo up` levanta un ronin completo en tu máquina, sin cuentas ni credenciales: el tablero, el planificador y el runner, con un GitHub simulado, un Claude que sigue un guion y datos inventados. Sirve para ver un cambio del tablero con datos, para mostrar ronin y para que un agente pruebe un flujo de punta a punta.
+
+Nada de la demo sale de tu máquina: no habla con GitHub, ni con Anthropic, ni manda correos. Si encuentra una credencial real en su entorno, no arranca.
+
+## Levantarla
+
+Hace falta Docker, `node` y `pnpm`:
+
+```bash
+pnpm demo up      # la baja si estaba, construye ronin:demo, siembra y la levanta
+pnpm demo check   # con la demo arriba, que ande de punta a punta
+pnpm demo logs    # el log de ronin
+pnpm demo down    # la baja; no queda nada
+```
+
+`up` siempre empieza de cero: baja la anterior, construye la imagen `ronin:demo` desde el checkout, siembra el GitHub simulado y la base, levanta ronin y hace los primeros pasos en el tablero (abajo). Tarda unos minutos y, al terminar, dice dónde entrar:
+
+| | |
+|---|---|
+| El tablero | `http://localhost:3970` |
+| El GitHub simulado | `http://127.0.0.1:3971` |
+
+Si esos puertos están ocupados, `RONIN_DEMO_PORT` y `RONIN_DEMO_SIM_PORT` eligen otros: `RONIN_DEMO_PORT=3980 RONIN_DEMO_SIM_PORT=3981 pnpm demo up`. Los demás comandos tienen que llevar los mismos puertos.
+
+<Aside>
+La demo es el proyecto de compose `ronin-demo` (`compose.demo.yml`): no comparte nada con otra instalación de ronin en la misma máquina. La base y los repositorios viven en memoria, así que `down` no deja nada.
+</Aside>
+
+## Las cuentas
+
+| Cuenta | Correo | Contraseña | Qué puede |
+|---|---|---|---|
+| `demo-admin` | `persona@gmail.com` | `demo-admin-1234` | Todo: es administrador. |
+| `demo-lectura` | `lectura@gmail.com` | `demo-lectura-1234` | Ver el workspace `northwind`, sin acciones. |
+
+El workspace `northwind` tiene un repositorio, `northwind/shoppingcart`, con issues y un pull request de dos personas inventadas, `ana` y `beto`. `demo-admin` tiene conectada la cuenta de GitHub de `ana`: lo que hace en el tablero (aprobar, comentar) lo firma ella en el simulador.
+
+## Qué hace al arrancar
+
+Antes de dar la URL, `up` hace en el tablero, como `demo-admin`, lo que haría una persona los primeros minutos:
+
+- delega «Agregar el filtro por estado» a ronin, que lo planifica, lo implementa y abre su pull request;
+- comenta en «El total del carrito no redondea los centavos»;
+- empieza el spec de «Mostrar el descuento en el resumen del carrito»;
+- pide un enlace para cambiar la contraseña de `demo-lectura`, que es el primer correo del buzón.
+
+ronin también revisa el pull request de `beto`, «Guardar el carrito entre visitas».
+
+## Qué anda y qué no
+
+**Anda:** el tablero entero con sus permisos, delegar un issue y ver su pull request, sus archivos y su diff, comentar, aprobar con auto-merge y ver el merge (el issue se cierra), la review de ronin, el spec y los comandos que tienen guion.
+
+**No anda:**
+
+- **Las previews, los prototipos y la exploración:** la demo no tiene Docker propio ni Tailscale.
+- **El portal de pedidos:** la demo no tiene webhooks, así que no hay un listener público.
+- **Linear y JIRA:** los issues son los del GitHub simulado.
+- **Un Claude o un Codex de verdad:** lo que ronin le pide a su agente lo contesta el guion. A lo que no está en el guion, contesta que no tiene guion.
+- **Abrirla como preview de ronin:** va en un paso posterior. Por ahora se levanta con `pnpm demo up`.
+
+Sin webhooks, ronin se entera de lo que cambia en el simulador (un merge, una aprobación) con la sonda de cada repositorio, que pasa cada 1 a 10 minutos: eso es lo que tarda en verse en el tablero.
+
+Los correos no salen: quedan en un buzón dentro del contenedor, un archivo JSON por correo:
+
+```bash
+docker compose -p ronin-demo -f compose.demo.yml exec ronin ls /data/mail
+```
+
+## Cambiar el guion y la semilla
+
+- **La semilla,** en `demo/seed.json`: el repositorio y sus archivos, las personas, los issues (con `then`: el que se delega, el que se comenta y el del spec) y los pull requests con sus hilos.
+- **El guion,** en `demo/agent-script.json`: qué escribe el Claude de la demo en cada tipo de corrida (planificar, implementar, revisar, el spec…), con los archivos que cambia.
+
+Los dos van dentro de la imagen: el próximo `pnpm demo up` la construye con lo que cambiaste. Los datos siguen la regla de todo el repositorio: inventados, con los marcadores de [`AGENTS.md`](https://github.com/Oskr814/ronin/blob/main/AGENTS.md#el-repositorio-es-público).

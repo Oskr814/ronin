@@ -46,9 +46,11 @@ clone_missing() {
 # shares its network with the Tailscale sidecar, so `tailscale serve`, through
 # the sidecar's socket, publishes it on the tailnet as
 # scripts/setup-server-service.sh does on a runner installed by hand. In the
-# background: the sidecar may still be starting.
+# background: the sidecar may still be starting. RONIN_PUBLISH_DASHBOARD=off
+# skips it, where there's no sidecar (the demo publishes the port itself).
 publish_dashboard() {
   [ -n "${DASHBOARD_SESSION_SECRET:-}" ] || return 0
+  [ "${RONIN_PUBLISH_DASHBOARD:-}" = off ] && return 0
   local https="${DASHBOARD_TAILNET_HTTPS_PORT:-8443}" local_port="${SERVER_TAILNET_PORT:-3940}"
   for _ in $(seq 1 60); do
     if tailscale serve --bg --https="$https" "http://127.0.0.1:$local_port" >/dev/null 2>&1; then

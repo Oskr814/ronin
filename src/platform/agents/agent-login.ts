@@ -91,7 +91,7 @@ export async function loginBack(kind: string, account: string, now = new Date())
 async function tell(who: string, hint: string): Promise<void> {
   const text = `${who} perdió su sesión: ronin no lanza sus agentes hasta que se vuelva a iniciar. ${hint}\n\nronin vuelve a probar cada ${LOGIN_RETRY_MS / 60_000} minutos, y sigue solo cuando la sesión vuelve.`;
   log.error(text);
-  if (!config.gmailUser) return;
+  if (!config.gmailUser && !config.mailDir) return;
 
   // Outside a repo's run (teamTo throws there), NOTIFY_TO.
   const to = await Promise.resolve()

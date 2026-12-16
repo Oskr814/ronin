@@ -1,0 +1,70 @@
+{
+  "notes": [
+    "Sin exploración: en src/domains/explorations/ no hay una función que cree una sin agente (una exploración es el pull request que abre su corrida)."
+  ],
+  "repo": {
+    "fullName": "northwind/shoppingcart",
+    "requiredApprovals": 1,
+    "files": {
+      "README.md": "# shoppingcart\n\nLa tienda de Northwind: el carrito, sus pedidos y su resumen.\n\n## Cómo correrla\n\n```sh\nnpm install\nnpm test\n```\n",
+      "package.json": "{\n  \"name\": \"shoppingcart\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+      "src/carrito/carrito.ts": "export interface Linea {\n  producto: string;\n  precio: number;\n  cantidad: number;\n}\n\nexport function total(lineas: Linea[]): number {\n  return lineas.reduce((suma, linea) => suma + linea.precio * linea.cantidad, 0);\n}\n",
+      "src/carrito/resumen.ts": "import { total, type Linea } from './carrito.js';\n\nexport function resumen(lineas: Linea[]): string {\n  return `${lineas.length} productos, total ${total(lineas)}`;\n}\n",
+      "src/pedidos/pedido.ts": "export type Estado = 'pendiente' | 'enviado' | 'entregado' | 'cancelado';\n\nexport interface Pedido {\n  numero: number;\n  cliente: string;\n  estado: Estado;\n  total: number;\n}\n",
+      "src/pedidos/lista.ts": "import type { Pedido } from './pedido.js';\n\nexport function listaDePedidos(pedidos: Pedido[]): Pedido[] {\n  return [...pedidos].sort((a, b) => b.numero - a.numero);\n}\n"
+    }
+  },
+  "people": [
+    { "login": "ana", "token": "ghp_sim_demo_ana" },
+    { "login": "beto", "token": "ghp_sim_demo_beto" }
+  ],
+  "issues": [
+    {
+      "title": "Agregar el filtro por estado",
+      "body": "La lista de pedidos muestra todos juntos. Hace falta poder ver solo los de un estado: pendiente, enviado, entregado o cancelado.\n\n- La lista empieza sin filtro.\n- Al elegir un estado, quedan solo esos pedidos.",
+      "by": "ana",
+      "then": "delegate"
+    },
+    {
+      "title": "El total del carrito no redondea los centavos",
+      "body": "Con tres productos de 10,10 el total sale 30,299999999999997. Tendría que decir 30,30.",
+      "by": "beto",
+      "then": "comment"
+    },
+    {
+      "title": "Mostrar el descuento en el resumen del carrito",
+      "body": "Quien compra no ve el descuento de un producto hasta pagar. El resumen del carrito tendría que mostrarlo, junto al total con el descuento.",
+      "by": "ana",
+      "then": "spec"
+    },
+    {
+      "title": "El botón de pagar queda cortado en el celular",
+      "body": "En una pantalla angosta el botón de pagar se sale del borde y no se lee entero.",
+      "by": "beto"
+    },
+    {
+      "title": "Cambiar el texto de la portada",
+      "body": "La portada dice «Bienvenido a la tienda»: tiene que decir «Bienvenido a Northwind».",
+      "state": "closed",
+      "by": "ana"
+    }
+  ],
+  "pulls": [
+    {
+      "title": "Guardar el carrito entre visitas",
+      "by": "beto",
+      "branch": "guardar-carrito",
+      "files": {
+        "src/carrito/guardar.ts": "import type { Linea } from './carrito.js';\n\nconst CLAVE = 'carrito';\n\nexport function guardar(lineas: Linea[]): void {\n  localStorage.setItem(CLAVE, JSON.stringify(lineas));\n}\n\nexport function recuperar(): Linea[] {\n  return JSON.parse(localStorage.getItem(CLAVE) ?? '[]') as Linea[];\n}\n"
+      },
+      "threads": [
+        {
+          "path": "src/carrito/guardar.ts",
+          "line": 10,
+          "body": "¿Qué pasa si lo guardado no es JSON válido? Aquí se rompería la página.",
+          "by": "ana"
+        }
+      ]
+    }
+  ]
+}

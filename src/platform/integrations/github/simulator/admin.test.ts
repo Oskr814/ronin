@@ -49,6 +49,17 @@ describe('simulador de GitHub: API de siembra', () => {
     expect(readFileSync(join(work, 'repo', 'README.md'), 'utf8')).toBe('# Tienda\n');
   });
 
+  it('con requiredApprovals, protege la rama principal con esas aprobaciones', async () => {
+    await start(true);
+
+    const created = await post('/_sim/repos', { fullName: REPO, files: { 'README.md': 'a' }, requiredApprovals: 1 });
+    const wrong = await post('/_sim/repos', { fullName: 'acme/otra', files: { 'README.md': 'a' }, requiredApprovals: -1 });
+
+    expect(created.status).toBe(200);
+    expect(gh.sim.repo(REPO).protection.get('main')?.requiredApprovals).toBe(1);
+    expect(wrong.status).toBe(422);
+  });
+
   it('crea un usuario con su token y un commit en una rama', async () => {
     await start(true);
     await post('/_sim/repos', { fullName: REPO, files: { 'README.md': 'a' } });

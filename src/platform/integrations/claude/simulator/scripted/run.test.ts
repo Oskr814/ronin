@@ -121,7 +121,7 @@ describe('the scripted claude', () => {
 
     expect(code).toBe(0);
     expect(await git(dir, 'rev-parse', 'HEAD^')).toBe(start);
-    expect(await git(dir, 'show', '--name-only', '--format=', 'HEAD')).toBe('demo/ronin-issue-7.md');
+    expect(await git(dir, 'show', '--name-only', '--format=', 'HEAD')).toBe('src/pedidos/lista.ts');
     expect(actions.map((a) => a.name)).toEqual(['git.push', 'pr.create', 'result.report']);
     expect(String(actions[1].input.body)).not.toMatch(/Closes #/);
     expect(lines[0].type).toBe('system');
