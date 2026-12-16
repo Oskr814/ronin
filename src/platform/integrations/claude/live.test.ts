@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { textStep } from '@platform/agents/live-steps.js';
-import { editedPath, liveArgs, liveEnv, stepLine } from './live.js';
+import { editedPaths, liveArgs, liveEnv, stepLine } from './live.js';
 
 describe("the live agent's steps", () => {
   const cwd = '/work/preview-pr-128';
@@ -16,10 +16,17 @@ describe("the live agent's steps", () => {
   });
 
   it('tells the files it writes from the ones it reads, inside the checkout only', () => {
-    expect(editedPath('Edit', { file_path: `${cwd}/src/app.css` }, cwd)).toBe('src/app.css');
-    expect(editedPath('Write', { file_path: 'src/New.tsx' }, cwd)).toBe('src/New.tsx');
-    expect(editedPath('Read', { file_path: `${cwd}/src/app.css` }, cwd)).toBeNull();
-    expect(editedPath('Write', { file_path: '/etc/hosts' }, cwd)).toBeNull();
+    expect(editedPaths('Edit', { file_path: `${cwd}/src/app.css` }, cwd)).toEqual(['src/app.css']);
+    expect(editedPaths('Write', { file_path: 'src/New.tsx' }, cwd)).toEqual(['src/New.tsx']);
+    expect(editedPaths('Read', { file_path: `${cwd}/src/app.css` }, cwd)).toEqual([]);
+    expect(editedPaths('Write', { file_path: '/etc/hosts' }, cwd)).toEqual([]);
+  });
+
+  it('counts the files it deletes with git rm, and no other command', () => {
+    expect(editedPaths('Bash', { command: 'git rm -q -- src/old.ts "docs/a b.md"' }, cwd)).toEqual(['src/old.ts', 'docs/a b.md']);
+    expect(editedPaths('Bash', { command: `git rm -r ${cwd}/db/migrations/1-seed.ts` }, cwd)).toEqual(['db/migrations/1-seed.ts']);
+    expect(editedPaths('Bash', { command: 'git rm ../outside.ts' }, cwd)).toEqual([]);
+    expect(editedPaths('Bash', { command: 'pnpm --filter api run build' }, cwd)).toEqual([]);
   });
 });
 

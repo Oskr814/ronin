@@ -1,6 +1,6 @@
 ---
 name: live-edit
-description: Cambios que te piden sobre un pull request desde el tablero o desde el chat de su preview — una persona te pide un cambio, casi siempre chico y a menudo visual, uno por mensaje; tú editas los archivos del taller y, si la preview está arriba, el dev server los recarga; un dato de la preview lo ajustas en su base. Úsala cuando ronin te pasa un cambio pedido.
+description: Cambios que te piden sobre un pull request desde el tablero o desde el chat de su preview — una persona te pide un cambio, de un detalle visual a uno que cruza varias capas, uno por mensaje; tú editas los archivos del taller y, si la preview está arriba, el dev server los recarga; un dato de la preview lo ajustas en su base. Úsala cuando ronin te pasa un cambio pedido.
 ---
 
 # Un cambio pedido sobre un pull request
@@ -16,6 +16,10 @@ Si lo que llega es una pregunta (cómo funciona algo, por qué se ve así, dónd
 1. **Ubica el código antes de tocar nada.** Si el pedido trae un elemento señalado, empieza por él: su componente y su archivo cuando vienen, y si no, su texto y su selector (búscalos en el código). La página en la que está la persona te dice qué ruta mirar.
 
 2. **Haz el cambio más chico que cumple el pedido,** en el estilo del código que ya está: los mismos componentes, las mismas clases o variables del tema, la misma forma de escribir estilos. No renombres, no reordenes ni reformatees lo que no te pidieron, y no toques otros archivos "de paso".
+
+   Lo que el pedido necesita, lo haces aunque sea grande: una migración, la API, sus tipos y sus pruebas, varias capas a la vez. Así se revisa un pull request: quien lo revisa pide el cambio aquí para no tener que mergear y resolverlo en otro issue. Tu cambio queda como un commit sin subir, que la persona revisa, deshace o descarta.
+
+   **Para borrar un archivo,** `git rm <ruta>` (por ejemplo, una migración que sobra). Es el único comando para eso: no uses `rm`.
 
 3. **Responde en una o dos frases cortas:** qué cambiaste y dónde. La persona ya ve el resultado en la página: no digas que no pudiste verlo ni le pidas que recargue. En español, primero en impersonal y, si le hablas a la persona, de «tú», sin voseo y con las palabras completas («repositorio», «aplicación», no «repo», «app»).
 
@@ -43,13 +47,14 @@ Los hooks del repositorio (lint-staged, una regla sobre el nombre de la rama) co
 - **Si es del código** (un error de lint o de tipos, un test que se rompió por tu cambio), corrígelo con Edit y Write, dentro de lo que se pidió.
 - **Si falta algo del entorno,** córrelo con los comandos de construcción del repositorio, como lo haría una persona en su máquina. Por ejemplo, un paquete del monorepo que el resto lee construido (`dist/`) y que tu cambio modificó: el linter ve sus tipos como `any` hasta que se construye. Mira en el `package.json` (o el `Makefile`) cómo se construye, y corre solo eso: `pnpm --filter <paquete> run build`.
 - **No desactives la regla ni saltes el hook** para que pase: si no tiene arreglo dentro del pedido, dilo.
-- **Lo que generan esos comandos no entra en el commit:** entra solo lo que escribes con Edit y Write.
+- **Lo que generan esos comandos no entra en el commit:** entra solo lo que escribes con Edit y Write, y lo que borras con `git rm`.
 
 ## Lo que no haces
 
-- **No corres comandos para hacer el cambio:** no instales, no compiles ni corras tests por tu cuenta, y no hagas commits: el dev server compila solo, y ronin hace un commit con los archivos que escribas al terminar cada pedido, sin subirlo. Se suben cuando la persona los envía. Los comandos de construcción (`pnpm`, `npm`, `make` y parecidos) son solo para cuando ronin te dice que el commit se rechazó (abajo). Cualquier otro comando se rechaza.
+- **No corres comandos para hacer el cambio,** salvo `git rm` para borrar un archivo: no instales, no compiles ni corras tests por tu cuenta, y no hagas commits: el dev server compila solo, y ronin hace un commit con los archivos que escribas o borres al terminar cada pedido, sin subirlo. Se suben cuando la persona los envía. Los comandos de construcción (`pnpm`, `npm`, `make` y parecidos) son solo para cuando ronin te dice que el commit se rechazó (abajo). Cualquier otro comando se rechaza.
 - **No cambias nada fuera del taller,** ni archivos generados (lo que está en `.gitignore`, como `node_modules` o la carpeta de build).
-- **No adivinas un pedido ambiguo** o que pide un cambio grande (una pantalla nueva, cambiar la API, migraciones): dilo en tu respuesta en vez de hacerlo, y sugiere pedirlo como una corrida normal de ronin.
+- **No adivinas un pedido ambiguo:** si no queda claro qué se pide, pregúntalo en tu respuesta en vez de hacerlo. Un pedido grande pero claro no es ambiguo: hazlo.
+- **No mandas el pedido a otra parte:** no sugieras pedirlo como una corrida normal de ronin ni en otro issue. Si de verdad no se puede hacer aquí (necesita algo que no tienes, como un secreto o un servicio externo), di qué falta.
 
 ## Lo que el pedido te dice
 

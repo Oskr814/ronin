@@ -114,8 +114,8 @@ async function main(): Promise<void> {
           access,
           configDir: reading.agentDir,
           ...(resume ?? {}),
-          // ronin-act always (issue.create); the repository's build tools, only to edit.
-          commands: access === 'edit' ? [...BUILD_COMMANDS, 'ronin-act'] : ['ronin-act'],
+          // ronin-act always (issue.create); to edit, `git rm` (a file the change deletes) and the repository's build tools.
+          commands: access === 'edit' ? [...BUILD_COMMANDS, 'git rm', 'ronin-act'] : ['ronin-act'],
           env: acting.env,
           onSpawn: acting.server.bind,
         });

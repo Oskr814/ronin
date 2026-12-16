@@ -72,6 +72,34 @@ describe('the commits of changes asked of a PR', () => {
     expect(none).toBeNull();
   });
 
+  it('commits a file the agent deleted with git rm', async () => {
+    // Arrange
+    t.git(t.dir, 'rm', '--quiet', 'list.ts');
+
+    // Act
+    const made = await commitChange(t.c, { paths: ['list.ts'], subject: 'Sin la lista', body: '', branch: 'feature' });
+
+    // Assert
+    expect(made?.files).toEqual(['list.ts']);
+    expect(existsSync(join(t.dir, 'list.ts'))).toBe(false);
+    expect(t.git(t.dir, 'show', '--name-status', '--format=', 'HEAD')).toBe('D\tlist.ts');
+  });
+
+  it('brings back a file a failed change deleted, and leaves the next commit without it', async () => {
+    // Arrange
+    t.git(t.dir, 'rm', '--quiet', 'list.ts');
+    await dropEdits(t.c, ['list.ts', 'Gone.ts']);
+    writeFileSync(join(t.dir, 'app.css'), '.a { color: orange; }\n');
+
+    // Act
+    const made = await commitChange(t.c, { paths: ['app.css'], subject: 'Naranja', body: '', branch: 'feature' });
+
+    // Assert
+    expect(readFileSync(join(t.dir, 'list.ts'), 'utf8')).toBe('export const n = 1;\n');
+    expect(t.git(t.dir, 'show', '--name-only', '--format=', made!.sha)).toBe('app.css');
+    expect(t.git(t.dir, 'status', '--porcelain')).toBe('');
+  });
+
   it('commits on the PR branch for a hook that refuses a detached HEAD, and leaves the workshop detached', async () => {
     // Arrange
     hook(t, 'pre-commit', '[ "$(git rev-parse --abbrev-ref HEAD)" = feature ] || { echo "Detached HEAD state" >&2; exit 1; }');

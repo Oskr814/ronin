@@ -881,6 +881,23 @@ describe('Archivos, with the files far from the view', () => {
     await waitFor(() => expect(current()).toBe('Lista.tsx'));
   });
 
+  it('marks in the tree the file clicked or selected in, without scrolling', async () => {
+    // Arrange
+    show(person());
+    await screen.findByText('0 / 2 vistos');
+    const current = () => document.querySelector('.ffile[aria-current="true"] .nm')?.textContent;
+    const card = (name: string) => [...document.querySelectorAll<HTMLElement>('.fcard')].find((c) => c.dataset.file?.endsWith(name))!;
+
+    // Act
+    fireEvent.pointerDown(card('orden.ts'));
+    const first = current();
+    fireEvent.pointerDown(card('Lista.tsx').querySelector('*') ?? card('Lista.tsx'));
+
+    // Assert
+    expect(first).toBe('orden.ts');
+    expect(current()).toBe('Lista.tsx');
+  });
+
   it('draws a file gone to from the tree at once, without waiting for the view', async () => {
     show(person());
     await screen.findByText('0 / 2 vistos');

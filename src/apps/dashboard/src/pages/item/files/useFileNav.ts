@@ -100,15 +100,28 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
       followView(diffs);
     });
   };
+  // The file being read: marked in the tree, and kept for the way back.
+  const takeView = (at: string) => {
+    inView.current = at;
+    keepView(`files:${key}:cur`, at);
+    markInView(at);
+  };
+  // A click or a selection in a file's card makes it the file in view, even
+  // if the list didn't scroll it to the top: it's the one being read.
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const at = (e.target as HTMLElement).closest<HTMLElement>('.fcard')?.dataset.file;
+    if (!at || at === inView.current) return;
+
+    takeView(at);
+  };
   const followView = (diffs: HTMLElement) => {
     const top = diffs.getBoundingClientRect().top + 48;
     let at: string | null = null;
     for (const card of diffs.querySelectorAll<HTMLElement>('.fcard')) if (card.getBoundingClientRect().top <= top) at = card.dataset.file ?? null;
     if (!at || at === inView.current) return;
-    inView.current = at;
-    keepView(`files:${key}:cur`, at);
-    markInView(at);
+
+    takeView(at);
   };
 
-  return { go, foldInPlace, markInView, shown, now, onScroll };
+  return { go, foldInPlace, markInView, shown, now, onScroll, onPointerDown };
 }

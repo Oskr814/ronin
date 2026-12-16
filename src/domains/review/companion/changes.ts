@@ -61,8 +61,8 @@ type Done = 'done' | 'busy';
 // the tools a repository builds and checks itself with, for what a refused
 // commit asks (a package of the monorepo built before the linter reads its
 // types). The same user's runs of ronin run anything, sealed as this. What
-// goes in the commit is still what it wrote with Edit and Write: what these
-// commands leave (a build, a store) stays out.
+// goes in the commit is still what it wrote with Edit and Write, and deleted
+// with `git rm`: what these commands leave (a build, a store) stays out.
 export const BUILD_COMMANDS = ['pnpm', 'npm', 'npx', 'yarn', 'bun', 'make', 'bundle', 'uv', 'poetry', 'go', 'cargo', 'mvn', 'gradle', './gradlew', 'composer'];
 
 // How many times the agent gets what a refused commit's hooks printed, to
