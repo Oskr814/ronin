@@ -48,6 +48,7 @@ async function dashboard(opts: { prAfter?: number; fail?: string } = {}): Promis
         res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(value));
 
       if (opts.fail && path.startsWith(opts.fail)) return reply(500, { error: 'algo se rompió' });
+      if (path === '/api/auth/forgot') return reply(200, { ok: true });
       if (path === '/api/auth/login') return reply(200, { login: 'demo-admin' }, { 'set-cookie': `${COOKIE}; Path=/; HttpOnly; Secure; SameSite=Lax` });
       if (req.headers.cookie !== COOKIE) return reply(401, { error: 'sin sesión' });
       if (path === '/api/snapshot') {
@@ -89,7 +90,7 @@ async function dashboard(opts: { prAfter?: number; fail?: string } = {}): Promis
 }
 
 describe('demo-seed flows', () => {
-  it('entra, conecta la cuenta de ana, delega, comenta, pide el spec y espera el pull request', async () => {
+  it('entra, conecta la cuenta de ana, delega, comenta, pide el spec, pide un enlace de contraseña y espera el pull request', async () => {
     const seed = loadSeed();
     const { url, calls } = await dashboard({ prAfter: 2 });
     const said: string[] = [];
@@ -106,8 +107,9 @@ describe('demo-seed flows', () => {
       [`/api/items/${delegated}/actions`, { action: 'assign' }],
       [`/api/items/${commented}/comment`, { on: 'issue', text: expect.any(String) }],
       ['/api/spec', { item: spec, text: expect.any(String) }],
+      ['/api/auth/forgot', { email: 'lectura@gmail.com' }],
     ]);
-    expect(calls.filter((c) => c.path !== '/api/auth/login').every((c) => c.cookie === COOKIE)).toBe(true);
+    expect(calls.filter((c) => !c.path.startsWith('/api/auth/')).every((c) => c.cookie === COOKIE)).toBe(true);
     expect(calls.filter((c) => c.path === '/api/snapshot')).toHaveLength(3);
     expect(said.at(-1)).toBe('La demo está lista');
   });

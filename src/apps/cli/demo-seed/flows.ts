@@ -4,8 +4,9 @@ import { SeedError, type DemoSeed } from './world.js';
 // The demo's flows (#1018), with ronin up: what someone does in the
 // dashboard the first minutes, through its API as demo-admin. Connects their
 // GitHub account with ana's token (to act as a person), delegates an issue,
-// comments on another, starts a spec on a third, and waits until the
-// delegated one has its pull request open.
+// comments on another, starts a spec on a third, has demo-lectura ask for
+// a new password (the demo's first email, in its mailbox) and waits until
+// the delegated one has its pull request open.
 //
 // The session's cookie is __Host- and Secure: a browser only keeps it over
 // https, but the server reads it from any request. Here it's taken from
@@ -43,7 +44,7 @@ export async function runFlows(opts: FlowsOptions): Promise<void> {
   const base = opts.dashboardUrl.replace(/\/+$/, '');
   const log = opts.log ?? ((line: string) => console.log(line));
   const wait = { pollMs: opts.pollMs ?? 3_000, timeoutMs: opts.timeoutMs ?? WAIT_MS };
-  const admin = DEMO_ACCOUNTS[0];
+  const [admin, reader] = DEMO_ACCOUNTS;
   const ana = opts.seed.people.find((p) => p.login === 'ana');
   if (!ana) throw new SeedError('ana no está entre las personas de demo/seed.json: su cuenta de GitHub es la que se conecta.');
 
@@ -72,6 +73,9 @@ export async function runFlows(opts: FlowsOptions): Promise<void> {
 
   log(`Empezar el spec de «${spec.title}»…`);
   await api(`empezar el spec de «${spec.title}»`, '/api/spec', { item: spec.id, text: SPEC });
+
+  log(`Pedir un enlace para cambiar la contraseña de ${reader.login}…`);
+  await send(base, `pedir el enlace de ${reader.login}`, '/api/auth/forgot', { method: 'POST', body: { email: reader.email } });
 
   log(`Esperar el pull request de «${delegated.title}» (hasta ${Math.round(wait.timeoutMs / 60_000)} min)…`);
   await until(wait, `«${delegated.title}» no tuvo su pull request a tiempo`, async () => {
