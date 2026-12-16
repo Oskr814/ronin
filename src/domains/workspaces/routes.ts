@@ -43,7 +43,7 @@ import {
   startWorkspaceCodexLogin,
   useWorkspaceCodex,
 } from './codex-accounts.js';
-import { accountsView, probeAccountQuota, removeAccountToken, setAccountPlan, setAccountToken } from './claude-accounts.js';
+import { accountsView, probeAccountQuota, removeAccountToken, setAccountToken } from './claude-accounts.js';
 import { agentModelsView, askAgentModels } from './agent-models.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
@@ -252,9 +252,6 @@ export function settingsRoutes() {
       })
 
       .get('/accounts', accounts, async (c) => c.json(await accountsView(await loadRepos()), 200))
-      .post('/accounts/:account', accounts, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await setAccountPlan(c.env.session.login, c.req.param('account'), c.req.valid('json'), await loadRepos()), 200),
-      )
       .post('/accounts/:account/token', accounts, onlyJson, json(), anyObject(), async (c) =>
         c.json(await setAccountToken(c.env.session.login, c.req.param('account'), c.req.valid('json'), await loadRepos()), 200),
       )

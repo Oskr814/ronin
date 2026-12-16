@@ -166,7 +166,7 @@ Los módulos del núcleo (en `platform/` salvo que se indique otra carpeta); los
 - `agents/prompts.ts` — lo que comparten los prompts: el cercado del texto que escribe la gente, las menciones con su hilo, la convención de commits y el recordatorio de las agent-notes, que llevan las tareas que cambian código para que el agente deje constancia de aprendizajes no-obvios en `docs/agent-notes/` del repo destino — ver [`docs/superpowers/specs/2026-08-18-agent-notes-design.md`](superpowers/specs/2026-08-18-agent-notes-design.md)
 - `agents/run-record.ts` — el registro de cada corrida de agente en `logs/runs/`, que lee el tablero (§15.5)
 - `claude/claude-usage.ts` — el uso de cada cuenta de Claude, del `rate_limit_event` de cada corrida (§15.6)
-- `claude/claude-plans.ts` — el plan que paga cada cuenta de Claude, Max 5× si nadie lo eligió (§19.11)
+- `claude/claude-plans.ts` — los planes de Claude y el que dice el inicio de sesión de una cuenta; `claude/claude-profile.ts`, el que dice Anthropic con su token (§19.11)
 - `apps/api/tick/tick.ts` — el loop de decisión: descubre specs entregados, y por cada issue `in-progress` decide la próxima acción con el planificador, sobre las tareas y los cambios del modelo, contra los límites de `docs/BLOCKING.md`. `tick.ts` ordena los pasos; cada paso o flujo vive en `apps/api/tick/steps/` (`specs.ts`, `assign.ts`, `issues.ts`, `plan-issue.ts`, `slice-pr.ts`, `review.ts`, `issue-commands.ts`), con `work.ts`, `jobs.ts` y `scope.ts` al lado
 
 ### 4. Testing y review externo
@@ -1862,7 +1862,7 @@ Las rutas (`/api/settings/*`) están en Hono, cada grupo con su dominio: quién 
 
 El resto, que nadie cambiaba, volvió al código (#840) con los valores de por defecto de antes, y no se cambia en ningún lado: la caché de GitHub del tablero (60 s), el modelo y el esfuerzo por defecto (`opus`, `high`), el de los revisores de cada dimensión (`sonnet`), el tope de una corrida (30 min) y de un handler de webhook (120 min), las reviews externas a la vez (2), los límites de reintentos (`docs/BLOCKING.md`) y lo de cada corrida de exploración (3 funciones, 8 hallazgos, 2 ideas, la evidencia siempre a `ronin/evidence`). El modelo y el esfuerzo de cada nivel los elige el workspace (19.13), y un tipo de tarea puede tener los suyos (tabla `task_settings`): ganan sobre su nivel y pierden ante el bloque `agent` del repo (`agentModelFor`, `agentEffortFor`).
 
-Lo que se cambia lo guarda `platform/config/settings-store.ts`: en Postgres (tablas `settings`, `task_settings` y `claude_account_plans`, con quién y cuándo, #235). Cada fila dice _Por defecto_ o _Cambiado en el tablero_, con el de por defecto al lado, y ofrece _Volver al de por defecto_.
+Lo que se cambia lo guarda `platform/config/settings-store.ts`: en Postgres (tablas `settings` y `task_settings`, con quién y cuándo, #235). Cada fila dice _Por defecto_ o _Cambiado en el tablero_, con el de por defecto al lado, y ofrece _Volver al de por defecto_.
 
 - **Cómo llega a cada proceso:** `config.ts` los lee (con `await`, al cargarse) y los aplica sobre los de por defecto, así el tick, cada handler de webhook y cada worker arrancan con los valores del tablero. El servidor los vuelve a aplicar sobre el mismo `config` después de guardar uno: como `apps/api/http/auth.ts`, el portal y las lecturas de GitHub usan `config.dashboard` y `config.portal`, el cambio vale al momento.
 - **Una base que no responde o un valor fuera de rango:** se ignoran con un aviso en el log y vale el de por defecto. Nunca tumba un proceso.
@@ -1933,7 +1933,7 @@ Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la ta
 | `GET\|POST /api/settings/users[/<login>[/remove]]`, `GET\|POST /api/settings/workspaces/<slug>/access`        | admins | el equipo y el _Acceso_ de cada workspace (19.3)                                                                            |
 | `GET /api/settings/repos`, `POST /api/settings/repos/<owner>/<repo>`                                          | admins | los repos (19.6)                                                                                                            |
 | `GET /api/settings/connections`, `POST /api/settings/connections/mail`                                        | admins | 19.7                                                                                                                        |
-| `GET /api/settings/accounts`, `POST /api/settings/accounts/<cuenta>`                                          | admins | `{ plan?, priceUsd? }`; `plan: null` vuelve a Max 5× (19.11)                                                                |
+| `GET /api/settings/accounts`                                          | admins | cada cuenta con su plan, que sale de la cuenta (19.11)                                                                |
 | `GET /api/settings/log`                                                                                       | admins | 19.8                                                                                                                        |
 | `GET /api/settings/integrations`, `POST …/issues/github`, `…/issues/remove`, `…/code/token`                   | admins | las de un workspace, `?workspace=<slug>` (19.13)                                                                            |
 | `GET\|POST /api/settings/workspaces`, `POST …/<slug>`, `…/<slug>/delete`, `…/<slug>/repos`, `…/<slug>/agents` | admins | los workspaces (19.14)                                                                                                      |
@@ -1942,16 +1942,17 @@ Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la ta
 
 Nada: los valores, las tareas, las cuentas, el equipo y el registro están en Postgres (#831). Es la única copia de lo que se cambió en el tablero: se respalda con la base.
 
-#### 19.11 Cuentas de Claude, en la página de Claude de cada workspace (#234, #501, `platform/claude/claude-plans.ts`, `domains/workspaces/claude-accounts.ts`)
+#### 19.11 Cuentas de Claude, en la página de Claude de cada workspace (#234, #501, #1050, `platform/claude/claude-plans.ts`, `platform/claude/claude-profile.ts`, `domains/workspaces/claude-accounts.ts`)
 
 El plan que paga cada cuenta de Claude, para calcular en Métricas cuánto se aprovecha (#234).
 
 - **Las cuentas:** una por `claudeConfigDir` de la configuración del repo, con el nombre que le da `accountName` (`.claude-northwind` → `northwind`; un repo sin `claudeConfigDir` usa `default`). También aparecen las que tienen uso registrado en `logs/usage/`, aunque ya ningún repo las use.
-- **Por cuenta:** los repos que la usan, el plan, el precio al mes, el uso de ahora (la última medición, §15.6) y el directorio de configuración, que solo se ve.
+- **Por cuenta:** los repos que la usan, el plan y su precio, que solo se ven, el uso de ahora (la última medición, §15.6) y el directorio de configuración, que solo se ve.
 - **El token** (`platform/claude/claude-tokens.ts`): el de `claude setup-token`, con el que corren los agentes de la cuenta (§7.3). Lo ponen y lo quitan los administradores (`POST /api/settings/accounts/<cuenta>/token` y `…/token/remove`). Tiene que empezar con `sk-ant-oat` y no tener espacios. Es la credencial de la conexión de la cuenta (`connections.credential_sealed`), sellada con `RONIN_CONNECTIONS_KEY` (#501, `integrations/registry/credentials.ts`). Los que antes guardaba `claude_account_tokens`, sellados con `DASHBOARD_SESSION_SECRET`, pasan una vez a su conexión (`migrateCredentials`); quitar uno lo saca de los dos lados, para que no vuelva. Pegar uno para una cuenta que todavía no tiene su conexión (la arma la importación) lo dice y no lo guarda. Al tablero solo vuelve `tokenSet`; el valor no va al navegador, al log ni al Registro, que anota «sin token → conectada» y al revés. Uno sellado con otro secreto no abre y la cuenta se ve sin token.
-- **Planes:** Pro ($20), Max 5× ($100), Max 20× ($200), Team, Enterprise y Otro. Elegir un plan pone su precio de lista; los tres últimos no tienen y conservan el que había. El precio se puede cambiar a mano.
-- **Una cuenta sin elegir cuenta como Max 5× ($100).**
-- **Dónde queda:** con el resto de Ajustes (tabla `claude_account_plans`): `{ plan, priceUsd? }`, con el precio solo si no es el de lista. Una entrada editada a mano que no se lee cuenta como sin elegir. Cada cambio queda en el Registro.
+- **El plan sale de la cuenta, no se elige (#1050).** Las corridas van con el token de `claude setup-token`, y con él Claude Code no sabe el plan (su `initialize` no lo trae). ronin le pide a Anthropic el perfil de la cuenta con ese token (`/api/oauth/profile`, lo mismo que pide Claude Code al iniciar sesión; no está documentado): `organization.organization_type` (`claude_max`, `claude_pro`, `claude_team`, `claude_enterprise`) y `organization.rate_limit_tier` (`default_claude_max_20x`), que separa Max 5× de Max 20×. El token dura un año: no se renueva ningún inicio de sesión ni se compite con Claude Code. Se pide en el worker de los modelos (`agent-models-worker.ts`), antes que ellos: al conectar la cuenta, al pegar su token y con *Actualizar*. Queda en `claude_account_profiles` (`account`, `plan`, `read_at`); una respuesta que falla o no dice un plan conocido deja el anterior.
+- **Sin perfil leído,** el plan es el del inicio de sesión de la cuenta, en `<claudeConfigDir>/.credentials.json` (`claudeAiOauth.subscriptionType` y `rateLimitTier`), leído al armar la vista. Solo se renueva cuando se usa ese inicio de sesión: en una cuenta que corre con el token puede tener meses.
+- **Planes:** Pro ($20), Max 5× ($100), Max 20× ($200), Max (un nivel que ronin no conoce), Team y Enterprise, estos tres sin precio (Team y Enterprise se pagan aparte), y *Desconocido*, sin precio, si no se pudo leer.
+- **Lo que se elegía a mano** (`claude_account_plans`, con `POST /api/settings/accounts/<cuenta>`) ya no se lee ni se escribe.
 
 #### 19.12 Respaldo por API: ya no existe (#421, #508)
 
@@ -2062,7 +2063,7 @@ La página no calcula nada: solo dibuja la respuesta de la API.
 
 Una segunda pestaña, _Suscripción_ (`/metricas/suscripcion`), dibuja `GET /api/metrics/subscription` (20.7), con un filtro de cuenta:
 
-- **Por cuenta:** su plan con un enlace a la página de Claude del workspace `default`, y cinco números: esta semana partida en ronin y otros, la proyección, el aprovechamiento, las ventanas de 5 h y el rinde.
+- **Por cuenta:** su plan y su precio (o «se paga aparte»), con *Ver la cuenta*, que lleva a la página de Claude del workspace `default`, y cinco números: esta semana partida en ronin y otros, la proyección, el aprovechamiento, las ventanas de 5 h y el rinde.
 - **Cuatro tarjetas:**
   - el uso acumulado de la semana, con ronin y otros apilados, la proyección punteada y la última medición;
   - el cierre de las últimas semanas;

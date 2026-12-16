@@ -11,7 +11,7 @@ const D = 24 * H;
 const RESET = Date.parse('2026-10-21T00:00:00Z');
 const START = RESET - 7 * D;
 const iso = (ms: number) => new Date(ms).toISOString();
-const MAX5: AccountPlan = { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' };
+const MAX5: AccountPlan = { id: 'max5', name: 'Max 5×', priceUsd: 100 };
 
 const m = (at: number, week: number, opts: { reset?: number; five?: number; fiveReset?: number } = {}): UsageMeasurement => ({
   at: iso(at),
@@ -159,7 +159,7 @@ describe('computeSubscription', () => {
     const runs = [run(now - D, 1, 120, { taskType: 'fix-issue' }), run(now - 2 * D, 1, 30, { taskType: 'plan', repo: 'acme/web' }), run(now - 40 * D, 1, 500)];
     const out = computeSubscription({
       account: 'acme',
-      plan: { ...MAX5, plan: 'pro', name: 'Pro', priceUsd: 20 },
+      plan: { ...MAX5, id: 'pro', name: 'Pro', priceUsd: 20 },
       repos: [],
       history: [],
       runs,
@@ -179,7 +179,7 @@ describe('computeSubscription', () => {
   it('has no value ratio for a plan without a price', () => {
     const out = computeSubscription({
       account: 'acme',
-      plan: { ...MAX5, plan: 'otro', name: 'Otro', priceUsd: null },
+      plan: { ...MAX5, id: 'team', name: 'Team', priceUsd: null },
       repos: [],
       history: [],
       runs: [run(RESET - D, 1, 10)],

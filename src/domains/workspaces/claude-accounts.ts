@@ -5,24 +5,25 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { accountName, listUsage, type AccountUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas } from '@platform/quotas/quotas.js';
 import { claudeQuotaKey, type ClaudeQuota } from '@platform/integrations/claude/quota.js';
-import { accountPlan, PLANS, planOf, PRICE_MAX_USD, validPrice, type AccountPlan } from '@platform/claude/claude-plans.js';
-import { readSettings, updateSettings } from '@platform/config/settings-store.js';
+import { readAccountPlan, UNKNOWN_PLAN, type AccountPlan } from '@platform/claude/claude-plans.js';
+import { profilePlans } from '@platform/claude/claude-profile.js';
 import { claudeAccountToken, normalizeClaudeToken, removeClaudeAccountToken, setClaudeAccountToken, validClaudeToken } from '@platform/claude/claude-tokens.js';
 import { SettingsError, record } from './settings.js';
 import { launchModelsRead } from './agent-models.js';
 
 // Ajustes → Workspaces, the Claude accounts (#234, stage 1), admins only:
 //   GET  /api/settings/accounts            each account, with its repos, its plan and its usage now
-//   POST /api/settings/accounts/<cuenta>   { plan?, priceUsd? }: plan null goes back to the default (Max 5×)
 //   POST /api/settings/accounts/<cuenta>/token          { token }: the one `claude setup-token` gives
 //   POST /api/settings/accounts/<cuenta>/token/remove   takes it out
 //   POST /api/settings/accounts/<cuenta>/quota/probe    asks its quota again (#906)
 //
 // The accounts are the claudeConfigDir of each repo in repos.json, plus any
 // with usage on record (an account a repo stopped using still has its
-// history). The plan is saved with the rest of Ajustes (platform/config/settings-store.ts);
-// the token, sealed, apart (platform/claude/claude-tokens.ts), and only
-// whether there is one goes back to the browser.
+// history). The plan is the one Anthropic said for the account
+// (#1050, platform/claude/claude-profile.ts), or without it the one of its
+// login (platform/claude/claude-plans.ts); the token is kept sealed
+// (platform/claude/claude-tokens.ts), and only whether there is one goes
+// back to the browser.
 
 export interface AccountView {
   account: string;
@@ -37,8 +38,6 @@ export interface AccountView {
   tokenSet: boolean;
 }
 
-const money = (usd: number | null) => (usd === null ? 'sin precio' : `$${usd}`);
-
 async function connectedDirs(): Promise<string[]> {
   const db = getDb();
 
@@ -48,16 +47,15 @@ async function connectedDirs(): Promise<string[]> {
     .filter((dir): dir is string => typeof dir === 'string' && dir !== '');
 }
 
-export async function accountsView(entries: RepoEntry[], given?: AccountUsage[]): Promise<{ plans: typeof PLANS; cuentas: AccountView[] }> {
+export async function accountsView(entries: RepoEntry[], given?: AccountUsage[]): Promise<{ cuentas: AccountView[] }> {
   const usage = given ?? (await listUsage());
   const quotas = new Map((await listQuotas()).map((q) => [q.resource, q as ClaudeQuota]));
-  const file = await readSettings();
   const byAccount = new Map<string, AccountView>();
   const add = (claudeConfigDir: string) => {
     const account = accountName(claudeConfigDir);
     let view = byAccount.get(account);
     if (!view) {
-      view = { account, claudeConfigDir, repos: [], plan: accountPlan(file, account), usage: null, quota: null, tokenSet: false };
+      view = { account, claudeConfigDir, repos: [], plan: UNKNOWN_PLAN, usage: null, quota: null, tokenSet: false };
       byAccount.set(account, view);
     }
     return view;
@@ -85,50 +83,16 @@ export async function accountsView(entries: RepoEntry[], given?: AccountUsage[])
     const { state, resetAt, resetEstimated, window } = quota;
     view.quota = { state, ...(resetAt ? { resetAt } : {}), ...(resetEstimated ? { resetEstimated } : {}), ...(window ? { window } : {}) };
   }
-  for (const view of byAccount.values()) view.tokenSet = (await claudeAccountToken(view.account)) !== null;
+  const profiles = await profilePlans();
+  for (const view of byAccount.values()) {
+    view.tokenSet = (await claudeAccountToken(view.account)) !== null;
+    view.plan = profiles.get(view.account) ?? (await readAccountPlan(view.claudeConfigDir));
+  }
+
   // The ones repos use first, then the rest; each by name.
   const accounts = [...byAccount.values()].sort((a, b) => Number(!a.repos.length) - Number(!b.repos.length) || a.account.localeCompare(b.account));
-  return { plans: PLANS, cuentas: accounts };
-}
 
-// POST /api/settings/accounts/<cuenta>. Changing the plan takes its list
-// price, unless a price comes with it; a plan without one keeps the price
-// there was.
-export async function setAccountPlan(login: string, account: string, body: Record<string, unknown>, entries: RepoEntry[]): Promise<unknown> {
-  const before = (await accountsView(entries)).cuentas.find((c) => c.account === account);
-  if (!before) throw new SettingsError('Esa cuenta de Claude no es la de ningún repositorio ni tiene uso registrado.', { status: 404 });
-  if (body.plan !== undefined && body.plan !== null && !planOf(String(body.plan)))
-    throw new SettingsError(`El plan tiene que ser uno de: ${PLANS.map((p) => p.name).join(', ')}.`);
-  if (body.priceUsd !== undefined && body.priceUsd !== null && !validPrice(body.priceUsd))
-    throw new SettingsError(`El precio tiene que ser un número entre 0 y ${PRICE_MAX_USD}.`);
-  if (body.plan === undefined && body.priceUsd === undefined) throw new SettingsError('Falta el plan o el precio.');
-
-  await updateSettings(login, (file) => {
-    const accounts = { ...(file.accounts ?? {}) };
-    if (body.plan === null) delete accounts[account];
-    else {
-      const plan = planOf(body.plan === undefined ? before.plan.plan : String(body.plan))!;
-      const price =
-        typeof body.priceUsd === 'number'
-          ? body.priceUsd
-          : body.priceUsd === null || (body.plan !== undefined && plan.priceUsd !== null)
-            ? plan.priceUsd
-            : before.plan.priceUsd;
-      accounts[account] = { plan: plan.id, ...(price !== null && price !== plan.priceUsd ? { priceUsd: price } : {}) };
-    }
-    file.values ??= {};
-    file.accounts = accounts;
-  });
-
-  const after = (await accountsView(entries)).cuentas.find((c) => c.account === account)!;
-  const shown = (p: AccountPlan) => `${p.name}${p.source === 'defecto' ? ' (por defecto)' : ''}`;
-  if (before.plan.plan !== after.plan.plan || before.plan.source !== after.plan.source)
-    await record({ login, what: `Cuentas de Claude · ${account} · plan`, from: shown(before.plan), to: shown(after.plan) });
-  if (before.plan.priceUsd !== after.plan.priceUsd)
-    await record({ login, what: `Cuentas de Claude · ${account} · precio al mes`, from: money(before.plan.priceUsd), to: money(after.plan.priceUsd) });
-  if (before.plan.plan !== after.plan.plan || before.plan.priceUsd !== after.plan.priceUsd)
-    log.info(`ajustes: ${login} puso la cuenta ${account} en ${after.plan.name} (${money(after.plan.priceUsd)})`);
-  return { cuenta: after };
+  return { cuentas: accounts };
 }
 
 // POST /api/settings/accounts/<cuenta>/token. The value is never

@@ -1,8 +1,11 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
-// The settings, the plans, the tokens and the quotas, in the database (#831).
-const db = useTestDb(['quotas', 'settings', 'task_settings', 'claude_account_plans', 'settings_log', 'claude_account_tokens']);
+// The settings, the tokens and the quotas, in the database (#831).
+const db = useTestDb(['quotas', 'settings', 'task_settings', 'settings_log', 'claude_account_tokens', 'claude_account_profiles']);
 
 vi.mock('@platform/config/config.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('@platform/config/config.js')>();
@@ -27,20 +30,17 @@ vi.mock('@platform/claude/claude-usage.js', async (importOriginal) => ({
 
 const { config } = await import('@platform/config/config.js');
 const { readSettingsLog } = await import('../settings.js');
-const { readSettings, updateSettings } = await import('@platform/config/settings-store.js');
 const { seedWorkspace } = await import('@domains/workspaces/testing.js');
-const { accountsView, probeAccountQuota, removeAccountToken, setAccountPlan, setAccountToken } = await import('../claude-accounts.js');
+const { accountsView, probeAccountQuota, removeAccountToken, setAccountToken } = await import('../claude-accounts.js');
 const { claudeAccountToken } = await import('@platform/claude/claude-tokens.js');
 const { recordClaudeQuota } = await import('@platform/integrations/claude/quota.js');
+const { recordProfilePlan } = await import('@platform/claude/claude-profile.js');
 
 const ENTRIES = [
   { productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' },
   { productRepo: 'northwind/backoffice', productRepoPath: '/bo', claudeConfigDir: '/home/x/.claude-northwind' },
   { productRepo: 'Contoso/contoso', productRepoPath: '/bm', claudeConfigDir: '/home/x/.claude-contoso' },
 ];
-const set = (account: string, body: Record<string, unknown>) => setAccountPlan('jefa', account, body, ENTRIES);
-const plan = async (account: string) => (await accountsView(ENTRIES)).cuentas.find((c) => c.account === account)!.plan;
-const saved = () => readSettings();
 
 // Each account's connection, as the API makes them when it starts: a token goes in it.
 beforeAll(() => seedWorkspace(db(), ENTRIES));
@@ -52,7 +52,7 @@ beforeEach(async () => {
 });
 
 describe('accountsView', () => {
-  it('lists each account of repos.json with its repos, plus the ones with usage only, and counts an unset one as Max 5×', async () => {
+  it('lists each account of repos.json with its repos, plus the ones with usage only, and an account without a login as Desconocido', async () => {
     usage.list = [
       {
         account: 'northwind',
@@ -62,7 +62,9 @@ describe('accountsView', () => {
       },
       { account: 'vieja', claudeConfigDir: '/home/x/.claude-vieja', measuredAt: '2026-10-01T10:00:00Z' },
     ];
-    const { cuentas, plans } = await accountsView(ENTRIES);
+
+    const { cuentas } = await accountsView(ENTRIES);
+
     expect(cuentas.map((c) => [c.account, c.repos])).toEqual([
       ['contoso', ['Contoso/contoso']],
       ['northwind', ['northwind/shoppingcart', 'northwind/backoffice']],
@@ -70,11 +72,29 @@ describe('accountsView', () => {
     ]);
     expect(cuentas[1]).toMatchObject({
       claudeConfigDir: '/home/x/.claude-northwind',
-      plan: { plan: 'max5', name: 'Max 5×', priceUsd: 100, source: 'defecto' },
+      plan: { id: 'unknown', name: 'Desconocido', priceUsd: null },
       usage: { sevenDay: { utilization: 0.4 } },
     });
     expect(cuentas[0].usage).toBeNull();
-    expect(plans.map((p) => p.name)).toEqual(['Pro', 'Max 5×', 'Max 20×', 'Team', 'Enterprise', 'Otro']);
+  });
+
+  // #1050: what Anthropic said for the account, or without it what its
+  // login says; never a choice in Ajustes.
+  it('gives each account the plan Anthropic said, or the one its login says', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'claude-northwind-'));
+    await writeFile(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { subscriptionType: 'pro', rateLimitTier: 'default_claude_ai' } }));
+    const entries = [{ productRepo: 'northwind/shoppingcart', productRepoPath: '/sc', claudeConfigDir: dir }];
+
+    try {
+      const fromLogin = (await accountsView(entries)).cuentas[0];
+      await recordProfilePlan(fromLogin.account, { id: 'max20', name: 'Max 20×', priceUsd: 200 });
+      const fromProfile = (await accountsView(entries)).cuentas[0];
+
+      expect(fromLogin.plan).toEqual({ id: 'pro', name: 'Pro', priceUsd: 20 });
+      expect(fromProfile.plan).toEqual({ id: 'max20', name: 'Max 20×', priceUsd: 200 });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   // #508: with its state in the quota registry.
@@ -101,59 +121,6 @@ describe('accountsView', () => {
     expect((await accountsView([{ productRepo: 'a/b', productRepoPath: '/b' }])).cuentas).toContainEqual(
       expect.objectContaining({ account: 'default', claudeConfigDir: '', repos: ['a/b'] }),
     );
-  });
-});
-
-describe('setAccountPlan', () => {
-  it('saves a plan with its list price, and records the change', async () => {
-    await set('contoso', { plan: 'pro' });
-    expect(await plan('contoso')).toEqual({ plan: 'pro', name: 'Pro', priceUsd: 20, source: 'tablero' });
-    expect((await saved()).accounts).toEqual({ contoso: { plan: 'pro' } });
-    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
-      'Cuentas de Claude · contoso · precio al mes: $100 → $20',
-      'Cuentas de Claude · contoso · plan: Max 5× (por defecto) → Pro',
-    ]);
-  });
-
-  it('keeps a price typed by hand, and a plan without a list price keeps the one there was', async () => {
-    await set('northwind', { priceUsd: 90 });
-    expect(await plan('northwind')).toMatchObject({ plan: 'max5', priceUsd: 90, source: 'tablero' });
-    await set('northwind', { plan: 'team' });
-    expect(await plan('northwind')).toMatchObject({ plan: 'team', name: 'Team', priceUsd: 90 });
-    await set('northwind', { plan: 'max20' });
-    expect(await plan('northwind')).toMatchObject({ plan: 'max20', priceUsd: 200 });
-    expect((await saved()).accounts?.northwind).toEqual({ plan: 'max20' });
-  });
-
-  it('goes back to the default with plan null', async () => {
-    await set('northwind', { plan: 'pro' });
-    await set('northwind', { plan: null });
-    expect(await plan('northwind')).toMatchObject({ plan: 'max5', priceUsd: 100, source: 'defecto' });
-    expect((await saved()).accounts ?? {}).toEqual({});
-  });
-
-  it("doesn't touch the other settings", async () => {
-    await updateSettings('jefa', (file) => {
-      file.values['tick.concurrency'] = 4;
-      file.tasks = { plan: { model: 'sonnet' } };
-    });
-    await set('contoso', { plan: 'pro' });
-    expect(await saved()).toEqual({ values: { 'tick.concurrency': 4 }, tasks: { plan: { model: 'sonnet' } }, accounts: { contoso: { plan: 'pro' } } });
-  });
-
-  it('refuses an unknown account, plan or price, and saves nothing', async () => {
-    await expect(set('otra', { plan: 'pro' })).rejects.toMatchObject({ status: 404 });
-    await expect(set('contoso', { plan: 'gratis' })).rejects.toThrow(/Pro, Max 5×/);
-    await expect(set('contoso', { priceUsd: -1 })).rejects.toThrow(/entre 0/);
-    await expect(set('contoso', { priceUsd: '20' })).rejects.toThrow(/entre 0/);
-    await expect(set('contoso', {})).rejects.toThrow(/Falta/);
-    expect(await readSettingsLog()).toEqual([]);
-  });
-
-  it('records nothing when nothing changed', async () => {
-    await set('contoso', { plan: 'pro' });
-    await set('contoso', { plan: 'pro' });
-    expect(await readSettingsLog()).toHaveLength(2);
   });
 });
 

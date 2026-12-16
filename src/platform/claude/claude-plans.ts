@@ -1,13 +1,17 @@
-import type { SettingsFile } from '../config/settings.js';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 // The plan each Claude account pays (#234), for Métricas → Suscripción: what
-// ronin's runs would have cost on the API against what the plan costs. Set
-// from Ajustes → Workspaces, saved with Ajustes (claude_account_plans),
-// keyed by account name (claude-usage.ts's accountName). An account nobody
-// set counts as Max 5×.
+// ronin's runs would have cost on the API against what the plan costs. It
+// comes from the account itself (#1050), as Codex's does: the login Claude
+// Code keeps in the account's .credentials.json says its subscription
+// (`subscriptionType`: pro, max, team…) and its tier (`rateLimitTier`, as
+// default_claude_max_5x), which tells Max 5× from Max 20×. The file is only
+// read: nothing is asked of Anthropic, and the token isn't touched.
 //
-// Team, Enterprise and Otro have no list price: the price is whatever was
-// typed.
+// Team and Enterprise are paid apart: no price. An account whose file can't
+// be read, or says what ronin doesn't know, is Desconocido, without a price.
 
 export interface Plan {
   id: string;
@@ -19,40 +23,39 @@ export const PLANS: Plan[] = [
   { id: 'pro', name: 'Pro', priceUsd: 20 },
   { id: 'max5', name: 'Max 5×', priceUsd: 100 },
   { id: 'max20', name: 'Max 20×', priceUsd: 200 },
+  // A Max whose tier ronin doesn't know.
+  { id: 'max', name: 'Max', priceUsd: null },
   { id: 'team', name: 'Team', priceUsd: null },
   { id: 'enterprise', name: 'Enterprise', priceUsd: null },
-  { id: 'otro', name: 'Otro', priceUsd: null },
+  { id: 'unknown', name: 'Desconocido', priceUsd: null },
 ];
 
-export const DEFAULT_PLAN = 'max5';
-export const PRICE_MAX_USD = 100_000;
+export type AccountPlan = Plan;
 
-export const planOf = (id: string) => PLANS.find((p) => p.id === id);
+const planOf = (id: string): Plan => PLANS.find((p) => p.id === id)!;
 
-// What's saved for an account: the plan, and the price only when it isn't
-// the plan's list price.
-export interface AccountPlanChoice {
-  plan: string;
-  priceUsd?: number;
+export const UNKNOWN_PLAN = planOf('unknown');
+
+// The plan the login says: its subscription and, for Max, its tier.
+export function planFromLogin(login: { subscriptionType?: unknown; rateLimitTier?: unknown } | null | undefined): AccountPlan {
+  const type = typeof login?.subscriptionType === 'string' ? login.subscriptionType.toLowerCase() : '';
+  const tier = typeof login?.rateLimitTier === 'string' ? login.rateLimitTier.toLowerCase() : '';
+  if (type === 'max') return planOf(/20x/.test(tier) ? 'max20' : /5x/.test(tier) ? 'max5' : 'max');
+  if (type === 'pro' || type === 'team' || type === 'enterprise') return planOf(type);
+
+  return UNKNOWN_PLAN;
 }
 
-export interface AccountPlan {
-  plan: string;
-  name: string;
-  // Null only for a plan without a list price saved without one (by hand).
-  priceUsd: number | null;
-  source: 'tablero' | 'defecto';
-}
+// '' is Claude Code's default directory.
+export const claudeConfigPath = (claudeConfigDir: string): string => claudeConfigDir || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 
-export const validPrice = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= PRICE_MAX_USD;
+// The account's plan, from its login. Never throws: without one, Desconocido.
+export async function readAccountPlan(claudeConfigDir: string): Promise<AccountPlan> {
+  try {
+    const file = JSON.parse(await readFile(join(claudeConfigPath(claudeConfigDir), '.credentials.json'), 'utf8')) as { claudeAiOauth?: unknown };
 
-// An entry edited by hand into something that doesn't read counts as unset.
-export function accountPlan(file: SettingsFile, account: string): AccountPlan {
-  const saved = file.accounts?.[account];
-  const plan = saved && typeof saved === 'object' ? planOf(saved.plan) : undefined;
-  if (!plan) {
-    const def = planOf(DEFAULT_PLAN)!;
-    return { plan: def.id, name: def.name, priceUsd: def.priceUsd, source: 'defecto' };
+    return planFromLogin(file.claudeAiOauth as Parameters<typeof planFromLogin>[0]);
+  } catch {
+    return UNKNOWN_PLAN;
   }
-  return { plan: plan.id, name: plan.name, priceUsd: validPrice(saved!.priceUsd) ? saved!.priceUsd : plan.priceUsd, source: 'tablero' };
 }
