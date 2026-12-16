@@ -10,4 +10,4 @@ export { editRepo } from './repos.js';
 export { workspaceRef, workspaceRefs } from './manage.js';
 export { settingsRoutes } from './routes.js';
 export { linearTeams, record } from './settings.js';
-export { listWorkspaces } from './workspaces.js';
+export { addRepo, createWorkspace, listWorkspaces } from './workspaces.js';

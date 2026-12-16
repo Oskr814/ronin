@@ -1,0 +1,76 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { startGithubSimulator, type RunningSimulator } from '@platform/integrations/github/simulator/server.js';
+import { loadSeed, seedWorld } from './world.js';
+
+// The demo's world (#1018): demo/seed.json in the simulator, through its
+// seeding API and its REST, as `demo-seed world` leaves it.
+
+const DEMO_TOKEN = 'ghp_demo_ronin';
+
+let root: string;
+let gh: RunningSimulator;
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'ronin-demo-world-'));
+  gh = await startGithubSimulator({ gitRoot: root, admin: true });
+});
+
+afterEach(async () => {
+  await gh.stop();
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function rest<T>(path: string): Promise<T> {
+  const res = await fetch(`${gh.url}${path}`, { headers: { authorization: `Bearer ${DEMO_TOKEN}` } });
+  expect(res.status).toBe(200);
+
+  return (await res.json()) as T;
+}
+
+describe('demo-seed world', () => {
+  it('crea el repositorio, sus issues y el pull request con su hilo', async () => {
+    const seed = loadSeed();
+    const repo = seed.repo.fullName;
+
+    await seedWorld(gh.url, seed, DEMO_TOKEN);
+
+    const me = await rest<{ login: string }>('/user');
+    const issues = await rest<Array<{ title: string; state: string; pull_request?: unknown; user: { login: string } }>>(
+      `/repos/${repo}/issues?state=all&per_page=100`,
+    );
+    const pulls = await rest<Array<{ number: number; title: string; user: { login: string } }>>(`/repos/${repo}/pulls?state=all`);
+    const comments = await rest<Array<{ path: string; body: string; user: { login: string } }>>(`/repos/${repo}/pulls/${pulls[0]!.number}/comments`);
+    const readme = await rest<{ path: string }>(`/repos/${repo}/contents/README.md`);
+    const onlyIssues = issues.filter((i) => !i.pull_request);
+    expect(me.login).toBe('ronin-demo');
+    expect(readme.path).toBe('README.md');
+    expect(onlyIssues.map((i) => i.title).sort()).toEqual(seed.issues.map((i) => i.title).sort());
+    expect(onlyIssues.filter((i) => i.state === 'closed')).toHaveLength(seed.issues.filter((i) => i.state === 'closed').length);
+    expect(onlyIssues.find((i) => i.title === 'Agregar el filtro por estado')?.state).toBe('open');
+    expect(pulls.map((p) => [p.title, p.user.login])).toEqual(seed.pulls.map((p) => [p.title, p.by]));
+    expect(comments.map((c) => [c.path, c.body, c.user.login])).toEqual(seed.pulls[0]!.threads!.map((t) => [t.path, t.body, t.by]));
+  });
+
+  it('cada issue que sigue en flows existe y el repositorio tiene el archivo que cambia el claude guionado', () => {
+    const seed = loadSeed();
+
+    const then = seed.issues.map((i) => i.then).filter(Boolean);
+
+    expect(then.sort()).toEqual(['comment', 'delegate', 'spec']);
+    expect(seed.issues.find((i) => i.then === 'delegate')?.title).toBe('Agregar el filtro por estado');
+    expect(Object.keys(seed.repo.files)).toContain('src/carrito/resumen.ts');
+    expect(seed.people.map((p) => p.login).sort()).toEqual(['ana', 'beto']);
+  });
+
+  it('sin el token de ronin-demo no siembra nada', async () => {
+    const seed = loadSeed();
+
+    const seeding = seedWorld(gh.url, seed, '');
+
+    await expect(seeding).rejects.toThrow(/RONIN_DEMO_TOKEN/);
+    expect(gh.sim.repos.has(seed.repo.fullName)).toBe(false);
+  });
+});
