@@ -227,6 +227,8 @@ export interface AgentModels {
   measuredAt: string | null;
   triedAt: string;
   error: string | null;
+  // Codex's small model (#1048): what its fast and normal levels run with when none is chosen.
+  small?: string | null;
 }
 // The installation's Codex accounts (#1019): its login, its plan and its windows.
 export interface CodexWindow {

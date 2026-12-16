@@ -23,7 +23,8 @@ import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } fr
 import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
 import { LiveCodex } from './live.js';
 import { withAccountAppServer } from './app-server.js';
-import { listCodexModels } from './models.js';
+import { codexSizes, listCodexModels } from './models.js';
+import type { ModelSize } from '@platform/config/model-size.js';
 
 // The Codex agent behind the agent role's contract (#921): a Codex account
 // (its `codex login`, in its CODEX_HOME), running `codex exec --json`
@@ -40,8 +41,12 @@ export interface CodexAgentOptions {
   account: string;
   // Where its `codex login` is: '' is CODEX_HOME's, or ~/.codex.
   codexHome?: string;
-  // ronin's model names (opus, sonnet, haiku) → codex's (process.ts's codexModel).
+  // The connection's own model for each of ronin's sizes (large, medium,
+  // small, or the Claude name it used to be): over what `listed` gives.
   models?: Record<string, string>;
+  // The account's models as ronin read them last (#1019): medium and small
+  // run on its small one (#1048). Read when a run starts.
+  listed?: () => Promise<readonly AgentModel[]>;
   profile?: ActorProfile;
   capabilities?: Partial<AgentCapabilities>;
   command?: string;
@@ -84,6 +89,8 @@ export class CodexAgent implements AgentIntegration {
   private readonly account: string;
   private readonly codexHome: string;
   private readonly modelMap: Record<string, string>;
+  private readonly listed: () => Promise<readonly AgentModel[]>;
+  private sized: Promise<Partial<Record<ModelSize, string>>> | null = null;
   private readonly command: string;
   private readonly timeoutMs: number;
   private readonly baseEnv: NodeJS.ProcessEnv;
@@ -94,6 +101,7 @@ export class CodexAgent implements AgentIntegration {
     this.account = opts.account;
     this.codexHome = opts.codexHome ?? '';
     this.modelMap = opts.models ?? {};
+    this.listed = opts.listed ?? (async () => []);
     this.actor = actorOf(opts.profile ?? 'service_account', { id: opts.account, login: opts.account });
     this.capabilities = { ...DEFAULT_CAPS, ...opts.capabilities };
     this.command = opts.command ?? 'codex';
@@ -118,7 +126,8 @@ export class CodexAgent implements AgentIntegration {
       ...(task.pluginDir && !noTools ? { pluginDir: task.pluginDir } : {}),
       ...(noTools ? {} : { subagents: await readJson<AgentSubagents>(task.subagentsFile), mcp: await readJson<AgentMcpConfig>(task.mcpConfigFile) }),
     };
-    const model = codexModel(task.model, this.modelMap);
+    const sizes = await this.sizes();
+    const model = codexModel(task.model, sizes);
     const args = codexExecArgs({
       ...(model ? { model } : {}),
       ...(task.session?.resume ? { resume: task.session.resume, ...(task.session.fork ? { fork: true } : {}) } : {}),
@@ -137,7 +146,7 @@ export class CodexAgent implements AgentIntegration {
           ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
           label,
           setup,
-          mapModel: (m) => codexModel(m, this.modelMap),
+          mapModel: (m) => codexModel(m, sizes),
           ...(task.session ? { keep: { dir: task.session.dir } } : {}),
         },
         async (codexHome) => {
@@ -220,12 +229,22 @@ export class CodexAgent implements AgentIntegration {
   live(opts: LiveAgentOptions): LiveAgent {
     return new LiveCodex({
       ...opts,
-      model: codexModel(opts.model, this.modelMap),
+      resolveModel: async () => codexModel(opts.model, await this.sizes()),
       command: this.command,
       account: this.account,
       codexHome: this.codexHome,
       onLoginLost: () => void this.loginLost(),
     });
+  }
+
+  // What each of ronin's sizes runs with on this account, read once (#1048).
+  // A list that can't be read leaves codex's default.
+  private sizes(): Promise<Partial<Record<ModelSize, string>>> {
+    this.sized ??= this.listed()
+      .catch(() => [])
+      .then((listed) => codexSizes(listed, this.modelMap));
+
+    return this.sized;
   }
 
   async sessionKept(id: string, dir: string): Promise<boolean> {

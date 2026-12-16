@@ -1,3 +1,4 @@
+import { claudeModel } from '@platform/integrations/claude/model-name.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
@@ -56,7 +57,7 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
     linearKeys: linearKeyNames(),
     models: MODELS,
     efforts: EFFORTS,
-    defaults: { baseRef: config.worktreeBaseRef, model: config.agentModel, effort: config.agentEffort, concurrency: config.tickConcurrency },
+    defaults: { baseRef: config.worktreeBaseRef, model: claudeModel(config.agentModel), effort: config.agentEffort, concurrency: config.tickConcurrency },
     maxConcurrency: MAX_REPO_CONCURRENCY,
     repos: await Promise.all(
       entries.map(async (entry) => {

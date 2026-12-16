@@ -1,3 +1,4 @@
+import { claudeModel } from './model-name.js';
 import { relative } from 'node:path';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
@@ -99,7 +100,7 @@ export function liveArgs(
     opts.pluginDir,
     '--setting-sources',
     'user',
-    ...(opts.model ? ['--model', opts.model] : []),
+    ...(opts.model ? ['--model', claudeModel(opts.model)] : []),
     ...(opts.effort ? ['--effort', opts.effort] : []),
     ...(opts.resume ? ['--resume', opts.resume, ...(opts.fork ? ['--fork-session'] : [])] : []),
   ];

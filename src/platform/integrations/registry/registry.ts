@@ -6,7 +6,7 @@ import { rememberedRepoCi } from '@platform/state/local-state.js';
 import type { ActorProfile, IntegrationRole } from '@platform/db/schema.js';
 import type { RateLimitReading } from '@platform/integrations/github/rate-limit-headers.js';
 import { noteRateLimit } from '@platform/integrations/github/rate-limit.js';
-import type { AgentIntegration } from '@platform/integrations/contract/agent.js';
+import type { AgentIntegration, AgentModel } from '@platform/integrations/contract/agent.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
@@ -110,6 +110,9 @@ export interface RegistryOptions {
   jiraTransport?: (credential: { site: string; email: string; token: string }) => JiraTransport;
   // Where a GitHub App's installation tokens are minted and kept (#610).
   installations?: InstallationTokens;
+  // An agent account's models, as ronin read them last (#1019): what a
+  // Codex connection runs ronin's sizes with when it doesn't say (#1048).
+  agentModels?: (integration: string, account: string) => Promise<readonly AgentModel[]>;
 }
 
 export { CONNECTION_CREDENTIAL_PURPOSE } from './purpose.js';
@@ -380,8 +383,10 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
 
     const codexHome = typeof row.config.codexHome === 'string' ? row.config.codexHome : '';
     const models = Object.fromEntries(Object.entries(objectOf(row.config.models)).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+    // The account's list: medium and small go to its small model (#1048).
+    const listed = async () => (await opts.agentModels?.('codex', account)) ?? [];
 
-    return new CodexAgent({ connectionId: row.id, account, codexHome, models, profile: row.actor_profile ?? 'service_account' });
+    return new CodexAgent({ connectionId: row.id, account, codexHome, models, listed, profile: row.actor_profile ?? 'service_account' });
   }
 
   return {
@@ -425,6 +430,11 @@ export function dbConnectionRegistry(db: Db, opts: Partial<RegistryOptions>): Co
   return createConnectionRegistry({
     store: dbConnectionStore(db),
     personTokens: connectedTokens(db, opts.credentialSecret ?? ''),
+    agentModels: async (integration, account) => {
+      const row = await db.selectFrom('agent_models').select('models').where('integration', '=', integration).where('account', '=', account).executeTakeFirst();
+
+      return Array.isArray(row?.models) ? (row.models as AgentModel[]) : [];
+    },
     ...opts,
   });
 }

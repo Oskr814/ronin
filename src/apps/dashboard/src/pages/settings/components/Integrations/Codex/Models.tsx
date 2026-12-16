@@ -25,6 +25,7 @@ export function CodexModels({ w, account, effort }: { w: WorkspaceRow; account: 
   const list = useAgentModels('codex', account);
   const models = list?.models;
   const def = models?.find((m) => m.default);
+  const small = models?.find((m) => m.value === list?.small);
   const levels = w.agent?.codex;
 
   const save = (json: { model?: string | null; effort?: string | null } & Pick<Change, 'tiers'>) =>
@@ -38,7 +39,7 @@ export function CodexModels({ w, account, effort }: { w: WorkspaceRow; account: 
       <StaleModels list={list} values={[levels?.model ?? '', levels?.tiers?.normal?.model ?? '', levels?.tiers?.fast?.model ?? '']} agent="Codex" />
       <Sec
         title={`Modelo en ${w.name}`}
-        lead="Los modelos que la cuenta tiene, según Codex. Cada tarea corre con el de su nivel. Vacío: el que Codex trae, para el profundo y para cada tarea de los otros."
+        lead="Los modelos que la cuenta tiene, según Codex. Cada tarea corre con el de su nivel. Vacío: el que Codex trae para el profundo y, si la cuenta tiene uno, su modelo chico (mini) para el normal y el rápido."
       >
         <ModelsRow
           integration="codex"
@@ -53,7 +54,9 @@ export function CodexModels({ w, account, effort }: { w: WorkspaceRow; account: 
           const name = `del nivel ${TIER_NAME[tier].toLowerCase()} en ${w.name}`;
           const set = (key: 'model' | 'effort') => (value: string | null) =>
             void save(tier === 'deep' ? { [key]: value } : { tiers: { [tier]: { [key]: value } } });
-          const model = now?.model || (tier === 'deep' ? (def?.value ?? '') : '');
+          // What runs when none is chosen: Codex's default for the deep level, its small one for the others.
+          const fallback = tier === 'deep' ? def : small;
+          const model = now?.model || (fallback?.value ?? '');
           return (
             <Row
               key={tier}
@@ -65,7 +68,7 @@ export function CodexModels({ w, account, effort }: { w: WorkspaceRow; account: 
                     models={models}
                     fallback={[]}
                     value={now?.model ?? ''}
-                    empty={tier === 'deep' ? (def ? `Por defecto (${modelLabel(def)})` : 'Por defecto') : 'El de cada tarea'}
+                    empty={fallback ? `Por defecto (${modelLabel(fallback)})` : tier === 'deep' ? 'Por defecto' : 'El de cada tarea'}
                     label={`Modelo ${name}`}
                     onChange={set('model')}
                     data-intcodexmodel={tier === 'deep' ? 'model' : `${tier}.model`}

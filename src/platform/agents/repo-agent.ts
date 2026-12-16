@@ -1,3 +1,5 @@
+import { claudeModel } from '../integrations/claude/model-name.js';
+import { agentModelsOf } from './agent-models.js';
 import { accountName } from '../claude/claude-usage.js';
 import { config } from '../config/config.js';
 import { ClaudeAgent } from '../integrations/claude/agent.js';
@@ -41,12 +43,16 @@ export function repoAgentResource(entry: AccountOf = repoOrNone()): string {
 
 export function repoAgent(entry: AccountOf = repoOrNone()): AgentIntegration {
   if (entry?.codex) {
+    const { account } = entry.codex;
+
     return new CodexAgent({
-      connectionId: `codex:${entry.codex.account}`,
-      account: entry.codex.account,
+      connectionId: `codex:${account}`,
+      account,
       codexHome: entry.codex.home,
       command: config.codexCommand,
       timeoutMs: config.agentTaskTimeoutMs,
+      // Its medium and small sizes run on the account's small model (#1048).
+      listed: async () => (await agentModelsOf('codex', account))?.models ?? [],
     });
   }
 
@@ -67,4 +73,11 @@ function repoOrNone(): RepoEntry | null {
   } catch {
     return null;
   }
+}
+
+// A model of ronin's (a size, model-size.ts) as the repo's agent calls it,
+// for a prompt that names it (#1048): Claude's alias. Codex names its
+// subagents' models itself (codexSizes), so a size goes as it is.
+export function agentModelName(model: string, entry: AccountOf = repoOrNone()): string {
+  return entry?.codex ? model : claudeModel(model);
 }

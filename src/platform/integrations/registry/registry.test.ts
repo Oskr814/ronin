@@ -450,6 +450,25 @@ describe('Codex connections (#921)', () => {
     expect(s.gh.sim.requests).toHaveLength(0);
   });
 
+  it("hands the agent the account's models, read when a run asks (#1048)", async () => {
+    // Arrange
+    const asked: string[] = [];
+    const listed = [{ value: 'gpt-inventado-mini', name: 'Inventado mini', efforts: [] }];
+    const s = await setup([codexRow()], {
+      agentModels: async (integration, account) => (asked.push(`${integration}:${account}`), listed),
+    });
+
+    // Act
+    const agent = await s.registry.resolve('11', 'agent');
+    const before = [...asked];
+    const sizes = await (agent as unknown as { sizes: () => Promise<unknown> }).sizes();
+
+    // Assert
+    expect(before).toEqual([]);
+    expect(asked).toEqual(['codex:equipo']);
+    expect(sizes).toEqual({ large: 'gpt-inventado', medium: 'gpt-inventado-mini', small: 'gpt-inventado-mini' });
+  });
+
   it('says what it cannot build: another role, an API key, no account', async () => {
     // Arrange
     const s = await setup([
