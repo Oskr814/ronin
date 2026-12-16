@@ -4,6 +4,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { host } from '@platform/host/host.js';
 import { withResourceLock } from '@platform/locks/locks.js';
 import type { EvidenceFile } from './types.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Screenshots for the team — the exploration's before/after, a prototype's,
 // a spec's prototype's diff — live in an orphan branch of the product repo, never merged: only
@@ -26,7 +27,7 @@ async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = process
 // The image as GitHub serves it to someone logged in with access to the
 // repo; it renders inline in markdown (files, PR bodies, comments).
 export function evidenceUrl(sha: string, path: string, repo = activeRepo().productRepo): string {
-  return `https://github.com/${repo}/blob/${sha}/${path.split('/').map(encodeURIComponent).join('/')}?raw=true`;
+  return githubWeb(`${repo}/blob/${sha}/${path.split('/').map(encodeURIComponent).join('/')}?raw=true`);
 }
 
 async function commitOnTop(repoDir: string, files: EvidenceFile[], message: string): Promise<string> {

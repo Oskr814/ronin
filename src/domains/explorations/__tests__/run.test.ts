@@ -7,6 +7,7 @@ let base = '';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ worktreeBasePath: base, productRepo: 'o/r', productRepoPath: '/repo' }) }));
 vi.mock('@platform/config/config.js', () => ({
   config: {
+    githubWebUrl: 'https://github.com',
     exploreFunctionsPerRun: 3,
     exploreFindingsPerRun: 5,
     exploreIdeasPerRun: 1,

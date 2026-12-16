@@ -14,6 +14,7 @@ import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
 import { pushTarget } from './push-target.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // What each action does, once catalog.ts accepted it: as ronin, with its
 // write token — the agent only ever sees the result. Called inside the
@@ -229,7 +230,7 @@ export function bodyKeepsWhatItMust(current: string, next: string): string | nul
 // Where on GitHub the comment that asked for something is; a request from
 // the tablero (#446) isn't there.
 function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }): string | null {
-  const pr = `https://github.com/${activeRepo().productRepo}/pull/${prNumber}`;
+  const pr = githubWeb(`${activeRepo().productRepo}/pull/${prNumber}`);
   switch (comment.kind) {
     case 'issue':
       return `${pr}#issuecomment-${comment.id}`;

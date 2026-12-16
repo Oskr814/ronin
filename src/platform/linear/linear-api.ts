@@ -1,4 +1,5 @@
 import type { RepoEntry } from '../agents/repo-context.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Linear's API (#101, entrega 2): projects and cycles, read with the
 // workspace's API key. Opt-in per repo (`"linear": { "apiKeyEnv": "…" }` in
@@ -95,7 +96,7 @@ interface RawIssue {
 }
 
 const ISSUE_FIELDS = 'identifier title url state { name type } project { id name } assignee { displayName }';
-const issuesPrefix = (entry: RepoEntry) => `https://github.com/${entry.productRepo}/issues/`;
+const issuesPrefix = (entry: RepoEntry) => githubWeb(`${entry.productRepo}/issues/`);
 
 function toIssue(raw: RawIssue, prefix: string): LinearIssue {
   const github = raw.attachments.nodes.map((a) => a.url).find((url) => url.startsWith(prefix));

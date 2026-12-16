@@ -2,6 +2,7 @@ import { sameLogin } from '@platform/integrations/contract/login.js';
 import { config } from '../config/config.js';
 import type { Comment, CommentThread } from '../commands/comment.js';
 import { activeRepo } from './repo-context.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // What every feature's prompts share: fencing what people wrote, the rules
 // every agent that commits, opens a PR or uses the app follows, and how a
@@ -30,7 +31,7 @@ export function fenceBlock(name: string, text: string): string {
 }
 
 export function repoUrl(): string {
-  return `https://github.com/${activeRepo().productRepo}`;
+  return githubWeb(activeRepo().productRepo);
 }
 
 // Commits and PR titles follow the product repo's own convention, not a

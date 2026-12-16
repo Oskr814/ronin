@@ -75,8 +75,8 @@ El estado del simulador (issues, pull requests, reviews) vive en su proceso y se
 
 ### 2. Hacia dónde apunta GitHub
 
-- Una conexión de GitHub tiene dos direcciones, por defecto las de GitHub: la de la API y git (la que usa el servidor; en la demo, el nombre del simulador dentro del compose) y la **web** (la que abre una persona en su navegador; en la demo, el puerto del simulador publicado en `127.0.0.1`). `clone.ts` y lo demás que arme `https://github.com/...` toman la primera.
-- Los links del tablero salen de la dirección web que da la API, no de `https://github.com/...` escrito en el navegador (hoy en `Head.tsx`, `model.tsx`, `KeptChanges.tsx`, `md.ts` y otros).
+- GitHub tiene dos direcciones por **instalación**, no por conexión (`RONIN_GITHUB_API_URL` y `RONIN_GITHUB_WEB_URL`), por defecto las de GitHub: la de la API (la que usa el servidor; en la demo, el nombre del simulador dentro del compose) y la **web** (la que abre una persona en su navegador; en la demo, el puerto del simulador publicado en `127.0.0.1`). No hay un caso con dos GitHub en la misma instalación. Git no cambia de código: en el contenedor de la demo, `url.<simulador>.insteadOf https://github.com/` en `/etc/gitconfig` lo redirige, y `clone.ts` sigue armando `https://github.com/...`.
+- Los links del tablero salen de la dirección web que da el snapshot (`githubWeb`), no de `https://github.com/...` escrito en el navegador (hoy en `Head.tsx`, `model.tsx`, `KeptChanges.tsx`, `md.ts` y otros).
 - El simulador contesta en esa dirección una página mínima por issue, pull request, commit y archivo (título, estado, texto), para que un link no lleve a un error. (Decisión de Claude.)
 - En producción nada cambia.
 

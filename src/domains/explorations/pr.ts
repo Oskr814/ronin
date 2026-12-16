@@ -14,6 +14,7 @@ import { host } from '@platform/host/host.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 import { issueRef, openExplorationIssue } from './tracker.js';
 import { findingIssue, findingOf, findingWorkKey, fingerprintOf, importProposalLabels, recordFindingIssue } from './finding-issues.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // The rolling exploration PR of docs/DESIGN.md §11.7: one open at a time per
 // repo, ready for review as soon as a run lands. Each run commits its memory
@@ -183,7 +184,7 @@ export async function openFindingIssues(
   for (const meta of candidates) {
     const path = findingPath(memoryDir, meta);
     const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
-    const fileUrl = `https://github.com/${activeRepo().productRepo}/blob/${branchForLinks}/${relative(checkoutDir, path)}`;
+    const fileUrl = githubWeb(`${activeRepo().productRepo}/blob/${branchForLinks}/${relative(checkoutDir, path)}`);
     const { issue } = await ensureFindingIssue(appName, finding, fileUrl);
     await host().fs.writeFile(path, serializeFinding({ ...finding, issue }));
     opened.push({ id: meta.id, issue });
@@ -293,7 +294,7 @@ export function renderDigest(opts: { since: string; branch: string; repo: string
     } else {
       lines.push('| Ficha | Tipo | Gravedad | Propuesta | Función | Estado |', '|---|---|---|---|---|---|');
       for (const f of mine) {
-        const file = `https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/findings/${findingFileName(f)}`;
+        const file = githubWeb(`${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/findings/${findingFileName(f)}`);
         const state = f.estado === 'rechazado' ? `rechazada${f.motivo ? `: ${f.motivo}` : ''}` : f.issue ? `issue ${issueRef(f.issue)}` : f.estado;
         lines.push(
           `| [${f.id}](${file}) | ${f.tipo} | \`${f.gravedad}\` | ${f.titulo.replace(/\|/g, '/')}${f.entorno ? ' _(entorno de dev)_' : ''} | \`${f.funcion}\` | ${state.replace(/\|/g, '/')} |`,
@@ -303,7 +304,7 @@ export function renderDigest(opts: { since: string; branch: string; repo: string
     }
     if (runs.length > 0) {
       lines.push(
-        `Corridas: ${runs.map((r) => `[${r}](https://github.com/${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/runs/${r}.md)`).join(', ')}`,
+        `Corridas: ${runs.map((r) => `[${r}](${githubWeb(`${opts.repo}/blob/${opts.branch}/${EXPLORATION_DIR}/${appName}/runs/${r}.md`)})`).join(', ')}`,
         '',
       );
     }

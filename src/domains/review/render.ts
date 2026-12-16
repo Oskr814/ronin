@@ -1,4 +1,5 @@
 import type { ReviewFinding, FindingType, FindingSeverity, FindingOrigin, CodeLocation, RenderContext, ClosingState } from './types.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Every comment the external review publishes is rendered here from the
 // validated findings.json fields — never free-form text from the model — so
@@ -78,7 +79,7 @@ function inline(text: string): string {
 
 function blobUrl(ctx: RenderContext, path: string, line: number): string {
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  return `https://github.com/${ctx.repo}/blob/${ctx.headSha}/${encodedPath}#L${line}`;
+  return githubWeb(`${ctx.repo}/blob/${ctx.headSha}/${encodedPath}#L${line}`);
 }
 
 function locationLink(ctx: RenderContext, path: string, line: number): string {

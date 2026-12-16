@@ -13,6 +13,7 @@ import { log } from '@platform/logger.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { record, SettingsError } from './settings.js';
 import { install } from '@platform/config/reach.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // ronin's GitHub App made from the dashboard (#610, 610b), admins only, in
 // three steps with GitHub in between:
@@ -31,8 +32,6 @@ import { install } from '@platform/config/reach.js';
 //         repos) comes back here too.
 // The state ties each step to the admin who started it and to the
 // workspace, for an hour.
-
-export const GITHUB_WEB = 'https://github.com';
 
 const STATE_TTL_MS = 60 * 60_000;
 const PURPOSE = 'github-app-manifest';
@@ -135,7 +134,7 @@ export async function appManifest(by: string, body: Record<string, unknown>, wor
     default_permissions: APP_PERMISSIONS,
     default_events: APP_EVENTS,
   };
-  const at = owner ? `${GITHUB_WEB}/organizations/${encodeURIComponent(owner)}/settings/apps/new` : `${GITHUB_WEB}/settings/apps/new`;
+  const at = owner ? githubWeb(`organizations/${encodeURIComponent(owner)}/settings/apps/new`) : githubWeb('settings/apps/new');
   return { action: `${at}?state=${encodeURIComponent(state)}`, manifest: JSON.stringify(manifest) };
 }
 
@@ -194,7 +193,7 @@ export async function appCreated(by: string, query: Record<string, unknown>, dep
     .execute();
   await record({ login: by, what: 'Integraciones · código · GitHub App', from: '—', to: `creada: ${made.slug}, falta instalarla` });
   log.info(`integraciones: ${by} creó la GitHub App ${made.slug}; falta instalarla`);
-  return `${GITHUB_WEB}/apps/${encodeURIComponent(made.slug)}/installations/new?state=${encodeURIComponent(signState({ workspace: state.workspace, by }))}`;
+  return githubWeb(`apps/${encodeURIComponent(made.slug)}/installations/new?state=${encodeURIComponent(signState({ workspace: state.workspace, by }))}`);
 }
 
 // It's installed: the code connection becomes the App, once a token of the

@@ -8,6 +8,7 @@ import { EXPLORATION_BRANCH_PREFIX, findingsAddedOverBase } from './pr.js';
 import { host } from '@platform/host/host.js';
 import { fileComments } from './change.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
+import { githubWeb } from '@platform/integrations/github/web.js';
 
 // The review of an exploration PR on the dashboard (#93): the findings the
 // PR brings, each read into its parts (what happens, before and after, the
@@ -79,7 +80,7 @@ async function readFindingCards(entry: RepoEntry, pr: ExplorationPr): Promise<Om
   const base = remoteRef(pr.baseRefName);
   const changed = lines(await git(dir, ['diff', '--name-only', `${base}...${head}`, '--', EXPLORATION_DIR]));
   const apps = [...new Set(changed.map((f) => f.split('/')[2]).filter(Boolean))].sort();
-  const blob = (path: string) => `https://github.com/${entry.productRepo}/blob/${pr.headRefName.split('/').map(encodeURIComponent).join('/')}/${path}`;
+  const blob = (path: string) => githubWeb(`${entry.productRepo}/blob/${pr.headRefName.split('/').map(encodeURIComponent).join('/')}/${path}`);
 
   const cards: Array<Omit<FindingCard, 'comments'>> = [];
   for (const app of apps) {

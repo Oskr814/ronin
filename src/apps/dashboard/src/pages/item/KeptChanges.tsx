@@ -4,6 +4,7 @@ import { decideKept } from '@apps/dashboard/src/lib/live.js';
 import { reread } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
 import { sameLogin } from './model.js';
+import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -28,7 +29,7 @@ export function KeptChanges({ v, kept }: { v: ItemView; kept: Kept }) {
         ? `${kept.by ?? 'Un administrador'} cerró la sesión`
         : 'La sesión se cortó';
   const head = v.detail.data?.pr?.headRefName;
-  const compare = head ? `https://github.com/${v.item.repo}/compare/${encodeURIComponent(head)}...${encodeURIComponent(kept.branch)}` : null;
+  const compare = head ? githubWebUrl(`${v.item.repo}/compare/${encodeURIComponent(head)}...${encodeURIComponent(kept.branch)}`) : null;
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);

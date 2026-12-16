@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { handleAuth, readSession, type AuthConfig, type AuthDeps } from './auth.js';
-import { GITHUB_WEB } from '@domains/workspaces/github-app.js';
+import { config } from '@platform/config/config.js';
 import { cachedSessions, sessionStore, type SessionStore } from './sessions.js';
 import { log } from '@platform/logger.js';
 import type { Session, Access } from '@domains/access/types.js';
@@ -24,7 +24,7 @@ import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAut
 // Forms post only here, and to GitHub: creating ronin's GitHub App posts
 // its manifest there from the browser (#610, domains/workspaces/github-app.ts).
 export const SECURITY_HEADERS = {
-  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' ${GITHUB_WEB}`,
+  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' ${config.githubWebUrl}`,
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
 };

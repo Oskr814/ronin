@@ -143,6 +143,8 @@ export async function snapshot(access: Access, login: string) {
     repos,
     // Hosts whose comment images the tablero fetches through /api/md-images.
     mdImageHosts: mdImageHosts(),
+    // Where GitHub's web is, for the links the tablero builds (RONIN_GITHUB_WEB_URL).
+    githubWeb: config.githubWebUrl,
     // The queue and the Claude accounts, only of the repos it sees.
     // Issues, code and an agent: what's missing, for the dashboard's notice (#501).
     integrations: await integrations(repos, access.admin),

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 let base = '';
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart', worktreeBasePath: base }) }));
-vi.mock('@platform/config/config.js', () => ({ config: {} }));
+vi.mock('@platform/config/config.js', () => ({ config: { githubWebUrl: 'https://github.com' } }));
 const app = {
   path: 'apps/backoffice',
   homePath: '/pedidos',

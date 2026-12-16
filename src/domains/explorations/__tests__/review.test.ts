@@ -11,7 +11,9 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   withActiveRepo: (_entry: unknown, fn: () => unknown) => fn(),
   activeRepo: () => ({ productRepo: 'acme/product' }),
 }));
-vi.mock('@platform/config/config.js', () => ({ config: { dashboard: { githubTtlSeconds: 60 }, githubLogin: 'ronin-agent', worktreeBaseRef: 'origin/main' } }));
+vi.mock('@platform/config/config.js', () => ({
+  config: { dashboard: { githubTtlSeconds: 60 }, githubLogin: 'ronin-agent', githubWebUrl: 'https://github.com', worktreeBaseRef: 'origin/main' },
+}));
 
 import { explorationReview, isExplorationPr, resetExplorationCache } from '../review.js';
 import { serializeFinding } from '../memory.js';

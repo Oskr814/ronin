@@ -4,8 +4,12 @@ const config = vi.hoisted(() => ({
   gmailUser: 'ronin@example.com',
   gmailAppPassword: 'app-password',
   notifyTo: 'human@example.com',
+  githubWebUrl: 'https://github.com',
 }));
 vi.mock('../config/config.js', () => ({ config }));
+
+const recipientsFor = vi.fn();
+vi.mock('./notifications.js', () => ({ recipientsFor: (...args: unknown[]) => recipientsFor(...args) }));
 
 const sendMail = vi.fn();
 const createTransport = vi.fn(() => ({ sendMail }));
@@ -21,7 +25,9 @@ const { notifyBlocker, blockedItemNumber, blockedItemKey, sendMail: sendOther } 
 beforeEach(() => {
   vi.clearAllMocks();
   config.gmailUser = 'ronin@example.com';
+  config.githubWebUrl = 'https://github.com';
   sendMail.mockResolvedValue(undefined);
+  recipientsFor.mockResolvedValue('equipo@example.com');
   recordBlock.mockResolvedValue(undefined);
 });
 
@@ -40,6 +46,18 @@ describe('notifyBlocker', () => {
     sendMail.mockRejectedValueOnce(new Error('SMTP timeout'));
 
     await expect(notifyBlocker({ issueUrl: 'https://x/issues/1', reason: 'algo se rompió' })).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['github.com', 'https://github.com', 'https://github.com/northwind/shoppingcart/issues/7'],
+    ['the configured web', 'http://127.0.0.1:3971', 'http://127.0.0.1:3971/northwind/shoppingcart/issues/7'],
+  ])('sends it to who chose blockers for the repo of an issue on %s', async (_, web, issueUrl) => {
+    config.githubWebUrl = web;
+
+    await notifyBlocker({ issueUrl, reason: 'algo se rompió' });
+
+    expect(recipientsFor).toHaveBeenCalledWith('northwind/shoppingcart', undefined, 'bloqueo');
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'equipo@example.com' }));
   });
 
   it('keeps the block but sends nothing without an email account, as in personal mode (#503)', async () => {

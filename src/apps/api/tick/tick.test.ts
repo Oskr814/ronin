@@ -21,6 +21,7 @@ vi.mock('@platform/config/config.js', () => ({
     retargetRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
     githubLogin: 'ronin',
+    githubWebUrl: 'https://github.com',
     runnerId: 'runner-1',
     issueErrorRetryLimit: 3,
     // Needed by runJobs — with an undefined limit the pool starts nothing
