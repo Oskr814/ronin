@@ -41,6 +41,8 @@ import { handOutput, reclaimOutput } from './run-output.js';
 import { prepareAgentTools, withToolsPath } from './agent-setup/setup.js';
 import { toolsLine } from './agent-setup/prompt.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
+import { AGENT_RUN_ENV, agentRunMark } from '../workers/process.js';
+import { killRunLeftovers } from './leftovers.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -258,6 +260,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   // In personal mode (#503) the account is the dev's: each commit of the run
   // says it's ronin's with a trailer, which its push checks.
   const trailer = install().ownAccount ? `Ronin-Run: ${record.runId}` : undefined;
+  // What the agent starts carries it: what it leaves running goes when the run ends (#1066).
+  const mark = agentRunMark(record.runId);
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
   let sessionId: string | undefined;
@@ -301,6 +305,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         ...(server ? { RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token } : {}),
         ...(readToken ? { GH_TOKEN: readToken } : {}),
         ...(as ? { HOME: as.home } : {}),
+        [AGENT_RUN_ENV]: mark,
       },
       ...(as ? { runAs: as } : {}),
       ...(server ? { onSpawn: server.bind } : {}),
@@ -370,6 +375,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // fully swallowed: a cleanup failure must never mask the real error nor
     // turn a successful review into a failed task.
     await server?.close();
+    const left = killRunLeftovers(mark);
+    if (left.length) log.info(`${task.type} for ${label}: se cerraron ${left.length} proceso(s) que el agente dejó corriendo`);
     await services?.close().catch((cleanupError) => log.error(`${task.type}: no se pudieron bajar los servicios de ${label}`, cleanupError));
     if (agentsFile)
       await host()

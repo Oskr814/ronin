@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APP_PROCESS_ENV } from '@platform/workers/process.js';
+import { APP_PROCESS_ENV, markOwner } from '@platform/workers/process.js';
+import { envOf, runMarkOf } from '@platform/agents/leftovers.js';
 
 // What the runner waits for before it goes (#325): every process of its
 // container besides itself — the jobs it started, the agents and workers
@@ -9,7 +10,9 @@ import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 // container: that's what tells them apart. Not an app's own processes (a
 // preview's dev servers, marked with APP_PROCESS_ENV): they run until the
 // preview goes, an hour, and aren't work to finish. They go with the runner,
-// and the preview with them.
+// and the preview with them. Nor what an agent's run left running once its
+// ronin process is gone (#1066): a dev server it never stopped isn't work
+// either, and would hold the runner forever.
 
 // One process: its parent and its state, from /proc/<pid>/stat. The name
 // (between parentheses) may have spaces and parentheses itself.
@@ -23,14 +26,18 @@ function statOf(procDir: string, pid: string): { ppid: number; state: string } |
   }
 }
 
-// Whether its env has the app mark. One that can't be read counts as not:
-// waiting for it is the safe side.
-function isApp(procDir: string, pid: string): boolean {
-  try {
-    return readFileSync(join(procDir, pid, 'environ'), 'utf8').split('\0').includes(`${APP_PROCESS_ENV}=1`);
-  } catch {
-    return false;
-  }
+// Whether it's work to wait for, by its env: not an app's, nor a run's
+// leftover (its mark names a ronin process that's gone). One whose env
+// can't be read counts as work: waiting for it is the safe side.
+function isWork(procDir: string, pid: string): boolean {
+  const env = envOf(procDir, pid);
+  if (!env) return true;
+  if (env.includes(`${APP_PROCESS_ENV}=1`)) return false;
+  const mark = runMarkOf(env);
+  if (mark === null) return true;
+  const owner = statOf(procDir, String(markOwner(mark)));
+
+  return owner !== null && owner.state !== 'Z';
 }
 
 const cgroupOf = (procDir: string, pid: string): string | null => {
@@ -43,7 +50,7 @@ const cgroupOf = (procDir: string, pid: string): string | null => {
 
 // The pids still alive in this process's cgroup: not itself, not the
 // container's init, not a zombie, not a `docker exec` (no parent in the
-// namespace) someone has open, and not an app's.
+// namespace) someone has open, not an app's and not a run's leftover.
 export function busyProcesses(procDir = '/proc', self = process.pid): number[] {
   const own = cgroupOf(procDir, String(self));
   if (own === null) return [];
@@ -53,7 +60,7 @@ export function busyProcesses(procDir = '/proc', self = process.pid): number[] {
     if (!/^\d+$/.test(pid) || Number(pid) === self || Number(pid) === init) continue;
     const stat = statOf(procDir, pid);
     if (!stat || stat.state === 'Z' || stat.ppid === 0) continue;
-    if (cgroupOf(procDir, pid) === own && !isApp(procDir, pid)) busy.push(Number(pid));
+    if (cgroupOf(procDir, pid) === own && isWork(procDir, pid)) busy.push(Number(pid));
   }
   return busy;
 }
@@ -61,7 +68,10 @@ export function busyProcesses(procDir = '/proc', self = process.pid): number[] {
 // Resolves once nothing of the container is left running, saying every
 // `reportEveryMs` how many still are. Whatever Docker's grace period
 // (stop_grace_period) doesn't leave room for is cut, as before.
-export async function drain(report: (busy: number) => void, { pollMs = 5000, reportEveryMs = 60_000, busy = () => busyProcesses().length } = {}): Promise<void> {
+export async function drain(
+  report: (busy: number) => void,
+  { pollMs = 5000, reportEveryMs = 60_000, busy = () => busyProcesses().length } = {},
+): Promise<void> {
   let reported = 0;
   for (let left = busy(); left > 0; left = busy()) {
     if (Date.now() - reported >= reportEveryMs) {
