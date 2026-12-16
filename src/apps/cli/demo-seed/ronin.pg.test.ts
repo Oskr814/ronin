@@ -18,7 +18,19 @@ const KEY = 'clave-de-la-demo';
 const mutable = config as unknown as { connectionsKey: string };
 
 describe.skipIf(!TEST_DATABASE_URL)('demo-seed ronin', () => {
-  const db = useTestDb();
+  const db = useTestDb([
+    'events',
+    'workspace_agents',
+    'projects',
+    'workspace_slug_aliases',
+    'workspaces',
+    'connections',
+    'portal_users',
+    'team_members',
+    'person_accounts',
+    'identity_accounts',
+    'users',
+  ]);
 
   beforeEach(() => {
     mutable.connectionsKey = KEY;
@@ -45,13 +57,34 @@ describe.skipIf(!TEST_DATABASE_URL)('demo-seed ronin', () => {
     expect(DEMO_ACCOUNTS.map((a) => a.login)).toEqual(['demo-admin', 'demo-lectura']);
   });
 
-  it('una segunda vez no rompe ni duplica nada', async () => {
+  it('una segunda vez lo dice y no crea nada más', async () => {
     const seed = loadSeed();
-
+    const said: string[] = [];
     await seedRonin(db(), seed, { githubToken: 'ghp_demo_ronin' });
+    const count = async () => ({
+      workspaces: (await db().selectFrom('workspaces').select('id').execute()).length,
+      projects: (await db().selectFrom('projects').select('id').execute()).length,
+      connections: (await db().selectFrom('connections').select('id').execute()).length,
+      accounts: (await db().selectFrom('portal_users').select('id').execute()).length,
+      members: (await db().selectFrom('team_members').select('login').execute()).length,
+    });
+    const before = await count();
 
-    const workspaces = await db().selectFrom('workspaces').select('slug').execute();
-    expect(workspaces.map((w) => w.slug)).toEqual([DEMO_WORKSPACE.slug]);
+    await seedRonin(db(), seed, { githubToken: 'ghp_demo_ronin', log: (line) => said.push(line) });
+
+    expect(await count()).toEqual(before);
+    expect(before).toMatchObject({ workspaces: 1, projects: 1, accounts: 2, members: 2 });
+    expect(said).toEqual([`La base ya tiene la demo sembrada (el workspace ${DEMO_WORKSPACE.slug} y sus cuentas): no se vuelve a sembrar.`]);
+  });
+
+  it('una base sembrada a medias lo dice y no sigue', async () => {
+    const seed = loadSeed();
+    await seedRonin(db(), seed, { githubToken: 'ghp_demo_ronin' });
+    await db().deleteFrom('portal_users').where('email', '=', 'lectura@gmail.com').execute();
+
+    const seeding = seedRonin(db(), seed, { githubToken: 'ghp_demo_ronin' });
+
+    await expect(seeding).rejects.toThrow(/a medias/);
   });
 
   it('sin el token de ronin-demo no siembra nada', async () => {

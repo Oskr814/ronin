@@ -8,7 +8,7 @@ import { addRepo, createWorkspace } from '@domains/workspaces/workspaces.js';
 import { useClaudeAgent, useGithubIssues } from '@domains/workspaces/connections.js';
 import { createUser, findUserByEmail, issueLink, redeemLink } from '@domains/access/accounts.js';
 import { hashPassword } from '@domains/access/password.js';
-import { withMember } from '@domains/access/team-store.js';
+import { readMember, withMember } from '@domains/access/team-store.js';
 import { DEMO_LOGIN, SeedError, type DemoSeed } from './world.js';
 
 // The demo's ronin (#1018), in the database after migrate and before the
@@ -33,8 +33,15 @@ export async function seedRonin(db: Db, seed: DemoSeed, opts: { githubToken?: st
   const log = opts.log ?? (() => {});
   if (!token) throw new SeedError('Falta RONIN_DEMO_TOKEN: es el token de ronin-demo en el simulador.');
 
+  // The accounts are the last step: with them, the rest is there. Without
+  // them, a run stopped halfway, which isn't finished on top of what it left.
   if (await workspaceBySlug(db, DEMO_WORKSPACE.slug)) {
-    log(`La base ya tiene el workspace ${DEMO_WORKSPACE.slug}: no se vuelve a sembrar.`);
+    if (!(await accountsReady(db)))
+      throw new SeedError(
+        `La base quedó sembrada a medias (el workspace ${DEMO_WORKSPACE.slug} sin sus cuentas): hay que empezar de cero, con scripts/demo.sh down y up.`,
+      );
+
+    log(`La base ya tiene la demo sembrada (el workspace ${DEMO_WORKSPACE.slug} y sus cuentas): no se vuelve a sembrar.`);
     return;
   }
 
@@ -62,6 +69,15 @@ export async function seedRonin(db: Db, seed: DemoSeed, opts: { githubToken?: st
   }
 }
 
+async function accountsReady(db: Db): Promise<boolean> {
+  for (const who of DEMO_ACCOUNTS) {
+    const user = await findUserByEmail(who.email);
+    if (!user?.passwordHash || user.login !== who.login || !(await readMember(who.login, db))) return false;
+  }
+
+  return true;
+}
+
 // The account with its password already set (the link that would go by
 // email, used here), and its place in the team: an admin, or a member with
 // a role in the workspace.
@@ -69,7 +85,7 @@ async function giveAccount(db: Db, who: (typeof DEMO_ACCOUNTS)[number]): Promise
   const user = (await findUserByEmail(who.email)) ?? (await createUser({ email: who.email, name: who.name, login: who.login, grants: [], createdBy: BY }));
   const { token } = await issueLink(user.id, 'invite');
 
-  await redeemLink(token, await hashPassword(who.password));
+  if (!(await redeemLink(token, await hashPassword(who.password)))) throw new SeedError(`No se pudo poner la contraseña de ${who.login}.`);
   await withMember(
     who.login,
     (member) => {

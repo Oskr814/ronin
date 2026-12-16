@@ -32,7 +32,10 @@ async function body(req: IncomingMessage): Promise<unknown> {
   return text ? (JSON.parse(text) as unknown) : null;
 }
 
-// A dashboard whose delegated issue gets its pull request after `prAfter` snapshots.
+// A dashboard whose delegated issue gets its pull request after `prAfter`
+// snapshots. Its items as the server builds them (apps/api/dashboard/items/
+// list.ts, buildItems): an issue's id is `<repo>#<n>`, delegated or not, and
+// its open pull request is `pr`, a PrView.
 async function dashboard(opts: { prAfter?: number; fail?: string } = {}): Promise<{ url: string; calls: Call[] }> {
   const calls: Call[] = [];
   const seed = loadSeed();
@@ -55,7 +58,23 @@ async function dashboard(opts: { prAfter?: number; fail?: string } = {}): Promis
           number: i + 1,
           kind: 'issue',
           title: issue.title,
-          ...(issue.then === 'delegate' && snapshots > (opts.prAfter ?? 1) ? { pr: { number: 9 } } : {}),
+          url: `https://github.example/${REPO}/issues/${i + 1}`,
+          status: 'open',
+          runs: 0,
+          listed: false,
+          ...(issue.then === 'delegate' && snapshots > (opts.prAfter ?? 1)
+            ? {
+                pr: {
+                  number: 9,
+                  title: 'La lista de pedidos se filtra por estado',
+                  url: '',
+                  author: 'ronin-demo',
+                  isDraft: false,
+                  reviewDecision: null,
+                  checks: [],
+                },
+              }
+            : {}),
         }));
 
         return reply(200, { items });
@@ -89,6 +108,7 @@ describe('demo-seed flows', () => {
       ['/api/spec', { item: spec, text: expect.any(String) }],
     ]);
     expect(calls.filter((c) => c.path !== '/api/auth/login').every((c) => c.cookie === COOKIE)).toBe(true);
+    expect(calls.filter((c) => c.path === '/api/snapshot')).toHaveLength(3);
     expect(said.at(-1)).toBe('La demo está lista');
   });
 

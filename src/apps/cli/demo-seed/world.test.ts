@@ -69,6 +69,30 @@ describe('demo-seed world', () => {
     expect(seed.people.map((p) => p.login).sort()).toEqual(['ana', 'beto']);
   });
 
+  it('una segunda vez lo dice y no crea nada más', async () => {
+    const seed = loadSeed();
+    const said: string[] = [];
+    await seedWorld(gh.url, seed, DEMO_TOKEN);
+    const before = await rest<unknown[]>(`/repos/${seed.repo.fullName}/issues?state=all&per_page=100`);
+
+    await seedWorld(gh.url, seed, DEMO_TOKEN, (line) => said.push(line));
+
+    const after = await rest<unknown[]>(`/repos/${seed.repo.fullName}/issues?state=all&per_page=100`);
+    expect(after).toHaveLength(before.length);
+    expect(said.at(-1)).toBe(`El repositorio ${seed.repo.fullName} ya estaba sembrado: no se vuelve a sembrar.`);
+  });
+
+  it('un repositorio sembrado a medias lo dice y no sigue', async () => {
+    const seed = loadSeed();
+    await seedWorld(gh.url, seed, DEMO_TOKEN);
+    const pull = gh.sim.pullsOf(seed.repo.fullName, seed.pulls[0]!.branch)[0]!;
+    gh.sim.repo(seed.repo.fullName).items.delete(pull.number);
+
+    const seeding = seedWorld(gh.url, seed, DEMO_TOKEN);
+
+    await expect(seeding).rejects.toThrow(/a medias/);
+  });
+
   it('sin el token de ronin-demo no siembra nada', async () => {
     const seed = loadSeed();
 

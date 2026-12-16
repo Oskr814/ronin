@@ -18,13 +18,17 @@ const WAIT_MS = 5 * 60_000;
 const COMMENT = 'Esto pasa también con dos productos de 0,10. ¿Se puede redondear a dos decimales al mostrar el total?';
 const SPEC = 'El descuento lo define cada producto. Hay que ver si se suma con el del cliente.';
 
+// An item of GET /api/snapshot, as buildItems makes it (apps/api/dashboard/
+// items/list.ts): an issue's id is `<repo>#<n>` before and after it's
+// delegated (workItemId, domains/model/keys.ts), and the pull request that
+// moves it is `pr`, a PrView.
 interface Item {
   id: string;
   repo: string;
   kind: string;
   number?: number;
   title: string;
-  pr?: unknown;
+  pr?: { number: number };
 }
 
 export interface FlowsOptions {
@@ -52,7 +56,8 @@ export async function runFlows(opts: FlowsOptions): Promise<void> {
 
   log('Esperar a que el tablero muestre los issues…');
   const items = await until(wait, 'el tablero no mostró los issues de demo/seed.json', async () => {
-    const found = await Promise.all(['delegate', 'comment', 'spec'].map(async (then) => itemOf(await snapshot(api), opts.seed, then)));
+    const listed = await snapshot(api);
+    const found = (['delegate', 'comment', 'spec'] as const).map((then) => itemOf(listed, opts.seed, then));
 
     return found.every(Boolean) ? (found as Item[]) : null;
   });
@@ -70,9 +75,9 @@ export async function runFlows(opts: FlowsOptions): Promise<void> {
 
   log(`Esperar el pull request de «${delegated.title}» (hasta ${Math.round(wait.timeoutMs / 60_000)} min)…`);
   await until(wait, `«${delegated.title}» no tuvo su pull request a tiempo`, async () => {
-    const now = (await snapshot(api)).find((i) => i.id === delegated.id || (i.repo === delegated.repo && i.number === delegated.number && i.kind === 'issue'));
+    const now = (await snapshot(api)).find((i) => i.id === delegated.id);
 
-    return now?.pr ? now : null;
+    return now?.pr?.number ? now : null;
   });
   log('La demo está lista');
 }

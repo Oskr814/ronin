@@ -43,7 +43,7 @@ async function call<T>(
   const res = await fetch(`${simUrl}${path}`, {
     method: opts.method ?? 'POST',
     headers: { 'content-type': 'application/json', ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) },
-    body: JSON.stringify(body),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(30_000),
   });
   const data = (await res.json().catch(() => ({}))) as T & { message?: string };
@@ -63,8 +63,9 @@ function tokenOf(seed: DemoSeed, login: string): string {
 
 // Everything in the simulator, in order: its users, the repo with its
 // files, the issues (closed when the seed says so) and each pull request
-// with its review threads. A repo already there is a world already seeded:
-// nothing more is done.
+// with its review threads. A repo already there with all of that is a world
+// already seeded: nothing more is done. One with only part of it (a run that
+// stopped halfway) is an error: it's seeded again from scratch.
 export async function seedWorld(
   simUrl: string,
   seed: DemoSeed,
@@ -81,7 +82,12 @@ export async function seedWorld(
   const repo = seed.repo.fullName;
   const created = await call(simUrl, `crear el repositorio ${repo}`, '/_sim/repos', { fullName: repo, files: seed.repo.files }, { conflictOk: true });
   if (created.status === 409) {
-    log(`El repositorio ${repo} ya estaba: no se vuelve a sembrar.`);
+    if (!(await seededWhole(simUrl, seed, demoToken)))
+      throw new SeedError(
+        `El repositorio ${repo} quedó sembrado a medias (una corrida anterior se cortó): hay que empezar de cero, con scripts/demo.sh down y up.`,
+      );
+
+    log(`El repositorio ${repo} ya estaba sembrado: no se vuelve a sembrar.`);
     return;
   }
   log(`Repositorio ${repo} creado.`);
@@ -102,6 +108,29 @@ export async function seedWorld(
   }
 
   for (const pull of seed.pulls) await seedPull(simUrl, seed, pull, log);
+}
+
+// Whether the repo has every issue, pull request and review thread of the seed.
+async function seededWhole(simUrl: string, seed: DemoSeed, token: string): Promise<boolean> {
+  const repo = seed.repo.fullName;
+  const get = async <T>(what: string, path: string) => (await call<T>(simUrl, what, path, undefined, { token, method: 'GET' })).data;
+  const items = await get<Array<{ number: number; title: string; state: string; pull_request?: unknown }>>(
+    `leer los issues de ${repo}`,
+    `/repos/${repo}/issues?state=all&per_page=100`,
+  );
+  const issues = items.filter((i) => !i.pull_request);
+  const sameIssues = seed.issues.every((want) => issues.some((i) => i.title === want.title && i.state === (want.state ?? 'open')));
+  if (!sameIssues || issues.length !== seed.issues.length) return false;
+
+  for (const pull of seed.pulls) {
+    const found = items.find((i) => i.pull_request && i.title === pull.title);
+    if (!found) return false;
+
+    const comments = await get<unknown[]>(`leer los comentarios del pull request #${found.number}`, `/repos/${repo}/pulls/${found.number}/comments`);
+    if (comments.length < (pull.threads ?? []).length) return false;
+  }
+
+  return true;
 }
 
 async function seedPull(simUrl: string, seed: DemoSeed, pull: DemoSeed['pulls'][number], log: (line: string) => void): Promise<void> {
