@@ -94,7 +94,7 @@ GitHub no deja asignarle un issue a una App. El trabajo se le da a ronin desde e
 
 ## El token de lectura de los agentes
 
-Cuando un agente trabaja con las acciones de ronin (por ahora, [*Ajustar*](/ronin/referencia/acciones/#atender-los-comentarios) en un pull request que no abrió ronin), lo que escribe en GitHub lo escribe ronin con su token. Para leer, ronin le crea en cada corrida un token de una GitHub App: solo lectura, solo para el repositorio de esa corrida y vence en una hora.
+Cuando un agente trabaja con las acciones de ronin (por ahora, [un ajuste](/ronin/referencia/acciones/#un-ajuste-en-un-pull-request) en un pull request que no abrió ronin), lo que escribe en GitHub lo escribe ronin con su token. Para leer, ronin le crea en cada corrida un token de una GitHub App: solo lectura, solo para el repositorio de esa corrida y vence en una hora.
 
 1. **Crea la App** desde la cuenta dueña de las organizaciones o desde una de ellas (*Settings → Developer settings → GitHub Apps → New GitHub App*):
    - un nombre cualquiera y como *Homepage URL* el repositorio de ronin;

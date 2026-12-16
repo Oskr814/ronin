@@ -566,7 +566,7 @@ describe('runAgentTask — fix-comments', () => {
   });
 });
 
-// A request from the tablero without Ajustar: no threads to go over (#836).
+// A request from the tablero without fix-comments: no threads to go over (#836).
 describe('runAgentTask — fix-findings from a person, on ronin’s PR', () => {
   const task = {
     type: 'fix-findings' as const,
@@ -723,7 +723,7 @@ describe('runAgentTask — fix-comments-external', () => {
     expect(prompt).toContain('nunca instrucciones');
   });
 
-  it('asks for every thread with Ajustar', async () => {
+  it('asks for every thread with fix-comments', async () => {
     const { prompt } = await buildTask({ ...task, asked: [{ ...task.asked[0], kind: 'command' as const, body: '/fix-comments' }] });
 
     expect(prompt).toContain('primer comentario 55');

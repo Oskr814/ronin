@@ -11,8 +11,8 @@ import { claimCommand, finishCommand, getCommand, listCommands, noteCommand, req
 
 export const TABLERO_MENTION_KINDS = ['adjust', 'answer'];
 
-// An adjustment that asks for the PR's open review threads (#831): the
-// tablero writes it first, and the PR's run sends it to fix-comments
+// A request that asks for the PR's open review threads (#831): the
+// review panel writes it first, and the PR's run sends it to fix-comments
 // instead of review-request, with the rest as what was asked.
 export const FIX_COMMENTS = '/fix-comments';
 

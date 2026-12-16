@@ -171,9 +171,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(planned?.actions).toEqual([{ kind: 'internal_review', change: ref.id }]);
   });
 
-  // A review asking for changes goes through Ajustar in the tablero (#836):
+  // A review asking for changes waits for a request from the tablero (#836):
   // the planner doesn't fix it on its own, on the head or after a push.
-  it('waits for Ajustar on a request for changes, before and after a push', async () => {
+  it('waits for a request on a review asking for changes, before and after a push', async () => {
     const { ref, id } = await addChange(1);
     await addTask(1, 'in_review', id);
     code.world.requireApprovals({ repo: REPO }, 'main', 1);

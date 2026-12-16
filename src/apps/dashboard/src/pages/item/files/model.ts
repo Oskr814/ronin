@@ -12,7 +12,7 @@ import { keepShown, takeArrived, watchHead } from './heads.js';
 // their patches and threads, read with ronin's token, and what's only the
 // person's (what they marked as viewed, their pending review), read with
 // theirs. Read when Archivos is first shown, or when something that carries
-// the pending review (the review panel, Ajustar) asks; again once old while
+// the pending review (the review panel, a decision) asks; again once old while
 // Archivos is shown, and after each write. An issue's is its moving PR's.
 // A read with another head while Archivos is shown waits for Recargar (#955, heads.ts).
 
@@ -49,7 +49,7 @@ export interface FilesRead {
 export const filesKey = (key: string) => ['item-files', key];
 
 // What the page shows of Archivos outside of it (its tab's counter, the
-// review panel, Ajustar), and how it asks for it.
+// review panel, a decision), and how it asks for it.
 export interface FilesView {
   // Read, or why it couldn't be; null while it's being read the first time.
   data: { pr: number; author: string; headSha: string; count: number } | null;

@@ -287,8 +287,8 @@ export interface OpenDiffThread {
   url?: string;
 }
 
-// The unresolved threads someone other than ronin opened: what Ajustar
-// asks ronin to fix. A thread a person resolved is how they leave it out.
+// The unresolved threads someone other than ronin opened: what
+// fix-comments asks ronin to fix. A thread a person resolved is how they leave it out.
 export async function othersOpenThreads(number: number): Promise<OpenDiffThread[]> {
   const repo = await activeCode();
   const { threads } = await repo.code.discussion(repo.change(number));

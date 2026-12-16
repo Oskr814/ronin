@@ -5,7 +5,7 @@ description: "La pestaña Archivos del tablero: comentar líneas, sugerir cambio
 
 import { Aside } from '@astrojs/starlight/components';
 
-La pestaña **Archivos** de la ficha de un pull request es el *Files changed* de GitHub dentro del tablero. En un issue, muestra los del pull request que avanza. Así se comentan las líneas de cualquier pull request. Un pull request abierto que no es borrador, lo haya abierto ronin o una persona, tiene en el encabezado **Cerrar**, **Ajustar** y **Aprobar**: ver [Decidir un pull request](/ronin/guias/decidir-un-pr/). **Terminar revisión** queda para los pull requests en borrador.
+La pestaña **Archivos** de la ficha de un pull request es el *Files changed* de GitHub dentro del tablero. En un issue, muestra los del pull request que avanza. Así se comentan las líneas de cualquier pull request. Un pull request abierto que no es borrador, lo haya abierto ronin o una persona, tiene en el encabezado **Cerrar** y **Aprobar**: ver [Decidir un pull request](/ronin/guias/decidir-un-pr/). En ese pull request, la revisión que empiezas se manda con **Terminar revisión**, en la barra de Archivos.
 
 ![La pestaña Archivos: los archivos por carpeta y el diff con una conversación bajo su línea](../../../assets/capturas/archivos.png)
 
@@ -41,7 +41,7 @@ Todo queda en GitHub a tu nombre, igual que en *Files changed*:
 | **Comentar el archivo** | El botón del globo, en su encabezado, al lado de **Visto**. |
 | **Sugerir un cambio** | **± Sugerir cambio**, en el editor: pone el código de esas líneas para editarlo. En GitHub queda como sugerencia, con el botón para aplicarla. |
 | **Conversaciones** | **Responder…**, **Resolver conversación** o **Reabrir**. |
-| **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del pull request. Se crea a tu nombre, o en el tracker del workspace si sus issues no están en GitHub ([Nuevo issue](/ronin/referencia/acciones/#nuevo-issue)). Para que lo escriba ronin, mirando el código, pídeselo al compañero en una pregunta ([Pedirle un issue](#preguntar-sobre-unas-líneas)) o con *Ajustar*: [Abrir un issue](/ronin/referencia/acciones/#abrir-un-issue). |
+| **Crear un issue** | **Crear issue**, al pie de una conversación: abre *Nuevo issue* con la conversación citada y el enlace al hilo, para lo que queda fuera del pull request. Se crea a tu nombre, o en el tracker del workspace si sus issues no están en GitHub ([Nuevo issue](/ronin/referencia/acciones/#nuevo-issue)). Para que lo escriba ronin, mirando el código, pídeselo al compañero en una pregunta ([Pedirle un issue](#preguntar-sobre-unas-líneas)). |
 | **Visto** | El mismo *Viewed* de GitHub, una casilla en su encabezado que se pinta en azul: pliega el archivo en su lugar, como `v`: su encabezado queda donde estaba y el archivo siguiente sube justo debajo, sin saltar a otro. Si el archivo cambia, GitHub lo vuelve a marcar sin ver. |
 
 ### Comentar lo que seleccionas
@@ -112,7 +112,7 @@ Un comentario que mandas ya, una respuesta, resolver o reabrir una conversación
 
 ## La revisión
 
-Como en GitHub, puedes **Comentar ya** o **Empezar una revisión**. Si lo que quieres es que ronin lo cambie, **Pedírselo a ronin** se lo manda directo, con el archivo y las líneas (ver [Ajustar con comentarios en líneas](/ronin/guias/decidir-un-pr/#ajustar-con-comentarios-en-líneas)). Una revisión empezada es la revisión pendiente de GitHub: lo que sumas queda como *Pendiente* (con editar y borrar), nadie más lo ve, y la encuentras igual en github.com o en otro dispositivo.
+Como en GitHub, puedes **Comentar ya** o **Empezar una revisión**. Si lo que quieres es que ronin lo cambie, **Pedírselo a ronin** se lo manda directo, con el archivo y las líneas (ver [Los comentarios en líneas](/ronin/guias/decidir-un-pr/#los-comentarios-en-líneas)). Una revisión empezada es la revisión pendiente de GitHub: lo que sumas queda como *Pendiente* (con editar y borrar), nadie más lo ve, y la encuentras igual en github.com o en otro dispositivo.
 
 Si la integración de código del repositorio no guarda revisiones pendientes, no aparece **Empezar una revisión**: cada comentario sale con **Comentar** (o `Ctrl+Enter`), y **Terminar revisión** manda la revisión entera de una vez. Si no guarda los archivos vistos, no aparecen la casilla **Visto** ni la cuenta de vistos. Con GitHub está todo.
 
@@ -125,8 +125,8 @@ Para mandarla, **Terminar revisión ▾** (arriba en la ficha, en la barra de Ar
 
 Al mandarla, el panel se cierra y la conversación del pull request la muestra *enviando…*. Al aprobar o pedir cambios, el tablero lo muestra enseguida (*aprobado*, *cambios pedidos*) en la ficha, la lista, *Hoy* y el pedido, sin esperar a la próxima lectura de GitHub. Si GitHub no la toma, se deshace y el panel vuelve con el resumen y el motivo.
 
-<Aside type="tip" title="Que ronin aplique los comentarios">
-En el pull request de una persona (no fork), **Ajustar** aplica en un solo pase todos los hilos abiertos. Ver [Atender los comentarios](/ronin/referencia/acciones/#atender-los-comentarios).
+<Aside type="tip" title="Que ronin cambie el código">
+ronin no aplica una revisión por su cuenta. Lo que quieres que cambie se le pide al compañero: ver [Pedir cambios al compañero](#pedir-cambios-al-compañero).
 </Aside>
 
 En un pull request de exploración la revisión no aparece: se aprueba desde **Fichas**. Ver [Explorar una aplicación](/ronin/guias/explorar-una-app/).

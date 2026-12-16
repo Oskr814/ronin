@@ -28,7 +28,7 @@ export function Item({ id }: { id: string }) {
   const shell = useShell();
   const session = useSession();
   const view = useItem(id);
-  // Archivos is read when shown, or when the review panel or Ajustar ask.
+  // Archivos is read when shown, or when the review panel or a decision ask.
   // A spec's draft (#772) is its own Archivos: there's no pull request to read.
   const draft = Boolean(view?.item.spec) && !view?.detail?.data?.pr;
   const files = useFiles(id, view?.view === 'ficha' && view.doc === 'files' && !draft);
@@ -164,7 +164,8 @@ export function Item({ id }: { id: string }) {
       // Archivos' r opens the review under its toolbar (#111); j and k go
       // from one file to the next, v marks it as viewed.
       const inFiles = page && v.doc === 'files';
-      if (!typing && !asked && inFiles && !v.decidable && event.key === 'r') {
+      // On a PR decided from the header, only to finish a review started.
+      if (!typing && !asked && inFiles && (!v.decidable || v.files.pending.length > 0) && event.key === 'r') {
         event.preventDefault();
         review.open('files');
         return taken();
@@ -176,14 +177,14 @@ export function Item({ id }: { id: string }) {
         return taken();
       }
       const composing = Boolean(inFiles && filesKeys.current?.composing());
-      // On a PR ronin opened: A, P and X decide (#195); Enter confirms an approval.
+      // On a PR ronin opened: A and X decide (#195); Enter confirms an approval.
       const deciding = !typing && !asked && !review.p && v.decidable;
       if (deciding && event.key === 'Enter' && decide.p?.kind === 'approve') {
         event.preventDefault();
         void decide.send();
         return taken();
       }
-      const kind = ({ a: 'approve', p: 'adjust', x: 'close' } as Record<string, DecideKind>)[event.key.toLowerCase()];
+      const kind = ({ a: 'approve', x: 'close' } as Record<string, DecideKind>)[event.key.toLowerCase()];
       if (deciding && kind && !seq.current.key && !decide.p?.sending) {
         event.preventDefault();
         setMenu(false);

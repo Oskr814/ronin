@@ -84,7 +84,7 @@ export async function publish(
     } catch (error) {
       const stderr = String((error as { stderr?: string }).stderr ?? error);
       if (attempt > 0 || !/\[rejected\]|stale info/.test(stderr)) throw error;
-      // Someone pushed meanwhile (Ajustar): on top of it, once more.
+      // Someone pushed meanwhile: on top of it, once more.
       expected = await remoteHead(c, opts.branch);
       if (expected) await takeRemote(c, expected);
     }

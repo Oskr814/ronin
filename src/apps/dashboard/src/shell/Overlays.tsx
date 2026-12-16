@@ -83,9 +83,7 @@ const keysHelp = (w: Words): Array<[string, Array<[string, string]>]> => [
     `En ${w.change.a} de ronin`,
     [
       ['A', 'Aprobar: aprueba y mergea (↵ confirma)'],
-      ['P', 'Ajustar: le pide un cambio a ronin (Ctrl ↵ manda)'],
       ['X', `Cerrar ${w.change.the} (Ctrl ↵ confirma)`],
-      ['1 – 3', 'Fuera del texto del ajuste: sumar una sugerencia'],
       ['I', 'Fuera del texto del cierre: cerrar también el issue, o no'],
     ],
   ],

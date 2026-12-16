@@ -72,7 +72,7 @@ export function DocBar({ v }: { v: ItemPage }) {
     ) : cur === 'files' ? (
       <>
         <kbd>j</kbd> <kbd>k</kbd> otro archivo · <kbd>v</kbd> visto
-        {v.decidable ? (
+        {v.decidable && !v.files.pending.length ? (
           ''
         ) : (
           <>

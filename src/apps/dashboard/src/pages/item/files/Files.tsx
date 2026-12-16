@@ -109,7 +109,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const files = onlyRonin && roninOn.size ? all.filter((f) => roninOn.has(f.path)) : all;
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;
-  const composer = useComposer({ key, repo: v.item.repo, decidable: v.decidable, w, read, comp, setComp, api, files: all });
+  const composer = useComposer({ key, repo: v.item.repo, w, read, comp, setComp, api, files: all });
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
   // Marked viewed, by its checkbox or with v: the file folds in place, its

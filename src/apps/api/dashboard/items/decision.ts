@@ -51,7 +51,7 @@ export class DecisionError extends DomainError {}
 // every one is a comment of the person's review on GitHub; the questions and
 // the changes also go to ronin in one request, which answers each in its
 // thread.
-export type Decision = 'approve' | 'adjust' | 'adjust-line' | 'close' | 'answer' | 'notes';
+export type Decision = 'approve' | 'adjust-line' | 'close' | 'answer' | 'notes';
 
 export type NoteKind = 'comment' | 'change' | 'ask';
 interface Note {
@@ -244,7 +244,7 @@ export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefNam
   return pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
 }
 
-const PENDING_DECISIONS = ['approve', 'adjust', 'close', 'notes'];
+const PENDING_DECISIONS = ['approve', 'close', 'notes'];
 
 export async function runDecision(
   entry: RepoEntry,
@@ -257,7 +257,7 @@ export async function runDecision(
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
   if (!decidable(pr)) throw new DecisionError('esto es solo para los pull requests abiertos que no son borrador');
-  // Only approving, adjusting, closing and the notes write as the person; the rest never reads their review.
+  // Only approving, closing and the notes write as the person; the rest never reads their review.
   if (!PENDING_DECISIONS.includes(String(body.decision))) return decide(null, null, (write) => write);
   const code = await codeOf(repo);
   const writer: Writer = { repo: code, ref: code.change(prNumber), as: await personIdentity(session.login, code) };
@@ -291,23 +291,17 @@ export async function runDecision(
     return sent;
   }
 
-  // A spec's adjustment is one more message of its conversation (#831): the
-  // text, and the comments left in Archivos, which leave GitHub then.
-  async function toSpec(w: Writer | null, pending: KnownPending | null, wrote: <R>(write: Promise<R>) => Promise<R>, text: string): Promise<{ url?: string }> {
+  // What's asked of a spec from Archivos is one more message of its
+  // conversation (#831).
+  async function toSpec(text: string): Promise<{ url?: string }> {
     const db = getDb();
     const issue = SPEC_BRANCH.exec(pr.headRefName ?? '')?.[1];
     const open = issue ? await openSessionOf(db, repo, issue) : null;
     if (!open) throw new DecisionError('este spec no tiene una conversación abierta en ronin');
 
-    const comments = (pending?.threads ?? []).flatMap((t) => {
-      const where = t.subject === 'file' ? `En \`${t.path}\`:` : `En \`${t.path}\`, línea ${t.line ?? t.originalLine}:`;
-      return t.comments.map((c) => `${where}\n${c.body}`);
-    });
-    const message = [text, ...comments].filter(Boolean).join('\n\n');
-    if (!message) throw new DecisionError('escribe qué debería cambiar ronin');
+    if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
 
-    await addMessage(db, open, { author: session.login, text: message, status: 'queued' });
-    if (w && pending) await wrote(discard(w, pending));
+    await addMessage(db, open, { author: session.login, text, status: 'queued' });
     await wakeSpec(db, open);
     log.info(`tablero: ${session.login} mandó un ajuste a la conversación del spec ${repo}#${issue}`);
     const url = conversationUrl(open);
@@ -374,32 +368,17 @@ export async function runDecision(
         if (pr.autoMerge || pr.mergeable === 'CONFLICTING') return sent;
         return { url: sent.url, command: await autoMergeDirect(entry, prNumber, session.login, true, wake) };
       }
-      case 'adjust': {
-        const text = textOf(body);
-        if (isSpecPr(pr)) return toSpec(w, pending, wrote, text);
-        // A "/" first would read as the fix-comments request below.
-        if (text.startsWith('/')) throw new DecisionError('para un comando de ronin usa Acciones');
-        // With line comments, they're sent as a review and the fix-comments
-        // flow takes them all, with the text as what was asked; without, the
-        // text alone: the review-request flow.
-        if (pending) {
-          await wrote(send(w!, pending, 'comment'));
-          return askRonin(repo, target, session.login, 'adjust', fixCommentsRequest(text), wake, botLogin);
-        }
-        if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
-        return wrote(askRonin(repo, target, session.login, 'adjust', text, wake, botLogin));
-      }
       case 'adjust-line': {
         const text = textOf(body);
         if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
         const asked = `${whereOf(body, files)}\n\n${text}`;
-        if (isSpecPr(pr)) return toSpec(null, null, (write) => write, asked);
+        if (isSpecPr(pr)) return toSpec(asked);
         return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
       }
       case 'answer': {
         const text = textOf(body);
         if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
-        if (isSpecPr(pr)) return toSpec(null, null, (write) => write, text);
+        if (isSpecPr(pr)) return toSpec(text);
         return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
       }
       case 'notes': {
@@ -412,7 +391,7 @@ export async function runDecision(
 
         const text = notesRequest(session.login, asked);
         // A spec's go to its conversation (#844), like any adjustment of it.
-        if (isSpecPr(pr)) return { ...sent, ...(await toSpec(null, null, (write) => write, text)) };
+        if (isSpecPr(pr)) return { ...sent, ...(await toSpec(text)) };
         return { ...sent, ...(await askRonin(repo, target, session.login, 'adjust', text, wake, botLogin)) };
       }
       case 'close': {

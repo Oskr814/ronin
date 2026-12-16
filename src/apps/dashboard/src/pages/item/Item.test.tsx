@@ -269,7 +269,7 @@ describe('an item’s page', () => {
     expect(shell.toast).toHaveBeenCalledWith('Aprobaste el spec: ronin lo mergea y arranca las slices.', expect.anything());
   });
 
-  it('asks for an adjustment to a spec without the suggestions about code', () => {
+  it('closes a spec leaving its issue open unless asked', () => {
     show({
       detail: detail({
         pr: doc({
@@ -284,72 +284,21 @@ describe('an item’s page', () => {
         }),
       }),
     });
-    fireEvent.keyDown(document, { key: 'p' });
-    expect(document.querySelector('.drop .quick')).toBeNull();
     // Closing it drops the spec; the issue stays unless asked.
-    fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.keyDown(document, { key: 'x' });
     expect((document.getElementById('dissue') as HTMLInputElement).checked).toBe(false);
   });
 
-  it('asks ronin for an adjustment with P, a suggestion and Ctrl+Enter', async () => {
-    const { shell } = show();
+  it('has no Ajustar: a change is asked of the companion, and P opens nothing', () => {
+    // Arrange
+    show();
+
+    // Act
     fireEvent.keyDown(document, { key: 'p' });
-    const text = document.getElementById('dtext') as HTMLTextAreaElement;
-    fireEvent.change(text, { target: { value: 'Mové el teléfono' } });
-    fireEvent.click(screen.getByRole('button', { name: /Agregar un test/ }));
-    fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([
-      '/api/items/acme%2Ftienda%2341/decision',
-      { decision: 'adjust', text: 'Mové el teléfono\nAgregar un test para este caso.', closeIssue: true },
-    ]);
-    // The item and the snapshot, read again.
-    await waitFor(() => expect(asked).toEqual(expect.arrayContaining(['/api/items/acme%2Ftienda%2341/detail', '/api/snapshot'])));
-    // Said once, in the toast: nothing stays under the head.
-    expect(vi.mocked(shell.toast).mock.calls.at(-1)?.[0]).toBe('Se lo mandaste a ronin: lo toma en el próximo tick.');
-    expect(document.querySelector('.decided')).toBeNull();
-  });
 
-  it("asks ronin for an adjustment straight, without GitHub (#446): on the tabs' row, its answer in the history (#518)", async () => {
-    const command = {
-      id: '31',
-      repo: 'acme/tienda',
-      number: 42,
-      kind: 'adjust',
-      args: { text: 'Mové el teléfono' },
-      requestedBy: 'ana-dev',
-      status: 'queued',
-      messages: [],
-      runId: null,
-      error: null,
-      createdAt: new Date(NOW).toISOString(),
-      startedAt: null,
-      finishedAt: null,
-    };
-    const fetch = vi.mocked(globalThis.fetch);
-    const answer = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (input, init) => {
-      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      if (init?.method === 'POST' && String(input).endsWith('/decision')) {
-        posted.push([String(input), JSON.parse(String(init.body))]);
-        return json({ command });
-      }
-      if (String(input) === '/api/items/acme%2Ftienda%2341') return json({ runs: [], commands: [command] });
-      return answer(input, init);
-    });
-    const { container, shell } = show();
-    fireEvent.keyDown(document, { key: 'p' });
-    fireEvent.change(document.getElementById('dtext')!, { target: { value: 'Mové el teléfono' } });
-    fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
-    await waitFor(() => expect(container.querySelector('.runs-l .run-l')?.textContent).toBe('Ajuste en #42en cola'));
-    expect(container.querySelector('.decided')).toBeNull();
-    expect(shell.toast).toHaveBeenCalledWith('Se lo pediste a ronin: empieza ahora y responde en el Historial.', undefined);
-
-    fireEvent.click(container.querySelector('.runs-l .run-l')!);
-
-    expect(container.querySelector('.hist .cmd .cmd-top')?.textContent).toContain('Ajuste en #42');
-    expect(container.querySelector('.hist .cmd .cmd-ask')?.textContent).toBe('«Mové el teléfono»');
+    // Assert
+    expect(screen.queryByRole('button', { name: /^Ajustar/ })).toBeNull();
+    expect(document.querySelector('.drop')).toBeNull();
   });
 
   it("offers, on an issue with its PR, the PR's actions on the PR's tabs and the issue's on its tab", () => {
@@ -811,9 +760,9 @@ describe('an item’s page', () => {
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total' }]);
   });
 
-  it("decides a PR a person opened the same as one of ronin's: Cerrar, Ajustar, Aprobar", () => {
+  it("decides a PR a person opened the same as one of ronin's: Cerrar, Aprobar", () => {
     show({ detail: { ...person, pr: { ...person.pr!, isDraft: false } } });
-    expect(screen.getByRole('button', { name: /^Ajustar/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Cerrar/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Aprobar/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Terminar revisión/ })).toBeNull();
   });
@@ -1219,16 +1168,16 @@ describe('an item’s page', () => {
       expect((screen.getByRole('button', { name: /^Aprobar/ }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it('brings an approval GitHub said no to back to its drop, with why', async () => {
+    it('brings a closing GitHub said no to back to its drop, with why', async () => {
       failNext = 'el PR tiene conflictos';
       const { container, shell } = show();
-      fireEvent.keyDown(document, { key: 'p' });
-      fireEvent.change(document.getElementById('dtext')!, { target: { value: 'Mové el teléfono' } });
+      fireEvent.keyDown(document, { key: 'x' });
+      fireEvent.change(document.getElementById('dtext')!, { target: { value: 'Ya no hace falta' } });
       fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
       await waitFor(() => expect(container.querySelector('.drop .bad')?.textContent).toBe('No se pudo: el PR tiene conflictos'));
-      expect((document.getElementById('dtext') as HTMLTextAreaElement).value).toBe('Mové el teléfono');
+      expect((document.getElementById('dtext') as HTMLTextAreaElement).value).toBe('Ya no hace falta');
       expect(container.querySelector('.decided')).toBeNull();
-      expect(shell.toast).toHaveBeenCalledWith('No se mandó el ajuste: el PR tiene conflictos');
+      expect(shell.toast).toHaveBeenCalledWith('No se cerró: el PR tiene conflictos');
     });
 
     it("closes an action's dialog at once and shows its comment as it is sent", async () => {

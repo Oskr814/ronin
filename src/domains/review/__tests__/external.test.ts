@@ -245,7 +245,7 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
     ]);
   });
 
-  // Not only Ajustar (#995): a request in words carries the threads too, to answer the ones it touches.
+  // Not only fix-comments (#995): a request in words carries the threads too, to answer the ones it touches.
   it('takes a request in words with the open threads', async () => {
     const pr = await openPr(repo, 'feature/x');
     const person = await threadOn(repo, pr, 'Debería ir bajo /api', PERSON);
