@@ -67,6 +67,11 @@ for (const t of summaries) {
     );
   if (t.discoveryMs !== null)
     console.log(`    descubrimiento ${ms(t.discoveryMs)} · trabajos ${ms(t.jobsMs)} · GitHub ${ms(t.githubMs)} en ${t.githubCalls} llamadas`);
+  if (t.trackerCalls) console.log(`    trackers ${ms(t.trackerMs)} en ${t.trackerCalls} llamadas`);
+  const parts = Object.entries(t.discovery)
+    .map(([name, v]) => `${name} ${ms(v)}`)
+    .join(' · ');
+  if (parts) console.log(`    descubrimiento por parte: ${parts}`);
   const steps = Object.entries(t.steps)
     .map(([name, v]) => `${name} ${ms(v)}`)
     .join(' · ');

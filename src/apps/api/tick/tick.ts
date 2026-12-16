@@ -31,7 +31,8 @@ import { settleQuotaBlocks } from '@domains/model/quota-blocks.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { log } from '@platform/logger.js';
-import { GITHUB_SPAN, githubOpsOf, measure, type Measurement } from '@platform/timing.js';
+import { GITHUB_SPAN, githubOpsOf, measure, TRACKER_SPAN, trackerOpsOf, type Measurement } from '@platform/timing.js';
+import { slowDiscovery, timedPart } from './discovery-timing.js';
 import { host } from '@platform/host/host.js';
 import { install } from '@platform/config/reach.js';
 import { branchOf } from './work.js';
@@ -218,12 +219,16 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   let allPrs: PullRequestStatus[] | null = null;
   let discoveryMs: number | undefined;
   let jobsMs: number | undefined;
+  // What each part of the discovery took (#1049): `discoveryMs` alone said
+  // 75 s and not where.
+  const discovery: Record<string, number> = {};
+  const part = <T>(name: string, fn: () => T | Promise<T>) => timedPart(discovery, name, fn);
   try {
     const discoveryStart = performance.now();
     if (runs('issues')) {
       // What a person did in the tracker, before deciding with the model.
-      await ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error));
-      inProgress = await inProgressIssues();
+      await part('ingest', () => ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error)));
+      inProgress = await part('inProgress', () => inProgressIssues());
       // Merge in whatever this same run just moved to in-progress
       // (discoverAssignedSpecs/discoverDelegatedIssues above), so a
       // freshly-assigned issue starts this tick and not the next one.
@@ -245,7 +250,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // attributable to any one of them), so it gets the same treatment as
       // AgentQuotaError: log and retry next run, never escalate.
       try {
-        allPrs = await openRoninPrs();
+        allPrs = await part('openPrs', () => openRoninPrs());
       } catch (error) {
         log.info(`no se pudieron leer los pull requests abiertos de ronin, reintentando en la próxima corrida: ${(error as Error).message}`);
       }
@@ -268,14 +273,16 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     const prs = resources ? numbersOf(resources, 'pr') : undefined;
     const issues = resources ? numbersOf(resources, 'issue') : undefined;
     const discovered = await Promise.all([
-      runs('issues') && allPrs ? issueJobs(inProgress, allPrs) : [],
-      runs('review') ? externalReviewJobs(prs) : asksPersonal('review') ? askedExternalJobs(prs) : [],
-      runs('issue-commands') ? spikeJobs(issues) : [],
-      runs('updates') ? updateJobs() : [],
-      runs('exploration') ? explorationPrJobs() : [],
+      runs('issues') && allPrs ? part('issues', () => issueJobs(inProgress, allPrs!)) : [],
+      runs('review') ? part('review', () => externalReviewJobs(prs)) : asksPersonal('review') ? part('review', () => askedExternalJobs(prs)) : [],
+      runs('issue-commands') ? part('issueCommands', () => spikeJobs(issues)) : [],
+      runs('updates') ? part('updates', () => updateJobs()) : [],
+      runs('exploration') ? part('exploration', () => explorationPrJobs()) : [],
     ]);
     const jobs = discovered.flat().filter((job) => !resources || job.resources.some((r) => resources.includes(r)));
     discoveryMs = Math.round(performance.now() - discoveryStart);
+    const slow = slowDiscovery(discoveryMs, discovery);
+    if (slow) log.info(slow);
     const jobsStart = performance.now();
     // What a person waits on first, then new work, then the background
     // (workers/priority.ts, #508); each kind's cap and the repo's slots
@@ -289,6 +296,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     // them) or on something else entirely.
     const { agentRuns, agentRunsDurationMs } = getTickAgentMetrics();
     const github = measurement.spans.get(GITHUB_SPAN);
+    const tracker = measurement.spans.get(TRACKER_SPAN);
     log.metric(scope ? 'event_complete' : 'tick_complete', {
       durationMs: Date.now() - start,
       issuesInProgress: inProgress.length,
@@ -297,10 +305,14 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       repo: activeRepo().productRepo,
       steps,
       discoveryMs,
+      discovery,
       jobsMs,
       githubMs: Math.round(github?.ms ?? 0),
       githubCalls: github?.count ?? 0,
       githubOps: githubOpsOf(measurement.spans),
+      trackerMs: Math.round(tracker?.ms ?? 0),
+      trackerCalls: tracker?.count ?? 0,
+      trackerOps: trackerOpsOf(measurement.spans),
     });
   }
 }

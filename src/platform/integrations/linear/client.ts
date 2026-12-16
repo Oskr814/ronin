@@ -1,3 +1,4 @@
+import { timedTracker } from '@platform/timing.js';
 import { IntegrationError } from '../contract/errors.js';
 
 // Linear's GraphQL API for the integration (#501, the plan of 16 Nov), with
@@ -25,13 +26,17 @@ export type LinearTransport = (operation: string, query: string, variables: Reco
 
 export function fetchTransport(key: string, endpoint = LINEAR_ENDPOINT): LinearTransport {
   return async (operationName, query, variables) => {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { Authorization: key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ operationName, query, variables }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+    // Counted in the tick's and the request's measurement (#1049).
+    return timedTracker('linear', operationName, async () => {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { Authorization: key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operationName, query, variables }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+
+      return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
     });
-    return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
   };
 }
 

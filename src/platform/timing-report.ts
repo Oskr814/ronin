@@ -86,10 +86,14 @@ export interface TickMetric {
   agentRunsDurationMs?: number;
   steps?: Record<string, number>;
   discoveryMs?: number;
+  // Each part of the discovery (#1049, apps/api/tick/discovery-timing.ts).
+  discovery?: Record<string, number>;
   jobsMs?: number;
   githubMs?: number;
   githubCalls?: number;
   githubOps?: Record<string, Span>;
+  trackerMs?: number;
+  trackerCalls?: number;
 }
 
 export interface TickSummary {
@@ -101,9 +105,12 @@ export interface TickSummary {
   // Medians, of the ticks that measured them.
   steps: Record<string, number>;
   discoveryMs: number | null;
+  discovery: Record<string, number>;
   jobsMs: number | null;
   githubMs: number | null;
   githubCalls: number | null;
+  trackerMs: number | null;
+  trackerCalls: number | null;
   // By operation, per tick on average, of the ticks that measured them.
   githubOps: GithubOp[];
 }
@@ -125,6 +132,7 @@ export function summarizeTicks(metrics: TickMetric[]): TickSummary[] {
     .map(([repo, ms]) => {
       const durations = ms.map((m) => m.durationMs);
       const names = [...new Set(ms.flatMap((m) => Object.keys(m.steps ?? {})))];
+      const parts = [...new Set(ms.flatMap((m) => Object.keys(m.discovery ?? {})))];
       return {
         repo,
         ticks: ms.length,
@@ -133,9 +141,12 @@ export function summarizeTicks(metrics: TickMetric[]): TickSummary[] {
         max: Math.max(...durations),
         steps: Object.fromEntries(names.map((name) => [name, medianOf(ms.map((m) => m.steps?.[name]))!])),
         discoveryMs: medianOf(ms.map((m) => m.discoveryMs)),
+        discovery: Object.fromEntries(parts.map((name) => [name, medianOf(ms.map((m) => m.discovery?.[name]))!])),
         jobsMs: medianOf(ms.map((m) => m.jobsMs)),
         githubMs: medianOf(ms.map((m) => m.githubMs)),
         githubCalls: medianOf(ms.map((m) => m.githubCalls)),
+        trackerMs: medianOf(ms.map((m) => m.trackerMs)),
+        trackerCalls: medianOf(ms.map((m) => m.trackerCalls)),
         githubOps: averageOps(
           ms.map((m) => m.githubOps),
           ms.filter((m) => m.githubOps).length,

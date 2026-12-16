@@ -33,7 +33,7 @@ describe('the timings report', () => {
     const log = [
       '[2026-10-19T00:00:00.000Z] INFO tick start (commit abc, repo acme/app)',
       '{"event":"tick_complete","ts":"x","durationMs":30000,"repo":"acme/app"}',
-      '{"event":"tick_complete","ts":"x","durationMs":40000,"repo":"acme/app","steps":{"assign":2000,"sweeps":9000},"discoveryMs":12000,"jobsMs":3000,"githubMs":25000,"githubCalls":80}',
+      '{"event":"tick_complete","ts":"x","durationMs":40000,"repo":"acme/app","steps":{"assign":2000,"sweeps":9000},"discoveryMs":12000,"discovery":{"ingest":9000,"issues":2000},"jobsMs":3000,"githubMs":25000,"githubCalls":80,"trackerMs":8000,"trackerCalls":6}',
       '{"event":"event_complete","ts":"x","durationMs":1,"repo":"acme/app"}',
       '{"event":"tick_complete", roto',
     ].join('\n');
@@ -48,9 +48,12 @@ describe('the timings report', () => {
         max: 40000,
         steps: { assign: 2000, sweeps: 9000 },
         discoveryMs: 12000,
+        discovery: { ingest: 9000, issues: 2000 },
         jobsMs: 3000,
         githubMs: 25000,
         githubCalls: 80,
+        trackerMs: 8000,
+        trackerCalls: 6,
         githubOps: [],
       },
     ]);
