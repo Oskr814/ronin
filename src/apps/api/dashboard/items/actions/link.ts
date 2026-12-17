@@ -6,9 +6,8 @@ import { adoptTrackerWork } from '@domains/model/tracker-work.js';
 import { linkPr, LinkError, replacePr, unlinkPr } from '@domains/model/linked-changes.js';
 import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
 import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
-import type { ItemDetail, RepoGithub, WorkItemRef } from '../types.js';
+import type { ActionView, RepoGithub, WorkItemRef } from '../types.js';
 import { trackerIssue } from '../tracker.js';
-import { listActions } from './list.js';
 import { ActionError } from './view.js';
 
 // Vincular, Reemplazar and Desvincular un pull request (#945, #956): what
@@ -20,7 +19,8 @@ export async function runLinkAction(
   entry: RepoEntry,
   ref: WorkItemRef,
   gh: RepoGithub | undefined,
-  detail: ItemDetail | undefined,
+  // What the item offers, from actionsOf.
+  actions: ActionView[],
   session: { login: string; token: string },
   id: 'link-pr' | 'replace-pr' | 'unlink-pr',
   picked: { pr?: number; old?: number },
@@ -28,7 +28,7 @@ export async function runLinkAction(
   const db = getDb();
   const { login } = session;
   const repo = entry.productRepo;
-  const action = listActions(ref, gh, detail, login).find((a) => a.id === id);
+  const action = actions.find((a) => a.id === id);
   if (!action) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
 
   // Which of its own: the one picked, or the only one there is.

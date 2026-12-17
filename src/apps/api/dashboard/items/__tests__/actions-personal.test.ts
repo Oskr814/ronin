@@ -20,7 +20,8 @@ vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_entry: unknown, fn: () => unknown) => fn() }));
 
-const { listActions, runAction, ActionError } = await import('../actions.js');
+const { ActionError } = await import('../actions.js');
+const { listActions, runAction } = await import('./listed.js');
 
 const ENTRY = { productRepo: 'contoso/contoso', productRepoPath: '/tmp/contoso' };
 const SESSION = { login: 'ana', token: 'gho_del_dev' };

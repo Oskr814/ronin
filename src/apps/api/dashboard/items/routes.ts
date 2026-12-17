@@ -178,7 +178,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands }, 200);
       })
       .get('/:id/detail', async (c) => {
-        const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);
+        const found = await detail(c.env.access, c.req.param('id'));
         if (found) warmFiles(c.env.access, c.req.param('id'), c.env.session);
         return found ? c.json(found, 200) : c.json(NO_ITEM, 404);
       })

@@ -35,16 +35,18 @@ const NOT_OWN_ACCOUNT: ReadonlySet<ActionId> = new Set(['auto-merge-on', 'auto-m
 // a spec, a prototype or an exploration; with the dev's own account, auto-merge.
 const offered = (id: ActionId) => !(install().takes === 'delegated' && ONLY_EVERYTHING.has(id)) && !(install().ownAccount && NOT_OWN_ACCOUNT.has(id));
 
-// `paths`: each app's folder, to tell which one a PR changes.
-export function listActions(
-  ref: ItemRef,
-  gh: RepoGithub | undefined,
-  detail: ItemDetail | undefined,
-  login: string,
-  apps: string[] = [],
-  paths: Record<string, string> = {},
-): ActionView[] {
-  return withSpec(baseActions(ref, gh, detail, login, apps, paths), ref, gh);
+// What an item's list is made from. Only actionsOf (service/detail.ts) puts
+// it together: what the page shows and what runs an action are one list (#1081).
+export interface ListContext {
+  ref: ItemRef;
+  gh?: RepoGithub;
+  detail?: ItemDetail;
+  // The repo's apps, each with its folder, to tell which one a PR changes.
+  apps?: Record<string, string>;
+}
+
+export function listActions(ctx: ListContext): ActionView[] {
+  return withSpec(baseActions(ctx), ctx.ref, ctx.gh);
 }
 
 // The issue as its spec is named (#772): a GitHub issue's number, or a work's key in lowercase.
@@ -135,14 +137,8 @@ function blockedSpec(target: number | undefined, apps: string[]): Omit<ActionVie
   };
 }
 
-function baseActions(
-  ref: ItemRef,
-  gh: RepoGithub | undefined,
-  detail: ItemDetail | undefined,
-  login: string,
-  apps: string[] = [],
-  paths: Record<string, string> = {},
-): ActionView[] {
+function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): ActionView[] {
+  const apps = Object.keys(paths);
   const actions: Array<Omit<ActionView, 'preview'>> = [];
   const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
   const pr = prNumber !== undefined ? gh?.prs.find((p) => p.number === prNumber) : undefined;

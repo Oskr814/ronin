@@ -39,7 +39,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () 
 const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
 
-const { listActions, actionComment, runAction, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
+const { actionComment, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
+const { listActions, runAction } = await import('./listed.js');
 
 const SESSION = { login: 'oskr814', token: 'gho_user' };
 const post = vi.fn();

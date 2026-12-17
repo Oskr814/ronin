@@ -6,7 +6,7 @@ import { requestBehind } from '@domains/portal/close-note.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
 import { askReasonForRequest, listActions } from '../actions.js';
 import { refIssue } from '../detail.js';
-import type { ItemRef } from '../types.js';
+import type { ActionView, ItemRef } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
 import { itemContext } from './context.js';
@@ -14,21 +14,25 @@ import { itemContext } from './context.js';
 // An item's page: what it is, what can be asked of it, and its portal request.
 
 // What closing the item closes, to find the portal request behind it.
-export function closingRef(ref: ItemRef): { issue?: number; work?: string } {
+function closingRef(ref: ItemRef): { issue?: number; work?: string } {
   if (ref.kind === 'work') return { work: ref.tracker.id };
 
   return ref.kind === 'pr' ? {} : { issue: ref.number };
 }
 
-// The item's actions, with the repo's apps and where each one lives.
-export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>, login: string) {
-  const [paths, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
-  const actions = listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+type ItemContext = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+
+// The item's actions, with the repo's apps and where each one lives. The
+// only way to its list (#1081): the page shows this one, and what runs an
+// action looks for it here again.
+export async function actionsOf(ctx: Pick<ItemContext, 'entry' | 'ref' | 'gh' | 'detail'>): Promise<ActionView[]> {
+  const [apps, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
+  const actions = listActions({ ref: ctx.ref, gh: ctx.gh, detail: ctx.detail, apps });
 
   return request ? askReasonForRequest(actions) : actions;
 }
 
-export async function detail(access: Access, id: string, login: string) {
+export async function detail(access: Access, id: string) {
   const ctx = await itemContext(access, id);
   if (!ctx) return null;
   // `ronin`: its login, so the page can tell its comments apart. `exploration`:
@@ -41,14 +45,14 @@ export async function detail(access: Access, id: string, login: string) {
     ...ctx.detail,
     exploration: Boolean(pr && isExplorationPr(pr)),
     linked: linkedOf(ctx),
-    actions: await actionsOf(ctx, login),
+    actions: await actionsOf(ctx),
     pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
   };
 }
 
 // A work's pull requests linked by hand (#945, #956), each with what
 // GitHub's read of the open ones says: its page has a tab for each.
-function linkedOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>) {
+function linkedOf(ctx: ItemContext) {
   const ref = ctx.ref;
   const work = ref.kind === 'work' ? ctx.gh?.issues.find((w) => w.id === ref.id) : undefined;
 
