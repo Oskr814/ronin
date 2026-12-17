@@ -87,6 +87,8 @@ export const config = {
   // data, which the API (that receives it) and the runner (whose agent
   // reads it) share.
   specAttachmentsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'spec-attachments'),
+  // And to the chat (#1079).
+  chatAttachmentsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'chat-attachments'),
   // The Claude config of each run as an agent's user (claude/run-config.ts):
   // made empty for the run, its user's while it lasts, gone when it ends.
   // Next to the agents' homes, in a directory of root's that only root
@@ -222,6 +224,9 @@ export const config = {
   // prototypes, reproductions and explorations (domains/runtime/budget.ts).
   // A preview pauses the oldest in its way; the rest wait their turn.
   appsMaxUp: 4 as number,
+  // Sessions of the chat with ronin up at once in the installation (#1079,
+  // domains/chat/capacity.ts): past it, the quietest makes room.
+  chatMaxLive: 6 as number,
   // A preview nobody took down is paused this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
   previewTtlMinutes: 60 as number,

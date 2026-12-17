@@ -12,7 +12,7 @@ const DOMAINS = join(SRC, 'domains');
 export const ALLOWED: Record<string, string[]> = {
   model: [],
   access: [],
-  chat: [],
+  chat: ['model'],
   runtime: [],
   knowledge: ['runtime'],
   workspaces: ['model', 'access', 'runtime'],

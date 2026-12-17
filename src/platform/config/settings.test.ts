@@ -69,7 +69,7 @@ describe('values', () => {
     expect(invalidValue(def, 101)).toMatch(/entre 0 y 100/);
   });
 
-  it("are General's twelve, and the two of previews that go with #835", () => {
+  it("are General's, the chat's, and the two of previews that go with #835", () => {
     const keys = SETTINGS.map((s) => s.key);
 
     expect(keys).toEqual([
@@ -81,6 +81,7 @@ describe('values', () => {
       'portal.expireHours',
       'tick.intervalMinutes',
       'tick.concurrency',
+      'chat.maxLive',
       'explore.timezone',
       'explore.nightWindow',
       'explore.functionsPerNight',

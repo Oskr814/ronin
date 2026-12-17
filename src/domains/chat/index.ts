@@ -2,5 +2,24 @@
 // take from it, and from which file. They import that file, never this one.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export { findConversation, getConversation, getSession, listHistory, listMessages, markRead, unreadFor, workingOn } from './store.js';
+export { dropAttachments, keepAttachments } from './attachments.js';
+export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
+export { stopAnswer, sweepChats, wake } from './lifecycle.js';
+export {
+  addMessage,
+  dropConversation,
+  findConversation,
+  getConversation,
+  getMessage,
+  getSession,
+  hasQueued,
+  listHistory,
+  listMessages,
+  markRead,
+  openConversation,
+  sentInWorkspace,
+  startConversation,
+  unreadFor,
+  workingOn,
+} from './store.js';
 export type { ChatCard, ChatMessage, ChatMode, ChatRef, Conversation, ConversationKind, HistoryEntry, ItemPlace } from './types.js';

@@ -79,7 +79,9 @@ export type { Querier } from './work/types.js';
 export { modelWrites } from './writes.js';
 export {
   activeCode,
+  checksOfChange,
   commentOnPr,
+  decisionWithoutRule,
   failedChecksOf,
   markPrReady,
   mergeApprovedPr,
