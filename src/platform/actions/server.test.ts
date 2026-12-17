@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { startActionsServer, type ActionsServer } from './server.js';
-import type { RunScope, ValidAction } from './catalog.js';
+import type { ActionName, RunScope, ValidAction } from './catalog.js';
 
 const execFileAsync = promisify(execFile);
 const CLI = resolve('bin/ronin-act');
@@ -22,10 +22,16 @@ const scope: RunScope = {
 let server: ActionsServer | null = null;
 const executed: ValidAction[] = [];
 
-async function start(execute = async (action: ValidAction): Promise<Record<string, unknown>> => { executed.push(action); return {}; }): Promise<ActionsServer> {
+async function start(
+  execute = async (action: ValidAction): Promise<Record<string, unknown>> => {
+    executed.push(action);
+    return {};
+  },
+  runScope: RunScope = scope,
+): Promise<ActionsServer> {
   executed.length = 0;
   server = await startActionsServer({
-    scope,
+    scope: runScope,
     label: 'test',
     checkout: async () => ({ head: 'amended', parentOfHead: 'base', parentOfStart: 'base', dirty: false, onBase: true, onStart: false }),
     execute,
@@ -98,13 +104,25 @@ describe('actions server + ronin-act', () => {
     expect(executed).toEqual([]);
   });
 
+  it("answers a failure of its own with an error, and the run's process stays up", async () => {
+    const s = await start(undefined, { ...scope, allowed: [...scope.allowed, 'no.such-action' as ActionName] });
+
+    const listed = await act(s, []);
+
+    expect(listed.code).toBe(1);
+    expect(listed.stderr).toContain('falló del lado de ronin');
+    expect((await act(s, [])).stderr).toContain('falló del lado de ronin');
+  });
+
   it('turns away a wrong credential', async () => {
     const s = await start();
     expect((await act(s, [], 'otra')).stderr).toContain('credencial inválida');
   });
 
   it("doesn't tell the agent ronin's own errors", async () => {
-    const s = await start(async () => { throw new Error('gh: token sin permisos'); });
+    const s = await start(async () => {
+      throw new Error('gh: token sin permisos');
+    });
     const failed = await act(s, ['git.push']);
     expect(failed.code).toBe(1);
     expect(failed.stderr).toContain('falló del lado de ronin');

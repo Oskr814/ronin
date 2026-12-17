@@ -120,7 +120,17 @@ export async function startActionsServer(opts: ActionsServerOptions): Promise<Ac
     const { status, payload } = await done;
     send(status, payload);
   };
-  const server: Server = createServer((req, res) => void serve(req, res));
+  // A failure of ronin's own answers the call with an error: thrown out of
+  // here, it would take down the whole run's process.
+  const server: Server = createServer((req, res) => {
+    serve(req, res).catch((error) => {
+      log.error(`[${opts.label}] acciones: falló una llamada`, error);
+      if (res.headersSent) return void res.destroy();
+
+      res.writeHead(500, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'la acción falló del lado de ronin; no la repitas más de una vez' }));
+    });
+  });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
