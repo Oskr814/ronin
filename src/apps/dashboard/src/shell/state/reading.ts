@@ -16,13 +16,12 @@ import {
 import { Unauthorized, api, showLogin } from './api.js';
 import { itemById, runsRead } from './items.js';
 import { withSentReviews } from './review.js';
-import { xplRow0, itemPath, itemUrl } from './explorations.js';
+import { xplOfItem, xplRow0, itemPath, itemUrl } from './explorations.js';
 import { select } from './navigation.js';
 
 // ---------- reading
 // What an item's page reads (hooks.ts), as queries: the page's own, the
-// shell's when it opens the item, the sidebar's and the context column's
-// share them.
+// shell's when it opens the item and the sidebar's share them.
 
 // The item's issue and PR from GitHub. The server caches them, so asking
 // again only costs a call to GitHub once its copy is old.
@@ -137,6 +136,16 @@ export function showDoc(key: string, tab: string) {
     if (location.pathname + location.search !== url) history.replaceState(null, '', url);
   }
   changed();
+}
+
+// All of the item's runs: its Corridas tab (#1078). A release's entry has no
+// tabs, and an exploration PR's Corridas are its app's: theirs is a view apart.
+export function showRuns(key: string) {
+  const index = S.runIdx[key] ?? 0;
+  if (itemById(key)?.kind === 'other' || xplOfItem(key)) return showRun(key, index, 'history');
+
+  S.view[key] = 'ficha';
+  showDoc(key, 'corridas');
 }
 
 // The finding an exploration PR's Fichas shows (pages/item/Fichas.tsx), kept

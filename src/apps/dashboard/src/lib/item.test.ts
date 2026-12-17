@@ -15,7 +15,7 @@ describe('docTabsOf', () => {
 
     const tabs = docTabsOf(ISSUE, d, false);
 
-    expect(tabs.map(([k]) => k)).toEqual(['pr', 'pr:190', 'issue', 'files']);
+    expect(tabs.map(([k]) => k)).toEqual(['pr', 'pr:190', 'issue', 'files', 'corridas']);
     expect(tabs[1][1]).toBe('Pull request #190');
   });
 
@@ -28,6 +28,7 @@ describe('docTabsOf', () => {
       ['prs', 'Pull requests'],
       ['issue', 'Issue'],
       ['files', 'Archivos'],
+      ['corridas', 'Corridas'],
     ]);
   });
 
@@ -36,6 +37,6 @@ describe('docTabsOf', () => {
 
     const tabs = docTabsOf(ISSUE, d, false);
 
-    expect(tabs.map(([k]) => k)).toEqual(['pr', 'files']);
+    expect(tabs.map(([k]) => k)).toEqual(['pr', 'files', 'corridas']);
   });
 });

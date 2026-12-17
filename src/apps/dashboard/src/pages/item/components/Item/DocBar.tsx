@@ -6,7 +6,7 @@ import { previewDot } from '@apps/dashboard/src/lib/item.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
 import { useExploration } from '@apps/dashboard/src/pages/item/fichas.js';
-import type { ItemPage } from '@apps/dashboard/src/pages/item/model.js';
+import { runEntries, runsOf, type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { keptCount, unsentCount, usePrChanges } from '@apps/dashboard/src/pages/item/files/changes.js';
 
 // The item's tabs, with what each has, the keys they take and when GitHub was read.
@@ -25,9 +25,13 @@ export function DocBar({ v }: { v: ItemPage }) {
     const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
     return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
   };
-  // The conversation's size, how many findings or files (the PR says how
-  // many before they're read), and whether the preview is up (#656).
+  // The conversation's size, how many runs, findings or files (the PR says
+  // how many before they're read), and whether the preview is up (#656).
   const counter = (k: string) => {
+    if (k === 'corridas' && !v.exploration) {
+      const runs = runEntries(runsOf(v)).length;
+      return runs ? <span className="c">{runs}</span> : null;
+    }
     if (k === 'preview') {
       const dot = previewDot(v.item, commands ?? []);
       return <span className={`dot ${dot.cls}`} aria-hidden="true" title={`Preview ${dot.label}`} />;

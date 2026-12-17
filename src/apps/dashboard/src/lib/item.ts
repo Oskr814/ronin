@@ -3,7 +3,7 @@ import { DAY_MS } from './format.js';
 import { capital, wordsOf, type Words } from './words.js';
 
 // What an item's page shows, worked out from what was read of it: the
-// shell (the center's width, the context column) and the page (pages/item)
+// shell (the center's width) and the page (pages/item)
 // ask the same.
 
 type Item = Snapshot['items'][number];
@@ -19,12 +19,15 @@ const loginKey = (login: string | null | undefined) =>
 export const sameLogin = (a: string | null | undefined, b: string | null | undefined) => loginKey(a) !== '' && loginKey(a) === loginKey(b);
 
 // The page's tabs ([key, label]). `app`: an exploration PR that's its app's
-// page (#155), with the app's runs and inventory. `preview`: its PR's
-// preview has a tab of its own, the last one (#518), so the keys of the
-// others don't move.
+// page (#155), with the app's runs and inventory; any other has its own
+// runs in Corridas (#1078). `preview`: its PR's preview has a tab of its
+// own, the last one (#518), so the keys of the others don't move.
 // `w`: the words of the item's repo, for its change's tab (#611).
 export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, preview = false, w: Words = wordsOf(undefined)): Array<[string, string]> {
-  const last: Array<[string, string]> = preview ? [['preview', 'Preview']] : [];
+  const last: Array<[string, string]> = [
+    ...(d?.exploration && app ? [] : [['corridas', 'Corridas'] as [string, string]]),
+    ...(preview ? [['preview', 'Preview'] as [string, string]] : []),
+  ];
   // Archivos: the PR's "Files changed" (#111), an issue's moving PR's.
   // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
   // Without an issue or a work to show (a change of a work of a tracker the

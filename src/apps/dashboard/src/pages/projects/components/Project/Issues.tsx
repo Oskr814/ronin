@@ -47,7 +47,11 @@ export function Issues({ p }: { p: ProjectPage }) {
                 <td>
                   <GhIcon kind="issue" state={issue.done ? 'completed' : issue.open ? 'open' : 'not_planned'} repo={p.repo} />
                   <span className="tt">{issue.title}</span>
-                  <small>{shortKey(issue.key)}</small>
+                  <small>
+                    {shortKey(issue.key)}
+                    {/* On a phone, what its last two columns say. */}
+                    <span className="only-m"> · {[...changes.map((c) => w.change.ref(c.number)), roninText(issue, item)].join(' · ')}</span>
+                  </small>
                 </td>
                 <td>
                   <span className={`chip ${stateTone(issue, item)}`}>{issue.state}</span>

@@ -33,7 +33,7 @@ import {
 } from './state.js';
 
 // The dashboard (#65): the login, or the shell (the sidebar, the page, the
-// context column and the status bar) with what opens on top of it. All of
+// right column and the status bar) with what opens on top of it. All of
 // it from the API, behind ronin's own login (Login.tsx).
 
 // ]p and [p, the next or the previous PR that waits on a decision, from
@@ -141,7 +141,7 @@ export function Shell() {
     const clocks = setInterval(tickClocks, 1000);
     // What the pages read that the shell shows: a deploy going, the projects
     // of the cycles (the sidebar), the apps' findings, an item's tabs (the
-    // center's width) and its runs (the context column).
+    // center's width) and its runs.
     const stop = queryClient.getQueryCache().subscribe((event) => {
       const key = event.query.queryKey[0] as string;
       if (event.type === 'updated' && event.action.type === 'success' && SHOWN.has(key)) changed();

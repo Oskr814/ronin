@@ -406,17 +406,17 @@ describe('an item’s page', () => {
     expect(document.getElementById('dlg-yes')!.textContent).toBe('Pedir');
     fireEvent.click(document.getElementById('dlg-yes')!);
     expect(document.getElementById('layer')).toBeNull();
-    await waitFor(() => expect(container.querySelector('.runs-l .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
+    await waitFor(() => expect(container.querySelector('.head .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.ev.pending')).toBeNull();
-    expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en el Historial.');
+    expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en Corridas.');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
 
-    // Its card says it's on its way: the tabs' row doesn't too (#519).
+    // Its card says it's on its way: the head doesn't too (#519).
     expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
     expect(screen.queryByRole('button', { name: 'Levantar la preview…' })).toBeNull();
-    expect(container.querySelector('.runs-l .run-l')).toBeNull();
+    expect(container.querySelector('.head .run-l')).toBeNull();
     expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
   });
 
@@ -436,6 +436,7 @@ describe('an item’s page', () => {
       ['Pull request #42', null],
       ['Issue', null],
       ['Archivos7', null],
+      ['Corridas', null],
       ['Preview', 'dot ok'],
     ]);
     expect(preparing).toBe('Preview preparando los datos');
@@ -480,7 +481,7 @@ describe('an item’s page', () => {
     expect(onIssue).toEqual(['pedido: destrabarlo']);
   });
 
-  it('shows only the latest of what was asked again in the conversation: a preview up and down is one entry, Historial keeps all', () => {
+  it('shows only the latest of what was asked again in the conversation: a preview up and down is one entry, Corridas keeps all', () => {
     const asked = (id: string, kind: string, minute: number) => ({
       id,
       repo: 'acme/tienda',
@@ -512,7 +513,7 @@ describe('an item’s page', () => {
     const again = container.querySelector('.conv .ev.request .ev-again')?.textContent;
 
     expect(entries).toEqual(['6', '4']);
-    expect(again).toBe('Pedida 3 veces y bajada 2 veces · Historial');
+    expect(again).toBe('Pedida 3 veces y bajada 2 veces · Corridas');
   });
 
   it('keeps every adjustment in the conversation, each with its words, where it was asked (#703)', () => {
@@ -661,7 +662,7 @@ describe('an item’s page', () => {
     });
 
     // Assert
-    expect([...container.querySelectorAll('.doctab')].map((t) => t.textContent)).toEqual(['Pull request #42', 'Archivos']);
+    expect([...container.querySelectorAll('.doctab')].map((t) => t.textContent)).toEqual(['Pull request #42', 'Archivos', 'Corridas']);
     expect(tab()).toBe('Pull request #42');
     expect([...container.querySelectorAll('.psec h3')].map((h) => h.textContent)).toEqual(['Qué se pidió', 'Decisiones propias']);
   });
@@ -803,7 +804,7 @@ describe('an item’s page', () => {
     await waitFor(() => expect(container.querySelector('.state')?.textContent).toContain('aprobado'));
   });
 
-  it("says the run going on on the tabs' row, which opens it live, and the last one if it failed (#518)", () => {
+  it('says the run going on in the head, which opens it live, and the last one if it failed (#518)', () => {
     vi.stubGlobal(
       'EventSource',
       class {
@@ -838,16 +839,16 @@ describe('an item’s page', () => {
     });
 
     expect(container.querySelector('.activity')).toBeNull();
-    expect(container.querySelector('.runs-l .run-l')?.textContent).toMatch(/^Resolver issue/);
-    fireEvent.click(container.querySelector('.runs-l .run-l')!);
+    expect(container.querySelector('.head .run-l')?.textContent).toMatch(/^corriendo Resolver issue/);
+    fireEvent.click(container.querySelector('.head .run-l')!);
     expect(container.querySelector('.tx')?.textContent).toContain('Busco el total.');
     cleanup();
     resetShell();
 
     const { container: after } = show({ runs: [failed] });
 
-    expect(after.querySelector('.runs-l .run-l.crit')?.textContent).toBe('Review internafalló');
-    expect(after.querySelector('.runs-l .run-l.crit')?.getAttribute('title')).toBe('el modelo no respondió');
+    expect(after.querySelector('.head .run-l.crit')?.textContent).toBe('Review internafalló');
+    expect(after.querySelector('.head .run-l.crit')?.getAttribute('title')).toBe('el modelo no respondió');
   });
 
   it('puts what was asked of ronin in the history, under its run with what ronin answered, or on a row of its own (#518)', () => {
@@ -895,7 +896,7 @@ describe('an item’s page', () => {
       data: [...shown.data, [commandsKey(shown.id), [adjust, autoMerge]]],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
 
     const rows = [...container.querySelectorAll('.hist > section > ol > li')];
     expect(rows).toHaveLength(2);
@@ -944,9 +945,9 @@ describe('an item’s page', () => {
     const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [adjust]]] });
 
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Historial (1) →' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
 
-    // The run's row spins; the request under it has no dot of its own.
+    // The head's chip spins; the request under its run has no dot of its own.
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
     expect(container.querySelector('.hist .cmd .dot')).toBeNull();
   });
@@ -970,13 +971,19 @@ describe('an item’s page', () => {
     it('is the last tab while the PR has a preview, and none without one', () => {
       const { container } = show({ item: { preview: up }, detail: detail({ preview }) });
 
-      expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual(['Pull request #42', 'Issue', 'Archivos', 'Preview']);
+      expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual([
+        'Pull request #42',
+        'Issue',
+        'Archivos',
+        'Corridas',
+        'Preview',
+      ]);
       cleanup();
       resetShell();
 
       const { container: none } = show();
 
-      expect(none.querySelector('[role="tab"]:last-of-type')?.textContent).toBe('Archivos');
+      expect(none.querySelector('[role="tab"]:last-of-type')?.textContent).toBe('Corridas');
     });
 
     it('shows its URL, who to log in as with the password hidden, and what was prepared', () => {
@@ -1103,7 +1110,7 @@ describe('an item’s page', () => {
   it("shows all the runs in the history, and the last three on the transcript's row", () => {
     vi.setSystemTime(NOW);
     const { container } = show({ runs: many() });
-    fireEvent.click(screen.getByRole('button', { name: 'Historial (6) →' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
     const rows = [...container.querySelectorAll('.hist > section > ol > li')];
     expect(rows).toHaveLength(6);
     expect(container.querySelector('.hist .htot')?.textContent).toBe('6 corridas · 1 falló · 35 min · US$3,50');
@@ -1114,7 +1121,7 @@ describe('an item’s page', () => {
     fireEvent.click(rows[4].querySelector('.hrow')!);
     const pills = [...container.querySelectorAll('.runs .pill:not(.back-ficha)')];
     expect(pills.map((p) => p.getAttribute('aria-pressed'))).toEqual([null, 'false', 'false', 'false', 'true']);
-    expect(pills[0].textContent).toBe('Historial6');
+    expect(pills[0].textContent).toBe('Todas las corridas6');
     vi.useRealTimers();
   });
 

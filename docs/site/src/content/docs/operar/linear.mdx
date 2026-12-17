@@ -50,7 +50,7 @@ Con [la base de datos](/ronin/operar/base-de-datos/), Linear es del workspace: e
 
 y la key en `.env` (*Linear → Settings → Security & access → Personal API keys*). Con [la base de datos](/ronin/operar/base-de-datos/), al arrancar la key pasa una vez a su conexión, cifrada con `RONIN_CONNECTIONS_KEY`, y desde ahí es la que vale. Se ve y se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de **Linear** de un workspace: la key nueva se prueba contra Linear antes de guardarse, y vale en menos de un minuto, sin reiniciar. Con eso:
 
-- **Cada issue** muestra su proyecto y su ciclo en la lista, en la ficha y en el panel de la derecha.
+- **Cada issue** muestra su proyecto y su ciclo en la lista y en la ficha. Ahí, el ▾ junto a **Linear ENG-n ↗** suma su estado y a quién está asignado.
 - **A la izquierda**, un filtro **Ciclo N / Todos** y otro por proyecto. Con un filtro, la lista muestra todos los issues abiertos del ciclo o del proyecto, también los del equipo.
 - **Hoy** suma el ciclo actual: cuántos issues están hechos, en review, bloqueados o sin empezar, el avance día por día, el desglose por proyecto y quién tiene lo que falta.
 - **Si no alcanzan los lugares** para agentes, ronin toma primero los issues del ciclo actual.

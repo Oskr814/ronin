@@ -1,9 +1,9 @@
-import { dayMonth } from '@apps/dashboard/src/lib/format.js';
-import type { Words } from '@apps/dashboard/src/lib/words.js';
-import { type Item, safeRepo } from '../state.js';
+import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
+import { safeRepo } from '@apps/dashboard/src/shell/state.js';
 import { githubWebUrl, isGithubUrl } from '@apps/dashboard/src/lib/github-web.js';
+import type { Words } from '@apps/dashboard/src/lib/words.js';
 
-// What the context column says of slices and checks, and the links it opens.
+// What an item's page says of its slices and checks, and the links it opens.
 
 export const sliceState = (w: Words): Record<string, [string, string]> => ({
   merged: ['ok', 'mergeada'],
@@ -13,12 +13,12 @@ export const sliceState = (w: Words): Record<string, [string, string]> => ({
 });
 // A pending check is GitHub's, not ronin's work: it doesn't spin (#519).
 export const CHECK_STATE: Record<string, [string, string]> = { passed: ['ok', 'pasó'], pending: ['run', 'corriendo'], failed: ['crit', 'falló'] };
-// A cycle ends at midnight: its last day is the one before.
-export const endDay = (iso: string) => dayMonth(new Date(Date.parse(iso) - 1).toISOString());
-export const safeLinear = (url: unknown): url is string => typeof url === 'string' && url.startsWith('https://linear.app/');
+
 export const prUrl = (repo: string, number: number) => (safeRepo(repo) ? githubWebUrl(`${repo}/pull/${number}`) : null);
-export function githubUrl(item: Item & { url?: string }) {
+// The item on GitHub, null for another tracker's work.
+export function githubUrl(item: SnapshotItem): string | null {
   if (item.url && isGithubUrl(item.url)) return item.url;
   if (item.number === undefined || !safeRepo(item.repo)) return null;
+
   return githubWebUrl(`${item.repo}/${item.kind === 'pr' ? 'pull' : 'issues'}/${item.number}`);
 }

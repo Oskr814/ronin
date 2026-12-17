@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { setTheme, useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { setTheme, useRepoColor, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import { events, type Notifications as NotificationsData, type Page } from './model.js';
 
@@ -54,6 +54,7 @@ export function Profile({ d }: { d: Page }) {
           }
         />
       </Sec>
+      <Access />
       <MyAccounts />
       {d.linear.length > 0 && (
         <Sec title="Linear" lead="Quién eres en el equipo de Linear de cada workspace, para sugerirte como líder de un proyecto o como asignado.">
@@ -103,6 +104,39 @@ export function Profile({ d }: { d: Page }) {
         />
       </Sec>
     </>
+  );
+}
+
+// What this session sees and why (#106): everything as an admin, or the
+// repos where its role in ronin isn't none (#834).
+const ROLE: Record<string, string> = { todo: 'Todo', reuniones: 'Reuniones', lectura: 'Lectura' };
+function Access() {
+  const access = useSnapshot()?.access;
+  const repoColor = useRepoColor();
+  if (!access) return null;
+
+  if (access.admin)
+    return (
+      <Sec title="Tu acceso">
+        <Row label="Todos los repositorios" desc="Eres administrador del tablero." ctl={null} />
+      </Sec>
+    );
+
+  return (
+    <Sec title="Tu acceso" lead="Los repositorios en los que tienes un rol en ronin. Lo cambia un administrador en el Acceso de cada workspace.">
+      {access.repos.map((r) => (
+        <Row
+          key={r.repo}
+          label={
+            <>
+              <i className="aj-sq" style={{ background: repoColor(r.repo) }} />
+              {r.repo}
+            </>
+          }
+          ctl={<span className="aj-pill">{ROLE[r.role] ?? r.role}</span>}
+        />
+      ))}
+    </Sec>
   );
 }
 

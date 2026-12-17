@@ -103,7 +103,7 @@ export function Questions({ v }: { v: ItemPage }) {
             ? 'Destrabaste el issue con tus respuestas: ronin lo retoma.'
             : 'Guardaste tus respuestas: las lee la próxima corrida de este issue.'
           : r.command
-            ? 'Le mandaste las respuestas a ronin. Su respuesta queda en el Historial.'
+            ? 'Le mandaste las respuestas a ronin. Su respuesta queda en Corridas.'
             : 'Le mandaste las respuestas a ronin.',
         r.url,
       );

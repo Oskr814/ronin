@@ -258,7 +258,7 @@ export function ActionDialog({
       shell.toast(
         command && done.existing
           ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: ronin está en eso.`
-          : `Listo: le pediste a ronin ${command ? commandName(command, asked.item).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en el Historial.`,
+          : `Listo: le pediste a ronin ${command ? commandName(command, asked.item).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en Corridas.`,
       );
       shown(loadRuns(asked.item));
     } catch (e) {

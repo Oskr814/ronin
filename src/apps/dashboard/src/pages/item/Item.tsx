@@ -12,12 +12,13 @@ import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';
 import { Questions } from './Questions.js';
 import { useReview } from './Review.js';
-import { Activity, History, RunsLink, Transcript } from './Runs.js';
+import { Activity, History, RunChip, Transcript } from './Runs.js';
+import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
-// and its tabs (the issue, the PR, Archivos; an exploration PR's Fichas,
-// Corridas and Inventario), or a run's transcript. What's read of the item
+// and its tabs (the issue, the PR, Archivos, Corridas; an exploration PR's
+// Fichas and Inventario), or a run's transcript. What's read of the item
 // (useItem) is in the cache the shell reads too; the page draws all of it,
 // and has the keys while it's open.
 
@@ -265,12 +266,13 @@ export function Item({ id }: { id: string }) {
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
   const unblock = can ? actions?.find((a) => a.id === 'unblock') : undefined;
+  const resume = can ? actions?.find((a) => a.id === 'resume-work') : undefined;
   const retry = can ? actions?.find((a) => a.id === 'retry-writes') : undefined;
   const discard = can ? actions?.find((a) => a.id === 'discard-writes') : undefined;
   const stuck = v.detail?.data?.stuckWrites ?? [];
   return (
     <>
-      <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} run={<RunsLink v={v} />} />
+      <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} run={<RunChip v={v} />} />
       {retry && stuck.length > 0 && (
         <div className="blockbar" role="status">
           <span className="why">
@@ -286,18 +288,9 @@ export function Item({ id }: { id: string }) {
           </button>
         </div>
       )}
-      {unblock && (
-        <div className="blockbar" role="status">
-          <span className="why">
-            <b>Bloqueado.</b> {v.item.block?.reason ?? 'ronin espera a una persona.'}
-          </span>
-          <button className="btn-s primary" onClick={() => pick(unblock)}>
-            Destrabar
-          </button>
-        </div>
-      )}
+      <Notices item={v.item} unblock={unblock} resume={resume} pick={pick} />
       {/* What has no tabs (a release's entry) keeps its activity line; the
-        rest say it on the tabs' row, with the history (#518). */}
+        rest say it in the head's chip and in Corridas (#518, #1078). */}
       {v.item.kind === 'other' && <Activity v={v} />}
       <Questions key={id} v={v} />
       {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} pick={pick} />}
