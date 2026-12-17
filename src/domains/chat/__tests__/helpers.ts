@@ -1,6 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
-import { ChatConversation, type ChatAgent, type ChatInit } from '../conversation.js';
+import { ChatConversation, type AgentChoice, type ChatAgent, type ChatInit } from '../conversation.js';
 import { addMessage, ensureSession, openConversation } from '../store.js';
 import type { Conversation } from '../types.js';
 
@@ -29,6 +29,8 @@ export class FakeAgent implements ChatAgent {
   followed = 0;
   interrupted = false;
   stopped = false;
+  // The model and effort it was started with.
+  choice: AgentChoice = { model: null, effort: null };
   private busy = false;
 
   constructor(
@@ -97,8 +99,9 @@ export async function serving(db: Db, conversation: Conversation, login: string,
     db,
     conversation,
     session: await ensureSession(db, conversation.id, login),
-    agent: (resume) => {
+    agent: (resume, choice) => {
       const agent = new FakeAgent(resume, scripts[agents.length] ?? [], `session-${agents.length + 1}`);
+      agent.choice = choice;
       agents.push(agent);
 
       return agent;

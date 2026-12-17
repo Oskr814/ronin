@@ -5,6 +5,7 @@ import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted } from '../state/chat.js';
+import { ChatMeta } from './ChatMeta.js';
 
 // What was being written, per conversation, while the person is elsewhere.
 const drafts = new Map<string, string>();
@@ -15,7 +16,8 @@ const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? c
 // answers the person and nothing is written, the round button stops it.
 // The message shows at once and is replaced when the conversation is read
 // again; if it doesn't go, the box gets it back with the API's reason, and
-// sent again it keeps its id, so the server doesn't take it twice.
+// sent again it keeps its id, so the server doesn't take it twice. Under
+// it, the line with where ronin is and how it runs (ChatMeta).
 export function ChatBox({ item, view }: { item: string | null; view: ChatView }) {
   const me = useSession().me;
   const key = item ?? 'workspace';
@@ -74,7 +76,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   };
 
   return (
-    <>
+    <div className="ctx-foot">
       {view.session.waiting && <p className="ctx-wait">{view.session.waiting}</p>}
       <Composer
         id="chat-text"
@@ -113,6 +115,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }
         error={error}
       />
-    </>
+      <ChatMeta item={item} view={view} onError={setError} />
+    </div>
   );
 }

@@ -47,10 +47,23 @@ const message = (n: number, login: string | null, text: string, more: Record<str
   replyTo: null,
   ...more,
 });
+const HISTORY = {
+  conversations: [
+    { id: 'c7', title: 'Ideas para el envío', activeAt: AT, unread: true },
+    { id: 'c8', title: null, activeAt: AT, unread: false },
+  ],
+  more: false,
+};
+const MODELS = [
+  { id: 'opus', label: 'Opus 9', efforts: ['low', 'high'] },
+  { id: 'sonnet', label: 'Sonnet 9', efforts: ['low', 'medium'] },
+  { id: 'opus-8', label: 'Opus 8', efforts: [], older: true },
+];
 const chatView = (more: Record<string, unknown> = {}) => ({
   id: null,
   kind: 'item',
   title: null,
+  repo: 'northwind/shoppingcart',
   branch: null,
   canWrite: true,
   messages: [],
@@ -64,6 +77,8 @@ const chatView = (more: Record<string, unknown> = {}) => ({
 let chat: ReturnType<typeof chatView>;
 let answerSend: (r: Response) => void;
 const posts: Array<{ path: string; body: BodyInit | null | undefined }> = [];
+const patches: unknown[] = [];
+const reads: string[] = [];
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
@@ -71,12 +86,25 @@ beforeEach(() => {
   localStorage.clear();
   chat = chatView();
   posts.length = 0;
+  patches.length = 0;
+  reads.length = 0;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input), 'http://x').pathname;
+      const url = new URL(String(input), 'http://x');
+      const path = url.pathname;
+      if (init?.method === 'PATCH') {
+        const asked = JSON.parse(String(init.body)) as Record<string, unknown>;
+        patches.push(asked);
+        const { mode, model, effort } = asked;
+
+        return json({
+          conversation: 'c9',
+          session: { ...chat.session, ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) },
+        });
+      }
       if (init?.method === 'POST') {
         posts.push({ path, body: init.body });
         if (path === '/api/chat/messages') return new Promise<Response>((done) => (answerSend = done));
@@ -84,7 +112,12 @@ beforeEach(() => {
       }
       if (path === '/api/snapshot') return json(SNAP);
       if (path === '/api/follows') return json({ follows: [] });
-      if (path === '/api/chat') return json(chat);
+      if (path === '/api/chat/history') return json(HISTORY);
+      if (path === '/api/chat') {
+        reads.push(url.search);
+
+        return json(chat);
+      }
       if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
 
       return json({});
@@ -264,5 +297,94 @@ describe('the chat in the right column (#1078)', () => {
     // Assert
     expect([wide, narrow]).toEqual([640, 300]);
     expect(shell().style.getPropertyValue('--chat-w')).toBe('300px');
+  });
+
+  it('chooses the model and its effort from the line under the box, older models apart', async () => {
+    // Arrange
+    chat = chatView({ session: { ...chatView().session, model: 'opus', effort: 'high' }, options: { ...chatView().options, models: MODELS } });
+    await open('/northwind/shoppingcart/issues/14');
+    fireEvent.click(await screen.findByRole('button', { name: 'Modelo: Opus 9, esfuerzo high' }));
+    const menu = screen.getByRole('menu', { name: 'Modelo y esfuerzo' });
+    const sections = [...menu.querySelectorAll('h5')].map((h) => h.textContent);
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'low' }));
+    await screen.findByRole('button', { name: 'Modelo: Opus 9, esfuerzo low' });
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Sonnet 9' }));
+
+    // Assert
+    expect(sections).toEqual(['Modelo', 'Anteriores', 'Esfuerzo']);
+    await waitFor(() =>
+      expect(patches).toEqual([
+        { item: 'northwind/shoppingcart#14', effort: 'low' },
+        { item: 'northwind/shoppingcart#14', model: 'sonnet' },
+      ]),
+    );
+    expect(await screen.findByRole('button', { name: /^Modelo: Sonnet 9/ })).toBeTruthy();
+  });
+
+  it('offers Cambiar only when it can, says why not, and goes back to Preguntar with its ×', async () => {
+    // Arrange
+    chat = chatView({ options: { ...chatView().options, change: { allowed: false, reason: 'Este issue todavía no tiene rama.' } } });
+    await open('/northwind/shoppingcart/issues/14');
+    fireEvent.click(await screen.findByRole('button', { name: 'Modo: Preguntar' }));
+    const change = screen.getByRole('menuitemradio', { name: /Cambiar/ }) as HTMLButtonElement;
+    const said = change.textContent;
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const closed = screen.queryByRole('menu') === null;
+    cleanup();
+    vi.resetModules();
+    chat = chatView({ session: { ...chatView().session, mode: 'change' } });
+    await open('/northwind/shoppingcart/issues/14');
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a Preguntar' }));
+
+    // Assert
+    expect([change.disabled, said, closed]).toEqual([true, 'CambiarEste issue todavía no tiene rama.', true]);
+    await waitFor(() => expect(patches).toEqual([{ item: 'northwind/shoppingcart#14', mode: 'ask' }]));
+  });
+
+  it("shows how full the session's context is only when the agent says it, in text from 75 %", async () => {
+    // Arrange
+    await open('/northwind/shoppingcart/issues/14');
+    await waitFor(() => box());
+    const without = document.querySelector('.ctxring');
+    cleanup();
+    vi.resetModules();
+    chat = chatView({ session: { ...chatView().session, context: { used: 160_000, window: 200_000 } } });
+    await open('/northwind/shoppingcart/issues/14');
+    const ring = await screen.findByRole('button', { name: 'Contexto: 80 %' });
+
+    // Act
+    fireEvent.click(ring);
+
+    // Assert
+    expect(without).toBeNull();
+    expect(ring.textContent).toBe('80 %');
+    expect(screen.getByRole('dialog', { name: 'Contexto' }).textContent).toContain('80 % · 160k de 200k tokens');
+  });
+
+  it("lists the person's conversations in the workspace, opens one and writes in it", async () => {
+    // Arrange
+    await open('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Conversaciones' }));
+    const items = await screen.findAllByRole('menuitemradio');
+    const shown = items.map((b) => [b.querySelector('b')?.textContent, Boolean(b.querySelector('.unr'))]);
+
+    // Act
+    fireEvent.click(items[0]!);
+    await waitFor(() => expect(reads).toContain('?conversation=c7'));
+    fireEvent.change((await waitFor(() => box()))!, { target: { value: 'Sigamos' } });
+    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+
+    // Assert
+    expect(shown).toEqual([
+      ['Ideas para el envío', true],
+      ['Sin título', false],
+    ]);
+    const sent = await waitFor(() => posts.find((p) => p.path === '/api/chat/messages')!.body as FormData);
+    expect([sent.get('conversation'), sent.get('item')]).toEqual(['c7', null]);
+    answerSend(json({ conversation: 'c7', n: 1 }, 201));
   });
 });

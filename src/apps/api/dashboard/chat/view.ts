@@ -51,7 +51,7 @@ function shown(conversation: string, m: ChatMessage): ChatMessageView {
   };
 }
 
-async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']> {
+export async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']> {
   const { kind, account } = repoAccount(entry);
   const list = (await agentModelsOf(kind, account))?.models ?? [];
   if (list.length) return list.map((m) => ({ id: m.value, label: m.name, efforts: m.efforts, ...(m.older ? { older: true } : {}) }));
@@ -60,7 +60,7 @@ async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']>
   return kind === 'claude' ? MODELS.map((m) => ({ id: m, label: m, efforts: EFFORTS })) : [];
 }
 
-function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): ChatOptions['change'] {
+export function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): ChatOptions['change'] {
   if (!canWrite) return { allowed: false, reason: PERM_REFUSAL.acciones };
   // Changing from the chat comes with its own step (#1079, step 6): until then, only asking.
   if (branch !== null) return { allowed: false, reason: 'Pedir un cambio desde el chat todavía no está disponible.' };
@@ -70,7 +70,7 @@ function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): Ch
   return { allowed: false, reason: change ? 'Su rama ya no está abierta.' : 'Este issue todavía no tiene rama.' };
 }
 
-async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<ChatSessionView> {
+export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<ChatSessionView> {
   const { conversation, entry } = viewed;
   const [session, working] = conversation ? await Promise.all([getSession(db, conversation.id, login), workingOn(db, conversation.id, login)]) : [null, null];
   const defaults = async () => ({ model: agentModelFor('chat'), effort: agentEffortFor('chat') });
@@ -102,6 +102,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     id: conversation?.id ?? null,
     kind: viewed.kind,
     title: conversation?.title ?? null,
+    repo: entry?.productRepo ?? null,
     branch: viewed.branch,
     canWrite,
     messages: conversation ? messages.map((m) => shown(conversation.id, m)) : [],

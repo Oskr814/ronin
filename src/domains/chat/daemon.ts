@@ -152,13 +152,13 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     db,
     conversation,
     session,
-    agent: (resume) =>
+    agent: (resume, choice) =>
       new TurnAgent(
         {
           cwd: checkout.dir,
           user: checkout.user,
-          model: (session.model ?? agentModelFor('chat')) || undefined,
-          effort: (session.effort ?? agentEffortFor('chat')) || undefined,
+          model: (choice.model ?? agentModelFor('chat')) || undefined,
+          effort: (choice.effort ?? agentEffortFor('chat')) || undefined,
           pluginDir: PLUGIN_DIR,
           label: `chat ${conversation.id}`,
           access: 'read',
@@ -178,6 +178,12 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     },
     intro: async () => introOf({ repo: activeRepo().productRepo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch) }),
     quotaWait: quotaUntil,
+    // Chosen in the page while it's up (PATCH /api/chat/session): from the next turn.
+    choice: async () => {
+      const now = (await getSession(db, conversation.id, login)) ?? session;
+
+      return { model: now.model, effort: now.effort };
+    },
   });
   told.current = chat;
   await chat.recover();

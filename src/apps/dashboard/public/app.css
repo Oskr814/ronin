@@ -2588,7 +2588,8 @@ details.ev-box .tc {
   display: flex;
   gap: var(--s-1);
 }
-.ctx-tools button {
+.ctx-tools > button,
+.ctx-hist > button {
   display: inline-grid;
   place-items: center;
   width: 26px;
@@ -2598,7 +2599,9 @@ details.ev-box .tc {
   background: var(--bg);
   color: var(--muted);
 }
-.ctx-tools button:hover {
+.ctx-tools > button:hover,
+.ctx-hist > button:hover,
+.ctx-hist > button[aria-expanded='true'] {
   background: var(--hover);
   color: var(--ink);
 }
@@ -2651,6 +2654,254 @@ details.ev-box .tc {
 }
 .ctx-err {
   color: var(--crit);
+}
+/* The box and, under it, outside and quiet, where ronin is and how it
+   runs: fixed at the foot together, with the menus above them. */
+.ctx-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--s-2);
+  padding-bottom: var(--s-3);
+  background: var(--bg);
+}
+.ctx-foot > .chat-composer {
+  position: static;
+  box-shadow: 0 var(--s-2) var(--s-5) rgb(0 0 0 / 0.25);
+}
+.cv.cv-new > .ctx-foot {
+  position: relative;
+}
+.cmeta {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  padding: 0 var(--s-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cmeta .sp {
+  flex: 1;
+}
+.cmeta .cmi {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.cmeta .cmi .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmeta .cmi svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+.cmeta .cbtn {
+  padding: 2px var(--s-2);
+  border-radius: 6px;
+}
+.cmeta .cbtn:hover,
+.cmeta .cbtn[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.cmeta .ef {
+  color: var(--muted);
+}
+.mpill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+.mpill .cbtn,
+.mpill .cbtn:hover,
+.mpill .cbtn[aria-expanded='true'] {
+  background: transparent;
+  color: inherit;
+}
+.mpill .x {
+  padding: 2px var(--s-2) 2px 2px;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+}
+.mpill button:hover {
+  color: var(--ink);
+}
+.ctxring {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ctxring:hover,
+.ctxring[aria-expanded='true'] {
+  background: var(--hover);
+}
+.ctxring svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+.ctxring circle {
+  fill: none;
+  stroke-width: 2.4;
+}
+.ctxring .bg {
+  stroke: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.ctxring .fg {
+  stroke: var(--muted);
+  stroke-linecap: round;
+}
+.ctxring.warn {
+  color: var(--warn);
+}
+.ctxring.warn .fg {
+  stroke: var(--warn);
+}
+/* The line's menus, over the box; Conversaciones', under its button. */
+.cpop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--s-1));
+  left: 0;
+  z-index: 30;
+  display: grid;
+  padding: var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cpop button {
+  display: grid;
+  gap: 2px var(--s-3);
+  width: 100%;
+  padding: var(--s-2) var(--s-3);
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+}
+.cpop button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.cpop button:disabled {
+  opacity: 0.5;
+}
+.cpop b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cpop .d {
+  margin: 0;
+  color: var(--muted);
+}
+.cpop.cmenu button[aria-checked='true'] b::after {
+  content: ' ✓';
+  color: var(--ok);
+}
+.cpop h5 {
+  margin: var(--s-2) var(--s-3) 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cpop .seg {
+  display: flex;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2) var(--s-2);
+}
+.cpop .seg button {
+  display: block;
+  padding: var(--s-1) 0;
+  border: 1px solid var(--rule);
+  text-align: center;
+}
+.cpop .seg button[aria-pressed='true'] {
+  border-color: var(--muted);
+  background: var(--hover);
+  color: var(--ink);
+}
+.cpop.info {
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+.cpop.info .r {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.cpop.info .bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--rule);
+}
+.cpop.info .bar i {
+  display: block;
+  height: 100%;
+  background: var(--run);
+}
+.ctx-hist {
+  position: relative;
+}
+.ctx-hist-l.cpop {
+  top: calc(100% + var(--s-1));
+  right: 0;
+  bottom: auto;
+  left: auto;
+  width: min(320px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+}
+.ctx-hist-l button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.ctx-hist-l button b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ctx-hist-l .unr {
+  grid-column: 2;
+  grid-row: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hanko);
+}
+.ctx-hist-l button .d {
+  grid-column: 1;
+}
+.ctx-hist-l p.d {
+  padding: var(--s-2) var(--s-3);
+}
+.ctx-hist-l .more {
+  color: var(--muted);
 }
 .chat-grip {
   position: absolute;

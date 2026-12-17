@@ -37,8 +37,9 @@ export interface ChatInit {
   conversation: Conversation;
   // As it was when the process started.
   session: ChatSession;
-  // An agent that goes on with that session of its own; with null, a new one.
-  agent: (resume: string | null) => ChatAgent;
+  // An agent that goes on with that session of its own; with null, a new
+  // one. With the model and effort the person chose.
+  agent: (resume: string | null, choice: AgentChoice) => ChatAgent;
   resume: string | null;
   // Which agent it is and the folder it reads: the session is only resumed with the same two.
   place: { agent: string; checkout: string };
@@ -52,7 +53,12 @@ export interface ChatInit {
   intro: () => Promise<string>;
   // Why it can't run a turn now (no quota), with when it goes on; null when it can.
   quotaWait: () => Promise<string | null>;
+  // What the person chose by now: another model or effort starts the agent again before the next turn.
+  choice?: () => Promise<AgentChoice>;
 }
+
+// Null: the workspace's.
+export type AgentChoice = Pick<ChatSession, 'model' | 'effort'>;
 
 export type TurnOutcome = 'nothing' | 'answered' | 'failed' | 'quota';
 
@@ -80,12 +86,14 @@ export class ChatConversation {
   // What the agent's process said it had cost: each new one counts from zero.
   private processCost = 0;
   private key = newKey();
+  private choice: AgentChoice;
   private readonly inbox: Inbox<ChatMessage>;
   private readonly live: LiveText;
 
   constructor(private readonly init: ChatInit) {
     const { db, conversation, session } = init;
-    this.agent = init.agent(init.resume);
+    this.choice = { model: session.model, effort: session.effort };
+    this.agent = init.agent(init.resume, this.choice);
     this.knows = init.resume !== null;
     this.toldN = session.toldN;
     this.telling = session.toldN;
@@ -161,6 +169,7 @@ export class ChatConversation {
       const waiting = await this.init.quotaWait();
       if (waiting) return await this.waitForQuota(taken, waiting);
 
+      await this.rechoose();
       let turn = await this.answer(taken, true);
       // What it didn't read while it answered, it answers now.
       while (turn.follow?.length) turn = await this.answer(turn.follow, false);
@@ -338,10 +347,22 @@ export class ChatConversation {
     const { read, unread } = await this.inbox.close(true);
     await this.requeue([...read, ...unread]);
     await this.agent.stop();
-    this.agent = this.init.agent(null);
+    this.agent = this.init.agent(null, this.choice);
     this.knows = false;
     await this.sayFresh();
     await updateSession(db, conversation, this.login, { agentSession: null });
+  }
+
+  // Another model or effort chosen since the agent started: it starts again
+  // with them, on the same context of its own.
+  private async rechoose(): Promise<void> {
+    const now = await this.init.choice?.();
+    if (!now || (now.model === this.choice.model && now.effort === this.choice.effort)) return;
+
+    this.choice = now;
+    const resume = this.knows ? (this.agent.sessionId ?? this.init.resume) : null;
+    await this.agent.stop();
+    this.agent = this.init.agent(resume, now);
   }
 
   private async sayFresh(): Promise<void> {

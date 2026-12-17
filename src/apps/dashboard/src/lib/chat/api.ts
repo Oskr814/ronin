@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { api, queryClient, S } from '@apps/dashboard/src/shell/state.js';
-import type { ChatMessageView, ChatOptions, ChatView } from '@apps/api/dashboard/chat/types.js';
+import { chatStarted } from '@apps/dashboard/src/shell/state/chat.js';
+import type { ChatHistory, ChatMessageView, ChatOptions, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
 
 // The chat with ronin in the right column (#1078), as the dashboard reads
 // and writes it (#1079): the open item's conversation, or the workspace's
 // when none is open; what the person writes to it, with files; stopping the
 // answer to them, and how far they read.
 
-export type { ChatMessageView, ChatOptions, ChatView };
+export type { ChatHistory, ChatMessageView, ChatOptions, ChatView };
 
 export const chatKey = (item: string | null) => ['chat', item ?? 'workspace'];
 
@@ -92,6 +93,21 @@ export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: 
   for (const f of m.files) body.append('files', f);
 
   return post('/api/chat/messages', body);
+}
+
+// What the person chooses for their session: the mode, the model or its
+// effort. In a workspace's nobody wrote in yet, it starts one; the cache
+// takes the session as the API says it is now.
+export async function chooseChat(item: string | null, choice: { mode?: 'ask' | 'change'; model?: string; effort?: string }): Promise<void> {
+  const where = item ? { item } : S.chat.conversation ? { conversation: S.chat.conversation } : {};
+  const done = await api<ChatSessionChosen>('/api/chat/session', { method: 'PATCH', body: JSON.stringify({ ...where, ...choice }) });
+  queryClient.setQueryData<ChatView>(chatKey(item), (c) => (c ? { ...c, id: done.conversation, session: done.session } : c));
+  if (!item) chatStarted(done.conversation);
+}
+
+// The person's own conversations in the workspace, the last used first; `before`: the last one shown.
+export function chatHistory(before?: string): Promise<ChatHistory> {
+  return api<ChatHistory>(`/api/chat/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
 }
 
 // Stops ronin's answer to the person.

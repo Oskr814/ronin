@@ -8,7 +8,7 @@ import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
 import { dropAttachments, keepAttachments } from '@domains/chat/attachments.js';
 import { wake } from '@domains/chat/lifecycle.js';
-import { addMessage, dropConversation, hasQueued, openConversation, sentInWorkspace, startConversation } from '@domains/chat/store.js';
+import { addMessage, dropConversation, hasQueued, nameConversation, openConversation, sentInWorkspace, startConversation } from '@domains/chat/store.js';
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import type { Form } from '../form.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
@@ -159,6 +159,8 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
     throw error instanceof AttachmentRefused ? refusedFiles(error) : error;
   }
   if (written.repeated) await dropAttachments(kept);
+  // One opened before its first message (by choosing its model) is named by it.
+  else if (conversation.kind === 'workspace' && conversation.title === null) await nameConversation(db, conversation.id, sent.text);
   if (await hasQueued(db, conversation.id, who.login)) await wake(db, conversation, who.login, target.branch);
   if (!written.repeated) log.info(`tablero: ${who.login} le escribió a ronin en el chat (${conversation.id})`);
 

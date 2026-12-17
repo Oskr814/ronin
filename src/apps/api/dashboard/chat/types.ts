@@ -8,6 +8,8 @@ export interface ChatView {
   id: string | null;
   kind: ConversationKind;
   title: string | null;
+  // The repo ronin reads in it; null when the person sees none.
+  repo: string | null;
   // The branch ronin may change from here; null while there's none.
   branch: string | null;
   canWrite: boolean;
@@ -44,6 +46,12 @@ export interface ChatSessionView {
   working: number | null;
   // Why theirs waits, as the page says it.
   waiting: string | null;
+}
+
+// What PATCH /api/chat/session answers: the conversation, made if it wasn't, and the session as it is now.
+export interface ChatSessionChosen {
+  conversation: string;
+  session: ChatSessionView;
 }
 
 export interface ChatOptions {

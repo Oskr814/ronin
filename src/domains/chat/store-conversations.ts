@@ -145,6 +145,14 @@ export async function startConversation(db: Db, c: { workspaceId: string; owner:
   return toConversation(row, []);
 }
 
+// One made before its first message (a model chosen first) takes its title from it.
+export async function nameConversation(db: Db, id: string, text: string): Promise<void> {
+  const title = titleOf(text);
+  if (title === null) return;
+
+  await db.updateTable('conversations').set({ title }).where('id', '=', id).where('title', 'is', null).execute();
+}
+
 // One whose first message couldn't be written: the history never shows an empty one.
 export async function dropConversation(db: Db, id: string): Promise<void> {
   await db.deleteFrom('conversations').where('id', '=', id).execute();

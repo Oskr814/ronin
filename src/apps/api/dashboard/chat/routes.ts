@@ -10,6 +10,7 @@ import { stopAnswer } from '@domains/chat/lifecycle.js';
 import { getMessage, listHistory, markRead } from '@domains/chat/store.js';
 import { limited, readForm } from '../form.js';
 import { MISSING, send } from './send.js';
+import { chooseFor, sessionChoice } from './session.js';
 import type { ChatHistory } from './types.js';
 import { viewOf, type Viewed } from './view.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
@@ -22,6 +23,8 @@ import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 //   GET  /api/chat/history?before=<id>  the person's own in the workspace, the last used first
 //   POST /api/chat/messages             { clientId, text?, refs?, pageUrl?, files?, item | conversation }
 //                                       a message; with neither of the last two, in a new one of the workspace
+//   PATCH /api/chat/session            { item | conversation, mode?, model?, effort? } what the person
+//                                       chooses for their session; with neither, in a new one of the workspace
 //   POST /api/chat/<id>/stop            stops the answer to the person
 //   POST /api/chat/<id>/read            { n } the person read up to there
 //   GET  /api/chat/<id>/files/<n>/<i>   a file attached to a message
@@ -73,6 +76,9 @@ export function chatRoutes() {
       return c.json(history, 200);
     })
     .post('/messages', limited, async (c) => c.json(await send(viewer(c), c.env.scope?.current ?? null, await readForm(c)), 201))
+    .patch('/session', onlyJson, jsonBody(MAX_BODY, 'falta qué se elige'), body(sessionChoice), async (c) =>
+      c.json(await chooseFor(viewer(c), c.env.scope?.current ?? null, c.req.valid('json')), 200),
+    )
     .post('/:id/stop', onlyJson, async (c) => {
       const got = await seen(viewer(c), c.req.param('id'));
       if (!got) return c.json(NOT_THERE, 404);
