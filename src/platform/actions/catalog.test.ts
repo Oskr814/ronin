@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ActionRefused, describeActions, hasMention, validateAction, type CheckoutState, type RunScope } from './catalog.js';
+import { ACTIONS, ActionRefused, describeActions, hasMention, validateAction, type ActionName, type CheckoutState, type RunScope } from './catalog.js';
 
 const scope: RunScope = {
   prNumber: 42,
@@ -215,6 +215,15 @@ describe('describeActions', () => {
     const listed = describeActions(scope);
     expect(listed.map((a) => a.name)).toEqual(scope.allowed);
     expect(listed[0].inputSchema).toMatchObject({ type: 'object', required: ['commentId', 'body'] });
+  });
+
+  it('describes every action, tasks.set with its slices as a title or with their detail', () => {
+    const every: RunScope = { threads: [], triggers: [], allowed: Object.keys(ACTIONS) as ActionName[] };
+
+    const listed = describeActions(every);
+
+    const slices = listed.find((a) => a.name === 'tasks.set')?.inputSchema as { properties: { slices: { items: { anyOf: unknown[] } } } };
+    expect(slices.properties.slices.items.anyOf).toMatchObject([{ type: 'string' }, { type: 'object', required: ['title', 'body'] }]);
   });
 });
 

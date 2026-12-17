@@ -324,9 +324,11 @@ export function isActionName(name: string): name is ActionName {
   return Object.hasOwn(ACTIONS, name);
 }
 
-// The schema in JSON Schema, for the CLI's listing and its --help.
+// The schema in JSON Schema, for the CLI's listing and its --help: what the
+// agent sends (io: 'input'), before any transform, which JSON Schema can't
+// say (tasks.set's slices, #1056).
 export function describeActions(scope: RunScope): Array<{ name: ActionName; summary: string; inputSchema: unknown }> {
-  return scope.allowed.map((name) => ({ name, summary: ACTIONS[name].summary, inputSchema: z.toJSONSchema(ACTIONS[name].input) }));
+  return scope.allowed.map((name) => ({ name, summary: ACTIONS[name].summary, inputSchema: z.toJSONSchema(ACTIONS[name].input, { io: 'input' }) }));
 }
 
 // What git says about the run's checkout, for git.push's rule.
