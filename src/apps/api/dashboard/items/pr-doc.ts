@@ -58,6 +58,7 @@ export function prDocOf(change: ExternalChange, talk: ChangeDiscussion, paths: s
     title: change.title,
     body: change.body,
     author: change.author?.login ?? '',
+    authorRef: change.author,
     createdAt: change.createdAt.toISOString(),
     url: change.url,
     state: STATES[change.state],

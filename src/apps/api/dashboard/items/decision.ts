@@ -13,7 +13,9 @@ import { issueResource, prResource } from '@platform/locks/locks.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 import { FIX_COMMENTS } from '@platform/commands/mentions.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
+import { specIdFromBranch } from '@domains/model/stack.js';
 import { autoMergeDirect } from './actions.js';
+import { isSpecPr } from './actions/decide.js';
 import { sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { openSessionOf } from '@domains/spec/store.js';
@@ -197,10 +199,6 @@ function textOf(body: Record<string, unknown>): string {
   return value;
 }
 
-// A spec ronin wrote (/spec): its branch is ronin/<issue>/spec.
-const SPEC_BRANCH = /^ronin\/(\d+)\/spec$/;
-export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => SPEC_BRANCH.test(pr.headRefName ?? '');
-
 // A PR ronin didn't open is taken by the review's flow (fix-comments-external,
 // domains/review/external.ts), its own by the issues'.
 export async function askRonin(
@@ -295,8 +293,8 @@ export async function runDecision(
   // conversation (#831).
   async function toSpec(text: string): Promise<{ url?: string }> {
     const db = getDb();
-    const issue = SPEC_BRANCH.exec(pr.headRefName ?? '')?.[1];
-    const open = issue ? await openSessionOf(db, repo, issue) : null;
+    const issue = specIdFromBranch(pr.headRefName ?? '');
+    const open = issue !== null ? await openSessionOf(db, repo, String(issue)) : null;
     if (!open) throw new DecisionError('este spec no tiene una conversación abierta en ronin');
 
     if (!text) throw new DecisionError('escribe qué debería cambiar ronin');

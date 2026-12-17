@@ -2,7 +2,8 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { appsTouched } from '@domains/runtime/manifest.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
-import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView, IssueView } from '../types.js';
+import type { ActionDraft, ActionId, ActionView, IssueView, ItemDetail, ItemRef, ListedAction, RepoGithub } from '../types.js';
+import { decideActions, type ActionPerson } from './decide.js';
 import { closeWorkActions, linkActions, pauseActions, pausedUnblock, pendingActions, stuckActions, unblockAction } from './parts.js';
 import { actionComment } from './view.js';
 import { sliceOfIssue } from '../detail.js';
@@ -35,16 +36,72 @@ const NOT_OWN_ACCOUNT: ReadonlySet<ActionId> = new Set(['auto-merge-on', 'auto-m
 // a spec, a prototype or an exploration; with the dev's own account, auto-merge.
 const offered = (id: ActionId) => !(install().takes === 'delegated' && ONLY_EVERYTHING.has(id)) && !(install().ownAccount && NOT_OWN_ACCOUNT.has(id));
 
-// `paths`: each app's folder, to tell which one a PR changes.
-export function listActions(
-  ref: ItemRef,
-  gh: RepoGithub | undefined,
-  detail: ItemDetail | undefined,
-  login: string,
-  apps: string[] = [],
-  paths: Record<string, string> = {},
-): ActionView[] {
-  return withSpec(baseActions(ref, gh, detail, login, apps, paths), ref, gh);
+// What an item's list is made from. Only actionsOf (service/detail.ts) puts
+// it together: what the page shows and what runs an action are one list (#1081).
+export interface ListContext {
+  ref: ItemRef;
+  gh?: RepoGithub;
+  detail?: ItemDetail;
+  // The repo's apps, each with its folder, to tell which one a PR changes.
+  apps?: Record<string, string>;
+  // Who asks: the same item offers each person their own.
+  person: ActionPerson;
+  // Its PR is an exploration's (#93), with its own approval.
+  exploration?: boolean;
+}
+
+// Where the page draws each one that isn't in its Acciones menu.
+const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
+  approve: 'head',
+  'approve-spec': 'head',
+  'request-changes': 'head',
+  'close-pr': 'head',
+  'resolve-thread': 'thread',
+};
+
+// Which ones the chat does only after the person confirms them on a card
+// (#1081): what other people see or can't be undone. Every action is here,
+// so a new one doesn't compile until it's decided.
+const CONFIRM: Record<ActionId, boolean> = {
+  approve: true,
+  'approve-spec': true,
+  'request-changes': true,
+  'close-pr': true,
+  'resolve-thread': false,
+  preview: false,
+  'preview-stop': false,
+  'resolve-conflicts': true,
+  'auto-merge-on': true,
+  'auto-merge-off': true,
+  unblock: true,
+  assign: true,
+  spike: true,
+  spec: true,
+  prototype: true,
+  explore: true,
+  'close-issue': true,
+  'finish-work': true,
+  'discard-work': true,
+  'pause-work': true,
+  'resume-work': true,
+  'rerun-checks': true,
+  'internal-review': true,
+  'retry-writes': true,
+  'discard-writes': true,
+  'live-edit': true,
+  'spec-stop': true,
+  'spec-pr': true,
+  'link-pr': true,
+  'replace-pr': true,
+  'unlink-pr': true,
+};
+
+export function listActions(ctx: ListContext): ActionView[] {
+  if (!ctx.person.can) return [];
+
+  const listed = [...withSpec(baseActions(ctx), ctx.ref, ctx.gh), ...decideActions(ctx.detail?.pr, ctx.person, ctx.exploration)];
+
+  return listed.map((a) => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
 }
 
 // The issue as its spec is named (#772): a GitHub issue's number, or a work's key in lowercase.
@@ -57,7 +114,7 @@ export function specIssueOf(ref: ItemRef): string | null {
 // «Pedir un spec» opens its conversation in the issue (#772), and while
 // one is going on the issue offers to stop it instead: neither asking for
 // another nor delegating it.
-function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefined): ActionView[] {
+function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefined): ListedAction[] {
   const issue = specIssueOf(ref);
   const open = issue !== null ? gh?.specs?.find((s) => s.issue === issue) : undefined;
   const delegated = actions.some((a) => a.id === 'unblock');
@@ -86,7 +143,7 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
   // Its pull request, once there's a draft and nobody asked for it yet; with
   // it open, the issue is like any with its pull request, and its spec ends
   // when it's merged.
-  const pr: ActionView[] =
+  const pr: ListedAction[] =
     open.prNumber === null && open.prState === null && open.drafted
       ? [
           {
@@ -99,7 +156,7 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
           },
         ]
       : [];
-  const stop: ActionView = {
+  const stop: ListedAction = {
     id: 'spec-stop',
     label: 'Detener el spec',
     command: 'detener el spec',
@@ -124,7 +181,7 @@ export function specInsteadOfFix(work: Pick<IssueView, 'status' | 'prs' | 'slice
   return work.status === 'blocked' && pr === undefined && !work.prs?.length && work.slices.every((s) => s.prNumber === null || s.prNumber === undefined);
 }
 
-function blockedSpec(target: number | undefined, apps: string[]): Omit<ActionView, 'preview'> {
+function blockedSpec(target: number | undefined, apps: string[]): ActionDraft {
   return {
     id: 'spec',
     label: 'Convertir en spec',
@@ -135,15 +192,9 @@ function blockedSpec(target: number | undefined, apps: string[]): Omit<ActionVie
   };
 }
 
-function baseActions(
-  ref: ItemRef,
-  gh: RepoGithub | undefined,
-  detail: ItemDetail | undefined,
-  login: string,
-  apps: string[] = [],
-  paths: Record<string, string> = {},
-): ActionView[] {
-  const actions: Array<Omit<ActionView, 'preview'>> = [];
+function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): ListedAction[] {
+  const apps = Object.keys(paths);
+  const actions: Array<ActionDraft> = [];
   const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
   const pr = prNumber !== undefined ? gh?.prs.find((p) => p.number === prNumber) : undefined;
   const prDoc = detail?.pr;
@@ -267,7 +318,7 @@ function baseActions(
   // A slice's sub-issue (#1002) is its work's: nothing to delegate.
   const slice = ref.kind === 'issue' && gh ? sliceOfIssue(gh, `${gh.repo}#${ref.number}`) : null;
   if (open && !issue && !slice) {
-    const before: Array<Omit<ActionView, 'preview'>> = [
+    const before: Array<ActionDraft> = [
       {
         id: 'assign',
         // Delegated in the model (B5c), in every mode: the tracker shows it.
@@ -357,7 +408,7 @@ function baseActions(
   return finished(actions);
 }
 
-function finished(actions: Array<Omit<ActionView, 'preview'>>): ActionView[] {
+function finished(actions: ActionDraft[]): ListedAction[] {
   return actions
     .filter((a) => offered(a.id))
     .map((a) => ({

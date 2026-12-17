@@ -15,7 +15,7 @@ vi.mock('@domains/model/writes.js', () => ({
   }),
 }));
 
-const { listActions, runAction } = await import('../actions.js');
+const { listActions, runAction } = await import('./listed.js');
 
 const SESSION = { login: 'persona', token: 'gho_user' };
 const ENTRY = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/x' };

@@ -17,6 +17,7 @@ vi.mock('@domains/model/linked-changes.js', () => ({
 }));
 
 const { runLinkAction } = await import('../actions/link.js');
+const { listActions } = await import('./listed.js');
 const { replacePr } = await import('@domains/model/linked-changes.js');
 
 // Reemplazar and Desvincular un pull request (#956): the one replaced is
@@ -52,6 +53,7 @@ const work = {
   ],
 };
 const GH = { repo: REPO, fetchedAt: '', blocks: {}, previews: [], openIssues: [], prIssue: {}, issues: [work], prs: [pr(212), pr(213), pr(214)] };
+const ACTIONS = listActions(REF, GH as never, DETAIL, 'persona');
 const ENTRY = { productRepo: REPO } as Parameters<typeof runLinkAction>[0];
 const SESSION = { login: 'persona', token: 't' };
 
@@ -65,7 +67,7 @@ describe('runLinkAction', () => {
     const closed = vi.spyOn(fake, 'closeChange');
 
     // Act
-    await runLinkAction(ENTRY, REF, GH as never, DETAIL, SESSION, 'replace-pr', { pr: 214, old: 213 });
+    await runLinkAction(ENTRY, REF, GH as never, ACTIONS, SESSION, 'replace-pr', { pr: 214, old: 213 });
 
     // Assert
     expect(calls).toEqual(['replace #213 by #214']);
@@ -77,8 +79,8 @@ describe('runLinkAction', () => {
   it('asks which one when the issue has several, and unlinks the one picked without touching GitHub', async () => {
     calls.length = 0;
 
-    const unpicked = await runLinkAction(ENTRY, REF, GH as never, DETAIL, SESSION, 'unlink-pr', {}).catch((error: Error) => error.message);
-    await runLinkAction(ENTRY, REF, GH as never, DETAIL, SESSION, 'unlink-pr', { old: 212 });
+    const unpicked = await runLinkAction(ENTRY, REF, GH as never, ACTIONS, SESSION, 'unlink-pr', {}).catch((error: Error) => error.message);
+    await runLinkAction(ENTRY, REF, GH as never, ACTIONS, SESSION, 'unlink-pr', { old: 212 });
 
     expect(unpicked).toBe('Elige cuál.');
     expect(calls).toEqual(['unlink #212']);

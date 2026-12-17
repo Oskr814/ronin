@@ -138,6 +138,16 @@ describe('runDecision on a spec ronin wrote', () => {
       expect(await commentsSent()).toEqual([]);
     });
 
+    it("also the one of another tracker's work, by its key", async () => {
+      // Act
+      await run({ decision: 'answer', text: 'Suma los clientes sin pedidos' }, { headRefName: 'ronin/eng-12/spec' });
+
+      // Assert
+      expect(openSessionOf).toHaveBeenCalledWith(DB, 'acme/product', 'eng-12');
+      expect(addMessage).toHaveBeenCalledOnce();
+      expect(createCommand).not.toHaveBeenCalled();
+    });
+
     it('not without a conversation open, nor empty', async () => {
       openSessionOf.mockResolvedValueOnce(null);
 

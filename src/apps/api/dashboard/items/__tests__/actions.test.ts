@@ -39,7 +39,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () 
 const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
 
-const { listActions, actionComment, runAction, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
+const { actionComment, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
+const { listActions, runAction } = await import('./listed.js');
 
 const SESSION = { login: 'oskr814', token: 'gho_user' };
 const post = vi.fn();
@@ -97,7 +98,7 @@ beforeEach(() => {
 describe('listActions', () => {
   it("offers a PR's commands, resolving conflicts first when it has them", () => {
     const actions = listActions(PR_REF, gh(), { fetchedAt: '', pr: discussion(849, { mergeable: 'CONFLICTING' }) }, 'Oskr814');
-    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'auto-merge-on']);
+    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'auto-merge-on', 'approve', 'request-changes', 'close-pr']);
     expect(actions[0]).toMatchObject({ primary: true, target: 849 });
   });
 
@@ -135,7 +136,7 @@ describe('listActions', () => {
       { fetchedAt: '', pr: discussion(849, { autoMerge: true }) },
       'Oskr814',
     );
-    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-off']);
+    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-off', 'approve', 'request-changes', 'close-pr']);
     expect(actions[0].primary).toBe(false);
   });
 
@@ -441,6 +442,8 @@ describe('runAction', () => {
   it("refuses what isn't available or is missing its text, before commenting", async () => {
     await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'unblock', 'x', post)).rejects.toBeInstanceOf(ActionError);
     await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'auto-merge-on', 'algo', post)).rejects.toThrow('no lleva texto');
+    // Offered, but decided in its own route: never a comment to ronin.
+    await expect(runAction(ENTRY, PR_REF, gh(), detail, SESSION, 'approve', undefined, post)).rejects.toThrow('no está disponible');
     expect(post).not.toHaveBeenCalled();
   });
 

@@ -11,10 +11,28 @@ import { runFilesAction } from '../files-actions.js';
 import { pendingView } from '../files-view.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
-import { filesContext } from '../service.js';
+import { isSpecPr, type DecideId } from '../actions/decide.js';
+import { filesContext, itemContext, mustOffer, type Viewer } from '../service.js';
 import { MAX_BODY, NO_PR } from './shared.js';
 import type { Wake } from '../types.js';
 import { visitFiles } from '../visits.js';
+
+// The verdicts of a review that the item's list offers (#1081).
+const VERDICTS = new Map<unknown, DecideId>([
+  ['APPROVE', 'approve'],
+  ['REQUEST_CHANGES', 'request-changes'],
+]);
+
+// What the list doesn't offer them isn't sent. The review panel of Archivos
+// also reviews a draft, and finishes a review begun on a spec: neither is in
+// the list, and the integration's rules decide.
+async function mustOfferReview(viewer: Viewer, id: string, verdict: DecideId): Promise<void> {
+  const ctx = await itemContext(viewer.access, id);
+  const pr = ctx?.detail.pr;
+  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || isSpecPr(pr)))) return;
+
+  await mustOffer(ctx, viewer, verdict);
+}
 
 // A PR's changed files and review threads, as "Files changed" (#111), and
 // what's done on them as the person.
@@ -74,6 +92,10 @@ export function filesRoutes({ wake }: { wake?: Wake } = {}) {
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
         }
+
+        const verdict = given.action === 'submit' ? VERDICTS.get(given.event) : undefined;
+        if (verdict) await mustOfferReview({ login: c.env.session.login, access: c.env.access }, c.req.param('id'), verdict);
+
         const done = await runFilesAction(
           ctx.entry,
           ctx.prNumber,

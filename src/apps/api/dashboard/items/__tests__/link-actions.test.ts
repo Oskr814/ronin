@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@platform/db/db.js', () => ({ getDb: () => null }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 
-const { listActions } = await import('../actions.js');
+const { listActions } = await import('./listed.js');
 
 // Vincular, Reemplazar and Desvincular un pull request (#945, #956): on an
 // issue of Jira, among the repo's open pull requests that are no issue's yet.
