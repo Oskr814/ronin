@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { railKey, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
-import { decideKey, useDecide, type DecideKind } from './Decide.js';
+import { decideKey, headAction, useDecide, type DecideKind } from './Decide.js';
 import type { FilesKeys } from './files/Files.js';
 import { useFiles } from './files/model.js';
 import { FichaDialog } from './FichaDialog.js';
@@ -15,6 +15,7 @@ import { useReview } from './Review.js';
 import { Activity, History, RunChip, Transcript } from './Runs.js';
 import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
+import { menuActions } from './components/Actions/menu.js';
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
 // and its tabs (the issue, the PR, Archivos, Corridas; an exploration PR's
@@ -168,8 +169,8 @@ export function Item({ id }: { id: string }) {
       // Archivos' r opens the review under its toolbar (#111); j and k go
       // from one file to the next, v marks it as viewed.
       const inFiles = page && v.doc === 'files';
-      // On a PR decided from the header, only to finish a review started.
-      if (!typing && !asked && inFiles && (!v.decidable || v.files.pending.length > 0) && event.key === 'r') {
+      // A draft's; on a PR decided from the header, only to finish a review started.
+      if (!typing && !asked && inFiles && (v.draftReview || v.files.pending.length > 0) && event.key === 'r') {
         event.preventDefault();
         review.open('files');
         return taken();
@@ -181,15 +182,15 @@ export function Item({ id }: { id: string }) {
         return taken();
       }
       const composing = Boolean(inFiles && filesKeys.current?.composing());
-      // On a PR ronin opened: A and X decide (#195); Enter confirms an approval.
-      const deciding = !typing && !asked && !review.p && v.decidable;
-      if (deciding && event.key === 'Enter' && decide.p?.kind === 'approve') {
+      // A and X decide (#195), when the list offers it; Enter confirms an approval or a merge.
+      const deciding = !typing && !asked && !review.p && v.heads.length > 0;
+      if (deciding && event.key === 'Enter' && (decide.p?.kind === 'approve' || decide.p?.kind === 'merge')) {
         event.preventDefault();
         void decide.send();
         return taken();
       }
       const kind = ({ a: 'approve', x: 'close' } as Record<string, DecideKind>)[event.key.toLowerCase()];
-      if (deciding && kind && !seq.current.key && !decide.p?.sending) {
+      if (deciding && kind && headAction(v, kind) && !seq.current.key && !decide.p?.sending) {
         event.preventDefault();
         setMenu(false);
         review.close();
@@ -256,13 +257,8 @@ export function Item({ id }: { id: string }) {
   if (!v) return null;
   if (v.view === 'history') return <History v={v} />;
   if (v.view === 'tx') return <Transcript v={v} />;
-  // An issue with its PR: the PR's tabs offer what's asked on the PR, the
-  // Issue tab what's asked on the issue. Both at once were too many.
   const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
-  // Destrabar goes with every tab: a blocked issue opens on its PR's. So do
-  // the writes that didn't go out, the issue's and its PR's, and the work's pause (#973).
-  const everyTab = (id: string) => ['unblock', 'retry-writes', 'discard-writes', 'pause-work', 'resume-work'].includes(id);
-  const actions = v.detail?.data?.actions?.filter((a) => everyTab(a.id) || hosted === undefined || (a.target === hosted) === (v.doc !== 'issue'));
+  const actions = menuActions(v.detail?.data?.actions, hosted, v.doc);
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
   const unblock = can ? actions?.find((a) => a.id === 'unblock') : undefined;

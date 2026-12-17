@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } f
 import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/board.js';
 import type { LinearPlanning } from '@platform/linear/linear-api.js';
 import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
-import { decidable, docOf, docTabsOf, hasPreviewTab, reviewable } from '../lib/item.js';
+import { docOf, docTabsOf, hasPreviewTab, headActions, reviewsDraft, type ItemAction } from '../lib/item.js';
 import { md } from '../lib/md.js';
 import {
   canDo,
@@ -218,10 +218,10 @@ export interface ItemView {
   // read.
   tabs: Array<[string, string]>;
   doc: string | null;
-  // A PR of ronin's that's decided here (Aprobar, Cerrar), or
-  // anyone's PR that's reviewed here.
-  decidable: boolean;
-  reviewable: boolean;
+  // What its head offers on its PR, from the item's list (#1081): Aprobar,
+  // Pedir cambios, Mergear, Cerrar. A draft keeps the review panel instead.
+  heads: ItemAction[];
+  draftReview: boolean;
   // An exploration PR's app (#155), whose page it is.
   exploration: ExplorationRow | null;
 }
@@ -263,8 +263,8 @@ export function useItem(key: string): ItemView | null {
       view: viewOf(item),
       tabs,
       doc: docOf(tabs, S.doc[key]),
-      decidable: Boolean(d) && decidable(item, d!),
-      reviewable: Boolean(d) && reviewable(item, d!),
+      heads: headActions(d),
+      draftReview: Boolean(d) && reviewsDraft(item, d!),
       exploration,
     };
     // `detail` and `listed` are read through detail.data, detail.error, runs.data and item.

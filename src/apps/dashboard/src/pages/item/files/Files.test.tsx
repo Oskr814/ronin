@@ -177,6 +177,8 @@ const PR = detail({
     reviewDecision: '',
     decisions: [],
   }),
+  // Its threads, resolved from Archivos: the item's list offers it (#1081).
+  actions: [{ id: 'resolve-thread', label: 'Resolver conversación', command: 'resolver', help: '', target: 50, preview: '', place: 'thread', confirm: false }],
 });
 const person = () => itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: PR, doc: 'files', me: 'carla-dev' });
 let shown: ReturnType<typeof person>;
@@ -404,6 +406,19 @@ describe('Archivos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resolver conversación' }));
     await waitFor(() => expect(posted).toHaveLength(2));
     expect(posted[1]).toEqual([FILES, { action: 'resolve', threadId: 'T1', resolved: true }]);
+  });
+
+  it("doesn't offer resolving a thread when the item's list doesn't (#1081)", async () => {
+    // Arrange
+    const read = itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: { ...PR, actions: [] }, doc: 'files', me: 'carla-dev' });
+
+    // Act
+    show(read);
+    await screen.findByText('¿Por qué 4?');
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Resolver conversación' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Responder…' })).toBeTruthy();
   });
 
   // #458: a conversation that's for another day, as a new issue of the repo.

@@ -56,9 +56,10 @@ export function useReview(v: ItemPage | null) {
   const session = useSession();
   const words = useWords();
   const [p, setP] = useState<Reviewing | null>(null);
-  const open = (at: ReviewAt) => {
+  // Opened from the head's Pedir cambios (#1081), it starts on that.
+  const open = (at: ReviewAt, event: ReviewEvent = 'COMMENT') => {
     if (!v) return;
-    const next = p?.at === at ? null : { at, event: 'COMMENT' as const, text: '', fix: true, autoMerge: true, sending: false, error: null };
+    const next = p?.at === at ? null : { at, event, text: '', fix: true, autoMerge: true, sending: false, error: null };
     setP(next);
     if (next && !v.files.data) v.files.load();
   };

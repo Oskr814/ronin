@@ -7,13 +7,18 @@ import { questionsOf } from './Questions.js';
 import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
-// Deciding a PR ronin opened (#195): its page asks what's decided, not how
-// to review it: merge it or close it. Always in the header, so on every tab,
-// and a key away (A, X). A change is asked of the PR's companion, in its
-// workshop (Archivos, the preview's chat). A PR by anyone else keeps the
-// review panel.
+// Deciding a PR (#195): its page asks what's decided, not how to review it:
+// approve it, merge it or close it. Always in the header, so on every tab,
+// and a key away (A, X). Which ones, and what each says, is the item's list
+// (#1081), the one the chat reads too. A change is asked of the PR's
+// companion, in its workshop (Archivos, the preview's chat). A draft keeps
+// the review panel.
 
-export type DecideKind = 'approve' | 'close';
+export type DecideKind = 'approve' | 'close' | 'merge';
+
+// The list's action behind each kind.
+const LISTED: Record<DecideKind, string[]> = { approve: ['approve', 'approve-spec'], close: ['close-pr'], merge: ['merge'] };
+export const headAction = (v: ItemPage, kind: DecideKind) => v.heads.find((a) => LISTED[kind].includes(a.id));
 
 export interface Deciding {
   kind: DecideKind;
@@ -40,7 +45,7 @@ export function useDecide(v: ItemPage | null) {
   const [p, setP] = useState<Deciding | null>(null);
   const [focusText, setFocusText] = useState(0);
   const open = (kind: DecideKind) => {
-    if (!v || deciding(v.item.id)) return;
+    if (!v || deciding(v.item.id) || !headAction(v, kind)) return;
     // Closing a spec usually drops that spec, not what its issue asks for.
     const spec = Boolean(v.detail?.data?.pr && isSpecPr(v.detail.data.pr));
     const next = p?.kind === kind ? null : { kind, text: '', closeIssue: !spec, sending: false, error: null };
@@ -65,10 +70,18 @@ export function useDecide(v: ItemPage | null) {
     if (given.kind === 'approve' && prNumber !== undefined) reviewed(id, prNumber, 'APPROVED');
     setP(null);
     changed();
+    // Merging goes with the commit the person has on screen: one that came after it is refused.
+    const json =
+      given.kind === 'merge'
+        ? { decision: given.kind, headSha: v.files.data?.headSha }
+        : { decision: given.kind, text: given.text, closeIssue: given.closeIssue };
     try {
-      const sent = (await ok(
-        client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: given.kind, text: given.text, closeIssue: given.closeIssue } }),
-      )) as { url?: string; issueUrl?: string; command?: ItemCommand; approvedHere?: boolean };
+      const sent = (await ok(client.api.items[':id'].decision.$post({ param: itemParam(id), json }))) as {
+        url?: string;
+        issueUrl?: string;
+        command?: ItemCommand;
+        approvedHere?: boolean;
+      };
       decided.delete(id);
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (sent.command) showCommand(id, sent.command);
@@ -80,7 +93,9 @@ export function useDecide(v: ItemPage | null) {
             : sent.approvedHere
               ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
               : `Aprobaste ${w.change.the}.`
-          : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
+          : given.kind === 'merge'
+            ? `Mergeaste ${w.change.the}.`
+            : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
         sent.url,
       );
       shown(v.files.reread());
@@ -89,8 +104,9 @@ export function useDecide(v: ItemPage | null) {
       if (given.kind === 'approve' && prNumber !== undefined) unreviewed(id, prNumber);
       changed();
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
+      // A 409 says why (#1081): new commits, what's missing, a rule of the repo.
       const error = `No se pudo: ${(e as Error).message}`;
-      shell.toast(`${given.kind === 'approve' ? 'No se aprobó' : 'No se cerró'}: ${(e as Error).message}`);
+      shell.toast(`${NOT_DONE[given.kind]}: ${(e as Error).message}`);
       setP({ ...given, sending: false, error });
     }
   };
@@ -104,39 +120,64 @@ export function DecidedNote({ id, repo }: { id: string; repo: string }) {
   const done = decided.get(id);
   if (!done?.sending) return null;
 
-  const going = done.kind === 'approve' ? (done.spec ? 'Aprobando el spec…' : `Aprobando ${w.change.the}…`) : `Cerrando ${w.change.the}…`;
+  const going =
+    done.kind === 'approve'
+      ? done.spec
+        ? 'Aprobando el spec…'
+        : `Aprobando ${w.change.the}…`
+      : done.kind === 'merge'
+        ? `Mergeando ${w.change.the}…`
+        : `Cerrando ${w.change.the}…`;
   return <div className="decided pending">{going}</div>;
 }
 
 // What the dropdown's button says while it waits for the server.
-const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', close: 'Cerrando…' };
+const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', close: 'Cerrando…', merge: 'Mergeando…' };
+// What the toast says when it isn't done.
+const NOT_DONE: Record<DecideKind, string> = { approve: 'No se aprobó', close: 'No se cerró', merge: 'No se mergeó' };
 
+// The kinds in the order they're drawn, each with its look and its key.
+const BAR: Array<[DecideKind, string, string | null]> = [
+  ['close', 'gh dbtn danger', 'X'],
+  ['approve', 'act-btn dbtn ok', 'A'],
+  ['merge', 'btn-s primary dbtn', null],
+];
+
+// The head's decisions the list offers, each with its label and its help.
 export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {
   useShellVersion();
   const { p } = decide;
-  const w = useWords()(v.item.repo);
-  const spec = isSpecPr(v.detail!.data!.pr!);
   // Held while a decision is on its way: one at a time.
   const held = deciding(v.item.id);
-  const button = (kind: DecideKind, cls: string, label: string, key: string, title: string) => (
-    <button
-      className={cls}
-      disabled={held}
-      aria-haspopup="dialog"
-      aria-expanded={p?.kind === kind}
-      title={title}
-      onClick={(e) => {
-        e.stopPropagation();
-        decide.open(kind);
-      }}
-    >
-      {label} <kbd>{key}</kbd>
-    </button>
-  );
   return (
     <div className="actions dwrap">
-      {button('close', 'gh dbtn danger', 'Cerrar', 'X', `Cerrar ${w.change.the} (X)`)}
-      {button('approve', 'act-btn dbtn ok', 'Aprobar', 'A', spec ? 'Aprobar el spec: ronin lo mergea y arranca (A)' : 'Aprobar y mergear (A)')}
+      {BAR.map(([kind, cls, key]) => {
+        const action = headAction(v, kind);
+        if (!action) return null;
+
+        return (
+          <button
+            key={kind}
+            className={cls}
+            disabled={held}
+            aria-haspopup="dialog"
+            aria-expanded={p?.kind === kind}
+            title={key ? `${action.help} (${key})` : action.help}
+            onClick={(e) => {
+              e.stopPropagation();
+              decide.open(kind);
+            }}
+          >
+            {action.label}
+            {key && (
+              <>
+                {' '}
+                <kbd>{key}</kbd>
+              </>
+            )}
+          </button>
+        );
+      })}
       {p && <Drop v={v} decide={decide} p={p} />}
     </div>
   );
@@ -162,7 +203,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   const footer = (keys: string, cls: string, label: string, disabled = false) => (
     <footer>
       <span className="m">
-        <kbd>{keys}</kbd> {p.kind === 'approve' ? 'confirma' : 'cierra'} · <kbd>Esc</kbd>
+        <kbd>{keys}</kbd> {p.kind === 'close' ? 'cierra' : 'confirma'} · <kbd>Esc</kbd>
       </span>
       <button className="btn-s" onClick={decide.close}>
         Cancelar
@@ -172,6 +213,36 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       </button>
     </footer>
   );
+  // Merging (#1081): with the person's account, and the commit they have on
+  // screen, read before it can be confirmed.
+  if (p.kind === 'merge') {
+    const sha = v.files.data?.headSha;
+    return (
+      <div className="drop ok" role="dialog" aria-label={`Mergear ${w.change.the}`}>
+        <div className="dt">
+          {sha ? (
+            <>
+              Lo mergeas como <b>{me}</b>, con su último commit, <span className="mono">{sha.slice(0, 7)}</span>. Si llega otro antes, no se mergea.
+            </>
+          ) : v.files.error ? (
+            <span className="bad">
+              No se pudo leer {w.change.the}: {v.files.error}
+            </span>
+          ) : (
+            `Leyendo ${w.change.the}…`
+          )}
+          {n > 0 && (
+            <p className="warnbox">
+              {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos no {n === 1 ? 'se manda' : 'se mandan'} al mergear: para mandarlos, termina tu
+              revisión antes.
+            </p>
+          )}
+        </div>
+        {err}
+        {footer('↵', 'primary', headAction(v, 'merge')?.label ?? 'Mergear', !sha)}
+      </div>
+    );
+  }
   // A spec: approving it is the go. ronin merges it and plans the slices on its issue.
   if (p.kind === 'approve' && spec) {
     return (

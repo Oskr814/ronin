@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { filesKey, type FilesRead } from './files/model.js';
 import { Item } from './Item.js';
 import type { ItemDetail, ItemRun, SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
-import { detail, doc, item, itemRead, NOW, type ItemRead } from './test-view.js';
+import { detail, doc, headAction, inMenu, item, itemRead, NOW, type ItemRead } from './test-view.js';
 import { commandsKey } from '@apps/dashboard/src/shell/state.js';
 
 // The item's page on what the shell read of it: what it draws, its keys,
@@ -18,9 +18,11 @@ let snap: unknown;
 // A write held until it's let go, and one GitHub says no to (#368).
 let gate: Promise<void> | null = null;
 let failNext: string | null = null;
+let failStatus = 502;
 beforeEach(() => {
   gate = null;
   failNext = null;
+  failStatus = 502;
   posted = [];
   clicks = [];
   asked = [];
@@ -57,7 +59,7 @@ beforeEach(() => {
       if (failNext) {
         const error = failNext;
         failNext = null;
-        return new Response(JSON.stringify({ error }), { status: 502, headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ error }), { status: failStatus, headers: { 'Content-Type': 'application/json' } });
       }
       return json({ url: 'https://github.com/acme/tienda/pull/42#issuecomment-1' });
     }),
@@ -98,7 +100,7 @@ const person = detail({
 });
 
 const actions = [
-  {
+  inMenu({
     id: 'preview' as const,
     label: 'Levantar una preview',
     command: '/preview',
@@ -108,7 +110,7 @@ const actions = [
     apps: ['backoffice', 'tienda'],
     app: 'tienda',
     preview: '@ronin-bot /preview {app} …',
-  },
+  }),
 ];
 
 describe('an item’s page', () => {
@@ -183,7 +185,7 @@ describe('an item’s page', () => {
       { text: '¿Cuentan los pacientes?', options: ['Sí', 'No, solo el personal'] },
       { text: '¿Se excluyen los demo?', options: ['Sí', 'No'] },
     ];
-    const unblock = {
+    const unblock = inMenu({
       id: 'unblock' as const,
       label: 'Destrabar',
       command: 'ronin:in-progress',
@@ -193,7 +195,7 @@ describe('an item’s page', () => {
       text: { required: false, label: 'Tu respuesta', placeholder: '' },
       preview: '…',
       direct: true,
-    };
+    });
     const answer = async (container: HTMLElement) => {
       fireEvent.click(screen.getByRole('button', { name: 'No, solo el personal' }));
       fireEvent.click(screen.getByRole('button', { name: 'Mandar la respuesta' }));
@@ -302,7 +304,7 @@ describe('an item’s page', () => {
   });
 
   it("offers, on an issue with its PR, the PR's actions on the PR's tabs and the issue's on its tab", () => {
-    const both = [...actions, { id: 'close-issue' as const, label: 'Cerrar el issue', command: 'close', help: '', target: 41, preview: '' }];
+    const both = [...actions, inMenu({ id: 'close-issue' as const, label: 'Cerrar el issue', command: 'close', help: '', target: 41, preview: '' })];
     const shown = () => [...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
     show({ detail: { ...person, actions: both }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
@@ -314,7 +316,7 @@ describe('an item’s page', () => {
   });
 
   it('offers Destrabar on every tab of a blocked issue, in a bar under its head (#491)', () => {
-    const unblock = {
+    const unblock = inMenu({
       id: 'unblock' as const,
       label: 'Destrabar',
       command: 'ronin:in-progress',
@@ -323,7 +325,7 @@ describe('an item’s page', () => {
       primary: true,
       text: { required: false, label: 'Tu respuesta', placeholder: '' },
       preview: '…',
-    };
+    });
 
     const { container } = show({ detail: { ...person, actions: [...actions, unblock] }, doc: 'pr' });
     fireEvent.click(screen.getByRole('button', { name: 'Destrabar' }));
@@ -333,7 +335,8 @@ describe('an item’s page', () => {
   });
 
   it("offers, on every tab, sending again or discarding the writes that didn't go out to GitHub", () => {
-    const write = (id: 'retry-writes' | 'discard-writes', label: string) => ({ id, label, command: 'outbox', help: '', target: 41, preview: '', direct: true });
+    const write = (id: 'retry-writes' | 'discard-writes', label: string) =>
+      inMenu({ id, label, command: 'outbox', help: '', target: 41, preview: '', direct: true });
     const stuckWrites = [
       { number: 41, expired: false, writes: [{ operation: 'issues.reflectState', what: 'el estado del issue', error: 'forbidden: sin permiso' }] },
     ];
@@ -679,7 +682,7 @@ describe('an item’s page', () => {
   });
 
   it('opens an issue of another tracker that ronin does not have yet, and delegates it from Acciones in the repo chosen (#699)', async () => {
-    const assign = {
+    const assign = inMenu({
       id: 'assign' as const,
       label: 'Delegar a ronin',
       command: 'delegar',
@@ -687,7 +690,7 @@ describe('an item’s page', () => {
       primary: true,
       repos: ['acme/tienda', 'acme/web'],
       preview: '',
-    };
+    });
     const pending = detail({
       ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
       issue: undefined,
@@ -726,7 +729,7 @@ describe('an item’s page', () => {
   });
 
   it('delegates it on the branch picked as its base, and only on one the repository has (#1040)', async () => {
-    const assign = { id: 'assign' as const, label: 'Delegar a ronin', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' };
+    const assign = inMenu({ id: 'assign' as const, label: 'Delegar a ronin', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' });
     const pending = detail({
       ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
       issue: undefined,
@@ -761,11 +764,78 @@ describe('an item’s page', () => {
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total' }]);
   });
 
-  it("decides a PR a person opened the same as one of ronin's: Cerrar, Aprobar", () => {
-    show({ detail: { ...person, pr: { ...person.pr!, isDraft: false } } });
-    expect(screen.getByRole('button', { name: /^Cerrar/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Aprobar/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Terminar revisión/ })).toBeNull();
+  describe("the head's buttons, from the item's list (#1081)", () => {
+    const listed = (ids: Array<Parameters<typeof headAction>[0]>) => ({
+      detail: { ...person, pr: { ...person.pr!, isDraft: false }, actions: ids.map((id) => headAction(id)) },
+    });
+    const head = () => [...document.querySelectorAll('.head .hbtns button')].map((b) => b.textContent);
+
+    it("decides a PR a person opened the same as one of ronin's, each button with the list's label", () => {
+      show(listed(['approve', 'request-changes', 'merge', 'close-pr']));
+
+      const merge = screen.getByRole('button', { name: 'Mergear' });
+
+      expect(head()).toEqual(['Pedir cambios ▾', 'Cerrar X', 'Aprobar A', 'Mergear']);
+      expect(merge.className).toContain('btn-s primary');
+      expect(screen.queryByRole('button', { name: /Terminar revisión/ })).toBeNull();
+    });
+
+    it('draws only what the list offers: without its approval or its merge, neither button', () => {
+      show(listed(['close-pr']));
+
+      expect(head()).toEqual(['Cerrar X']);
+      fireEvent.keyDown(document, { key: 'a' });
+      expect(document.querySelector('.drop')).toBeNull();
+    });
+
+    it("doesn't repeat the head's in the Acciones menu", () => {
+      const { detail: read } = listed(['approve', 'close-pr']);
+      show({ detail: { ...read, actions: [...actions, ...read.actions] }, doc: 'pr' });
+
+      fireEvent.keyDown(document, { key: 'm' });
+
+      expect([...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'))).toEqual(['preview']);
+      expect(head()).toContain('Aprobar A');
+    });
+
+    it('opens the review on Pedir cambios, with that chosen', () => {
+      show(listed(['request-changes', 'close-pr']), { data: { pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] }, viewed: [], review: null });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pedir cambios ▾' }));
+
+      expect((screen.getByRole('radio', { name: /Pedir cambios/ }) as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('merges once confirmed, with the commit the person has on screen', async () => {
+      const { shell } = show(listed(['merge', 'close-pr']), {
+        data: { pr: 42, author: 'beto-dev', headSha: 'abc1234def', files: [], threads: [] },
+        viewed: [],
+        review: null,
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mergear' }));
+      const dialog = screen.getByRole('dialog', { name: 'Mergear el pull request' });
+      expect(posted).toHaveLength(0);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Mergear' }));
+
+      await waitFor(() => expect(posted).toHaveLength(1));
+      expect(dialog.textContent).toContain('abc1234');
+      expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/decision', { decision: 'merge', headSha: 'abc1234def' }]);
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Mergeaste el pull request.', expect.anything()));
+    });
+
+    it("says why a merge wasn't done, with the server's reason", async () => {
+      const why = 'El pull request tiene commits nuevos. Revísalos antes de mergear.';
+      const { shell } = show(listed(['merge']), { data: { pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] }, viewed: [], review: null });
+      failNext = why;
+      failStatus = 409;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mergear' }));
+      fireEvent.keyDown(document, { key: 'Enter' });
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(`No se mergeó: ${why}`));
+      expect(screen.getByRole('dialog', { name: 'Mergear el pull request' }).textContent).toContain(`No se pudo: ${why}`);
+    });
   });
 
   it('sends a review from the head, approving with its summary', async () => {
