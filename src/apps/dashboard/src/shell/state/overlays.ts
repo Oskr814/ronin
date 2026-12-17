@@ -1,6 +1,6 @@
-import { S, changed } from './store.js';
+import { S, changed, queryClient } from './store.js';
 import { Unauthorized, api, showLogin } from './api.js';
-import { trackerOfRepo, wordsOfRepo } from './items.js';
+import { readTracker, TRACKER_KEY, trackerOfRepo, wordsOfRepo } from './items.js';
 import { select } from './navigation.js';
 import { refresh } from './reading.js';
 
@@ -53,6 +53,17 @@ export function openNewIssue(repo: string, prefill: { title?: string; body?: str
     key: dialogKey(),
   };
   changed();
+  // Where it's created is read again: the sidebar's read can be from before
+  // the repo entered its workspace, or before the workspace chose its tracker.
+  const opened = S.newIssue;
+  void queryClient
+    .fetchQuery({ queryKey: TRACKER_KEY, queryFn: readTracker, staleTime: 0 })
+    .then(() => {
+      if (S.newIssue !== opened) return;
+      if (!opened.type) opened.type = trackerOfRepo(repo)?.types?.find((t) => t.default)?.id ?? '';
+      changed();
+    })
+    .catch(() => {});
 }
 
 export function closeNewIssue() {
