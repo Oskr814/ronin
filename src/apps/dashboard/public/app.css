@@ -10570,8 +10570,11 @@ select.aj-in {
 .pvt-data {
   padding: var(--s-3) var(--s-4);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
   font-size: 13px;
+  /* A token or a URL with no spaces breaks inside the card instead of overflowing it. */
+  overflow-wrap: anywhere;
 }
 .pvt-data p {
   margin: 0;
