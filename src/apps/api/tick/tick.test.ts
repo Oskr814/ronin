@@ -259,6 +259,8 @@ vi.mock('@domains/model/writes.js', () => ({
                 if (name === 'technical') return (model as { technical?: unknown }).technical ?? null;
                 // The work's pause (#973), when a test says.
                 if (name === 'paused') return (model as { paused?: unknown }).paused ?? null;
+                // The work and its conversation, when a test says (its body: a Linear issue's spec links).
+                if (name === 'conversation') return (model as { conversation?: unknown }).conversation ?? { work: { body: '' }, messages: [] };
                 if (model.fail) throw model.fail;
                 // One write that fails, and the rest go through.
                 const once = (model as { failOnce?: Error | null }).failOnce;
@@ -376,6 +378,7 @@ const {
   discoverAssignedSpecs,
   trackSpec,
   specPathsOf,
+  specPathsOfIssue,
   runScoped,
   runIssueStep,
   finishClosedIssues,
@@ -1320,6 +1323,15 @@ describe('specPathsOf', () => {
     expect(specPathsOf('Sin spec.')).toEqual([]);
   });
 
+  it('reads them too when the tracker wraps each address in <>, as Linear does', () => {
+    const body =
+      '## Spec\n\n* [docs/specs/a/spec.md](<https://github.com/contoso/contoso/blob/develop/docs/specs/a/spec.md>)\n* [docs/specs/a/design.md](<https://github.com/contoso/contoso/blob/develop/docs/specs/a/design.md>)';
+
+    const paths = specPathsOf(body);
+
+    expect(paths).toEqual(['docs/specs/a/spec.md', 'docs/specs/a/design.md']);
+  });
+
   it('reads them too when GitHub web is at another address', async () => {
     const { config } = (await import('@platform/config/config.js')) as unknown as { config: { githubWebUrl: string } };
     config.githubWebUrl = 'http://127.0.0.1:3961';
@@ -1331,6 +1343,31 @@ describe('specPathsOf', () => {
     } finally {
       config.githubWebUrl = 'https://github.com';
     }
+  });
+});
+
+describe('specPathsOfIssue', () => {
+  afterEach(() => {
+    delete (model as { conversation?: unknown }).conversation;
+  });
+
+  it("reads a work of another tracker's spec from its body in the model, so its plan can run again", async () => {
+    (model as { conversation?: unknown }).conversation = {
+      work: { body: 'El pedido.\n\n## Spec\n\n* [docs/specs/a/spec.md](<https://github.com/contoso/contoso/blob/develop/docs/specs/a/spec.md>)' },
+      messages: [],
+    };
+
+    const paths = await specPathsOfIssue(
+      issue({ number: null, work: { ref: { connectionId: 'c1', kind: 'work', id: 'ENG-12' }, key: 'ENG-12' } } as Partial<TrackingIssue>),
+    );
+
+    expect(paths).toEqual(['docs/specs/a/spec.md']);
+  });
+
+  it('a direct issue has no spec', async () => {
+    const paths = await specPathsOfIssue(issue({ direct: true }));
+
+    expect(paths).toEqual([]);
   });
 });
 

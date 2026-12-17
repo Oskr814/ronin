@@ -284,7 +284,8 @@ export async function runPlan(issue: TaskIssue, specPaths: string[]): Promise<vo
 // direct unit testing.
 export function specPathsOf(body: string): string[] {
   const blob = githubWeb(`${activeRepo().productRepo}/blob/`);
-  const paths = [...body.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)]
+  // [text](url), or [text](<url>) as Linear saves it.
+  const paths = [...body.matchAll(/\]\(<?(https?:\/\/[^)\s>]+)>?\)/g)]
     .map(([, url]) => url!)
     .filter((url) => url.toLowerCase().startsWith(blob.toLowerCase()))
     .map((url) => url.slice(blob.length).split('/').slice(1).join('/'))
