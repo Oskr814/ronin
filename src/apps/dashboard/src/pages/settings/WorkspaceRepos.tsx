@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useRepoColor, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
 import { Row, Sec, useChange } from './parts.js';
 import type { Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
@@ -18,6 +19,8 @@ export function useWorkspaces() {
   const put = (next: WorkspacesData) => {
     queryClient.setQueryData(KEY, next);
     void queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
+    // A repo added, taken out or moved changes which tracker its issues go to.
+    void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
   };
   return { shell, change, put };
 }
