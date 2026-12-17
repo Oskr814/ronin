@@ -94,6 +94,7 @@ function openPrOf(change: ListedChange): OpenPr {
     checks: change.checks.map((c) => ({ name: c.name, outcome: OUTCOMES[c.state] })),
     mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
     ...(change.headSha ? { headRefOid: change.headSha } : {}),
+    ...(change.fromFork ? { fork: true as const } : {}),
   };
 }
 

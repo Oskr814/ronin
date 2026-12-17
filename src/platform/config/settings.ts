@@ -53,6 +53,8 @@ export const SETTINGS: SettingDef[] = [
   int('portal.expireHours', ['portal', 'expireHours'], 24, 1, 720),
   int('tick.intervalMinutes', ['tickIntervalMinutes'], 30, 5, 240),
   int('tick.concurrency', ['tickConcurrency'], 3, 1, 10),
+  // Each is a process of the agent that stays up between messages (#1079).
+  int('chat.maxLive', ['chatMaxLive'], 6, 1, 20),
   // Exploración
   { key: 'explore.timezone', path: ['exploreTimezone'], type: 'text', default: 'America/Tegucigalpa', check: validTimezone },
   { key: 'explore.nightWindow', path: ['exploreNightWindow'], type: 'text', default: '01:00-06:00', check: validWindow },

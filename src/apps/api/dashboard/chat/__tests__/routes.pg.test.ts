@@ -112,7 +112,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's routes", () => {
         fromAgent: false,
         mode: 'ask',
         refs: [{ kind: 'comment', id: 'c1' }],
-        files: [{ name: 'carrito.png', size: 10 }],
+        files: [{ name: 'carrito.png', size: 10, href: `/api/chat/${shared.id}/files/1/0` }],
       }),
       expect.objectContaining({ n: 2, author: 'ronin', login: null, fromAgent: true, replyTo: 1, text: 'Porque vence antes.' }),
       expect.objectContaining({ n: 3, status: 'notice', text: 'Contexto nuevo' }),

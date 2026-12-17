@@ -45,16 +45,30 @@ function knownPrs(gh: Github): number[] {
 export interface ChatPlace extends ItemPlace {
   // The open branch ronin may change from here; null while there's none.
   branch: string | null;
+  // It's a PR whose branch is in a fork.
+  fork?: true;
 }
 
 export function placeOf(repo: string, ref: ItemRef, gh: Github | undefined): ChatPlace {
   const item = ref.kind === 'work' ? ref.id : `${repo}#${ref.number}`;
-  const branchOf = (pr: number) => gh?.prs.find((p) => p.number === pr)?.headRefName ?? null;
+  const prOf = (pr: number) => gh?.prs.find((p) => p.number === pr);
+  // A fork's isn't in the repo: another branch of the same name may be.
+  const branchOf = (pr: number) => {
+    const open = prOf(pr);
+
+    return open && !open.fork ? open.headRefName : null;
+  };
 
   if (ref.kind === 'pr') {
     const issue = gh ? issueOfPr(repo, ref.number, gh) : null;
 
-    return { item, kind: 'change', related: issue !== null ? [issue] : [], branch: branchOf(ref.number) };
+    return {
+      item,
+      kind: 'change',
+      related: issue !== null ? [issue] : [],
+      branch: branchOf(ref.number),
+      ...(prOf(ref.number)?.fork ? { fork: true as const } : {}),
+    };
   }
 
   const prs = gh ? knownPrs(gh).filter((pr) => issueOfPr(repo, pr, gh) === item) : [];

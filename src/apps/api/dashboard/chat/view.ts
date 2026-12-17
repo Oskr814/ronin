@@ -24,9 +24,11 @@ export interface Viewed {
   branch: string | null;
   // Whether the item is a PR: what's said when it has no open branch.
   change: boolean;
+  // Its branch is in a fork: ronin can't write there.
+  fork?: boolean;
 }
 
-function shown(m: ChatMessage): ChatMessageView {
+function shown(conversation: string, m: ChatMessage): ChatMessageView {
   return {
     id: String(m.n),
     n: m.n,
@@ -38,8 +40,10 @@ function shown(m: ChatMessage): ChatMessageView {
     status: m.status,
     replyTo: m.replyTo,
     ...(m.steps.length ? { steps: m.steps } : {}),
-    // Never where a file is kept.
-    ...(m.attachments.length ? { files: m.attachments.map(({ name, size }) => ({ name, size })) } : {}),
+    // Never where a file is kept; one already deleted doesn't open.
+    ...(m.attachments.length
+      ? { files: m.attachments.map(({ name, size, path }, i) => ({ name, size, ...(path ? { href: `/api/chat/${conversation}/files/${m.n}/${i}` } : {}) })) }
+      : {}),
     ...(m.mode ? { mode: m.mode } : {}),
     ...(m.skill ? { skill: m.skill } : {}),
     ...(m.refs.length ? { refs: m.refs } : {}),
@@ -56,9 +60,10 @@ async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']>
   return kind === 'claude' ? MODELS.map((m) => ({ id: m, label: m, efforts: EFFORTS })) : [];
 }
 
-function changeOf({ kind, branch, change }: Viewed, canWrite: boolean): ChatOptions['change'] {
+function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): ChatOptions['change'] {
   if (!canWrite) return { allowed: false, reason: PERM_REFUSAL.acciones };
   if (branch !== null) return { allowed: true, reason: null };
+  if (fork) return { allowed: false, reason: 'Su rama es de un fork.' };
   if (kind === 'workspace') return { allowed: false, reason: 'Solo en un issue o en un cambio con rama.' };
 
   return { allowed: false, reason: change ? 'Su rama ya no está abierta.' : 'Este issue todavía no tiene rama.' };
@@ -98,7 +103,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     title: conversation?.title ?? null,
     branch: viewed.branch,
     canWrite,
-    messages: messages.map(shown),
+    messages: conversation ? messages.map((m) => shown(conversation.id, m)) : [],
     more,
     unread,
     session,

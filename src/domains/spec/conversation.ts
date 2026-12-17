@@ -20,7 +20,7 @@ import type { ReadAnswer, SpecOps } from './types.js';
 import { CHECK_STEP, SpecPullRequest, type TurnOutcome } from './conversation/pull-request.js';
 import { Inbox } from '@platform/agents/conversation/inbox.js';
 import type { LiveText } from '@platform/agents/conversation/live-text.js';
-import { newKey, teamMessage } from './team-key.js';
+import { newKey, teamMessage } from '@platform/agents/conversation/team-key.js';
 import { specLiveText } from './live-text.js';
 
 // A spec's conversation while its process runs (#772): it takes the team's

@@ -105,6 +105,48 @@ export interface ChatSession {
 
 export type SessionPatch = Partial<Omit<ChatSession, 'conversationId' | 'login' | 'readN' | 'activeAt'>> & { active?: true };
 
+// What worker.ts and the process it starts are asked for: a person's session
+// of a conversation, on the code of `repo`, and the open branch its item has.
+export interface ChatDaemonRequest {
+  repo: string;
+  conversation: string;
+  login: string;
+  branch: string | null;
+}
+
+// What a session's process is told while it's up: to stop the answer under
+// way, to make room for another session, or the branch its item has now.
+export interface ChatControl {
+  conversation: string;
+  login: string;
+  stop?: true;
+  pause?: true;
+  branch?: string | null;
+}
+
+// What the conversation is about, as its agent reads it (about.ts).
+export interface ItemText {
+  key: string;
+  title: string;
+  body: string;
+  url: string | null;
+  comments: Array<{ author: string | null; at: string; body: string }>;
+}
+
+export interface ChangeText {
+  key: string;
+  title: string;
+  body: string;
+  // Its branch is in another repo: its code isn't in the checkout.
+  fromFork: boolean;
+  files: Array<{ path: string; status: string; additions: number; deletions: number; patch?: string }>;
+}
+
+export interface About {
+  items: ItemText[];
+  change: ChangeText | null;
+}
+
 // A person's own conversation, as their history lists it.
 export interface HistoryEntry {
   id: string;

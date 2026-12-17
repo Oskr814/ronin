@@ -157,6 +157,8 @@ export interface OpenPr {
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   // Its head commit: what the internal review ran on, or failed on (#491).
   headRefOid?: string;
+  // Its branch is in a fork, not in the repo (#1079).
+  fork?: true;
 }
 
 export interface OpenIssue {

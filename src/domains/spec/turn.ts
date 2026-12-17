@@ -1,6 +1,6 @@
 import type { SpecAttachment, SpecMessage } from './store.js';
 import type { SpecPrototype, ReadAnswer, IssueText, LiveAsks } from './types.js';
-import { keyIntro, teamMessage } from './team-key.js';
+import { keyIntro, teamMessage } from '@platform/agents/conversation/team-key.js';
 
 // What a turn of a spec's conversation (#772) is made of, and what ronin
 // reads of its answer: the pure part, apart from the process (worker.ts).

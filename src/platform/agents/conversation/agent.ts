@@ -24,6 +24,8 @@ const refused = (reply: string): TurnResult => ({ ok: false, reply, costUsd: nul
 export class TurnAgent {
   private current: TurnProcess | null = null;
   private turning = false;
+  // Told to stop since the turn began.
+  private halted: 'interrupted' | 'stopped' | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private session: string | null;
 
@@ -75,12 +77,17 @@ export class TurnAgent {
   }
 
   // Stops the turn under way; the process, if it stays up, goes on (#931).
+  // While the process is still starting (#1079), what it was going to be
+  // asked isn't: the turn ends as interrupted.
   interrupt(): void {
-    if (this.turning) this.current?.interrupt?.();
+    if (!this.turning) return;
+    this.halted ??= 'interrupted';
+    this.current?.interrupt?.();
   }
 
   // Ends the process, and the turn under way: it answers not ok.
   async stop(): Promise<void> {
+    this.halted = 'stopped';
     this.clearIdle();
     const agent = this.current;
     this.current = null;
@@ -90,10 +97,15 @@ export class TurnAgent {
   private async turn(run: (agent: TurnProcess) => Promise<TurnResult>): Promise<TurnResult> {
     this.clearIdle();
     this.turning = true;
+    this.halted = null;
     let result: TurnResult | null = null;
     try {
       const agent = this.current ?? (await this.started());
-      result = await run(agent);
+      if (this.halted === 'stopped') {
+        await agent.stop().catch(() => {});
+        return refused('el agente se detuvo antes de responder');
+      }
+      result = this.halted === 'interrupted' ? { ...refused(''), interrupted: true } : await run(agent);
       if (agent.sessionId) this.session = agent.sessionId;
 
       return result;

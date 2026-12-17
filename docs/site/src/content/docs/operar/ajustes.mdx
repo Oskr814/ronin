@@ -21,11 +21,12 @@ Para todos:
 
 Solo para administradores:
 
-- **General,** en cuatro secciones:
+- **General,** en cinco secciones:
   - **Tablero:** su dirección y la duración de la sesión (7 días).
   - **Portal de pedidos:** la duración de la sesión del portal (30 días), los pedidos por día de cada persona (5), cuántos de ellos puede marcar como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) (1) y las horas del recordatorio (12) y del vencimiento (24) de un pedido que espera a la persona.
   - **Runner:** el runner y la cuenta de GitHub de ronin, que solo se ven.
   - **Tick:** cada cuánto corre (30 minutos) y cuántas tareas a la vez por repositorio (3).
+  - **Chat con ronin:** cuántas conversaciones puede tener abiertas a la vez en toda la instalación (6, de 1 a 20). Cada una ocupa memoria del servidor. Con el tope lleno, se pausa la que lleva más tiempo quieta; si todas están respondiendo, el mensaje espera.
 
   Lo demás quedó fijo en el código: el tope de una corrida (30 minutos) y de un handler de webhook (120 minutos), cuántas reviews de pull requests de personas a la vez (2) y los reintentos antes de [bloquear](/ronin/referencia/bloqueos/).
 - **Workspaces:** un workspace por equipo, con sus repositorios y sus integraciones. Cada uno aparece también debajo, en la barra lateral. Ver [Workspaces](#workspaces).

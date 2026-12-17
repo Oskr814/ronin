@@ -39,7 +39,14 @@ export interface Upload {
   bytes: () => Promise<ArrayBuffer>;
 }
 
-export class AttachmentRefused extends Error {}
+export class AttachmentRefused extends Error {
+  constructor(
+    message: string,
+    readonly why: 'type' | 'size' = 'size',
+  ) {
+    super(message);
+  }
+}
 
 // A name that's safe as a file's: its extension kept, the rest plain.
 export function safeName(name: string): string {
@@ -56,11 +63,14 @@ export function safeName(name: string): string {
 }
 
 // Why these files can't go, or null: how many, their type and their size.
-export function refusalOf(files: Array<Pick<Upload, 'name' | 'size'>>): string | null {
-  if (files.length > MAX_FILES) return `Se adjuntan hasta ${MAX_FILES} archivos por mensaje.`;
+export const refusalOf = (files: Array<Pick<Upload, 'name' | 'size'>>): string | null => refused(files)?.message ?? null;
+
+// The same, with which of them it is: too much, or a type that isn't taken (#1079).
+export function refused(files: Array<Pick<Upload, 'name' | 'size'>>): AttachmentRefused | null {
+  if (files.length > MAX_FILES) return new AttachmentRefused(`Se adjuntan hasta ${MAX_FILES} archivos por mensaje.`);
   for (const f of files) {
-    if (!TYPES[extname(f.name).toLowerCase()]) return `«${f.name}» no se puede adjuntar: se aceptan ${ACCEPTED.join(', ')}.`;
-    if (f.size > MAX_BYTES) return `«${f.name}» pesa más de ${MAX_BYTES / 1024 / 1024} MB.`;
+    if (!TYPES[extname(f.name).toLowerCase()]) return new AttachmentRefused(`«${f.name}» no se puede adjuntar: se aceptan ${ACCEPTED.join(', ')}.`, 'type');
+    if (f.size > MAX_BYTES) return new AttachmentRefused(`«${f.name}» pesa más de ${MAX_BYTES / 1024 / 1024} MB.`);
   }
 
   return null;
@@ -68,8 +78,8 @@ export function refusalOf(files: Array<Pick<Upload, 'name' | 'size'>>): string |
 
 // The files, kept in the conversation's directory: what goes in its message.
 export async function keepFiles(dir: string, files: Upload[]): Promise<Attachment[]> {
-  const refused = refusalOf(files);
-  if (refused) throw new AttachmentRefused(refused);
+  const why = refused(files);
+  if (why) throw why;
   if (!files.length) return [];
 
   await mkdir(dir, { recursive: true, mode: 0o700 });

@@ -57,12 +57,19 @@ cada tick. Ver
 
 #### El chat con ronin (#1079, `domains/chat/`)
 
-En construcción, parte del épico #959: todavía no se ve en el tablero.
+Parte del épico #959. Por ahora ronin solo responde: lee el código, y no lo cambia. Elegir el modelo, las skills, Compactar, Limpiar y Cambiar vienen después.
 
 - **Modelo** (0085): `conversations` es de un ítem, y entonces es del equipo, o de una persona en un workspace, y entonces solo la ve ella (la base no acepta una personal sin dueño). `conversation_items` dice qué ítems abren cada una. `conversation_messages` guarda los mensajes, numerados por conversación, y `conversation_sessions` la sesión de ronin de cada persona en ella, con su modo, su modelo, su contexto y hasta dónde leyó.
 - **Qué conversación abre un ítem** (`apps/api/dashboard/chat/place.ts`): un issue y su PR, la misma; un épico, la de su issue, que es la del PR de su spec. El PR de una slice tiene la de su sub-issue o, si no hay, la suya, para que la del épico no mezcle varias ramas. Un issue que ronin hace de una vez también tiene una slice, una sola y sin issue propio: su PR comparte la del issue. Si un PR ya tenía conversación cuando se vincula a un issue, el issue la toma si no tenía una; si los dos tenían, cada uno se queda con la suya.
 - **La API** (`apps/api/dashboard/chat/`, `/api/chat`): lee la conversación de un ítem, una por su id o una nueva del workspace, con la misma forma aunque nadie haya escrito; el historial de la persona en el workspace, y hasta dónde leyó. La de un ítem la lee quien ve el repositorio. Una personal la lee solo su dueño, mientras vea el repositorio del que habla: para cualquier otra persona, también un administrador, no existe (404).
-- **Los eventos:** `chat` dice que una conversación cambió, nunca qué dice. `/api/events` manda un evento con `to` solo a esa persona, y uno del chat que no diga de quién es no llega a nadie.
+- **Los eventos:** `chat` dice que una conversación cambió, nunca qué dice. `chat-text` lleva lo que se agrega a una respuesta mientras se escribe. `/api/events` manda un evento con `to` solo a esa persona, y uno del chat que no diga de quién es no llega a nadie. `chat-control` le habla al proceso de una sesión (detener, pausar, su rama cambió) y no llega a ninguna página.
+- **Mandar** (`POST /api/chat/messages`): lo hace quien tiene `acciones` en el repositorio. La conversación se crea con su primer mensaje, y un `clientId` repetido no lo escribe dos veces. El mensaje queda en cola y despierta la sesión de esa persona.
+- **La sesión** es un proceso propio (`worker.ts` arranca `daemon.ts`), con el agente vivo entre turnos. Responde en un turno lo que la persona escribió desde la última respuesta; lo que escriba mientras tanto entra en la respuesta en curso. Antes de cada turno, el agente recibe lo que dijeron los demás. A los 15 minutos sin mensajes termina, y el siguiente la retoma con `--resume`, solo con el mismo agente y en la misma carpeta. Si no se puede (un issue que estrena rama, por ejemplo), empieza un contexto nuevo con los últimos mensajes de la conversación, y una línea lo dice.
+- **El código que lee** (`checkout.ts`): con rama abierta, el clon de su taller, sin tomarlo, porque una corrida puede estar cambiándolo. Sin rama, un clon propio de la conversación en la rama base del repositorio. Se pone al día antes de un turno si pasó más de un minuto.
+- **Cuántas a la vez** (`capacity.ts`): hasta `chat.maxLive` sesiones vivas en la instalación (6). Con el tope lleno, se le pide su lugar a la más quieta que no esté respondiendo; si no hay, el mensaje espera y la conversación lo dice. También espera sin cuota, y el tick la retoma cuando vuelve.
+- **Detener** (`POST /api/chat/:id/stop`) corta solo la respuesta a quien lo pide: lo escrito queda, y una línea dice quién la detuvo. Lo que esperaba sin que nadie lo tomara sale de la cola.
+- **Adjuntos:** en el directorio de datos, por conversación. Se descargan por la API, con el mismo permiso que la conversación. El agente recibe una copia en la carpeta de su sesión.
+- **El tick** retoma los mensajes que quedaron sin proceso, y limpia: los adjuntos y las carpetas de las sesiones a los 90 días del último uso de la conversación, y su clon al día. Los mensajes quedan siempre.
 
 #### 1.0 La conversación del spec (#772, `domains/spec/`)
 

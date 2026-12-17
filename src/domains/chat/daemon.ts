@@ -1,0 +1,206 @@
+// A person's session of ronin in a conversation (#1079), in a process of its
+// own that worker.ts starts: one turn after another while they write, with
+// the agent's process up between them (platform/agents/conversation/). After
+// IDLE_MS without messages it ends and the session is idle: the next message
+// starts another, which resumes the agent's session. It also ends to make
+// room for another person's (capacity.ts), and starts over when the item's
+// branch changes. Nothing imports this file: it runs as soon as it loads
+// (worker.ts names it by CHAT_DAEMON, in constants.ts).
+import { mkdir } from 'node:fs/promises';
+import { agentEffortFor, agentModelFor, config } from '@platform/config/config.js';
+import { getDb, type Db } from '@platform/db/db.js';
+import { eventHub } from '@platform/events/bus.js';
+import { log } from '@platform/logger.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { repoAgent } from '@platform/agents/repo-agent.js';
+import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
+import { TurnAgent } from '@platform/agents/conversation/agent.js';
+import { handFiles, ownFiles } from '@platform/agents/conversation/hand-files.js';
+import { serveTurns, type ServeEnd } from '@platform/agents/conversation/serve.js';
+import { agentDirOf, sessionKept } from '@platform/agents/conversation/session.js';
+import { quotaWait, resumeText } from '@platform/quotas/gate.js';
+import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { aboutOf } from './about.js';
+import { waitPlace } from './capacity.js';
+import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
+import { CHAT_CONTROL, CHAT_EVENT } from './constants.js';
+import { ChatConversation } from './conversation.js';
+import { quotaText, refuse, waitFor } from './lines.js';
+import { homeDirFor } from './paths.js';
+import { claimPid, claimStart, getConversation, getSession, hasQueued, updateSession } from './store.js';
+import { introOf } from './turn.js';
+import type { ChatControl, ChatDaemonRequest, Conversation } from './types.js';
+
+const request = workerRequest<ChatDaemonRequest>();
+const { login } = request;
+
+// How long it waits for the next message.
+const IDLE_MS = 15 * 60_000;
+const TOUCH_MS = 5 * 60_000;
+
+// What it was told since it started.
+const told: { branch: string | null; leaving: boolean; current: ChatConversation | null } = { branch: request.branch, leaving: false, current: null };
+
+runWorker(`chat ${request.conversation}`, async () => {
+  const db = getDb();
+  try {
+    const conversation = await getConversation(db, request.conversation);
+    if (!conversation) return;
+    // Another process is already its own.
+    if (!(await claimPid(db, conversation, login, process.pid))) return;
+
+    listen(conversation);
+    await withProductRepo(request.repo, () => serveAll(db, conversation)).catch(async (error: unknown) => {
+      await refuse(db, conversation, login, whyOf(error));
+      throw error;
+    });
+  } finally {
+    // Its connection would keep the process up.
+    await eventHub()?.stop();
+  }
+});
+
+const whyOf = (error: unknown) => (error as Error).message.split('\n')[0]!;
+
+// Before anything else hears the bus: what it's told is noted by then.
+function listen(conversation: Conversation): void {
+  eventHub()?.subscribe((event) => {
+    if (!isControl(event, conversation)) return;
+    const control = event as unknown as ChatControl;
+    if (control.branch !== undefined) told.branch = control.branch;
+    if (control.pause) told.leaving = true;
+    if (control.stop) told.current?.interrupt();
+  });
+}
+
+const isControl = (event: Record<string, unknown>, conversation: Conversation) =>
+  event.type === CHAT_CONTROL && event.conversation === conversation.id && event.login === login;
+
+async function serveAll(db: Db, conversation: Conversation): Promise<void> {
+  for (;;) {
+    const end = await serve(db, conversation);
+    await updateSession(db, conversation, login, { status: 'idle', pid: null });
+    // A message that came while it was ending goes on here, unless another
+    // process took it. Not without quota, nor when the runner is going: the tick wakes it.
+    const more =
+      (end === 'done' || end === 'closed') &&
+      (await hasQueued(db, conversation.id, login)) &&
+      (await claimStart(db, conversation, login, { status: 'idle' })) &&
+      (await claimPid(db, conversation, login, process.pid));
+    if (!more) {
+      log.info(`chat ${conversation.id}: espera el próximo mensaje (${end})`);
+
+      return;
+    }
+    told.leaving = false;
+  }
+}
+
+async function quotaUntil(): Promise<string | null> {
+  const waiting = await quotaWait();
+
+  return waiting ? resumeText(waiting.resetAt) : null;
+}
+
+// The session, on the branch its item has now, until it ends or that changes.
+async function serve(db: Db, conversation: Conversation): Promise<ServeEnd> {
+  const until = await quotaUntil();
+  if (until !== null) {
+    await waitFor(db, conversation, login, quotaText(until));
+
+    return 'quota';
+  }
+  if (!(await waitPlace(db, conversation, login, { pid: process.pid, max: config.chatMaxLive }))) return 'done';
+
+  const { branch } = told;
+  let checkout: ChatCheckout;
+  const home = homeDirFor(conversation.id, login);
+  try {
+    checkout = await readyCheckout(conversation, branch);
+    // Root's, and only crossed by the rest (711): its user reaches its own directories in it.
+    await mkdir(home, { recursive: true, mode: 0o711 });
+    await ownFiles(home, checkout.user);
+  } catch (error) {
+    log.error(`chat ${conversation.id}: no se pudo preparar el código`, error);
+    await refuse(db, conversation, login, `no se pudo preparar el código: ${whyOf(error)}`);
+
+    return 'done';
+  }
+
+  const touching = setInterval(() => void checkout.touch().catch(() => {}), TOUCH_MS);
+  try {
+    return await converse(db, conversation, branch, checkout, home);
+  } finally {
+    clearInterval(touching);
+  }
+}
+
+async function converse(db: Db, conversation: Conversation, branch: string | null, checkout: ChatCheckout, home: string): Promise<ServeEnd> {
+  const session = (await getSession(db, conversation.id, login))!;
+  const place = { agent: repoAgent().kind, checkout: checkout.dir };
+  // Only with the same agent in the same folder. An issue that got its
+  // branch reads another one, and whether `--resume` goes on with a session
+  // made in another folder is still to be checked (#1079): until then it
+  // starts a new context with what was said, which always works.
+  const kept =
+    session.agentSession !== null &&
+    session.agent === place.agent &&
+    session.checkout === place.checkout &&
+    (await sessionKept(session.agentSession, agentDirOf(home)));
+
+  const chat = new ChatConversation({
+    db,
+    conversation,
+    session,
+    agent: (resume) =>
+      new TurnAgent(
+        {
+          cwd: checkout.dir,
+          user: checkout.user,
+          model: (session.model ?? agentModelFor('chat')) || undefined,
+          effort: (session.effort ?? agentEffortFor('chat')) || undefined,
+          pluginDir: PLUGIN_DIR,
+          label: `chat ${conversation.id}`,
+          access: 'read',
+          textSteps: true,
+          partialText: true,
+          configDir: agentDirOf(home),
+        },
+        resume,
+        undefined,
+        { idleMs: IDLE_MS },
+      ),
+    resume: kept ? session.agentSession : null,
+    place,
+    ops: {
+      hand: (messages) => handFiles(home, checkout.user, messages),
+      refresh: checkout.refresh,
+    },
+    intro: async () => introOf({ repo: activeRepo().productRepo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch) }),
+    quotaWait: quotaUntil,
+  });
+  told.current = chat;
+  await chat.recover();
+  log.info(`chat ${conversation.id}: responde${kept ? ', retoma la conversación' : ''}`);
+
+  try {
+    return await serveTurns(
+      {
+        turn: () => chat.turn(),
+        // Asked for its place, or with its branch changed, it ends after its turn.
+        closed: async () => (told.leaving || told.branch !== branch ? !chat.busy : (await getConversation(db, conversation.id)) === null),
+        busy: () => chat.busy,
+        cut: async () => {
+          chat.abandon();
+          await chat.stop();
+        },
+        hears: (event) => isControl(event, conversation) || (event.type === CHAT_EVENT && event.conversation === conversation.id),
+        relay: () => chat.relay(),
+      },
+      { lingerMs: IDLE_MS },
+    );
+  } finally {
+    told.current = null;
+    await chat.stop();
+  }
+}

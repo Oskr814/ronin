@@ -230,35 +230,7 @@ export interface AgentModels {
   // Codex's small model (#1048): what its fast and normal levels run with when none is chosen.
   small?: string | null;
 }
-// The installation's Codex accounts (#1019): its login, its plan and its windows.
-export interface CodexWindow {
-  utilization: number;
-  minutes: number | null;
-  resetsAt: string | null;
-}
-export interface CodexLogin {
-  account: string;
-  step: 'waiting' | 'done' | 'failed' | 'expired' | 'cancelled';
-  url?: string;
-  code?: string;
-  expiresAt?: string;
-  error?: string;
-  startedAt: string;
-}
-export interface CodexAccount {
-  connection: string;
-  account: string;
-  workspaces: string[];
-  signedIn: boolean;
-  email: string | null;
-  plan: string | null;
-  quota: { state: 'available' | 'exhausted' | 'unknown'; resetAt?: string; resetEstimated?: boolean; measuredAt?: string; windows: CodexWindow[] } | null;
-  lostAt: string | null;
-  login: CodexLogin | null;
-}
-export interface CodexAccounts {
-  accounts: CodexAccount[];
-}
+export type { CodexAccount, CodexAccounts, CodexLogin, CodexWindow } from './codex-model.js';
 
 // Their account of ronin (#617), what they enter the dashboard with.
 export interface RoninAccount {
@@ -428,6 +400,11 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'Tareas por repositorio',
     'Las que corren juntas en cada repositorio, de todos los flujos (issues, reviews, /spike, novedades, exploración). Cada repositorio tiene su propia cola, y puede tener su número en Repositorios.',
     'a la vez',
+  ],
+  'chat.maxLive': [
+    'Conversaciones abiertas a la vez',
+    'En toda la instalación, una por persona y conversación: cada una ocupa memoria del servidor. Con el cupo lleno se pausa la que lleva más tiempo quieta, y sigue donde quedó con su próximo mensaje.',
+    'en total',
   ],
   'explore.timezone': ['Zona horaria', `La ventana nocturna, la fecha de cada corrida y la semana de su ${words.change.one}.`, ''],
   'explore.nightWindow': ['Ventana nocturna', 'HH:MM-HH:MM; puede cruzar la medianoche. Pasado el fin no empieza ninguna función nueva.', ''],

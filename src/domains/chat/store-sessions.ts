@@ -1,4 +1,4 @@
-import { sql } from 'kysely';
+import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { changed } from './store-conversations.js';
 import { hasUnread } from './unread.js';
@@ -109,26 +109,95 @@ export async function updateSession(db: Db, conversation: Conversation, login: s
 }
 
 // Who starts its process: only one caller gets it, from `from` (an idle
-// session, or an open one whose process is gone, by its pid).
+// session, or one whose process is gone, by its pid). One starting that
+// never got a process counts as gone after START_MINUTES.
+const START_MINUTES = 5;
+
 export async function claimStart(
   db: Db,
   conversation: Conversation,
   login: string,
-  from: { status: 'idle' } | { status: 'open'; pid: number | null },
+  from: { status: 'idle' } | { status: 'open' | 'starting'; pid: number | null },
 ): Promise<boolean> {
+  const pid = from.status === 'idle' ? undefined : from.pid;
   const row = await db
     .updateTable('conversation_sessions')
     .set({ status: 'starting', pid: null, active_at: sql`now()` })
     .where('conversation_id', '=', conversation.id)
     .where('login', '=', login)
     .where('status', '=', from.status)
-    .$if(from.status === 'open', (q) => q.where('pid', 'is not distinct from', (from as { pid: number | null }).pid))
+    .$if(typeof pid === 'number', (q) => q.where('pid', '=', pid!))
+    .$if(pid === null, (q) => q.where('pid', 'is', null).where(sql<SqlBool>`active_at < now() - make_interval(mins => ${START_MINUTES})`))
     .returning('login')
     .executeTakeFirst();
   if (!row) return false;
   changed(db, conversation);
 
   return true;
+}
+
+// The process that was started for it says it's the one: false when
+// another already is.
+export async function claimPid(db: Db, conversation: Conversation, login: string, pid: number): Promise<boolean> {
+  const row = await db
+    .updateTable('conversation_sessions')
+    .set({ pid })
+    .where('conversation_id', '=', conversation.id)
+    .where('login', '=', login)
+    .where('status', '=', 'starting')
+    .where('pid', 'is', null)
+    .returning('login')
+    .executeTakeFirst();
+
+  return row !== undefined;
+}
+
+// A person's message the session hasn't answered, for the queries on sessions as `s`.
+const unanswered = sql<SqlBool>`exists (
+  select 1 from conversation_messages m
+  where m.conversation_id = s.conversation_id and m.session_login = s.login
+    and m.kind = 'person' and m.status in ('queued', 'taken', 'told')
+)`;
+
+// The sessions of a repo's conversations with a process, or waiting for one.
+export async function busySessions(db: Db, repo: string): Promise<ChatSession[]> {
+  const rows = await db
+    .selectFrom('conversation_sessions as s')
+    .innerJoin('conversations as c', 'c.id', 's.conversation_id')
+    .selectAll('s')
+    .where('c.repo', '=', repo)
+    .where((eb) => eb.or([eb('s.status', '!=', 'idle'), unanswered]))
+    .orderBy('s.active_at')
+    .execute();
+
+  return rows.map(toSession);
+}
+
+// The installation's open sessions, the quietest first, and whether each has something to answer.
+export async function openSessions(db: Db): Promise<Array<{ conversationId: string; login: string; pid: number | null; answering: boolean }>> {
+  const rows = await db
+    .selectFrom('conversation_sessions as s')
+    .select(['s.conversation_id', 's.login', 's.pid'])
+    .select(unanswered.as('answering'))
+    .where('s.status', '=', 'open')
+    .orderBy('s.active_at')
+    .execute();
+
+  return rows.map((r) => ({ conversationId: r.conversation_id, login: r.login, pid: r.pid, answering: Boolean(r.answering) }));
+}
+
+// When a conversation was last used, and whether a session of it has a
+// process; null when it's gone.
+export async function lastUseOf(db: Db, conversationId: string): Promise<{ at: Date; live: boolean } | null> {
+  const row = await db
+    .selectFrom('conversations as c')
+    .leftJoin('conversation_sessions as s', 's.conversation_id', 'c.id')
+    .select([sql<Date>`greatest(c.active_at, max(s.active_at))`.as('at'), sql<boolean>`coalesce(bool_or(s.status <> 'idle'), false)`.as('live')])
+    .where('c.id', '=', conversationId)
+    .groupBy('c.id')
+    .executeTakeFirst();
+
+  return row ?? null;
 }
 
 // The person read up to `n`. An answer still being written isn't read yet,

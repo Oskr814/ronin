@@ -1,4 +1,4 @@
-import { sql } from 'kysely';
+import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { Attachment } from '@platform/agents/conversation/attachments.js';
 import { changed } from './store-conversations.js';
@@ -132,26 +132,49 @@ export async function updateMessage(db: Db, conversation: Conversation, n: numbe
 
 const PAGE = 50;
 
-// The last messages `login` sees, oldest first; `before`: the ones before that number.
+// The last messages `login` sees, oldest first; `before` and `after`: the
+// ones before that number, and after that one.
 export async function listMessages(
   db: Db,
   conversationId: string,
   login: string,
-  opts: { before?: number; limit?: number } = {},
+  opts: { before?: number; after?: number; limit?: number } = {},
 ): Promise<{ messages: ChatMessage[]; more: boolean }> {
   const limit = opts.limit ?? PAGE;
-  const { before } = opts;
+  const { before, after } = opts;
   const rows = await db
     .selectFrom('conversation_messages')
     .selectAll()
     .where('conversation_id', '=', conversationId)
     .where((eb) => eb.or([eb('visible_to', 'is', null), eb('visible_to', '=', login)]))
     .$if(before !== undefined, (q) => q.where('n', '<', before!))
+    .$if(after !== undefined, (q) => q.where('n', '>', after!))
     .orderBy('n', 'desc')
     .limit(limit + 1)
     .execute();
 
   return { messages: rows.slice(0, limit).map(toMessage).reverse(), more: rows.length > limit };
+}
+
+// One message, if `login` sees it.
+export async function getMessage(db: Db, conversationId: string, login: string, n: number): Promise<ChatMessage | null> {
+  return (await listMessages(db, conversationId, login, { after: n - 1, before: n + 1, limit: 1 })).messages[0] ?? null;
+}
+
+// The message `owner` already sent with that id in one of their own
+// conversations of the workspace: sent again without knowing which, it
+// doesn't start another.
+export async function sentInWorkspace(db: Db, workspaceId: string, owner: string, clientId: string): Promise<{ conversation: string; n: number } | null> {
+  const row = await db
+    .selectFrom('conversation_messages as m')
+    .innerJoin('conversations as c', 'c.id', 'm.conversation_id')
+    .select(['c.id', 'm.n'])
+    .where('c.workspace_id', '=', workspaceId)
+    .where('c.owner', '=', owner)
+    .where('m.client_id', '=', clientId)
+    .executeTakeFirst();
+
+  return row ? { conversation: row.id, n: row.n } : null;
 }
 
 // The messages of `login` for their session's next turn, taken, in order.
@@ -177,11 +200,38 @@ export async function requeue(db: Db, conversationId: string, numbers: number[])
   await db.updateTable('conversation_messages').set({ status: 'queued' }).where('conversation_id', '=', conversationId).where('n', 'in', numbers).execute();
 }
 
-// The answers to `login` a process that was cut left halfway: they failed.
-export async function failWorking(db: Db, conversationId: string, login: string): Promise<void> {
+// The ones of `login` still in the queue, out of it: nobody answers them.
+// `retake`: also what a process that was cut left unanswered. Whether there were any.
+export async function dropQueued(db: Db, conversationId: string, login: string, opts: { retake?: boolean } = {}): Promise<boolean> {
+  const rows = await db
+    .updateTable('conversation_messages')
+    .set({ status: 'done', ended_at: sql`now()` })
+    .where('conversation_id', '=', conversationId)
+    .where('kind', '=', 'person')
+    .where('session_login', '=', login)
+    .where('status', 'in', opts.retake ? UNANSWERED : ['queued'])
+    .returning('n')
+    .execute();
+
+  return rows.length > 0;
+}
+
+// The files of a conversation's messages are gone: they keep their names, not where they were.
+export async function forgetFiles(db: Db, conversationId: string): Promise<void> {
   await db
     .updateTable('conversation_messages')
-    .set({ status: 'failed', ended_at: sql`now()` })
+    .set({ attachments: sql`(select jsonb_agg(a || '{"path": ""}'::jsonb order by i) from jsonb_array_elements(attachments) with ordinality as f(a, i))` })
+    .where('conversation_id', '=', conversationId)
+    .where(sql<SqlBool>`jsonb_array_length(attachments) > 0`)
+    .execute();
+}
+
+// The answers to `login` a process that was cut left halfway: they failed.
+// What they said so far stays, with `why` after it.
+export async function failWorking(db: Db, conversationId: string, login: string, why = ''): Promise<void> {
+  await db
+    .updateTable('conversation_messages')
+    .set({ status: 'failed', ended_at: sql`now()`, text: sql<string>`concat_ws(E'\n\n', nullif(text, ''), nullif(${why}::text, ''))` })
     .where('conversation_id', '=', conversationId)
     .where('kind', '=', 'ronin')
     .where('session_login', '=', login)

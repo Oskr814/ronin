@@ -1,4 +1,4 @@
-import type { Attachment, Upload } from '@platform/agents/conversation/attachments.js';
+import type { Attachment } from '@platform/agents/conversation/attachments.js';
 
 // What a spec's conversation keeps (store.ts): its session, its messages
 // and its files, as the dashboard and the process read them.
@@ -94,8 +94,6 @@ export interface SpecView {
   // Whether ronin wrote anything yet: the pull request opens on something.
   drafted: boolean;
 }
-
-export type { Upload };
 
 // The checkout, as the conversation works on it (live-edit's checkout.ts
 // and branch.ts, as its user), and the pull request.

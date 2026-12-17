@@ -1,5 +1,4 @@
 import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { readFile } from 'node:fs/promises';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
@@ -13,8 +12,7 @@ import { adoptRepoIssue, adoptTrackerWork } from '@domains/model/tracker-work.js
 import { forgetOpen, trackerIssue } from '@apps/api/dashboard/items/tracker.js';
 import { refKey } from '@domains/model/keys.js';
 import { branchIdOf, specBranch } from '@domains/model/stack.js';
-import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from '@domains/spec/attachments.js';
-import type { Upload } from '@domains/spec/types.js';
+import { AttachmentRefused, keepAttachments, refusalOf } from '@domains/spec/attachments.js';
 import { interruptAnswer, start, stop, wake } from '@domains/spec/lifecycle.js';
 import { announce } from '@domains/spec/milestones.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
@@ -23,6 +21,7 @@ import { createSession, getSession, lastSessionOf, listMessages, requestPr, Spec
 import { addMessage } from '@domains/spec/store-messages.js';
 import { specDirFor } from '@domains/spec/turn.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
+import { limited, readForm } from './form.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
@@ -41,40 +40,6 @@ import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.j
 // are multipart when they carry files, JSON otherwise.
 
 const MAX_TEXT = 20_000;
-// The files and the rest of the form.
-const MAX_BODY = MAX_FILES * MAX_BYTES + 256 * 1024;
-
-const limited = bodyLimit({
-  maxSize: MAX_BODY,
-  onError: (c) => c.json({ error: `Se adjuntan hasta ${MAX_FILES} archivos de ${MAX_BYTES / 1024 / 1024} MB.` }, 413),
-});
-
-interface Form {
-  fields: Record<string, string>;
-  files: Upload[];
-}
-
-async function readForm(c: Context): Promise<Form> {
-  const type = c.req.header('content-type') ?? '';
-  if (type.startsWith('application/json')) {
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    const fields = Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])));
-
-    return { fields, files: [] };
-  }
-
-  const body = await c.req.parseBody({ all: true });
-  const fields: Record<string, string> = {};
-  const files: Upload[] = [];
-  for (const [key, value] of Object.entries(body)) {
-    for (const one of Array.isArray(value) ? value : [value]) {
-      if (typeof one === 'string') fields[key] = one;
-      else if (key === 'files') files.push({ name: one.name, size: one.size, bytes: () => one.arrayBuffer() });
-    }
-  }
-
-  return { fields, files };
-}
 
 // What the dashboard shows: never where a file is kept, nor the process.
 function shown(session: SpecSession) {

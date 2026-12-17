@@ -16,6 +16,9 @@ import { sweepWorkshops } from '@platform/agents/workshop.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/schedule.js';
 import { sweepPreviews } from '@domains/previews/preview.js';
 import { sweepSpecs } from '@domains/spec/lifecycle.js';
+import { sweepChatDirs, sweepChatFiles } from '@domains/chat/cleanup.js';
+import { sweepChats } from '@domains/chat/lifecycle.js';
+import { branchOfConversation } from '@apps/api/dashboard/chat/viewed.js';
 import { followDeploys } from '@domains/deploys/follow.js';
 import { autoDeploy } from '@domains/deploys/auto.js';
 import { sweepPortalRequests } from '@domains/portal/launch.js';
@@ -163,6 +166,8 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       const db = getDb();
       await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));
+      await sweepChats(db, branchOfConversation).catch((error) => log.error('chat: no se pudieron retomar las conversaciones que esperaban', error));
+      if (!scope) await sweepChatDirs(db).catch((error) => log.error('chat: no se pudo borrar lo que dejaron las conversaciones sin uso', error));
       // The trackers' projects (#954): read again on each pass, not on each event.
       if (!scope)
         await followProjects(db, (id) => connectionRegistry().resolve(id, 'issues'), activeRepo().productRepo).catch((error) =>
@@ -340,6 +345,10 @@ export async function tick(opts: { repo?: string } = {}): Promise<void> {
   // Meetings (#62) still to read whose worker died, likewise.
   await sweepMeetings().catch((error) => log.error('reuniones: no se pudieron revisar las reuniones por leer', error));
   await sweepMeetingSessions().catch((error) => log.error('reuniones: no se pudieron borrar las sesiones de las reuniones terminadas', error));
+  // The chat's attachments (#1079), once their conversation goes 90 days unused.
+  await sweepChatFiles(getDb())
+    .then((n) => n && log.info(`chat: borrados los adjuntos de ${n} conversación(es) sin uso`))
+    .catch((error) => log.error('chat: no se pudieron borrar los adjuntos de las conversaciones sin uso', error));
   await sweepOldPresentations().catch((error) => log.error('presentación: no se pudo borrar lo que dejó el recorrido de antes', error));
   const repos = (await loadRepos()).filter((r) => !opts.repo || r.productRepo === opts.repo);
   await Promise.all(

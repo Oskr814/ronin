@@ -1,0 +1,168 @@
+import { z } from 'zod';
+import { getDb, type Db } from '@platform/db/db.js';
+import { DomainError } from '@platform/errors.js';
+import { log } from '@platform/logger.js';
+import { AttachmentRefused, refused, type Attachment } from '@platform/agents/conversation/attachments.js';
+import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
+import { can } from '@domains/access/team.js';
+import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
+import { dropAttachments, keepAttachments } from '@domains/chat/attachments.js';
+import { wake } from '@domains/chat/lifecycle.js';
+import { addMessage, dropConversation, hasQueued, openConversation, sentInWorkspace, startConversation } from '@domains/chat/store.js';
+import type { ChatRef, Conversation } from '@domains/chat/types.js';
+import type { Form } from '../form.js';
+import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
+
+// A person's message to the chat (#1079): checked, written in its
+// conversation, which is made the first time, and its session woken.
+
+export const MISSING = 'no existe esa conversación';
+
+const MAX_TEXT = 20_000;
+
+const lineRef = z
+  .object({
+    kind: z.literal('code'),
+    path: z
+      .string()
+      .min(1)
+      .max(500)
+      .regex(/^[^\r\n]+$/),
+    from: z.number().int().positive(),
+    to: z.number().int().positive(),
+    sha: z.string().regex(/^[0-9a-f]{7,64}$/i),
+  })
+  .refine((r) => r.to >= r.from);
+
+const fieldsOf = z.object({
+  clientId: z
+    .string('Falta el identificador del mensaje.')
+    .trim()
+    .min(1, 'Falta el identificador del mensaje.')
+    .max(100, 'El identificador del mensaje es demasiado largo.'),
+  text: z.string().trim().max(MAX_TEXT, 'El mensaje es demasiado largo.').default(''),
+  mode: z.enum(['ask', 'change'], 'Ese modo no existe.').default('ask'),
+  item: z.string().optional(),
+  conversation: z.string().optional(),
+});
+
+interface Sent extends z.infer<typeof fieldsOf> {
+  refs: ChatRef[];
+  // The path and query, never a host.
+  pageUrl: string | null;
+}
+
+function sentOf(fields: Record<string, string>, files: number): Sent {
+  const read = fieldsOf.safeParse(fields);
+  if (!read.success) throw new DomainError(read.error.issues[0]!.message);
+  const sent = { ...read.data, refs: refsOf(fields.refs), pageUrl: pageOf(fields.pageUrl) };
+  if (!sent.text && !files) throw new DomainError('Falta el mensaje.');
+  // What the next steps of the chat bring.
+  if (fields.skill) throw new DomainError('El chat todavía no usa skills.');
+  if (sent.mode === 'change') throw new DomainError('En el chat, ronin todavía no hace cambios: solo responde.', { status: 409 });
+
+  return sent;
+}
+
+function refsOf(raw: string | undefined): ChatRef[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(raw || '[]');
+  } catch {
+    list = null;
+  }
+  if (Array.isArray(list) && list.some((r) => (r as { kind?: unknown } | null)?.kind === 'comment'))
+    throw new DomainError('El chat todavía no recibe comentarios como referencia.');
+  const refs = z.array(lineRef).max(20).safeParse(list);
+  if (!refs.success) throw new DomainError('No se entienden las referencias del mensaje.');
+
+  return refs.data;
+}
+
+const pageOf = (raw: string | undefined): string | null => (raw && /^\/(?!\/)\S*$/.test(raw) ? raw.slice(0, 500) : null);
+
+interface Target {
+  repo: string;
+  branch: string | null;
+  // Made, if it isn't there yet; `made`: only for this message.
+  open(): Promise<{ conversation: Conversation; made: boolean }>;
+}
+
+const missing = () => new DomainError(MISSING, { status: 404 });
+
+// Where the message goes: an item's conversation, one by its id, or a new one of the workspace.
+async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): Promise<Target> {
+  if (sent.item) {
+    const what = await itemViewed(who, db, sent.item);
+    if (!what?.entry) throw missing();
+    const repo = what.entry.productRepo;
+
+    return { repo, branch: what.branch, open: async () => ({ conversation: await openConversation(db, repo, what.place), made: false }) };
+  }
+
+  if (sent.conversation) {
+    const got = await seen(who, sent.conversation);
+    if (!got) throw missing();
+    const { conversation } = got;
+    if (conversation.repo === null) throw new DomainError('Esta conversación no tiene un repositorio que leer.', { status: 409 });
+
+    return { repo: conversation.repo, branch: (await viewed(who.access, conversation)).branch, open: async () => ({ conversation, made: false }) };
+  }
+
+  const workspace = slug ? await workspaceBySlug(db, slug) : null;
+  const repos = (await visibleRepos(who.access)).map((e) => e.productRepo);
+  // The one of the page it starts in; from a page of none, the first.
+  const repo = repos.find((r) => sent.pageUrl?.includes(`/${r}/`)) ?? repos[0];
+  if (!workspace || !repo) throw new DomainError('No hay un repositorio sobre el que conversar.', { status: 409 });
+
+  return {
+    repo,
+    branch: null,
+    open: async () => ({ conversation: await startConversation(db, { workspaceId: workspace.id, owner: who.login, repo, text: sent.text }), made: true }),
+  };
+}
+
+export async function send(who: Viewer, slug: string | null, { fields, files }: Form): Promise<{ conversation: string; n: number }> {
+  const db = getDb();
+  const sent = sentOf(fields, files.length);
+  const target = await targetOf(who, db, slug, sent);
+  if (!can(who.access, target.repo, 'acciones')) throw new DomainError(PERM_REFUSAL.acciones, { status: 403 });
+  const why = refused(files);
+  if (why) throw refusedFiles(why);
+
+  // Sent again because its answer never came: the same conversation, not another.
+  if (!sent.item && !sent.conversation && slug) {
+    const workspace = await workspaceBySlug(db, slug);
+    const before = workspace ? await sentInWorkspace(db, workspace.id, who.login, sent.clientId) : null;
+    if (before) return before;
+  }
+
+  const { conversation, made } = await target.open();
+  let kept: Attachment[] = [];
+  let written: { n: number; repeated: boolean };
+  try {
+    kept = await keepAttachments(conversation.id, files);
+    written = await addMessage(db, conversation, {
+      kind: 'person',
+      author: who.login,
+      clientId: sent.clientId,
+      text: sent.text,
+      status: 'queued',
+      mode: 'ask',
+      attachments: kept,
+      refs: sent.refs,
+      ...(sent.pageUrl ? { pageUrl: sent.pageUrl } : {}),
+    });
+  } catch (error) {
+    await dropAttachments(kept);
+    if (made) await dropConversation(db, conversation.id);
+    throw error instanceof AttachmentRefused ? refusedFiles(error) : error;
+  }
+  if (written.repeated) await dropAttachments(kept);
+  if (await hasQueued(db, conversation.id, who.login)) await wake(db, conversation, who.login, target.branch);
+  if (!written.repeated) log.info(`tablero: ${who.login} le escribió a ronin en el chat (${conversation.id})`);
+
+  return { conversation: conversation.id, n: written.n };
+}
+
+const refusedFiles = (error: AttachmentRefused) => new DomainError(error.message, { status: error.why === 'type' ? 415 : 413 });

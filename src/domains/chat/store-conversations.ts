@@ -145,6 +145,11 @@ export async function startConversation(db: Db, c: { workspaceId: string; owner:
   return toConversation(row, []);
 }
 
+// One whose first message couldn't be written: the history never shows an empty one.
+export async function dropConversation(db: Db, id: string): Promise<void> {
+  await db.deleteFrom('conversations').where('id', '=', id).execute();
+}
+
 const HISTORY = 30;
 
 // A person's own conversations in a workspace, the last used first. `before`:
