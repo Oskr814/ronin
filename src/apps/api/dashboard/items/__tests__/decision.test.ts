@@ -18,6 +18,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () 
 const recordOwnApproval = vi.fn();
 const sweepOwnApproved = vi.fn();
 vi.mock('@domains/develop/auto-merge.js', () => ({ sweepOwnApproved: (...args: unknown[]) => sweepOwnApproved(...args) }));
+const mergeAsPerson = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
+vi.mock('@domains/develop/merge.js', () => ({ mergeAsPerson }));
 vi.mock('@platform/state/local-state.js', () => ({ recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...args) }));
 
 // A spec's conversation (#831): the database is there only for those tests.
@@ -161,10 +163,27 @@ describe('runDecision on a spec ronin wrote', () => {
 describe('runDecision', () => {
   it("refuses a draft, and a decision that doesn't exist", async () => {
     await expect(run({ decision: 'approve' }, { isDraft: true })).rejects.toThrow(DecisionError);
-    await expect(run({ decision: 'merge' })).rejects.toThrow('no existe esa decisión');
+    await expect(run({ decision: 'merge' }, { isDraft: true })).rejects.toThrow(DecisionError);
     // Ajustar is gone: a change is asked of the PR's companion, in its workshop.
     await expect(run({ decision: 'adjust', text: 'y un test' })).rejects.toThrow('no existe esa decisión');
     expect(await reviewsSent()).toEqual([]);
+  });
+
+  it('merges as the person, on the head they saw, and leaves their pending review alone', async () => {
+    // Arrange
+    await leavePending();
+
+    // Act
+    const done = await run({ decision: 'merge' });
+    await run({ decision: 'merge', headSha: 'visto' });
+
+    // Assert
+    expect(done).toEqual({ url: expect.any(String) });
+    expect(mergeAsPerson.mock.calls).toEqual([
+      [918, PERSON, FILES.headSha],
+      [918, PERSON, 'visto'],
+    ]);
+    expect(await pendingNow()).not.toBeNull();
   });
 
   it('approves and asks ronin for the auto-merge, as the person', async () => {

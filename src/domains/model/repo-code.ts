@@ -234,18 +234,42 @@ export async function retargetDependents(mergedBranch: string, newBase: string):
 // (mergeAsAdmin), for a rule that wants an approval on the host. Merged with
 // the connection's own account, on the head the gate looked at; then what
 // was stacked on it goes to its base.
-export async function mergeApprovedPr(number: number, approved: { here?: OwnApproval; admin?: boolean } = {}): Promise<void> {
+//
+// `as`: the person who asked for this merge (#1081): it goes with their
+// account, on the head they saw (`sha`), and where the base has no rule
+// about reviews, the approvals themselves count. Only the one that skips the
+// rules stays with the connection's: it's what the repo let ronin do.
+export async function mergeApprovedPr(number: number, approved: { here?: OwnApproval; admin?: boolean; as?: IdentityRef; sha?: string } = {}): Promise<void> {
   const repo = await activeCode();
   const ref = repo.change(number);
   const change = await repo.code.getChange(ref);
-  const here = change.reviewDecision !== 'changes_requested' && approved.here?.sha === change.headSha;
-  if (change.reviewDecision !== 'approved' && !here) {
-    throw new Error(`no se mergea el pull request #${number}: su revisión dice "${change.reviewDecision ?? ''}", no está aprobado`);
+  const decision = change.reviewDecision ?? (approved.as ? await decisionWithoutRule(number) : null);
+  const here = decision !== 'changes_requested' && approved.here?.sha === change.headSha;
+  if (decision !== 'approved' && !here) {
+    throw new Error(`no se mergea el pull request #${number}: su revisión dice "${decision ?? ''}", no está aprobado`);
   }
 
-  const overrideRules = here && change.reviewDecision !== 'approved' && approved.admin === true;
-  await repo.code.merge(ref, null, { expectedHeadSha: change.headSha, ...(overrideRules ? { overrideRules } : {}) });
+  const overrideRules = here && decision !== 'approved' && approved.admin === true;
+  const as = overrideRules ? null : (approved.as ?? null);
+  await repo.code.merge(ref, as, { expectedHeadSha: approved.sha ?? change.headSha, ...(overrideRules ? { overrideRules } : {}) });
   await retargetDependents(change.branch, change.base);
+}
+
+// What the reviews say where the base has no rule about them, and the host
+// decides nothing: each person's latest verdict, a comment leaving it
+// standing and a dismissal taking it away. null without any.
+export async function decisionWithoutRule(number: number): Promise<'approved' | 'changes_requested' | null> {
+  const repo = await activeCode();
+  const { reviews } = await repo.code.discussion(repo.change(number));
+  const latest = new Map<string, string>();
+  for (const review of [...reviews].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    if (review.author && review.state !== 'commented') latest.set(review.author.id, review.state);
+  }
+
+  const standing = [...latest.values()];
+  if (standing.includes('changes_requested')) return 'changes_requested';
+
+  return standing.includes('approved') ? 'approved' : null;
 }
 
 // A spec's pull request, without the approval gate: it's documentation,

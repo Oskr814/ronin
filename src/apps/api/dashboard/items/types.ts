@@ -41,6 +41,7 @@ export type ActionId =
   | 'approve'
   | 'approve-spec'
   | 'request-changes'
+  | 'merge'
   | 'close-pr'
   | 'resolve-thread';
 
