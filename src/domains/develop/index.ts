@@ -12,6 +12,8 @@ export { readinessByRepo, titlesOf } from './autonomy/readiness.js';
 export { autonomyRoutes } from './autonomy/routes.js';
 export { computeAutonomy } from './autonomy/view.js';
 export { followWorkBase } from './base-landing.js';
+export { mergeAsPerson, mergeReadiness } from './merge.js';
+export type { MergeReadiness } from './merge.js';
 export { launchConflictsWorker } from './conflicts.js';
 export { describeAction } from './planner/decide.js';
 export { execute } from './planner/execute.js';

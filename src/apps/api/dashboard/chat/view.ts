@@ -62,7 +62,8 @@ async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']>
 
 function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): ChatOptions['change'] {
   if (!canWrite) return { allowed: false, reason: PERM_REFUSAL.acciones };
-  if (branch !== null) return { allowed: true, reason: null };
+  // Changing from the chat comes with its own step (#1079, step 6): until then, only asking.
+  if (branch !== null) return { allowed: false, reason: 'Pedir un cambio desde el chat todavía no está disponible.' };
   if (fork) return { allowed: false, reason: 'Su rama es de un fork.' };
   if (kind === 'workspace') return { allowed: false, reason: 'Solo en un issue o en un cambio con rama.' };
 
