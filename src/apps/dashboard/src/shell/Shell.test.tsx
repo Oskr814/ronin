@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Invented data: two repos, an issue ronin works on, one that waits on a
 // person, a PR of ronin's waiting on a decision, a queue and Linear.
@@ -105,6 +105,11 @@ const SNAP = {
 let snap: Record<string, unknown>;
 let follows: unknown[] = [];
 const posts: Array<{ path: string; body: string | undefined }> = [];
+// Vite transforms the whole dashboard on its first import, which takes as long
+// as the machine is busy. Here, so it doesn't count in the first test's limit.
+beforeAll(async () => {
+  await import('./Shell.js');
+}, 60_000);
 beforeEach(() => {
   vi.resetModules();
   snap = SNAP;

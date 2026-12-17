@@ -1,7 +1,4 @@
 import { type ItemDetail, type SnapshotItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { cycleName } from '@apps/dashboard/src/shell/sidebar/Scope.js';
-import { currentCycleOf } from '@apps/dashboard/src/shell/state.js';
-import { endDay } from '@apps/dashboard/src/lib/format.js';
 import { shortKey } from '@apps/dashboard/src/lib/projects.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { ChipMenu } from './ChipMenu.js';
@@ -46,18 +43,13 @@ export function TrackerChip({ item, d }: { item: SnapshotItem; d: ItemDetail | n
   return url ? <LinkChip label={`Linear ${d.linear.id}`} href={url} /> : <span className="chip plain">Linear {d.linear.id}</span>;
 }
 
+// Its project and cycle have their own chips in the head (LinearChips).
 function LinearChip({ item, linear: l }: { item: SnapshotItem; linear: NonNullable<SnapshotItem['linear']> }) {
-  const current = l.cycle?.current ? currentCycleOf(item.repo) : null;
-
   return (
     <ChipMenu cls="plain" label={`Linear ${l.id}`} name="Estado en Linear" href={https(l.url)}>
       <dl className="kv">
         <dt>Estado</dt>
         <dd>{l.state.name}</dd>
-        <dt>Proyecto</dt>
-        <dd>{l.project ? l.project.name : '—'}</dd>
-        <dt>Ciclo</dt>
-        <dd>{l.cycle ? `${cycleName(l.cycle)}${current ? `, termina el ${endDay(current.endsAt)}` : ''}` : '—'}</dd>
         {l.assignee ? (
           <>
             <dt>Asignado</dt>

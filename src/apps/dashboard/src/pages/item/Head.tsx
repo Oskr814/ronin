@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useProjectColor, useRepoColor, useSession, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { currentCycleOf } from '@apps/dashboard/src/shell/state.js';
+import { endDay } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { XplHead } from '../explorations/model.js';
 import { DecideBar, DecidedNote, type Decide } from './Decide.js';
@@ -23,6 +25,8 @@ function LinearChips({ v }: { v: ItemPage }) {
   const projectColor = useProjectColor();
   const l = v.item.linear;
   if (!l) return null;
+  const current = l.cycle?.current ? currentCycleOf(v.item.repo) : null;
+
   return (
     <>
       {l.project ? (
@@ -34,7 +38,7 @@ function LinearChips({ v }: { v: ItemPage }) {
         <span className="chip plain">sin proyecto</span>
       )}
       {l.cycle ? (
-        <span className={`chip ${l.cycle.current ? 'run' : 'plain'}`}>
+        <span className={`chip ${l.cycle.current ? 'run' : 'plain'}`} title={current ? `Termina el ${endDay(current.endsAt)}` : undefined}>
           {l.cycle.name || `Ciclo ${l.cycle.number}`}
           {l.cycle.current ? ', el actual' : ''}
         </span>

@@ -63,7 +63,7 @@ describe("the chips of the head's state", () => {
     expect(change.getAttribute('href')).toBe('https://github.com/acme/tienda/pull/42');
   });
 
-  it('links to Linear, with its state, project, cycle and who has it in the dropdown', () => {
+  it('links to Linear, with its state and who has it in the dropdown, and its project and cycle as chips', () => {
     const linear = {
       id: 'TND-12',
       url: 'https://linear.app/acme/issue/TND-12',
@@ -82,7 +82,8 @@ describe("the chips of the head's state", () => {
 
     expect(link.getAttribute('href')).toBe(linear.url);
     expect(before).toBeNull();
-    expect(shown).toEqual({ Estado: 'En curso', Proyecto: 'Pagos', Ciclo: 'Ciclo 7', Asignado: 'Ana' });
+    expect(shown).toEqual({ Estado: 'En curso', Asignado: 'Ana' });
+    expect(chips(container)).toEqual(expect.arrayContaining(['Pagos', 'Ciclo 7']));
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
