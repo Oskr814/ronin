@@ -17,6 +17,7 @@ import { specIdFromBranch } from '@domains/model/stack.js';
 import { autoMergeDirect } from './actions.js';
 import { isSpecPr } from './actions/decide.js';
 import { sweepOwnApproved } from '@domains/develop/auto-merge.js';
+import { mergeAsPerson } from '@domains/develop/merge.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { openSessionOf } from '@domains/spec/store.js';
 import { wake as wakeSpec } from '@domains/spec/lifecycle.js';
@@ -53,7 +54,9 @@ export class DecisionError extends DomainError {}
 // every one is a comment of the person's review on GitHub; the questions and
 // the changes also go to ronin in one request, which answers each in its
 // thread.
-export type Decision = 'approve' | 'adjust-line' | 'close' | 'answer' | 'notes';
+// `merge`: merged now, as the person (#1081), on the head they saw
+// (`headSha`; without it, the one last read).
+export type Decision = 'approve' | 'merge' | 'adjust-line' | 'close' | 'answer' | 'notes';
 
 export type NoteKind = 'comment' | 'change' | 'ask';
 interface Note {
@@ -255,6 +258,7 @@ export async function runDecision(
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
   if (!decidable(pr)) throw new DecisionError('esto es solo para los pull requests abiertos que no son borrador');
+  if (body.decision === 'merge') return merge();
   // Only approving, closing and the notes write as the person; the rest never reads their review.
   if (!PENDING_DECISIONS.includes(String(body.decision))) return decide(null, null, (write) => write);
   const code = await codeOf(repo);
@@ -266,6 +270,16 @@ export async function runDecision(
     async () => (reviews ? reviews.pendingReview(writer.ref, writer.as) : null),
     (pending, wrote) => decide(writer, pending, wrote),
   );
+
+  // Their pending review stays as it was: merging doesn't send it.
+  async function merge(): Promise<{ url?: string }> {
+    const as = await personIdentity(session.login, await codeOf(repo));
+    const seen = typeof body.headSha === 'string' && body.headSha ? body.headSha : files.headSha;
+    await withActiveRepo(entry, () => mergeAsPerson(prNumber, as, seen));
+    log.info(`tablero: ${session.login} mergeó ${repo}#${prNumber} (${seen.slice(0, 7)})`);
+
+    return { url: pr.url };
+  }
 
   // Sent: the pending review with the verdict, or a review at once.
   async function send(w: Writer, pending: KnownPending | null, verdict: ReviewVerdict): Promise<{ url?: string }> {

@@ -79,4 +79,14 @@ describe('refusalOf', () => {
     expect(refusalOf('request-changes', pr({ authorRef: PERSON }), PERSONAL)).toBe('No puedes pedir cambios en tu propio pull request.');
     expect(refusalOf('approve-spec', pr(), TEAM)).toBe('El pull request no es un spec.');
   });
+
+  it("says what merging waits for, and offers it once ready, on one's own too", () => {
+    const waiting = { ready: false, why: 'Todavía no se puede mergear. Falta: que terminen los checks.' };
+    const ready = { ready: true, why: null };
+
+    expect(refusalOf('merge', pr(), TEAM, false, waiting)).toBe(waiting.why);
+    expect(refusalOf('merge', pr(), TEAM)).toBe('Todavía no se sabe si el pull request está listo para mergear.');
+    expect(refusalOf('merge', pr({ authorRef: PERSON }), TEAM, false, ready)).toBeNull();
+    expect(refusalOf('merge', pr({ headRefName: 'ronin/12/spec' }), TEAM, false, ready)).toBe('El pull request es un spec: al aprobarlo, ronin lo mergea.');
+  });
 });

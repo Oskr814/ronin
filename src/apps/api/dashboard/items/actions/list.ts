@@ -1,4 +1,5 @@
 import { branchIdOf } from '@domains/model/stack.js';
+import type { MergeReadiness } from '@domains/develop/merge.js';
 import { appsTouched } from '@domains/runtime/manifest.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
@@ -48,6 +49,8 @@ export interface ListContext {
   person: ActionPerson;
   // Its PR is an exploration's (#93), with its own approval.
   exploration?: boolean;
+  // Whether its PR can be merged now (service/merge.ts); without it, merging isn't offered.
+  merge?: MergeReadiness | null;
 }
 
 // Where the page draws each one that isn't in its Acciones menu.
@@ -55,6 +58,7 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   approve: 'head',
   'approve-spec': 'head',
   'request-changes': 'head',
+  merge: 'head',
   'close-pr': 'head',
   'resolve-thread': 'thread',
 };
@@ -66,6 +70,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   approve: true,
   'approve-spec': true,
   'request-changes': true,
+  merge: true,
   'close-pr': true,
   'resolve-thread': false,
   preview: false,
@@ -99,7 +104,7 @@ const CONFIRM: Record<ActionId, boolean> = {
 export function listActions(ctx: ListContext): ActionView[] {
   if (!ctx.person.can) return [];
 
-  const listed = [...withSpec(baseActions(ctx), ctx.ref, ctx.gh), ...decideActions(ctx.detail?.pr, ctx.person, ctx.exploration)];
+  const listed = [...withSpec(baseActions(ctx), ctx.ref, ctx.gh), ...decideActions(ctx.detail?.pr, ctx.person, ctx.exploration, ctx.merge)];
 
   return listed.map((a) => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
 }

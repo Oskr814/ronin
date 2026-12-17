@@ -17,6 +17,7 @@ import { MAX_BODY, NO_PR, numbersOf } from './shared.js';
 
 // The decision as the item's list names it; null for the ones that aren't in it.
 function listedAs(decision: unknown, pr: Discussion): DecideId | null {
+  if (decision === 'merge') return 'merge';
   if (decision === 'close') return 'close-pr';
   if (decision === 'approve') return isSpecPr(pr) ? 'approve-spec' : 'approve';
 
@@ -28,7 +29,7 @@ export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
-      // { decision: approve | adjust | adjust-line | close | answer | notes, text?, closeIssue?, path?, subject?, side?, line?, startLine?, notes? }
+      // { decision: approve | merge | adjust-line | close | answer | notes, text?, headSha?, closeIssue?, path?, subject?, side?, line?, startLine?, notes? }
       .post('/:id/decision', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const given = c.req.valid('json');
         const id = c.req.param('id');
@@ -37,7 +38,7 @@ export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
 
-        // Approving and closing are in the item's list (#1081): what it doesn't offer them isn't done.
+        // Approving, merging and closing are in the item's list (#1081): what it doesn't offer them isn't done.
         const asked = listedAs(given.decision, ctx.detail.pr);
         if (asked) await mustOffer(ctx, { login: c.env.session.login, access: c.env.access }, asked);
 
@@ -66,6 +67,11 @@ export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
           expireGithub(ctx.entry.productRepo);
           return c.json(done, 200);
         } catch (error) {
+          // Refused: the page offered it from an old read of the PR, or it moved meanwhile.
+          if (given.decision === 'merge') {
+            expireItem(ctx.entry.productRepo, [files.prNumber]);
+            expireGithub(ctx.entry.productRepo);
+          }
           if (noted !== null) await dropCloseNote(noted).catch((e) => log.error(`tablero: no se pudo quitar el motivo del pedido P-${noted}`, e));
           throw error;
         }

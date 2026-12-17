@@ -89,6 +89,16 @@ describe('the decisions, by the list', () => {
     expect(runDecision).not.toHaveBeenCalled();
   });
 
+  it('leaves to the merge whether the PR is ready, and refuses the rest here', async () => {
+    const asked = await decide({ decision: 'merge' });
+    item.pr = { ...PR, headRefName: 'ronin/12/spec' };
+    const spec = await decide({ decision: 'merge' });
+
+    expect(asked.status).toBe(200);
+    expect(spec).toEqual({ status: 409, body: { error: 'El pull request es un spec: al aprobarlo, ronin lo mergea.' } });
+    expect(runDecision).toHaveBeenCalledOnce();
+  });
+
   it("leaves the ones that aren't in the list to their own rules", async () => {
     item.pr = { ...PR, authorRef: PERSON };
 

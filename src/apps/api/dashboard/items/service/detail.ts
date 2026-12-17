@@ -14,7 +14,9 @@ import { personOf } from '../files.js';
 import type { ActionView, ItemRef, ListedAction } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
+import type { MergeReadiness } from '@domains/develop/merge.js';
 import { itemContext } from './context.js';
+import { readinessOf } from './merge.js';
 
 // An item's page: what it is, what can be asked of it, and its portal request.
 
@@ -55,9 +57,9 @@ async function personIn({ entry, detail: { pr } }: ListedItem, viewer: Viewer): 
 
 const isExploration = ({ detail: { pr } }: ListedItem) => isExplorationPr({ headRefName: pr?.headRefName ?? '' });
 
-async function listFor(ctx: ListedItem, person: ActionPerson): Promise<ActionView[]> {
+async function listFor(ctx: ListedItem, person: ActionPerson, merge: MergeReadiness | null): Promise<ActionView[]> {
   const [apps, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
-  const actions = listActions({ ref: ctx.ref, gh: ctx.gh, detail: ctx.detail, apps, person, exploration: isExploration(ctx) });
+  const actions = listActions({ ref: ctx.ref, gh: ctx.gh, detail: ctx.detail, apps, person, exploration: isExploration(ctx), merge });
 
   return request ? askReasonForRequest(actions) : actions;
 }
@@ -66,17 +68,23 @@ async function listFor(ctx: ListedItem, person: ActionPerson): Promise<ActionVie
 // one lives. The only way to its list (#1081): the page shows this one, and
 // what runs an action looks for it here again.
 export async function actionsOf(ctx: ListedItem, viewer: Viewer): Promise<ActionView[]> {
-  return listFor(ctx, await personIn(ctx, viewer));
+  const [person, merge] = await Promise.all([personIn(ctx, viewer), readinessOf(ctx)]);
+
+  return listFor(ctx, person, merge);
 }
+
+// Whether it's ready is what running the merge reads again (mergeAsPerson),
+// not what the page had: here, only the rest of its rules.
+const READ_WHEN_RUN: MergeReadiness = { ready: true, why: null };
 
 // Before running what's decided on the item's PR: a 409 with the reason
 // when its list doesn't offer it to them.
 export async function mustOffer(ctx: ListedItem, viewer: Viewer, id: DecideId): Promise<void> {
   const person = await personIn(ctx, viewer);
-  const actions = await listFor(ctx, person);
+  const actions = await listFor(ctx, person, READ_WHEN_RUN);
   if (actions.some((a) => a.id === id)) return;
 
-  const why = ctx.detail.pr && refusalOf(id, ctx.detail.pr, person, isExploration(ctx));
+  const why = ctx.detail.pr && refusalOf(id, ctx.detail.pr, person, isExploration(ctx), READ_WHEN_RUN);
   throw new ActionError(why || 'Esa acción no está disponible para este ítem ahora.');
 }
 
