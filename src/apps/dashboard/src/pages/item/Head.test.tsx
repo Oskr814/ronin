@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Snapshot } from '@apps/dashboard/src/api.js';
+import type { ItemRun } from '@apps/dashboard/src/shell/hooks.js';
+import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
+import { Item } from './Item.js';
+import { detail, doc, itemRead, NOW, type ItemRead } from './test-view.js';
+
+// What the right column told of an item and now its own page does (#1078):
+// the chips of its head's state, the notices under it, its slices under its
+// body and its runs in Corridas.
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })),
+  );
+});
+afterEach(() => {
+  cleanup();
+  resetShell();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const iso = (minAgo: number) => new Date(NOW - minAgo * 60e3).toISOString();
+const show = (read: ItemRead = {}, snap: Partial<Snapshot> = {}) => {
+  const shown = itemRead(read);
+  return showPage(<Item id={shown.id} />, { shell: testShell(), snap: { ...shown.snap, ...snap }, data: shown.data });
+};
+const chips = (container: HTMLElement) => [...container.querySelectorAll('.head .chip')].map((c) => c.textContent);
+const notices = (container: HTMLElement) => [...container.querySelectorAll('.blockbar')].map((n) => n.textContent);
+const facts = (root: Element) =>
+  Object.fromEntries([...root.querySelectorAll('dt')].map((dt) => [dt.textContent, (dt.nextElementSibling as HTMLElement).textContent]));
+
+const ended: ItemRun = {
+  runId: 'r1',
+  repo: 'acme/tienda',
+  taskType: 'fix-issue',
+  label: '',
+  account: 'cuenta-a',
+  worktree: '/w/r1',
+  model: 'opus',
+  effort: 'high',
+  startedAt: iso(11),
+  endedAt: iso(1),
+  state: 'ok',
+  steps: 3,
+  durationMs: 600_000,
+  costUsd: 1.5,
+} as ItemRun;
+
+describe("the chips of the head's state", () => {
+  it('links to GitHub: the issue, or the change', () => {
+    const issue = show().container.querySelector('.head a.chip')!;
+    const ofIssue = [issue.textContent, issue.getAttribute('href')];
+    cleanup();
+    const change = show({ item: { kind: 'pr', number: 42 } }).container.querySelector('.head a.chip')!;
+
+    expect(ofIssue).toEqual(['GitHub ↗', 'https://github.com/acme/tienda/issues/41']);
+    expect(change.getAttribute('href')).toBe('https://github.com/acme/tienda/pull/42');
+  });
+
+  it('links to Linear, with its state and who has it in the dropdown, and its project and cycle as chips', () => {
+    const linear = {
+      id: 'TND-12',
+      url: 'https://linear.app/acme/issue/TND-12',
+      state: { name: 'En curso' },
+      project: { id: 'p1', name: 'Pagos' },
+      cycle: { name: '', number: 7, current: false },
+      assignee: 'Ana',
+    };
+
+    const { container } = show({ item: { linear } as ItemRead['item'] });
+    const link = screen.getByRole('link', { name: 'Linear TND-12 ↗' });
+    const before = screen.queryByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: 'Estado en Linear' }));
+    const shown = facts(screen.getByRole('dialog', { name: 'Estado en Linear' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(link.getAttribute('href')).toBe(linear.url);
+    expect(before).toBeNull();
+    expect(shown).toEqual({ Estado: 'En curso', Asignado: 'Ana' });
+    expect(chips(container)).toEqual(expect.arrayContaining(['Pagos', 'Ciclo 7']));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("links to another tracker's work, with its state", () => {
+    const work = {
+      key: 'APP-30',
+      tracker: 'JIRA',
+      title: 'El total del carrito',
+      body: '',
+      url: 'https://example.atlassian.net/browse/APP-30',
+      stateName: 'En revisión',
+      state: 'OPEN',
+      comments: [],
+    };
+
+    show({ item: { number: undefined, key: 'APP-30' }, detail: detail({ issue: undefined, work } as never), doc: 'issue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Estado en JIRA' }));
+
+    expect(screen.getByRole('link', { name: 'JIRA APP-30 ↗' }).getAttribute('href')).toBe(work.url);
+    expect(facts(screen.getByRole('dialog'))).toEqual({ Estado: 'En revisión' });
+  });
+
+  it('says how the checks went, with each one in the dropdown', () => {
+    const checks = [
+      { name: 'test', outcome: 'passed' },
+      { name: 'lint', outcome: 'failed' },
+    ];
+
+    show({ item: { kind: 'pr', number: 42, pr: { number: 42, author: 'ronin-bot', isDraft: false, reviewDecision: '', checks } } as ItemRead['item'] });
+    fireEvent.click(screen.getByTitle('Checks de #42'));
+    const rows = [...screen.getByRole('dialog').querySelectorAll('li')].map((li) => li.textContent);
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('test');
+    expect(rows[1]).toContain('lint');
+  });
+
+  it('says when the last run was, and opens Corridas with its detail and the last 14 days', () => {
+    const { container } = show({ runs: [ended, { ...ended, runId: 'r0', startedAt: iso(80), endedAt: iso(70) }] });
+
+    fireEvent.click(screen.getByRole('button', { name: /^última corrida/ }));
+
+    expect(chips(container)).toContain('última corrida hace 1m');
+    expect(container.querySelector('.doctab[aria-selected="true"]')?.textContent).toMatch(/^Corridas/);
+    expect(container.querySelector('.hist h3')?.textContent).toBe('Última corrida');
+    expect(facts(container.querySelector('.hist .kv')!)).toMatchObject({
+      Tarea: 'Resolver issue',
+      Modelo: 'opus, high',
+      Cuenta: 'cuenta-a',
+      Duró: '10 min',
+      Costo: 'US$1,50',
+      Worktree: '/w/r1',
+    });
+    expect(container.querySelector('.hist .htot')?.textContent).toBe('2 corridas · 20 min · US$3,00');
+  });
+});
+
+describe('the notices under the head', () => {
+  it('says why it is blocked and what the agent asked, to whoever sees it', () => {
+    const block = { at: iso(60), reason: 'Necesito saber cuántas cuotas', excerpt: '¿Tres o seis?', url: 'https://github.com/acme/tienda/issues/41' };
+
+    const { container } = show({ item: { status: 'blocked', block } });
+
+    expect(notices(container)).toEqual(['Bloqueado hace 1h. Necesito saber cuántas cuotas¿Tres o seis?']);
+    expect(container.querySelector('.blockbar.calm')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Destrabar' })).toBeNull();
+  });
+
+  it('says who paused it and why, apart from the red of a block', () => {
+    const { container } = show({ item: { paused: { by: 'ana-dev', at: iso(120), reason: 'Cambió la prioridad.' } } as ItemRead['item'] });
+
+    expect(container.querySelector('.blockbar.calm b')?.textContent).toBe('Pausado por ana-dev hace 2h.');
+    expect(notices(container)[0]).toContain('Cambió la prioridad.');
+  });
+
+  it("says it waits for its repo's quota, or for its account to sign in again", () => {
+    const wait = { repo: 'acme/tienda', resetAt: new Date(NOW + 3_600_000).toISOString(), window: 'five_hour' };
+
+    const quota = notices(show({}, { quotaWaits: [wait] } as never).container);
+    cleanup();
+    const login = notices(show({}, { quotaWaits: [{ ...wait, login: true, hint: 'Corre `claude login`.' }] } as never).container);
+
+    expect(quota[0]).toContain('Se agotó la ventana de 5 h');
+    expect(login[0]).toContain('Espera que se vuelva a iniciar sesión.');
+    expect(login[0]).toContain('Corre claude login.');
+  });
+
+  it('is not there when nothing holds the item', () => {
+    const { container } = show();
+
+    expect(notices(container)).toEqual([]);
+  });
+});
+
+describe("an issue's slices", () => {
+  const slices = [
+    { index: 0, title: 'Columnas', prNumber: 5, status: 'merged', dependsOn: [] },
+    { index: 1, title: 'Endpoint', prNumber: 6, status: 'open', dependsOn: [0] },
+    { index: 2, title: 'Pestaña', prNumber: null, status: 'pending', dependsOn: [1] },
+  ];
+  // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
+  const body =
+    'Hace falta una pestaña.\n\n## Slices\n\n- [x] Slice 1: Columnas — PR: #5\n- [ ] Slice 2: Endpoint — PR: #6\n- [ ] Slice 3: Pestaña — PR: _pending_\n';
+
+  it("are listed under its body with their state and number, instead of the body's checklist", () => {
+    const { container } = show({ item: { slices } as ItemRead['item'], detail: detail({ issue: doc({ body }) }), doc: 'issue' });
+
+    const rows = [...container.querySelectorAll('.sl-list li')].map((li) => [li.querySelector('.slt')?.textContent, li.querySelector('small')?.textContent]);
+
+    expect(rows.map(([title]) => title)).toEqual(['1Columnas', '2Endpoint', '3Pestaña']);
+    expect(rows[2][1]).toBe('espera la slice 2');
+    expect(container.querySelector('.sl-list a')?.getAttribute('href')).toBe('https://github.com/acme/tienda/pull/5');
+    expect(container.querySelector('.orch .ring-c')?.textContent).toBe('1 / 3');
+    expect(container.querySelector('.page')?.textContent).toContain('Hace falta una pestaña.');
+    expect(container.querySelector('.page')?.textContent).not.toContain('Slice 1: Columnas');
+  });
+
+  it("aren't there on an issue without them", () => {
+    const { container } = show({ doc: 'issue' });
+
+    expect(container.querySelector('.orch')).toBeNull();
+  });
+});

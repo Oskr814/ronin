@@ -3,18 +3,18 @@ import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
 import { duration, money, RUN_STATE, RunDot, Since } from '@apps/dashboard/src/lib/runs.js';
 import { short } from '@ui/time.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
-import { type Entry, entryRun, FAILED, runEntries, runsOf, runNames } from './model.js';
-import { commandName, shownCommands } from './Commands.js';
-import { isPreviewRun, PREVIEW_COMMANDS } from '@apps/dashboard/src/lib/item.js';
+import { type Entry, entryRun, runEntries, runsOf, runNames } from './model.js';
+import { shownCommands } from './Commands.js';
 import { SHOWN } from './components/Runs/model.js';
 
 export { History } from './components/Runs/History.js';
+export { RunChip } from './components/Runs/RunChip.js';
 export { Transcript } from './components/Runs/Transcript.js';
 
-// An item's runs (#85): the activity line under its head, with the run going
-// on, and the transcript of one of them, which is the page of what has no
-// page (a release's entry in Novedades). An item with many runs shows its last few, and
-// the rest in its history (#363).
+// An item's runs (#85): the chip of its head, its Corridas tab and the
+// transcript of one of them. Here, the activity line of what has no page (a
+// release's entry in Novedades): the run going on and its last few, and the
+// rest in its history (#363).
 
 const VERB: Record<string, string> = {
   Bash: 'Corrió',
@@ -151,57 +151,5 @@ export function Activity({ v }: { v: ItemView }) {
         )}
       </div>
     </div>
-  );
-}
-
-// The tabs' row, on the right (#518): the run going on, or the last one if
-// it failed, each opening its transcript; and the history, with what was
-// asked of ronin. On the Preview tab, the preview's run going on is told by
-// its card: one loader is enough (#519).
-export function RunsLink({ v }: { v: ItemView }) {
-  const { item } = v;
-  const runs = runsOf(v);
-  const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
-  const entries = runEntries(runs);
-  if (!entries.length && !commands?.length) return null;
-  const first = entries[0] as Entry | undefined;
-  const latest = first && entryRun(runs, first);
-  // Asked of ronin and still without its run going: queued, or starting.
-  const going = commands?.find(
-    (c) => (c.status === 'queued' || c.status === 'running') && !(c.runId && runs.some((run) => run.runId === c.runId && run.state === 'running')),
-  );
-  let chip = null;
-  if (first && latest && latest.state === 'running' && !(v.doc === 'preview' && isPreviewRun(latest))) {
-    chip = (
-      <button className="run-l" title="Ver en vivo" onClick={() => showRun(item.id, first.idx[0], 'tx')}>
-        <RunDot state="running" />
-        {runNames.entryName(item, runs, first)}
-        <Since className="m" at={latest.startedAt} />
-      </button>
-    );
-  } else if (first && latest && FAILED.includes(latest.state) && latest.state !== 'usage_limit') {
-    chip = (
-      <button className="run-l crit" title={latest.error ?? undefined} onClick={() => showRun(item.id, first.idx[0], 'tx')}>
-        <RunDot state={latest.state} />
-        {runNames.entryName(item, runs, first)}
-        <span className="m">{(RUN_STATE[latest.state] ?? RUN_STATE.error)[2]}</span>
-      </button>
-    );
-  } else if (going && !(v.doc === 'preview' && PREVIEW_COMMANDS.includes(going.kind))) {
-    chip = (
-      <button className="run-l" onClick={() => showRun(item.id, v.runIdx, 'history')}>
-        <RunDot state={going.status === 'queued' ? 'open' : 'running'} />
-        {commandName(going, item.id)}
-        <span className="m">{going.status === 'queued' ? 'en cola' : 'arrancando'}</span>
-      </button>
-    );
-  }
-  return (
-    <>
-      {chip}
-      <button className="link hist-l" onClick={() => showRun(item.id, v.runIdx, 'history')}>
-        Historial{entries.length ? ` (${entries.length})` : ''} →
-      </button>
-    </>
   );
 }

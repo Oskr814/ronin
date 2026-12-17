@@ -29,7 +29,7 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
   const ask = !c.reply && !c.edit && ctx.askRonin && (
     <button
       className="btn-s"
-      title="ronin lo cambia en estas líneas y responde en el Historial. No se comenta nada en GitHub."
+      title="ronin lo cambia en estas líneas y responde en Corridas. No se comenta nada en GitHub."
       disabled={Boolean(c.sending)}
       onClick={() => void ctx.askRonin!()}
     >

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { showRun } from '@apps/dashboard/src/shell/hooks.js';
+import { showRun, showRuns } from '@apps/dashboard/src/shell/hooks.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { Since } from '@apps/dashboard/src/lib/runs.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
@@ -115,8 +115,8 @@ const STATE: Record<string, [string, string]> = {
 // wrote and ronin's last answer (all of them, opened); its transcript, or
 // its run live while it goes. `run`: its run among the item's, -1 when it
 // has none. `repeats`: how many times it was asked, when more than once
-// (Historial has them all). Its run spins on the tabs' row (#519): here,
-// a word and a clock.
+// (Corridas has them all). Its run spins in the item's head (#519): here, a
+// word and a clock.
 export function RequestEvent({ c, repo, item, run, repeats }: { c: ItemCommand; repo: string; item: string; run: number; repeats?: string }) {
   const [open, setOpen] = useState(false);
   const [tone, label] = STATE[c.status] ?? STATE.failed!;
@@ -139,8 +139,8 @@ export function RequestEvent({ c, repo, item, run, repeats }: { c: ItemCommand; 
     repeats && (
       <span key="again" className="ev-again">
         {repeats} ·{' '}
-        <button type="button" onClick={() => showRun(item, 0, 'history')}>
-          Historial
+        <button type="button" onClick={() => showRuns(item)}>
+          Corridas
         </button>
       </span>
     ),

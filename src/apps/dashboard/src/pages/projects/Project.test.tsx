@@ -107,11 +107,13 @@ describe('Project', () => {
     expect(document.querySelector('.head .state')?.textContent).toContain('1 / 3 completados');
     expect(document.querySelector('.head .state')?.textContent).toContain('1 con pull request abierto');
     const rows = [...document.querySelectorAll('.proj-t tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent));
+    // The first cell says its last two columns too, which a phone doesn't show.
     expect(rows).toEqual([
-      ['Issue cerrado como completadoPaso 21SAN-21', 'Finalizada', 'sin pull request', 'sin delegar'],
-      ['Issue abiertoPaso 22SAN-22', 'En curso', 'Pull request abierto#48 de ronin-bot', 'delegado'],
-      ['Issue abiertoPaso 23SAN-23', 'Por hacer', 'sin pull request', 'sin delegar'],
+      ['Issue cerrado como completadoPaso 21SAN-21 · sin delegar', 'Finalizada', 'sin pull request', 'sin delegar'],
+      ['Issue abiertoPaso 22SAN-22 · #48 · delegado', 'En curso', 'Pull request abierto#48 de ronin-bot', 'delegado'],
+      ['Issue abiertoPaso 23SAN-23 · sin delegar', 'Por hacer', 'sin pull request', 'sin delegar'],
     ]);
+    expect(document.querySelector('.proj-t .only-m')?.textContent).toBe(' · sin delegar');
   });
 
   it('shows its description in its own tab', async () => {

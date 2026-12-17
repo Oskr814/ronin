@@ -1379,8 +1379,42 @@ select,
   color: var(--ink-2);
   align-items: center;
 }
-.head .state .chip {
+.head .state > .chip,
+.head .state .chip-m {
   margin-right: calc(var(--s-2) * -1);
+}
+/* A chip with its detail in a dropdown: the whole chip opens it, or its ▾
+   when the chip is a link. */
+.chip-m {
+  position: relative;
+  display: inline-flex;
+}
+.head .state .chip a,
+.head .state a.chip {
+  color: inherit;
+  text-decoration: none;
+}
+.head .state .chip a:hover,
+.head .state a.chip:hover {
+  text-decoration: underline;
+}
+.chip-m .chip > button {
+  margin-left: var(--s-1);
+  color: inherit;
+}
+/* What runs on the item, with its clock. */
+.run-l .dot {
+  margin: 0;
+  width: 8px;
+  height: 8px;
+}
+.run-l .dot.live {
+  width: 9px;
+  height: 9px;
+}
+.run-l .m {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .gh {
   display: inline-flex;
@@ -1472,6 +1506,20 @@ select,
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  padding: 0;
+  background: none;
+}
+.blockbar .why .ask {
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+/* A notice of something a person decided (a pause), not of something wrong. */
+.blockbar.calm {
+  background: var(--side);
+}
+.blockbar.calm .why b {
+  color: var(--ink);
 }
 .blockbar .btn-s {
   flex: none;
@@ -2173,6 +2221,31 @@ details.ev-box .tc {
   color: var(--muted);
   font-size: 12px;
 }
+/* A dropdown that only tells something: a chip's detail, the runner in the status bar. */
+.menu.info {
+  max-height: min(70vh, 480px);
+  overflow: auto;
+  padding: var(--s-3) var(--s-4);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink);
+  white-space: normal;
+}
+.menu.info.start {
+  left: 0;
+  right: auto;
+}
+.menu.info section + section {
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.menu.info h3 {
+  margin: 0 0 var(--s-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
 #act {
   align-items: center;
   gap: var(--s-2);
@@ -2458,43 +2531,13 @@ details.ev-box .tc {
   transition: opacity 0.08s;
 }
 
-/* context */
+/* the right column: ronin's chat */
 .ctx {
   grid-row: 1;
   border-left: 1px solid var(--rule);
   background: var(--side);
   overflow: auto;
   min-height: 0;
-}
-.ctx-inline {
-  display: none;
-  border-top: 1px solid var(--rule);
-  background: var(--side);
-}
-:is(.ctx, .ctx-inline) section {
-  padding: var(--s-4) var(--s-4);
-  border-bottom: 1px solid var(--rule);
-}
-:is(.ctx, .ctx-inline) h3 {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  margin: 0 0 var(--s-2);
-}
-:is(.ctx, .ctx-inline) .title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
-  margin: var(--s-1) 0 var(--s-2);
-  overflow-wrap: anywhere;
-}
-:is(.ctx, .ctx-inline) .links {
-  display: flex;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  font-size: 12.5px;
-  color: var(--muted);
-  align-items: center;
 }
 .repo-tag {
   display: inline-flex;
@@ -2864,10 +2907,6 @@ details.ev-box .tc {
   color: var(--muted);
   font-size: 12px;
 }
-.pv {
-  font-weight: 500;
-  margin-bottom: 2px;
-}
 .pv-row {
   margin-bottom: var(--s-2);
 }
@@ -2884,18 +2923,6 @@ details.ev-box .tc {
 }
 .url.off {
   color: var(--muted);
-}
-.pv-prep {
-  display: flex;
-  gap: var(--s-2);
-  align-items: flex-start;
-  margin: var(--s-2) 0;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.pv-prep .dot {
-  margin-top: var(--s-1);
-  flex: none;
 }
 .ttl {
   height: 4px;
@@ -2982,6 +3009,13 @@ details.ev-box .tc {
 }
 .bar-s button:hover {
   color: var(--ink);
+}
+/* Its dropdowns open over it: fixed, because the bar hides what overflows. */
+.bar-s .menu {
+  position: fixed;
+  top: auto;
+  right: var(--s-3);
+  bottom: 40px;
 }
 
 /* reviewing an exploration PR (#93) */
@@ -5026,9 +5060,6 @@ table.fdiff td.asked {
   .ctx {
     display: none;
   }
-  .ctx-inline {
-    display: block;
-  }
 }
 @media (max-width: 760px) {
   body {
@@ -5095,6 +5126,7 @@ table.fdiff td.asked {
     position: static;
   }
   .act-line,
+  .blockbar,
   .last-err {
     padding-left: var(--s-4);
     padding-right: var(--s-4);
@@ -5337,6 +5369,26 @@ table.fdiff td.asked {
   .bar-s .hide-m,
   .meter .m {
     display: none;
+  }
+  /* First, so the quotas are what gives way. */
+  .bar-s .bar-m {
+    order: -1;
+    flex: none;
+  }
+  /* A chip's dropdown takes the line's width, wherever its chip fell. */
+  .head .state {
+    position: relative;
+  }
+  .head .state .chip-m {
+    position: static;
+  }
+  .head .state .menu.info {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  .proj-t .only-m {
+    display: inline;
   }
   .foot .r {
     display: none;
@@ -10828,7 +10880,6 @@ p.warnl {
 .dot.run {
   background: var(--run);
 }
-/* The tabs' row, on the right: the run going on (or failed) and the history. */
 .doctabs {
   min-width: 0;
 }
@@ -10846,44 +10897,17 @@ p.warnl {
   min-width: 0;
   flex-shrink: 2;
 }
-/* What runs on the item and its history, at the end of its state row. */
-.runs-l {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s-5);
+/* The item's runs in their tab: the page scrolls. */
+.doc .hist {
+  overflow: visible;
+  padding: var(--s-4) var(--s-5) var(--s-7);
 }
-.runs-l .hist-l {
-  flex: none;
+.doc .hist > h3:first-child {
+  margin-top: 0;
+}
+.hist .kv .mono {
   font-size: 12px;
-}
-.runs-l .run-l {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 12px;
-  color: var(--ink-2);
-  padding: var(--s-1) var(--s-3);
-  border-radius: 999px;
-  background: var(--run-bg);
-  white-space: nowrap;
-}
-.runs-l .run-l.crit {
-  background: var(--crit-bg);
-}
-.runs-l .run-l .dot {
-  margin: 0;
-  width: 8px;
-  height: 8px;
-}
-.runs-l .run-l .dot.live {
-  width: 9px;
-  height: 9px;
-}
-.runs-l .run-l .m {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .hist .hcmd .cmd {
   padding: 0 var(--s-2) var(--s-2) var(--s-5);
@@ -10897,7 +10921,8 @@ p.warnl {
   margin-left: 0;
 }
 @media (max-width: 760px) {
-  .pvt {
+  .pvt,
+  .doc .hist {
     padding: var(--s-4) var(--s-4) var(--s-7);
   }
   .pvt-users th:first-child,
@@ -10911,13 +10936,6 @@ p.warnl {
   .doctabs {
     overflow-x: auto;
     scrollbar-width: none;
-  }
-  .runs-l .run-l {
-    display: none;
-  }
-  .doctabs .hist-l {
-    margin-left: auto;
-    padding-right: var(--s-2);
   }
 }
 
@@ -12854,27 +12872,22 @@ select.cv-pill {
   }
 }
 
-/* An issue's slices and a project's issues in the context column (#1002):
-   the group with how much is done, then one row per slice or issue, each
-   with its icon, how it stands under it and its PR to the right. */
-.orch .sl-head {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  gap: var(--s-2);
+/* An issue's slices under its body (#1002): how many are done, then one row
+   per slice with its icon, how it stands under it and its PR to the right. */
+.page .orch {
+  margin-top: var(--s-5);
+}
+.page .orch h3 {
+  display: flex;
   align-items: center;
-  background: var(--raise);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: var(--s-2) var(--s-3);
-}
-.orch .sl-head .slt {
+  gap: var(--s-3);
+  margin: 0;
+  font-size: 15px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.orch .sl-head .ring-c {
+.page .orch h3 .ring-c {
   font-size: 12px;
+  font-weight: 400;
   color: var(--muted);
 }
 .sl-list {
@@ -12892,8 +12905,7 @@ select.cv-pill {
   padding: var(--s-2) var(--s-3);
   border-radius: 8px;
 }
-.sl-list li:hover,
-.sl-list li.here {
+.sl-list li:hover {
   background: var(--hover);
 }
 /* Each icon on its title's first line. */

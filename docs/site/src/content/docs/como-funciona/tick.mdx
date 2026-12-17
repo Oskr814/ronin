@@ -46,7 +46,7 @@ Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handl
 Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la cuenta de Claude del repositorio tiene cuota. Si no la tiene:
 
 - **No arranca** y **no gasta un intento**: la tarea espera hasta que se reinicie la ventana que se agotó.
-- **Se ve hasta cuándo:** en la barra de estado, en la columna de contexto de cada ítem del repositorio («Espera cuota de Claude») y en los checks de ronin del pull request, que quedan pendientes con «Espera cuota de Claude: se retoma …», nunca en rojo.
+- **Se ve hasta cuándo:** en la barra de estado, en un aviso bajo la cabecera de cada ítem del repositorio («Espera cuota del agente hasta …») y en los checks de ronin del pull request, que quedan pendientes con «Espera cuota de Claude: se retoma …», nunca en rojo.
 - **La review interna** queda pendiente y corre cuando vuelve la cuota; el auto-merge la espera.
 - **Un pedido del portal** queda donde estaba, y la persona lee cuándo se retoma, sin tener que escribir de nuevo.
 - **La exploración nocturna** no arranca y no gasta la noche.

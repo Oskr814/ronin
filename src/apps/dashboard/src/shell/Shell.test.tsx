@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Invented data: two repos, an issue ronin works on, one that waits on a
 // person, a PR of ronin's waiting on a decision, a queue and Linear.
@@ -105,6 +105,11 @@ const SNAP = {
 let snap: Record<string, unknown>;
 let follows: unknown[] = [];
 const posts: Array<{ path: string; body: string | undefined }> = [];
+// Vite transforms the whole dashboard on its first import, which takes as long
+// as the machine is busy. Here, so it doesn't count in the first test's limit.
+beforeAll(async () => {
+  await import('./Shell.js');
+}, 60_000);
 beforeEach(() => {
   vi.resetModules();
   snap = SNAP;
@@ -442,10 +447,10 @@ describe('the shell, in React', () => {
     fireEvent.click(container.querySelector('.item[data-id="acme/tienda#1"]')!);
     await waitFor(() => expect(page()).toBe('item'));
 
-    const ctx = container.querySelector('#ctx')!.textContent;
-    expect(ctx).toContain('Espera cuota del agente');
-    expect(ctx).toContain('Se agotó la ventana de 5 h');
-    expect(ctx).toContain('no gasta intentos');
+    const notice = container.querySelector('.react-page .blockbar')!.textContent;
+    expect(notice).toContain('Espera cuota del agente');
+    expect(notice).toContain('Se agotó la ventana de 5 h');
+    expect(notice).toContain('no gasta intentos');
   });
 
   // #504: a repo whose last ticks went over the target says so, with by how much.
@@ -464,25 +469,26 @@ describe('the shell, in React', () => {
     expect(slow.getAttribute('title')).toBe(
       'tienda: 43 s y 31 llamadas a GitHub de mediana en sus últimos 6 ticks sin agentes, y el objetivo es ≤ 15 s y ≤ 20 llamadas',
     );
-    expect(container.querySelector('#ctx')?.textContent).toContain('Tick lentotienda: 43 s y 31 llamadas');
+    fireEvent.click(screen.getByRole('button', { name: /sin tick hoy/ }));
+    expect(screen.getByRole('dialog', { name: 'Runner' }).textContent).toContain('Tick lentotienda: 43 s y 31 llamadas');
   });
 
   it('says nothing of the tick while it is within its target', async () => {
     const { container } = await open('/');
 
-    expect(container.querySelector('#statusbar')?.textContent).not.toContain('tick lento');
-    expect(container.querySelector('#ctx')?.textContent).not.toContain('Tick lento');
+    fireEvent.click(screen.getByRole('button', { name: /sin tick hoy/ }));
+
+    expect(container.querySelector('#statusbar')?.textContent).not.toMatch(/tick lento/i);
   });
 
-  it('shows the runner with no item open, and the item around its page', async () => {
+  it('leaves the right column empty for the chat, with the item told by its page (#1078)', async () => {
     const { container } = await open('/');
-    expect(container.querySelector('#ctx h3')?.textContent).toBe('Tu acceso');
-    expect(container.querySelector('#ctx')?.textContent).toContain('1 de 4 lugares ocupados');
+    expect(container.querySelector('#ctx')?.childElementCount).toBe(0);
     fireEvent.click(container.querySelector('.item[data-id="acme/tienda#2"]')!);
     await waitFor(() => expect(page()).toBe('item'));
-    const ctx = container.querySelector('#ctx')!;
-    expect(ctx.querySelector('.why')?.textContent).toContain('Hace 1h. Necesito saber cuántas cuotas');
-    expect(ctx.textContent).toContain('TND-2 ↗');
+    expect(container.querySelector('#ctx')?.childElementCount).toBe(0);
+    expect(container.querySelector('.react-page .blockbar .why')?.textContent).toContain('Bloqueado hace 1h. Necesito saber cuántas cuotas');
+    expect(container.querySelector('.react-page .head')?.textContent).toContain('Linear TND-2 ↗');
     // The tabs of the items open, and closing the last one goes home.
     expect([...container.querySelectorAll('.tab .l')].map((t) => t.textContent)).toEqual(['El total no suma el envío', 'Cobrar en cuotas']);
     fireEvent.click(container.querySelectorAll('.tab .x')[1]);
@@ -543,11 +549,8 @@ describe('the shell, in React', () => {
     const chips = [...container.querySelectorAll('.head .goped')].map((c) => c.textContent);
     expect(chips).toEqual(['slice 2 de 3 de #3', 'depende de la slice 1']);
     expect(kid('Endpoint').getAttribute('aria-current')).toBe('true');
-    expect(container.querySelector('.sl-list li.here')?.textContent).toContain('Endpoint');
-    expect(container.querySelector('.sl-list li.here small')?.textContent).toContain('#12');
     fireEvent.click(container.querySelector('.slice-nav [aria-label="Slice siguiente"]')!);
     await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/13'));
-    expect(container.querySelector('.sl-list li.here small')?.textContent).toBe('#13 · espera la slice 2');
   });
 
   it('marks the slice ronin implements as running, and opens its issue', async () => {

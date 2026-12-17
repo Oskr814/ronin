@@ -3,10 +3,8 @@ import { Item } from '../pages/item/Item.js';
 import { Today } from '../pages/today/Today.js';
 import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
-import { ItemCtx } from './context/ItemCtx.js';
-import { ProjectCtx } from './context/ProjectCtx.js';
 import { IntegrationsNotice } from './IntegrationsNotice.js';
-import { back, closeTab, docOf, togglePin, type Item as ShellItem, itemById, queryClient, S, select, viewOf } from './state.js';
+import { back, closeTab, docOf, togglePin, itemById, queryClient, S, select, viewOf } from './state.js';
 
 // The center: the page the address says, under the tabs of the items open
 // (on Hoy and an item's page; an item opens over the tab shown unless it's
@@ -56,17 +54,15 @@ export interface Route {
   title: string;
   // The tabs of the items open, over it.
   tabs?: boolean;
-  // Whether it takes the room of the context column.
+  // Whether it takes the room of the right column.
   wide: boolean;
-  // The item whose context goes under it on a phone.
-  item?: ShellItem;
 }
 
 // Where the shell is (S), as the page it shows.
 export function route(): Route {
   const item = itemById(S.sel);
   if (!item && (S.page === 'pedidos' || S.page === 'pedido')) {
-    // A request's page takes the room of the context column.
+    // A request's page takes the room of the right column.
     return S.page === 'pedido'
       ? { page: 'request', props: { ...S.ped }, title: `Pedido P-${S.ped.n}`, wide: true }
       : { page: 'requests', props: {}, title: 'Portal de pedidos', wide: false };
@@ -76,14 +72,14 @@ export function route(): Route {
       ? { page: 'meeting', props: { n: S.reu.n, run: S.reu.run }, title: `Reunión R-${S.reu.n}`, wide: true }
       : { page: 'meetings', props: {}, title: 'Reuniones', wide: false };
   }
-  // A tracker's project (#954): its context column has its issues.
+  // A tracker's project (#954).
   if (!item && S.page === 'proyecto' && S.proj) {
     const listed = (S.snap?.projects ?? []).find((p) => p.id === S.proj);
     const read = queryClient.getQueryData<{ title: string }>(['project', S.proj]);
     return { page: 'project', props: { id: S.proj }, title: listed?.title ?? read?.title ?? '', wide: false };
   }
   if (!item && S.page === 'despliegues') return { page: 'deploys', props: {}, title: 'Despliegues', wide: false };
-  // Its tables and charts take the room of the context column.
+  // Its tables and charts take the room of the right column.
   if (!item && S.page === 'metricas')
     return {
       page: S.mt.tab === 'suscripcion' ? 'subscription' : S.mt.tab === 'pedidos' ? 'requestMetrics' : S.mt.tab === 'autonomia' ? 'autonomy' : 'metrics',
@@ -99,14 +95,13 @@ export function route(): Route {
   // Mounted again on each visit: the page reads what to show, and reads it again.
   if (!item && S.page === 'ajustes') return { page: 'settings', props: {}, key: `settings-${S.aj.visits}`, title: 'Ajustes', wide: true };
   if (!item) return { page: 'today', props: {}, title: 'Hoy', tabs: true, wide: false };
-  // Reviewing findings or a diff takes the room of the context column.
+  // Reviewing findings or a diff takes the room of the right column.
   return {
     page: 'item',
     props: { id: item.id },
     title: item.title,
     tabs: true,
     wide: viewOf(item) === 'ficha' && ['fichas', 'files'].includes(docOf(item) ?? ''),
-    item,
   };
 }
 
@@ -199,20 +194,6 @@ const PageView = memo(
 
 export function Center({ at }: { at: Route }) {
   const id = JSON.stringify([at.page, at.props, at.key ?? '']);
-  let tail: ReactNode = null;
-  // An item's context column, under its page on a phone.
-  if (at.item)
-    tail = (
-      <div className="ctx-inline">
-        <ItemCtx item={at.item} />
-      </div>
-    );
-  else if (at.page === 'project')
-    tail = (
-      <div className="ctx-inline">
-        <ProjectCtx id={String(at.props.id)} />
-      </div>
-    );
   return (
     <main className="center" id="center">
       <IntegrationsNotice />
@@ -221,7 +202,6 @@ export function Center({ at }: { at: Route }) {
       <div key={id} className="react-page" data-page={at.page}>
         <PageView id={id} page={at.page} props={at.props} />
       </div>
-      {tail}
     </main>
   );
 }

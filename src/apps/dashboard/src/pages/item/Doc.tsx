@@ -7,9 +7,10 @@ import { SpecThread } from './SpecThread.js';
 import { Body } from './components/Doc/Body.js';
 import { Comments } from './components/Doc/Comments.js';
 import { Composer } from './components/Doc/Composer.js';
-import { conversation, workDoc } from './components/Doc/model.js';
+import { conversation, withoutSlices, workDoc } from './components/Doc/model.js';
 import { PrBody } from './components/Doc/PrBody.js';
 import { PrState } from './components/Doc/PrState.js';
+import { Slices } from './components/Doc/Slices.js';
 import { useAsked } from './components/Doc/useAsked.js';
 
 // What other pages and Archivos take from here.
@@ -22,6 +23,10 @@ export { useExpanded } from './components/Doc/useExpanded.js';
 // An issue or a PR as its tab shows it (#85): its body, where a PR stands,
 // and its conversation as GitHub shows it. A portal request's Issue tab
 // shows them too.
+
+// The issue's body without the checklist of its slices, which are listed
+// under it with how each one stands.
+const issueBody = (item: SnapshotItem, body: string) => (item.slices?.length ? withoutSlices(body) : body);
 
 function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
   const work = d.work!;
@@ -40,7 +45,8 @@ function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
         <div className="meta">
           <span className="chip plain">{work.stateName}</span>
         </div>
-        <Body body={work.body} repo={item.repo} />
+        <Body body={issueBody(item, work.body)} repo={item.repo} />
+        <Slices item={item} />
       </div>
       <SpecThread item={item} />
       <section className="conv">
@@ -80,6 +86,7 @@ function NoDoc({ item, tab }: { item: SnapshotItem; tab: 'issue' | 'pr' }) {
   return (
     <div className="page">
       <p className="m">Sin {tab === 'pr' ? w.change.one : w.issue.one} que mostrar.</p>
+      {tab === 'issue' && <Slices item={item} />}
     </div>
   );
 }
@@ -119,7 +126,12 @@ function DiscussionPage({
           <span>{when(doc.createdAt)}</span>
         </div>
         {tab === 'pr' && <PrState item={item} doc={doc} />}
-        {tab === 'pr' && sameLogin(doc.author, d.ronin) ? <PrBody body={doc.body} repo={item.repo} /> : <Body body={doc.body} repo={item.repo} />}
+        {tab === 'pr' && sameLogin(doc.author, d.ronin) ? (
+          <PrBody body={doc.body} repo={item.repo} />
+        ) : (
+          <Body body={tab === 'issue' ? issueBody(item, doc.body) : doc.body} repo={item.repo} />
+        )}
+        {tab === 'issue' && <Slices item={item} />}
       </div>
       {tab === 'issue' && <SpecThread item={item} />}
       <section className="conv">
