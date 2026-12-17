@@ -9,6 +9,8 @@ import { CommentCard, CommentMenu, CommentsBar, type MenuAt } from './DraftComme
 import { startComment, useDraftComments, whereInView, type DraftComment } from '@apps/dashboard/src/lib/draft-comments.js';
 import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
 import type { PrFiles } from './model.js';
+import { scrollToStay } from './scrollToStay.js';
+import { TreeButton, useTree } from './components/TreeButton.js';
 
 // Archivos while the PR's preview has a live edit session (#752): the same
 // tree and diffs, with a switch between the PR's files and what the session
@@ -148,6 +150,7 @@ export function DraftFiles({
   // A spec's draft (#772): comments to ronin on its files, sent together to its conversation.
   annotate?: { session: string };
 }) {
+  const [tree, setTree] = useTree();
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [modes, setModes] = useState<Map<string, 'view' | 'code'>>(new Map());
@@ -207,11 +210,21 @@ export function DraftFiles({
     const dir = f.live.path.includes('/') ? f.live.path.slice(0, f.live.path.lastIndexOf('/')) : '';
     byDir.set(dir, [...(byDir.get(dir) ?? []), f]);
   }
-  const go = (path: string) => document.getElementById(fileAnchor(path))?.scrollIntoView({ block: 'start' });
+  const go = (path: string) => {
+    const card = document.getElementById(fileAnchor(path));
+    if (card) scrollToStay(card);
+    // On a phone the tree covers the diffs: choosing a file closes it.
+    if (isMobile()) setTree(false);
+  };
 
   return (
-    <div className="doc files tree" id="doc" data-key={`${item.id}:${anchor}`}>
+    <div className={`doc files${tree ? ' with-tree' : ''}`} id="doc" data-key={`${item.id}:${anchor}`}>
       <div className="ftree">
+        <div className="ftop ftreex">
+          <button className="btn-s" onClick={() => setTree(false)}>
+            Cerrar
+          </button>
+        </div>
         <div className="frows" id="ftrows">
           {[...byDir].map(([dir, list]) => (
             <div key={dir}>
@@ -238,6 +251,7 @@ export function DraftFiles({
       </div>
       <div className="fdiffs" id="fdiffs">
         <div className="ftool">
+          <TreeButton tree={tree} setTree={setTree} />
           {tool}
           <span className="seg">
             <button aria-pressed={mode === 'unified'} onClick={() => setMode('unified')}>

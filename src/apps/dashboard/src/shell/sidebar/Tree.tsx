@@ -22,6 +22,7 @@ import {
 import { Following } from './Following.js';
 import { itemRef } from './itemText.js';
 import { ItemRow } from './ItemRow.js';
+import { isListed, listedProjects } from './listed.js';
 import { XplRow } from './XplRow.js';
 import { ProjectRow } from './ProjectRow.js';
 import { TrackerResults, useTrackerSearch } from './TrackerSearch.js';
@@ -86,8 +87,7 @@ export function Tree() {
     if (S.filter === 'running') return item.status === 'running' && (!q || matchQ(item));
     if (item.kind !== 'issue') return false;
     if (q) return matchQ(item) && inScope(item);
-    if (S.scope === 'cycle' || S.project) return item.kind === 'issue' && inScope(item);
-    return item.listed || S.sel === item.id;
+    return isListed(item);
   };
   const row = (item: Item) => <ItemRow key={item.id} item={item} hit={prHit(item)} />;
   // Neither filtering what runs, nor by a Linear cycle or project: they're in neither.
@@ -106,7 +106,7 @@ export function Tree() {
   );
   // The trackers' projects (#954), in their repo, with their issues under
   // them: an issue of one isn't a row of its own. Not while filtering.
-  const projects = S.filter || S.project || S.scope === 'cycle' ? [] : (snap.projects ?? []);
+  const projects = S.filter ? [] : listedProjects();
   const inProject = new Set(projects.flatMap((p) => p.issues.map((i) => i.item)));
   const projectShown = (p: (typeof projects)[number]) =>
     !q || `${p.title} ${p.key ?? ''}`.toLowerCase().includes(q) || p.issues.some((i) => `${i.title} ${i.key}`.toLowerCase().includes(q));

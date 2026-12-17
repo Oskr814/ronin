@@ -8,12 +8,15 @@ import type { Present } from '../usePresent.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
 import { PresentButton } from './PresentButton.js';
 import { CommitPicker } from './CommitPicker.js';
+import { TreeButton } from './TreeButton.js';
 import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 interface Props {
   item: SnapshotItem;
   data: PrFiles;
   files: PrFile[];
+  // How many of them have their diff shown: fewer with «Con ronin» chosen in the tree.
+  shown: number;
   tree: boolean;
   setTree(on: boolean): void;
   present: Present;
@@ -50,13 +53,14 @@ const RELOAD = (
   </svg>
 );
 
-// Above the diffs: the tree's button on a phone, which commits (#946), where the files come from,
+// Above the diffs: the tree's button, which commits (#946), where the files come from,
 // unified or side by side, the presentation, what was asked of ronin, the count, the review,
 // how many files were viewed, and Recargar when commits arrived.
 export function Toolbar({
   item,
   data,
   files,
+  shown,
   tree,
   setTree,
   present,
@@ -80,9 +84,7 @@ export function Toolbar({
 
   return (
     <div className="ftool">
-      <button className="btn-s ftreebtn" onClick={() => setTree(!tree)}>
-        Archivos ▾
-      </button>
+      <TreeButton tree={tree} setTree={setTree} />
       <CommitPicker item={item.id} repo={item.repo} />
       <SourceSwitch item={item} prCount={files.length} />
       <span className="seg">
@@ -108,7 +110,7 @@ export function Toolbar({
         </button>
       )}
       <span>
-        {files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
+        {shown < files.length ? `${shown} de ${files.length}` : files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
         <span className="addel">
           <span className="a">+{add}</span> <span className="d">−{del}</span>
         </span>

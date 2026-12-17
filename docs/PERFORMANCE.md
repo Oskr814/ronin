@@ -64,7 +64,7 @@ El primer contenido aparece a los 200 ms (500 ms con CPU 4×).
 
 ### Archivos, después
 
-Cada archivo se dibuja cuando se acerca a la vista, unas pantallas antes, y queda dibujado. Mientras tanto ocupa lo que ocuparían sus líneas. Un archivo al que se salta (`j`/`k`, el árbol, un comentario), el de la parada de la presentación y el que se está comentando se dibujan enseguida. El navegador no calcula el layout de los que no se ven (`content-visibility`). Seguir el archivo a la vista en el árbol ya no dibuja de nuevo la pestaña, y un archivo se vuelve a dibujar solo cuando cambia algo suyo.
+Cada archivo se dibuja cuando se acerca a la vista, unas pantallas antes, y queda dibujado. Mientras tanto ocupa lo que ocuparían sus líneas. Un archivo al que se salta (`j`/`k`, el árbol, un comentario), el de la parada de la presentación y el que se está comentando se dibujan enseguida. El navegador no calcula el layout de los que no se ven (`content-visibility`): ocupan un alto estimado, y al tomar el real mueven el archivo al que se saltó, más todavía si cambió el ancho (el árbol o la barra lateral se ocultaron, #1077). Por eso el salto se corrige cuadro a cuadro hasta que nada se mueve, o hasta que la persona hace scroll (`files/scrollToStay.ts`). Seguir el archivo a la vista en el árbol ya no dibuja de nuevo la pestaña, y un archivo se vuelve a dibujar solo cuando cambia algo suyo.
 
 | PR de 300 archivos | CPU 1× | | CPU 4× | |
 |---|---|---|---|---|

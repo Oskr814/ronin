@@ -28,6 +28,7 @@ import { FileCard } from './components/FileCard.js';
 import { FileTree } from './components/FileTree.js';
 import { ReviewButton } from './components/ReviewButton.js';
 import { Toolbar } from './components/Toolbar.js';
+import { useTree } from './components/TreeButton.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, useAskPr, useDeleteThread, usePrQuestions, useResolveThread, useWatch, type Asking } from './companion.js';
@@ -36,8 +37,8 @@ import { changesShown } from './components/ChangeActions.js';
 import { RoninList } from './components/RoninList.js';
 import { changeThread, roninByFile, roninEntries, type RoninEntry } from './ronin.js';
 
-// A PR's Archivos (#111): the files on the left, their diffs on the right,
-// each review thread under the line it's on. Commenting, replying,
+// A PR's Archivos (#111): the files on the left, hidden until asked for
+// (#1077), and their diffs on the right, each review thread under the line it's on. Commenting, replying,
 // resolving and "Viewed" are done as whoever is logged in, as in GitHub's
 // "Files changed" (POST /files/actions).
 
@@ -62,7 +63,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const [fold, setFold] = useViewState<Record<string, boolean>>(`files:${key}:fold`, {});
   const [exp, setExp] = useViewState<Record<string, Record<string, number>>>(`files:${key}:exp`, {});
   const [filter, setFilter] = useViewState(`files:${key}:q`, '');
-  const [tree, setTree] = useViewState('files:tree', false);
+  const [tree, setTree] = useTree();
   const [comp, setComp] = useViewState<Composing | null>(`files:${key}:comp`, null);
   const [busy, setBusy] = useViewState<string[]>(`files:${key}:busy`, []);
   const read = q.data;
@@ -286,7 +287,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
 
   return (
     <AskContext.Provider value={asking}>
-      <div className={`doc files${tree ? ' tree' : ''}`} id="doc" data-key={`${key}:files`}>
+      <div className={`doc files${tree ? ' with-tree' : ''}`} id="doc" data-key={`${key}:files`}>
         <FileTree
           files={all}
           threads={data.threads}
@@ -309,6 +310,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             item={v.item}
             data={data}
             files={all}
+            shown={files.length}
             tree={tree}
             setTree={setTree}
             present={present}

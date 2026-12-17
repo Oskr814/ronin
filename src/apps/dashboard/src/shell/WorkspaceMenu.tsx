@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { changed, logout, openSettings, S } from './state.js';
+import { changed, logout, openSettings, S, toggleRail } from './state.js';
 import { currentWorkspace, enterWorkspace, initials, workspaceColor, workspaceList, type WorkspaceOption } from './workspace.js';
 
 // Top left of the sidebar (#708): the workspace the dashboard is in, and
 // what's the person's: their preferences, the workspace's settings for an
-// admin, changing workspace and logging out. ronin's seal stays on the right.
+// admin, changing workspace and logging out. ronin's seal stays on the right,
+// and after it the button that folds the sidebar to a rail of icons (#1077).
 // No keyboard shortcuts: Escape closes it, as any menu.
 
 function Avatar({ w }: { w: Pick<WorkspaceOption, 'slug' | 'name'> }) {
@@ -92,6 +93,16 @@ export function WorkspaceMenu() {
       <span className="seal" title="ronin" aria-label="ronin">
         浪人
       </span>
+      <button
+        type="button"
+        className="side-fold"
+        title="Plegar la barra lateral ([)"
+        aria-label="Plegar la barra lateral"
+        aria-keyshortcuts="["
+        onClick={toggleRail}
+      >
+        «
+      </button>
       {open ? (
         <div className="wsm" role="menu" aria-label="Workspace y cuenta">
           <div className="who">

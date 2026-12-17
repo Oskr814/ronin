@@ -91,6 +91,8 @@ export const S = {
   doc: {} as Record<string, string>,
   ficha: {} as Record<string, string>,
   fichaOpen: {} as Record<string, boolean>,
+  // The sidebar folded to icons (rail.ts).
+  rail: false,
   scope: 'all' as 'all' | 'cycle',
   project: '',
   // What was opened by its number without being in the list (#100): a

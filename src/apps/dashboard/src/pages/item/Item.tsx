@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { shellLayer, showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { railKey, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
 import { decideKey, useDecide, type DecideKind } from './Decide.js';
 import type { FilesKeys } from './files/Files.js';
@@ -76,6 +76,7 @@ export function Item({ id }: { id: string }) {
       clearTimeout(seq.current.timer);
       if ((prev === ']' || prev === '[') && event.key === 'p') {
         event.preventDefault();
+        if (prev === '[') undoRailKey();
         shell.movePr(prev === ']' ? 1 : -1);
         return true;
       }
@@ -86,6 +87,8 @@ export function Item({ id }: { id: string }) {
         }, KEY_SEQ_MS);
         return true;
       };
+      // [ alone folds the sidebar, as on every page.
+      if (event.key === '[') railKey(event);
       if (event.key === ']' || event.key === '[') return wait(event.key);
       const d = v.detail?.data;
       if (!d || v.item.kind === 'other' || v.view !== 'ficha') return false;

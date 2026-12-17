@@ -95,7 +95,7 @@ export function useShell(): ShellActions {
 }
 
 // What the pages change of what the shell has open.
-export { changed, explored, refresh, reread, reviewed, showDoc, showRun, unreviewed } from './state.js';
+export { changed, explored, railKey, refresh, reread, reviewed, showDoc, showRun, undoRailKey, unreviewed } from './state.js';
 
 // ---------- what the pages read
 // The shell's state, again each time it changes.

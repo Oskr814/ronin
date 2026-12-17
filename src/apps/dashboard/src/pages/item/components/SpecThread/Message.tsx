@@ -3,6 +3,7 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import type { SpecMessage, SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { fileAnchor } from '@apps/dashboard/src/pages/item/files/diff.js';
+import { scrollToStay } from '@apps/dashboard/src/pages/item/files/scrollToStay.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import { PHRASES, Working as Doing } from '@ui/components/conversation/Working.js';
@@ -86,7 +87,7 @@ function jump(item: string, path: string): void {
   let tries = 0;
   const find = () => {
     const card = document.getElementById(fileAnchor(path));
-    if (card) card.scrollIntoView({ block: 'start' });
+    if (card) scrollToStay(card);
     else if (tries++ < 20) window.setTimeout(find, 100);
   };
   window.setTimeout(find, 0);
