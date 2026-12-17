@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react';
+import { useSession } from '@apps/dashboard/src/shell/hooks.js';
+import { attachRefusal, chatKey, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { Composer } from '@ui/components/conversation/Composer.js';
+import { fileSize } from '@ui/components/conversation/types.js';
+import { queryClient, S } from '../state.js';
+import { chatStarted } from '../state/chat.js';
+
+// What was being written, per conversation, while the person is elsewhere.
+const drafts = new Map<string, string>();
+
+const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+// The box at the foot of the chat (#1078): Ctrl+Enter sends; while ronin
+// answers the person and nothing is written, the round button stops it.
+// The message shows at once and is replaced when the conversation is read
+// again; if it doesn't go, the box gets it back with the API's reason, and
+// sent again it keeps its id, so the server doesn't take it twice.
+export function ChatBox({ item, view }: { item: string | null; view: ChatView }) {
+  const me = useSession().me;
+  const key = item ?? 'workspace';
+  const [text, setText] = useState(() => drafts.get(key) ?? '');
+  const [files, setFiles] = useState<File[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const failed = useRef<{ id: string; text: string } | null>(null);
+  useEffect(() => {
+    setText(drafts.get(key) ?? '');
+    setFiles([]);
+    setError(null);
+  }, [key]);
+  if (!view.canWrite) return <p className="ctx-ro">No tienes permiso para escribir aquí.</p>;
+
+  const working = view.session.working !== null;
+  const empty = !text.trim() && !files.length;
+  const o = view.options.files;
+  const submit = async () => {
+    if (empty) return;
+
+    const sent = { text: text.trim(), files };
+    const clientId = failed.current?.text === sent.text ? failed.current.id : newId();
+    const k = chatKey(item);
+    setText('');
+    setFiles([]);
+    setError(null);
+    drafts.delete(key);
+    queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: [...c.messages, pendingMessage(clientId, me, sent.text, sent.files)] } : c));
+    try {
+      const done = await sendChat({ clientId, text: sent.text, files: sent.files, item, conversation: item ? null : S.chat.conversation });
+      failed.current = null;
+      if (!item) chatStarted(done.conversation);
+      void queryClient.invalidateQueries({ queryKey: k });
+    } catch (e) {
+      failed.current = { id: clientId, text: sent.text };
+      queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
+      setText(sent.text);
+      setFiles(sent.files);
+      setError((e as Error).message);
+    }
+  };
+  const stop = async () => {
+    if (!view.id) return;
+
+    try {
+      await stopChat(view.id);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const attach = (picked: File[]) => {
+    const all = [...files, ...picked];
+    const refused = attachRefusal(all, o);
+    setError(refused);
+    if (!refused) setFiles(all);
+  };
+
+  return (
+    <>
+      {view.session.waiting && <p className="ctx-wait">{view.session.waiting}</p>}
+      <Composer
+        id="chat-text"
+        text={text}
+        onText={(value) => {
+          setText(value);
+          drafts.set(key, value);
+        }}
+        onSend={() => void submit()}
+        sendKey="ctrl-enter"
+        placeholder="Pregunta o pide un cambio"
+        label="Mensaje para ronin"
+        canSend={!empty}
+        {...(working ? { onStop: () => void stop(), stopTitle: 'Detener la respuesta: lo que lleva escrito queda' } : {})}
+        {...(o.max > 0
+          ? {
+              onFiles: attach,
+              accept: o.types.join(','),
+              attachLabel: `Adjuntar archivos: hasta ${o.max} de ${Math.round(o.maxBytes / 1024 / 1024)} MB`,
+            }
+          : {})}
+        files={
+          files.length > 0 && (
+            <div className="att">
+              {files.map((f, i) => (
+                <span key={i} className="att-f">
+                  <span className="n">{f.name}</span>
+                  <span className="z">{fileSize(f.size)}</span>
+                  <button type="button" aria-label={`Quitar ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )
+        }
+        error={error}
+      />
+    </>
+  );
+}

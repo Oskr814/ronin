@@ -1,0 +1,156 @@
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useKnownItem, useSession, useSnapshot, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
+import { when } from '@apps/dashboard/src/lib/format.js';
+import { Md } from '@apps/dashboard/src/lib/markdown.js';
+import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
+import { chatKey, markRead, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
+import type { Words } from '@apps/dashboard/src/lib/words.js';
+import { Conversation } from '@ui/components/conversation/Conversation.js';
+import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
+import { Working } from '@ui/components/conversation/Working.js';
+import type { Message } from '@ui/components/conversation/types.js';
+import { queryClient } from '../state.js';
+import { ChatBox } from './ChatBox.js';
+import { atEnd, followEnd } from './follow.js';
+
+// The conversation in the right column (#1078), in the conversation every
+// talk with ronin shares (#964): with nothing written, a title that says
+// where it is and the box in the middle; then the messages, the person's
+// own on the right, someone else's on the left with their name, ronin's as
+// text with its steps folded, and the box fixed at the foot.
+export function ChatThread({
+  item,
+  view,
+  shown,
+  scroller,
+}: {
+  item: string | null;
+  view: ChatView;
+  shown: boolean;
+  scroller: RefObject<HTMLDivElement | null>;
+}) {
+  const me = useSession().me;
+  const known = useKnownItem(item ?? '');
+  const words = useWords();
+  const repos = useSnapshot().repos;
+  const repo = known?.repo ?? item?.split('#')[0] ?? repos[0] ?? '';
+  const thread = useRef<HTMLDivElement>(null);
+  const messages = view.messages;
+  const last = messages.at(-1);
+  const lastN = last && last.n > 0 ? last.n : 0;
+  const started = messages.length > 0;
+  // Opening a conversation, or its first message: at its last message. Then it follows the end, if the person is there.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && started) el.scrollTop = el.scrollHeight;
+  }, [scroller, view.id, item, started]);
+  useEffect(() => followEnd(scroller.current, thread.current), [scroller, view.id, started]);
+  useReadMark(item, view, lastN, shown, scroller, thread);
+  // The earlier ones come in above: what was being read stays where it was.
+  const [loading, setLoading] = useState(false);
+  const below = useRef<number | null>(null);
+  const first = messages[0]?.n;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (below.current === null || !el) return;
+
+    el.scrollTop = el.scrollHeight - below.current;
+    below.current = null;
+  }, [first, scroller]);
+  const box = <ChatBox item={item} view={view} />;
+  if (!messages.length)
+    return (
+      <Conversation
+        className="ctx-conv"
+        label="Mensajes con ronin"
+        start={{ title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?' }}
+        composer={box}
+      />
+    );
+
+  const earlier = async () => {
+    const el = scroller.current;
+    below.current = el ? el.scrollHeight - el.scrollTop : null;
+    setLoading(true);
+    await showEarlier(item).finally(() => setLoading(false));
+  };
+  const parts: ThreadParts = {
+    when,
+    text: (m) => (m.text ? <Md text={m.text} repo={repo} /> : null),
+    working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
+    note: (m) => NOTES[m.status] ?? null,
+  };
+
+  return (
+    <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+      {view.more && (
+        <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
+          {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
+        </button>
+      )}
+      {messages.map((m) => (
+        <MessageView key={m.id} m={asMessage(m, me)} parts={parts} />
+      ))}
+    </Conversation>
+  );
+}
+
+// Where a person's message is while ronin answers.
+const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'ronin lo está leyendo' };
+
+// Someone else's message goes on the left with their name; the person's own, on the right.
+export function asMessage(m: ChatMessageView, me: string): Message {
+  return { ...m, team: !m.fromAgent && m.login !== null && m.login !== me };
+}
+
+// «#14», «!14», «ENG-12»: the item as its integration names it.
+function refOf(id: string, known: SnapshotItem | undefined, w: Words): string {
+  if (known?.kind === 'pr') return w.change.ref(known.number ?? '');
+  if (known?.kind === 'issue') return known.number !== undefined ? w.issue.ref(known.number) : (known.key ?? '');
+
+  return id.includes('#') ? `#${id.split('#').at(-1)}` : (id.split('/').at(-1) ?? id);
+}
+
+// ronin answering: its text as it comes, and what it's doing under it.
+function Answer({ m, conversation, repo }: { m: Message; conversation: string | null; repo: string }) {
+  const text = useLiveText(chatLiveKey(conversation ?? ''), Number(m.id), m.text);
+
+  return (
+    <>
+      {text && <Md text={text} repo={repo} />}
+      <Working steps={m.steps ?? []} since={m.at} />
+    </>
+  );
+}
+
+// Seeing the last message, the server learns how far the person read: once per new message.
+function useReadMark(
+  item: string | null,
+  view: ChatView,
+  lastN: number,
+  shown: boolean,
+  scroller: RefObject<HTMLDivElement | null>,
+  thread: RefObject<HTMLDivElement | null>,
+) {
+  const sent = useRef(new Map<string, number>());
+  useEffect(() => {
+    const id = view.id;
+    const el = scroller.current;
+    if (!id || !lastN || !el) return;
+    // What was read before it opened isn't news.
+    if (!sent.current.has(id) && !view.unread) sent.current.set(id, lastN);
+
+    const check = () => {
+      if (!shown || (sent.current.get(id) ?? 0) >= lastN || !thread.current || !atEnd(el, thread.current)) return;
+
+      sent.current.set(id, lastN);
+      queryClient.setQueryData<ChatView>(chatKey(item), (c) => (c && c.id === id ? { ...c, unread: false } : c));
+      markRead(id, lastN).catch(() => sent.current.delete(id));
+    };
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+
+    return () => el.removeEventListener('scroll', check);
+  }, [item, view.id, view.unread, lastN, shown, scroller, thread]);
+}

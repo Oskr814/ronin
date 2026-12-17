@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { onAnnounce } from '../lib/motion.js';
 import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
 import { preloadPages } from './lazy.js';
 import { Context } from './context/Context.js';
+import { chatClass, hideChat, toggleChat } from './state/chat.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
 import { Login } from './Login.js';
@@ -73,9 +74,17 @@ function onKey(event: KeyboardEvent) {
     return;
   }
   if (!typing && !S.newIssue && !S.xnow && nextPrKey(event)) return;
+  // . shows or hides the chat (#1078).
+  if (event.key === '.' && !typing && !S.newIssue && !S.xnow && !S.keysHelp && S.snap) {
+    event.preventDefault();
+    toggleChat(route().wide);
+    return;
+  }
   if (event.key !== 'Escape') return;
   if (S.keysHelp) toggleKeysHelp();
   else if (S.newIssue) closeNewIssue();
+  // The chat over the page, where it has no room of its own.
+  else if (S.chat.over && S.chat.view !== 'full' && S.snap) hideChat(route().wide);
 }
 
 // An image of a comment that didn't load (lib/md.ts) goes back to being a label; an
@@ -138,6 +147,9 @@ export function Shell() {
     document.addEventListener('error', onError, true);
     document.addEventListener('keydown', onKey);
     addEventListener('popstate', followPath);
+    // The chat goes over the page in a narrow window, and beside it in a wide one.
+    const narrow = typeof matchMedia === 'function' ? matchMedia('(max-width: 1180px)') : null;
+    narrow?.addEventListener?.('change', changed);
     const clocks = setInterval(tickClocks, 1000);
     // What the pages read that the shell shows: a deploy going, the projects
     // of the cycles (the sidebar), the apps' findings, an item's tabs (the
@@ -150,6 +162,7 @@ export function Shell() {
       document.removeEventListener('error', onError, true);
       document.removeEventListener('keydown', onKey);
       removeEventListener('popstate', followPath);
+      narrow?.removeEventListener?.('change', changed);
       clearInterval(clocks);
       stop();
     };
@@ -159,8 +172,9 @@ export function Shell() {
     <ShellContext.Provider value={shellActions}>
       <Login />
       <div
-        className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}`}
+        className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}${at ? chatClass(at.wide) : ''}`}
         id="shell"
+        style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties}
         data-m={S.m}
         hidden={!at || Boolean(S.login)}
       >
@@ -168,7 +182,7 @@ export function Shell() {
           <>
             <Sidebar />
             <Center at={at} />
-            <Context />
+            <Context wide={at.wide} />
             <StatusBar />
           </>
         ) : null}
