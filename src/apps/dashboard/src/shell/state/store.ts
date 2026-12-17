@@ -62,6 +62,7 @@ export const EXPLORATIONS_KEY = ['explorations'];
 export type ReadRun = ShownRun & { from: number };
 // What an item's page shows: its page, a run's transcript or its runs' history (#363).
 export type ItemViewMode = 'ficha' | 'tx' | 'history';
+export type ChatLayout = 'side' | 'full' | 'hidden';
 
 export const S = {
   // The snapshot, as the shell's query last read it.
@@ -93,6 +94,11 @@ export const S = {
   fichaOpen: {} as Record<string, boolean>,
   // The sidebar folded to icons (rail.ts).
   rail: false,
+  // The chat with ronin in the right column (#1078, chat.ts): beside the
+  // page, over the whole center or hidden, its width, whether it's shown
+  // over the page where it has no room, and the workspace's conversation
+  // it shows when no item is open (null: a new one).
+  chat: { view: 'side' as ChatLayout, width: 400, over: false, conversation: null as string | null },
   scope: 'all' as 'all' | 'cycle',
   project: '',
   // What was opened by its number without being in the list (#100): a

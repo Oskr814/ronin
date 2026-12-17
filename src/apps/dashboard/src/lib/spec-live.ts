@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 
 // The text of ronin's answer as it's written (#931): the bus brings it in
 // pieces (`spec-text`, from where each one goes), and the answer shows it
-// until it's done and read with the rest.
+// until it's done and read with the rest. The chat's answers too
+// (lib/chat/events.ts, `chat-text`), under a key of their own.
 const liveTexts = new Map<string, string>();
 const listeners = new Set<() => void>();
 const liveKey = (session: string, n: number) => `${session}:${n}`;

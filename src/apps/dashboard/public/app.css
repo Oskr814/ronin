@@ -320,8 +320,10 @@ a {
 
 .shell {
   --side-w: 288px;
+  /* The chat's width: dragged by its edge, 300–640 px (shell/state/chat.ts). */
+  --chat-w: 400px;
   display: grid;
-  grid-template-columns: var(--side-w) minmax(0, 1fr) 316px;
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--chat-w);
   grid-template-rows: minmax(0, 1fr) 30px;
   height: 100vh;
 }
@@ -2531,13 +2533,197 @@ details.ev-box .tc {
   transition: opacity 0.08s;
 }
 
-/* the right column: ronin's chat */
+/* The right column: the chat with ronin (#1078). Without a bar on top:
+   its buttons float in the corner, and its left edge is dragged to make it
+   wider. Over the whole center, or hidden with a button on the right edge;
+   where it has no room of its own, shown over the page. */
 .ctx {
+  position: relative;
   grid-row: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
   border-left: 1px solid var(--rule);
-  background: var(--side);
+  background: var(--bg);
+  overflow: hidden;
+  min-height: 0;
+}
+.shell.chat-hidden,
+.shell.chat-over {
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+}
+.shell.chat-hidden .ctx {
+  display: none;
+}
+.shell.chat-full {
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+}
+.shell.chat-full .center {
+  display: none;
+}
+.shell.chat-full .ctx {
+  grid-column: 2;
+  border-left: 0;
+}
+.shell.chat-full .ctx .cv {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.shell.chat-over .ctx {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 30px;
+  z-index: 30;
+  width: min(var(--chat-w), 92vw);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 0.45);
+}
+.shell.chat-over .chat-grip {
+  display: none;
+}
+.ctx-tools {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-3);
+  z-index: 3;
+  display: flex;
+  gap: var(--s-1);
+}
+.ctx-tools button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.ctx-tools button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ctx-tools svg,
+.chat-open svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ctx-scroll {
   overflow: auto;
   min-height: 0;
+  padding: var(--s-6) var(--s-4) 0;
+}
+.ctx .cv {
+  max-width: none;
+  min-height: 100%;
+}
+.ctx .cv.cv-new {
+  min-height: 100%;
+  justify-content: flex-end;
+  padding-bottom: var(--s-4);
+}
+.ctx .cv.cv-new > h2 {
+  margin-top: 30%;
+  margin-bottom: auto;
+  font-size: 20px;
+}
+.ctx .cv > .chat {
+  flex: 1;
+  align-content: end;
+}
+.ctx .chat-mark.note {
+  justify-content: center;
+}
+.ctx-ro,
+.ctx-wait,
+.ctx-err {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+.ctx-ro {
+  padding-bottom: var(--s-4);
+}
+.ctx-err {
+  color: var(--crit);
+}
+.chat-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  width: 6px;
+  cursor: col-resize;
+}
+.chat-grip:hover,
+.chat-grip:focus-visible,
+.chat-grip.on {
+  outline: 0;
+  background: color-mix(in srgb, var(--run) 50%, transparent);
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.chat-open {
+  position: fixed;
+  right: var(--s-4);
+  bottom: 46px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--raise);
+  color: var(--ink-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+}
+.chat-open:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.chat-open svg {
+  width: 18px;
+  height: 18px;
+}
+.chat-open .unr {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hanko);
+}
+@media (max-width: 1180px) {
+  .chat-grip {
+    display: none;
+  }
+}
+/* On a phone, shown, it takes the whole screen. */
+@media (max-width: 760px) {
+  .shell.chat-hidden,
+  .shell.chat-over,
+  .shell.chat-full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell.chat-over .ctx,
+  .shell.chat-full .ctx {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: auto;
+    border-left: 0;
+    box-shadow: none;
+  }
 }
 .repo-tag {
   display: inline-flex;
@@ -3019,14 +3205,8 @@ details.ev-box .tc {
 }
 
 /* reviewing an exploration PR (#93) */
-@media (min-width: 1181px) {
-  .shell.wide {
-    grid-template-columns: var(--side-w) minmax(0, 1fr);
-  }
-  .shell.wide .ctx {
-    display: none;
-  }
-}
+/* A page that takes the right column (Fichas, Archivos) leaves the chat
+   hidden (shell/state/chat.ts): shown, it goes over the page. */
 kbd {
   font:
     11px 'JetBrains Mono',
@@ -5056,9 +5236,6 @@ table.fdiff td.asked {
   .shell {
     --side-w: 260px;
     grid-template-columns: var(--side-w) minmax(0, 1fr);
-  }
-  .ctx {
-    display: none;
   }
 }
 @media (max-width: 760px) {

@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The chat with ronin in the right column (#1078), with invented data: a
+// repo with one issue, and its conversation as GET /api/chat answers it.
+const AT = '2026-12-01T15:00:00Z';
+const SNAP = {
+  me: 'ana-dev',
+  access: { admin: true, repos: [] },
+  ronin: 'ronin-bot',
+  portalAdmin: true,
+  pedidos: [],
+  pedidosTotal: 0,
+  reunionesPorRevisar: 0,
+  repos: ['northwind/shoppingcart'],
+  runner: { slots: { used: 0, limit: 4, repos: [] }, queue: [], tick: { slow: [] }, host: null },
+  usage: [],
+  items: [
+    {
+      id: 'northwind/shoppingcart#14',
+      repo: 'northwind/shoppingcart',
+      number: 14,
+      kind: 'issue',
+      title: 'El total no suma el envío',
+      status: 'waiting',
+      github: 'open',
+      runs: 0,
+      listed: true,
+    },
+  ],
+  previews: [],
+  github: [],
+  apps: {},
+  linear: [],
+};
+const message = (n: number, login: string | null, text: string, more: Record<string, unknown> = {}) => ({
+  id: String(n),
+  n,
+  author: login ?? 'ronin',
+  login,
+  fromAgent: login === null,
+  at: AT,
+  text,
+  status: 'done',
+  replyTo: null,
+  ...more,
+});
+const chatView = (more: Record<string, unknown> = {}) => ({
+  id: null,
+  kind: 'item',
+  title: null,
+  branch: null,
+  canWrite: true,
+  messages: [],
+  more: false,
+  unread: false,
+  session: { mode: 'ask', model: '', effort: '', context: null, working: null, waiting: null },
+  options: { models: [], skills: [], change: { allowed: true, reason: null }, files: { max: 5, maxBytes: 10 * 1024 * 1024, types: ['.png', '.md'] } },
+  ...more,
+});
+
+let chat: ReturnType<typeof chatView>;
+let answerSend: (r: Response) => void;
+const posts: Array<{ path: string; body: BodyInit | null | undefined }> = [];
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+
+beforeEach(() => {
+  vi.resetModules();
+  localStorage.clear();
+  chat = chatView();
+  posts.length = 0;
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      if (init?.method === 'POST') {
+        posts.push({ path, body: init.body });
+        if (path === '/api/chat/messages') return new Promise<Response>((done) => (answerSend = done));
+        return json({ ok: true });
+      }
+      if (path === '/api/snapshot') return json(SNAP);
+      if (path === '/api/follows') return json({ follows: [] });
+      if (path === '/api/chat') return json(chat);
+      if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
+
+      return json({});
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function open(path = '/') {
+  history.replaceState(null, '', path);
+  const { Shell } = await import('../Shell.js');
+  const { queryClient } = await import('../state.js');
+  render(
+    <QueryClientProvider client={queryClient}>
+      <Shell />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.querySelector('#shell:not([hidden])')).not.toBeNull());
+}
+const shell = () => document.getElementById('shell')!;
+const box = () => screen.queryByRole('textbox', { name: 'Mensaje para ronin' });
+
+describe('the chat in the right column (#1078)', () => {
+  it('starts empty with a title that says where it is, and the box', async () => {
+    // Arrange
+    await open('/');
+    const home = await screen.findByRole('heading', { name: '¿En qué trabajamos?' });
+    cleanup();
+    vi.resetModules();
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+
+    // Assert
+    expect(home).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '¿Qué hacemos con #14?' })).toBeTruthy();
+    expect(box()?.getAttribute('placeholder')).toBe('Pregunta o pide un cambio');
+  });
+
+  it("puts the person's own on the right, someone else's on the left with their name, and ronin's as text", async () => {
+    // Arrange
+    chat = chatView({
+      id: 'c1',
+      unread: true,
+      messages: [message(1, 'ana-dev', 'Revisa el envío'), message(2, 'luis-qa', 'Y el descuento'), message(3, null, 'Ya lo **reviso**')],
+    });
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+    await screen.findByText('Revisa el envío');
+
+    // Assert
+    const of = (n: string) => document.querySelector(`.ctx .msg[data-n="${n}"]`)!;
+    expect([of('1').className, of('2').className, of('3').className]).toEqual(['msg mine', 'msg team', 'msg ai']);
+    expect(of('2').querySelector('.who b')?.textContent).toBe('luis-qa');
+    expect(of('3').querySelector('.md strong')?.textContent).toBe('reviso');
+    await waitFor(() => expect(posts.map((p) => [p.path, p.body])).toContainEqual(['/api/chat/c1/read', JSON.stringify({ n: 3 })]));
+  });
+
+  it('sends with Ctrl+Enter to the open item, with its id, and shows the message before the answer', async () => {
+    // Arrange
+    await open('/northwind/shoppingcart/issues/14');
+    fireEvent.change((await waitFor(() => box()))!, { target: { value: '¿Por qué falla el total?' } });
+
+    // Act
+    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+
+    // Assert
+    expect(await screen.findByText('¿Por qué falla el total?')).toBeTruthy();
+    const sent = posts.find((p) => p.path === '/api/chat/messages')!.body as FormData;
+    expect([sent.get('item'), sent.get('text'), sent.get('mode'), sent.get('refs')]).toEqual([
+      'northwind/shoppingcart#14',
+      '¿Por qué falla el total?',
+      'ask',
+      '[]',
+    ]);
+    expect(String(sent.get('clientId'))).not.toBe('');
+    expect(sent.get('pageUrl')).toBe('/northwind/shoppingcart/issues/14');
+    answerSend(json({ conversation: 'c1', n: 1 }, 201));
+  });
+
+  it("shows the server's reason when the message doesn't go, and gives the text back", async () => {
+    // Arrange
+    await open('/northwind/shoppingcart/issues/14');
+    fireEvent.change((await waitFor(() => box()))!, { target: { value: 'Hola' } });
+
+    // Act
+    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+    answerSend(json({ error: 'No se puede escribir en este issue' }, 403));
+
+    // Assert
+    expect((await screen.findByRole('alert')).textContent).toBe('No se puede escribir en este issue');
+    expect((box() as HTMLTextAreaElement).value).toBe('Hola');
+  });
+
+  it('stops the answer under way with the round button while the box is empty', async () => {
+    // Arrange
+    chat = chatView({
+      id: 'c1',
+      messages: [message(1, 'ana-dev', 'Revisa el envío'), message(2, null, '', { status: 'working' })],
+      session: { ...chatView().session, working: 2, waiting: 'Espera su turno: ronin responde a otra persona' },
+    });
+    await open('/northwind/shoppingcart/issues/14');
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Detener' }));
+
+    // Assert
+    await waitFor(() => expect(posts.map((p) => p.path)).toContain('/api/chat/c1/stop'));
+    expect(screen.getByText('Espera su turno: ronin responde a otra persona')).toBeTruthy();
+  });
+
+  it('has no box for who may not write there', async () => {
+    // Arrange
+    chat = chatView({ canWrite: false });
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+
+    // Assert
+    expect(await screen.findByText('No tienes permiso para escribir aquí.')).toBeTruthy();
+    expect(box()).toBeNull();
+  });
+
+  it('hides and shows with ., with a dot on its button when there is something to read', async () => {
+    // Arrange
+    localStorage.setItem('ronin-chat', JSON.stringify({ view: 'hidden', width: 400 }));
+    chat = chatView({ id: 'c1', unread: true, messages: [message(1, null, 'Listo')] });
+    await open('/northwind/shoppingcart/issues/14');
+    const hidden = shell().classList.contains('chat-hidden');
+    const dot = await waitFor(() => document.querySelector('.chat-open .unr'));
+
+    // Act
+    fireEvent.keyDown(document, { key: '.' });
+    const shown = !shell().classList.contains('chat-hidden') && !screen.queryByRole('button', { name: 'Mostrar el chat' });
+    fireEvent.keyDown(document, { key: '.' });
+
+    // Assert
+    expect([hidden, Boolean(dot), shown]).toEqual([true, true, true]);
+    expect(shell().classList.contains('chat-hidden')).toBe(true);
+    expect(JSON.parse(localStorage.getItem('ronin-chat')!).view).toBe('hidden');
+  });
+
+  it('takes the center and the column in full screen, and comes back', async () => {
+    // Arrange
+    await open('/');
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Pantalla completa' }));
+    const full = shell().classList.contains('chat-full');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver al costado' }));
+
+    // Assert
+    expect(full).toBe(true);
+    expect(shell().classList.contains('chat-full')).toBe(false);
+  });
+
+  it('keeps its width between 300 and 640 px when its edge is dragged', async () => {
+    // Arrange
+    await open('/');
+    const grip = await screen.findByRole('separator', { name: 'Ancho del chat' });
+    const drag = (x: number) => {
+      fireEvent.mouseDown(grip);
+      fireEvent.mouseMove(document, { clientX: x });
+      fireEvent.mouseUp(document);
+      return JSON.parse(localStorage.getItem('ronin-chat')!).width as number;
+    };
+
+    // Act
+    const wide = drag(0);
+    const narrow = drag(window.innerWidth - 10);
+
+    // Assert
+    expect([wide, narrow]).toEqual([640, 300]);
+    expect(shell().style.getPropertyValue('--chat-w')).toBe('300px');
+  });
+});

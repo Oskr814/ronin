@@ -481,12 +481,13 @@ describe('the shell, in React', () => {
     expect(container.querySelector('#statusbar')?.textContent).not.toMatch(/tick lento/i);
   });
 
-  it('leaves the right column empty for the chat, with the item told by its page (#1078)', async () => {
+  it('leaves the right column to the chat, with the item told by its page (#1078)', async () => {
     const { container } = await open('/');
-    expect(container.querySelector('#ctx')?.childElementCount).toBe(0);
+    const ctx = () => container.querySelector('#ctx')!;
+    expect(ctx().querySelector('.ctx-tools')).not.toBeNull();
     fireEvent.click(container.querySelector('.item[data-id="acme/tienda#2"]')!);
     await waitFor(() => expect(page()).toBe('item'));
-    expect(container.querySelector('#ctx')?.childElementCount).toBe(0);
+    expect(ctx().textContent).not.toContain('Necesito saber cuántas cuotas');
     expect(container.querySelector('.react-page .blockbar .why')?.textContent).toContain('Bloqueado hace 1h. Necesito saber cuántas cuotas');
     expect(container.querySelector('.react-page .head')?.textContent).toContain('Linear TND-2 ↗');
     // The tabs of the items open, and closing the last one goes home.

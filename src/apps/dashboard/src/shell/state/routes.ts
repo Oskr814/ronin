@@ -16,6 +16,7 @@ import {
 } from './navigation.js';
 import { loadDetail, loadRuns, refresh } from './reading.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
+import { chatChanged, chatTextArrived } from '@apps/dashboard/src/lib/chat/events.js';
 
 // ---------- routes
 // /pedidos, /pedidos/<n> (#132), /proyectos/<n> (#954), /portal (the accounts, admins only),
@@ -194,6 +195,13 @@ function listenLive() {
   // The text of a spec's answer as it's written (#931).
   stream.addEventListener('spec-text', (event) => {
     liveTextArrived(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof liveTextArrived>[0]);
+  });
+  // The chat with ronin (#1078): a conversation changed, and the text of an answer as it's written.
+  stream.addEventListener('chat', (event) => {
+    chatChanged(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof chatChanged>[0]);
+  });
+  stream.addEventListener('chat-text', (event) => {
+    chatTextArrived(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof chatTextArrived>[0]);
   });
   // A PR's presentation asked, being made or done (#479): Archivos reads it again.
   stream.addEventListener('presentation', () => {
