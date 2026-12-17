@@ -19,12 +19,14 @@ import {
   followPath,
   movePr,
   queryClient,
+  railKey,
   readExplorations,
   readSnapshot,
   S,
   SNAPSHOT_EVERY_MS,
   SNAPSHOT_KEY,
   toggleKeysHelp,
+  undoRailKey,
   XPL_EVERY_MS,
   XPL_PAGE_EVERY_MS,
   xplRows,
@@ -37,7 +39,7 @@ import {
 // ]p and [p, the next or the previous PR that waits on a decision, from
 // anywhere: the second key of a sequence is waited for a moment. True when
 // the key was one of them (or its first half). An item's page has its own
-// keys first (pages/item).
+// keys first (pages/item). [ alone folds the sidebar (state/rail.ts).
 const KEY_SEQ_MS = 900;
 const seq = { key: null as string | null, timer: 0 };
 function nextPrKey(event: KeyboardEvent) {
@@ -47,10 +49,12 @@ function nextPrKey(event: KeyboardEvent) {
   clearTimeout(seq.timer);
   if ((prev === ']' || prev === '[') && event.key === 'p') {
     event.preventDefault();
+    if (prev === '[') undoRailKey();
     movePr(prev === ']' ? 1 : -1);
     return true;
   }
   if (event.key === ']' || event.key === '[') {
+    if (event.key === '[') railKey(event);
     seq.key = event.key;
     seq.timer = window.setTimeout(() => {
       seq.key = null;
@@ -154,7 +158,12 @@ export function Shell() {
   return (
     <ShellContext.Provider value={shellActions}>
       <Login />
-      <div className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}`} id="shell" data-m={S.m} hidden={!at || Boolean(S.login)}>
+      <div
+        className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}`}
+        id="shell"
+        data-m={S.m}
+        hidden={!at || Boolean(S.login)}
+      >
         {at ? (
           <>
             <Sidebar />

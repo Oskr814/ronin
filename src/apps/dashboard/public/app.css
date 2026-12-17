@@ -319,8 +319,9 @@ a {
 }
 
 .shell {
+  --side-w: 288px;
   display: grid;
-  grid-template-columns: 288px minmax(0, 1fr) 316px;
+  grid-template-columns: var(--side-w) minmax(0, 1fr) 316px;
   grid-template-rows: minmax(0, 1fr) 30px;
   height: 100vh;
 }
@@ -341,6 +342,111 @@ a {
   justify-content: space-between;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-3) var(--s-2);
+}
+/* The sidebar folded to a rail of icons (#1077): « and [ fold it. A phone has no rail. */
+.brand .seal {
+  margin-left: auto;
+}
+.side-fold {
+  flex: none;
+  padding: 2px var(--s-2);
+  border-radius: 5px;
+  color: var(--muted);
+}
+.side-fold:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail-col {
+  display: none;
+}
+@media (max-width: 760px) {
+  .side-fold {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .shell.rail {
+    --side-w: 52px;
+  }
+  .shell.rail .side > :not(.rail-col) {
+    display: none;
+  }
+  .shell.rail .rail-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 0;
+    padding: var(--s-3) 0;
+  }
+}
+.rail-list,
+.rail-repo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+}
+.rail-list {
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rail-repo,
+.rail-col .rail-open {
+  flex: none;
+  position: relative;
+  margin-top: var(--s-3);
+}
+.rail-repo::before,
+.rail-open::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--s-2));
+  left: calc(50% - 12px);
+  width: 24px;
+  border-top: 1px solid var(--rule);
+}
+.rail-col button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.rail-col button:hover,
+.rail-col button[aria-current='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail-col button:focus-visible {
+  outline-offset: -2px;
+}
+.rail-col svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The button's tooltip, not the icon's own. */
+.rail-col button > * {
+  pointer-events: none;
+}
+.rail-col .dot {
+  margin: 0;
+}
+.rail-col .ws-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11px;
 }
 /* The workspace and its menu (#708): rows of the same height, the dashboard's spacing. */
 .ws-trigger {
@@ -2881,7 +2987,7 @@ details.ev-box .tc {
 /* reviewing an exploration PR (#93) */
 @media (min-width: 1181px) {
   .shell.wide {
-    grid-template-columns: 288px minmax(0, 1fr);
+    grid-template-columns: var(--side-w) minmax(0, 1fr);
   }
   .shell.wide .ctx {
     display: none;
@@ -3655,12 +3761,19 @@ details.sec li {
 /* a PR's files (#111) */
 .doc.files {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
+}
+/* The tree, hidden until asked for (#1077): the diffs take the whole width. */
+.doc.files.with-tree {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+.doc.files.with-tree .ftree {
+  display: flex;
 }
 .ftree {
   border-right: 1px solid var(--rule);
-  display: flex;
+  display: none;
   flex-direction: column;
   min-height: 0;
   background: var(--side);
@@ -3681,8 +3794,7 @@ details.sec li {
   font-size: 12.5px;
   padding: var(--s-1) var(--s-2);
 }
-.ftreex,
-.ftreebtn {
+.ftreex {
   display: none;
 }
 .fdir {
@@ -3834,6 +3946,52 @@ details.sec li {
   border-bottom: 1px solid var(--rule);
   font-size: 12.5px;
   color: var(--muted);
+}
+/* The tree's button, first in the toolbar, with its tooltip under it, as in GitHub (#1077). */
+.ftool .tree-tg {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--ink-2);
+}
+.ftool .tree-tg:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ftool .tree-tg svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ftool .tree-tg::after {
+  position: absolute;
+  top: calc(100% + var(--s-1));
+  left: 0;
+  z-index: 30;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 6px;
+  background: var(--ink-2);
+  color: var(--bg);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ftool .tree-tg:focus-visible::after {
+  content: attr(data-tip);
+}
+@media (hover: hover) {
+  .ftool .tree-tg:hover::after {
+    content: attr(data-tip);
+  }
 }
 .ftool .seg {
   display: inline-flex;
@@ -3989,6 +4147,8 @@ table.fdiff {
     12px/1.55 'JetBrains Mono',
     ui-monospace,
     monospace;
+  /* As in GitHub: === reads as three signs. */
+  font-variant-ligatures: none;
 }
 table.fdiff col.cn {
   width: 46px;
@@ -4006,53 +4166,76 @@ table.fdiff td.n {
   user-select: none;
   white-space: nowrap;
 }
-/* The code's colors in Archivos (#657): highlight.js's classes, on the
-   theme's tokens. The diff's own colors (added, removed) stay the rows'. */
+/* The code's colors in Archivos (#657): highlight.js's classes, with
+   GitHub's colors (Primer, #1077), and so the rows (added, removed, a
+   hunk's head). */
 :root,
 :root[data-theme='dark'] {
-  --syn-keyword: #c58ae0;
-  --syn-string: #8fc27f;
-  --syn-number: #e0a35c;
-  --syn-comment: #6b7287;
-  --syn-title: #7fa8f0;
-  --syn-type: #5fc4b0;
-  --syn-attr: #e4c06a;
-  --syn-meta: #e07f6b;
+  --syn-ink: #e6edf3;
+  --syn-keyword: #ff7b72;
+  --syn-string: #a5d6ff;
+  --syn-number: #79c0ff;
+  --syn-comment: #8b949e;
+  --syn-title: #d2a8ff;
+  --syn-type: #ffa657;
+  --syn-tag: #7ee787;
+  --syn-attr: #79c0ff;
+  --syn-meta: #ffa657;
+  --diff-add: #2ea04326;
+  --diff-add-n: #3fb9504d;
+  --diff-del: #f851491a;
+  --diff-del-n: #f8514966;
+  --diff-hunk: #388bfd1a;
+  --diff-hunk-ink: #9198a1;
 }
 :root[data-theme='light'] {
-  --syn-keyword: #8a3fb0;
-  --syn-string: #2f7a2a;
-  --syn-number: #a35a0c;
-  --syn-comment: #737b8c;
-  --syn-title: #2f5fc4;
-  --syn-type: #0f7f6c;
-  --syn-attr: #8a6a10;
-  --syn-meta: #b8432d;
+  --syn-ink: #1f2328;
+  --syn-keyword: #cf222e;
+  --syn-string: #0a3069;
+  --syn-number: #0550ae;
+  --syn-comment: #59636e;
+  --syn-title: #8250df;
+  --syn-type: #953800;
+  --syn-tag: #116329;
+  --syn-attr: #0550ae;
+  --syn-meta: #953800;
+  --diff-add: #dafbe1;
+  --diff-add-n: #aceebb;
+  --diff-del: #ffebe9;
+  --diff-del-n: #ffcecb;
+  --diff-hunk: #ddf4ff;
+  --diff-hunk-ink: #59636e;
 }
-.hl :is(.hljs-keyword, .hljs-built_in, .hljs-literal, .hljs-selector-tag, .hljs-doctag) {
+.hl :is(.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-doctag) {
   color: var(--syn-keyword);
 }
 .hl :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag, .hljs-symbol) {
   color: var(--syn-string);
 }
-.hl :is(.hljs-number, .hljs-variable.constant_, .hljs-bullet) {
+.hl :is(.hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-bullet) {
   color: var(--syn-number);
 }
 .hl :is(.hljs-comment, .hljs-quote) {
   color: var(--syn-comment);
-  font-style: italic;
 }
 .hl :is(.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class) {
   color: var(--syn-title);
 }
-.hl :is(.hljs-type, .hljs-class .hljs-title, .hljs-title.class_, .hljs-name, .hljs-tag) {
+.hl :is(.hljs-type, .hljs-class .hljs-title, .hljs-title.class_) {
   color: var(--syn-type);
+}
+.hl .hljs-name {
+  color: var(--syn-tag);
 }
 .hl :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-template-variable) {
   color: var(--syn-attr);
 }
-.hl :is(.hljs-meta, .hljs-deletion, .hljs-subst, .hljs-link) {
+.hl :is(.hljs-meta, .hljs-deletion, .hljs-link) {
   color: var(--syn-meta);
+}
+/* The code inside a string (`${…}`), and a tag's signs: as the rest of the code. */
+.hl :is(.hljs-subst, .hljs-tag) {
+  color: var(--syn-ink);
 }
 .hl .hljs-emphasis {
   font-style: italic;
@@ -4060,27 +4243,32 @@ table.fdiff td.n {
 .hl .hljs-strong {
   font-weight: 600;
 }
+table.fdiff td.c {
+  color: var(--syn-ink);
+}
 table.fdiff td.c .m {
   display: inline-block;
   width: 12px;
-  color: var(--faint);
+  opacity: 0.7;
   user-select: none;
 }
 table.fdiff tr.add td,
 table.fdiff td.add {
-  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  background: var(--diff-add);
 }
 table.fdiff tr.del td,
 table.fdiff td.del {
-  background: color-mix(in srgb, var(--crit) 13%, transparent);
+  background: var(--diff-del);
 }
 table.fdiff tr.add td.n,
 table.fdiff td.n.add {
-  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  background: var(--diff-add-n);
+  color: var(--syn-ink);
 }
 table.fdiff tr.del td.n,
 table.fdiff td.n.del {
-  background: color-mix(in srgb, var(--crit) 20%, transparent);
+  background: var(--diff-del-n);
+  color: var(--syn-ink);
 }
 table.fdiff td.none {
   background: var(--raise);
@@ -4089,8 +4277,8 @@ table.fdiff.split td.c + td.n {
   border-left: 1px solid var(--rule);
 }
 table.fdiff tr.fhunk td {
-  background: var(--run-bg);
-  color: var(--run);
+  background: var(--diff-hunk);
+  color: var(--diff-hunk-ink);
   padding: var(--s-1) var(--s-2);
   font-size: 11.5px;
   white-space: nowrap;
@@ -4832,7 +5020,8 @@ table.fdiff td.asked {
 }
 @media (max-width: 1180px) {
   .shell {
-    grid-template-columns: 260px minmax(0, 1fr);
+    --side-w: 260px;
+    grid-template-columns: var(--side-w) minmax(0, 1fr);
   }
   .ctx {
     display: none;
@@ -4963,17 +5152,12 @@ table.fdiff td.asked {
     display: block;
     overflow: visible;
   }
-  .doc.files .ftree {
-    display: none;
-  }
-  .doc.files.tree .ftree {
-    display: flex;
+  .doc.files.with-tree .ftree {
     position: fixed;
     inset: 0;
     z-index: 20;
   }
-  .doc.files.tree .ftreex,
-  .ftreebtn {
+  .doc.files.with-tree .ftreex {
     display: inline-flex;
   }
   .fdiffs {
@@ -12427,7 +12611,8 @@ select.cv-pill {
    the toolbar, which stays on top while scrolling. */
 .ftool .cmt-nav {
   display: flex;
-  flex: 1 1 100%;
+  /* A row with only the tree's button before it. */
+  flex: 1 1 calc(100% - 30px - var(--s-3));
   align-items: center;
   gap: var(--s-2);
   min-width: 0;

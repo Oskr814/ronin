@@ -209,6 +209,60 @@ const PRESENTED = {
   },
 };
 
+describe('Archivos, its tree (#1077)', () => {
+  const shownTree = () => document.getElementById('doc')!.classList.contains('with-tree');
+
+  it('starts hidden, and the button shows it and hides it', async () => {
+    // Arrange
+    show(person());
+    // The file's first render loads the page's parts: more than the usual second on a busy machine.
+    const open = await screen.findByRole('button', { name: 'Mostrar los archivos' }, { timeout: 4000 });
+    const atFirst = shownTree();
+
+    // Act
+    fireEvent.click(open);
+    const opened = shownTree();
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar los archivos' }));
+
+    // Assert
+    expect([atFirst, opened, shownTree()]).toEqual([false, true, false]);
+    expect(open.getAttribute('data-tip')).toBe('Mostrar los archivos \\');
+    expect(document.querySelector('.ftool')!.firstElementChild).toBe(open);
+  });
+
+  it('opens with the key \\, not while something is written, and choosing a file leaves it open', async () => {
+    // Arrange
+    show(person());
+    await screen.findByText('0 / 2 vistos');
+    const filter = screen.getByRole('searchbox', { name: 'Filtrar archivos' });
+
+    // Act
+    filter.focus();
+    fireEvent.keyDown(filter, { key: '\\' });
+    const writing = shownTree();
+    filter.blur();
+    fireEvent.keyDown(document.body, { key: '\\' });
+    fireEvent.click(document.querySelector('.ffile[data-path="web/src/orden.ts"]')!);
+
+    // Assert
+    expect(writing).toBe(false);
+    expect(shownTree()).toBe(true);
+  });
+
+  it('on a phone, where it covers the diffs, closes when a file is chosen', async () => {
+    // Arrange
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    show(person());
+    fireEvent.click(await screen.findByRole('button', { name: 'Mostrar los archivos' }));
+
+    // Act
+    fireEvent.click(document.querySelector('.ffile[data-path="web/src/orden.ts"]')!);
+
+    // Assert
+    expect(shownTree()).toBe(false);
+  });
+});
+
 describe('Archivos', () => {
   it('comments a range of lines at once, with a suggestion', async () => {
     show(person());
@@ -879,6 +933,8 @@ describe('Archivos', () => {
     expect(row('web/src/Lista.tsx')?.querySelector('.talk')?.textContent).toBe('1');
     await waitFor(() => expect(row('web/src/orden.ts')).toBeNull());
     expect(document.querySelectorAll('.fcard')).toHaveLength(1);
+    // Said in the toolbar too: the tree may be hidden.
+    expect(document.querySelector('.ftool')?.textContent).toContain('1 de 2 archivos');
   });
 
   it('leaves a change asked from a selection on its lines, as a thread with its state and its commit (#960)', async () => {

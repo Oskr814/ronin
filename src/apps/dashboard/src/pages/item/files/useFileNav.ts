@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { landOn } from '@apps/dashboard/src/lib/motion.js';
 import { keepView } from '@apps/dashboard/src/lib/view-state.js';
 import { fileAnchor, type PrFile } from './diff.js';
 import { takeJump, type PrFiles } from './model.js';
+import { scrollToStay } from './scrollToStay.js';
 
 interface Args {
   key: string;
@@ -34,7 +36,8 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
   const go = (path: string, comment?: string, thread?: string) => {
     inView.current = path;
     setCur(path);
-    setTree(false);
+    // On a phone the tree covers the diffs: choosing a file closes it.
+    if (isMobile()) setTree(false);
     const file = data?.files.find((f) => f.path === path);
     if (file && isFolded(file) && (thread || !viewed.has(path))) setFold({ ...fold, [path]: false });
     scrollTo.current = { path, comment, thread };
@@ -47,9 +50,9 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     if (!to) return;
     scrollTo.current = null;
     const file = document.getElementById(fileAnchor(to.path));
-    file?.scrollIntoView({ block: 'start' });
     const comment = to.comment ? document.getElementById(`p-${to.comment}`) : to.thread ? (file?.querySelector<HTMLElement>(to.thread) ?? null) : null;
-    comment?.scrollIntoView({ block: 'center' });
+    if (comment) scrollToStay(comment, 'center');
+    else if (file) scrollToStay(file);
     landOn(comment ?? file);
   });
 
