@@ -51,7 +51,9 @@ export function Composer(p: ComposerProps) {
     if (!el) return;
 
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    // The box is content-box: its height leaves out the padding, and scrollHeight includes it.
+    const { paddingTop, paddingBottom } = getComputedStyle(el);
+    el.style.height = `${el.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)}px`;
   }, [p.text]);
   const send = () => {
     if (!p.disabled && p.canSend) p.onSend();
