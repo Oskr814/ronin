@@ -104,6 +104,12 @@ vi.mock('@domains/model/repo-issues.js', () => ({
 }));
 const readSpecPrs = vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []);
 const specPathsOfPr = vi.fn();
+// The spec's file on the main branch, without git.
+vi.mock('@domains/spec/spec-content.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchOriginMain: async () => {},
+  readSpecFile: async () => '# El total',
+}));
 vi.mock('@domains/spec/start.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readSpecPrs: (...args: unknown[]) => readSpecPrs(...args),
@@ -1204,6 +1210,27 @@ describe('without Claude quota', () => {
 
     // Assert
     expect(readSpecPrs).not.toHaveBeenCalled();
+  });
+
+  it('unblocks the work of a delegated issue that became a spec, once its plan replaced the fix', async () => {
+    // Arrange
+    specFlags.clear();
+    model.writes.length = 0;
+    gate.wait = null;
+    const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
+    (model as { workOfChange?: unknown }).workOfChange = { workId: '7', ref, key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' };
+    readSpecPrs.mockResolvedValueOnce([{ number: 45, state: 'MERGED', isDraft: false, headRefName: 'ronin/eng-12/spec' }]);
+    specPathsOfPr.mockResolvedValueOnce(['docs/ronin/specs/a.md']);
+
+    // Act
+    await discoverAssignedSpecs([45]);
+    delete (model as { workOfChange?: unknown }).workOfChange;
+
+    // Assert
+    const names = model.writes.map((w) => w.split(' ')[0]);
+    expect(names.slice(-1)).toEqual(['unblock']);
+    expect(names).toContain('claim');
+    expect(specFlags.get(45)).toBe('done');
   });
 
   it('forgets a spec PR handed to ronin that was closed without merging', async () => {

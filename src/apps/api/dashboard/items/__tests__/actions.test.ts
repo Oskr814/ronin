@@ -214,6 +214,7 @@ describe('listActions', () => {
     expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'close-issue']);
     expect(ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '' }] }), undefined, 'Oskr814', APPS))).toEqual([
       'unblock',
+      'spec',
       'pause-work',
       'finish-work',
       'discard-work',
@@ -256,6 +257,31 @@ describe('listActions', () => {
     for (const action of actions.filter((a) => a.id !== 'pause-work')) expect(action).not.toHaveProperty('text');
     expect(actions[0].direct).toBeUndefined();
     expect(actions[3].help).toContain('Linear lo muestra cerrado como no planeado');
+  });
+
+  it('offers a delegated issue blocked before any pull request to become a spec instead, and no unblocking while it goes on', () => {
+    // Arrange
+    const linear = gh({ issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'blocked' as const, slices: [] }] });
+    const talking = gh({
+      issues: linear.issues,
+      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false }],
+    });
+    const fixing = gh({ issues: [{ ...linear.issues[0], prs: [849] }] });
+
+    // Act
+    const work = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
+    const issue = listActions({ kind: 'issue', number: 844 }, gh(), undefined, 'Oskr814', APPS);
+    const during = listActions(WORK_REF, talking, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
+    const withPr = listActions({ kind: 'issue', number: 844, pr: 849 }, gh(), undefined, 'Oskr814', APPS);
+
+    // Assert
+    expect(ids(work)).toEqual(['unblock', 'spec', 'pause-work', 'finish-work', 'discard-work']);
+    expect(work[1]).toMatchObject({ label: 'Convertir en spec', opens: 'spec', apps: APPS, text: { required: false } });
+    expect(work[1].help).toContain('sigue bloqueado');
+    expect(ids(issue).slice(0, 2)).toEqual(['unblock', 'spec']);
+    expect(ids(during)).toEqual(['pause-work', 'spec-stop', 'finish-work', 'discard-work']);
+    expect(ids(withPr)).not.toContain('spec');
+    expect(ids(listActions(WORK_REF, fixing, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS))).not.toContain('spec');
   });
 
   it('offers a work of another tracker to retry or discard its writes that did not go out, on its PR when it has one', () => {

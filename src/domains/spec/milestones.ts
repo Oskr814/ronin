@@ -9,11 +9,13 @@ import type { SpecSession } from './store.js';
 // its outbox: only the milestones, never the conversation itself, which
 // stays in ronin. Asked for: In Progress, ronin assigned, and a comment
 // with the link to the conversation. Its pull request open: In Review, with
-// the decisions. Stopped: back to how it was, unassigned, said so. The
+// the decisions. Stopped: back to how it was, unassigned, said so; a
+// delegated issue that was becoming a spec stays ronin's, blocked. The
 // merge and the slices go as they always did. In the active repo; a
 // failure is logged, never the conversation's.
 
-export type Milestone = { kind: 'started'; by: string } | { kind: 'pr'; number: number; url: string; decisions: string } | { kind: 'stopped'; by: string };
+export type Milestone =
+  { kind: 'started'; by: string } | { kind: 'pr'; number: number; url: string; decisions: string } | { kind: 'stopped'; by: string; delegated?: boolean };
 
 export async function workTargetOf(db: Db, session: Pick<SpecSession, 'workId' | 'issueNumber'>): Promise<WorkTarget | null> {
   if (!session.workId) return null;
@@ -27,6 +29,15 @@ export async function workTargetOf(db: Db, session: Pick<SpecSession, 'workId' |
     .executeTakeFirst();
 
   return ref ? { connectionId: ref.connection_id, kind: 'work', id: ref.external_id } : null;
+}
+
+// Whether its work was delegated before the spec: a spec of an issue
+// nobody took leaves it new.
+async function delegatedWork(db: Db, session: Pick<SpecSession, 'workId'>): Promise<boolean> {
+  if (!session.workId) return false;
+  const work = await db.selectFrom('works').select('state').where('id', '=', session.workId).executeTakeFirst();
+
+  return work !== undefined && work.state !== 'new';
 }
 
 // The conversation's page in the dashboard: the issue's.
@@ -48,7 +59,9 @@ export function milestoneComment(session: Pick<SpecSession, 'item'>, m: Mileston
       ...(m.decisions ? [`Decisiones:\n\n${m.decisions}`] : []),
     ].join('\n\n');
 
-  return `${m.by} detuvo el spec: el issue vuelve a quedar sin tomar.`;
+  return m.delegated
+    ? `${m.by} detuvo el spec: el issue sigue delegado a ronin, bloqueado hasta que se responda lo que preguntó.`
+    : `${m.by} detuvo el spec: el issue vuelve a quedar sin tomar.`;
 }
 
 export async function announce(db: Db, session: SpecSession, m: Milestone): Promise<void> {
@@ -56,8 +69,10 @@ export async function announce(db: Db, session: SpecSession, m: Milestone): Prom
     const target = await workTargetOf(db, session);
     if (target === null) return;
     const writes = modelWrites('spec');
-    await writes.specMilestone(target, m.kind === 'started' ? 'in_progress' : m.kind === 'pr' ? 'in_review' : null, { assign: m.kind !== 'stopped' });
-    await writes.comment(target, milestoneComment(session, m));
+    const stop = m.kind === 'stopped' ? { ...m, delegated: await delegatedWork(db, session) } : m;
+    const assign = stop.kind !== 'stopped' || stop.delegated === true;
+    await writes.specMilestone(target, m.kind === 'started' ? 'in_progress' : m.kind === 'pr' ? 'in_review' : null, { assign });
+    await writes.comment(target, milestoneComment(session, stop));
   } catch (error) {
     log.error(`spec ${session.issueKey}: no se pudo anotar en el tracker (${m.kind})`, error);
   }

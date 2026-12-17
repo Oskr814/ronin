@@ -31,6 +31,7 @@ describe("a spec's milestones in the tracker", () => {
       decisions: '- ¿Por cliente? → Sí.',
     });
     const stopped = milestoneComment(session, { kind: 'stopped', by: 'luis-qa' });
+    const delegated = milestoneComment(session, { kind: 'stopped', by: 'luis-qa', delegated: true });
 
     // Assert
     expect(started).toBe(
@@ -40,5 +41,6 @@ describe("a spec's milestones in the tracker", () => {
       'El spec está en el pull request [#212](https://github.com/northwind/shoppingcart/pull/212), como draft. Aprobarlo arranca las slices.\n\nDecisiones:\n\n- ¿Por cliente? → Sí.',
     );
     expect(stopped).toBe('luis-qa detuvo el spec: el issue vuelve a quedar sin tomar.');
+    expect(delegated).toBe('luis-qa detuvo el spec: el issue sigue delegado a ronin, bloqueado hasta que se responda lo que preguntó.');
   });
 });
