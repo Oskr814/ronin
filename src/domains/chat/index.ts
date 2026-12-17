@@ -7,6 +7,7 @@ export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
 export { stopAnswer, sweepChats, wake } from './lifecycle.js';
 export {
   addMessage,
+  chooseSession,
   dropConversation,
   findConversation,
   getConversation,
@@ -16,6 +17,7 @@ export {
   listHistory,
   listMessages,
   markRead,
+  nameConversation,
   openConversation,
   sentInWorkspace,
   startConversation,

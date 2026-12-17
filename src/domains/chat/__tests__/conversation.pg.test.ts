@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { ChatConversation } from '../conversation.js';
-import { addMessage, getSession, listMessages, takeQueued, updateMessage } from '../store.js';
+import { addMessage, chooseSession, getSession, listMessages, takeQueued, updateMessage } from '../store.js';
 import { answered, newConversation, says, serving, type Turn } from './helpers.js';
 
 // A person's session of the chat while its process runs (#1079), on a real
@@ -93,6 +93,32 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
     expect((await shown(conversation.id)).map(([, , text]) => text)).toContain('Contexto nuevo: ronin sigue con un resumen de lo anterior.');
     expect((await shown(conversation.id, LUIS)).map(([, , text]) => text)).not.toContain('Contexto nuevo: ronin sigue con un resumen de lo anterior.');
     expect(await getSession(db, conversation.id, ANA)).toMatchObject({ checkout: '/trabajo/otra' });
+  });
+
+  it('starts its agent again on the same context when the person chose another model, from the next turn', async () => {
+    // Arrange
+    const conversation = await newConversation(db);
+    await says(db, conversation, ANA, 'Primera');
+    const { chat, agents } = await serving(db, conversation, ANA, [], {
+      choice: async () => {
+        const now = (await getSession(db, conversation.id, ANA))!;
+
+        return { model: now.model, effort: now.effort };
+      },
+    });
+    await chat.turn();
+    await chooseSession(db, conversation, ANA, { model: 'haiku', effort: 'low' });
+    await says(db, conversation, ANA, 'Segunda');
+
+    // Act
+    await chat.turn();
+
+    // Assert
+    expect(agents).toHaveLength(2);
+    expect(agents[0]!.stopped).toBe(true);
+    expect(agents[1]).toMatchObject({ resume: 'session-1', choice: { model: 'haiku', effort: 'low' } });
+    expect(agents[1]!.asked[0]).toContain('Segunda');
+    expect(agents[1]!.asked[0]).not.toContain('INTRO');
   });
 
   it('tries again once with a new context when the session it resumed does not answer', async () => {

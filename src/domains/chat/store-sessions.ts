@@ -108,6 +108,19 @@ export async function updateSession(db: Db, conversation: Conversation, login: s
   changed(db, conversation);
 }
 
+// What the person chose for their session (the mode, the model, the
+// effort), which is made the first time. A process already up runs its next
+// turn with them (conversation.ts).
+export async function chooseSession(
+  db: Db,
+  conversation: Conversation,
+  login: string,
+  choice: Partial<Pick<ChatSession, 'mode' | 'model' | 'effort'>>,
+): Promise<void> {
+  await ensureSession(db, conversation.id, login);
+  await updateSession(db, conversation, login, choice);
+}
+
 // Who starts its process: only one caller gets it, from `from` (an idle
 // session, or one whose process is gone, by its pid). One starting that
 // never got a process counts as gone after START_MINUTES.

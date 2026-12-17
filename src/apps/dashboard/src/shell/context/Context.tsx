@@ -4,10 +4,12 @@ import { itemById, queryClient, S } from '../state.js';
 import { chatShown, hideChat, newChat, showChat, toggleChatFull } from '../state/chat.js';
 import { ChatThread } from './ChatThread.js';
 import { Grip } from './Grip.js';
+import { History } from './History.js';
 
 // The right column: the chat with ronin (#1078). The open item's
 // conversation, or the workspace's when none is open. Without a bar on top:
-// its buttons float in the corner. Hidden, a button on the right edge shows
+// its buttons float in the corner: without an item, the person's
+// conversations in the workspace and a new one. Hidden, a button on the right edge shows
 // it again, with a dot when there's something to read.
 // What it had before is where it belongs: an item's links, checks, runs,
 // slices and notices on its page (pages/item), a project's issues on
@@ -25,6 +27,7 @@ export function Context({ wide }: { wide: boolean }) {
       <aside className="ctx" id="ctx" aria-label="Chat con ronin">
         {!full && <Grip />}
         <div className="ctx-tools">
+          {!item && <History />}
           {!item && Boolean(data?.messages.length) && (
             <button
               type="button"

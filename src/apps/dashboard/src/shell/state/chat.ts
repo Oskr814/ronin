@@ -90,6 +90,12 @@ export function newChat() {
   changed();
 }
 
+// One of the person's own in the workspace, chosen in Conversaciones.
+export function openChat(conversation: string) {
+  S.chat.conversation = conversation;
+  changed();
+}
+
 // The workspace's conversation the first message started.
 export function chatStarted(conversation: string) {
   if (S.chat.conversation === conversation) return;
