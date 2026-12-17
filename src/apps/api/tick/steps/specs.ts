@@ -169,6 +169,9 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       await commentOnPr(pr.number, `🚀 Started: tracked in ${issue.url}`, 'spec-started');
       // The plan leaves the work's tasks, which the issue shows as its checklist.
       await runPlan(issue.task, specPaths);
+      // A delegated issue that waited for an answer and became a spec
+      // instead: planned now, its slices go on where its fix stopped.
+      await modelWrites().unblock(issue.task.target, null);
       if (issue.task.number !== null) started.push({ number: issue.task.number, title: `[spec] ${title}`, url: issue.url, direct: false, attempts: 0 });
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —

@@ -2,7 +2,7 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { appsTouched } from '@domains/runtime/manifest.js';
 import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
-import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView } from '../types.js';
+import type { ItemDetail, ItemRef, RepoGithub, ActionId, ActionView, IssueView } from '../types.js';
 import { closeWorkActions, linkActions, pauseActions, pausedUnblock, pendingActions, stuckActions, unblockAction } from './parts.js';
 import { actionComment } from './view.js';
 import { sliceOfIssue } from '../detail.js';
@@ -60,6 +60,7 @@ export function specIssueOf(ref: ItemRef): string | null {
 function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefined): ActionView[] {
   const issue = specIssueOf(ref);
   const open = issue !== null ? gh?.specs?.find((s) => s.issue === issue) : undefined;
+  const delegated = actions.some((a) => a.id === 'unblock');
   if (!open)
     return actions.map((a) => {
       if (a.id !== 'spec') return a;
@@ -67,9 +68,11 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
 
       return {
         ...rest,
-        command: 'pedir un spec',
+        command: delegated ? 'convertir en spec' : 'pedir un spec',
         opens: 'spec' as const,
-        help: 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Abres el pull request cuando quieras; termina al mergearlo.',
+        help: delegated
+          ? 'En vez de responder lo que ronin preguntó, ronin analiza el issue y el código y conversa contigo aquí mientras escribe el spec. El issue sigue bloqueado mientras tanto; al aprobar el spec, ronin lo implementa en slices en lugar del arreglo directo.'
+          : 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Abres el pull request cuando quieras; termina al mergearlo.',
         text: {
           required: false,
           label: 'Por dónde empezar (opcional)',
@@ -78,7 +81,8 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
       };
     });
 
-  const kept = actions.filter((a) => a.id !== 'spec' && a.id !== 'assign');
+  // Nor unblocking it: its single fix would run alongside the spec.
+  const kept = actions.filter((a) => a.id !== 'spec' && a.id !== 'assign' && a.id !== 'unblock');
   // Its pull request, once there's a draft and nobody asked for it yet; with
   // it open, the issue is like any with its pull request, and its spec ends
   // when it's merged.
@@ -100,7 +104,7 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
     label: 'Detener el spec',
     command: 'detener el spec',
     opens: 'spec-stop',
-    help: `Borra el borrador y el issue vuelve a quedar sin tomar. La conversación que pidió ${open.requestedBy} queda en el issue.`,
+    help: `Borra el borrador y el issue ${delegated ? 'sigue delegado a ronin, bloqueado como estaba' : 'vuelve a quedar sin tomar'}. La conversación que pidió ${open.requestedBy} queda en el issue.`,
     preview: '',
   };
   const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
@@ -111,6 +115,25 @@ function withSpec(actions: ActionView[], ref: ItemRef, gh: RepoGithub | undefine
 }
 
 const CLOSES_ITEM: ReadonlySet<ActionId> = new Set(['close-issue', 'finish-work', 'discard-work']);
+
+// A delegated issue that ronin left waiting for an answer, before any pull
+// request of its: instead of answering, it can become a spec. Its work stays
+// blocked while the spec goes on, so its single fix never runs alongside it,
+// and the spec's plan replaces that fix once it's approved.
+export function specInsteadOfFix(work: Pick<IssueView, 'status' | 'prs' | 'slices'>, pr: number | undefined): boolean {
+  return work.status === 'blocked' && pr === undefined && !work.prs?.length && work.slices.every((s) => s.prNumber === null || s.prNumber === undefined);
+}
+
+function blockedSpec(target: number | undefined, apps: string[]): Omit<ActionView, 'preview'> {
+  return {
+    id: 'spec',
+    label: 'Convertir en spec',
+    command: '/spec',
+    ...(target !== undefined ? { target } : {}),
+    apps,
+    help: '',
+  };
+}
 
 function baseActions(
   ref: ItemRef,
@@ -228,6 +251,7 @@ function baseActions(
     if (work.undelegated && ref.pr === undefined) actions.push(...pendingActions([], tracker, apps));
     actions.push(...link(work));
     actions.unshift(...stuckActions(detail, ref.pr, ''));
+    if (apps.length && specInsteadOfFix(work, ref.pr)) actions.unshift(blockedSpec(undefined, apps));
     if (work.status === 'blocked')
       actions.unshift(
         pausedUnblock({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' }, work.paused),
@@ -306,6 +330,7 @@ function baseActions(
   // Writes about it that didn't go out (#501, §7): nothing after them goes
   // until a person decides.
   actions.unshift(...stuckActions(detail, ref.number, ' a GitHub'));
+  if (issue && ref.kind === 'issue' && apps.length && specInsteadOfFix(issue, prNumber)) actions.unshift(blockedSpec(ref.number, apps));
   if (issue?.status === 'blocked') actions.unshift(pausedUnblock(unblockAction(ref.number), issue.paused));
   const pause = issue ? pauseActions(issue, ref.number) : [];
   if (issue?.paused) actions.unshift(...pause);
