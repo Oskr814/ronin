@@ -55,6 +55,13 @@ cada tick. Ver
 [`docs/superpowers/specs/2026-07-28-bug-issue-intake-design.md`](superpowers/specs/2026-07-28-bug-issue-intake-design.md)
 (diseño original, desde entonces generalizado de "solo bugs" a cualquier issue asignado).
 
+#### El chat con ronin (#1079, `domains/chat/`)
+
+En construcción, parte del épico #959: todavía no se ve en el tablero.
+
+- **Modelo** (0085): `conversations` es de un ítem, y entonces es del equipo, o de una persona en un workspace, y entonces solo la ve ella (la base no acepta una personal sin dueño). `conversation_items` dice qué ítems abren cada una. `conversation_messages` guarda los mensajes, numerados por conversación, y `conversation_sessions` la sesión de ronin de cada persona en ella, con su modo, su modelo, su contexto y hasta dónde leyó.
+- **Qué conversación abre un ítem** (`apps/api/dashboard/chat/place.ts`): un issue y su PR, la misma; un épico, la de su issue, que es la del PR de su spec. El PR de una slice tiene la de su sub-issue o, si no hay, la suya, para que la del épico no mezcle varias ramas. Un issue que ronin hace de una vez también tiene una slice, una sola y sin issue propio: su PR comparte la del issue. Si un PR ya tenía conversación cuando se vincula a un issue, el issue la toma si no tenía una; si los dos tenían, cada uno se queda con la suya.
+
 #### 1.0 La conversación del spec (#772, `domains/spec/`)
 
 _Pedir un spec_ en el tablero abre una conversación con ronin en la pestaña Issue, sin un número fijo de vueltas, mientras escribe el spec. El equipo decide cuándo abrir el PR, y termina al mergearlo.
