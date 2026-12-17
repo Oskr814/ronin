@@ -25,29 +25,61 @@ export function doc(over: Partial<Doc> = {}): Doc {
   };
 }
 
+type Action = NonNullable<ItemDetail['actions']>[number];
+
+// What the item's list offers in the head, as the server writes it (actions/decide.ts).
+const HEAD: Record<string, Pick<Action, 'label' | 'help'>> = {
+  approve: { label: 'Aprobar', help: 'Queda tu aprobación. ronin lo mergea cuando pasen los checks.' },
+  'approve-spec': { label: 'Aprobar el spec', help: 'ronin lo mergea y empieza sus slices.' },
+  'request-changes': { label: 'Pedir cambios', help: 'No se puede mergear hasta que lo apruebes o se descarte tu revisión.' },
+  merge: { label: 'Mergear', help: 'Se mergea ahora, a tu nombre.' },
+  'close-pr': { label: 'Cerrar', help: 'Se cierra sin mergear.' },
+};
+
+export function headAction(id: keyof typeof HEAD & Action['id'], target = 42): Action {
+  return { id, ...HEAD[id], command: id, target, preview: '', place: 'head', confirm: true };
+}
+
+// The head's of an open PR, like the server's list for someone who may: a
+// draft has none but a spec's, which is approved as a spec.
+function headsOf(pr: Doc | undefined): Action[] {
+  if (!pr || pr.state !== 'OPEN') return [];
+  if (/\/spec$/.test(pr.headRefName ?? '')) return [headAction('approve-spec', pr.number), headAction('close-pr', pr.number)];
+
+  return pr.isDraft ? [] : [headAction('approve', pr.number), headAction('request-changes', pr.number), headAction('close-pr', pr.number)];
+}
+
+// One of the menu's, with where it goes and whether the chat confirms it.
+export const inMenu = <T extends object>(action: T) => ({ ...action, place: 'menu' as const, confirm: true });
+
 export function detail(over: Partial<ItemDetail> = {}): ItemDetail {
+  const pr =
+    'pr' in over
+      ? over.pr
+      : doc({
+          number: 42,
+          title: 'Teléfono en la ficha',
+          author: 'ronin-bot',
+          url: 'https://github.com/acme/tienda/pull/42',
+          body: '## Qué se pidió\nEl teléfono.\n\n## Decisiones propias\nLo puse arriba.',
+          mergeable: 'MERGEABLE',
+          baseRefName: 'main',
+          headRefName: 'ronin/41/telefono',
+          isDraft: false,
+          reviewDecision: '',
+          decisions: [],
+        });
   return {
     ref: { kind: 'issue', number: 41, pr: 42 },
     ronin: 'ronin-bot',
     fetchedAt: iso(2),
     exploration: false,
     pedido: null,
-    actions: [],
     issue: doc(),
-    pr: doc({
-      number: 42,
-      title: 'Teléfono en la ficha',
-      author: 'ronin-bot',
-      url: 'https://github.com/acme/tienda/pull/42',
-      body: '## Qué se pidió\nEl teléfono.\n\n## Decisiones propias\nLo puse arriba.',
-      mergeable: 'MERGEABLE',
-      baseRefName: 'main',
-      headRefName: 'ronin/41/telefono',
-      isDraft: false,
-      reviewDecision: '',
-      decisions: [],
-    }),
     ...over,
+    pr,
+    // An exploration's is approved from its findings.
+    actions: over.actions ?? (over.exploration ? [] : headsOf(pr as Doc | undefined)),
   } as ItemDetail;
 }
 

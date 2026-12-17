@@ -11,7 +11,7 @@ import { ActionError, askReasonForRequest, listActions } from '../actions.js';
 import { refusalOf, type ActionPerson, type DecideId } from '../actions/decide.js';
 import { refIssue } from '../detail.js';
 import { personOf } from '../files.js';
-import type { ActionView, ItemRef, ListedAction } from '../types.js';
+import type { ActionView, ItemRef } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
 import type { MergeReadiness } from '@domains/develop/merge.js';
@@ -101,15 +101,10 @@ export async function detail(access: Access, id: string, login: string) {
     ...ctx.detail,
     exploration: Boolean(pr && isExplorationPr(pr)),
     linked: linkedOf(ctx),
-    actions: menuOf(await actionsOf(ctx, { login, access })),
+    // Each one with where the page draws it: the head, the menu or a thread (#1081).
+    actions: await actionsOf(ctx, { login, access }),
     pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
   };
-}
-
-// The page draws the menu's from the list; the head's and the threads' by its
-// own rules still, so they're left out until it reads them (#1081, step 3).
-function menuOf(actions: ActionView[]): ListedAction[] {
-  return actions.filter((a) => a.place === 'menu').map(({ place: _place, confirm: _confirm, ...action }) => action);
 }
 
 // A work's pull requests linked by hand (#945, #956), each with what

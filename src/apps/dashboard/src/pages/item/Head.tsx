@@ -16,8 +16,8 @@ import { githubUrl } from './components/Item/model.js';
 import { GithubChip, TrackerChip } from './components/Item/TrackerChips.js';
 import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
 
-// The head of an item's page (#85): what it is, its buttons (deciding a PR
-// of ronin's, reviewing anyone's, the actions), and where it stands. An
+// The head of an item's page (#85): what it is, its buttons (deciding its PR
+// with what the item's list offers, reviewing a draft, the actions), and where it stands. An
 // exploration PR's page is its app's (#155), headed as the app's.
 
 // The project and cycle in Linear (#101), for a repo with a Linear key.
@@ -216,7 +216,31 @@ export function Head({
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);
   if (several) facts.push(several);
   const open = review.p?.at === 'head';
-  const reviewButton = v.reviewable && (
+  // The list decides it (#1081): its head is the list's. A draft keeps the review panel.
+  const decides = v.heads.length > 0;
+  const changes = v.heads.find((a) => a.id === 'request-changes');
+  const changesButton = changes && (
+    <ReviewButton
+      v={v}
+      review={review}
+      at="head"
+      button={
+        <button
+          className="gh"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={changes.help}
+          onClick={(e) => {
+            e.stopPropagation();
+            review.open('head', 'REQUEST_CHANGES');
+          }}
+        >
+          {changes.label} ▾
+        </button>
+      }
+    />
+  );
+  const reviewButton = v.draftReview && (
     <ReviewButton
       v={v}
       review={review}
@@ -268,15 +292,16 @@ export function Head({
           )}
         </h1>
         {general}
-        {v.decidable ? (
+        {decides ? (
           <div className="hbtns">
+            {changesButton}
             <DecideBar v={v} decide={decide} />
             {actions}
           </div>
         ) : (
           reviewButton
         )}
-        {!v.decidable && actions}
+        {!decides && actions}
         {finish}
       </div>
       <div className="state">
@@ -301,7 +326,7 @@ export function Head({
         <Chips chips={chips} />
         <ChecksChip item={item} prefix={ofPr} />
         <Chips chips={reviewed} />
-        {v.decidable && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}
+        {decides && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}
         {facts.map((f, i) => (
           <span key={i}>{f}</span>
         ))}

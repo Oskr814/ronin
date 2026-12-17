@@ -69,6 +69,9 @@ export interface FilesCtx {
   // Asking ronin for a change on the spot (#491); null when it can't be asked here.
   askRonin: (() => Promise<void>) | null;
   resolve(threadId: string, resolved: boolean): Promise<void>;
+  // Whether a thread can be resolved here: the item's list offers it (#1081).
+  // Reopening one doesn't ask the list.
+  resolvable?: boolean;
   deletePending(nodeId: string): Promise<void>;
   showMore(path: string, at: string, more: number): Promise<void>;
   suggest(): void;

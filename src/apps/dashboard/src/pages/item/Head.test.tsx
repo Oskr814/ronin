@@ -5,7 +5,7 @@ import type { Snapshot } from '@apps/dashboard/src/api.js';
 import type { ItemRun } from '@apps/dashboard/src/shell/hooks.js';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { Item } from './Item.js';
-import { detail, doc, itemRead, NOW, type ItemRead } from './test-view.js';
+import { detail, doc, headAction, itemRead, NOW, type ItemRead } from './test-view.js';
 
 // What the right column told of an item and now its own page does (#1078):
 // the chips of its head's state, the notices under it, its slices under its
@@ -175,6 +175,37 @@ describe('the notices under the head', () => {
     const { container } = show();
 
     expect(notices(container)).toEqual([]);
+  });
+});
+
+describe("the head's buttons (#1081)", () => {
+  const pr = (over: Parameters<typeof doc>[0] = {}) =>
+    doc({ number: 42, author: 'beto-dev', headRefName: 'telefono', isDraft: false, mergeable: 'MERGEABLE', baseRefName: 'main', decisions: [], ...over });
+  const buttons = (container: HTMLElement) => [...container.querySelectorAll('.head .row button')].map((b) => b.textContent);
+
+  it("are the item's list: what it offers, with its labels, Mergear as the main one", () => {
+    const actions = [headAction('approve'), headAction('merge'), headAction('close-pr')];
+
+    const { container } = show({ detail: detail({ pr: pr(), actions }) });
+
+    expect(buttons(container)).toEqual(['Cerrar X', 'Aprobar A', 'Mergear']);
+    expect(screen.getByRole('button', { name: 'Mergear' }).className).toBe('btn-s primary dbtn');
+    expect(screen.getByRole('button', { name: 'Aprobar A' }).getAttribute('title')).toBe(`${headAction('approve').help} (A)`);
+  });
+
+  it("aren't there when the list offers none: neither deciding nor the review", () => {
+    const { container } = show({ detail: detail({ pr: pr(), actions: [] }) });
+
+    expect(buttons(container)).toEqual([]);
+  });
+
+  it('leave a draft its review panel, which the list does not decide', () => {
+    const { container } = show({ detail: detail({ pr: pr({ isDraft: true }) }) });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Revisar/ }));
+
+    expect(buttons(container)[0]).toBe('Revisar el pull request #42 ▾');
+    expect(container.querySelector('.head .rpanel')).not.toBeNull();
   });
 });
 

@@ -98,9 +98,11 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
             <button className="treply" onClick={() => ctx.openComposer({ path: t.path, reply: t.id, commentId: t.comments[t.comments.length - 1].id })}>
               Responder…
             </button>
-            <button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>
-              {busy ? '…' : t.isResolved ? 'Reabrir' : 'Resolver conversación'}
-            </button>
+            {(t.isResolved || ctx.resolvable) && (
+              <button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>
+                {busy ? '…' : t.isResolved ? 'Reabrir' : 'Resolver conversación'}
+              </button>
+            )}
             {canDo(ctx.item.repo, 'acciones') && (
               <button
                 className="btn-s"

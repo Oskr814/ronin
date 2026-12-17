@@ -201,6 +201,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
         ? composer.askRonin
         : null,
     resolve,
+    resolvable: Boolean(v.detail?.data?.actions?.some((a) => a.id === 'resolve-thread')),
     deletePending,
     showMore,
     suggest: composer.suggest,
