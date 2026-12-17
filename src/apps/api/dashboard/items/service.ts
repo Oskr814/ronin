@@ -11,5 +11,5 @@
 
 export { forgetReadiness, snapshot, todayWithCycles, visibleQuotas, warmDashboard } from './service/snapshot.js';
 export { filesContext, issueOfItem, itemContext, prOfItem, warmFiles, workRef } from './service/context.js';
-export { actionsOf, detail } from './service/detail.js';
+export { actionsOf, detail, mustOffer, type Viewer } from './service/detail.js';
 export { exploration, explorationContext, explorationPedidos } from './service/exploration.js';

@@ -5,8 +5,8 @@ import type { Post, RunActionDeps } from '../actions/run.js';
 import type { ItemDetail, ItemRef, RepoGithub, Wake } from '../types.js';
 
 // An item's list and running one of its actions, from the same item, as
-// actionsOf and the route do. `paths`: each app's folder; without it, the
-// apps have none.
+// actionsOf and the route do, for someone with the permission and no account
+// connected. `paths`: each app's folder; without it, the apps have none.
 
 const appsOf = (apps: string[], paths: Record<string, string>) => Object.fromEntries(apps.map((a) => [a, paths[a] ?? '']));
 
@@ -18,7 +18,7 @@ export function listActions(
   apps: string[] = [],
   paths: Record<string, string> = {},
 ) {
-  return listOf({ ref, gh, detail, apps: appsOf(apps, paths) });
+  return listOf({ ref, gh, detail, apps: appsOf(apps, paths), person: { can: true, identity: null, ronin: null } });
 }
 
 export function runAction(

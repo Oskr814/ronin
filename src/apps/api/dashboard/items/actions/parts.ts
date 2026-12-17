@@ -1,4 +1,4 @@
-import type { ItemDetail, ActionView } from '../types.js';
+import type { ActionDraft, ItemDetail } from '../types.js';
 
 // The actions that several kinds of item share: the writes that didn't go
 // out, Destrabar, closing a work, and an issue nobody delegated yet.
@@ -8,7 +8,7 @@ import type { ItemDetail, ActionView } from '../types.js';
 // Writes about it that didn't go out (#501, §7): nothing after them goes
 // until a person decides. `where`: « a GitHub» for a GitHub issue or PR;
 // a work of another tracker may have them on its tracker, or on its PR.
-export function stuckActions(detail: ItemDetail | undefined, target: number | undefined, where: string): Array<Omit<ActionView, 'preview'>> {
+export function stuckActions(detail: ItemDetail | undefined, target: number | undefined, where: string): Array<ActionDraft> {
   const stuck = detail?.stuckWrites?.flatMap((s) => s.writes) ?? [];
   if (!stuck.length) return [];
   const them = stuck.length === 1 ? 'la escritura' : `las ${stuck.length} escrituras`;
@@ -38,7 +38,7 @@ export const stuckNote = (handled: number, retry: boolean) => {
   return retry ? `${them} vuelve${handled === 1 ? '' : 'n'} a salir ya.` : `${them} no se manda${handled === 1 ? '' : 'n'}.`;
 };
 
-export function unblockAction(target: number | undefined): Omit<ActionView, 'preview'> {
+export function unblockAction(target: number | undefined): ActionDraft {
   return {
     id: 'unblock',
     label: 'Destrabar',
@@ -61,7 +61,7 @@ export function unblockAction(target: number | undefined): Omit<ActionView, 'pre
 // Pausing one of ronin's works, or resuming it (#973): once ronin is on
 // it, as the tick decides on it then. Resumed, a blocked one waits for
 // Destrabar still.
-export function pauseActions(work: { status: string; paused?: unknown }, target: number | undefined): Array<Omit<ActionView, 'preview'>> {
+export function pauseActions(work: { status: string; paused?: unknown }, target: number | undefined): Array<ActionDraft> {
   const at = target !== undefined ? { target } : {};
   if (work.paused) {
     const help = work.status === 'blocked' ? 'Vuelve al tick, pero sigue bloqueado hasta Destrabar.' : 'ronin lo retoma en el siguiente tick, donde quedó.';
@@ -87,18 +87,13 @@ export function pauseActions(work: { status: string; paused?: unknown }, target:
 }
 
 // A paused work's Destrabar: it closes the block, and the pause stays.
-export function pausedUnblock<T extends Omit<ActionView, 'preview'>>(action: T, paused: unknown): T {
+export function pausedUnblock<T extends ActionDraft>(action: T, paused: unknown): T {
   return paused ? { ...action, primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' } : action;
 }
 
 // Closing one of ronin's works (B5c): done, once it started, or discarded.
 // `target`, the issue's number where the dashboard comments the reason.
-export function closeWorkActions(
-  work: { status: string },
-  target: number | undefined,
-  tracker: string,
-  pr: number | undefined,
-): Array<Omit<ActionView, 'preview'>> {
+export function closeWorkActions(work: { status: string }, target: number | undefined, tracker: string, pr: number | undefined): Array<ActionDraft> {
   const prs = pr !== undefined ? ` El pull request #${pr} queda abierto: para cerrarlo también, usa Cerrar en el pull request.` : '';
   const why =
     target !== undefined
@@ -139,8 +134,8 @@ export function closeWorkActions(
 // GitHub issue nobody took: delegated, or a spec or an exploration asked,
 // in the model and without a comment. `repos`: its workspace's, where it'd
 // be delegated (the first one, its page's); `apps`, that one's.
-export function pendingActions(repos: string[], tracker: string, apps: string[]): Array<Omit<ActionView, 'preview'>> {
-  const actions: Array<Omit<ActionView, 'preview'>> = [
+export function pendingActions(repos: string[], tracker: string, apps: string[]): Array<ActionDraft> {
+  const actions: Array<ActionDraft> = [
     {
       id: 'assign',
       label: 'Delegar a ronin',
@@ -185,7 +180,7 @@ export function linkActions(
   detail: ItemDetail | undefined,
   open: Array<{ number: number; title: string; headRefName: string; author: string; isDraft: boolean }>,
   taken: ReadonlySet<number>,
-): Array<Omit<ActionView, 'preview'>> {
+): Array<ActionDraft> {
   if (detail?.work?.tracker !== 'Jira' || detail.work.status !== 'open') return [];
 
   const tracker = detail.work.tracker;
@@ -202,7 +197,7 @@ export function linkActions(
   });
   const opened = linked.filter((p) => p.state === 'open' && mine(p)).map((p) => option(mine(p)!));
   const refs = linked.map((p) => `#${p.number}`).join(', ');
-  const actions: Array<Omit<ActionView, 'preview'>> = [
+  const actions: Array<ActionDraft> = [
     linked.length
       ? {
           id: 'link-pr',

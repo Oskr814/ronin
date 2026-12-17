@@ -41,7 +41,7 @@ async function askPending(
   const entry = ref.pending.repos.includes(repo) ? (await visibleRepos(env.access)).find((r) => r.productRepo === repo) : undefined;
   if (!entry) throw new ActionError(`${repo} no es un repositorio de ese workspace.`);
   if (!can(env.access, repo, 'acciones')) throw new DomainError(PERM_REFUSAL.acciones, { status: 403 });
-  const action = (await actionsOf({ ...ctx, entry, ref })).find((a) => a.id === asked.action);
+  const action = (await actionsOf({ ...ctx, entry, ref }, { login: env.session.login, access: env.access })).find((a) => a.id === asked.action);
   if (!action || action.opens || (asked.repo !== undefined && asked.repo !== ctx.entry.productRepo && !action.repos))
     throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   const app = typeof asked.app === 'string' ? asked.app : '';
@@ -89,7 +89,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
 
-          const actions = await actionsOf(ctx);
+          const actions = await actionsOf(ctx, { login: c.env.session.login, access: c.env.access });
           // A pull request linked to the issue, replaced or unlinked (#945, #956): it moves to ronin's works, or its PR leaves the page.
           if (ctx.ref.kind === 'work' && (action === 'link-pr' || action === 'replace-pr' || action === 'unlink-pr')) {
             const done = await runLinkAction(ctx.entry, ctx.ref, ctx.gh, actions, c.env.session, action, { pr, old });

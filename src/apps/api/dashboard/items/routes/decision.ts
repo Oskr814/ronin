@@ -5,14 +5,23 @@ import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middlewar
 import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
+import { isSpecPr, type DecideId } from '../actions/decide.js';
 import { runDecision } from '../decision.js';
-import type { Wake } from '../types.js';
+import type { Discussion, Wake } from '../types.js';
 import { refIssue } from '../detail.js';
 import { expirePersonFiles, knownPending } from '../files.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
-import { filesContext, itemContext } from '../service.js';
+import { filesContext, itemContext, mustOffer } from '../service.js';
 import { MAX_BODY, NO_PR, numbersOf } from './shared.js';
+
+// The decision as the item's list names it; null for the ones that aren't in it.
+function listedAs(decision: unknown, pr: Discussion): DecideId | null {
+  if (decision === 'close') return 'close-pr';
+  if (decision === 'approve') return isSpecPr(pr) ? 'approve-spec' : 'approve';
+
+  return null;
+}
 
 // On a PR ronin opened: approve and merge it, ask for an adjustment, or close it, as the person (#195).
 export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
@@ -27,6 +36,11 @@ export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
         if (!ctx?.detail.pr || !files) return c.json(NO_PR, 404);
         const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
         if (refused) return refused;
+
+        // Approving and closing are in the item's list (#1081): what it doesn't offer them isn't done.
+        const asked = listedAs(given.decision, ctx.detail.pr);
+        if (asked) await mustOffer(ctx, { login: c.env.session.login, access: c.env.access }, asked);
+
         const issueNumber = refIssue(ctx.ref);
         // Closing it with its issue: the reason also goes to whoever asked for
         // it in the portal, kept before GitHub hears of it (follow.ts).

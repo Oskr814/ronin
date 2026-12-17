@@ -15,6 +15,7 @@ import { FIX_COMMENTS } from '@platform/commands/mentions.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
 import { specIdFromBranch } from '@domains/model/stack.js';
 import { autoMergeDirect } from './actions.js';
+import { isSpecPr } from './actions/decide.js';
 import { sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { openSessionOf } from '@domains/spec/store.js';
@@ -197,11 +198,6 @@ function textOf(body: Record<string, unknown>): string {
   if (value.length > MAX_TEXT) throw new DecisionError('el texto es demasiado largo');
   return value;
 }
-
-// A spec ronin wrote (/spec), on any tracker: its branch is
-// ronin/<issue>/spec, with the work's key for one that isn't GitHub's
-// (ronin/eng-12/spec).
-export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => specIdFromBranch(pr.headRefName ?? '') !== null;
 
 // A PR ronin didn't open is taken by the review's flow (fix-comments-external,
 // domains/review/external.ts), its own by the issues'.

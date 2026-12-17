@@ -63,7 +63,8 @@ export async function runAction(
   { wake, post = postAsPerson, close = closeIssueAs, rerun = rerunAsPerson }: RunActionDeps = {},
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = actions.find((a) => a.id === id);
-  if (!action || action.opens) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+  // What's decided on a PR runs in its own routes (decision.ts, files-actions.ts).
+  if (!action || action.opens || action.place !== 'menu') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   let text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (action.text?.required && !text) throw new ActionError('Falta el texto.');
   if (!action.text && text) throw new ActionError('Esta acción no lleva texto.');
