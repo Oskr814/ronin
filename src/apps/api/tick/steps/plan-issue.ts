@@ -28,12 +28,19 @@ import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
 import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';
 
-// Whether the issue comes from a spec whose plan can run again: a direct
-// issue has none.
+// The spec files the work's issue links to (adoptSpecOrigin, addSpecLinks),
+// what its plan reads when it runs again: on GitHub, from its issue; on
+// another tracker, from its work in the model. A direct issue has none.
+export async function specPathsOfIssue(issue: TrackingIssue): Promise<string[]> {
+  if (issue.direct) return [];
+
+  const body = issue.number !== null ? (await readRepoIssue(issue.number)).body : (await modelWrites().conversation(targetOf(issue), 1)).work.body;
+  return specPathsOf(body ?? '');
+}
+
+// Whether the issue comes from a spec whose plan can run again.
 function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
-  // A spec's tracking issue is one of the repo's on GitHub (B7 brings the rest).
-  const number = issue.number;
-  return async () => number !== null && !issue.direct && specPathsOf((await readRepoIssue(number)).body).length > 0;
+  return async () => (await specPathsOfIssue(issue)).length > 0;
 }
 
 // Why the planner blocks, in the words the tick uses for each case
@@ -126,9 +133,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     },
     plan: async () => {
       log.info(`${nameOf(issue)}: sin slices y con spec, vuelvo a correr su plan`);
-      // The spec's files, from the links its issue got when it started (adoptSpecOrigin, addSpecLinks).
-      const body = issue.number !== null ? (await readRepoIssue(issue.number)).body : (await modelWrites().conversation(targetOf(issue), 1)).work.body;
-      await runPlan(taskIssueOf(issue), specPathsOf(body));
+      await runPlan(taskIssueOf(issue), await specPathsOfIssue(issue));
     },
     finish: async () => {
       log.info(`${nameOf(issue)}: todas las slices mergeadas, done`);
