@@ -274,11 +274,13 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
     });
 
     it('always say whose they are: the database refuses one that does not', async () => {
-      const orphan = db.insertInto('conversations').values({ kind: 'workspace', workspace_id: workspaceId, repo: REPO }).execute();
-      const owned = db.insertInto('conversations').values({ kind: 'item', repo: REPO, owner: 'ana-dev' }).execute();
+      // Arrange
+      const orphan = () => db.insertInto('conversations').values({ kind: 'workspace', workspace_id: workspaceId, repo: REPO }).execute();
+      const owned = () => db.insertInto('conversations').values({ kind: 'item', repo: REPO, owner: 'ana-dev' }).execute();
 
-      await expect(orphan).rejects.toThrow(/conversations_kind/);
-      await expect(owned).rejects.toThrow(/conversations_kind/);
+      // Act and Assert
+      await expect(orphan()).rejects.toThrow(/conversations_kind/);
+      await expect(owned()).rejects.toThrow(/conversations_kind/);
     });
 
     it('take their title from the first line, cut short', () => {

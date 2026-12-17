@@ -12,6 +12,7 @@ const DOMAINS = join(SRC, 'domains');
 export const ALLOWED: Record<string, string[]> = {
   model: [],
   access: [],
+  chat: [],
   runtime: [],
   knowledge: ['runtime'],
   workspaces: ['model', 'access', 'runtime'],
@@ -34,6 +35,7 @@ export const PLATFORM = 'platform';
 // dónde» of the analysis). The longest path that matches wins.
 export const DESTINATION: Record<string, string> = {
   access: 'access',
+  chat: 'chat',
   deploys: 'deploys',
   develop: 'develop',
   explorations: 'explorations',

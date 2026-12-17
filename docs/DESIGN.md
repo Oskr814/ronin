@@ -61,6 +61,8 @@ En construcción, parte del épico #959: todavía no se ve en el tablero.
 
 - **Modelo** (0085): `conversations` es de un ítem, y entonces es del equipo, o de una persona en un workspace, y entonces solo la ve ella (la base no acepta una personal sin dueño). `conversation_items` dice qué ítems abren cada una. `conversation_messages` guarda los mensajes, numerados por conversación, y `conversation_sessions` la sesión de ronin de cada persona en ella, con su modo, su modelo, su contexto y hasta dónde leyó.
 - **Qué conversación abre un ítem** (`apps/api/dashboard/chat/place.ts`): un issue y su PR, la misma; un épico, la de su issue, que es la del PR de su spec. El PR de una slice tiene la de su sub-issue o, si no hay, la suya, para que la del épico no mezcle varias ramas. Un issue que ronin hace de una vez también tiene una slice, una sola y sin issue propio: su PR comparte la del issue. Si un PR ya tenía conversación cuando se vincula a un issue, el issue la toma si no tenía una; si los dos tenían, cada uno se queda con la suya.
+- **La API** (`apps/api/dashboard/chat/`, `/api/chat`): lee la conversación de un ítem, una por su id o una nueva del workspace, con la misma forma aunque nadie haya escrito; el historial de la persona en el workspace, y hasta dónde leyó. La de un ítem la lee quien ve el repositorio. Una personal la lee solo su dueño, mientras vea el repositorio del que habla: para cualquier otra persona, también un administrador, no existe (404).
+- **Los eventos:** `chat` dice que una conversación cambió, nunca qué dice. `/api/events` manda un evento con `to` solo a esa persona, y uno del chat que no diga de quién es no llega a nadie.
 
 #### 1.0 La conversación del spec (#772, `domains/spec/`)
 

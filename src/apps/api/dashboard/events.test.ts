@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventHub, LiveEvent } from '@platform/events/bus.js';
-import { eventsRoutes } from './events.js';
+import { eventsRoutes, hears } from './events.js';
 
 // The stream of what changed, on a hub of its own: only the repos the
 // session sees, and a 404 without a database.
@@ -37,6 +37,25 @@ describe('the tablero’s stream of what changed', () => {
     controller.abort();
     await reader.cancel();
     await expect.poll(listening).toBe(0);
+  });
+
+  it("keeps a person's own conversation to them, and one that says nobody's to nobody", () => {
+    // Arrange
+    const heard = (event: LiveEvent, login = 'ana-dev') => hears(event, login, env.access);
+
+    // Act
+    const own = [heard({ type: 'chat', to: 'ana-dev' }), heard({ type: 'chat', to: 'ana-dev' }, 'luis-qa')];
+    const items = [heard({ type: 'chat-text', repo: 'acme/web' }), heard({ type: 'chat-text', repo: 'acme/otro' })];
+    const both = heard({ type: 'chat', to: 'ana-dev', repo: 'acme/otro' });
+    const nobodys = [heard({ type: 'chat' }), heard({ type: 'chat-text' })];
+    const everyones = heard({ type: 'reconnected' });
+
+    // Assert
+    expect(own).toEqual([true, false]);
+    expect(items).toEqual([true, false]);
+    expect(both).toBe(false);
+    expect(nobodys).toEqual([false, false]);
+    expect(everyones).toBe(true);
   });
 
   it('is not there without a database', async () => {

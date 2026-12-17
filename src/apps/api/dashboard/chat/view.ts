@@ -1,0 +1,113 @@
+import type { Db } from '@platform/db/db.js';
+import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
+import { EFFORTS, MODELS } from '@platform/config/settings.js';
+import { agentModelsOf } from '@platform/agents/agent-models.js';
+import { ACCEPTED, MAX_BYTES, MAX_FILES } from '@platform/agents/conversation/attachments.js';
+import { repoAccount } from '@platform/agents/repo-agent.js';
+import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
+import { can } from '@domains/access/team.js';
+import { PERM_REFUSAL } from '@domains/access/visible.js';
+import type { Access } from '@domains/access/types.js';
+import { getSession, listMessages, unreadFor, workingOn } from '@domains/chat/store.js';
+import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
+import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
+
+// A conversation as whoever asks sees it: its messages, their own session
+// of ronin and what they can choose. One nobody wrote in yet looks the
+// same, empty: the page draws both alike.
+
+export interface Viewed {
+  conversation: Conversation | null;
+  kind: ConversationKind;
+  // The repo whose agent answers; null when the person sees none.
+  entry: RepoEntry | null;
+  branch: string | null;
+  // Whether the item is a PR: what's said when it has no open branch.
+  change: boolean;
+}
+
+function shown(m: ChatMessage): ChatMessageView {
+  return {
+    id: String(m.n),
+    n: m.n,
+    author: m.author ?? 'ronin',
+    login: m.author,
+    fromAgent: m.kind !== 'person',
+    at: m.createdAt,
+    text: m.text,
+    status: m.status,
+    replyTo: m.replyTo,
+    ...(m.steps.length ? { steps: m.steps } : {}),
+    // Never where a file is kept.
+    ...(m.attachments.length ? { files: m.attachments.map(({ name, size }) => ({ name, size })) } : {}),
+    ...(m.mode ? { mode: m.mode } : {}),
+    ...(m.skill ? { skill: m.skill } : {}),
+    ...(m.refs.length ? { refs: m.refs } : {}),
+    ...(m.card ? { card: m.card } : {}),
+  };
+}
+
+async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']> {
+  const { kind, account } = repoAccount(entry);
+  const list = (await agentModelsOf(kind, account))?.models ?? [];
+  if (list.length) return list.map((m) => ({ id: m.value, label: m.name, efforts: m.efforts, ...(m.older ? { older: true } : {}) }));
+
+  // An account never read: ronin's names, which are Claude's.
+  return kind === 'claude' ? MODELS.map((m) => ({ id: m, label: m, efforts: EFFORTS })) : [];
+}
+
+function changeOf({ kind, branch, change }: Viewed, canWrite: boolean): ChatOptions['change'] {
+  if (!canWrite) return { allowed: false, reason: PERM_REFUSAL.acciones };
+  if (branch !== null) return { allowed: true, reason: null };
+  if (kind === 'workspace') return { allowed: false, reason: 'Solo en un issue o en un cambio con rama.' };
+
+  return { allowed: false, reason: change ? 'Su rama ya no está abierta.' : 'Este issue todavía no tiene rama.' };
+}
+
+async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<ChatSessionView> {
+  const { conversation, entry } = viewed;
+  const [session, working] = conversation ? await Promise.all([getSession(db, conversation.id, login), workingOn(db, conversation.id, login)]) : [null, null];
+  const defaults = async () => ({ model: agentModelFor('chat'), effort: agentEffortFor('chat') });
+  const own = await (entry ? withActiveRepo(entry, defaults) : defaults());
+  const measured = session && session.contextUsed !== null && session.contextWindow !== null;
+
+  return {
+    // Without a branch any more there's nothing to change, whatever they chose.
+    mode: viewed.branch === null ? 'ask' : (session?.mode ?? 'ask'),
+    model: session?.model ?? own.model,
+    effort: session?.effort ?? own.effort,
+    context: measured ? { used: session.contextUsed!, window: session.contextWindow! } : null,
+    working,
+    waiting: session?.waiting?.text ?? null,
+  };
+}
+
+export async function viewOf(db: Db, viewed: Viewed, login: string, access: Access, before?: number): Promise<ChatView> {
+  const { conversation, entry } = viewed;
+  const canWrite = entry !== null && can(access, entry.productRepo, 'acciones');
+  const [{ messages, more }, unread, session, models] = await Promise.all([
+    conversation ? listMessages(db, conversation.id, login, { before }) : { messages: [], more: false },
+    conversation ? unreadFor(db, conversation.id, login) : false,
+    sessionOf(db, viewed, login),
+    modelsOf(entry),
+  ]);
+
+  return {
+    id: conversation?.id ?? null,
+    kind: viewed.kind,
+    title: conversation?.title ?? null,
+    branch: viewed.branch,
+    canWrite,
+    messages: messages.map(shown),
+    more,
+    unread,
+    session,
+    options: {
+      models,
+      // The ones the chat offers come with the messages that use them.
+      skills: [],
+      change: changeOf(viewed, canWrite),
+      files: { max: MAX_FILES, maxBytes: MAX_BYTES, types: ACCEPTED },
+    },
+  };
+}

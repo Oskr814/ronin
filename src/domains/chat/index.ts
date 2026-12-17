@@ -2,4 +2,5 @@
 // take from it, and from which file. They import that file, never this one.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
-export type { ItemPlace } from './types.js';
+export { findConversation, getConversation, getSession, listHistory, listMessages, markRead, unreadFor, workingOn } from './store.js';
+export type { ChatCard, ChatMessage, ChatMode, ChatRef, Conversation, ConversationKind, HistoryEntry, ItemPlace } from './types.js';
