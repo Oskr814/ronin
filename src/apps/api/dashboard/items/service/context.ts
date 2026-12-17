@@ -23,7 +23,7 @@ import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
 // An issue or PR of a repo in repos.json: what it is, and when one of its
 // runs last started or ended. Null for an item that isn't one (a release's entry in Novedades).
-async function itemRef(access: Access, id: string) {
+export async function itemRef(access: Access, id: string) {
   const match = /^(.+)#(\d+)$/.exec(id);
   if (!match) return workRef(access, id);
   const entry = (await visibleRepos(access)).find((repo) => repo.productRepo === match[1]);

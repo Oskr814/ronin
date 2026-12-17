@@ -10,7 +10,10 @@ import { log } from '@platform/logger.js';
 // notification at 8000 bytes.
 export interface LiveEvent {
   type: string;
+  // Only who sees this repo hears it.
   repo?: string;
+  // Only this login hears it (#1079): a conversation of their own.
+  to?: string;
   number?: number;
   [key: string]: unknown;
 }

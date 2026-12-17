@@ -1,0 +1,114 @@
+import type { Attachment } from '@platform/agents/conversation/attachments.js';
+
+// The chat with ronin (#1079), as its tables keep it (store.ts).
+
+export type ConversationKind = 'item' | 'workspace';
+
+export interface Conversation {
+  id: string;
+  kind: ConversationKind;
+  // The item's; in a workspace's, the one ronin reads.
+  repo: string | null;
+  // Only a workspace's: whose it is, the only one who sees it.
+  workspaceId: string | null;
+  owner: string | null;
+  title: string | null;
+  // The items that open it, by their dashboard id.
+  items: string[];
+  createdAt: string;
+  activeAt: string;
+}
+
+// An item of the dashboard, with the others its conversation may already be under.
+export interface ItemPlace {
+  item: string;
+  kind: 'issue' | 'change';
+  // An issue's PRs; a PR's issue.
+  related: string[];
+}
+
+export type ChatMode = 'ask' | 'change';
+
+// As every conversation with ronin has them (ui/components/conversation/types.ts).
+export type ChatStatus = 'queued' | 'told' | 'taken' | 'working' | 'done' | 'failed' | 'notice';
+
+// What a message refers to, as ids: never the text, which is read when ronin takes it.
+export type ChatRef = { kind: 'comment'; id: string } | { kind: 'code'; path: string; from: number; to: number; sha: string };
+
+// What ronin proposes, for a person to confirm or choose.
+export interface ChatCard {
+  kind: 'confirm' | 'options';
+  title: string;
+  body?: string;
+  options: Array<{ id: string; label: string; primary?: boolean }>;
+  state: 'open' | 'done' | 'cancelled' | 'failed';
+  chosen?: string;
+  result?: { text: string; href?: string };
+  // What runs when it's confirmed, by its name (#1081).
+  action?: { name: string; args: unknown };
+}
+
+export interface ChatMessage {
+  n: number;
+  kind: 'person' | 'ronin' | 'system';
+  author: string | null;
+  sessionLogin: string | null;
+  replyTo: number | null;
+  text: string;
+  status: ChatStatus;
+  mode: ChatMode | null;
+  skill: string | null;
+  steps: string[];
+  attachments: Attachment[];
+  refs: ChatRef[];
+  pageUrl: string | null;
+  card: ChatCard | null;
+  event: { code: string; data?: unknown } | null;
+  visibleTo: string | null;
+  createdAt: string;
+  endedAt: string | null;
+}
+
+export type NewMessage = Pick<ChatMessage, 'kind' | 'text' | 'status'> &
+  Partial<Pick<ChatMessage, 'author' | 'sessionLogin' | 'replyTo' | 'mode' | 'skill' | 'attachments' | 'refs' | 'pageUrl' | 'card' | 'event' | 'visibleTo'>> & {
+    // The page's own id of it: the same one again isn't written twice.
+    clientId?: string;
+  };
+
+export type MessagePatch = Partial<Pick<ChatMessage, 'text' | 'status' | 'steps' | 'card'>>;
+
+export interface ChatSession {
+  conversationId: string;
+  login: string;
+  status: 'idle' | 'starting' | 'open';
+  pid: number | null;
+  agent: string | null;
+  agentSession: string | null;
+  checkout: string | null;
+  mode: ChatMode;
+  // Null: the workspace's.
+  model: string | null;
+  effort: string | null;
+  // Tokens; null while the agent doesn't say.
+  contextUsed: number | null;
+  contextWindow: number | null;
+  contextFrom: number;
+  toldN: number;
+  readN: number;
+  // Why it waits, as the page says it; null when it doesn't.
+  waiting: { text: string } | null;
+  costUsd: number;
+  agentMs: number;
+  error: string | null;
+  activeAt: string;
+}
+
+export type SessionPatch = Partial<Omit<ChatSession, 'conversationId' | 'login' | 'readN' | 'activeAt'>> & { active?: true };
+
+// A person's own conversation, as their history lists it.
+export interface HistoryEntry {
+  id: string;
+  title: string | null;
+  activeAt: string;
+  unread: boolean;
+}

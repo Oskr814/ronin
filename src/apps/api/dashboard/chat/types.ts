@@ -1,0 +1,59 @@
+import type { Message } from '@ui/components/conversation/types.js';
+import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
+
+// What the dashboard's chat reads (#1079, #1078): GET /api/chat.
+
+export interface ChatView {
+  // Null: nobody wrote in it yet.
+  id: string | null;
+  kind: ConversationKind;
+  title: string | null;
+  // The branch ronin may change from here; null while there's none.
+  branch: string | null;
+  canWrite: boolean;
+  // Oldest first; `more`: there are earlier ones (`?before=<n>` of the first).
+  messages: ChatMessageView[];
+  more: boolean;
+  unread: boolean;
+  session: ChatSessionView;
+  options: ChatOptions;
+}
+
+// A message as every conversation with ronin shows it, and what's the chat's own.
+export interface ChatMessageView extends Message {
+  n: number;
+  // Who wrote it; null for ronin's and the conversation's own lines.
+  login: string | null;
+  // Whose session answers: ronin's answer to each person.
+  replyTo: number | null;
+  mode?: ChatMode;
+  skill?: string;
+  refs?: ChatRef[];
+  card?: ChatCard;
+}
+
+// The session of whoever looks.
+export interface ChatSessionView {
+  mode: ChatMode;
+  // What it runs with: what they chose, or the workspace's; '' when that's the agent's own default.
+  model: string;
+  effort: string;
+  // Tokens; null while the agent doesn't say.
+  context: { used: number; window: number } | null;
+  // The answer to them under way, by its number.
+  working: number | null;
+  // Why theirs waits, as the page says it.
+  waiting: string | null;
+}
+
+export interface ChatOptions {
+  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean }>;
+  skills: Array<{ name: string; description: string; changes: boolean }>;
+  change: { allowed: boolean; reason: string | null };
+  files: { max: number; maxBytes: number; types: string[] };
+}
+
+export interface ChatHistory {
+  conversations: HistoryEntry[];
+  more: boolean;
+}

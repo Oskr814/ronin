@@ -1,3 +1,5 @@
+import type { Attachment, Upload } from '@platform/agents/conversation/attachments.js';
+
 // What a spec's conversation keeps (store.ts): its session, its messages
 // and its files, as the dashboard and the process read them.
 
@@ -19,13 +21,7 @@ export interface SpecFile {
   content?: string;
 }
 
-export interface SpecAttachment {
-  name: string;
-  type: string;
-  size: number;
-  // Where it's kept, in ronin's data: never shown to the dashboard.
-  path: string;
-}
+export type SpecAttachment = Attachment;
 
 export interface SpecSuggestion {
   text: string;
@@ -99,11 +95,7 @@ export interface SpecView {
   drafted: boolean;
 }
 
-export interface Upload {
-  name: string;
-  size: number;
-  bytes: () => Promise<ArrayBuffer>;
-}
+export type { Upload };
 
 // The checkout, as the conversation works on it (live-edit's checkout.ts
 // and branch.ts, as its user), and the pull request.

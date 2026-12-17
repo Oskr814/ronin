@@ -18,8 +18,10 @@ import {
 import { readAnswer, splitWrites, turnText } from './turn.js';
 import type { ReadAnswer, SpecOps } from './types.js';
 import { CHECK_STEP, SpecPullRequest, type TurnOutcome } from './conversation/pull-request.js';
+import { Inbox } from '@platform/agents/conversation/inbox.js';
+import type { LiveText } from '@platform/agents/conversation/live-text.js';
 import { newKey, teamMessage } from './team-key.js';
-import { LiveText } from './live-text.js';
+import { specLiveText } from './live-text.js';
 
 // A spec's conversation while its process runs (#772): it takes the team's
 // messages, all those queued since the last answer as one turn, gives them
@@ -75,11 +77,8 @@ export class SpecConversation {
   private abandoned: 'stopped' | 'cut' | null = null;
   // The key of the team's messages (#931): a new one with each process of the agent.
   private key = newKey();
-  // A turn that answers the team is under way: what they write reaches it (#931).
-  private listening = false;
-  // What was told to the answer under way, and whether it reached it.
-  private told: Array<{ m: SpecMessage; heard: boolean }> = [];
-  private relaying: Promise<void> = Promise.resolve();
+  // What the team writes while ronin answers them reaches the turn under way (#931).
+  private readonly inbox: Inbox<SpecMessage>;
   // Who stopped the answer under way.
   private stoppedBy: string | null = null;
   // A new key the agent hasn't heard yet: the next turn tells it.
@@ -88,7 +87,17 @@ export class SpecConversation {
   private readonly pr: SpecPullRequest;
 
   constructor(private readonly init: ConversationInit) {
-    this.live = new LiveText(init.db, init.session);
+    this.live = specLiveText(init.db, init.session);
+    this.inbox = new Inbox({
+      store: {
+        take: () => takeQueued(init.db, init.session.id),
+        mark: (n, status) => updateMessage(init.db, init.session, n, { status }),
+        requeue: (numbers) => requeue(init.db, init.session.id, numbers),
+      },
+      write: (m) => this.written(m),
+      tell: (text) => init.agent.tell?.(text) ?? false,
+      failed: (error) => log.error(`spec ${init.session.issueKey}: no se pudo pasar un mensaje`, error),
+    });
     this.pr = new SpecPullRequest({
       db: init.db,
       session: init.session,
@@ -132,11 +141,8 @@ export class SpecConversation {
       this.interrupt(event.interrupt);
       return Promise.resolve();
     }
-    this.relaying = this.relaying
-      .then(() => this.tellQueued())
-      .catch((error: unknown) => log.error(`spec ${this.init.session.issueKey}: no se pudo pasar un mensaje`, error));
 
-    return this.relaying;
+    return this.inbox.relay();
   }
 
   // Stops the answer under way; the conversation goes on.
@@ -146,18 +152,12 @@ export class SpecConversation {
     this.init.agent.interrupt();
   }
 
-  private async tellQueued(): Promise<void> {
-    const { db, session, agent, ops } = this.init;
-    if (!this.listening || !agent.tell) return;
-    const queued = await takeQueued(db, session.id);
-    for (const m of queued) {
-      const files = await ops.hand([m]);
-      const attachments = m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path }));
-      if (this.listening && agent.tell(teamMessage(this.key, { ...m, attachments }))) {
-        this.told.push({ m, heard: false });
-        await updateMessage(db, session, m.n, { status: 'told' });
-      } else await requeue(db, session.id, [m.n]);
-    }
+  // A message of the team as the agent reads it, its files where it can.
+  private async written(m: SpecMessage): Promise<string> {
+    const files = await this.init.ops.hand([m]);
+    const attachments = m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path }));
+
+    return teamMessage(this.key, { ...m, attachments });
   }
 
   // Before stopping the agent: the turn under way, if any, ends as `why` says.
@@ -274,12 +274,7 @@ export class SpecConversation {
     const hooks: TurnHooks = {
       onText: (text) => this.live.update(text),
       // What was told so far reached it: those messages are read, and this answer answers them.
-      onHeard: () => {
-        for (const t of this.told.filter((x) => !x.heard)) {
-          t.heard = true;
-          void updateMessage(db, session, t.m.n, { status: 'taken' }).catch(() => {});
-        }
-      },
+      onHeard: () => this.inbox.heard(),
     };
 
     let result: TurnResult;
@@ -290,22 +285,20 @@ export class SpecConversation {
       const files = await ops.hand(taken);
       before = await ops.snapshot();
       const text = prompt ? await prompt(files) : null;
-      this.listening = opts.listen === true && agent.tell !== undefined;
+      this.inbox.listen(opts.listen === true && agent.tell !== undefined);
       result = text === null ? await agent.follow!(onStep, hooks) : await agent.ask(text, onStep, hooks);
     } catch (error) {
       log.error(`spec ${session.issueKey}: el turno falló`, error);
       await this.fail(taken, n, steps, (error as Error).message.split('\n')[0]!);
       return { outcome: 'failed' };
     } finally {
-      this.listening = false;
+      this.inbox.listen(false);
       this.live.end();
     }
 
     // What was told meanwhile: read, it was answered here; not read, the agent answers it next.
-    await this.relaying;
-    const told = this.told.splice(0);
-    const answered = [...taken, ...told.filter((t) => t.heard || !result.unheard).map((t) => t.m)];
-    const unheard = result.unheard ? told.filter((t) => !t.heard).map((t) => t.m) : [];
+    const { read, unread: unheard } = await this.inbox.close(Boolean(result.unheard));
+    const answered = [...taken, ...read];
 
     if (pending) clearTimeout(pending);
     if (this.abandoned) {
