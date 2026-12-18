@@ -172,12 +172,20 @@ export function innerCommand(command: string): string {
 }
 
 // Whether a command is one of `allowed`, alone: no other command chained,
-// piped or substituted into it.
+// piped or substituted into it. Read as the shell reads it, so a quoted
+// argument may carry newlines, pipes or `>` (the body of an issue in
+// `--json '…'`), and only what's outside the quotes counts.
 export function allowedCommand(command: string, allowed: string[]): boolean {
-  const inner = innerCommand(command);
-  if (/[;&|`\n<>]|\$\(/.test(inner)) return false;
+  const parts = shellWords(innerCommand(command));
+  if (parts?.length !== 1) return false;
 
-  return allowed.some((c) => inner === c || inner.startsWith(`${c} `));
+  const words = parts[0]!;
+
+  return allowed.some((c) => {
+    const name = c.split(' ');
+
+    return name.every((w, i) => words[i] === w);
+  });
 }
 
 // What codex asks to run, answered: its parsed actions are all reads and
