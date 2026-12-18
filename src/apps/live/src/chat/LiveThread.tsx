@@ -3,6 +3,7 @@ import { asMessage, interleave, waitNote } from '@ui/components/conversation/ent
 import { refLabel, refTitle, type RefShown } from '@ui/components/conversation/ref-label.js';
 import { MessageView, Thread, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import type { Message } from '@ui/components/conversation/types.js';
+import { Working } from '@ui/components/conversation/Working.js';
 import type { ChatMessageView, LiveChatView } from './api.js';
 import { LiveCard } from './LiveCard.js';
 import { Text } from './Text.js';
@@ -22,7 +23,7 @@ export function LiveThread({ view, lost, onChanged }: { view: LiveChatView; lost
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [last?.id, last?.status, last?.steps?.length, view.actions.length]);
+  }, [last?.id, last?.status, last?.steps?.length, last?.text.length, view.actions.length]);
   // The box grows (an element pointed at, a longer text) and the messages' room shrinks: the end stays in sight.
   useEffect(() => {
     const el = scroller.current;
@@ -42,6 +43,13 @@ export function LiveThread({ view, lost, onChanged }: { view: LiveChatView; lost
     when: time,
     note: waitNote,
     text: (m) => (m.text ? <Text text={m.text} /> : null),
+    // Its text so far (#1121), as the answer keeps it every so often, and what it's doing under it.
+    working: (m) => (
+      <>
+        {m.text && <Text text={m.text} />}
+        <Working steps={m.steps ?? []} since={m.at} />
+      </>
+    ),
     above: (m) => <Refs refs={refs.get(m.id) ?? []} />,
   };
 

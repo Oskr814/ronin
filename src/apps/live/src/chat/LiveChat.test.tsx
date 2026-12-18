@@ -129,6 +129,34 @@ describe('the chat of a live preview', () => {
     expect(screen.getByText('2 pasos')).toBeTruthy();
   });
 
+  it("shows ronin's text while it answers, as far as it was kept, with what it's doing under it (#1121)", async () => {
+    // Arrange
+    const view = chatView({
+      messages: [
+        message({}),
+        message({
+          id: '2',
+          n: 2,
+          author: 'ronin',
+          login: null,
+          fromAgent: true,
+          status: 'working',
+          text: 'Estoy agregando el pedido',
+          steps: ['Leyó src/orders.ts'],
+          at: '2026-12-01T10:02:00Z',
+        }),
+      ],
+    });
+    serve(view);
+
+    // Act
+    const { container } = render(<LiveChat />);
+    await screen.findByText('Estoy agregando el pedido');
+
+    // Assert
+    expect(container.querySelector('.msg.ai .spec-working')?.textContent).toContain('Leyendo src/orders.ts');
+  });
+
   it("confirms the preview's own cards here, and sends the rest to the dashboard", async () => {
     // Arrange
     serve(
