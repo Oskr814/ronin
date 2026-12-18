@@ -171,7 +171,7 @@ const SOURCES: Record<CommentRef['source'], string> = {
 const COMMENTS = [
   'De cada comentario, di si aplica, no aplica o aplica en parte, y por qué, en una línea que empiece con su autor y dónde está.',
   'Lo que aplica lo cambias solo en un turno que te deja cambiar el código. Si no, di qué cambiarías.',
-  'No respondas los comentarios en la integración por tu cuenta. Resuelve una conversación solo si quien te escribe te lo pide.',
+  'Responde un comentario en la integración solo si quien te escribe te lo pide, con `ronin-act comment.reply` y todas las respuestas en un solo pedido: van a la revisión pendiente de esa persona (`done`), o a una tarjeta Publicar que confirma (`waiting`). Resuelve una conversación solo si te lo pide.',
 ];
 
 // The comments a message adds (#1080): between marks, as data.

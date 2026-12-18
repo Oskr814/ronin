@@ -8,6 +8,7 @@ import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { cardOf } from './card.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf } from './check.js';
 import { runChatAction } from './execute.js';
+import { allPending, repliesText } from './replies.js';
 
 // What the API does with what a session of the chat asked for (#1081, 3.3):
 // it checks it for who wrote the message, refuses what the page doesn't
@@ -54,8 +55,15 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
   const checked = await checkChatAction(row, person);
   if (!checked.ok) return moveChatAction(db, row.id, ['asking'], 'refused', { error: checked.why });
 
-  if (of.card) {
-    const card = await cardOf(db, row, { repo: row.repo, ref: checked.ctx.ref, pr: checked.pr, listed: checked.listed });
+  // Answers that all go into the person's pending review need no card: nothing goes out until they send it (#1080).
+  if (of.card && !(checked.replies && allPending(checked.replies))) {
+    const card = await cardOf(db, row, {
+      repo: row.repo,
+      ref: checked.ctx.ref,
+      pr: checked.pr,
+      listed: checked.listed,
+      ...(checked.replies ? { text: { label: 'Respuestas', value: repliesText(checked.replies.replies) } } : {}),
+    });
 
     return leaveCard(db, row.id, card, checked.headSha);
   }

@@ -9,6 +9,7 @@ import type { ChatAction } from '@domains/chat/actions/store.js';
 import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
+import { repliesOf, type Replies } from './replies.js';
 
 // What a chat action needs to hold before it runs (#1081, 2.2), when the
 // API takes it and again when the person confirms it: their permission, the
@@ -41,6 +42,8 @@ export type Checked =
       pr: number | undefined;
       headSha: string | null;
       ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+      // Answering comments: each one, and where its answer goes.
+      replies?: Replies;
     }
   | { ok: false; why: string };
 
@@ -64,10 +67,13 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
     if (thread.isResolved) return { ok: false, why: 'Esa conversación ya está resuelta.' };
   }
 
+  const replies = row.action === 'reply-comment' ? await repliesOf(person, row) : undefined;
+  if (replies && 'why' in replies) return { ok: false, why: replies.why };
+
   const app = typeof row.input.app === 'string' ? row.input.app : listed.app;
   if (listed.apps && (!app || !listed.apps.includes(app))) return { ok: false, why: `Falta la aplicación: una de ${listed.apps.join(', ')}.` };
 
-  return { ok: true, listed, actions, pr, headSha: ON_COMMIT.has(row.action) ? files!.files.headSha : null, ctx };
+  return { ok: true, listed, actions, pr, headSha: ON_COMMIT.has(row.action) ? files!.files.headSha : null, ctx, ...(replies ? { replies } : {}) };
 }
 
 // What a failure says on the card and to ronin: the reason, when it's one

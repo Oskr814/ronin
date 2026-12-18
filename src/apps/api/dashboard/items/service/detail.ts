@@ -73,7 +73,7 @@ export async function actionsOf(ctx: ListedItem, viewer: Viewer): Promise<Action
   return listFor(ctx, person, merge);
 }
 
-const DECIDED = new Set<string>(['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread']);
+const DECIDED = new Set<string>(['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment']);
 const NOT_OFFERED = 'Esa acción no está disponible para este ítem ahora.';
 
 // The list, and why one isn't in it: what the chat says when ronin asks for

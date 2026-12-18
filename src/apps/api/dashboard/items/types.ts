@@ -43,7 +43,8 @@ export type ActionId =
   | 'request-changes'
   | 'merge'
   | 'close-pr'
-  | 'resolve-thread';
+  | 'resolve-thread'
+  | 'reply-comment';
 
 export interface ActionView {
   id: ActionId;

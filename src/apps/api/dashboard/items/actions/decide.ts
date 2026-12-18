@@ -8,7 +8,7 @@ import type { Discussion, ListedAction } from '../types.js';
 // like the rest, so the page, what runs it and the chat go by the same rules.
 // Running them is decision.ts and files-actions.ts.
 
-export type DecideId = 'approve' | 'approve-spec' | 'request-changes' | 'merge' | 'close-pr' | 'resolve-thread';
+export type DecideId = 'approve' | 'approve-spec' | 'request-changes' | 'merge' | 'close-pr' | 'resolve-thread' | 'reply-comment';
 
 export interface ActionPerson {
   // With the repo's `acciones` permission.
@@ -36,6 +36,9 @@ const canApprove = (pr: Discussion, person: ActionPerson) => !isOwn(pr, person) 
 export function refusalOf(id: DecideId, pr: Discussion, person: ActionPerson, exploration = false, merge: MergeReadiness | null = null): string | null {
   if (pr.state !== 'OPEN') return 'El pull request ya no está abierto.';
   if (id === 'resolve-thread') return pr.threads?.some((t) => !t.isResolved) ? null : 'El pull request no tiene conversaciones sin resolver.';
+  // Answering a comment (#1080): from the chat, whoever may act on an open PR.
+  if (id === 'reply-comment')
+    return pr.comments.length || pr.reviews?.some((r) => r.body) || pr.threads?.length ? null : 'El pull request no tiene comentarios que responder.';
   if (exploration) return 'Una exploración se aprueba desde sus fichas.';
 
   const spec = isSpecPr(pr);
@@ -70,9 +73,10 @@ const WRITTEN: Record<DecideId, Written> = {
     text: { required: false, label: 'Por qué (opcional): queda como comentario tuyo', placeholder: 'Por ejemplo: se resuelve con otro enfoque' },
   },
   'resolve-thread': { label: 'Resolver conversación', command: 'resolver', help: 'La conversación queda resuelta, a tu nombre.' },
+  'reply-comment': { label: 'Publicar', command: 'responder', help: 'Las respuestas salen a tu nombre.' },
 };
 
-const ORDER: DecideId[] = ['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread'];
+const ORDER: DecideId[] = ['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment'];
 
 // Approving asks ronin for the merge too, but for one that can't be merged.
 function helpOf(id: DecideId, pr: Discussion): string {

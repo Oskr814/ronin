@@ -16,6 +16,7 @@ const VERBS: Record<string, string> = {
   merge: 'Mergear',
   'close-pr': 'Cerrar',
   assign: 'Delegarle a ronin',
+  'reply-comment': 'Responder en',
 };
 
 const TEXTS: Record<string, { field: string; label: string }> = {
@@ -34,9 +35,11 @@ export interface CardOf {
   ref: ItemRef;
   pr: number | undefined;
   listed: ActionView;
+  // What it publishes, when it isn't one field of what ronin passed (the answers to comments).
+  text?: { label: string; value: string };
 }
 
-export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed }: CardOf): Promise<ChatActionCard> {
+export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text }: CardOf): Promise<ChatActionCard> {
   const words = (await repoVocabularies(db, [repo]))[repo];
   const issue = refIssue(ref);
   const onIssue = row.action === 'assign';
@@ -51,7 +54,7 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   return {
     title: sentence(`${VERBS[row.action] ?? listed.label} ${object}`),
     button: listed.label,
-    ...(asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
+    ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
     notes: notes.filter(Boolean),
   };
 }

@@ -1,6 +1,7 @@
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
+import { runReplies } from './replies.js';
 
 // What a chat action runs (#1081, 2.1): the same as the page's button, with
 // what the page would send, as the person who asked for it.
@@ -27,6 +28,8 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return filesActionFor(person, item, { action: 'submit', event: 'REQUEST_CHANGES', text: input.body, ...(headSha ? { commitId: headSha } : {}) }, wake);
     case 'resolve-thread':
       return filesActionFor(person, item, { action: 'resolve', threadId: input.thread, resolved: true }, wake);
+    case 'reply-comment':
+      return runReplies(person, row, wake);
     case 'preview':
     case 'preview-stop':
       return itemActionFor(person, item, { action: row.action, ...(appOf ? { app: appOf } : {}) }, wake);
