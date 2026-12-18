@@ -1,4 +1,5 @@
 import { Fragment, useMemo, type MouseEvent, type ReactNode } from 'react';
+import { lineMark } from '@apps/dashboard/src/lib/chat/refs.js';
 import { highlightLines } from './syntax.js';
 import { hunksOf, MORE_LINES, type Line, type PrFile, type SeenThread, type Side } from './diff.js';
 import type { ComposerT, FilesCtx } from './types.js';
@@ -207,7 +208,10 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
         const asked = side === 'RIGHT' && r.l.n !== undefined && ctx.marked?.has(r.l.n) ? ' asked' : '';
         return (
           <Fragment key={i}>
-            <tr data-k={k} className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : asked}`}>
+            <tr
+              data-k={k}
+              className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : asked}${side === 'RIGHT' ? lineMark(ctx.item.id, file.path, r.l.n) : ''}`}
+            >
               {num('', 'LEFT', r.l.o, r.hunk)}
               {num('', 'RIGHT', r.l.n, r.hunk, r.l.text)}
               <td className="c">
@@ -222,7 +226,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
       case 'pair':
         return (
           <Fragment key={i}>
-            <tr className="ln">
+            <tr className={`ln${lineMark(ctx.item.id, file.path, r.right?.n)}`}>
               {cell(r.left, 'LEFT', r.left?.o, r.hunk)}
               {cell(r.right, 'RIGHT', r.right?.n, r.hunk)}
             </tr>

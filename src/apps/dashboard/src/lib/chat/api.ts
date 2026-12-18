@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { api, queryClient, S } from '@apps/dashboard/src/shell/state.js';
 import { chatStarted } from '@apps/dashboard/src/shell/state/chat.js';
-import type { ChatHistory, ChatMessageView, ChatOptions, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
+import type { ChatHistory, ChatMessageView, ChatOptions, ChatRef, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
 
 // The chat with ronin in the right column (#1078), as the dashboard reads
 // and writes it (#1079): the open item's conversation, or the workspace's
@@ -82,6 +82,8 @@ export interface ChatSend {
   skill?: string;
   // The session's: in Cambiar, ronin may change the branch.
   mode?: 'ask' | 'change';
+  // The comments and lines added from the page (#1080).
+  refs?: ChatRef[];
 }
 
 export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: number }> {
@@ -90,7 +92,7 @@ export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: 
   body.append('text', m.text);
   body.append('mode', m.mode ?? 'ask');
   if (m.skill) body.append('skill', m.skill);
-  body.append('refs', '[]');
+  body.append('refs', JSON.stringify(m.refs ?? []));
   // Where the person is, never the host.
   body.append('pageUrl', `${location.pathname}${location.search}`);
   if (m.item) body.append('item', m.item);

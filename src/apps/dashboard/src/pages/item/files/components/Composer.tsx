@@ -1,4 +1,6 @@
 import { useMarkdown, useSession } from '@apps/dashboard/src/shell/hooks.js';
+import { canDo } from '@apps/dashboard/src/shell/state.js';
+import { addChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
 import type { PrFile } from '../diff.js';
 import type { FilesCtx } from '../types.js';
 import { filesCaps } from '../model.js';
@@ -19,6 +21,14 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
           ? `líneas ${c.startLine}–${c.line}${c.side === 'LEFT' ? ' (versión anterior)' : ''}`
           : `línea ${c.line}${c.side === 'LEFT' ? ' (versión anterior)' : ''}`;
   const canSuggest = !c.reply && !c.edit && c.subject === 'line' && c.side === 'RIGHT' && file;
+  // The lines chosen, to the chat instead (#1080): Ctrl L.
+  const toChat =
+    canSuggest && c.line && canDo(ctx.item.repo, 'acciones')
+      ? () => {
+          addChatRef(ctx.item.id, { kind: 'code', path: file.path, from: c.startLine ?? c.line!, to: c.line!, sha: ctx.data.headSha });
+          ctx.setComp(null);
+        }
+      : null;
   const send = (m: 'now' | 'review' | 'edit', label: string, primary: boolean) => (
     <button className={`btn-s${primary ? ' primary' : ''}`} disabled={Boolean(c.sending)} onClick={() => void ctx.send(m)}>
       {c.sending === m ? 'Enviando…' : label}
@@ -76,6 +86,11 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
             ± Sugerir cambio
           </button>
         )}
+        {toChat && (
+          <button className="dtool" title="Sumar estas líneas a la conversación con ronin" onClick={toChat}>
+            + A la conversación <kbd>Ctrl L</kbd>
+          </button>
+        )}
         <span className="where">{where}</span>
       </div>
       {c.preview ? (
@@ -93,6 +108,10 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
           onChange={(e) => ctx.setComp({ ...c, text: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void ctx.send();
+            if (toChat && e.key.toLowerCase() === 'l' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              toChat();
+            }
             if (e.key === 'Escape') {
               e.stopPropagation();
               ctx.setComp(null);

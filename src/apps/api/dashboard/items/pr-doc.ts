@@ -51,7 +51,13 @@ export function reviewerDecisions(reviews: Array<{ author: string; state: string
 // The page's PR from what the contract reads. `paths`: its files, when
 // they were read.
 export function prDocOf(change: ExternalChange, talk: ChangeDiscussion, paths: string[] | null): Discussion {
-  const all = talk.reviews.map((r) => ({ author: r.author?.login ?? '', body: r.body, state: REVIEW_STATES[r.state], submittedAt: r.at.toISOString() }));
+  const all = talk.reviews.map((r) => ({
+    author: r.author?.login ?? '',
+    body: r.body,
+    state: REVIEW_STATES[r.state],
+    submittedAt: r.at.toISOString(),
+    id: r.ref.id,
+  }));
 
   return {
     number: change.number,
@@ -63,7 +69,7 @@ export function prDocOf(change: ExternalChange, talk: ChangeDiscussion, paths: s
     url: change.url,
     state: STATES[change.state],
     isDraft: change.draft,
-    comments: talk.comments.map(commentOf),
+    comments: talk.comments.map((c) => ({ ...commentOf(c), id: c.ref.id })),
     mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
     baseRefName: change.base,
     headRefName: change.branch,

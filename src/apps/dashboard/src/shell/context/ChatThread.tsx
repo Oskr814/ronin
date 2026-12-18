@@ -14,6 +14,7 @@ import type { Message } from '@ui/components/conversation/types.js';
 import { queryClient } from '../state.js';
 import { ActionCard } from './ActionCard.js';
 import { ChatBox } from './ChatBox.js';
+import { RefChips } from './RefChips.js';
 import { atEnd, followEnd } from './follow.js';
 
 // The conversation in the right column (#1078), in the conversation every
@@ -75,8 +76,10 @@ export function ChatThread({
     setLoading(true);
     await showEarlier(item).finally(() => setLoading(false));
   };
+  const refs = new Map(messages.map((m) => [m.id, m.refs ?? []]));
   const parts: ThreadParts = {
     when,
+    above: (m) => <RefChips refs={refs.get(m.id) ?? []} item={item} />,
     text: (m) => (m.text ? <Md text={m.text} repo={repo} /> : null),
     working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
     note: (m) => NOTES[m.status] ?? null,
