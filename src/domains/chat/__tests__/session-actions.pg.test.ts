@@ -32,14 +32,22 @@ describe.skipIf(!TEST_DATABASE_URL)("a session's actions", () => {
     await drop();
   });
 
-  async function started(offered: string[]): Promise<ChatActions> {
+  async function started(offered: string[], onDone?: (step: string) => void): Promise<ChatActions> {
     n++;
     const opened = await openConversation(db, REPO, { item: `${REPO}#${n}`, kind: 'change', related: [] });
     conversation = opened.id;
     const messageN = (await addMessage(db, opened, { kind: 'person', author: 'persona', text: 'Ciérralo', status: 'taken' })).n;
-    actions = await startChatActions({ conversation, repo: REPO, label: 'chat', db, wait: { takeMs: 2_000, pollMs: 20 }, fromRun: () => true });
+    actions = await startChatActions({
+      conversation,
+      repo: REPO,
+      label: 'chat',
+      db,
+      wait: { takeMs: 2_000, pollMs: 20 },
+      fromRun: () => true,
+      ...(onDone ? { onDone } : {}),
+    });
     actions.server.bind(process.pid);
-    actions.asking({ messageN, by: 'persona', item: ITEM, offered });
+    actions.asking({ messageN, by: 'persona', offered: offered.map((action) => ({ action, item: ITEM })) });
 
     return actions;
   }
@@ -84,6 +92,19 @@ describe.skipIf(!TEST_DATABASE_URL)("a session's actions", () => {
     expect(answer).toEqual({ status: 200, body: { ok: true, status: 'waiting', done: false, message: WAITING } });
     const row = await db.selectFrom('chat_actions').selectAll().where('conversation_id', '=', conversation).executeTakeFirstOrThrow();
     expect(row).toMatchObject({ name: 'pr.close', action: 'close-pr', asked_by: 'persona', item: ITEM, input: { reason: 'Otro enfoque' } });
+  });
+
+  it('tells the answer a step when one it does at once got done, and nothing for a card', async () => {
+    // Arrange
+    const steps: string[] = [];
+    const s = await started(['resolve-thread', 'close-pr'], (step) => steps.push(step));
+
+    // Act
+    await Promise.all([act(s, 'thread.resolve', { thread: 'T_1' }), api((row) => moveChatAction(db, row.id, ['asking'], 'done', { result: {} }))]);
+    await Promise.all([act(s, 'pr.close'), api((row) => leaveCard(db, row.id, { title: 'Cerrar', button: 'Cerrar', notes: [] }, null))]);
+
+    // Assert
+    expect(steps).toEqual(['Resolvió una conversación del código']);
   });
 
   it('hears why the API refused it', async () => {

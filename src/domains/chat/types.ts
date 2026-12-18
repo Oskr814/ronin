@@ -48,6 +48,12 @@ export interface ChatCard {
   action?: { name: string; args: unknown };
 }
 
+// An action the page offered who wrote a message (#1081), and the item it acts on.
+export interface ChatOffer {
+  action: string;
+  item: string;
+}
+
 export interface ChatMessage {
   n: number;
   kind: 'person' | 'ronin' | 'system';
@@ -67,10 +73,17 @@ export interface ChatMessage {
   visibleTo: string | null;
   createdAt: string;
   endedAt: string | null;
+  // A person's: what the page offered them when they sent it; null when nothing was read.
+  offered?: ChatOffer[] | null;
 }
 
 export type NewMessage = Pick<ChatMessage, 'kind' | 'text' | 'status'> &
-  Partial<Pick<ChatMessage, 'author' | 'sessionLogin' | 'replyTo' | 'mode' | 'skill' | 'attachments' | 'refs' | 'pageUrl' | 'card' | 'event' | 'visibleTo'>> & {
+  Partial<
+    Pick<
+      ChatMessage,
+      'author' | 'sessionLogin' | 'replyTo' | 'mode' | 'skill' | 'attachments' | 'refs' | 'pageUrl' | 'card' | 'event' | 'visibleTo' | 'offered'
+    >
+  > & {
     // The page's own id of it: the same one again isn't written twice.
     clientId?: string;
   };

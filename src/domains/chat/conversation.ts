@@ -10,6 +10,7 @@ import { chatLiveText } from './live-text.js';
 import { StepLog } from './step-log.js';
 import { addMessage, changed, failWorking, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
 import { historyOf, messageText, turnText } from './turn.js';
+import type { ChatAsked } from './actions/session.js';
 import type { ChatMessage, ChatSession, Conversation } from './types.js';
 
 // One person's session of ronin in a conversation, while its process runs
@@ -55,6 +56,17 @@ export interface ChatInit {
   quotaWait: () => Promise<string | null>;
   // What the person chose by now: another model or effort starts the agent again before the next turn.
   choice?: () => Promise<AgentChoice>;
+  // What the agent may ask for with `ronin-act` (#1081): set at the start of
+  // each turn, and how the cards ended since `since`, for its text.
+  actions?: { asking(asked: ChatAsked | null): void; news(since: string): Promise<string[]> };
+}
+
+// What the turn answers, as the session's actions take it: the last
+// message, by its person, with what the page offered them then.
+function askedOf(taken: ChatMessage[], login: string): ChatAsked | null {
+  const last = [...taken].reverse().find((m) => m.kind === 'person');
+
+  return last ? { messageN: last.n, by: last.author ?? login, offered: last.offered ?? [] } : null;
 }
 
 // Null: the workspace's.
@@ -86,6 +98,10 @@ export class ChatConversation {
   // What the agent's process said it had cost: each new one counts from zero.
   private processCost = 0;
   private key = newKey();
+  // Since when the cards' news are told: its session's last turn.
+  private newsSince: string;
+  // The steps of the answer under way.
+  private steps: StepLog | null = null;
   private choice: AgentChoice;
   private readonly inbox: Inbox<ChatMessage>;
   private readonly live: LiveText;
@@ -99,6 +115,7 @@ export class ChatConversation {
     this.telling = session.toldN;
     this.costUsd = session.costUsd;
     this.agentMs = session.agentMs;
+    this.newsSince = session.activeAt;
     this.live = chatLiveText(db, conversation);
     this.inbox = new Inbox({
       store: {
@@ -134,6 +151,11 @@ export class ChatConversation {
     this.missed = true;
 
     return this.inbox.relay();
+  }
+
+  // What was done at once while it answers (#1081): a step of the answer.
+  step(line: string): void {
+    this.steps?.add(line);
   }
 
   // The person stops the answer under way; the conversation goes on.
@@ -176,6 +198,8 @@ export class ChatConversation {
 
       return turn.outcome;
     } finally {
+      // Between turns, nobody asked for anything.
+      this.init.actions?.asking(null);
       this.turning = false;
     }
   }
@@ -195,7 +219,9 @@ export class ChatConversation {
       status: 'working',
     });
     const steps = new StepLog((lines) => updateMessage(db, conversation, n, { steps: lines }));
+    this.steps = steps;
     this.live.start(n);
+    this.init.actions?.asking(askedOf(taken, this.login));
 
     let result = await this.ask(taken, prompted, steps);
     if (prompted && this.lost(result, steps)) {
@@ -205,6 +231,7 @@ export class ChatConversation {
     }
     this.live.end();
     steps.end();
+    this.steps = null;
 
     // What was told meanwhile: read, it was answered here; not read, the agent answers it next.
     const { read, unread } = await this.inbox.close(Boolean(result.unheard));
@@ -291,7 +318,7 @@ export class ChatConversation {
       this.key = newKey();
       this.processCost = 0;
     }
-    const [messages, moved, said, intro] = await Promise.all([
+    const [messages, moved, said, intro, news] = await Promise.all([
       this.handed(taken),
       this.init.ops.refresh().catch((error: unknown) => {
         log.error(`chat ${this.init.conversation.id}: no se pudo poner al día el código`, error);
@@ -300,9 +327,24 @@ export class ChatConversation {
       }),
       this.said(taken),
       this.knows ? undefined : this.init.intro(),
+      this.news(),
     ]);
 
-    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows });
+    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows, news });
+  }
+
+  // How the cards ended since the last turn: from now on, since this one.
+  private async news(): Promise<string[]> {
+    const since = this.newsSince;
+    this.newsSince = new Date().toISOString();
+
+    return (
+      (await this.init.actions?.news(since).catch((error: unknown) => {
+        log.error(`chat ${this.init.conversation.id}: no se pudo leer cómo terminaron las tarjetas`, error);
+
+        return [];
+      })) ?? []
+    );
   }
 
   // What the agent doesn't have: in a new context, all that was said since it

@@ -203,6 +203,12 @@ function listenLive() {
   stream.addEventListener('chat-text', (event) => {
     chatTextArrived(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof chatTextArrived>[0]);
   });
+  // A card of the chat (#1081) changed: its conversation, and the item open once it's done.
+  stream.addEventListener('chat-action', (event) => {
+    const card = JSON.parse((event as MessageEvent<string>).data) as { conversation?: string; status?: string };
+    chatChanged({ conversation: card.conversation });
+    if (card.status === 'done' && S.sel) reloadItem(S.sel);
+  });
   // A PR's presentation asked, being made or done (#479): Archivos reads it again.
   stream.addEventListener('presentation', () => {
     void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });

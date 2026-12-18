@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The chat with ronin in the right column (#1078), with invented data: a
@@ -76,6 +76,7 @@ const chatView = (more: Record<string, unknown> = {}) => ({
 
 let chat: ReturnType<typeof chatView>;
 let answerSend: (r: Response) => void;
+let cardAnswer: (path: string) => Response = () => json({ error: 'no' }, 500);
 const posts: Array<{ path: string; body: BodyInit | null | undefined }> = [];
 const patches: unknown[] = [];
 const reads: string[] = [];
@@ -85,6 +86,7 @@ beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
   chat = chatView();
+  cardAnswer = () => json({ error: 'no' }, 500);
   posts.length = 0;
   patches.length = 0;
   reads.length = 0;
@@ -108,6 +110,7 @@ beforeEach(() => {
       if (init?.method === 'POST') {
         posts.push({ path, body: init.body });
         if (path === '/api/chat/messages') return new Promise<Response>((done) => (answerSend = done));
+        if (path.startsWith('/api/chat/actions/')) return cardAnswer(path);
         return json({ ok: true });
       }
       if (path === '/api/snapshot') return json(SNAP);
@@ -413,5 +416,138 @@ describe('the chat in the right column (#1078)', () => {
     const sent = await waitFor(() => posts.find((p) => p.path === '/api/chat/messages')!.body as FormData);
     expect([sent.get('conversation'), sent.get('item')]).toEqual(['c7', null]);
     answerSend(json({ conversation: 'c7', n: 1 }, 201));
+  });
+});
+
+// ronin's cards (#1081), as GET /api/chat gives them with the messages.
+const card = (id: string, more: Record<string, unknown> = {}) => ({
+  id,
+  action: 'close-pr',
+  status: 'pending',
+  title: 'Cerrar el pull request #27',
+  button: 'Cerrar',
+  text: { label: 'Motivo', value: 'Se resuelve con otro enfoque' },
+  notes: ['Se cierra sin mergear.', 'El issue #14 sigue abierto.'],
+  askedBy: 'ana-dev',
+  canConfirm: true,
+  at: AT,
+  after: 1,
+  ...more,
+});
+const withCards = (...actions: object[]) =>
+  chatView({
+    id: 'c1',
+    messages: [message(1, 'ana-dev', 'Ciérralo'), message(2, null, 'Quedó una tarjeta para que lo confirmes.', { replyTo: 1 })],
+    actions,
+  });
+const cardOf = (id: string) => document.querySelector<HTMLElement>(`.ctx [data-card="${id}"]`);
+const shownCard = async (id: string) => {
+  await open('/northwind/shoppingcart/issues/14');
+
+  return waitFor(() => cardOf(id)!);
+};
+
+describe("ronin's cards in the chat (#1081)", () => {
+  it("shows a pending card after the answer, whole, with Cancelar and the page's button for who asked", async () => {
+    // Arrange
+    chat = withCards(card('k1'));
+
+    // Act
+    const k1 = await shownCard('k1');
+
+    // Assert
+    expect(k1.previousElementSibling?.getAttribute('data-n')).toBe('2');
+    expect(k1.querySelector('.who b')?.textContent).toBe('Cerrar el pull request #27');
+    expect(k1.querySelector('.cv-said')?.textContent).toContain('Se resuelve con otro enfoque');
+    expect([...k1.querySelectorAll('.cv-notes li')].map((li) => li.textContent)).toEqual(['Se cierra sin mergear.', 'El issue #14 sigue abierto.']);
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => [b.textContent, b.className])).toEqual([
+      ['Cancelar', 'btn-s'],
+      ['Cerrar', 'btn-s primary'],
+    ]);
+  });
+
+  it('shows no buttons to someone else, and how each card ended', async () => {
+    // Arrange
+    chat = withCards(
+      card('k1', { askedBy: 'luis-qa', canConfirm: false }),
+      card('k2', { status: 'done', outcome: 'Hecho.', canConfirm: false }),
+      card('k3', { status: 'cancelled', outcome: 'Sin hacer.', canConfirm: false }),
+      card('k4', { status: 'replaced', outcome: 'La reemplazó otra tarjeta.', canConfirm: false }),
+      card('k5', { status: 'stale', outcome: 'Llegaron commits nuevos: no se hizo nada.', canConfirm: false }),
+      card('k6', { status: 'failed', outcome: 'GitHub no respondió.', canConfirm: false }),
+    );
+
+    // Act
+    await shownCard('k6');
+
+    // Assert
+    const foot = (id: string) => [cardOf(id)!.querySelector('.tot')?.textContent, [...cardOf(id)!.querySelectorAll('button')].map((b) => b.textContent)];
+    expect(['k1', 'k2', 'k3', 'k4', 'k5', 'k6'].map(foot)).toEqual([
+      ['Espera que luis-qa la confirme', []],
+      ['Hecho.', []],
+      ['Sin hacer.', []],
+      ['La reemplazó otra tarjeta.', []],
+      ['Llegaron commits nuevos: no se hizo nada.', []],
+      ['GitHub no respondió.', ['Volver a intentar']],
+    ]);
+  });
+
+  it('confirms through the route and draws the card as it came back', async () => {
+    // Arrange
+    chat = withCards(card('k1'));
+    cardAnswer = () => json(card('k1', { status: 'done', outcome: 'Hecho.', canConfirm: false }));
+    const k1 = await shownCard('k1');
+
+    // Act
+    fireEvent.click(within(k1).getByRole('button', { name: 'Cerrar' }));
+
+    // Assert
+    await waitFor(() => expect(cardOf('k1')!.dataset.status).toBe('done'));
+    expect(posts.map((p) => p.path)).toContain('/api/chat/actions/k1/confirm');
+    expect(cardOf('k1')!.querySelector('.tot')?.textContent).toBe('Hecho.');
+  });
+
+  it('cancels through the route', async () => {
+    // Arrange
+    chat = withCards(card('k1'));
+    cardAnswer = () => json(card('k1', { status: 'cancelled', outcome: 'Sin hacer.', canConfirm: false }));
+    const k1 = await shownCard('k1');
+
+    // Act
+    fireEvent.click(within(k1).getByRole('button', { name: 'Cancelar' }));
+
+    // Assert
+    await waitFor(() => expect(cardOf('k1')!.dataset.status).toBe('cancelled'));
+    expect(posts.map((p) => p.path)).toContain('/api/chat/actions/k1/cancel');
+  });
+
+  it('draws a 409 as the card came back, with why nothing was done', async () => {
+    // Arrange
+    const why = 'Llegaron commits nuevos desde que se pidió: no se hizo nada.';
+    chat = withCards(card('k1', { action: 'approve', title: 'Aprobar el pull request #27', button: 'Aprobar', text: undefined }));
+    cardAnswer = () => json({ ...card('k1', { status: 'stale', outcome: why, canConfirm: false }), error: why }, 409);
+    const k1 = await shownCard('k1');
+
+    // Act
+    fireEvent.click(within(k1).getByRole('button', { name: 'Aprobar' }));
+
+    // Assert
+    await waitFor(() => expect(cardOf('k1')!.dataset.status).toBe('stale'));
+    expect(within(cardOf('k1')!).getByRole('alert').textContent).toBe(why);
+  });
+
+  it('tries a failed one again, and draws the new card after it', async () => {
+    // Arrange
+    chat = withCards(card('k1', { status: 'failed', outcome: 'GitHub no respondió.', canConfirm: false }));
+    cardAnswer = () => json(card('k2', { at: '2026-12-01T15:05:00Z' }));
+    const k1 = await shownCard('k1');
+
+    // Act
+    fireEvent.click(within(k1).getByRole('button', { name: 'Volver a intentar' }));
+
+    // Assert
+    await waitFor(() => expect(cardOf('k2')).not.toBeNull());
+    expect(posts.map((p) => p.path)).toContain('/api/chat/actions/k1/retry');
+    expect(cardOf('k1')!.nextElementSibling).toBe(cardOf('k2'));
   });
 });

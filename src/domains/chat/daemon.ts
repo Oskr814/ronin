@@ -21,6 +21,7 @@ import { agentDirOf, sessionKept } from '@platform/agents/conversation/session.j
 import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { aboutOf } from './about.js';
+import { chatActionNews, startChatActions } from './actions/session.js';
 import { waitPlace } from './capacity.js';
 import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
 import { CHAT_CONTROL, CHAT_EVENT } from './constants.js';
@@ -148,6 +149,10 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     session.checkout === place.checkout &&
     (await sessionKept(session.agentSession, agentDirOf(home)));
 
+  // What the agent may ask for with `ronin-act` (#1081): the API checks it
+  // and does it, or leaves a card for whoever wrote the message.
+  const repo = activeRepo().productRepo;
+  const acting = await startChatActions({ conversation: conversation.id, repo, label: `chat ${conversation.id}`, onDone: (step) => told.current?.step(step) });
   const chat = new ChatConversation({
     db,
     conversation,
@@ -162,6 +167,9 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
           pluginDir: PLUGIN_DIR,
           label: `chat ${conversation.id}`,
           access: 'read',
+          commands: ['ronin-act'],
+          env: acting.env,
+          onSpawn: acting.server.bind,
           textSteps: true,
           partialText: true,
           configDir: agentDirOf(home),
@@ -176,7 +184,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
       hand: (messages) => handFiles(home, checkout.user, messages),
       refresh: checkout.refresh,
     },
-    intro: async () => introOf({ repo: activeRepo().productRepo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch) }),
+    intro: async () => introOf({ repo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch), acts: true }),
+    actions: { asking: acting.asking, news: (since) => chatActionNews(db, conversation.id, since) },
     quotaWait: quotaUntil,
     // Chosen in the page while it's up (PATCH /api/chat/session): from the next turn.
     choice: async () => {
@@ -208,5 +217,6 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
   } finally {
     told.current = null;
     await chat.stop();
+    await acting.server.close();
   }
 }

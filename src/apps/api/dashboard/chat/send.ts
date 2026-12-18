@@ -11,6 +11,7 @@ import { wake } from '@domains/chat/lifecycle.js';
 import { addMessage, dropConversation, hasQueued, nameConversation, openConversation, sentInWorkspace, startConversation } from '@domains/chat/store.js';
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import type { Form } from '../form.js';
+import { offeredFor } from './offered.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 
 // A person's message to the chat (#1079): checked, written in its
@@ -84,6 +85,8 @@ const pageOf = (raw: string | undefined): string | null => (raw && /^\/(?!\/)\S*
 interface Target {
   repo: string;
   branch: string | null;
+  // The items the page's actions are read on, besides the conversation's.
+  items?: string[];
   // Made, if it isn't there yet; `made`: only for this message.
   open(): Promise<{ conversation: Conversation; made: boolean }>;
 }
@@ -97,7 +100,12 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
     if (!what?.entry) throw missing();
     const repo = what.entry.productRepo;
 
-    return { repo, branch: what.branch, open: async () => ({ conversation: await openConversation(db, repo, what.place), made: false }) };
+    return {
+      repo,
+      branch: what.branch,
+      items: [what.place.item, ...what.place.related],
+      open: async () => ({ conversation: await openConversation(db, repo, what.place), made: false }),
+    };
   }
 
   if (sent.conversation) {
@@ -141,6 +149,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
   let kept: Attachment[] = [];
   let written: { n: number; repeated: boolean };
   try {
+    const offered = await offeredFor(who, conversation, [...new Set([...conversation.items, ...(target.items ?? [])])]);
     kept = await keepAttachments(conversation.id, files);
     written = await addMessage(db, conversation, {
       kind: 'person',
@@ -152,6 +161,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
       attachments: kept,
       refs: sent.refs,
       ...(sent.pageUrl ? { pageUrl: sent.pageUrl } : {}),
+      ...(offered ? { offered } : {}),
     });
   } catch (error) {
     await dropAttachments(kept);

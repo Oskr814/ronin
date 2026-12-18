@@ -1,0 +1,54 @@
+import { CHAT_ACTION_OF, CHAT_ACTION_NAMES } from '@platform/actions/catalog/chat.js';
+import { log } from '@platform/logger.js';
+import type { ChatOffer, Conversation } from '@domains/chat/types.js';
+import { actionsOf, itemContext } from '@apps/api/dashboard/items/service.js';
+import type { Viewer } from './viewed.js';
+
+// What the page offers who writes in the chat (#1081, 3.3), read when they
+// send it and kept with their message: the session's process can't read the
+// page's list, and lets its agent ask only for these. Each with the item it
+// acts on: a PR's actions on the PR, also in a conversation opened from its
+// issue (doubt 2); the rest on the issue.
+
+const CHAT_IDS = new Set<string>(CHAT_ACTION_NAMES.flatMap((name) => CHAT_ACTION_OF[name]?.action ?? []));
+
+type Ctx = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+
+const isPr = (ctx: Ctx) => ctx.ref.kind === 'pr';
+
+const idOf = (ctx: Ctx) => (ctx.ref.kind === 'work' ? ctx.ref.id : `${ctx.entry.productRepo}#${ctx.ref.number}`);
+
+const PAGE_ACTIONS = 'page.actions';
+
+// The conversation's items, and the PR an issue's page shows.
+async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
+  const read = async (id: string) => ({ id, ctx: await itemContext(who.access, id) });
+  const found = await Promise.all(items.map(read));
+  const prs = found.flatMap(({ ctx }) => (ctx && ctx.ref.kind !== 'pr' && ctx.ref.pr !== undefined ? [`${ctx.entry.productRepo}#${ctx.ref.pr}`] : []));
+  const more = await Promise.all(prs.filter((id) => !items.includes(id)).map(read));
+
+  return [...found, ...more].flatMap(({ ctx }) => (ctx ? [ctx] : []));
+}
+
+export async function offeredFor(who: Viewer, conversation: Conversation, items: string[] = conversation.items): Promise<ChatOffer[] | null> {
+  if (conversation.kind !== 'item' || !items.length) return null;
+
+  try {
+    const ctxs = (await itemsOf(who, [...new Set(items)])).sort((a, b) => Number(isPr(b)) - Number(isPr(a)));
+    const offered = new Map<string, string>();
+    for (const ctx of ctxs) {
+      const item = idOf(ctx);
+      for (const action of await actionsOf(ctx, { login: who.login, access: who.access }))
+        if (CHAT_IDS.has(action.id) && !offered.has(action.id)) offered.set(action.id, item);
+    }
+    // Reading the page: the PR's, when there's one.
+    if (ctxs[0]) offered.set(PAGE_ACTIONS, idOf(ctxs[0]));
+
+    return [...offered].map(([action, item]) => ({ action, item }));
+  } catch (error) {
+    // Unread, the session asks for nothing this turn: the message goes anyway.
+    log.error(`chat: no se pudo leer qué ofrece la página en ${conversation.id}`, error);
+
+    return null;
+  }
+}

@@ -335,12 +335,15 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
     const migration = await import('@platform/db/migrations/0085_conversations.js');
     // The chat's actions (#1081) hang on its messages: they go first and come back after.
     const actions = await import('@platform/db/migrations/0086_chat_actions.js');
+    const offered = await import('@platform/db/migrations/0087_chat_offered.js');
 
     // Act
+    await changingSchema(() => offered.down(db as never));
     await changingSchema(() => actions.down(db as never));
     await changingSchema(() => migration.down(db as never));
     await changingSchema(() => migration.up(db as never));
     await changingSchema(() => actions.up(db as never));
+    await changingSchema(() => offered.up(db as never));
 
     // Assert
     expect(await db.selectFrom('conversations').select('id').execute()).toEqual([]);

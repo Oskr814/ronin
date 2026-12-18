@@ -5,12 +5,14 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
 import { chatKey, markRead, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
+import { interleave } from '@apps/dashboard/src/lib/chat/cards.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { Conversation } from '@ui/components/conversation/Conversation.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import { Working } from '@ui/components/conversation/Working.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import { queryClient } from '../state.js';
+import { ActionCard } from './ActionCard.js';
 import { ChatBox } from './ChatBox.js';
 import { atEnd, followEnd } from './follow.js';
 
@@ -87,9 +89,13 @@ export function ChatThread({
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
       )}
-      {messages.map((m) => (
-        <MessageView key={m.id} m={asMessage(m, me)} parts={parts} />
-      ))}
+      {interleave(messages, view.actions).map((entry) =>
+        entry.kind === 'message' ? (
+          <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
+        ) : (
+          <ActionCard key={`card-${entry.card.id}`} card={entry.card} item={item} me={me} repo={repo} />
+        ),
+      )}
     </Conversation>
   );
 }
