@@ -25,6 +25,8 @@ export const NO_PERMISSION = sentence(PERM_REFUSAL.acciones);
 
 export const GONE = 'Esa página ya no está, o ya no la ves.';
 
+export const NO_ANSWER = 'Aquí Destrabar no lleva una respuesta: va como comentario en el issue de su tracker. Después se puede pedir volver a intentar.';
+
 // Who wrote the message, as the team has them now: the session's process
 // says who, never the agent. Nothing of theirs on GitHub is needed: what
 // goes in their name takes their connected account.
@@ -42,6 +44,8 @@ export type Checked =
       pr: number | undefined;
       headSha: string | null;
       ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+      // The app it runs on: the one ronin named, or the page's.
+      app?: string;
       // Answering comments: each one, and where its answer goes.
       replies?: Replies;
     }
@@ -67,13 +71,26 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
     if (thread.isResolved) return { ok: false, why: 'Esa conversación ya está resuelta.' };
   }
 
+  // An answer goes where the page takes one (#1085): a work of another tracker's Destrabar takes none.
+  if (typeof row.input.answer === 'string' && !listed.text) return { ok: false, why: NO_ANSWER };
+
   const replies = row.action === 'reply-comment' ? await repliesOf(person, row) : undefined;
   if (replies && 'why' in replies) return { ok: false, why: replies.why };
 
-  const app = typeof row.input.app === 'string' ? row.input.app : listed.app;
+  // Unnamed, the one the page would pick, or the only one there is.
+  const app = typeof row.input.app === 'string' ? row.input.app : (listed.app ?? (listed.apps?.length === 1 ? listed.apps[0] : undefined));
   if (listed.apps && (!app || !listed.apps.includes(app))) return { ok: false, why: `Falta la aplicación: una de ${listed.apps.join(', ')}.` };
 
-  return { ok: true, listed, actions, pr, headSha: ON_COMMIT.has(row.action) ? files!.files.headSha : null, ctx, ...(replies ? { replies } : {}) };
+  return {
+    ok: true,
+    listed,
+    actions,
+    pr,
+    headSha: ON_COMMIT.has(row.action) ? files!.files.headSha : null,
+    ctx,
+    ...(app ? { app } : {}),
+    ...(replies ? { replies } : {}),
+  };
 }
 
 // What a failure says on the card and to ronin: the reason, when it's one

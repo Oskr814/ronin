@@ -22,10 +22,22 @@ export interface ChatView {
   messages: ChatMessageView[];
   // ronin's cards (#1081): each after the message that asked for it, by `after` and `at`.
   actions: ChatActionView[];
+  // Its work waits on a person (#1085): ronin says so in the conversation, by when it blocked.
+  blocked: ChatBlockView | null;
   more: boolean;
   unread: boolean;
   session: ChatSessionView;
   options: ChatOptions;
+}
+
+// A blocked work, as the head of its page says it, and its kind (BlockCause): what ronin asks for.
+export interface ChatBlockView {
+  // Null when ronin didn't keep when: it goes last.
+  at: string | null;
+  reason: string | null;
+  cause: string | null;
+  // The question, or the part of the log, that goes with it.
+  excerpt: string | null;
 }
 
 // A message as every conversation with ronin shows it, and what's the chat's own.

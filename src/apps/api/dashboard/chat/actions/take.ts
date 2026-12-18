@@ -72,7 +72,7 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
   const running = await moveChatAction(db, row.id, ['asking'], 'running', { decidedBy: row.askedBy });
   if (!running) return null;
   try {
-    const result = await runChatAction(person, running, { wake, app: checked.listed.app });
+    const result = await runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) });
 
     return await moveChatAction(db, row.id, ['running'], 'done', { result });
   } catch (error) {

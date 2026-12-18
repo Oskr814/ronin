@@ -13,6 +13,7 @@ import { Working } from '@ui/components/conversation/Working.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import { queryClient } from '../state.js';
 import { ActionCard } from './ActionCard.js';
+import { BlockNotice } from './BlockNotice.js';
 import { ChatBox } from './ChatBox.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd } from './follow.js';
@@ -60,6 +61,13 @@ export function ChatThread({
     below.current = null;
   }, [first, scroller]);
   const box = <ChatBox item={item} view={view} />;
+  // Blocked, ronin starts it saying so (#1085).
+  if (!messages.length && view.blocked)
+    return (
+      <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+        <BlockNotice block={view.blocked} />
+      </Conversation>
+    );
   if (!messages.length)
     return (
       <Conversation
@@ -92,11 +100,13 @@ export function ChatThread({
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
       )}
-      {interleave(messages, view.actions).map((entry) =>
+      {interleave(messages, view.actions, view.blocked ?? null).map((entry) =>
         entry.kind === 'message' ? (
           <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
-        ) : (
+        ) : entry.kind === 'card' ? (
           <ActionCard key={`card-${entry.card.id}`} card={entry.card} item={item} me={me} repo={repo} />
+        ) : (
+          <BlockNotice key="blocked" block={entry.block} />
         ),
       )}
     </Conversation>

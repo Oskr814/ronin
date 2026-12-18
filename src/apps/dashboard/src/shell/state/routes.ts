@@ -174,7 +174,11 @@ function listenLive() {
   // the item open, if it's of that repo. The sidebar, on its next read.
   stream.addEventListener('github', (event) => {
     const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
-    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) reloadItem(S.sel);
+    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) {
+      reloadItem(S.sel);
+      // Blocked or taken up again (#1085): ronin says so in its chat, or stops saying it.
+      void queryClient.invalidateQueries({ queryKey: ['chat', S.sel] });
+    }
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {

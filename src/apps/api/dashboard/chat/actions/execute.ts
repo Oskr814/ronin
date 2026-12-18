@@ -1,4 +1,6 @@
+import { getDb } from '@platform/db/db.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
+import { askSpec } from '@apps/api/dashboard/spec/ask.js';
 import { decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { runReplies } from './replies.js';
@@ -35,9 +37,25 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return itemActionFor(person, item, { action: row.action, ...(appOf ? { app: appOf } : {}) }, wake);
     case 'assign':
       return itemActionFor(person, item, { action: 'assign', ...(str(input.text) ? { text: input.text } : {}) }, wake);
+    // A blocked work (#1085): Destrabar, with the person's answer as the
+    // questions' box sends it, or without one to try again.
+    case 'unblock':
+      return itemActionFor(person, item, { action: 'unblock', ...(str(input.answer) ? { text: input.answer } : {}) }, wake);
+    case 'retry-writes':
+    case 'rerun-checks':
+      return itemActionFor(person, item, { action: row.action }, wake);
+    // Convertir en spec (#1075): as the page's button asks for it, its conversation in the issue.
+    case 'spec':
+      return specFor(person, item, str(input.text), appOf);
     default:
       throw new Error(`chat: no se sabe hacer "${row.action}"`);
   }
+}
+
+async function specFor(person: Person, item: string, text: string | undefined, app: string | undefined): Promise<unknown> {
+  await askSpec(getDb(), { login: person.session.login, access: person.access }, { item, ...(text ? { text } : {}), app: app ?? null });
+
+  return {};
 }
 
 // What it came to, small: the row keeps it.

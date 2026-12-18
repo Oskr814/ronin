@@ -557,3 +557,82 @@ describe("ronin's cards in the chat (#1081)", () => {
     expect(cardOf('k1')!.nextElementSibling).toBe(cardOf('k2'));
   });
 });
+
+// A blocked work (#1085), as GET /api/chat says it.
+const BLOCK = { at: '2026-12-01T14:00:00Z', reason: 'Falta una respuesta.', cause: 'needs_info', excerpt: '¿El envío se cobra aparte?' };
+const notice = () => document.querySelector<HTMLElement>('.ctx .msg.blocked');
+
+describe('a blocked work in the chat (#1085)', () => {
+  it('starts the conversation saying it in red, with why and what ronin needs, and the box asks for the answer', async () => {
+    // Arrange
+    chat = chatView({ blocked: BLOCK });
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => notice()!);
+
+    // Assert
+    expect(shown.querySelector('.blk')?.textContent).toBe('Bloqueado');
+    expect(shown.textContent).toContain('Falta una respuesta.');
+    expect(shown.querySelector('blockquote')?.textContent).toBe('¿El envío se cobra aparte?');
+    expect(shown.textContent).toContain('Si me respondes aquí, anoto tu respuesta y retomo.');
+    expect(box()?.getAttribute('placeholder')).toBe('Responde la pregunta');
+  });
+
+  it('says it where it blocked among the messages, and what ronin can do by its cause', async () => {
+    // Arrange
+    chat = chatView({
+      id: 'c1',
+      blocked: { ...BLOCK, at: '2026-12-01T15:30:00Z', cause: 'empty_checklist', excerpt: null },
+      messages: [message(1, 'ana-dev', 'Empieza'), message(2, null, 'Va.'), message(3, 'ana-dev', '¿Y ahora?', { at: '2026-12-01T16:00:00Z' })],
+    });
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => notice()!);
+
+    // Assert
+    expect(shown.previousElementSibling?.getAttribute('data-n')).toBe('2');
+    expect(shown.nextElementSibling?.getAttribute('data-n')).toBe('3');
+    expect(shown.querySelector('blockquote')).toBeNull();
+    expect(shown.textContent).toContain('El plan quedó vacío. Puedo volver a intentarlo, o convertirlo en spec.');
+    expect(box()?.getAttribute('placeholder')).toBe('Pregunta o pide un cambio');
+  });
+
+  it('shows the card to turn it into a spec, with where to start', async () => {
+    // Arrange
+    chat = chatView({
+      ...withCards(
+        card('k1', {
+          action: 'spec',
+          title: 'Convertir en spec el issue #14',
+          button: 'Convertir en spec',
+          text: { label: 'Por dónde empezar', value: 'El envío por zonas' },
+          notes: [],
+        }),
+      ),
+      blocked: BLOCK,
+    });
+
+    // Act
+    const k1 = await shownCard('k1');
+
+    // Assert
+    expect(notice()).not.toBeNull();
+    expect(k1.querySelector('.who b')?.textContent).toBe('Convertir en spec el issue #14');
+    expect(k1.querySelector('.cv-said')?.textContent).toContain('El envío por zonas');
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Convertir en spec']);
+  });
+
+  it('says nothing once it is taken up again', async () => {
+    // Arrange
+    chat = withCards();
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+    await screen.findByText('Ciérralo');
+
+    // Assert
+    expect(notice()).toBeNull();
+  });
+});

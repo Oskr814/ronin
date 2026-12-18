@@ -266,7 +266,7 @@ export class ChatConversation extends ChatSessionState {
       this.key = newKey();
       this.processCost = 0;
     }
-    const [messages, moved, said, intro, news] = await Promise.all([
+    const [messages, moved, said, intro, news, blocked] = await Promise.all([
       this.handed(taken),
       this.init.ops.refresh().catch((error: unknown) => {
         log.error(`chat ${this.init.conversation.id}: no se pudo poner al día el código`, error);
@@ -276,13 +276,25 @@ export class ChatConversation extends ChatSessionState {
       this.said(taken),
       this.knows ? undefined : this.init.intro(),
       this.news(),
+      this.blocked(),
     ]);
     // What it may do in this turn, when it isn't what it was told last: a new context starts in Preguntar.
     const before = intro ? 'ask' : this.toldMode;
     const mode = this.mode === 'change' ? [CHANGE_TEXT] : before === 'change' ? [ASK_AGAIN_TEXT] : [];
     this.toldMode = this.mode;
 
-    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows, news, mode });
+    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows, news, ...(blocked ? { blocked } : {}), mode });
+  }
+
+  // Its work's block, read now: another person may have taken it up since the last turn.
+  private async blocked(): Promise<string | null> {
+    return (
+      (await this.init.blocked?.().catch((error: unknown) => {
+        log.error(`chat ${this.init.conversation.id}: no se pudo leer si el trabajo está bloqueado`, error);
+
+        return null;
+      })) ?? null
+    );
   }
 
   // How the cards ended since the last turn: from now on, since this one.

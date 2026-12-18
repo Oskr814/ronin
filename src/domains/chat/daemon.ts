@@ -32,7 +32,8 @@ import { ChatConversation } from './conversation.js';
 import { quotaText, refuse, waitFor } from './lines.js';
 import { homeDirFor } from './paths.js';
 import { claimPid, claimStart, getConversation, getSession, hasQueued, updateSession } from './store.js';
-import { introOf } from './turn.js';
+import { blockedText, introOf } from './turn.js';
+import { blockOf } from './blocked.js';
 import type { ChatControl, ChatDaemonRequest, Conversation } from './types.js';
 
 const request = workerRequest<ChatDaemonRequest>();
@@ -190,6 +191,11 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     },
     intro: async () => introOf({ repo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch), acts: true }),
     actions: { asking: acting.asking, news: (since) => chatActionNews(db, conversation.id, since) },
+    blocked: async () => {
+      const block = await blockOf(db, conversation);
+
+      return block ? blockedText(block) : null;
+    },
     // Cambiar, in the branch's workshop: the one its checkout is.
     ...(branch !== null && checkout.workshop
       ? { change: changeOps({ db, repo, branch, dir: checkout.dir, user: checkout.user, conversation: conversation.id, label: `chat ${conversation.id}` }) }

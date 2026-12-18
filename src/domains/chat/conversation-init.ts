@@ -50,6 +50,8 @@ export interface ChatInit {
   // What the agent may ask for with `ronin-act` (#1081): set at the start of
   // each turn, and how the cards ended since `since`, for its text.
   actions?: { asking(asked: ChatAsked | null): void; news(since: string): Promise<string[]> };
+  // Whether its work is blocked now (#1085), as each turn says it; null when it isn't.
+  blocked?: () => Promise<string | null>;
   // The branch's workshop for the turns in Cambiar; none without an open branch.
   change?: ChangeOps;
 }
