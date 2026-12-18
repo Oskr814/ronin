@@ -176,8 +176,11 @@ export function innerCommand(command: string): string {
 // argument may carry newlines, pipes or `>` (the body of an issue in
 // `--json '…'`), and only what's outside the quotes counts.
 export function allowedCommand(command: string, allowed: string[]): boolean {
-  const parts = shellWords(innerCommand(command));
-  if (parts?.length !== 1) return false;
+  const inner = innerCommand(command);
+  const parts = shellWords(inner);
+  // One command, and not left in the background or ended by a separator
+  // (`ronin-act x &`): shellWords drops the empty part after it.
+  if (parts?.length !== 1 || /[;&|]\s*$/.test(inner)) return false;
 
   const words = parts[0]!;
 

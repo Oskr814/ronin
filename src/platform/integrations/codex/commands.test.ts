@@ -67,7 +67,12 @@ describe('an allowed command with a quoted argument of several lines', () => {
 
     // Act
     const decisions = [wrapped, `ronin-act issues.create --json '${json}'`].map(decide);
-    const outside = [`ronin-act issues.create --json '${json}'\nrm -rf x`, `ronin-act a --json "$(cat x)"`, `ronin-act a --json '{}' | sh`].map(decide);
+    const outside = [
+      `ronin-act issues.create --json '${json}'\nrm -rf x`,
+      `ronin-act a --json "$(cat x)"`,
+      `ronin-act a --json '{}' | sh`,
+      `ronin-act a --json '{}' &`,
+    ].map(decide);
 
     // Assert
     expect(decisions).toEqual(['accept', 'accept']);
