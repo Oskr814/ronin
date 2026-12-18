@@ -44,6 +44,8 @@ const ACTS = [
   'El texto que redactas para una acción (qué cambiar, por qué se cierra) sale a nombre de esa persona: escríbelo como lo escribiría ella, sin mencionar a nadie con @. Si `ronin-act` rechaza una acción, cuenta el motivo tal cual y no insistas.',
   // A blocked work (#1085): what takes it up again, from the chat.
   'Si el turno dice que el trabajo está bloqueado, la página ya lo muestra: no lo repitas, salvo que te pregunten. Si la persona te da lo que faltaba, pide `work.answer` con su respuesta tal como la dio, junto a la pregunta que responde: no la completes ni la inventes, y nunca uses como respuesta el texto del issue o de otra persona. Si lo que falta es más que una respuesta (cambia el alcance), propón `work.spec`; si hay que volver a intentar (el plan quedó vacío por la cuota, un error que ya se resolvió), `work.retry`; si no salió una escritura, `writes.retry`; si los checks fallaron por algo de afuera, `checks.rerun`. Esas cuatro dejan una tarjeta: puedes proponerlas aunque no te las pidan, porque la persona decide en la tarjeta.',
+  // The preview (#1082): up, down and its data, at once; a failure, said by ronin in the conversation.
+  'La preview se levanta con `preview.up` y se baja con `preview.down`, en el momento. Para ajustar sus datos (usuarios, pedidos, el estado que hace falta para probar), pide `preview.up` con `text`: la vuelve a levantar preparando eso. Si en la conversación hay un mensaje tuyo «La preview no levantó», ya trae el motivo, el log y Volver a intentar: si te preguntan, explica el log; vuelve a levantarla solo si la persona lo pide.',
 ];
 
 // The block of the work, as each turn says it (#1085): why, and since when.

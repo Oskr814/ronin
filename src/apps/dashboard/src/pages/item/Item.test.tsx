@@ -81,6 +81,8 @@ function show(read: ItemRead = {}, files?: FilesRead) {
   });
   return page;
 }
+// The preview's panel, under its chip's ▾ (#1082).
+const openPreview = (container: HTMLElement) => fireEvent.click(container.querySelector('#pvchip button[aria-haspopup]')!);
 // The tab the page shows.
 const tab = () => document.querySelector('.doctab[aria-selected="true"]')?.textContent;
 // A person's PR on its issue: reviewed here, not decided.
@@ -373,7 +375,7 @@ describe('an item’s page', () => {
     expect(document.getElementById('layer')).toBeNull();
   });
 
-  it('asks a preview straight to ronin (#446): its tab at once, nothing in the conversation', async () => {
+  it('asks a preview straight to ronin (#446): its chip at once, nothing in the conversation', async () => {
     const direct = [{ ...actions[0], direct: true }];
     const command = {
       id: '7',
@@ -409,40 +411,32 @@ describe('an item’s page', () => {
     expect(document.getElementById('dlg-yes')!.textContent).toBe('Pedir');
     fireEvent.click(document.getElementById('dlg-yes')!);
     expect(document.getElementById('layer')).toBeNull();
-    await waitFor(() => expect(container.querySelector('.head .run-l')?.textContent).toBe('Preview de tienda en #42en cola'));
+    // Its chip says it's on its way: the runs' chip doesn't too (#519, #1082).
+    await waitFor(() => expect(container.querySelector('#pvchip .chip')?.textContent).toBe('levantando la preview… ▾'));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.ev.pending')).toBeNull();
     expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en Corridas.');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    openPreview(container);
 
-    // Its card says it's on its way: the head doesn't too (#519).
     expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
     expect(screen.queryByRole('button', { name: 'Levantar la preview…' })).toBeNull();
     expect(container.querySelector('.head .run-l')).toBeNull();
     expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
   });
 
-  it('says how many files the PR changes before reading them, and on the Preview tab whether the preview is up (#656)', () => {
+  it('says how many files the PR changes before reading them, and in the head whether the preview is up (#656, #1082)', () => {
     const preview = { prNumber: 42, appName: 'tienda', url: 'https://preview.example.com', sha: 'abc' };
     const read = detail();
-    const counters = (container: HTMLElement) =>
-      [...container.querySelectorAll('.doctab')].map((t) => [t.textContent, t.querySelector('.dot')?.className ?? null]);
+    const counters = (container: HTMLElement) => [...container.querySelectorAll('.doctab')].map((t) => t.textContent);
 
-    const up = counters(show({ item: { preview }, detail: { ...read, pr: { ...read.pr!, changedFiles: 7 } } }).container);
+    const page = show({ item: { preview }, detail: { ...read, pr: { ...read.pr!, changedFiles: 7 } } }).container;
+    const up = [counters(page), page.querySelector('#pvchip .chip')?.className];
     cleanup();
-    const preparing = show({ item: { preview: { ...preview, preparing: true } } })
-      .container.querySelector('.doctab .dot')
-      ?.getAttribute('title');
+    const preparing = show({ item: { preview: { ...preview, preparing: true } } }).container.querySelector('#pvchip .chip')?.textContent;
 
-    expect(up).toEqual([
-      ['Pull request #42', null],
-      ['Issue', null],
-      ['Archivos7', null],
-      ['Corridas', null],
-      ['Preview', 'dot ok'],
-    ]);
-    expect(preparing).toBe('Preview preparando los datos');
+    expect(up).toEqual([['Pull request #42', 'Issue', 'Archivos7', 'Corridas'], 'chip ok']);
+    expect(preparing).toBe('preview lista, preparando los datos ↗▾');
   });
 
   it("puts what was asked of ronin among each tab's comments, from ronin's database, newest first (#659)", () => {
@@ -1022,7 +1016,7 @@ describe('an item’s page', () => {
     expect(container.querySelector('.hist .cmd .dot')).toBeNull();
   });
 
-  describe('the Preview tab (#518)', () => {
+  describe('the preview, in its chip of the head (#518, #1082)', () => {
     const up = {
       prNumber: 42,
       appName: 'tienda',
@@ -1038,26 +1032,42 @@ describe('an item’s page', () => {
       args: 'con un pedido vencido',
     };
 
-    it('is the last tab while the PR has a preview, and none without one', () => {
+    it('is a chip whose name opens the app while the PR has a preview, with no tab; none without one', () => {
       const { container } = show({ item: { preview: up }, detail: detail({ preview }) });
-
-      expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual([
-        'Pull request #42',
-        'Issue',
-        'Archivos',
-        'Corridas',
-        'Preview',
-      ]);
+      const chip = container.querySelector('#pvchip .chip');
+      const tabs = [...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent);
       cleanup();
       resetShell();
 
       const { container: none } = show();
 
-      expect(none.querySelector('[role="tab"]:last-of-type')?.textContent).toBe('Corridas');
+      expect(chip?.querySelector('a')?.textContent).toBe('preview lista ↗');
+      expect(chip?.querySelector('a')?.getAttribute('href')).toBe(up.url);
+      expect(tabs).toEqual(['Pull request #42', 'Issue', 'Archivos', 'Corridas']);
+      expect(none.querySelector('#pvchip')).toBeNull();
+    });
+
+    it('opens under ▾ with Bajar and Abrir, for who can act', () => {
+      const stop = { ...actions[0], id: 'preview-stop' as const, label: 'Bajar la preview', command: 'preview-stop' };
+      const { container } = show({ item: { preview: up }, detail: detail({ preview, actions: [...actions, stop] }) });
+
+      openPreview(container);
+
+      const panel = container.querySelector('.pvpop')!;
+      expect(within(panel as HTMLElement).getByRole('button', { name: 'Bajar' })).toBeTruthy();
+      expect(
+        within(panel as HTMLElement)
+          .getByRole('link', { name: 'Abrir ↗' })
+          .getAttribute('href'),
+      ).toBe(up.url);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(container.querySelector('.pvpop')).toBeNull();
     });
 
     it('shows its URL, who to log in as with the password hidden, and what was prepared', () => {
-      const { container } = show({ item: { preview: up }, detail: detail({ preview }), doc: 'preview' });
+      const { container } = show({ item: { preview: up }, detail: detail({ preview }) });
+
+      openPreview(container);
 
       expect(container.querySelector('.pvt .chip')?.textContent).toBe('lista');
       expect(container.querySelector('.pvt a.url')?.getAttribute('href')).toBe(up.url);
@@ -1086,13 +1096,15 @@ describe('an item’s page', () => {
         finishedAt: at,
       };
       vi.setSystemTime(NOW);
-      const shown = itemRead({ detail: detail({ actions }), doc: 'preview' });
+      const shown = itemRead({ detail: detail({ actions }) });
       const { container } = showPage(<Item id={shown.id} />, {
         shell: testShell(),
         snap: shown.snap,
         data: [...shown.data, [commandsKey(shown.id), [failed]]],
       });
 
+      expect(container.querySelector('#pvchip .chip.crit')?.textContent).toBe('la preview no levantó ▾');
+      openPreview(container);
       expect(container.querySelector('.pvt .chip')?.textContent).toBe('no se pudo');
       expect(container.querySelector('.pvt-err')?.textContent).toContain('falló la migración');
       expect(screen.getByRole('button', { name: 'Levantar la preview…' })).toBeTruthy();

@@ -251,7 +251,7 @@ function closing(v: View): string {
 
 function ended(v: View): string {
   const pending = v.files.length
-    ? ` Los cambios sin enviar siguen en ${esc(v.change.the)}: se envían o se descartan desde el tablero, en Archivos o en la pestaña Preview.`
+    ? ` Los cambios sin enviar siguen en ${esc(v.change.the)}: se envían o se descartan desde el tablero, en Archivos o en el panel de la preview, en su encabezado.`
     : '';
 
   return `<div class="done"><div class="big"><span class="dot"></span>Chat cerrado</div><p>${esc(v.ended?.message ?? 'La preview ya no está arriba.')}${pending}</p></div>`;

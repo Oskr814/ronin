@@ -236,6 +236,18 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     ]);
   });
 
+  it('brings a preview up with the data to prepare, as the page’s dialog sends it (#1082)', async () => {
+    // Arrange
+    page.actions = [listed('preview', { apps: ['web'], app: 'web' })];
+
+    // Act
+    const up = await asked('preview.up', { text: 'Un pedido vencido y un cliente sin dirección' });
+
+    // Assert
+    expect(up.status).toBe('done');
+    expect((acts.itemActionFor.mock.calls[0] as unknown[])[2]).toEqual({ action: 'preview', app: 'web', text: 'Un pedido vencido y un cliente sin dirección' });
+  });
+
   it('says what the page offers and the threads to resolve, for page.actions', async () => {
     // Arrange
     offer('approve', 'resolve-thread', 'auto-merge-on');

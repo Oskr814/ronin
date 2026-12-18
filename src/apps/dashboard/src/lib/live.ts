@@ -3,7 +3,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 
 // A live edit session on a PR's preview (#752), as the dashboard reads and
 // drives it: opening one (the preview's tab, the Acciones menu), what it
-// left pending (the Preview tab, Archivos), and finishing or discarding it.
+// left pending (the preview's panel, Archivos), and finishing or discarding it.
 
 export interface LiveRequest {
   n: number;

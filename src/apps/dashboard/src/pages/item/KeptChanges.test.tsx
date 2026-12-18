@@ -7,7 +7,7 @@ import { Item } from './Item.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
 // The chat over the PR's preview (#752, #898), from the dashboard: its
-// URL in the Preview tab, and what an old live session kept.
+// URL in the preview's panel (#1082), and what an old live session kept.
 // Invented data.
 
 const up = { prNumber: 42, appName: 'tienda', url: 'https://runner.ejemplo.ts.net:20031', sha: 'a41c9e2f0', startedAt: '2026-10-21T14:35:00Z' };
@@ -95,16 +95,20 @@ function show(opts: { me?: string; doc?: string; preview?: unknown; actions?: un
   const shown = itemRead({
     item: { preview: (opts.preview ?? { ...up, live }) as never },
     detail: detail({ actions: (opts.actions ?? []) as never }),
-    doc: opts.doc ?? 'preview',
+    ...(opts.doc ? { doc: opts.doc } : {}),
     me: opts.me ?? 'ana-dev',
   });
   const shell = testShell();
   if (opts.admin !== undefined) (shown.snap as { access?: unknown }).access = { admin: opts.admin, repos: [] };
 
-  return showPage(<Item id={shown.id} />, { shell, snap: shown.snap, data: [...shown.data, [liveKey('s1'), { session, requests }]] });
+  const page = showPage(<Item id={shown.id} />, { shell, snap: shown.snap, data: [...shown.data, [liveKey('s1'), { session, requests }]] });
+  // Without a tab, the preview's panel, under its chip's ▾ (#1082).
+  if (!opts.doc) fireEvent.click(page.container.querySelector('#pvchip button[aria-haspopup]')!);
+
+  return page;
 }
 
-describe('the chat over the preview, in the Preview tab', () => {
+describe("the chat over the preview, in the preview's panel", () => {
   it('opens the URL through the chat, with nothing to open by hand', () => {
     // Act
     const { container } = show();

@@ -2200,7 +2200,8 @@ details.ev-box .tc {
   padding: var(--s-2);
   z-index: 20;
 }
-.menu button {
+/* A menu's items; the preview's panel (#1082) keeps its own buttons. */
+.menu button:where(:not(.pvpop *)) {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 1px var(--s-3);
@@ -2208,8 +2209,8 @@ details.ev-box .tc {
   padding: var(--s-2) var(--s-2);
   border-radius: 5px;
 }
-.menu button:hover,
-.menu button:focus-visible {
+.menu button:where(:not(.pvpop *)):hover,
+.menu button:where(:not(.pvpop *)):focus-visible {
   background: var(--hover);
 }
 .menu b {
@@ -10929,7 +10930,36 @@ select.aj-in {
   overflow: hidden;
 }
 
-/* An item's Preview tab (#518) */
+/* The preview's chip in the head (#1082): ▾ opens what its tab showed, and Bajar and Abrir at its foot. */
+.menu.info.pvpop {
+  width: 480px;
+  max-height: min(75vh, 640px);
+  padding: var(--s-3);
+}
+/* Open, above the tabs and the page under the head, which come after it. */
+.head:has(.pvpop) {
+  position: relative;
+  z-index: 25;
+}
+.pvpop .pvt {
+  max-width: none;
+  padding: 0;
+  gap: var(--s-3);
+}
+.pvpop .acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+.pvpop .acts .sp {
+  flex: 1;
+}
+.pvpop a.btn-s {
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* An item's preview (#518), in its head chip's panel (#1082) */
 .pvt {
   max-width: 92ch;
   padding: var(--s-4) var(--s-5) var(--s-7);
@@ -12195,6 +12225,29 @@ html.ws-change .bar-s {
 }
 .cv-steps li {
   overflow-wrap: anywhere;
+}
+/* A preview that didn't come up (#1082): its log, folded as the steps, and Volver a intentar. */
+.pvlog .logt {
+  margin: var(--s-1) 0 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--raise);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.pvacts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  font-size: 12.5px;
 }
 .chat .changed {
   display: flex;

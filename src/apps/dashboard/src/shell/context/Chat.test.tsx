@@ -83,6 +83,7 @@ const chatView = (more: Record<string, unknown> = {}) => ({
 let chat: ReturnType<typeof chatView>;
 let answerSend: (r: Response) => void;
 let cardAnswer: (path: string) => Response = () => json({ error: 'no' }, 500);
+let retryAnswer: () => Response = () => json({ error: 'no' }, 500);
 const posts: Array<{ path: string; body: BodyInit | null | undefined }> = [];
 const patches: unknown[] = [];
 const reads: string[] = [];
@@ -117,6 +118,7 @@ beforeEach(() => {
         posts.push({ path, body: init.body });
         if (path === '/api/chat/messages') return new Promise<Response>((done) => (answerSend = done));
         if (path.startsWith('/api/chat/actions/')) return cardAnswer(path);
+        if (/\/messages\/\d+\/retry$/.test(path)) return retryAnswer();
         return json({ ok: true });
       }
       if (path === '/api/snapshot') return json(SNAP);
@@ -691,5 +693,79 @@ describe("issues that start in the workspace's chat (#1083)", () => {
     // Assert
     expect([next.textContent, next.getAttribute('href')]).toEqual(['Seguir en #14 →', '/northwind/shoppingcart/issues/14']);
     await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/14'));
+  });
+});
+
+// A preview that didn't come up (#1082), as GET /api/chat says it.
+const FAILURE = {
+  command: 'p1',
+  item: 'northwind/shoppingcart#15',
+  why: 'pnpm install no pudo bajar un paquete',
+  log: ['Progress: resolved 412', 'ERR_PNPM_FETCH_404 GET https://registry.example.com/paquete: Not Found - 404', 'exit 1'],
+};
+const failedMessage = (preview: Record<string, unknown> = {}) =>
+  message(4, null, `La preview no levantó: ${FAILURE.why}`, { preview: { ...FAILURE, ...preview } });
+const failedOne = () => document.querySelector<HTMLElement>('.ctx .msg[data-n="4"]');
+
+describe('a preview that failed, in the chat (#1082)', () => {
+  it('says it in red with why, the log folded with its lines, and Volver a intentar on its own, with no card', async () => {
+    // Arrange
+    chat = chatView({ id: 'c1', messages: [failedMessage()] });
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => failedOne()!);
+
+    // Assert
+    expect(shown.querySelector('.blk')?.textContent).toBe('no levantó');
+    expect(shown.textContent).toContain('pnpm install no pudo bajar un paquete');
+    const log = shown.querySelector('details.pvlog')!;
+    expect(log.hasAttribute('open')).toBe(false);
+    expect(log.querySelector('summary')?.textContent).toBe('El log de la preview · 3 líneas');
+    expect(log.querySelector('pre.logt')?.textContent).toContain('ERR_PNPM_FETCH_404');
+    expect(within(shown).getByRole('button', { name: 'Volver a intentar' }).className).toBe('btn-s');
+    expect(document.querySelector('.ctx .cv-card')).toBeNull();
+  });
+
+  it('asks for it again from the message, which then says Reintentada', async () => {
+    // Arrange
+    chat = chatView({ id: 'c1', messages: [failedMessage()] });
+    retryAnswer = () => json({ preview: { ...FAILURE, retriedBy: 'ana-dev' } });
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => failedOne()!);
+
+    // Act
+    fireEvent.click(within(shown).getByRole('button', { name: 'Volver a intentar' }));
+
+    // Assert
+    await waitFor(() => expect(failedOne()!.querySelector('.pvacts')?.textContent).toBe('Reintentada'));
+    expect(posts.map((p) => p.path)).toContain('/api/chat/c1/messages/4/retry');
+  });
+
+  it('says why when it was already tried again', async () => {
+    // Arrange
+    chat = chatView({ id: 'c1', messages: [failedMessage()] });
+    retryAnswer = () => json({ error: 'Ya la volvió a intentar luis-qa.' }, 409);
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => failedOne()!);
+
+    // Act
+    fireEvent.click(within(shown).getByRole('button', { name: 'Volver a intentar' }));
+
+    // Assert
+    expect((await within(shown).findByRole('alert')).textContent).toBe('Ya la volvió a intentar luis-qa.');
+  });
+
+  it('keeps Reintentada in the history', async () => {
+    // Arrange
+    chat = chatView({ id: 'c1', messages: [failedMessage({ retriedBy: 'luis-qa' })] });
+
+    // Act
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => failedOne()!);
+
+    // Assert
+    expect(shown.querySelector('.pvacts')?.textContent).toBe('Reintentada');
+    expect(within(shown).queryByRole('button', { name: 'Volver a intentar' })).toBeNull();
   });
 });

@@ -61,8 +61,14 @@ export const CHAT_ACTIONS = {
       .strict(),
   },
   'preview.up': {
-    summary: 'Levanta la preview del pull request, como Levantar una preview. Se hace en el momento.',
-    input: z.object({ app: app.optional() }).strict(),
+    summary:
+      'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba: así se ajustan los datos de la preview. Se hace en el momento.',
+    input: z
+      .object({
+        app: app.optional(),
+        text: text.optional().describe('Qué datos preparar, además de los pasos de prueba: usuarios, pedidos, el estado que hace falta para probar'),
+      })
+      .strict(),
   },
   'preview.down': {
     summary: 'Baja la preview del pull request. Se hace en el momento.',

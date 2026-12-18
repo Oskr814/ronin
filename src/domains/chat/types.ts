@@ -107,7 +107,7 @@ export type NewMessage = Pick<ChatMessage, 'kind' | 'text' | 'status'> &
     clientId?: string;
   };
 
-export type MessagePatch = Partial<Pick<ChatMessage, 'text' | 'status' | 'steps' | 'card'>>;
+export type MessagePatch = Partial<Pick<ChatMessage, 'text' | 'status' | 'steps' | 'card' | 'event'>>;
 
 export interface ChatSession {
   conversationId: string;

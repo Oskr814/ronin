@@ -17,9 +17,10 @@ import { commandName } from './Commands.js';
 import { Timings } from './components/Preview/Timings.js';
 import { entryRun, FAILED, runEntries, runNames, runsOf, type Action } from './model.js';
 
-// An item's Preview tab (#518): the preview of its PR, up or the last one,
-// with who to log in as, what was prepared to try the PR and what happened
-// to it. Its runs stay in the history; here, each opens its transcript.
+// An item's preview (#518), in the panel of its head's chip since #1082:
+// the preview of its PR, up or the last one, with who to log in as, what
+// was prepared to try the PR and what happened to it. Its runs stay in the
+// history; here, each opens its transcript.
 
 const GOING = ['queued', 'running'];
 

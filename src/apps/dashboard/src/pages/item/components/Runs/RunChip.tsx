@@ -10,8 +10,8 @@ import { ago } from '@ui/time.js';
 // The item's runs in one chip of its head's state (#518): the one going on
 // or the last one if it failed, each opening its transcript; what was asked
 // of ronin and has no run yet; or how long ago the last one was. All of
-// them are in Corridas. On the Preview tab, the preview's run going on is
-// told by its card: one loader is enough (#519).
+// them are in Corridas. The preview's run going on is told by its own chip
+// (#1082): one loader is enough (#519).
 export function RunChip({ v }: { v: ItemView }) {
   const { item } = v;
   const runs = runsOf(v);
@@ -20,7 +20,7 @@ export function RunChip({ v }: { v: ItemView }) {
   const latest = first && entryRun(runs, first);
   const open = () => showRun(item.id, first!.idx[0], 'tx');
 
-  if (latest?.state === 'running' && !(v.doc === 'preview' && isPreviewRun(latest)))
+  if (latest?.state === 'running' && !(v.preview && isPreviewRun(latest)))
     return (
       <button className="chip run goped run-l" title="Ver en vivo" onClick={open}>
         <RunDot state="running" />
@@ -42,7 +42,7 @@ export function RunChip({ v }: { v: ItemView }) {
     (c) => (c.status === 'queued' || c.status === 'running') && !(c.runId && runs.some((run) => run.runId === c.runId && run.state === 'running')),
   );
   if (going)
-    return v.doc === 'preview' && PREVIEW_COMMANDS.includes(going.kind) ? null : (
+    return v.preview && PREVIEW_COMMANDS.includes(going.kind) ? null : (
       <button className="chip run goped run-l" onClick={() => showRuns(item.id)}>
         <RunDot state={going.status === 'queued' ? 'open' : 'running'} />
         {commandName(going, item.id)}
