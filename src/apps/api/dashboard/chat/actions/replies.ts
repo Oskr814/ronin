@@ -31,11 +31,14 @@ const base = (path: string) => path.split('/').at(-1) ?? path;
 
 // Null with why, for one that isn't of this PR.
 export async function repliesOf(person: Person, row: Pick<ChatAction, 'item' | 'input'>): Promise<Replies | { why: string }> {
-  // Held till the changes went (#1080): each answer says the commit that has them, which GitHub links.
+  // Held till the changes went (#1080): the answer about them says the commit that has them, which
+  // GitHub links. Only the ones marked `change` (#1121); none marked, all, as before.
   const commit = typeof row.input.commit === 'string' ? row.input.commit : null;
-  const asked = ((row.input.replies ?? []) as Array<{ comment: string; text: string }>).map((r) => ({
-    ...r,
-    text: commit ? `${r.text}\n\nCommit: ${commit}` : r.text,
+  const given = (row.input.replies ?? []) as Array<{ comment: string; text: string; change?: boolean }>;
+  const marked = given.some((r) => r.change === true);
+  const asked = given.map(({ comment, text, change }) => ({
+    comment,
+    text: commit && (change === true || !marked) ? `${text}\n\nCommit: ${commit}` : text,
   }));
   const [files, ctx] = await Promise.all([filesContext(person.access, row.item), itemContext(person.access, row.item)]);
   const pr = ctx?.detail.pr;

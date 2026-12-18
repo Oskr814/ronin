@@ -8,8 +8,8 @@ import { LiveThread } from './LiveThread.js';
 // The chat of a live preview (#752, #1084), in an iframe over the preview:
 // the conversation of its issue and PR, the same one the dashboard's column
 // shows, drawn with the conversation's components (ui/components/conversation).
-// It reads it every 2 s; ronin's answer shows its steps while it works and
-// its text when it ends.
+// It reads it every 2 s; ronin's answer shows its steps while it works, and
+// its text as far as the answer kept it (every 2 s, #1121).
 
 const READ_MS = 2_000;
 const LAYOUT = 'ronin-live-layout:/__ronin/api';

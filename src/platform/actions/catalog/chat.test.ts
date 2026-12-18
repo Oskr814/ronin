@@ -45,6 +45,19 @@ describe("the chat's actions", () => {
     expect(ok).toEqual({ name: 'pr.request-changes', input: { body: 'Falta el caso de un cliente sin pedidos.' } });
   });
 
+  it('mark which held answer is about the change, only with true (#1121)', async () => {
+    // Arrange
+    const replies = (change: unknown) => ({ replies: [{ comment: 'review-comment:7', text: 'Listo.', change }], after: 'send' });
+
+    // Act
+    const marked = await validateAction(chat, 'comment.reply', replies(true));
+    const refused = await refusal(validateAction(chat, 'comment.reply', replies(false)));
+
+    // Assert
+    expect(marked.input).toEqual(replies(true));
+    expect(refused).toContain('change');
+  });
+
   it("aren't seen nor asked by a run, even listed in its scope", async () => {
     // Arrange
     const run: RunScope = { ...chat, chat: undefined, allowed: ['pr.comment', 'pr.approve'] };

@@ -266,7 +266,7 @@ export class ChatConversation extends ChatSessionState {
       this.key = newKey();
       this.processCost = 0;
     }
-    const [messages, moved, said, intro, news, blocked] = await Promise.all([
+    const [messages, moved, said, intro, news, blocked, spec] = await Promise.all([
       this.handed(taken),
       this.init.ops.refresh().catch((error: unknown) => {
         log.error(`chat ${this.init.conversation.id}: no se pudo poner al día el código`, error);
@@ -277,13 +277,40 @@ export class ChatConversation extends ChatSessionState {
       this.knows ? undefined : this.init.intro(),
       this.news(),
       this.blocked(),
+      this.spec(),
     ]);
     // What it may do in this turn, when it isn't what it was told last: a new context starts in Preguntar.
     const before = intro ? 'ask' : this.toldMode;
     const mode = this.mode === 'change' ? [CHANGE_TEXT] : before === 'change' ? [ASK_AGAIN_TEXT] : [];
     this.toldMode = this.mode;
 
-    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows, news, ...(blocked ? { blocked } : {}), mode });
+    return turnText({
+      messages,
+      key: this.key,
+      newKey: fresh,
+      intro,
+      said,
+      moved: moved && this.knows,
+      news,
+      ...(blocked ? { blocked } : {}),
+      ...(spec ? { spec } : {}),
+      mode,
+    });
+  }
+
+  // Its issue's spec while it goes on (#1121): in a new context, the last of
+  // it; in one that goes on, what was said since the last turn.
+  private async spec(): Promise<string | null> {
+    const since = this.knows ? this.specSince : null;
+    this.specSince = new Date().toISOString();
+
+    return (
+      (await this.init.spec?.(since).catch((error: unknown) => {
+        log.error(`chat ${this.init.conversation.id}: no se pudo leer el spec`, error);
+
+        return null;
+      })) ?? null
+    );
   }
 
   // Its work's block, read now: another person may have taken it up since the last turn.

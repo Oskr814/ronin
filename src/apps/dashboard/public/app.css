@@ -2582,7 +2582,10 @@ details.ev-box .tc {
   bottom: 30px;
   z-index: 30;
   width: min(var(--chat-w), 92vw);
-  box-shadow: -12px 0 32px rgb(0 0 0 / 0.45);
+  /* Over the page, as the other floating panels (.dlg): their border and shadow (#1121). */
+  border: 1px solid var(--rule);
+  border-right: 0;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
 .shell.chat-over .chat-grip {
   display: none;

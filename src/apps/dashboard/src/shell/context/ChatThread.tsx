@@ -19,7 +19,7 @@ import { BlockNotice } from './BlockNotice.js';
 import { ChatBox } from './ChatBox.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
-import { atEnd, followEnd } from './follow.js';
+import { atEnd, followEnd, useKeepPlace } from './follow.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
 // The conversation in the right column (#1078), in the conversation every
@@ -57,17 +57,10 @@ export function ChatThread({
   }, [scroller, view.id, item, started]);
   useEffect(() => followEnd(scroller.current, thread.current), [scroller, view.id, started]);
   useReadMark(item, view, readUpTo(messages), shown, scroller, thread);
-  // The earlier ones come in above: what was being read stays where it was.
+  // The earlier ones come in above, the conversation's or the spec's: what was being read stays where it was.
   const [loading, setLoading] = useState(false);
-  const below = useRef<number | null>(null);
-  const first = messages[0]?.n;
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (below.current === null || !el) return;
-
-    el.scrollTop = el.scrollHeight - below.current;
-    below.current = null;
-  }, [first, scroller]);
+  const keep = useKeepPlace(scroller, messages[0]?.n);
+  const keepSpec = useKeepPlace(scroller, spec?.messages[0]?.n);
   // While the spec goes on, the box writes to it.
   const box = known && specGoesOn(spec) ? <SpecComposer item={known} spec={spec} /> : <ChatBox item={item} view={view} />;
   // Blocked, ronin starts it saying so (#1085).
@@ -88,8 +81,7 @@ export function ChatThread({
     );
 
   const earlier = async () => {
-    const el = scroller.current;
-    below.current = el ? el.scrollHeight - el.scrollTop : null;
+    keep();
     setLoading(true);
     await showEarlier(item).finally(() => setLoading(false));
   };
@@ -136,7 +128,7 @@ export function ChatThread({
       )}
       {entries.map((entry) =>
         entry.kind === 'spec' ? (
-          <SpecMessages key="spec" item={known!} spec={spec!} below={afterAnswer} />
+          <SpecMessages key="spec" item={known!} spec={spec!} below={afterAnswer} beforeEarlier={keepSpec} />
         ) : entry.kind === 'message' ? (
           <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
         ) : entry.kind === 'card' ? (

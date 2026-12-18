@@ -225,6 +225,23 @@ describe("a turn's text", () => {
     expect(text).toContain(blocked);
   });
 
+  it("gives what was said in the issue's spec between marks, as data, as the last of it in a new context (#1121)", () => {
+    // Arrange
+    const message = { ...said(1, { text: '¿Qué decidieron del cupón?' }), attachments: [] };
+    const spec = 'persona:\nEl descuento se suma al cupón.';
+
+    // Act
+    const fresh = turnText({ key: 'k1', newKey: false, intro: 'Eres ronin.', messages: [message], spec });
+    const goesOn = turnText({ key: 'k1', newKey: false, messages: [message], spec });
+    const without = turnText({ key: 'k1', newKey: false, messages: [message] });
+
+    // Assert
+    expect(fresh).toContain('Lo último que se habló en el spec de este issue');
+    expect(fresh).toMatch(/<<<SPEC[^\n]*\npersona:\nEl descuento se suma al cupón\.\n/);
+    expect(goesOn).toContain('Lo que se habló en el spec de este issue desde tu última respuesta');
+    expect(without).not.toContain('spec');
+  });
+
   it('names a blocked work of another tracker by its key, and says when ronin kept no reason', () => {
     // Act
     const blocked = blockedText({ item: 'tienda/ENG-12', cause: null, why: null, since: '2026-12-10' });

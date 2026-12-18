@@ -43,6 +43,13 @@ vi.mock('@apps/api/dashboard/items/service.js', () => {
       isResolved: false,
       comments: [{ id: 'review-comment:7', author: 'luis-qa', body: 'Falta validar el total.', url: 'https://example.test/pr/27#r7' }],
     },
+    {
+      id: 'thread:T2',
+      path: 'src/tax.ts',
+      line: 4,
+      isResolved: false,
+      comments: [{ id: 'review-comment:8', author: 'luis-qa', body: '¿Por qué 21?', url: 'https://example.test/pr/27#r8' }],
+    },
   ];
   const pr = { number: 27, comments: [], reviews: [] };
 
@@ -105,7 +112,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answers held till the changes are sent (#10
       .values({ repo: REPO, pr: PR, action: 'send', status: 'done', result: sha, asked_by: 'persona', done_at: sql<string>`now() + interval '1 second'` })
       .execute();
 
-  async function asked(after?: 'send'): Promise<ChatAction> {
+  async function asked(after?: 'send', replies: object[] = [{ comment: 'review-comment:7', text: 'Listo: ahora valida el total.' }]): Promise<ChatAction> {
     const row = await askChatAction(db!, {
       conversationId: conversation,
       messageN: message,
@@ -113,7 +120,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answers held till the changes are sent (#10
       item: ITEM,
       name: 'comment.reply',
       action: 'reply-comment',
-      input: { replies: [{ comment: 'review-comment:7', text: 'Listo: ahora valida el total.' }], ...(after ? { after } : {}) },
+      input: { replies, ...(after ? { after } : {}) },
       askedBy: 'persona',
     });
     await takeChatAction(row.id);
@@ -182,6 +189,28 @@ describe.skipIf(!TEST_DATABASE_URL)('answers held till the changes are sent (#10
     // Assert
     expect(await now(row)).toMatchObject({ status: 'done', input: { commit: SENT } });
     expect(given()).toEqual([{ action: 'reply', commentId: 'review-comment:7', text: `Listo: ahora valida el total.\n\nCommit: ${SENT}`, review: true }]);
+  });
+
+  it('puts the commit only in the answer about the change when it is marked (#1121)', async () => {
+    // Arrange
+    await changed();
+    const row = await asked('send', [
+      { comment: 'review-comment:7', text: 'Listo: ahora valida el total.', change: true },
+      { comment: 'review-comment:8', text: 'Es el IVA del país.' },
+    ]);
+    page.pending = { ref: { id: 'PRR_1' }, threads: [] };
+
+    // Act
+    await setChanges('sent');
+    await sentAs(SENT);
+    await releaseHeld(REPO);
+
+    // Assert
+    expect((await now(row)).status).toBe('done');
+    expect(given()).toEqual([
+      { action: 'reply', commentId: 'review-comment:7', text: `Listo: ahora valida el total.\n\nCommit: ${SENT}`, review: true },
+      { action: 'reply', commentId: 'review-comment:8', text: 'Es el IVA del país.', review: true },
+    ]);
   });
 
   it('leaves a Publicar card with the commit once sent, without a pending review', async () => {
