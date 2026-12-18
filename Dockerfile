@@ -92,9 +92,16 @@ COPY prompts ./prompts
 # ronin's skills and the agent's client for its actions (#257).
 COPY plugin ./plugin
 COPY --chmod=755 bin ./bin
-# Codex runs each command in a login shell (`bash -lc`), and /etc/profile
-# sets PATH again: the agent's commands go where that PATH finds them too.
-RUN ln -s /app/bin/ronin-act /usr/local/bin/ronin-act && ln -s /app/bin/ronin-git /usr/local/bin/ronin-git
+# Codex runs each command in a login shell (`bash -lc`), and Debian's
+# /etc/profile sets PATH again: what a run puts before it (its tools' bin,
+# withToolsPath; /app/bin) was lost (#1124). /etc/profile keeps a PATH it's
+# given, and sets its own only without one; the build fails if its line
+# `export PATH` isn't there to do it. The agent's commands also go where
+# Debian's PATH finds them (#1123).
+RUN grep -qx 'export PATH' /etc/profile \
+  && sed -i -e '1i _ronin_path="${PATH:-}"' \
+    -e '0,/^export PATH$/s//if [ -n "$_ronin_path" ]; then PATH="$_ronin_path"; fi\nexport PATH\nunset _ronin_path/' /etc/profile \
+  && ln -s /app/bin/ronin-act /usr/local/bin/ronin-act && ln -s /app/bin/ronin-git /usr/local/bin/ronin-git
 COPY templates ./templates
 COPY .env.example ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
