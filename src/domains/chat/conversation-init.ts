@@ -52,6 +52,8 @@ export interface ChatInit {
   actions?: { asking(asked: ChatAsked | null): void; news(since: string): Promise<string[]> };
   // Whether its work is blocked now (#1085), as each turn says it; null when it isn't.
   blocked?: () => Promise<string | null>;
+  // What was said in its issue's spec while it goes on (#1121), since `since` (all, with null); null when nothing.
+  spec?: (since: string | null) => Promise<string | null>;
   // The branch's workshop for the turns in Cambiar; none without an open branch.
   change?: ChangeOps;
 }

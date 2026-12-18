@@ -36,6 +36,8 @@ export abstract class ChatSessionState {
   protected key = newKey();
   // Since when the cards' news are told: its session's last turn.
   protected newsSince: string;
+  // Since when its issue's spec was told (#1121): the same.
+  protected specSince: string;
   // The steps of the answer under way.
   protected steps: StepLog | null = null;
   protected choice: AgentChoice;
@@ -53,6 +55,7 @@ export abstract class ChatSessionState {
     this.costUsd = session.costUsd;
     this.agentMs = session.agentMs;
     this.newsSince = session.activeAt;
+    this.specSince = session.activeAt;
     this.live = chatLiveText(db, conversation);
   }
 

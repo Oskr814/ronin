@@ -23,6 +23,7 @@ import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run
 import { failChatChanges } from '@domains/review/companion/chat-changes.js';
 import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
 import { aboutOf } from './about.js';
+import { specTalk } from './spec.js';
 import { changeOps } from './change-ops.js';
 import { CHAT_COMMANDS, chatActionNews, startChatActions } from './actions/session.js';
 import { waitPlace } from './capacity.js';
@@ -208,6 +209,7 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
 
             return block ? blockedText(block) : null;
           },
+          spec: (since: string | null) => specTalk(db, conversation, since),
         }
       : {}),
     // Cambiar, in the branch's workshop: the one its checkout is.
