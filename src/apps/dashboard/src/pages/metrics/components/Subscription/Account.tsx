@@ -4,6 +4,7 @@ import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { pct } from '@apps/dashboard/src/lib/format.js';
 import { day, left, money, when } from '@apps/dashboard/src/pages/metrics/format.js';
 import { USED } from './colors.js';
+import { Shared } from './Shared.js';
 import { Table } from './Table.js';
 import { WeekChart } from './WeekChart.js';
 import { WeeksChart } from './WeeksChart.js';
@@ -11,7 +12,8 @@ import { WeeksChart } from './WeeksChart.js';
 // Team and Enterprise are paid apart (#1050): no price to show.
 const PAID_APART = ['team', 'enterprise'];
 
-export function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
+// `workspace`: the one the dashboard is in, whose Claude integration the account opens.
+export function Account({ c, now, workspace }: { c: SubscriptionAccount; now: number; workspace: string }) {
   const shell = useShell();
   const w = c.week;
   const apart = PAID_APART.includes(c.plan.id);
@@ -39,10 +41,11 @@ export function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
           Plan <b>{c.plan.name}</b> · {price}
           {c.repos.length ? ` · ${c.repos.join(', ')}` : ''}
         </span>
-        <button className="link" onClick={() => shell.openSettings('workspaces', 'default/claude')}>
+        <button className="link" onClick={() => shell.openSettings('workspaces', `${workspace}/claude`)}>
           Ver la cuenta
         </button>
       </div>
+      <Shared s={c.sharedWith} />
       <div className="tiles su-tiles">
         {w
           ? tile(

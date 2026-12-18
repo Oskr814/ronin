@@ -5,6 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell, testSnapshot } from '@apps/dashboard/src/test-shell.js';
+import { keepView } from '@apps/dashboard/src/lib/view-state.js';
 import { RequestMetrics } from './Requests.js';
 import { Autonomy } from './Autonomy.js';
 import { Subscription } from './Subscription.js';
@@ -110,7 +111,11 @@ beforeEach(() => {
       const url = new URL(String(input), 'http://x');
       asked.push(url.pathname + url.search);
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      if (url.pathname === '/api/metrics/subscription') return json(DATA.subscription);
+      if (url.pathname === '/api/metrics/subscription') {
+        // equipo, used by another workspace too: one the session sees, and one it doesn't.
+        const [equipo, ...rest] = DATA.subscription.cuentas;
+        return json({ ...DATA.subscription, cuentas: [{ ...equipo, sharedWith: { names: ['Oficina'], others: 1 } }, ...rest] });
+      }
       if (url.pathname === '/api/metrics/autonomy/proposals/3') {
         levelsSet.push({ proposal: JSON.parse(String(init?.body)) });
         return json({ proposal: { ...AUTONOMY.proposals[0], status: 'applied', result: 'https://github.com/acme/tienda/issues/9' } });
@@ -129,7 +134,16 @@ afterEach(() => {
 });
 
 const shell = testShell();
-const show = (page: ReactNode) => showPage(page, { shell, snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'] }) });
+// The dashboard is in tienda (#708); oficina is the person's other workspace.
+const WORKSPACES = {
+  current: 'tienda',
+  list: [
+    { slug: 'tienda', name: 'Tienda', repos: ['acme/tienda', 'acme/web'] },
+    { slug: 'oficina', name: 'Oficina', repos: ['acme/oficina'] },
+  ],
+};
+const show = (page: ReactNode, workspaces: unknown = WORKSPACES) =>
+  showPage(page, { shell, snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'], workspaces } as never) });
 
 describe('Métricas → Trabajo, in React', () => {
   it('draws the period it read, and reads another when asked', async () => {
@@ -139,16 +153,27 @@ describe('Métricas → Trabajo, in React', () => {
     expect(container.querySelectorAll('.mt-tiles .tile')).toHaveLength(6);
     fireEvent.click(screen.getByText('7 días'));
     await waitFor(() => expect(screen.getByText(/Últimos 7 días/)).toBeTruthy());
-    expect(asked).toEqual(['/api/metrics?days=30', '/api/metrics?days=7']);
+    expect(asked).toEqual(['/api/metrics?workspace=tienda&days=30', '/api/metrics?workspace=tienda&days=7']);
   });
 
-  it('reads one workspace when one is chosen (#839)', async () => {
+  it('reads the workspace the dashboard is in, without a selector of its own', async () => {
+    // Act
     const { container } = show(<Work />);
-    await waitFor(() => expect(container.querySelector('#mt-workspace option[value="web"]')).not.toBeNull());
 
-    fireEvent.change(container.querySelector('#mt-workspace')!, { target: { value: 'web' } });
+    // Assert
+    await waitFor(() => expect(container.querySelector('.mt-tiles')).not.toBeNull());
+    expect(screen.getByText(/Cómo se mueve el trabajo en Tienda/)).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Workspace' })).toBeNull();
+    expect(asked.every((path) => path.includes('workspace=tienda'))).toBe(true);
+  });
 
-    await waitFor(() => expect(asked.at(-1)).toMatch(/^\/api\/metrics\?days=\d+&workspace=web$/));
+  it('reads nothing without a workspace', async () => {
+    // Act
+    show(<Work />, { current: null, list: [] });
+
+    // Assert
+    expect(screen.getByText('Sin un workspace no hay nada que medir.')).toBeTruthy();
+    expect(asked).toEqual([]);
   });
 
   it('sorts the people and opens one, whose items open in the dashboard', async () => {
@@ -181,13 +206,36 @@ describe('Métricas → Suscripción, in React', () => {
       'Ventanas de 5 h',
     ]);
     fireEvent.click(screen.getAllByText('Ver la cuenta')[0]);
-    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/claude');
+    expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'tienda/claude');
+    expect(asked).toEqual(['/api/metrics/subscription?workspace=tienda']);
     fireEvent.click(screen.getByRole('tab', { name: 'Trabajo' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('trabajo');
+  });
+
+  it('says when another workspace uses the account too, naming only the ones the session sees', async () => {
+    // Act
+    const { container } = show(<Subscription />);
+
+    // Assert
+    await waitFor(() => expect(container.querySelector('.su-shared')).not.toBeNull());
+    expect(container.querySelectorAll('.su-shared')).toHaveLength(1);
+    expect(container.querySelector('.su-shared')!.textContent).toBe('Esta cuenta la usan también Oficina y otro workspace: la cuota es de todos.');
   });
 });
 
 describe('Métricas → Pedidos, in React (#428)', () => {
+  it("reads all the workspace's repos when the one chosen is another workspace's", async () => {
+    // Arrange
+    keepView('mt.repo', 'acme/oficina');
+
+    // Act
+    show(<RequestMetrics />);
+
+    // Assert
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatch(/^\/api\/metrics\/requests\?workspace=tienda&days=\d+$/);
+  });
+
   it('draws the period, the team, the accounts and where they wait; a request opens in Pedidos', async () => {
     const { container } = show(<RequestMetrics />);
     await waitFor(() => expect(container.querySelector('.mt-tiles')).not.toBeNull());
@@ -200,7 +248,7 @@ describe('Métricas → Pedidos, in React (#428)', () => {
     // The period is Trabajo's, kept from what was chosen there.
     fireEvent.click(screen.getByText('30 días'));
     await waitFor(() => expect(screen.getByText(/Últimos 30 días/)).toBeTruthy());
-    expect(asked.at(-1)).toBe('/api/metrics/requests?days=30');
+    expect(asked.at(-1)).toBe('/api/metrics/requests?workspace=tienda&days=30');
     fireEvent.click(screen.getByRole('tab', { name: 'Trabajo' }));
     expect(shell.openMetrics).toHaveBeenCalledWith('trabajo');
   });
@@ -232,7 +280,7 @@ describe('Métricas → Autonomía, in React (#739)', () => {
     fireEvent.click(screen.getAllByText('#40')[0]);
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#40');
     expect(screen.getByText('zona compartida: packages/ui/** · fuera de la propuesta: packages/ui/**, packages/ui/Table.tsx')).toBeTruthy();
-    expect(asked).toContain('/api/metrics/autonomy?days=30');
+    expect(asked).toContain('/api/metrics/autonomy?workspace=tienda&days=30');
     // The proposal's cases, by their titles.
     expect(screen.getByText('Botón azul en la tienda')).toBeTruthy();
     // What the periodic review proposed: a guideline becomes an issue.

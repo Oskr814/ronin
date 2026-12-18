@@ -1,25 +1,25 @@
 ---
 title: "Métricas"
-description: "Cómo se mueve el trabajo en los repositorios, cómo se atienden los pedidos del portal y cuánto se aprovecha cada cuenta de Claude."
+description: "Cómo se mueve el trabajo en un workspace, cómo se atienden los pedidos del portal y cuánto se aprovecha cada cuenta de Claude."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-**Métricas**, arriba a la izquierda en el tablero, tiene cuatro pestañas y solo la ven los administradores:
+**Métricas**, arriba a la izquierda en el tablero, tiene cuatro pestañas y solo la ven los administradores. Todas son del workspace en el que está el tablero, el del menú de arriba a la izquierda: para ver otro, se cambia de workspace ahí.
 
-- **Trabajo** (`/metricas`): cómo se mueve el trabajo en los workspaces: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
+- **Trabajo** (`/metricas`): cómo se mueve el trabajo en el workspace: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
 - **[Pedidos](#pedidos)** (`/metricas/pedidos`): cómo se atienden los pedidos del portal: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan.
 - **[Autonomía](#autonomía)** (`/metricas/autonomia`): si ronin puede trabajar con menos revisión en cada alcance de cada aplicación, con los casos que lo respaldan.
 - **[Suscripción](#suscripción)** (`/metricas/suscripcion`): cuánto se aprovecha cada cuenta de Claude con la que corre ronin.
 
 ![La página Métricas: los seis números del período, el gráfico de issues nuevos y resueltos por semana con la línea del backlog, y cuánto tardan en resolverse](../../../assets/capturas/metricas.png)
 
-Arriba se elige el **período** (7, 30 o 90 días) y el **workspace**, o todos. En *Trabajo*, los issues son los del tracker del workspace (Linear o GitHub Issues), y los pull requests y los releases, los de sus repositorios. Cada número se compara con el período anterior del mismo largo: en verde si mejoró, en rojo si empeoró.
+Arriba se elige el **período** (7, 30 o 90 días). En *Trabajo*, los issues son los del tracker del workspace (Linear o GitHub Issues), y los pull requests y los releases, los de sus repositorios. Cada número se compara con el período anterior del mismo largo: en verde si mejoró, en rojo si empeoró.
 
 <Aside type="note" title="Cómo se cuenta">
 - **Resuelto** es un issue cerrado como completado. Los cerrados como *not planned*, cancelados o duplicados se cuentan aparte y no entran en ningún tiempo.
 - **Los tiempos son en días corridos:** un fin de semana cuenta.
-- Los datos salen del tracker y del repositorio de cada workspace, y se actualizan cada 10 minutos. La página dice de cuándo son.
+- Los datos salen del tracker y de los repositorios del workspace, y se actualizan cada 10 minutos. La página dice de cuándo son.
 - **Una persona** es una sola fila aunque tenga una cuenta en Linear y otra en GitHub, si las dos están enlazadas a su usuario de ronin (en *Mi perfil*, quién es en Linear).
 </Aside>
 
@@ -88,7 +88,7 @@ Cada columna se ordena con un clic en su título.
 
 ![La pestaña Pedidos con datos inventados: los seis números del período, los pedidos nuevos y entregados por semana, y cuánto tarda cada tramo, de color según de quién es la espera](../../../assets/capturas/metricas-pedidos.png)
 
-Usa el mismo período que *Trabajo*, y se elige el repositorio. Los datos salen de cada pedido: sus fechas, sus eventos y la decisión del dev. El dueño de un pedido grande es quien está asignado a su issue de GitHub.
+Usa el mismo período que *Trabajo*, y se elige uno de los repositorios del workspace, o todos. Los datos salen de cada pedido: sus fechas, sus eventos y la decisión del dev. El dueño de un pedido grande es quien está asignado a su issue de GitHub.
 
 - **Seis números:**
   - pedidos nuevos;
@@ -176,9 +176,11 @@ Nada cambia sin que alguien lo aplique. Cada decisión queda en Ajustes → Regi
 
 ## Suscripción
 
-Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie y cuánto de la de 5 horas. Es la cuota que dice Claude, así que cuenta **todo** lo que usa la cuenta, sea ronin o una persona con Claude Code. Las corridas que terminaron con la API key de su repositorio, cuando existía el [respaldo por API](/ronin/referencia/repositorio/#respaldo-por-api-ya-no-existe), no usaron el plan y no cuentan. Arriba se elige una cuenta, o todas.
+Cuánto se aprovecha cada cuenta de Claude con la que corren los repositorios del workspace: cuánto de la cuota semanal se usa antes de que se reinicie y cuánto de la de 5 horas. Es la cuota que dice Claude, así que cuenta **todo** lo que usa la cuenta, sea ronin o una persona con Claude Code. Las corridas que terminaron con la API key de su repositorio, cuando existía el [respaldo por API](/ronin/referencia/repositorio/#respaldo-por-api-ya-no-existe), no usaron el plan y no cuentan. Arriba se elige una cuenta, o todas.
 
-Para cada cuenta, su plan y su precio, que salen de la cuenta (ver [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de Claude de un workspace). Team y Enterprise se pagan aparte y no tienen precio. Después, cuatro números:
+Solo aparecen las cuentas de los repositorios del workspace que ves. Una cuenta que solo usan otros repositorios no aparece, ni pidiéndola por su nombre.
+
+Para cada cuenta, su plan y su precio, que salen de la cuenta (ver [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de Claude del workspace), y los repositorios del workspace que la usan. Team y Enterprise se pagan aparte y no tienen precio. Si otro workspace usa también la cuenta, una línea lo dice, por ejemplo «Esta cuenta la usa también *Oficina*: la cuota es de los dos». Nombra solo los workspaces que ves; los demás son «otro workspace». Después, cuatro números:
 
 | Número | Qué cuenta |
 |---|---|

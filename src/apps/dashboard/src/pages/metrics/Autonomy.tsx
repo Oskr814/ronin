@@ -1,15 +1,19 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, client, ok, type AutonomyMetrics as Data } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { ago, useNow } from '@ui/time.js';
-import { LEVEL_NAME, SCOPE_NAME, SCOPES } from '@apps/dashboard/src/lib/autonomy.js';
-import { Head } from './Head.js';
+import { SCOPE_NAME, SCOPES } from '@apps/dashboard/src/lib/autonomy.js';
+import { Head, NoWorkspace } from './Head.js';
 import { Table } from './components/Table.js';
+import { CaseLink } from './components/Autonomy/CaseLink.js';
+import { ReadyCard } from './components/Autonomy/ReadyCard.js';
+import { repoIn, useMetricsWorkspace } from './workspace.js';
 
-// Métricas → Autonomía (#739): whether ronin can work with less review, per
+// Métricas → Autonomía (#739), of the workspace the dashboard is in
+// (pages/metrics/workspace.ts): whether ronin can work with less review, per
 // app and scope, in three questions a dev answers before raising a level —
 // does it have enough cases, did they come out as proposed, and (in shadow)
 // did the dev decide what ronin would have — with the cases that fail
@@ -17,159 +21,21 @@ import { Table } from './components/Table.js';
 // is set in Ajustes → Workspaces → Autonomía.
 
 const EVERY_MS = 5 * 60_000;
-const READY_CASES = 15;
-const READY_SHARE = 0.9;
 const PROPOSAL_KIND: Record<string, string> = { guideline: 'Lineamiento', instruction: 'Indicación para una skill', ronin: 'Cambio a ronin' };
-
-type Readiness = Data['byRepo'][number]['readiness'][number];
-type Miss = Readiness['misses'][number];
-
-const pct = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0);
-
-// A request (P-n) or a change (repo#n), opening its page in the dashboard.
-function CaseLink({ repo, request, pr }: { repo: string; request?: number; pr?: number }) {
-  const shell = useShell();
-  if (request)
-    return (
-      <a
-        className="link"
-        href={`/pedidos/${request}`}
-        onClick={(event) => {
-          event.preventDefault();
-          shell.openRequest(request);
-        }}
-      >
-        P-{request}
-      </a>
-    );
-  if (pr)
-    return (
-      <a
-        className="link"
-        href={`/${repo}/pull/${pr}`}
-        onClick={(event) => {
-          event.preventDefault();
-          shell.openItem(`${repo}#${pr}`);
-        }}
-      >
-        #{pr}
-      </a>
-    );
-
-  return null;
-}
-
-// One of the conditions to be ready: how far it is, against what it needs.
-function Check({ label, desc, met, value, bar, goal }: { label: string; desc: string; met: boolean; value: ReactNode; bar: number; goal: number }) {
-  return (
-    <div className={`mt-check${met ? ' met' : ''}`}>
-      <div className="mt-check-h">
-        <span className="mt-check-i" aria-hidden="true">
-          {met ? '✓' : '○'}
-        </span>
-        <b>{label}</b>
-        <span className="mt-check-v">{value}</span>
-      </div>
-      <div className="mt-check-b" role="presentation">
-        <i style={{ width: `${Math.min(100, bar)}%` }} />
-        <s style={{ left: `${goal}%` }} />
-      </div>
-      <div className="mt-check-d">{desc}</div>
-    </div>
-  );
-}
-
-function ReadyCard({ repo, x, titles, workspace }: { repo: string; x: Readiness; titles: Record<string, string>; workspace: string | null }) {
-  const shell = useShell();
-  const enough = x.cases >= READY_CASES;
-  const cleanOk = x.cases > 0 && x.clean >= READY_SHARE * x.cases;
-  const shadow = x.level === 'shadow';
-  const shadowOk = x.shadowCases >= READY_CASES && x.shadowAgreed >= READY_SHARE * x.shadowCases;
-  const titleOf = (m: Miss) => (m.request ? titles[String(m.request)] : undefined);
-
-  return (
-    <section className="pd-card mt-card mt-ready" data-ready={`${x.app} ${x.scope}`}>
-      <h3>
-        {x.app} · {SCOPE_NAME[x.scope]} <span className="m">{x.scope}</span>
-        <span className="int-chip">{LEVEL_NAME[x.level] ?? x.level}</span>
-        {x.ready ? <span className="int-chip ok">Listo para subir</span> : null}
-      </h3>
-      <Check
-        label="Casos"
-        desc={`Cambios de este alcance ya mergeados. Hacen falta ${READY_CASES} para juzgar.`}
-        met={enough}
-        value={`${x.cases} de ${READY_CASES}`}
-        bar={pct(x.cases, READY_CASES)}
-        goal={100}
-      />
-      <Check
-        label="Salieron como se propuso"
-        desc="El diff no salió más grande que lo estimado ni tocó archivos que la propuesta técnica no nombraba. Hace falta 90 %."
-        met={cleanOk}
-        value={x.cases ? `${x.clean} de ${x.cases} · ${pct(x.clean, x.cases)} %` : '—'}
-        bar={pct(x.clean, x.cases)}
-        goal={90}
-      />
-      {shadow ? (
-        <Check
-          label="El dev decidió lo que ronin habría hecho"
-          desc={`En sombra, ronin anota si lo habría hecho solo y lo compara con lo que decidió el dev. Hacen falta ${READY_CASES} decisiones y 90 %.${
-            x.shadowPending ? ` ${x.shadowPending === 1 ? 'Uno espera' : `${x.shadowPending} esperan`} la decisión de un dev.` : ''
-          }`}
-          met={shadowOk}
-          value={x.shadowCases ? `${x.shadowAgreed} de ${x.shadowCases} · ${pct(x.shadowAgreed, x.shadowCases)} %` : 'Sin decisiones'}
-          bar={pct(x.shadowAgreed, x.shadowCases)}
-          goal={90}
-        />
-      ) : null}
-      {x.misses.length ? (
-        <>
-          <div className="mt-ready-sub">Los casos que no cuentan a favor</div>
-          <ul className="mt-misses">
-            {x.misses.map((m, i) => (
-              <li key={i}>
-                <CaseLink repo={repo} request={m.request} pr={m.request ? undefined : m.pr} />
-                <span className="t">
-                  {titleOf(m) ?? (m.pr ? `${repo.split('/')[1]}#${m.pr}` : '')}
-                  {m.request && m.pr ? (
-                    <>
-                      {' '}
-                      <CaseLink repo={repo} pr={m.pr} />
-                    </>
-                  ) : null}
-                </span>
-                <span className="mt-miss-why">{m.why}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {workspace ? (
-        <div className="mt-ready-go">
-          <a
-            href={`/ajustes/workspaces/${workspace}/autonomia`}
-            onClick={(event) => {
-              event.preventDefault();
-              shell.openSettings('workspaces', `${workspace}/autonomia`);
-            }}
-          >
-            Cambiar el nivel en Ajustes ›
-          </a>
-        </div>
-      ) : null}
-    </section>
-  );
-}
 
 export function Autonomy() {
   const shell = useShell();
   const session = useSession();
   const now = useNow();
   const [days, setDays] = useViewState<7 | 30 | 90>('mt.days', 30);
-  const [repo, setRepo] = useViewState('mt.repo', '');
+  const [chosen, setRepo] = useViewState('mt.repo', '');
+  const workspace = useMetricsWorkspace();
+  const slug = workspace?.slug ?? '';
+  const repo = repoIn(chosen, workspace);
   const query = useQuery({
-    queryKey: ['metrics-autonomy', days, repo],
-    queryFn: () => ok(client.api.metrics.autonomy.$get({ query: { days: String(days), ...(repo ? { repo } : {}) } })),
+    queryKey: ['metrics-autonomy', slug, days, repo],
+    queryFn: () => ok(client.api.metrics.autonomy.$get({ query: { workspace: slug, days: String(days), ...(repo ? { repo } : {}) } })),
+    enabled: Boolean(workspace),
     placeholderData: keepPreviousData,
     refetchInterval: EVERY_MS,
   });
@@ -203,7 +69,7 @@ export function Autonomy() {
     }
   };
   const m: Data | undefined = query.isPlaceholderData ? undefined : query.data;
-  const repos = query.data?.repos ?? session.repos;
+  const repos = query.data?.repos ?? workspace?.repos ?? session.repos;
   const w = useCommonWords(repo ? [repo] : repos);
   const filters = (
     <div className="mt-filters">
@@ -227,10 +93,11 @@ export function Autonomy() {
   const head = (
     <Head
       tab="autonomia"
-      lead="Si ronin puede trabajar con menos revisión en cada alcance de cada aplicación: cuántos casos tiene, si salieron como se propuso y si el equipo decidió lo que ronin habría hecho. El nivel se cambia en los ajustes de cada workspace."
+      lead={`Si ronin puede trabajar con menos revisión en cada alcance de cada aplicación de ${workspace?.name ?? 'el workspace'}: cuántos casos tiene, si salieron como se propuso y si el equipo decidió lo que ronin habría hecho. El nivel se cambia en los ajustes del workspace.`}
       filters={filters}
     />
   );
+  if (!workspace) return <NoWorkspace head={head} />;
   if (!m) {
     const error = query.error && !(query.error instanceof ApiError && query.error.status === 401) ? (query.error as Error).message : null;
     return (

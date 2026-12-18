@@ -2057,6 +2057,8 @@ Una sección del tablero, solo para admins, para entender cómo se mueve el trab
 
 Todo se calcula en `domains/metrics/compute.ts`, que es puro: los números se prueban ahí, sin las integraciones ni la base. Las rutas (`/api/metrics`, `/api/metrics/subscription`, solo administradores) están en `domains/metrics/routes.ts`, en Hono.
 
+**Siempre de un workspace:** Métricas es del workspace en el que está el tablero (#708). Cada pestaña manda `workspace=<slug>` (el `current` del snapshot, `pages/metrics/workspace.ts`), sin un selector propio, y cada ruta lo exige: sin él, 400; uno sin repos que la sesión ve, 404. Se cuentan solo los repos de ese workspace que la sesión ve; un repo que no está en ningún workspace no entra, aunque la cookie del workspace (`workspace-scope.ts`) lo deje en todos. Sin workspace, la página dice que no hay nada que medir y no pide nada.
+
 #### 20.2 De dónde salen los datos (`domains/metrics/sync.ts`, #839)
 
 Del trabajo de cada workspace, por los contratos de sus integraciones (`platform/integrations/contract/activity.ts`), no de GitHub directo:
@@ -2078,12 +2080,12 @@ Cada bloqueo que abre ronin guarda su causa (`blocks.cause`, migración 0057): l
 
 | Ruta                                               | Quién  | Qué                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | -------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/metrics?days=7\|30\|90&workspace=<slug>` | admins | el período (30 por defecto) comparado con el anterior, de todos los workspaces que ve o de uno: los totales, las barras por día o por semana, la distribución de los tiempos, la tabla por persona, la salud del flujo, los despliegues y lo de ronin; en `workspaces`, los que se pueden elegir, y en `sources`, de cuándo es la lectura de cada workspace y su error. Cada issue y PR de las listas trae `id` (cómo lo abre el tablero) y `key` |
-| `GET /api/metrics/subscription?account=<account>`  | admins | el aprovechamiento de cada cuenta de Claude, o de una (20.7)                                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET /api/metrics?workspace=<slug>&days=7\|30\|90` | admins | el período (30 por defecto) comparado con el anterior, del workspace: los totales, las barras por día o por semana, la distribución de los tiempos, la tabla por persona, la salud del flujo, los despliegues y lo de ronin; en `sources`, de cuándo es la lectura del workspace y su error. Cada issue y PR de las listas trae `id` (cómo lo abre el tablero) y `key` |
+| `GET /api/metrics/subscription?workspace=<slug>&account=<account>`  | admins | el aprovechamiento de cada cuenta de Claude de los repos del workspace, o de una (20.7)                                                                                                                                                                                                                                                                                                                                                                                      |
 
 #### 20.5 La página (`/metricas`)
 
-La entrada _Métricas_ de la barra lateral, solo para admins (`access.admin` del snapshot), abre `/metricas`. Lleva el período (7, 30 o 90 días) y el workspace. Se vuelve a pedir cada 5 minutos mientras está abierta. Ocupa también la columna derecha.
+La entrada _Métricas_ de la barra lateral, solo para admins (`access.admin` del snapshot), abre `/metricas`. Lleva el período (7, 30 o 90 días); el workspace es el del tablero. Se vuelve a pedir cada 5 minutos mientras está abierta. Ocupa también la columna derecha.
 
 Está en cinco bloques:
 
@@ -2097,7 +2099,7 @@ La página no calcula nada: solo dibuja la respuesta de la API.
 
 Una segunda pestaña, _Suscripción_ (`/metricas/suscripcion`), dibuja `GET /api/metrics/subscription` (20.7), con un filtro de cuenta:
 
-- **Por cuenta:** su plan y su precio (o «se paga aparte»), con *Ver la cuenta*, que lleva a la página de Claude del workspace `default`, y cuatro números: esta semana, la proyección, el aprovechamiento y las ventanas de 5 h.
+- **Por cuenta:** su plan y su precio (o «se paga aparte»), con *Ver la cuenta*, que lleva a la página de Claude del workspace, y cuatro números: esta semana, la proyección, el aprovechamiento y las ventanas de 5 h. Si otro workspace usa también la cuenta, una línea lo dice («Esta cuenta la usa también _Oficina_: la cuota es de los dos»), con el nombre solo de los que la sesión ve; los demás, «otro workspace».
 - **Dos tarjetas:**
   - el uso acumulado de la semana, con la proyección punteada y la última medición;
   - el cierre de las últimas semanas, con lo que quedó sin usar.
@@ -2111,7 +2113,7 @@ Nada más que la base: lo que se lee de las integraciones está en `metrics_item
 
 #### 20.6b Pedidos (#428, `domains/metrics/requests.ts`)
 
-La pestaña **Pedidos** (`/metricas/pedidos`, `GET /api/metrics/requests?days=&repo=`, solo admins) calcula, con funciones puras como `compute.ts`, cómo se atienden los pedidos del portal de los repos que se ven. Usa los pedidos como los guarda el modelo (`listRequestRecords`, #839), los nombres de las cuentas (`listUsers`) y, para el dueño de un pedido grande, los asignados de su issue en lo que Métricas tiene del trabajo (`teamDataOf`). No hay una acción para «tomar» un pedido: el dueño es el asignado, y en un pedido chico, el dev que decidió.
+La pestaña **Pedidos** (`/metricas/pedidos`, `GET /api/metrics/requests?workspace=&days=&repo=`, solo admins) calcula, con funciones puras como `compute.ts`, cómo se atienden los pedidos del portal de los repos del workspace que se ven. Un `repo` de otro workspace es un 404; la página, si el repo elegido era de otro workspace, pide todos. Autonomía (`/api/metrics/autonomy`) sigue la misma regla. Usa los pedidos como los guarda el modelo (`listRequestRecords`, #839), los nombres de las cuentas (`listUsers`) y, para el dueño de un pedido grande, los asignados de su issue en lo que Métricas tiene del trabajo (`teamDataOf`). No hay una acción para «tomar» un pedido: el dueño es el asignado, y en un pedido chico, el dev que decidió.
 
 - **Cómo termina** (`ending`): `closed` con `done` es _entregado_ (`resolved` también llega como `closed`), `closed` con `declined` es _declinado_, `expired` es _vencido_ o, con `answered`, _respondido por ronin_, y `cancelled` es _cancelado_. Sin ninguno sigue abierto.
 - **Los tramos** (`stretches`), cada uno con de quién es la espera: _leer_ (creado → primer `classified`), _prototipo_ (`classified` minor → primer prototipo), _reproducir_ (`classified` error → primer `reproduced`), _aprobar_ (el último mensaje de ronin antes de la decisión → `decision`), _decidir_ (la aprobación, o la última reproducción, → `devDecision`), _hacer_ (`devDecision` → `closed` done), _grande_ (su issue del equipo → `closed`) y _desplegar_ (`closed` done → `deployed`). Cada tramo cuenta en el período en que termina.
@@ -2122,6 +2124,9 @@ La pestaña **Pedidos** (`/metricas/pedidos`, `GET /api/metrics/requests?days=&r
 #### 20.7 Suscripción (#234, `domains/metrics/subscription.ts`)
 
 Cuánto se aprovecha el plan de cada cuenta de Claude (19.11), con la cuota que mide Claude: cuenta todo lo que usa la cuenta, sea ronin o no, sin partirlo. `domains/metrics/subscription-view.ts` lee los archivos y `computeSubscription` calcula, sin tocar nada más: los tests le pasan historiales inventados.
+
+- **Qué cuentas:** solo las que usa algún repo del workspace que la sesión ve (el `claudeConfigDir` de su entrada en `repos.json`). Una cuenta que solo usan otros repos, o ninguno (la conexión de un workspace sin repos, o una con uso registrado), no aparece, tampoco con `?account=` (404). De cada cuenta, `repos` trae solo esos repos.
+- **Cuenta compartida** (`sharedWith`): los otros workspaces con un repo que usa la cuenta. `names` trae los que la sesión ve (los de `scope.list`), y `others`, cuántos no ve, que la página llama «otro workspace».
 
 - **La cuota:** cada medición de `logs/usage/history/<cuenta>.jsonl` (§15.6) trae el % usado de la ventana semanal y de la de 5 h, y cuándo se reinicia cada una.
   - Las mediciones se agrupan por semana según su `resetsAt`. Dos que difieren en menos de 2 h son la misma semana.

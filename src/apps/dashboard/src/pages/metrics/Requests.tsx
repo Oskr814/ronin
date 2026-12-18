@@ -12,9 +12,11 @@ import { Times } from './components/Requests/Times.js';
 import { WHOSE } from './components/Requests/whose.js';
 import { Table } from './components/Table.js';
 import { duration, num, percent } from './format.js';
-import { Head } from './Head.js';
+import { Head, NoWorkspace } from './Head.js';
+import { repoIn, useMetricsWorkspace } from './workspace.js';
 
-// Métricas → Pedidos (#428): how the portal's requests are attended to —
+// Métricas → Pedidos (#428): how the portal's requests of the workspace the
+// dashboard is in are attended to —
 // what comes in and goes out, how long each stretch takes and whose wait it
 // is, who of the team takes them, and where they wait. Admins only. The
 // numbers come computed (domains/metrics/requests.ts); this only draws them.
@@ -27,10 +29,14 @@ export function RequestMetrics() {
   const session = useSession();
   const now = useNow();
   const [days, setDays] = useViewState<7 | 30 | 90>('mt.days', 30);
-  const [repo, setRepo] = useViewState('mt.repo', '');
+  const [chosen, setRepo] = useViewState('mt.repo', '');
+  const workspace = useMetricsWorkspace();
+  const slug = workspace?.slug ?? '';
+  const repo = repoIn(chosen, workspace);
   const query = useQuery({
-    queryKey: ['metrics-requests', days, repo],
-    queryFn: () => ok(client.api.metrics.requests.$get({ query: { days: String(days), ...(repo ? { repo } : {}) } })),
+    queryKey: ['metrics-requests', slug, days, repo],
+    queryFn: () => ok(client.api.metrics.requests.$get({ query: { workspace: slug, days: String(days), ...(repo ? { repo } : {}) } })),
+    enabled: Boolean(workspace),
     placeholderData: keepPreviousData,
     refetchInterval: EVERY_MS,
   });
@@ -39,7 +45,7 @@ export function RequestMetrics() {
   }, [query.error, shell]);
 
   const m = query.isPlaceholderData ? undefined : query.data;
-  const repos = query.data?.repos ?? session.repos;
+  const repos = query.data?.repos ?? workspace?.repos ?? session.repos;
   const w = useCommonWords(repo ? [repo] : repos);
   const filters = (
     <div className="mt-filters">
@@ -63,10 +69,11 @@ export function RequestMetrics() {
   const head = (
     <Head
       tab="pedidos"
-      lead="Cómo se atienden los pedidos del portal: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan."
+      lead={`Cómo se atienden los pedidos del portal en ${workspace?.name ?? 'el workspace'}: cuántos entran y se entregan, cuánto tarda cada tramo y de quién es la espera, quién del equipo los toma y dónde esperan.`}
       filters={filters}
     />
   );
+  if (!workspace) return <NoWorkspace head={head} />;
   if (!m) {
     const error = query.error && !(query.error instanceof ApiError && query.error.status === 401) ? (query.error as Error).message : null;
     return (
