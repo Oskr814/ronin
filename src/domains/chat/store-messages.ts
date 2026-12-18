@@ -130,6 +130,38 @@ export async function updateMessage(db: Db, conversation: Conversation, n: numbe
   changed(db, conversation);
 }
 
+// ronin's answer `n` goes to the end of the conversation, after the
+// messages it read while it answered, and answers the last of them
+// (`replyTo`): its new number. A change made from it (pr_changes) goes with
+// it, in the same statement, which is when its key is checked.
+export async function moveToEnd(db: Db, conversation: Conversation, n: number, replyTo: number): Promise<number> {
+  const id = conversation.id;
+  const move = () =>
+    sql<{ n: number }>`
+      with moved as (
+        update conversation_messages
+        set n = (select max(n) + 1 from conversation_messages where conversation_id = ${id}), reply_to = ${replyTo}
+        where conversation_id = ${id} and n = ${n}
+        returning n
+      ), linked as (
+        update pr_changes set message_n = (select n from moved)
+        where conversation_id = ${id} and message_n = ${n} and exists (select 1 from moved)
+      )
+      select n from moved`.execute(db);
+
+  // Like a new message, it may take the number someone else's takes at once: then it goes again.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const moved = (await move()).rows[0]?.n ?? n;
+      changed(db, conversation);
+
+      return moved;
+    } catch (error) {
+      if ((error as { code?: string }).code !== '23505' || attempt >= 9) throw error;
+    }
+  }
+}
+
 const PAGE = 50;
 
 // The last messages `login` sees, oldest first; `before` and `after`: the

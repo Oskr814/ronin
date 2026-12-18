@@ -205,7 +205,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
     expect(ana.agents[0]!.asked[2]).toContain('Entera.');
   });
 
-  it('tells the answer under way what they write meanwhile, and answers after it what it did not read', async () => {
+  it('tells the answer under way what they write meanwhile, puts it after what it read, and answers after it what it did not read', async () => {
     // Arrange
     const conversation = await newConversation(db);
     await says(db, conversation, ANA, 'Primera');
@@ -229,8 +229,18 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
     // Assert
     expect(made.agents[0]!.told).toHaveLength(2);
     expect(made.agents[0]!.followed).toBe(1);
-    expect((await shown(conversation.id)).map(([, status]) => status)).toEqual(Array(7).fill('done'));
-    expect((await listMessages(db, conversation.id, ANA)).messages.at(-1)).toMatchObject({ text: 'Esta también.', replyTo: 6 });
+    const { messages } = await listMessages(db, conversation.id, ANA);
+    expect(messages.map((m) => [m.status, m.text])).toEqual([
+      ['done', 'Primera'],
+      ['done', 'Leída'],
+      ['done', 'Va.'],
+      ['done', 'Segunda'],
+      ['done', 'Va.'],
+      ['done', 'Sin leer'],
+      ['done', 'Esta también.'],
+    ]);
+    expect(messages[2]!.replyTo).toBe(messages[1]!.n);
+    expect(messages[6]!.replyTo).toBe(messages[5]!.n);
   });
 
   it('keeps what it had written of an answer the person stopped, and says who', async () => {

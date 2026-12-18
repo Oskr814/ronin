@@ -8,7 +8,7 @@ import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
 import { failedText, freshLine, quotaText, stoppedLine, stoppedText, stopWaiting, waitFor } from './lines.js';
 import { chatLiveText } from './live-text.js';
 import { StepLog } from './step-log.js';
-import { addMessage, changed, failWorking, listMessages, requeue, takeQueued, updateMessage, updateSession } from './store.js';
+import { addMessage, changed, failWorking, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
 import { historyOf, messageText, turnText } from './turn.js';
 import type { ChatMessage, ChatSession, Conversation } from './types.js';
 
@@ -17,9 +17,9 @@ import type { ChatMessage, ChatSession, Conversation } from './types.js';
 // it to the agent, and writes the answer. What others wrote, and what ronin
 // answered them in their own sessions, the agent gets as context before each
 // turn. While it answers, what the person writes reaches the answer under
-// way (relay), its text goes out as it comes, and they can stop it
-// (interrupt). daemon.ts wires it to the agent, the checkout and the bus;
-// this is the part a test drives.
+// way (relay), which then goes after what it read; its text goes out as it
+// comes, and they can stop it (interrupt). daemon.ts wires it to the agent,
+// the checkout and the bus; this is the part a test drives.
 
 export interface ChatAgent {
   readonly sessionId: string | null;
@@ -187,7 +187,7 @@ export class ChatConversation {
     await stopWaiting(db, conversation, this.login);
     // Their session had a context it can't go on with.
     if (!this.knows && !this.heard && session.agentSession !== null) await this.sayFresh();
-    const { n } = await addMessage(db, conversation, {
+    let { n } = await addMessage(db, conversation, {
       kind: 'ronin',
       sessionLogin: this.login,
       replyTo: taken.at(-1)!.n,
@@ -210,6 +210,10 @@ export class ChatConversation {
     const { read, unread } = await this.inbox.close(Boolean(result.unheard));
     const all = [...taken, ...read];
     await this.keep(result, steps);
+    // What it read meanwhile was written after the answer began: it goes after
+    // that, as it happened. Not one that goes again, which answers nothing yet.
+    const later = Math.max(...read.map((m) => m.n));
+    if (later > n && !(this.abandoned && !result.ok)) n = await moveToEnd(db, conversation, n, later);
 
     if (this.abandoned && !result.ok) {
       await updateMessage(db, conversation, n, {

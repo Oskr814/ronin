@@ -13,6 +13,7 @@ import {
   listHistory,
   listMessages,
   markRead,
+  moveToEnd,
   openConversation,
   requeue,
   startConversation,
@@ -288,6 +289,41 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
       expect(titleOf('a'.repeat(200))).toHaveLength(80);
       expect(titleOf(' \n ')).toBeNull();
     });
+  });
+
+  it('moves an answer to the end, after what it read, with the change made from it', async () => {
+    // Arrange
+    const conversation = await openConversation(db, REPO, issue(40));
+    await addMessage(db, conversation, said('ana-dev', 'Primera'));
+    const { n } = await addMessage(db, conversation, { kind: 'ronin', sessionLogin: 'ana-dev', replyTo: 1, text: '', status: 'working' });
+    const { n: later } = await addMessage(db, conversation, said('ana-dev', '¿Sigues ahí?'));
+    await db
+      .insertInto('pr_changes')
+      .values({
+        repo: REPO,
+        pr: 51,
+        head_sha: 'abc123',
+        request: 'Primera',
+        status: 'done',
+        asked_by: 'ana-dev',
+        conversation_id: conversation.id,
+        message_n: n,
+      })
+      .execute();
+
+    // Act
+    const moved = await moveToEnd(db, conversation, n, later);
+
+    // Assert
+    expect(moved).toBe(later + 1);
+    const { messages } = await listMessages(db, conversation.id, 'ana-dev');
+    expect(messages.map((m) => [m.n, m.kind, m.replyTo])).toEqual([
+      [1, 'person', null],
+      [later, 'person', null],
+      [moved, 'ronin', later],
+    ]);
+    const link = await db.selectFrom('pr_changes').select('message_n').where('conversation_id', '=', conversation.id).executeTakeFirstOrThrow();
+    expect(link.message_n).toBe(moved);
   });
 
   it('finds nothing for an id that is not one', async () => {
