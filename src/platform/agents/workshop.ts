@@ -303,6 +303,12 @@ export async function whileWorkshopFree(dir: string, fn: () => Promise<void>): P
   return withResourceLock(lockOf(dir), 'skip', fn);
 }
 
+// The PR's clone up to date with origin, for whoever holds it
+// (whileWorkshopFree): as it is when it has pending changes.
+export async function readyHeldWorkshop(dir: string, branch: string, purpose: string): Promise<void> {
+  await ready(dir, branch, { kind: 'pr-branch' }, purpose);
+}
+
 // Says an app runs from the workshop, or no longer does.
 export async function markWorkshopApp(dir: string, on: boolean): Promise<void> {
   const state = (await readState(dir)) ?? null;

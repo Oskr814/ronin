@@ -20,7 +20,10 @@ import { serveTurns, type ServeEnd } from '@platform/agents/conversation/serve.j
 import { agentDirOf, sessionKept } from '@platform/agents/conversation/session.js';
 import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { failChatChanges } from '@domains/review/companion/chat-changes.js';
+import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
 import { aboutOf } from './about.js';
+import { changeOps } from './change-ops.js';
 import { chatActionNews, startChatActions } from './actions/session.js';
 import { waitPlace } from './capacity.js';
 import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
@@ -166,8 +169,9 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
           effort: (choice.effort ?? agentEffortFor('chat')) || undefined,
           pluginDir: PLUGIN_DIR,
           label: `chat ${conversation.id}`,
-          access: 'read',
-          commands: ['ronin-act'],
+          // In Cambiar, also the repository's build tools, as the companion's changes (#1079).
+          access: choice.mode === 'change' ? 'edit' : 'read',
+          commands: choice.mode === 'change' ? [...BUILD_COMMANDS, 'git rm', 'ronin-act'] : ['ronin-act'],
           env: acting.env,
           onSpawn: acting.server.bind,
           textSteps: true,
@@ -186,6 +190,10 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     },
     intro: async () => introOf({ repo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch), acts: true }),
     actions: { asking: acting.asking, news: (since) => chatActionNews(db, conversation.id, since) },
+    // Cambiar, in the branch's workshop: the one its checkout is.
+    ...(branch !== null && checkout.workshop
+      ? { change: changeOps({ db, repo, branch, dir: checkout.dir, user: checkout.user, conversation: conversation.id, label: `chat ${conversation.id}` }) }
+      : {}),
     quotaWait: quotaUntil,
     // Chosen in the page while it's up (PATCH /api/chat/session): from the next turn.
     choice: async () => {
@@ -196,6 +204,7 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
   });
   told.current = chat;
   await chat.recover();
+  await failChatChanges(db, conversation.id, login, 'el cambio se cortó porque ronin se reinició: vuelve a pedirlo');
   log.info(`chat ${conversation.id}: responde${kept ? ', retoma la conversación' : ''}`);
 
   try {

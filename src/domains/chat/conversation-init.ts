@@ -1,7 +1,8 @@
 import type { Db } from '@platform/db/db.js';
 import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
 import type { ChatAsked } from './actions/session.js';
-import type { ChatMessage, ChatSession, Conversation } from './types.js';
+import type { ChangeOps } from './change.js';
+import type { ChatMessage, ChatMode, ChatSession, Conversation } from './types.js';
 
 // What a person's session of ronin (conversation.ts) is made with: its
 // agent, and what its process gives it.
@@ -10,17 +11,18 @@ export interface ChatAgent {
   readonly sessionId: string | null;
   // Whether the next turn starts the agent's process: then it's told the key again.
   readonly starting: boolean;
-  ask(text: string, onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
+  // `onEdit`: each file it writes, in Cambiar.
+  ask(text: string, onStep: (line: string) => void, hooks?: TurnHooks, onEdit?: (path: string) => void): Promise<TurnResult>;
   tell(text: string): boolean;
-  follow(onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
+  follow(onStep: (line: string) => void, hooks?: TurnHooks, onEdit?: (path: string) => void): Promise<TurnResult>;
   // Its session goes on with a summary of what came before; not every agent can.
   compact?(): Promise<TurnResult>;
   interrupt(): void;
   stop(): Promise<void>;
 }
 
-// Null: the workspace's.
-export type AgentChoice = Pick<ChatSession, 'model' | 'effort'>;
+// Null: the workspace's. `mode`, the turn's: in Cambiar the agent may edit.
+export type AgentChoice = Pick<ChatSession, 'model' | 'effort'> & { mode?: ChatMode };
 
 export interface ChatInit {
   db: Db;
@@ -48,6 +50,8 @@ export interface ChatInit {
   // What the agent may ask for with `ronin-act` (#1081): set at the start of
   // each turn, and how the cards ended since `since`, for its text.
   actions?: { asking(asked: ChatAsked | null): void; news(since: string): Promise<string[]> };
+  // The branch's workshop for the turns in Cambiar; none without an open branch.
+  change?: ChangeOps;
 }
 
 export type TurnOutcome = 'nothing' | 'answered' | 'failed' | 'quota';

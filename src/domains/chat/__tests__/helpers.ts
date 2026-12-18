@@ -18,7 +18,7 @@ export const answered = (reply: string, more: Partial<TurnResult> = {}): TurnRes
   ...more,
 });
 
-export type Turn = (c: { hooks: TurnHooks; onStep: (line: string) => void }) => Promise<TurnResult>;
+export type Turn = (c: { hooks: TurnHooks; onStep: (line: string) => void; onEdit?: (path: string) => void }) => Promise<TurnResult>;
 
 // An agent whose process stays up, with a new session of its own unless it resumes one.
 export class FakeAgent implements ChatAgent {
@@ -49,10 +49,10 @@ export class FakeAgent implements ChatAgent {
     this.sessionId = resume;
   }
 
-  ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+  ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}, onEdit?: (path: string) => void): Promise<TurnResult> {
     this.asked.push(text);
 
-    return this.run(onStep, hooks);
+    return this.run(onStep, hooks, onEdit);
   }
 
   tell(text: string): boolean {
@@ -76,10 +76,10 @@ export class FakeAgent implements ChatAgent {
     this.starting = true;
   }
 
-  private async run(onStep: (line: string) => void, hooks: TurnHooks): Promise<TurnResult> {
+  private async run(onStep: (line: string) => void, hooks: TurnHooks, onEdit?: (path: string) => void): Promise<TurnResult> {
     this.busy = true;
     try {
-      const result = await (this.turns.shift() ?? (async () => answered('Listo.')))({ hooks, onStep });
+      const result = await (this.turns.shift() ?? (async () => answered('Listo.')))({ hooks, onStep, onEdit });
       if (result.ok) this.sessionId ??= this.own;
 
       return result;
@@ -95,8 +95,8 @@ let last = 100;
 // An item's conversation nobody wrote in yet.
 export const newConversation = (db: Db): Promise<Conversation> => openConversation(db, REPO, { item: `${REPO}#${++last}`, kind: 'issue', related: [] });
 
-export const says = async (db: Db, conversation: Conversation, author: string, text: string): Promise<number> =>
-  (await addMessage(db, conversation, { kind: 'person', author, text, status: 'queued', mode: 'ask' })).n;
+export const says = async (db: Db, conversation: Conversation, author: string, text: string, mode: 'ask' | 'change' = 'ask'): Promise<number> =>
+  (await addMessage(db, conversation, { kind: 'person', author, text, status: 'queued', mode })).n;
 
 // A person's session as its process has it. `agents`: each one it makes, with
 // the turns of its script.

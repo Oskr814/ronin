@@ -77,6 +77,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         files: sent.files,
         item,
         conversation: item ? null : S.chat.conversation,
+        mode: view.session.mode,
         ...(slash ? { skill: slash.item.name } : {}),
       });
       failed.current = null;

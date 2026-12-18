@@ -80,13 +80,15 @@ export interface ChatSend {
   conversation: string | null;
   // The skill it asks for, with «/».
   skill?: string;
+  // The session's: in Cambiar, ronin may change the branch.
+  mode?: 'ask' | 'change';
 }
 
 export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: number }> {
   const body = new FormData();
   body.append('clientId', m.clientId);
   body.append('text', m.text);
-  body.append('mode', 'ask');
+  body.append('mode', m.mode ?? 'ask');
   if (m.skill) body.append('skill', m.skill);
   body.append('refs', '[]');
   // Where the person is, never the host.

@@ -12,7 +12,8 @@ const DOMAINS = join(SRC, 'domains');
 export const ALLOWED: Record<string, string[]> = {
   model: [],
   access: [],
-  chat: ['model'],
+  // review: Cambiar commits and records its changes as the PR's companion does (#1079).
+  chat: ['model', 'review'],
   runtime: [],
   knowledge: ['runtime'],
   workspaces: ['model', 'access', 'runtime'],

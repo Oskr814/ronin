@@ -13,6 +13,8 @@ import { skillPlace, skillsFor, type SkillPlace } from '@domains/chat/skills.js'
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import type { Form } from '../form.js';
 import { offeredFor } from './offered.js';
+import type { ChatOptions } from './types.js';
+import { changeOf } from './view.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 
 // A person's message to the chat (#1079): checked, written in its
@@ -63,8 +65,6 @@ function sentOf(fields: Record<string, string>, files: number): Sent {
   if (!read.success) throw new DomainError(read.error.issues[0]!.message);
   const sent = { ...read.data, refs: refsOf(fields.refs), pageUrl: pageOf(fields.pageUrl) };
   if (!sent.text && !files && !sent.skill) throw new DomainError('Falta el mensaje.');
-  // What the next steps of the chat bring.
-  if (sent.mode === 'change') throw new DomainError('En el chat, ronin todavía no hace cambios: solo responde.', { status: 409 });
 
   return sent;
 }
@@ -91,6 +91,8 @@ interface Target {
   branch: string | null;
   // Which skills it offers.
   place: SkillPlace;
+  // Whether ronin may change its branch from here (Cambiar), and why not.
+  change: ChatOptions['change'];
   // The items the page's actions are read on, besides the conversation's.
   items?: string[];
   // Made, if it isn't there yet; `made`: only for this message.
@@ -110,6 +112,7 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
       repo,
       branch: what.branch,
       place: skillPlace('item', what.branch),
+      change: changeOf(what, true),
       items: [what.place.item, ...what.place.related],
       open: async () => ({ conversation: await openConversation(db, repo, what.place), made: false }),
     };
@@ -121,9 +124,16 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
     const { conversation } = got;
     if (conversation.repo === null) throw new DomainError('Esta conversación no tiene un repositorio que leer.', { status: 409 });
 
-    const { branch } = await viewed(who.access, conversation);
+    const shown = await viewed(who.access, conversation);
+    const { branch } = shown;
 
-    return { repo: conversation.repo, branch, place: skillPlace(conversation.kind, branch), open: async () => ({ conversation, made: false }) };
+    return {
+      repo: conversation.repo,
+      branch,
+      place: skillPlace(conversation.kind, branch),
+      change: changeOf(shown, true),
+      open: async () => ({ conversation, made: false }),
+    };
   }
 
   const workspace = slug ? await workspaceBySlug(db, slug) : null;
@@ -136,6 +146,7 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
     repo,
     branch: null,
     place: 'workspace',
+    change: { allowed: false, reason: null },
     open: async () => ({
       conversation: await startConversation(db, { workspaceId: workspace.id, owner: who.login, repo, text: sent.text || `/${sent.skill ?? ''}` }),
       made: true,
@@ -143,8 +154,10 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
   };
 }
 
-// The skill asked for, if the conversation offers it, and in the mode it needs.
+// Cambiar where ronin may change the branch; the skill asked for, if the conversation offers it, and in the mode it needs.
 function checkSkill(sent: Sent, target: Target): void {
+  if (sent.mode === 'change' && !target.change.allowed)
+    throw new DomainError(target.change.reason ?? 'Aquí ronin solo responde: elige Preguntar.', { status: 409 });
   if (!sent.skill) return;
 
   const skill = skillsFor(target.place).find((s) => s.name === sent.skill);
@@ -180,7 +193,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
       clientId: sent.clientId,
       text: sent.text,
       status: 'queued',
-      mode: 'ask',
+      mode: sent.mode,
       ...(sent.skill ? { skill: sent.skill } : {}),
       attachments: kept,
       refs: sent.refs,

@@ -4,20 +4,10 @@ import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { host } from '@platform/host/host.js';
 import { markWorkshopChanges, whileWorkshopFree, workshopChanges, type Reading } from '@platform/agents/workshop.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { headSha, type LiveCheckout } from '@platform/git/live-checkout.js';
-import {
-  bringCommits,
-  commitChange,
-  CommitRefused,
-  discardCommits,
-  dropBranch,
-  dropEdits,
-  keepCommits,
-  SendRefused,
-  sendCommits,
-  undoCommit,
-} from '@platform/git/workshop-commits.js';
+import type { LiveCheckout } from '@platform/git/live-checkout.js';
+import { bringCommits, discardCommits, dropBranch, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit } from '@platform/git/workshop-commits.js';
 import { log } from '@platform/logger.js';
+import { commitAsked, markChanges, settleChanges } from './commit.js';
 import { changeReply, changeText, hookText } from './prompts.js';
 import {
   broughtBack,
@@ -57,17 +47,7 @@ export interface ChangeDeps {
 
 type Done = 'done' | 'busy';
 
-// What the agent may run besides `ronin-act`, as its clone's sealed user:
-// the tools a repository builds and checks itself with, for the tests of
-// what it changed and for what a refused commit asks (a package of the
-// monorepo built before the linter reads its types). The same user's runs of ronin run anything, sealed as this. What
-// goes in the commit is still what it wrote with Edit and Write, and deleted
-// with `git rm`: what these commands leave (a build, a store) stays out.
-export const BUILD_COMMANDS = ['pnpm', 'npm', 'npx', 'yarn', 'bun', 'make', 'bundle', 'uv', 'poetry', 'go', 'cargo', 'mvn', 'gradle', './gradlew', 'composer'];
-
-// How many times the agent gets what a refused commit's hooks printed, to
-// fix it, before the change fails.
-export const HOOK_RETRIES = 2;
+export { BUILD_COMMANDS, HOOK_RETRIES } from './commit.js';
 
 const firstLine = (error: unknown) => (error as Error).message.split('\n')[0]!.slice(0, 300);
 
@@ -77,15 +57,11 @@ export function changeHandlers(deps: ChangeDeps) {
   // The requests undone since the last change, for the agent to know.
   let undone: string[] = [];
 
-  // No changes left: the workshop is free for ronin's runs again.
-  const settle = async () => {
-    const marks = await workshopChanges(reading.dir);
-    if (marks && (await headSha(checkout)) === marks.base) await markWorkshopChanges(reading.dir, null);
-  };
+  const settle = () => settleChanges(checkout);
 
   const change = async (c: StoredChange): Promise<Done> => {
     const free = await whileWorkshopFree(reading.dir, async () => {
-      if (!(await workshopChanges(reading.dir))) await markWorkshopChanges(reading.dir, { owner: c.askedBy, base: await headSha(checkout), pr });
+      await markChanges(checkout, { owner: c.askedBy, pr });
 
       const edited = new Set<string>();
       try {
@@ -107,23 +83,16 @@ export function changeHandlers(deps: ChangeDeps) {
 
         const { text, subject } = changeReply(result.reply);
         const body = `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`;
-        let cost = result.cost;
-        // A commit the repository's hooks refuse goes back to the agent with
-        // what they printed, as a person would read it, and is tried again.
-        let made: Awaited<ReturnType<typeof commitChange>> = null;
-        for (let attempt = 0; ; attempt++) {
-          try {
-            made = await commitChange(checkout, { paths: [...edited], subject, body, branch });
-            break;
-          } catch (error) {
-            if (!(error instanceof CommitRefused) || attempt >= HOOK_RETRIES) throw error;
-
-            log.info(`compañero ${repo}#${pr}: el hook rechazó el commit (${error.message}); el agente lo corrige`);
-            const fixed = await deps.ask(hookText(error.output), (path) => edited.add(path));
-            if (fixed.cost !== null) cost = (cost ?? 0) + fixed.cost;
-            if (!fixed.ok) throw error;
-          }
-        }
+        const committed = await commitAsked(checkout, {
+          edited,
+          subject,
+          body,
+          branch,
+          label: `compañero ${repo}#${pr}`,
+          fix: (output) => deps.ask(hookText(output), (path) => edited.add(path)),
+        });
+        const { made } = committed;
+        const cost = result.cost === null && committed.cost === null ? null : (result.cost ?? 0) + (committed.cost ?? 0);
         if (!made) {
           await finishChange(db, c.id, { status: 'nothing', reply: text, costUsd: cost });
           return;

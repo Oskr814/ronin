@@ -95,7 +95,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's routes", () => {
 
     // Assert
     expect(issue).toMatchObject({ id: shared.id, kind: 'item', branch: 'arregla-el-carrito', canWrite: true, more: false });
-    expect(issue.options.change).toEqual({ allowed: false, reason: 'Pedir un cambio desde el chat todavía no está disponible.' });
+    expect(issue.options.change).toEqual({ allowed: true, reason: null });
     expect(change.id).toBe(shared.id);
   });
 

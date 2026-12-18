@@ -56,10 +56,11 @@ export class TurnAgent {
 
   // One turn: in the process that's up, or one started for it. A process
   // that doesn't start throws; one that goes half-way answers not ok.
-  async ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+  // `onEdit`: each file it changes, when it may (`access: 'edit'`).
+  async ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}, onEdit?: (path: string) => void): Promise<TurnResult> {
     if (this.turning) return refused('el agente todavía está con el turno anterior');
 
-    return this.turn((agent) => agent.ask(text, onStep, undefined, hooks));
+    return this.turn((agent) => agent.ask(text, onStep, onEdit, hooks));
   }
 
   // A message for the turn under way (#931): false when there's none, or
@@ -69,12 +70,12 @@ export class TurnAgent {
   }
 
   // The turn the agent opened on its own for what the last one didn't read (TurnResult.unheard).
-  async follow(onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+  async follow(onStep: (line: string) => void, hooks: TurnHooks = {}, onEdit?: (path: string) => void): Promise<TurnResult> {
     if (this.turning) return refused('el agente todavía está con el turno anterior');
     const follow = this.current?.follow;
     if (!follow) return refused('no hay un turno que seguir');
 
-    return this.turn((agent) => follow.call(agent, onStep, undefined, hooks));
+    return this.turn((agent) => follow.call(agent, onStep, onEdit, hooks));
   }
 
   // The session goes on with a summary of what came before (#1079): a turn

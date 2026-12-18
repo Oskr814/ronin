@@ -113,14 +113,16 @@ describe.skipIf(!TEST_DATABASE_URL)("the person's choice for their session of th
     expect(await getSession(db!, own.id, 'ana-dev')).toMatchObject({ model: 'haiku', effort: 'medium' });
   });
 
-  it('refuses Cambiar while the chat can not change anything, with the reason the page shows', async () => {
+  it('lets Cambiar be chosen with an open branch, and refuses it without one, with the reason the page shows', async () => {
     // Act
     const branch = await choose({ item: item(12), mode: 'change' });
+    const chosen = (await branch.json()) as ChatSessionChosen;
     const none = await choose({ item: item(13), mode: 'change' });
     const ask = await choose({ item: item(12), mode: 'ask' });
 
     // Assert
-    expect(await errorOf(branch)).toEqual([409, 'Pedir un cambio desde el chat todavía no está disponible.']);
+    expect(branch.status).toBe(200);
+    expect(chosen.session.mode).toBe('change');
     expect(await errorOf(none)).toEqual([409, 'Este issue todavía no tiene rama.']);
     expect(ask.status).toBe(200);
   });

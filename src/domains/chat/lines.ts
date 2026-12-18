@@ -45,6 +45,12 @@ export async function freshLine(db: Db, conversation: Conversation, login: strin
   });
 }
 
+// A turn in Cambiar that can't change the branch (#1079): the answer says why.
+export async function changeRefused(db: Db, conversation: Conversation, login: string, replyTo: number, why: string): Promise<void> {
+  const text = `No se pudo cambiar la rama: ${why}. Para preguntar sin cambiar nada, elige Preguntar.`;
+  await addMessage(db, conversation, { kind: 'ronin', sessionLogin: login, replyTo, text, status: 'failed' });
+}
+
 // What's said to whoever asked when there was no answer.
 export const failedText = (why: string) => `No se pudo responder: ${why}. Vuelve a escribir el mensaje para intentarlo de nuevo.`;
 

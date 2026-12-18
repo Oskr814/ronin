@@ -155,7 +155,7 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
       await send({ item: item(12) }, [], 'zoe', member(true, OTHER)),
       await send({ item: item(12), text: '  ' }),
       await send({ item: item(12), clientId: ' ' }),
-      await send({ item: item(12), mode: 'change' }),
+      await send({ item: item(13), mode: 'change' }),
       await send({ item: item(12), refs: '[{"kind":"code"}]' }),
       await send({ item: item(12), refs: '[{"kind":"comment","id":"c1"}]' }),
       await send({ item: item(12) }, [text('virus.exe')]),
@@ -169,8 +169,27 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
     // Assert
     expect(answers.map((r) => r.status)).toEqual([403, 404, 400, 400, 409, 400, 400, 415, 413, 413]);
     expect(await errorOf(answers[2]!)).toEqual([400, 'Falta el mensaje.']);
+    expect(await errorOf(answers[4]!)).toEqual([409, 'Este issue todavía no tiene rama.']);
     expect(await db!.selectFrom('conversations').select('id').execute()).toEqual([]);
     expect(launched).toEqual([]);
+  });
+
+  it('writes a message in Cambiar on an open branch, and a skill that changes it only in Cambiar', async () => {
+    // Act
+    const change = await send({ item: item(12), mode: 'change', text: 'Que el botón diga «Pagar»' });
+    const fixAsking = await send({ item: item(12), skill: 'fix-ci', text: '' });
+    const fixChanging = await send({ item: item(12), mode: 'change', skill: 'fix-ci', text: '' });
+    const fork = await send({ item: item(52), mode: 'change' });
+
+    // Assert
+    expect([change.status, fixChanging.status]).toEqual([201, 201]);
+    expect(await errorOf(fixAsking)).toEqual([409, '/fix-ci cambia la rama: elige Cambiar para usarla.']);
+    expect(await errorOf(fork)).toEqual([409, 'Su rama es de un fork.']);
+    const rows = await db!.selectFrom('conversation_messages').select(['mode', 'skill']).orderBy('n').execute();
+    expect(rows).toEqual([
+      { mode: 'change', skill: null },
+      { mode: 'change', skill: 'fix-ci' },
+    ]);
   });
 
   it('keeps the lines a message refers to and the page it came from, never a host', async () => {
