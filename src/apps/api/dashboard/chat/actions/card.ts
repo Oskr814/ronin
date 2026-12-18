@@ -36,7 +36,7 @@ const TEXTS: Record<string, { field: string; label: string }> = {
 };
 
 // Convertir en spec a blocked issue (#1075), or Pedir un spec of one nobody took.
-const verbOf = (action: string, label: string) => (action === 'spec' ? (label === 'Convertir en spec' ? label : `${label} de`) : (VERBS[action] ?? label));
+const verbOf = (action: string, label: string) => (action === 'spec' ? `${label} de` : (VERBS[action] ?? label));
 
 // «el pull request #27», «la incidencia ENG-12».
 const named = (term: Term, n: number | undefined) => `${term.article} ${term.one}${n !== undefined ? ` ${term.prefix}${n}` : ''}`;
@@ -65,7 +65,12 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
     notes.push(sentence(`${named(words.issue, issue)} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));
 
   return {
-    title: WHOLE.has(row.action) ? listed.label : sentence(`${verbOf(row.action, listed.label)} ${object}`),
+    title: WHOLE.has(row.action)
+      ? listed.label
+      : // «Convertir el issue #9 en spec», not «Convertir en spec el issue #9».
+        row.action === 'spec' && listed.label === 'Convertir en spec'
+        ? sentence(`Convertir ${object} en spec`)
+        : sentence(`${verbOf(row.action, listed.label)} ${object}`),
     button: listed.label,
     ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
     notes: notes.filter(Boolean),

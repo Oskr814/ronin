@@ -605,7 +605,7 @@ describe('a blocked work in the chat (#1085)', () => {
       ...withCards(
         card('k1', {
           action: 'spec',
-          title: 'Convertir en spec el issue #14',
+          title: 'Convertir el issue #14 en spec',
           button: 'Convertir en spec',
           text: { label: 'Por dónde empezar', value: 'El envío por zonas' },
           notes: [],
@@ -619,7 +619,7 @@ describe('a blocked work in the chat (#1085)', () => {
 
     // Assert
     expect(notice()).not.toBeNull();
-    expect(k1.querySelector('.who b')?.textContent).toBe('Convertir en spec el issue #14');
+    expect(k1.querySelector('.who b')?.textContent).toBe('Convertir el issue #14 en spec');
     expect(k1.querySelector('.cv-said')?.textContent).toContain('El envío por zonas');
     expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Convertir en spec']);
   });

@@ -142,7 +142,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a blocked work, taken up again from the cha
 
   it.each([
     ['work.retry', {}, 'Retomar el issue #12', 'Destrabar'],
-    ['work.spec', { text: 'Empieza por el total del carrito' }, 'Convertir en spec el issue #12', 'Convertir en spec'],
+    ['work.spec', { text: 'Empieza por el total del carrito' }, 'Convertir el issue #12 en spec', 'Convertir en spec'],
     ['writes.retry', {}, 'Reintentar la escritura a GitHub', 'Reintentar la escritura a GitHub'],
     ['checks.rerun', {}, 'Relanzar los checks fallidos del pull request #27', 'Relanzar los checks fallidos en #27'],
   ] as Array<[ChatActionName, Record<string, unknown>, string, string]>)('leaves %s as a card: «%s»', async (name, input, title, button) => {
