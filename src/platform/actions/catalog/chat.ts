@@ -125,9 +125,18 @@ export const CHAT_ACTIONS = {
     summary: 'Baja la preview del pull request. Se hace en el momento.',
     input: z.object({ app: app.optional() }).strict(),
   },
+  // From the workspace's chat too, naming the issue as read.item does.
   'work.delegate': {
-    summary: 'Pide delegarle a ronin el issue de la página, con un contexto opcional. Queda una tarjeta que la persona confirma.',
-    input: z.object({ text: text.optional().describe('El contexto: queda como comentario de la persona en el issue') }).strict(),
+    summary:
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Queda una tarjeta que la persona confirma.',
+    input: z
+      .object({
+        item: readRef
+          .optional()
+          .describe('En el chat del workspace, el issue: la clave de Jira o Linear (PROJ-12) o dueño/nombre#27. En el chat de un ítem, no va'),
+        text: text.optional().describe('El contexto: queda como comentario de la persona en el issue'),
+      })
+      .strict(),
   },
   'spec.approve': {
     summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus slices. Queda una tarjeta que la persona confirma.',
@@ -281,6 +290,7 @@ export const CHAT_ACTION_OF = {
   'page.actions': null,
   // The workspace's list (apps/api/dashboard/chat/workspace.ts).
   'issues.create': { action: 'new-issue', card: true },
+  // work.delegate is there too, with its item (chat/actions/delegate.ts).
   // Reads of what the person sees (#959): no button of the page.
   'read.item': null,
   'read.diff': null,
@@ -292,8 +302,9 @@ export const CHAT_ACTION_OF = {
 // workspace's list's, must have each (chat-subset.test.ts).
 export type ChatActionId = NonNullable<(typeof CHAT_ACTION_OF)[ChatActionName]>['action'];
 
-// What Hoy's page offers in the workspace's chat (#1083).
-export const WORKSPACE_ACTION_IDS = ['new-issue', 'attention'] as const;
+// What Hoy's page offers in the workspace's chat (#1083), and delegating an
+// issue that exists, checked against that issue's own list.
+export const WORKSPACE_ACTION_IDS = ['new-issue', 'attention', 'assign'] as const;
 
 export type WorkspaceActionId = (typeof WORKSPACE_ACTION_IDS)[number];
 

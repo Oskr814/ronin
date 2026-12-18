@@ -82,6 +82,20 @@ describe("the chat's actions", () => {
     expect(Object.keys(CHAT_ACTION_OF)).toEqual(CHAT_ACTION_NAMES);
   });
 
+  it('delegate an issue named by its key or owner/repo#N, or the page’s without one', async () => {
+    // Act
+    const own = await validateAction(chat, 'work.delegate', { text: 'Con envío' });
+    const key = await validateAction(chat, 'work.delegate', { item: ' SAN-39 ', text: 'Con envío' });
+    const other = await validateAction(chat, 'work.delegate', { item: 'contoso/contoso#4' });
+    const refused = await Promise.all(
+      [{ item: '27' }, { item: 'SAN 39' }, { item: 'SAN-39', from: 'workspace' }].map((input) => refusal(validateAction(chat, 'work.delegate', input))),
+    );
+
+    // Assert
+    expect([own.input, key.input, other.input]).toEqual([{ text: 'Con envío' }, { item: 'SAN-39', text: 'Con envío' }, { item: 'contoso/contoso#4' }]);
+    expect(refused.every((r) => r !== 'aceptada')).toBe(true);
+  });
+
   it('read an item or a file by what names it, never by a path out of the repository (#959)', async () => {
     // Act
     const item = await validateAction(chat, 'read.item', { item: ' #27 ' });

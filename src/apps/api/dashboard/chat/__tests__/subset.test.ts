@@ -74,17 +74,18 @@ describe('what the chat offers', () => {
     ]);
   });
 
-  it('offers in the workspace only what Hoy offers: Nuevo issue on a card, and reading what needs someone (#1083)', () => {
+  it('offers in the workspace only what Hoy offers: Nuevo issue and Delegar a ronin on a card, and reading what needs someone (#1083)', () => {
     // Act
-    const both = chatActionsFor([...WORKSPACE_ACTION_IDS]);
+    const all = chatActionsFor([...WORKSPACE_ACTION_IDS]);
     const reads = chatActionsFor(['attention']);
     const onAnItem = chatActionsFor(['approve', 'merge', 'close-pr']);
 
     // Assert
-    expect(both.filter((name) => !CHAT_READS.includes(name))).toEqual(['issues.create', 'today.attention']);
+    expect(all.filter((name) => !CHAT_READS.includes(name))).toEqual(['work.delegate', 'issues.create', 'today.attention']);
     expect(reads.filter((name) => !CHAT_READS.includes(name))).toEqual(['today.attention']);
     expect(onAnItem).not.toContain('issues.create');
-    expect([CHAT_ACTION_OF['issues.create'].card, CHAT_ACTION_OF['today.attention'].card]).toEqual([true, false]);
+    expect(onAnItem).not.toContain('work.delegate');
+    expect([CHAT_ACTION_OF['work.delegate'].card, CHAT_ACTION_OF['issues.create'].card, CHAT_ACTION_OF['today.attention'].card]).toEqual([true, true, false]);
   });
 
   it('offers a comment of its own only with the box Comentar, on a card (#959)', () => {

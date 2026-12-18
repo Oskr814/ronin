@@ -804,6 +804,32 @@ describe("issues that start in the workspace's chat (#1083)", () => {
     await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/14'));
   });
 
+  it('names the issue it delegates by its title, linking to its page', async () => {
+    // Arrange
+    await inWorkspace(
+      card('k1', {
+        action: 'assign',
+        title: 'Delegarle a ronin el issue #12',
+        button: 'Delegar a ronin',
+        notes: ['Lo toma enseguida.'],
+        item: { id: 'northwind/shoppingcart#12', title: 'El cupón no suma' },
+      }),
+    );
+    const link = await waitFor(() => {
+      expect(cardOf('k1')?.querySelector('.cv-item')).toBeTruthy();
+
+      return cardOf('k1')!.querySelector<HTMLAnchorElement>('.cv-item')!;
+    });
+
+    // Act
+    fireEvent.click(link);
+
+    // Assert
+    expect([link.textContent, link.getAttribute('href')]).toEqual(['El cupón no suma', '/northwind/shoppingcart/issues/12']);
+    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Delegar a ronin']);
+    await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/12'));
+  });
+
   it('keeps on a failed card what it made before failing, with Volver a intentar (#959)', async () => {
     // Arrange
     await inWorkspace(

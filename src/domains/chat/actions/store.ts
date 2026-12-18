@@ -30,6 +30,8 @@ export interface ChatActionCard {
   // What it publishes on the person's behalf, whole.
   text?: { label: string; value: string };
   notes: string[];
+  // The item it's done on, when it isn't the conversation's: its title, linking to its page.
+  item?: { id: string; title: string };
 }
 
 export interface ChatAction {
@@ -74,6 +76,9 @@ export interface NewChatAction {
 export interface ChatActionPatch {
   // What it's asked with: a held answer goes with the commit sent.
   input?: Record<string, unknown>;
+  // The item it acts on, and its repo: an issue the workspace's chat delegates.
+  item?: string;
+  repo?: string;
   card?: ChatActionCard;
   headSha?: string | null;
   decidedBy?: string;
@@ -186,6 +191,8 @@ const setOf = (to: ChatActionStatus, patch: ChatActionPatch) => ({
   status: to,
   updated_at: sql<string>`now()`,
   ...(patch.input !== undefined ? { input: JSON.stringify(patch.input) } : {}),
+  ...(patch.item !== undefined ? { item: patch.item } : {}),
+  ...(patch.repo !== undefined ? { repo: patch.repo } : {}),
   ...(patch.card !== undefined ? { card: JSON.stringify(patch.card) } : {}),
   ...(patch.headSha !== undefined ? { head_sha: patch.headSha } : {}),
   ...(patch.decidedBy !== undefined ? { decided_by: patch.decidedBy } : {}),
