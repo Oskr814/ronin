@@ -28,13 +28,23 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w
   // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
   // Without an issue or a work to show (a change of a work of a tracker the
   // workspace no longer uses, #1001), the page has no Issue tab.
+  // An issue with a spec opens on its draft (#1086), going on or approved;
+  // its conversation is the column's. One stopped deleted its draft.
+  const specked = (d?.spec && d.spec.outcome !== 'stopped') || item.spec;
+  const spec: Array<[string, string]> = item.kind === 'issue' && specked ? [['spec', 'Spec']] : [];
   if (item.kind === 'issue')
     return d?.pr
-      ? [...changeTabs(d.pr.number, d.linked ?? [], w), ...(d.issue || d.work ? [['issue', 'Issue'] as [string, string]] : []), ['files', 'Archivos'], ...last]
+      ? [
+          ...spec,
+          ...changeTabs(d.pr.number, d.linked ?? [], w),
+          ...(d.issue || d.work ? [['issue', 'Issue'] as [string, string]] : []),
+          ['files', 'Archivos'],
+          ...last,
+        ]
       : item.spec
         ? // A spec being talked over (#772): its draft, before it has a pull request.
-          [['issue', 'Issue'], ['files', 'Archivos'], ...last]
-        : [['issue', 'Issue'], ...last];
+          [...spec, ['issue', 'Issue'], ['files', 'Archivos'], ...last]
+        : [...spec, ['issue', 'Issue'], ...last];
   // An exploration PR opens on its findings, to review them (#93).
   const xpl: Array<[string, string]> =
     d?.exploration && app

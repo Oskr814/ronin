@@ -64,9 +64,15 @@ const answered = [
 let posted: Array<[string, FormData | unknown]> = [];
 // What the server says of the session, over the one above.
 let served: Record<string, unknown> = {};
+// The text of spec.md, when a test reads it whole.
+let specText: string | null = null;
+// The messages the server reads again: the ones shown.
+let servedMessages: unknown[] = answered;
 beforeEach(() => {
   posted = [];
   served = {};
+  specText = null;
+  servedMessages = answered;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal(
@@ -76,13 +82,21 @@ beforeEach(() => {
       const url = String(input);
       if (url.endsWith('/files/visit')) return json({ since: null, unviewed: [] });
       if (!init?.method || init.method === 'GET') {
-        if (url.startsWith('/api/spec?')) return json({ session: { ...session, ...served }, messages: answered });
+        if (url.startsWith('/api/spec?')) return json({ session: { ...session, ...served }, messages: servedMessages });
         if (url.endsWith('/api/spec/sp1/files'))
           return json({
             base: 'a41c9e2f0',
             specDir: session.specDir,
             files: [
-              { path: `${session.specDir}/spec.md`, status: 'added', additions: 2, deletions: 0, patch: '@@ -0,0 +1,2 @@\n+# Teléfono\n+R1', changedIn: 2 },
+              {
+                path: `${session.specDir}/spec.md`,
+                status: 'added',
+                additions: 2,
+                deletions: 0,
+                patch: '@@ -0,0 +1,2 @@\n+# Teléfono\n+R1',
+                changedIn: 2,
+                ...(specText ? { content: specText } : {}),
+              },
               { path: `${session.specDir}/design.md`, status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+# Diseño', changedIn: 1 },
             ],
           });
@@ -120,6 +134,7 @@ afterEach(() => {
 });
 
 function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = []) {
+  servedMessages = messages;
   const shown = itemRead({
     doc,
     item: { spec: { id: 'sp1', working: false }, pr: undefined },
@@ -143,7 +158,7 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(msgs.map((m) => m.classList.contains('mine'))).toEqual([true, false]);
     expect(container.querySelector('.chat-mark')?.textContent).toContain('ana-dev pidió un spec · aplicación tienda');
     expect(container.querySelector('.att-f')?.getAttribute('href')).toBe('/api/spec/sp1/attachments/1/0');
-    expect(container.querySelector('.changed')?.textContent).toBe('Cambió en el spec: spec.md · R1');
+    expect(container.querySelector('.changed')?.textContent).toBe('Cambió en el spec: R1');
     expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin borrador');
   });
 
@@ -293,6 +308,47 @@ describe("a spec's conversation in the Issue tab", () => {
     // Assert
     expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
     expect(container.querySelector('.spec-closed')?.textContent).toContain('luis-qa detuvo el spec');
+  });
+});
+
+describe('the Spec tab (#1086)', () => {
+  it('shows the draft by its sections, the ones still missing with what they wait for and the changed ones marked', async () => {
+    // Arrange
+    specText =
+      '# Teléfono\n\n## Lo que se busca\nVer el teléfono del cliente en su ficha.\n\n## Alcance\nSolo la ficha.\n\n## Decisiones\n- En la ficha (ana-dev).';
+    const changed = [answered[0]!, message({ ...answered[1]!, changed: [{ file: 'spec.md', section: 'Alcance' }] })];
+
+    // Act
+    const { container } = show(changed, {}, 'spec');
+
+    // Assert
+    await waitFor(() => expect(container.querySelectorAll('.spec-doc section')).toHaveLength(5));
+    const sections = [...container.querySelectorAll('.spec-doc section')];
+    expect(sections.map((s) => s.querySelector('h2')?.textContent)).toEqual([
+      'Lo que se busca',
+      'Alcancecambió',
+      'Criterios de aceptación',
+      'Preguntas abiertas',
+      'Decisiones',
+    ]);
+    expect(sections[0]!.textContent).toContain('Ver el teléfono del cliente en su ficha.');
+    expect(sections[2]!.querySelector('.tbd')?.textContent).toBe('Sin definir todavía: sale de la conversación.');
+    expect(sections[1]!.classList.contains('chg')).toBe(true);
+    expect(sections[1]!.id).toBe('spec-sec-alcance');
+    expect(container.querySelector('.doctab')?.textContent).toContain('Spec');
+  });
+
+  it('goes from the section a message names to the draft', async () => {
+    // Arrange
+    specText = '## Lo que se busca\nA.\n\n## Alcance\nB.';
+    const changed = [answered[0]!, message({ ...answered[1]!, changed: [{ file: 'spec.md', section: 'Alcance' }] })];
+    const { container } = show(changed);
+
+    // Act
+    fireEvent.click(within(container.querySelector('.changed') as HTMLElement).getByRole('button', { name: 'Alcance' }));
+
+    // Assert
+    await waitFor(() => expect(container.querySelector('#spec-sec-alcance')?.classList.contains('flash')).toBe(true));
   });
 });
 

@@ -12570,6 +12570,49 @@ select.cv-pill {
     max-width: 90%;
   }
 }
+/* A spec's draft in its tab (#1086): its sections, the ones the last answer changed marked. */
+.spec-doc > p.m {
+  margin: 0 0 var(--s-3);
+  font-size: 12px;
+  color: var(--muted);
+}
+.spec-doc section {
+  margin: 0 0 var(--s-2) calc(-1 * var(--s-3));
+  padding: var(--s-1) var(--s-3) var(--s-2);
+  border-left: 2px solid transparent;
+  border-radius: 0 6px 6px 0;
+}
+.spec-doc section.chg {
+  border-left-color: var(--run);
+}
+.spec-doc section.flash {
+  animation: spec-flash 1.2s ease-out;
+}
+@keyframes spec-flash {
+  from {
+    background: var(--run-bg);
+  }
+  to {
+    background: transparent;
+  }
+}
+.spec-doc h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 var(--s-1);
+  font-size: 14px;
+}
+.spec-doc h2 .tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--run);
+}
+.spec-doc p.tbd {
+  margin: 0;
+  font-style: italic;
+  color: var(--faint);
+}
 /* A spec's draft in Archivos (#772): not in a pull request yet, and what the last answer changed. */
 .doctab .c.drf {
   background: var(--warn-bg);
