@@ -175,6 +175,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
           access: choice.mode === 'change' ? 'edit' : 'read',
           // In both, git only to read (`ronin-git`, #959).
           commands: choice.mode === 'change' ? [...BUILD_COMMANDS, 'git rm', ...CHAT_COMMANDS] : CHAT_COMMANDS,
+          // In Preguntar, also the web: to answer, not to change anything.
+          web: choice.mode !== 'change',
           env: acting.env,
           onSpawn: acting.server.bind,
           textSteps: true,

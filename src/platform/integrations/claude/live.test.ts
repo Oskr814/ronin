@@ -8,6 +8,8 @@ describe("the live agent's steps", () => {
   it('says each step in the words the chat shows, with paths of the checkout', () => {
     expect(stepLine('Read', { file_path: `${cwd}/src/app.css` }, cwd)).toBe('Leyó src/app.css');
     expect(stepLine('Edit', { file_path: 'src/app.css' }, cwd)).toBe('Editó src/app.css');
+    expect(stepLine('WebSearch', { query: 'zod v4' }, cwd)).toBe('Buscó en internet «zod v4»');
+    expect(stepLine('WebFetch', { url: 'https://zod.dev' }, cwd)).toBe('Leyó https://zod.dev');
     expect(stepLine('Grep', { pattern: 'filtrar', path: cwd }, cwd)).toBe('Buscó «filtrar»');
     expect(stepLine('Grep', { pattern: 'filtrar', path: `${cwd}/src` }, cwd)).toBe('Buscó «filtrar» en src');
     expect(stepLine('Glob', { pattern: '**/*.tsx' }, cwd)).toBe('Buscó archivos «**/*.tsx»');
@@ -112,6 +114,15 @@ describe("the live agent's command line", () => {
     expect(args[args.indexOf('--tools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill,Bash');
     expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill,Bash(ronin-act *)');
+  });
+
+  it('searches the web and reads a page of it when it may', () => {
+    // Act
+    const args = liveArgs({ pluginDir: '/plugin', access: 'read', commands: ['ronin-act'], web: true });
+
+    // Assert
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep,Skill,WebSearch,WebFetch,Bash');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Glob,Grep,Skill,WebSearch,WebFetch,Bash(ronin-act *)');
   });
 
   it("gives the chat's Preguntar its actions and git only to read, and nothing to write (#959)", () => {
