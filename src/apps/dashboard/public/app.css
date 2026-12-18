@@ -2541,7 +2541,7 @@ details.ev-box .tc {
   position: relative;
   grid-row: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   border-left: 1px solid var(--rule);
   background: var(--bg);
   overflow: hidden;
@@ -2580,13 +2580,15 @@ details.ev-box .tc {
 .shell.chat-over .chat-grip {
   display: none;
 }
+/* Its buttons, in a row of their own above what scrolls: a long answer
+   goes under the row, never under the buttons. */
 .ctx-tools {
-  position: absolute;
-  top: var(--s-2);
-  right: var(--s-3);
   z-index: 3;
   display: flex;
+  justify-content: flex-end;
   gap: var(--s-1);
+  padding: var(--s-2) var(--s-3) 0;
+  background: var(--bg);
 }
 .ctx-tools > button,
 .ctx-hist > button {
@@ -2618,7 +2620,7 @@ details.ev-box .tc {
 .ctx-scroll {
   overflow: auto;
   min-height: 0;
-  padding: var(--s-6) var(--s-4) 0;
+  padding: var(--s-2) var(--s-4) 0;
 }
 .ctx .cv {
   max-width: none;

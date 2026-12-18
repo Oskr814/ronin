@@ -7,10 +7,11 @@ import { Grip } from './Grip.js';
 import { History } from './History.js';
 
 // The right column: the chat with ronin (#1078). The open item's
-// conversation, or the workspace's when none is open. Without a bar on top:
-// its buttons float in the corner: without an item, the person's
-// conversations in the workspace and a new one. Hidden, a button on the right edge shows
-// it again, with a dot when there's something to read.
+// conversation, or the workspace's when none is open. Its buttons go in a
+// row of their own on the right, above what scrolls, with the column's
+// background: without an item, the person's conversations in the workspace
+// and a new one. Hidden, a button on the right edge shows it again, with a
+// dot when there's something to read.
 // What it had before is where it belongs: an item's links, checks, runs,
 // slices and notices on its page (pages/item), a project's issues on
 // theirs, the runner and the previews in the status bar, and the person's

@@ -37,8 +37,6 @@ export function ChatThread({
   const repo = known?.repo ?? item?.split('#')[0] ?? repos[0] ?? '';
   const thread = useRef<HTMLDivElement>(null);
   const messages = view.messages;
-  const last = messages.at(-1);
-  const lastN = last && last.n > 0 ? last.n : 0;
   const started = messages.length > 0;
   // Opening a conversation, or its first message: at its last message. Then it follows the end, if the person is there.
   useLayoutEffect(() => {
@@ -46,7 +44,7 @@ export function ChatThread({
     if (el && started) el.scrollTop = el.scrollHeight;
   }, [scroller, view.id, item, started]);
   useEffect(() => followEnd(scroller.current, thread.current), [scroller, view.id, started]);
-  useReadMark(item, view, lastN, shown, scroller, thread);
+  useReadMark(item, view, readUpTo(messages), shown, scroller, thread);
   // The earlier ones come in above: what was being read stays where it was.
   const [loading, setLoading] = useState(false);
   const below = useRef<number | null>(null);
@@ -122,6 +120,22 @@ function Answer({ m, conversation, repo }: { m: Message; conversation: string | 
       <Working steps={m.steps ?? []} since={m.at} />
     </>
   );
+}
+
+// How far the person can have read: up to an answer still being written,
+// which is new when it ends, as the server counts it (markRead). Counting
+// it, the conversation would be read up to it before it ends, and its end
+// would never be marked.
+function readUpTo(messages: ChatMessageView[]): number {
+  let last = 0;
+  for (const m of messages) {
+    if (m.n <= 0) continue;
+    if (m.fromAgent && m.status === 'working') break;
+
+    last = m.n;
+  }
+
+  return last;
 }
 
 // Seeing the last message, the server learns how far the person read: once per new message.

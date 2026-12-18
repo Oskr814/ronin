@@ -162,6 +162,9 @@ export interface TurnResult {
   // Messages told during the turn (tell) that it ended without reading: the
   // agent answers them in a turn of its own, which follow() waits for (#931).
   unheard?: number;
+  // The tokens of the session's context after the turn, and the most its
+  // model takes (null when the agent doesn't say), when the agent says them.
+  context?: { used: number; window: number | null };
 }
 
 // What else a turn says as it goes (#931).
