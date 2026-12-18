@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import { chatKey, useChat } from '@apps/dashboard/src/lib/chat/api.js';
+import { useSpec } from '@apps/dashboard/src/lib/spec.js';
+import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 import { itemById, queryClient, S } from '../state.js';
 import { chatShown, hideChat, newChat, showChat, toggleChatFull } from '../state/chat.js';
 import { ChatThread } from './ChatThread.js';
@@ -19,6 +21,8 @@ import { History } from './History.js';
 export function Context({ wide }: { wide: boolean }) {
   const item = itemById(S.sel)?.id ?? null;
   const { data, error } = useChat(item);
+  // An issue's spec is part of its conversation (#1086).
+  const spec = useSpec(item ?? '', item !== null).data;
   const scroller = useRef<HTMLDivElement>(null);
   const shown = chatShown(wide);
   const full = S.chat.view === 'full';
@@ -68,7 +72,7 @@ export function Context({ wide }: { wide: boolean }) {
               {error.message}
             </p>
           ) : (
-            data && <ChatThread item={item} view={data} shown={shown} scroller={scroller} />
+            data && <ChatThread item={item} view={data} shown={shown} scroller={scroller} spec={item && spec?.session ? (spec as SpecShown) : null} />
           )}
         </div>
       </aside>

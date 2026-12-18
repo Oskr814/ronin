@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactElement } from 'react';
-import { showDoc, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { queryClient } from '@apps/dashboard/src/shell/state.js';
 import { sendSpecMessage, specKey } from '@apps/dashboard/src/lib/spec.js';
 import { client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
@@ -255,8 +255,7 @@ export function CommentsBar({ item, session }: { item: string; session: string }
       await sendSpecMessage(session, commentsMessage(ready), []);
       clearComments(item);
       void queryClient.invalidateQueries({ queryKey: specKey(item) });
-      shell.toast(`Listo: ronin responde ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} en la pestaña Issue.`);
-      showDoc(item, 'issue');
+      shell.toast(`Listo: ronin responde ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} en el chat.`);
     } catch (e) {
       shell.toast(`No se pudieron enviar los comentarios: ${(e as Error).message}`);
     } finally {

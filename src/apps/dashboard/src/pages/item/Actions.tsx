@@ -185,7 +185,7 @@ export function ActionDialog({
         if (!id) throw new Error('el spec ya no está en curso');
         if (opens === 'spec-pr') {
           await requestSpecPr(id);
-          shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en la pestaña Issue.`);
+          shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en el chat.`);
         } else {
           await stopSpec(id);
           shell.toast('Listo: detuviste el spec.');

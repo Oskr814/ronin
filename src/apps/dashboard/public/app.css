@@ -12116,6 +12116,10 @@ html.ws-change .bar-s {
   color: var(--ink-2);
   font-weight: 500;
 }
+/* Where the spec stands, after who asked for it (#1086). */
+.spec-mark .c {
+  color: var(--run);
+}
 .spec-earlier {
   justify-self: center;
   border: 1px solid var(--rule);

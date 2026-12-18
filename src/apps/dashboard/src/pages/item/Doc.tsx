@@ -3,7 +3,6 @@ import { capital } from '@apps/dashboard/src/lib/words.js';
 import { pendingOn } from '@apps/dashboard/src/shell/pending.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Avatar, sameLogin } from './model.js';
-import { SpecThread } from './SpecThread.js';
 import { Body } from './components/Doc/Body.js';
 import { Comments } from './components/Doc/Comments.js';
 import { Composer } from './components/Doc/Composer.js';
@@ -48,7 +47,6 @@ function WorkPage({ item, d }: { item: SnapshotItem; d: ItemDetail }) {
         <Body body={issueBody(item, work.body)} repo={item.repo} />
         <Slices item={item} />
       </div>
-      <SpecThread item={item} />
       <section className="conv">
         <h3>
           Comentarios en {work.tracker}
@@ -133,7 +131,6 @@ function DiscussionPage({
         )}
         {tab === 'issue' && <Slices item={item} />}
       </div>
-      {tab === 'issue' && <SpecThread item={item} />}
       <section className="conv">
         <h3>
           Comentarios {tab === 'pr' ? w.change.of : w.issue.of}

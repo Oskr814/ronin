@@ -19,6 +19,7 @@ import { ChatBox } from './ChatBox.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd } from './follow.js';
+import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
 // The conversation in the right column (#1078), in the conversation every
 // talk with ronin shares (#964): with nothing written, a title that says
@@ -30,11 +31,14 @@ export function ChatThread({
   view,
   shown,
   scroller,
+  spec = null,
 }: {
   item: string | null;
   view: ChatView;
   shown: boolean;
   scroller: RefObject<HTMLDivElement | null>;
+  // The issue's spec (#1086): its messages among the conversation's, and its box while it goes on.
+  spec?: SpecShown | null;
 }) {
   const me = useSession().me;
   const known = useKnownItem(item ?? '');
@@ -43,7 +47,8 @@ export function ChatThread({
   const repo = known?.repo ?? item?.split('#')[0] ?? repos[0] ?? '';
   const thread = useRef<HTMLDivElement>(null);
   const messages = view.messages;
-  const started = messages.length > 0;
+  const withSpec = spec !== null && known !== undefined;
+  const started = messages.length > 0 || withSpec;
   // Opening a conversation, or its first message: at its last message. Then it follows the end, if the person is there.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -62,15 +67,16 @@ export function ChatThread({
     el.scrollTop = el.scrollHeight - below.current;
     below.current = null;
   }, [first, scroller]);
-  const box = <ChatBox item={item} view={view} />;
+  // While the spec goes on, the box writes to it.
+  const box = known && specGoesOn(spec) ? <SpecComposer item={known} spec={spec} /> : <ChatBox item={item} view={view} />;
   // Blocked, ronin starts it saying so (#1085).
-  if (!messages.length && view.blocked)
+  if (!started && view.blocked)
     return (
       <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
         <BlockNotice block={view.blocked} />
       </Conversation>
     );
-  if (!messages.length)
+  if (!started)
     return (
       <Conversation
         className="ctx-conv"
@@ -106,6 +112,8 @@ export function ChatThread({
     working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
     note: waitNote,
   };
+  const listed = interleave(messages, view.actions, view.blocked ?? null);
+  const entries = withSpec && spec ? withSpecAt(listed, spec.session.startedAt, (e) => (e.kind === 'message' ? e.m.at : null)) : listed;
 
   return (
     <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
@@ -114,8 +122,10 @@ export function ChatThread({
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
       )}
-      {interleave(messages, view.actions, view.blocked ?? null).map((entry) =>
-        entry.kind === 'message' ? (
+      {entries.map((entry) =>
+        entry.kind === 'spec' ? (
+          <SpecMessages key="spec" item={known!} spec={spec!} />
+        ) : entry.kind === 'message' ? (
           <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
         ) : entry.kind === 'card' ? (
           <ActionCard key={`card-${entry.card.id}`} card={entry.card} item={item} me={me} repo={repo} />
@@ -125,6 +135,14 @@ export function ChatThread({
       )}
     </Conversation>
   );
+}
+
+// The spec's messages where it started (#1086): after what was said before it was asked for.
+function withSpecAt<E>(entries: E[], startedAt: string, sentAt: (e: E) => string | null): Array<E | { kind: 'spec' }> {
+  const at = entries.findIndex((e) => (sentAt(e) ?? '') >= startedAt);
+  const i = at < 0 ? entries.length : at;
+
+  return [...entries.slice(0, i), { kind: 'spec' }, ...entries.slice(i)];
 }
 
 // «#14», «!14», «ENG-12»: the item as its integration names it.

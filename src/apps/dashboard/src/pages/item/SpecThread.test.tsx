@@ -4,11 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { specKey } from '@apps/dashboard/src/lib/spec.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
+import { useRef } from 'react';
+import type { ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { ChatThread } from '@apps/dashboard/src/shell/context/ChatThread.js';
 import { Item } from './Item.js';
+import type { SpecShown } from './SpecThread.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
-// A spec's conversation in the issue's tab (#772): the chat with ronin, its
-// suggestions, and the box that writes to it. Invented data.
+// A spec's conversation (#772), in the issue's chat in the right column
+// (#1086): the chat with ronin, its suggestions, and the box that writes to
+// it. Invented data.
 
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60e3).toISOString();
 const session = {
@@ -61,6 +66,32 @@ const answered = [
   }),
 ];
 
+// The issue's chat as GET /api/chat answers it: its own messages, none by default.
+const chatView = (more: Partial<ChatView> = {}): ChatView =>
+  ({
+    id: null,
+    kind: 'item',
+    title: null,
+    repo: 'acme/tienda',
+    branch: null,
+    canWrite: true,
+    messages: [],
+    actions: [],
+    blocked: null,
+    more: false,
+    unread: false,
+    session: { mode: 'ask', model: '', effort: '', context: null, working: null, waiting: null },
+    options: {
+      models: [],
+      skills: [],
+      context: { compact: false, clear: false },
+      change: { allowed: false, reason: 'Este issue todavía no tiene rama.' },
+      files: { max: 5, maxBytes: 10 * 1024 * 1024, types: ['.png', '.md'] },
+    },
+    ...more,
+  }) as ChatView;
+let chat = chatView();
+
 let posted: Array<[string, FormData | unknown]> = [];
 // What the server says of the session, over the one above.
 let served: Record<string, unknown> = {};
@@ -73,6 +104,7 @@ beforeEach(() => {
   served = {};
   specText = null;
   servedMessages = answered;
+  chat = chatView();
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal(
@@ -141,14 +173,35 @@ function show(messages = answered, over: Record<string, unknown> = {}, doc = 'is
     detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined } as never),
   });
 
-  return showPage(<Item id={shown.id} />, {
-    shell: testShell(),
-    snap: shown.snap,
-    data: [...shown.data, [specKey(shown.id), { session: { ...session, ...over }, messages, prototypes }]],
-  });
+  const spec = { session: { ...session, ...over }, messages, prototypes, earlier: 0 };
+
+  return showPage(
+    <>
+      <Item id={shown.id} />
+      <Column id={shown.id} spec={spec as unknown as SpecShown} chat={chat} />
+    </>,
+    {
+      shell: testShell(),
+      snap: shown.snap,
+      data: [...shown.data, [specKey(shown.id), spec]],
+    },
+  );
 }
 
-describe("a spec's conversation in the Issue tab", () => {
+// The issue's conversation, in the right column (#1086).
+function Column({ id, spec, chat: view }: { id: string; spec: SpecShown; chat: ChatView }) {
+  const scroller = useRef<HTMLDivElement>(null);
+
+  return (
+    <aside className="ctx">
+      <div className="ctx-scroll" ref={scroller}>
+        <ChatThread item={id} view={view} shown scroller={scroller} spec={spec} />
+      </div>
+    </aside>
+  );
+}
+
+describe("a spec's conversation in the issue's chat (#1086)", () => {
   it('shows ronin on the left and the team on the right, with what it changed and the attachments', () => {
     // Act
     const { container } = show();
@@ -159,7 +212,8 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(container.querySelector('.chat-mark')?.textContent).toContain('ana-dev pidió un spec · aplicación tienda');
     expect(container.querySelector('.att-f')?.getAttribute('href')).toBe('/api/spec/sp1/attachments/1/0');
     expect(container.querySelector('.changed')?.textContent).toBe('Cambió en el spec: R1');
-    expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin borrador');
+    expect(container.querySelector('.spec-mark .c')?.textContent).toBe('borrador');
+    expect(container.querySelector('.doc .chat')).toBeNull();
   });
 
   it("sends a suggestion as the person's message", async () => {
@@ -228,7 +282,7 @@ describe("a spec's conversation in the Issue tab", () => {
       'Escríbele a ronin: lo lee mientras responde',
     );
     expect(screen.queryByRole('button', { name: /Sí, en las dos/ })).toBeNull();
-    expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin ronin responde');
+    expect(container.querySelector('.spec-mark .c')?.textContent).toBe('ronin responde');
     await waitFor(() => expect(posted.map(([url]) => url)).toContain('/api/spec/sp1/interrupt'));
   });
 
@@ -308,6 +362,38 @@ describe("a spec's conversation in the Issue tab", () => {
     // Assert
     expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
     expect(container.querySelector('.spec-closed')?.textContent).toContain('luis-qa detuvo el spec');
+  });
+
+  it("keeps it once approved, among the issue's messages by when they were written, with the chat's box", () => {
+    // Arrange
+    chat = chatView({
+      id: 'c1',
+      messages: [
+        { id: '1', n: 1, author: 'luis-qa', login: 'luis-qa', fromAgent: false, at: iso(30), text: '¿Hace falta un spec?', status: 'done', replyTo: null },
+        {
+          id: '2',
+          n: 2,
+          author: 'ana-dev',
+          login: 'ana-dev',
+          fromAgent: false,
+          at: iso(1),
+          text: '¿Cuándo empieza la slice 1?',
+          status: 'done',
+          replyTo: null,
+        },
+      ],
+    });
+
+    // Act
+    const { container } = show(answered, { status: 'closed', outcome: 'merged', endedAt: iso(2) });
+
+    // Assert
+    const shown = [...container.querySelectorAll('.ctx .msg, .ctx .spec-mark, .ctx .spec-closed')].map((e) => e.textContent ?? '');
+    const at = (text: string) => shown.findIndex((t) => t.includes(text));
+    expect([at('¿Hace falta'), at('pidió un spec'), at('Empieza por'), at('Encontré la'), at('se aprobó'), at('¿Cuándo')]).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(container.querySelector('.spec-closed')?.textContent).toContain('El spec se aprobó y se mergeó');
+    expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin' })).toBeTruthy();
   });
 });
 
