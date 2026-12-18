@@ -12275,6 +12275,13 @@ html.ws-change .bar-s {
 .cv-card .tot.crit {
   color: var(--crit);
 }
+/* What a card made, to go on there (#1083): «Seguir en #12 →». */
+.cv-card .cv-next {
+  align-self: center;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .cv-card .cv-said {
   padding: var(--s-2) var(--s-3);
   border-left: 2px solid var(--rule);

@@ -116,6 +116,42 @@ export const CHAT_ACTIONS = {
     summary: 'Dice qué ofrece ahora la página a la persona que escribió: lo único que puedes pedir.',
     input: z.object({}).strict(),
   },
+  // The workspace's chat (#1083): Hoy's page offers these, not an item's.
+  'issues.create': {
+    summary:
+      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Con spec, al crearlo ronin empieza su spec.',
+    input: z
+      .object({
+        issues: z
+          .array(
+            z
+              .object({
+                title: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(256)
+                  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
+                  .describe('El título del issue'),
+                body: text.describe('La descripción, en Markdown: sale a nombre de la persona'),
+                repo: z.string().trim().min(1).max(200).optional().describe('owner/repo: obligatorio si el workspace tiene más de un repositorio'),
+                spec: z.boolean().optional().describe('true: al crearlo, ronin empieza su spec'),
+                app: app.optional(),
+                start: text.optional().describe('Con spec: su primer mensaje, lo que salió de la entrevista, a nombre de la persona'),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(5)
+          .describe('Todos los issues juntos: un pedido nuevo reemplaza la tarjeta anterior'),
+      })
+      .strict(),
+  },
+  'today.attention': {
+    summary:
+      'Dice lo que necesita a alguien en el workspace, como Hoy lo muestra a la persona: lo bloqueado y por qué, lo que espera su review o su merge, la exploración y las previews, cada uno con su enlace. Se hace en el momento.',
+    input: z.object({}).strict(),
+  },
 } as const;
 
 export type ChatActionName = keyof typeof CHAT_ACTIONS;
@@ -142,10 +178,24 @@ export const CHAT_ACTION_OF = {
   'writes.retry': { action: 'retry-writes', card: true },
   'checks.rerun': { action: 'rerun-checks', card: true },
   'page.actions': null,
+  // The workspace's list (apps/api/dashboard/chat/workspace.ts).
+  'issues.create': { action: 'new-issue', card: true },
+  'today.attention': { action: 'attention', card: false },
 } as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
 
-// The page's ids the chat may ask for: items/types.ts's ActionId must have each (chat-subset.test.ts).
+// The page's ids the chat may ask for: items/types.ts's ActionId, or the
+// workspace's list's, must have each (chat-subset.test.ts).
 export type ChatActionId = NonNullable<(typeof CHAT_ACTION_OF)[ChatActionName]>['action'];
+
+// What Hoy's page offers in the workspace's chat (#1083).
+export const WORKSPACE_ACTION_IDS = ['new-issue', 'attention'] as const;
+
+export type WorkspaceActionId = (typeof WORKSPACE_ACTION_IDS)[number];
+
+// The item a workspace's row acts on: the workspace, not an item of it.
+export const WORKSPACE_ITEM = 'workspace:';
+
+export const isWorkspaceItem = (item: string) => item.startsWith(WORKSPACE_ITEM);
 
 export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
 

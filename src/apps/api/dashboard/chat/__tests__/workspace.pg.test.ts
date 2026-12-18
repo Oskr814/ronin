@@ -1,0 +1,238 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { Db } from '@platform/db/db.js';
+import { DomainError } from '@platform/errors.js';
+import { CHAT_ACTION_OF, type ChatActionName } from '@platform/actions/catalog/chat.js';
+import type { Access } from '@domains/access/types.js';
+import { addMessage, startConversation } from '@domains/chat/store.js';
+import { askChatAction, getChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+
+// The workspace's chat (#1083), on a real database: issues start there on
+// one card, created as Nuevo issue does in the person's name, with the spec
+// ronin interviewed for; and what needs someone, only of what they see.
+
+const SHOP = 'northwind/shoppingcart';
+const ADMIN = 'northwind/backoffice';
+const OTHER = 'contoso/contoso';
+let db: Db | null = null;
+
+vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/db/db.js')>()), getDb: () => db }));
+vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('@platform/config/repos.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/config/repos.js')>()),
+  loadRepos: async () => [{ productRepo: 'northwind/shoppingcart' }, { productRepo: 'northwind/backoffice' }, { productRepo: 'contoso/contoso' }],
+}));
+vi.mock('@platform/config/reach.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/config/reach.js')>()),
+  install: () => ({ takes: 'assigned' }),
+}));
+vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
+  repoApps: async () => ['web'],
+}));
+vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/model/tracker-work.js')>()),
+  otherTracker: async () => null,
+}));
+
+// Acciones in the shop; the backoffice, only seen; the other workspace's, everything.
+const accessOf = vi.hoisted(() => (): Access => ({
+  admin: false,
+  repos: [
+    { repo: 'northwind/shoppingcart', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } },
+    { repo: 'northwind/backoffice', role: 'todo', perms: { notas: false, aprobar: false, acciones: false, desplegar: false } },
+    { repo: 'contoso/contoso', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } },
+  ],
+}));
+vi.mock('@domains/access/team.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/access/team.js')>()),
+  teamAccess: async () => accessOf(),
+}));
+const blocked = (repo: string, number: number) => ({
+  id: `${repo}#${number}`,
+  repo,
+  number,
+  kind: 'issue',
+  title: `Trabado ${number}`,
+  status: 'blocked',
+  block: { reason: 'Falta saber el redondeo.', url: '', at: '2026-12-17T10:00:00Z' },
+});
+vi.mock('@apps/api/dashboard/items/service.js', () => ({
+  itemContext: async () => null,
+  filesContext: async () => null,
+  offeredTo: async () => ({ actions: [], why: () => 'No.' }),
+  snapshot: async () => ({
+    items: [blocked('northwind/shoppingcart', 7), blocked('northwind/backoffice', 8), blocked('contoso/contoso', 9)],
+    previews: [],
+  }),
+}));
+const made = vi.hoisted(() => ({
+  createIssueFor: vi.fn(async (_s: unknown, entry: { productRepo: string }, raw: { title: string; after: string }) => ({
+    id: `${entry.productRepo}#${40 + made.createIssueFor.mock.calls.length}`,
+    number: 40 + made.createIssueFor.mock.calls.length,
+    url: 'https://github.com/x',
+    after: raw.after,
+  })),
+}));
+vi.mock('@apps/api/dashboard/items/create-issue.js', () => made);
+const spec = vi.hoisted(() => ({ askSpec: vi.fn(async () => ({ id: 's1' })) }));
+vi.mock('@apps/api/dashboard/spec/ask.js', () => spec);
+
+const { takeChatAction } = await import('../actions/take.js');
+const { chatRoutes } = await import('../routes.js');
+const { workspaceItem, workspaceOffered } = await import('../workspace.js');
+
+describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
+  let drop: () => Promise<void>;
+  let workspace = '';
+  let conversation = '';
+  let message = 0;
+
+  beforeAll(async () => {
+    ({ db, drop } = await testDb());
+    workspace = (await db!.insertInto('workspaces').values({ slug: 'tienda', name: 'Tienda', issues_scope: '{}' }).returning('id').executeTakeFirstOrThrow())
+      .id;
+    const other = (await db!.insertInto('workspaces').values({ slug: 'otro', name: 'Otro', issues_scope: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
+    await db!
+      .insertInto('projects')
+      .values([
+        { workspace_id: workspace, repo: SHOP, config: '{}' },
+        { workspace_id: workspace, repo: ADMIN, config: '{}' },
+        { workspace_id: other, repo: OTHER, config: '{}' },
+      ])
+      .execute();
+  });
+
+  afterAll(async () => {
+    await drop();
+  });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const opened = await startConversation(db!, { workspaceId: workspace, owner: 'persona', repo: SHOP, text: 'Ideas para el envío' });
+    conversation = opened.id;
+    message = (await addMessage(db!, opened, { kind: 'person', author: 'persona', text: 'Ábrelos', status: 'taken' })).n;
+  });
+
+  async function asked(name: ChatActionName, input: Record<string, unknown> = {}): Promise<ChatAction> {
+    const action = CHAT_ACTION_OF[name]!.action;
+    const row = await askChatAction(db!, {
+      conversationId: conversation,
+      messageN: message,
+      repo: SHOP,
+      item: workspaceItem(workspace),
+      name,
+      action,
+      input,
+      askedBy: 'persona',
+    });
+    await takeChatAction(row.id);
+
+    return (await getChatAction(db!, row.id))!;
+  }
+
+  async function confirm(id: string) {
+    const res = await chatRoutes().request(`/actions/${id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
+      session: { login: 'persona', token: 't' },
+      access: accessOf(),
+    } as never);
+
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  const issue = (title: string, more: Record<string, unknown> = {}) => ({ title, body: `Contexto de ${title.toLowerCase()}.`, ...more });
+
+  it('offers what Hoy offers there: Nuevo issue, and reading what needs someone', async () => {
+    // Act
+    const offered = await workspaceOffered(db!, workspace, accessOf());
+
+    // Assert
+    expect(offered).toEqual([
+      { action: 'new-issue', item: `workspace:${workspace}` },
+      { action: 'attention', item: `workspace:${workspace}` },
+    ]);
+  });
+
+  it('leaves the issues on one card, whole, in the only repo where the person may create', async () => {
+    // Act
+    const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Envío por zona'), issue('Retiro en tienda')] });
+
+    // Assert
+    expect(row.status).toBe('pending');
+    expect(row.card).toMatchObject({ title: 'Crear 3 issues', button: 'Crear', notes: ['Se crean a tu nombre.'] });
+    expect(row.card?.text?.value).toContain('**1. Envío gratis**');
+    expect(row.card?.text?.value).toContain('Contexto de retiro en tienda.');
+    expect(made.createIssueFor).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [ADMIN, `En ${ADMIN} no se crean issues desde aquí: uno de ${SHOP}.`],
+    [OTHER, `En ${OTHER} no se crean issues desde aquí: uno de ${SHOP}.`],
+  ])('refuses an issue in %s', async (repo, why) => {
+    // Act
+    const row = await asked('issues.create', { issues: [issue('Envío gratis', { repo })] });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: why });
+  });
+
+  it('creates them on confirming, in the person’s name, starts the spec ronin interviewed for, and links each one', async () => {
+    // Arrange
+    const row = await asked('issues.create', {
+      issues: [issue('Envío gratis'), issue('Tarifas por zona', { spec: true, start: 'Cada zona con su tarifa, editable.' })],
+    });
+
+    // Act
+    const confirmed = await confirm(row.id);
+
+    // Assert
+    expect(confirmed).toMatchObject({
+      status: 200,
+      body: {
+        status: 'done',
+        outcome: 'Hecho.',
+        links: [
+          { id: `${SHOP}#41`, label: 'Seguir en #41 →' },
+          { id: `${SHOP}#42`, label: 'Seguir en #42 →' },
+        ],
+      },
+    });
+    expect(made.createIssueFor.mock.calls.map(([session, entry, raw]) => [(session as { login: string }).login, entry.productRepo, raw])).toEqual([
+      ['persona', SHOP, { title: 'Envío gratis', body: 'Contexto de envío gratis.', after: 'none' }],
+      ['persona', SHOP, { title: 'Tarifas por zona', body: 'Contexto de tarifas por zona.', after: 'spec', app: 'web' }],
+    ]);
+    expect(spec.askSpec).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), {
+      item: `${SHOP}#42`,
+      text: 'Cada zona con su tarifa, editable.',
+      app: 'web',
+    });
+  });
+
+  it('keeps the ones made when one fails, and says which', async () => {
+    // Arrange
+    const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Retiro en tienda')] });
+    made.createIssueFor.mockImplementationOnce(made.createIssueFor.getMockImplementation()!).mockRejectedValueOnce(new DomainError('GitHub no responde.'));
+
+    // Act
+    const confirmed = await confirm(row.id);
+
+    // Assert
+    expect(confirmed.body).toMatchObject({
+      status: 'done',
+      outcome: 'No se pudo crear «Retiro en tienda»: GitHub no responde.',
+      links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }],
+    });
+  });
+
+  it('reads what needs someone at once, only of the workspace’s repos', async () => {
+    // Act
+    const row = await asked('today.attention');
+
+    // Assert
+    expect(row).toMatchObject({ status: 'done', card: null });
+    expect((row.result?.attention as Array<{ id: string; path: string }>).map((a) => [a.id, a.path])).toEqual([
+      [`${SHOP}#7`, `/${SHOP}/issues/7`],
+      [`${ADMIN}#8`, `/${ADMIN}/issues/8`],
+    ]);
+  });
+});

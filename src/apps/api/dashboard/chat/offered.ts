@@ -1,5 +1,7 @@
 import { CHAT_ACTION_OF, CHAT_ACTION_NAMES } from '@platform/actions/catalog/chat.js';
 import { log } from '@platform/logger.js';
+import { getDb } from '@platform/db/db.js';
+import { workspaceOffered } from './workspace.js';
 import type { ChatOffer, Conversation } from '@domains/chat/types.js';
 import { actionsOf, itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Viewer } from './viewed.js';
@@ -31,6 +33,16 @@ async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
 }
 
 export async function offeredFor(who: Viewer, conversation: Conversation, items: string[] = conversation.items): Promise<ChatOffer[] | null> {
+  // The workspace's: what Hoy offers (#1083).
+  if (conversation.kind === 'workspace' && conversation.workspaceId !== null) {
+    try {
+      return await workspaceOffered(getDb(), conversation.workspaceId, who.access);
+    } catch (error) {
+      log.error(`chat: no se pudo leer qué ofrece el workspace en ${conversation.id}`, error);
+
+      return null;
+    }
+  }
   if (conversation.kind !== 'item' || !items.length) return null;
 
   try {

@@ -65,6 +65,27 @@ describe("the chat's intro", () => {
   });
 });
 
+describe("the workspace's intro (#1083)", () => {
+  it("says what Hoy lets it ask for, the interview before a spec, and nothing of a work's block", () => {
+    // Arrange
+    const of = (workspace: boolean) =>
+      introOf({ repo: 'northwind/shoppingcart', branch: null, base: 'main', about: { items: [], change: null }, acts: true, workspace });
+
+    // Act
+    const [workspace, item] = [of(true), of(false)];
+
+    // Assert
+    expect(workspace).toContain('`issues.create`');
+    expect(workspace).toContain('ronin:open-issue');
+    expect(workspace).toContain('entrevista corta');
+    expect(workspace).toContain('`today.attention`');
+    expect(workspace).not.toContain('bloqueado');
+    expect(workspace).not.toContain('work.answer');
+    expect(item).toContain('work.answer');
+    expect(item).not.toContain('issues.create');
+  });
+});
+
 describe("the chat's history for a new context", () => {
   it('has who said what, without the lines of the conversation, and the last of it when it is long', () => {
     // Arrange
