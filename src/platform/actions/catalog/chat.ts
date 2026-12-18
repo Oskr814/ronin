@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import { hasMention } from '../mention.js';
+
+// What ronin may ask for from the chat (#1081): the same as the buttons of
+// the item's page, never more. A session asks with `ronin-act`; the API
+// checks it against the page's list, for who wrote the message, and does it
+// at once (`card: false`) or leaves a card that only that person confirms.
+// The agent never names the repo, the PR, the person or the commit: they
+// come from the conversation and the message it answers. Each schema is
+// strict, so one that does is refused.
+
+// What it writes on someone's behalf: shown whole on the card.
+const text = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4_000)
+  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' });
+
+const app = z.string().trim().min(1).max(80).describe('La aplicación, si el repositorio tiene varias');
+
+export const CHAT_ACTIONS = {
+  'pr.approve': {
+    summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Queda una tarjeta que la persona confirma: no está hecho hasta entonces.',
+    input: z.object({}).strict(),
+  },
+  'pr.request-changes': {
+    summary: 'Pide mandar una revisión que pide cambios, con el texto que redactas. Queda una tarjeta que la persona confirma.',
+    input: z.object({ body: text.describe('Qué hay que cambiar, en Markdown: sale a nombre de la persona') }).strict(),
+  },
+  'pr.merge': {
+    summary: 'Pide mergear el pull request, si la página ofrece Mergear (está listo). Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'pr.close': {
+    summary: 'Pide cerrar el pull request sin mergear, con un motivo opcional. Su issue sigue abierto. Queda una tarjeta que la persona confirma.',
+    input: z.object({ reason: text.optional().describe('Por qué se cierra: queda como comentario de la persona') }).strict(),
+  },
+  'thread.resolve': {
+    summary: 'Resuelve una conversación abierta del pull request, a nombre de la persona. Se hace en el momento.',
+    input: z.object({ thread: z.string().trim().min(1).max(200).describe('El id de la conversación, como lo da page.actions') }).strict(),
+  },
+  'preview.up': {
+    summary: 'Levanta la preview del pull request, como Levantar una preview. Se hace en el momento.',
+    input: z.object({ app: app.optional() }).strict(),
+  },
+  'preview.down': {
+    summary: 'Baja la preview del pull request. Se hace en el momento.',
+    input: z.object({ app: app.optional() }).strict(),
+  },
+  'work.delegate': {
+    summary: 'Pide delegarle a ronin el issue de la página, con un contexto opcional. Queda una tarjeta que la persona confirma.',
+    input: z.object({ text: text.optional().describe('El contexto: queda como comentario de la persona en el issue') }).strict(),
+  },
+  'spec.approve': {
+    summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus slices. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'page.actions': {
+    summary: 'Dice qué ofrece ahora la página a la persona que escribió: lo único que puedes pedir.',
+    input: z.object({}).strict(),
+  },
+} as const;
+
+export type ChatActionName = keyof typeof CHAT_ACTIONS;
+
+// The id of each one in the item's list (items/types.ts's ActionId), and
+// whether it leaves a card; `page.actions` only reads it.
+export const CHAT_ACTION_OF = {
+  'pr.approve': { action: 'approve', card: true },
+  'pr.request-changes': { action: 'request-changes', card: true },
+  'pr.merge': { action: 'merge', card: true },
+  'pr.close': { action: 'close-pr', card: true },
+  'thread.resolve': { action: 'resolve-thread', card: false },
+  'preview.up': { action: 'preview', card: false },
+  'preview.down': { action: 'preview-stop', card: false },
+  'work.delegate': { action: 'assign', card: true },
+  'spec.approve': { action: 'approve-spec', card: true },
+  'page.actions': null,
+} as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
+
+// The page's ids the chat may ask for: items/types.ts's ActionId must have each (chat-subset.test.ts).
+export type ChatActionId = NonNullable<(typeof CHAT_ACTION_OF)[ChatActionName]>['action'];
+
+export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
+
+export function isChatAction(name: string): name is ChatActionName {
+  return Object.hasOwn(CHAT_ACTIONS, name);
+}
+
+// The names the chat offers for what the page offers now: what the session may ask.
+export function chatActionsFor(offered: readonly string[]): ChatActionName[] {
+  return CHAT_ACTION_NAMES.filter((name) => {
+    const of = CHAT_ACTION_OF[name];
+
+    return of === null || offered.includes(of.action);
+  });
+}

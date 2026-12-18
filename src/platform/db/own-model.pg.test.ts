@@ -265,7 +265,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const metrics = await import('./migrations/0058_metrics_items.js');
     const projects = await import('./migrations/0072_tracker_projects.js');
     const conversations = await import('./migrations/0085_conversations.js');
+    const chatActions = await import('./migrations/0086_chat_actions.js');
 
+    await changingSchema(() => chatActions.down(db as never));
     await changingSchema(() => conversations.down(db as never));
     await changingSchema(() => projects.down(db as never));
     await changingSchema(() => metrics.down(db as never));
@@ -282,8 +284,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await changingSchema(() => metrics.up(db as never));
     await changingSchema(() => projects.up(db as never));
     await changingSchema(() => conversations.up(db as never));
+    await changingSchema(() => chatActions.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
-    // Sixteen schema changes: with the whole suite at once, more than the default 5 s.
+    // Eighteen schema changes: with the whole suite at once, more than the default 5 s.
   }, 30_000);
 });

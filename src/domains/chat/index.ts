@@ -2,6 +2,19 @@
 // take from it, and from which file. They import that file, never this one.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export {
+  askChatAction,
+  askingSince,
+  CHAT_ACTION_EVENT,
+  failOrphans,
+  getChatAction,
+  leaveCard,
+  listCards,
+  moveChatAction,
+  settleCards,
+} from './actions/store.js';
+export type { ChatAction, ChatActionCard, ChatActionStatus } from './actions/store.js';
+export { TAKE_TIMEOUT_MS } from './actions/wait.js';
 export { dropAttachments, keepAttachments } from './attachments.js';
 export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
 export { stopAnswer, sweepChats, wake } from './lifecycle.js';

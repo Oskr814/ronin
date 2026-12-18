@@ -5,6 +5,7 @@ import { recordAgentModels } from '@platform/agents/agent-models.js';
 import type { Access, WorkspaceScope } from '@domains/access/types.js';
 import { addMessage, openConversation, startConversation, updateMessage, updateSession } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
+import { askChatAction, leaveCard } from '@domains/chat/actions/store.js';
 import type { ChatHistory, ChatView } from '../types.js';
 
 // What the dashboard reads of the chat, on a real database: each
@@ -235,5 +236,53 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's routes", () => {
     // Assert
     expect(messages.map((m) => m.n)).toEqual([1]);
     expect(bad.status).toBe(400);
+  });
+
+  it("give ronin's cards with the messages, after the one that asked, confirmable only by who asked", async () => {
+    // Arrange
+    const asked = await askChatAction(db!, {
+      conversationId: shared.id,
+      messageN: 1,
+      repo: REPO,
+      item: `${REPO}#51`,
+      name: 'pr.close',
+      action: 'close-pr',
+      input: {},
+      askedBy: 'ana-dev',
+    });
+    await leaveCard(db!, asked.id, { title: 'Cerrar el pull request #51', button: 'Cerrar', notes: ['El issue #12 sigue abierto.'] }, null);
+    await askChatAction(db!, {
+      conversationId: shared.id,
+      messageN: 1,
+      repo: REPO,
+      item: `${REPO}#51`,
+      name: 'page.actions',
+      action: 'page.actions',
+      input: {},
+      askedBy: 'ana-dev',
+    });
+
+    // Act
+    const asker = await read(of(12));
+    const other = await read(of(12), 'luis-dev');
+    const earlier = await read(`${of(12)}&before=1`);
+
+    // Assert
+    expect(asker.actions).toEqual([
+      {
+        id: asked.id,
+        action: 'close-pr',
+        status: 'pending',
+        title: 'Cerrar el pull request #51',
+        button: 'Cerrar',
+        notes: ['El issue #12 sigue abierto.'],
+        askedBy: 'ana-dev',
+        canConfirm: true,
+        at: asked.createdAt,
+        after: 1,
+      },
+    ]);
+    expect(other.actions.map((a) => a.canConfirm)).toEqual([false]);
+    expect(earlier.actions).toEqual([]);
   });
 });

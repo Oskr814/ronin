@@ -1,0 +1,34 @@
+import { getDb } from '@platform/db/db.js';
+import type { EventHub, LiveEvent } from '@platform/events/bus.js';
+import { log } from '@platform/logger.js';
+import { askingSince, CHAT_ACTION_EVENT, failOrphans } from '@domains/chat/actions/store.js';
+import { TAKE_TIMEOUT_MS } from '@domains/chat/actions/wait.js';
+import type { Wake } from '@apps/api/dashboard/items/types.js';
+import { takeChatAction } from './take.js';
+
+// The API takes what the sessions of the chat ask for (#1081, 3.5): on each
+// notice of the bus, and, on starting or after it missed some, whatever is
+// still `asking` from the last 30 s. One the API left `running` when it
+// stopped is failed, not run again: it could repeat a comment.
+
+export const ORPHAN = 'No se sabe si llegó a hacerse. Revisa la página.';
+
+const quietly = (id: string, wake?: Wake) => void takeChatAction(id, { wake }).catch((error) => log.error(`chat: no se pudo tomar la acción ${id}`, error));
+
+async function sweep(wake?: Wake): Promise<void> {
+  for (const asked of await askingSince(getDb(), TAKE_TIMEOUT_MS)) quietly(asked.id, wake);
+}
+
+export async function startChatActionListener(hub: EventHub | null, { wake }: { wake?: Wake } = {}): Promise<() => void> {
+  const orphans = await failOrphans(getDb(), ORPHAN);
+  if (orphans.length) log.info(`chat: ${orphans.length} acción(es) quedaron sin saber si se hicieron`);
+
+  const stop =
+    hub?.subscribe((event: LiveEvent) => {
+      if (event.type === CHAT_ACTION_EVENT && event.status === 'asking' && typeof event.id === 'string') quietly(event.id, wake);
+      if (event.type === 'reconnected') void sweep(wake).catch((error) => log.error('chat: no se pudieron tomar las acciones pendientes', error));
+    }) ?? (() => {});
+  await sweep(wake);
+
+  return stop;
+}

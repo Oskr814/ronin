@@ -1,5 +1,8 @@
 import type { Message } from '@ui/components/conversation/types.js';
 import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
+import type { ChatActionView } from './actions/view.js';
+
+export type { ChatActionView };
 
 // What the dashboard's chat reads (#1079, #1078): GET /api/chat.
 
@@ -15,6 +18,8 @@ export interface ChatView {
   canWrite: boolean;
   // Oldest first; `more`: there are earlier ones (`?before=<n>` of the first).
   messages: ChatMessageView[];
+  // ronin's cards (#1081): each after the message that asked for it, by `after` and `at`.
+  actions: ChatActionView[];
   more: boolean;
   unread: boolean;
   session: ChatSessionView;

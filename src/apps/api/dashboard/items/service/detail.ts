@@ -73,6 +73,20 @@ export async function actionsOf(ctx: ListedItem, viewer: Viewer): Promise<Action
   return listFor(ctx, person, merge);
 }
 
+const DECIDED = new Set<string>(['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread']);
+const NOT_OFFERED = 'Esa acción no está disponible para este ítem ahora.';
+
+// The list, and why one isn't in it: what the chat says when ronin asks for
+// one the page doesn't offer (#1081).
+export async function offeredTo(ctx: ListedItem, viewer: Viewer): Promise<{ actions: ActionView[]; why: (id: string) => string }> {
+  const [person, merge] = await Promise.all([personIn(ctx, viewer), readinessOf(ctx)]);
+  const actions = await listFor(ctx, person, merge);
+  const pr = ctx.detail.pr;
+  const why = (id: string) => (DECIDED.has(id) && pr && refusalOf(id as DecideId, pr, person, isExploration(ctx), merge)) || NOT_OFFERED;
+
+  return { actions, why };
+}
+
 // Whether it's ready is what running the merge reads again (mergeAsPerson),
 // not what the page had: here, only the rest of its rules.
 const READ_WHEN_RUN: MergeReadiness = { ready: true, why: null };
@@ -85,7 +99,7 @@ export async function mustOffer(ctx: ListedItem, viewer: Viewer, id: DecideId): 
   if (actions.some((a) => a.id === id)) return;
 
   const why = ctx.detail.pr && refusalOf(id, ctx.detail.pr, person, isExploration(ctx), READ_WHEN_RUN);
-  throw new ActionError(why || 'Esa acción no está disponible para este ítem ahora.');
+  throw new ActionError(why || NOT_OFFERED);
 }
 
 export async function detail(access: Access, id: string, login: string) {

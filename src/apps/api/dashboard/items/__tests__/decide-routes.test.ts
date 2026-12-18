@@ -40,6 +40,9 @@ const runDecision = vi.hoisted(() => vi.fn(async () => ({ url: 'ok' })));
 vi.mock('../decision.js', () => ({ runDecision }));
 const runFilesAction = vi.hoisted(() => vi.fn(async () => ({ url: 'ok' })));
 vi.mock('../files-actions.js', () => ({ runFilesAction }));
+const settleCards = vi.hoisted(() => vi.fn(async () => []));
+vi.mock('@domains/chat/actions/store.js', () => ({ settleCards }));
+vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/db/db.js')>()), getDb: () => ({}) }));
 
 const { decisionRoutes } = await import('../routes/decision.js');
 const { filesRoutes } = await import('../routes/files.js');
@@ -122,6 +125,24 @@ describe('the review of Archivos, by the list', () => {
     expect(others.status).toBe(200);
     expect(own).toEqual({ status: 409, body: { error: 'No puedes pedir cambios en tu propio pull request.' } });
     expect(comment.status).toBe(200);
+  });
+
+  it("leaves done the chat's cards of what the page's buttons did, and only those", async () => {
+    // Arrange
+    const pages = ['northwind/shoppingcart#27'];
+
+    // Act
+    await decide({ decision: 'approve' });
+    await review('REQUEST_CHANGES');
+    await review('COMMENT');
+    item.pr = { ...PR, state: 'MERGED' };
+    await decide({ decision: 'close' });
+
+    // Assert
+    expect(settleCards.mock.calls).toEqual([
+      [{}, 'northwind/shoppingcart', pages, 'approve', 'persona'],
+      [{}, 'northwind/shoppingcart', pages, 'request-changes', 'persona'],
+    ]);
   });
 
   it('still reviews a draft, and a spec with a review begun, as its panel does', async () => {

@@ -8,7 +8,10 @@ import { visibleRepos } from '@domains/access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { stopAnswer } from '@domains/chat/lifecycle.js';
 import { getMessage, listHistory, markRead } from '@domains/chat/store.js';
+import type { Wake } from '../items/types.js';
 import { limited, readForm } from '../form.js';
+import { personFrom } from './actions/check.js';
+import { cancelChatAction, confirmChatAction, retryChatAction, type Answered } from './actions/confirm.js';
 import { MISSING, send } from './send.js';
 import { chooseFor, sessionChoice } from './session.js';
 import type { ChatHistory } from './types.js';
@@ -28,6 +31,9 @@ import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 //   POST /api/chat/<id>/stop            stops the answer to the person
 //   POST /api/chat/<id>/read            { n } the person read up to there
 //   GET  /api/chat/<id>/files/<n>/<i>   a file attached to a message
+//   POST /api/chat/actions/<id>/confirm a card of ronin's (#1081): done in the name of who asked for it;
+//        …/cancel, …/retry             left undone; a new card for one that failed or went stale.
+//                                       Only who asked for it; each answers the card as it is now
 // An item's is read by who sees its repo; a workspace's, by whose it is and
 // nobody else, admins included: to anyone else it isn't there. Writing takes
 // the repo's actions.
@@ -55,9 +61,18 @@ async function asked(c: Context<DashboardEnv>, db: Db): Promise<Viewed | null> {
   return { conversation: null, kind: 'workspace', entry, branch: null, change: false };
 }
 
-export function chatRoutes() {
+// A card's answer: as it is now, and on a 409 why nothing was done.
+const card = (c: Context<DashboardEnv>, { status, view, error }: Answered) => c.json({ ...view, ...(error ? { error } : {}) }, status);
+
+const person = (c: Context<DashboardEnv>) => personFrom(c.env.session, c.env.access);
+
+// `wake`: what a card starts runs now, as the page's buttons do.
+export function chatRoutes({ wake }: { wake?: Wake } = {}) {
   return new Hono<DashboardEnv>()
     .onError(onError)
+    .post('/actions/:id/confirm', onlyJson, async (c) => card(c, await confirmChatAction(person(c), c.req.param('id'), wake)))
+    .post('/actions/:id/cancel', onlyJson, async (c) => card(c, await cancelChatAction(person(c), c.req.param('id'))))
+    .post('/actions/:id/retry', onlyJson, async (c) => card(c, await retryChatAction(person(c), c.req.param('id'), wake)))
     .get('/', async (c) => {
       const db = getDb();
       const what = await asked(c, db);

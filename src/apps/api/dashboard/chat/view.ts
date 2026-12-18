@@ -9,7 +9,9 @@ import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL } from '@domains/access/visible.js';
 import type { Access } from '@domains/access/types.js';
 import { getSession, listMessages, unreadFor, workingOn } from '@domains/chat/store.js';
+import { listCards, type ChatAction } from '@domains/chat/actions/store.js';
 import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
+import { chatActionView, type ChatActionView } from './actions/view.js';
 import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
 
 // A conversation as whoever asks sees it: its messages, their own session
@@ -89,11 +91,22 @@ export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<
   };
 }
 
+// The cards among the page of messages read (#1081): after its first, before `before`.
+function cardsAmong(cards: ChatAction[], messages: ChatMessage[], more: boolean, before: number | undefined, login: string): ChatActionView[] {
+  const from = more ? messages[0]?.n : undefined;
+  const after = (card: ChatAction) => card.messageN ?? Number.MAX_SAFE_INTEGER;
+
+  return cards
+    .filter((card) => (from === undefined || after(card) >= from) && (before === undefined || after(card) < before))
+    .map((card) => chatActionView(card, login));
+}
+
 export async function viewOf(db: Db, viewed: Viewed, login: string, access: Access, before?: number): Promise<ChatView> {
   const { conversation, entry } = viewed;
   const canWrite = entry !== null && can(access, entry.productRepo, 'acciones');
-  const [{ messages, more }, unread, session, models] = await Promise.all([
+  const [{ messages, more }, cards, unread, session, models] = await Promise.all([
     conversation ? listMessages(db, conversation.id, login, { before }) : { messages: [], more: false },
+    conversation ? listCards(db, conversation.id) : [],
     conversation ? unreadFor(db, conversation.id, login) : false,
     sessionOf(db, viewed, login),
     modelsOf(entry),
@@ -107,6 +120,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     branch: viewed.branch,
     canWrite,
     messages: conversation ? messages.map((m) => shown(conversation.id, m)) : [],
+    actions: cardsAmong(cards, messages, more, before, login),
     more,
     unread,
     session,

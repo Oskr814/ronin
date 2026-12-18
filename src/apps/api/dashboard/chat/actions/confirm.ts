@@ -1,0 +1,110 @@
+import { getDb } from '@platform/db/db.js';
+import { DomainError } from '@platform/errors.js';
+import { askChatAction, getChatAction, moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+import type { Wake } from '@apps/api/dashboard/items/types.js';
+import type { Person } from '@apps/api/dashboard/items/service/acts.js';
+import { seen } from '../viewed.js';
+import { checkChatAction, failureOf } from './check.js';
+import { runChatAction } from './execute.js';
+import { takeChatAction } from './take.js';
+import { chatActionView, type ChatActionView } from './view.js';
+
+// What the person does on a card (#1081, 3.3): confirm it, cancel it, or
+// try again one that failed or went stale. Only who asked for it, since it
+// goes in their name (doubt 4); the rest see it, and have the page's buttons.
+
+export interface Answered {
+  status: 200 | 409;
+  view: ChatActionView;
+  error?: string;
+}
+
+const NOT_THERE = 'Esa tarjeta no existe.';
+const NOT_YOURS = 'Solo quien la pidió puede confirmarla o cancelarla.';
+const NOT_PENDING = 'Esa tarjeta ya no espera una respuesta.';
+const MOVED = 'Llegaron commits nuevos desde que se pidió: no se hizo nada.';
+
+// The card, for who may see its conversation; theirs, to act on it.
+async function cardFor(person: Person, id: string): Promise<ChatAction> {
+  const row = await getChatAction(getDb(), id);
+  const visible = row?.card && (await seen({ access: person.access, login: person.session.login }, row.conversationId));
+  if (!row || !visible) throw new DomainError(NOT_THERE, { status: 404 });
+  if (row.askedBy !== person.session.login) throw new DomainError(NOT_YOURS, { status: 403 });
+
+  return row;
+}
+
+function answered(row: ChatAction, login: string, error?: string): Answered {
+  return { status: error ? 409 : 200, view: chatActionView(row, login), ...(error ? { error } : {}) };
+}
+
+// As it is now: someone else's click got there first.
+async function asItIs(id: string, login: string, error: string): Promise<Answered> {
+  const row = await getChatAction(getDb(), id);
+  if (!row) throw new DomainError(NOT_THERE, { status: 404 });
+
+  return answered(row, login, error);
+}
+
+export async function confirmChatAction(person: Person, id: string, wake?: Wake): Promise<Answered> {
+  const db = getDb();
+  const login = person.session.login;
+  const row = await cardFor(person, id);
+  if (row.status !== 'pending') return answered(row, login, NOT_PENDING);
+
+  // Again, as for the page's buttons: the permission, the list, and the commit it was asked on.
+  const checked = await checkChatAction(row, person);
+  const why = !checked.ok ? checked.why : checked.headSha !== row.headSha ? MOVED : null;
+  if (why) {
+    const stale = await moveChatAction(db, id, ['pending'], 'stale', { decidedBy: login, error: why });
+
+    return stale ? answered(stale, login, why) : asItIs(id, login, NOT_PENDING);
+  }
+
+  const running = await moveChatAction(db, id, ['pending'], 'running', { decidedBy: login });
+  if (!running) return asItIs(id, login, NOT_PENDING);
+
+  try {
+    const result = await runChatAction(person, running, { wake, app: checked.ok ? checked.listed.app : undefined });
+    const done = await moveChatAction(db, id, ['running'], 'done', { result });
+
+    return done ? answered(done, login) : asItIs(id, login, NOT_PENDING);
+  } catch (error) {
+    // Failed, the card says why and offers to try again.
+    const failed = await moveChatAction(db, id, ['running'], 'failed', { error: failureOf(error, `confirmar ${id}`) });
+
+    return failed ? answered(failed, login) : asItIs(id, login, NOT_PENDING);
+  }
+}
+
+export async function cancelChatAction(person: Person, id: string): Promise<Answered> {
+  const login = person.session.login;
+  const row = await cardFor(person, id);
+  const cancelled = row.status === 'pending' ? await moveChatAction(getDb(), id, ['pending'], 'cancelled', { decidedBy: login }) : null;
+
+  return cancelled ? answered(cancelled, login) : asItIs(id, login, NOT_PENDING);
+}
+
+// A new card, with every check made again: it waits to be confirmed like the first.
+export async function retryChatAction(person: Person, id: string, wake?: Wake): Promise<Answered> {
+  const db = getDb();
+  const login = person.session.login;
+  const row = await cardFor(person, id);
+  if (row.status !== 'failed' && row.status !== 'stale') return answered(row, login, 'Solo se vuelve a intentar lo que falló o quedó sin efecto.');
+
+  const again = await askChatAction(db, {
+    conversationId: row.conversationId,
+    messageN: row.messageN,
+    repo: row.repo,
+    item: row.item,
+    name: row.name,
+    action: row.action,
+    input: row.input,
+    askedBy: row.askedBy,
+  });
+  const taken = (await takeChatAction(again.id, { wake })) ?? (await getChatAction(db, again.id));
+  if (!taken) throw new DomainError(NOT_THERE, { status: 404 });
+  if (taken.status === 'refused') return answered(taken, login, taken.error ?? NOT_PENDING);
+
+  return answered(taken, login);
+}
