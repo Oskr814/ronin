@@ -43,18 +43,6 @@ export function useWatch(key: string, on: boolean): void {
   }, [key, on]);
 }
 
-export interface AskAt {
-  headSha: string;
-  path: string;
-  from: number | null;
-  to: number | null;
-  quote: string;
-}
-
-// What a draft «Cambio» does on a PR: it goes right away (#898, part 6), and
-// ronin makes it in the PR's workshop, without pushing it. Null elsewhere.
-export interface Asking {
-  change: (at: Omit<AskAt, 'headSha'>, request: string) => Promise<boolean>;
-}
-
-export const AskContext = createContext<Asking | null>(null);
+// Whether the lines are a PR's (#959): what's asked of ronin about them,
+// a question or a change, goes to the chat, so the menu only comments.
+export const AskContext = createContext(false);

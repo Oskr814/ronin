@@ -1,7 +1,7 @@
 import { SourceSwitch } from './LiveFiles.js';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
-import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
@@ -32,9 +32,9 @@ import { Toolbar } from './components/Toolbar.js';
 import { useTree } from './components/TreeButton.js';
 import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
-import { AskContext, usePrQuestions, useWatch, type Asking } from './companion.js';
+import { AskContext, usePrQuestions, useWatch } from './companion.js';
 import { suggestedToChat } from './suggested.js';
-import { unsentByFile, useAskChange, usePrChanges } from './changes.js';
+import { unsentByFile, usePrChanges } from './changes.js';
 import { changesShown } from './components/ChangeActions.js';
 import { RoninList } from './components/RoninList.js';
 import { changeThread, roninByFile, roninEntries, type RoninEntry } from './ronin.js';
@@ -54,7 +54,6 @@ export interface FilesKeys {
 }
 
 export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null> }) {
-  const shell = useShell();
   const w = useWords()(v.item.repo);
   const key = v.item.id;
   // A spec's PR while its conversation goes on: its Markdown takes comments to ronin (#772).
@@ -91,7 +90,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const pr = v.detail?.data?.pr;
   const companionOn = Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones'));
   useWatch(key, companionOn);
-  const askChange = useAskChange(key);
   // The changes asked of it (part 6). With the questions, what was asked of ronin (#960):
   // counted by file in the tree, listed behind the toolbar's «ronin · N», marked on their lines.
   const changes = usePrChanges(key, companionOn).data;
@@ -222,22 +220,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     ...(changes?.changes?.length ? { changes: changes.changes } : {}),
     ...(roninAsked.length ? { roninAsked } : {}),
   };
-  // On a PR the person can ask about, a «Cambio» goes right away (#898, part 6).
-  const asking: Asking | null =
-    notesOn && data.headSha
-      ? {
-          async change(at, request) {
-            try {
-              await askChange({ ...at, headSha: data.headSha }, request);
-              shell.toast('ronin hace el cambio en el taller: queda en sus líneas, y la preview lo muestra.');
-              return true;
-            } catch (e) {
-              if (!api.failed(e)) shell.toast(`No se pudo pedir el cambio: ${(e as Error).message}`);
-              return false;
-            }
-          },
-        }
-      : null;
   const canAsk = canDo(v.item.repo, 'acciones');
   // A suggested question goes to the chat's box, with its lines, for the person to send it (#959).
   const askSuggested = (q: { path: string; from?: number; to?: number; question: string }) => suggestedToChat(key, data.headSha, q);
@@ -245,7 +227,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const jump = (e: RoninEntry) => e.path && go(e.path, undefined, e.thread);
 
   return (
-    <AskContext.Provider value={asking}>
+    <AskContext.Provider value={Boolean(notesOn && data.headSha)}>
       <div className={`doc files${tree ? ' with-tree' : ''}`} id="doc" data-key={`${key}:files`}>
         <FileTree
           files={all}
