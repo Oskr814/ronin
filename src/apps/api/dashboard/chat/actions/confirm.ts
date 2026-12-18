@@ -7,6 +7,8 @@ import { seen } from '../viewed.js';
 import { checkChatAction, failureOf } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
+import { checkWorkspaceAction, runWorkspaceAction } from './workspace.js';
+import { isWorkspaceItem } from '@platform/actions/catalog/chat.js';
 import { chatActionView, type ChatActionView } from './view.js';
 
 // What the person does on a card (#1081, 3.3): confirm it, cancel it, or
@@ -53,7 +55,8 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   if (row.status !== 'pending') return answered(row, login, NOT_PENDING);
 
   // Again, as for the page's buttons: the permission, the list, and the commit it was asked on.
-  const checked = await checkChatAction(row, person);
+  const workspace = isWorkspaceItem(row.item);
+  const checked = workspace ? await checkWorkspaceAction(row, person, db) : await checkChatAction(row, person);
   const why = !checked.ok ? checked.why : checked.headSha !== row.headSha ? MOVED : null;
   if (why) {
     const stale = await moveChatAction(db, id, ['pending'], 'stale', { decidedBy: login, error: why });
@@ -65,7 +68,10 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   if (!running) return asItIs(id, login, NOT_PENDING);
 
   try {
-    const result = await runChatAction(person, running, { wake, ...(checked.ok && checked.app ? { app: checked.app } : {}) });
+    const result =
+      'ctx' in checked
+        ? await runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) })
+        : await runWorkspaceAction(person, running, checked, wake);
     const done = await moveChatAction(db, id, ['running'], 'done', { result });
 
     return done ? answered(done, login) : asItIs(id, login, NOT_PENDING);

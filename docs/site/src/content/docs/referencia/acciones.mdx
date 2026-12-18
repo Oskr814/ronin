@@ -49,6 +49,11 @@ En el chat de un issue o de un pull request, puedes pedirle a ronin lo que los b
 - Desde un issue, lo que es del pull request va al pull request de su slice.
 - **Con el trabajo bloqueado**, el chat empieza diciéndolo: **Bloqueado** en rojo, el motivo, la pregunta si ronin dejó una, y qué puede hacer. Si le respondes en el chat, ronin anota tu respuesta junto a la pregunta y lo retoma en el momento, como **Destrabar** con una respuesta: queda como un paso de su respuesta. Si lo que falta es más que una respuesta, propone **Convertir en spec**, con una tarjeta que dice por dónde empezar. **Volver a intentar** (sin respuesta), **Reintentar** una escritura que no salió y **Relanzar los checks fallidos** también dejan una tarjeta. En el issue de otro tracker, la respuesta va como comentario en el tracker: el chat no la anota.
 
+En el chat de *Hoy* y de las páginas sin ficha, ronin pide lo que *Hoy* ofrece:
+
+- **Nuevo issue**, para los que le pides: una sola tarjeta («Crear 3 issues») con el título y la descripción de cada uno, y su repositorio si el workspace tiene varios. Solo en los repositorios donde tienes permiso de acciones. **Crear** los crea uno por uno a tu nombre, como el botón **Nuevo issue**, y la tarjeta deja **Seguir en #N →** por cada uno. Si uno falla, los creados quedan y la tarjeta dice cuál no se creó. Con un pedido vago, ronin primero te hace unas pocas preguntas y propone un issue que, al crearlo, empieza su spec con lo que respondiste.
+- **Lo que necesita a alguien**, si preguntas qué quedó trabado: lo de *Necesitan tu atención* de *Hoy*, solo de lo que ves, con un enlace a cada ítem. Se lee en el momento. Los bloqueos no se avisan en este chat: se destraban en el chat de su issue.
+
 Cada tarjeta muestra cómo terminó: hecha, cancelada, reemplazada por otra, sin efecto con el motivo (por ejemplo, si llegaron commits nuevos antes de aprobar) o fallida, con **Volver a intentar**, que deja otra tarjeta para confirmar. Si alguien usa el botón de la ficha, la tarjeta pendiente de esa acción queda hecha. ronin se entera de cómo terminó en su respuesta siguiente.
 
 ## Antes de pedirla

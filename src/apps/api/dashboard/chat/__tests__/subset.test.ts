@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_ACTION_NAMES, CHAT_ACTION_OF, chatActionsFor, type ChatActionId, type ChatActionName } from '@platform/actions/catalog/chat.js';
+import {
+  CHAT_ACTION_NAMES,
+  CHAT_ACTION_OF,
+  chatActionsFor,
+  WORKSPACE_ACTION_IDS,
+  type ChatActionId,
+  type ChatActionName,
+  type WorkspaceActionId,
+} from '@platform/actions/catalog/chat.js';
 import type { ActionId } from '@apps/api/dashboard/items/types.js';
 
 // The issue's rule (#1081): the chat offers a subset of what the page
 // offers, never more. Each name of the chat is an action of the page's list
-// (the types say it), and with any list the chat asks for nothing else.
+// (the types say it), or of Hoy's in the workspace's chat (#1083), and with
+// any list the chat asks for nothing else.
 
-// Fails to compile when a name of the chat points at an id the page doesn't have.
-const everyNameIsThePages: ChatActionId extends ActionId ? true : false = true;
+// Fails to compile when a name of the chat points at an id neither page has.
+const everyNameIsThePages: ChatActionId extends ActionId | WorkspaceActionId ? true : false = true;
 
 const CHAT_IDS = [...new Set(CHAT_ACTION_NAMES.flatMap((name) => CHAT_ACTION_OF[name]?.action ?? []))];
 const OTHERS: ActionId[] = ['close-issue', 'finish-work', 'pause-work'];
@@ -27,9 +36,10 @@ describe('what the chat offers', () => {
     expect(without).toEqual(['page.actions']);
   });
 
-  it('is, with any list of the page, a subset of it', () => {
-    // Arrange
-    const lists = everyList([...CHAT_IDS, ...OTHERS]);
+  it("is, with any list of the item's page or of Hoy, a subset of it", () => {
+    // Arrange: each page's lists apart, so they stay 2^n of a few.
+    const onHoy = new Set<string>(WORKSPACE_ACTION_IDS);
+    const lists = [...everyList([...CHAT_IDS.filter((id) => !onHoy.has(id)), ...OTHERS]), ...everyList([...WORKSPACE_ACTION_IDS, ...OTHERS])];
 
     // Act
     const outside = lists.flatMap((offered) =>
@@ -60,6 +70,19 @@ describe('what the chat offers', () => {
       true,
       true,
     ]);
+  });
+
+  it('offers in the workspace only what Hoy offers: Nuevo issue on a card, and reading what needs someone (#1083)', () => {
+    // Act
+    const both = chatActionsFor([...WORKSPACE_ACTION_IDS]);
+    const reads = chatActionsFor(['attention']);
+    const onAnItem = chatActionsFor(['approve', 'merge', 'close-pr']);
+
+    // Assert
+    expect(both.filter((name) => name !== 'page.actions')).toEqual(['issues.create', 'today.attention']);
+    expect(reads.filter((name) => name !== 'page.actions')).toEqual(['today.attention']);
+    expect(onAnItem).not.toContain('issues.create');
+    expect([CHAT_ACTION_OF['issues.create'].card, CHAT_ACTION_OF['today.attention'].card]).toEqual([true, false]);
   });
 
   it('offers nothing to ask but reading the page when the page offers nothing', () => {

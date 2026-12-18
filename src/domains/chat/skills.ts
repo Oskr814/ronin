@@ -24,7 +24,8 @@ const SKILLS: Record<SkillPlace, ChatSkill[]> = {
     { name: 'plan-slices', description: 'Planear el issue en slices', changes: false },
     { name: 'spike', description: 'Investigar antes de decidir', changes: false },
   ],
-  workspace: [],
+  // Issues that start here (#1083): ronin proposes them on a card.
+  workspace: [{ name: 'open-issue', description: 'Abrir issues', changes: false }],
 };
 
 // Where it is: with an open branch, its change's; an item without one, its issue's.

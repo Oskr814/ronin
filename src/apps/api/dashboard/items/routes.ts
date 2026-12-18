@@ -1,30 +1,22 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
-import { log } from '@platform/logger.js';
-import { delegateIssue } from './actions.js';
-import { issueResource } from '@platform/locks/locks.js';
 import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
 import type { Wake } from './types.js';
-import { expireGithub, repoGithub, updateGithub } from './github.js';
+import { repoGithub } from './github.js';
 import { itemRunKeys } from './list.js';
 import { getDb } from '@platform/db/db.js';
 import { listCommands } from '@platform/commands/store.js';
-import { repoLinear } from './linear.js';
-import { createFromDashboard, createInTracker, creationKey, parseNewIssue } from './new-issue.js';
-import { repoApps } from '@domains/runtime/manifest.js';
-import { otherTracker } from '@domains/model/tracker-work.js';
+import { createIssueFor } from './create-issue.js';
 import { touchSeen } from '@domains/access/team.js';
 import { NO_SCOPE } from '@domains/access/workspace-scope.js';
 import { refusal, visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { can } from '@domains/access/team.js';
 import { trackerQueues } from './tracker.js';
 import { searchTrackers } from './search.js';
-import { branchIdOf } from '@domains/model/stack.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { detail, snapshot, todayWithCycles, warmFiles, workRef } from './service.js';
-import { install } from '@platform/config/reach.js';
 import { actionsRoutes } from './routes/actions.js';
 import { branchesRoutes } from './routes/branches.js';
 import { decisionRoutes } from './routes/decision.js';
@@ -111,45 +103,8 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         if (!entry) return c.json({ error: 'ese repositorio no está en ronin' }, 404);
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
-        const raw = c.req.valid('json');
-        const personal = install().takes === 'delegated';
-        const tracker = await otherTracker(entry.productRepo);
-        const apps = await repoApps(entry);
-        if (tracker) {
-          // Its planning is read only when a project or a cycle was chosen.
-          const chosen = Boolean(raw.projectId || raw.cycleId);
-          const planning = chosen && tracker.issues.capabilities.planning ? await tracker.issues.planning?.() : undefined;
-          // And its types, only when one was chosen (#1022).
-          const types = raw.type ? await tracker.issues.workTypes?.() : undefined;
-          const issue = parseNewIssue(raw, apps, { planning, types, personal, tracker: true });
-          const created = await createInTracker(entry, tracker, c.env.session.login, issue, creationKey(c.env.session.login, raw.key));
-          if (issue.after !== 'none')
-            await (wake ?? (async () => {}))(
-              entry.productRepo,
-              [issueResource(branchIdOf(created.key))],
-              issue.after === 'assign' ? ['assign', 'issues'] : ['issue-commands'],
-            ).catch((error) => log.error(`tablero: no se pudo arrancar ${created.key} enseguida; lo toma el próximo tick`, error));
-          // Its work is listed by the next read of the repo.
-          expireGithub(entry.productRepo);
-          return c.json(created, 200);
-        }
+        const { after: _after, app: _app, ...created } = await createIssueFor(c.env.session, entry, c.req.valid('json'), wake);
 
-        const linear = await repoLinear(entry, await repoGithub(entry));
-        const issue = parseNewIssue(raw, apps, { planning: linear?.planning, personal });
-        // Delegated as from the issue's Acciones (B5c), and started now.
-        const delegate = async (number: number) => {
-          await delegateIssue(entry, number, c.env.session.login);
-          await (wake ?? (async () => {}))(entry.productRepo, [issueResource(number)], ['assign', 'issues']).catch((error) =>
-            log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
-          );
-        };
-        const created = await createFromDashboard(entry, c.env.session, issue, delegate, wake);
-        // Listed right away, so it can be opened; the read that follows brings the rest.
-        updateGithub(entry.productRepo, (gh) => ({
-          ...gh,
-          openIssues: [{ number: created.number, title: issue.title, url: created.url }, ...gh.openIssues.filter((i) => i.number !== created.number)],
-        }));
-        expireGithub(entry.productRepo);
         return c.json(created, 200);
       })
   );

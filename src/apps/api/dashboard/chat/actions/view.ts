@@ -1,4 +1,5 @@
 import type { ChatAction, ChatActionStatus } from '@domains/chat/actions/store.js';
+import type { WorkspaceActionId } from '@platform/actions/catalog/chat.js';
 import type { ActionId } from '@apps/api/dashboard/items/types.js';
 
 // A card of the chat (#1081, 3.7), as whoever looks sees it: the page draws
@@ -6,7 +7,7 @@ import type { ActionId } from '@apps/api/dashboard/items/types.js';
 
 export interface ChatActionView {
   id: string;
-  action: ActionId;
+  action: ActionId | WorkspaceActionId;
   status: Exclude<ChatActionStatus, 'asking'>;
   // «Aprobar el pull request #27», in the words of the item's integration.
   title: string;
@@ -18,6 +19,8 @@ export interface ChatActionView {
   // How it ended: «Hecho», «Sin hacer», or why it failed.
   outcome?: string;
   url?: string;
+  // What it made, to go on there: «Seguir en #12 →» (#1083).
+  links?: Array<{ id: string; label: string }>;
   askedBy: string;
   // Only who asked for it confirms it, while it waits.
   canConfirm: boolean;
@@ -29,7 +32,10 @@ export interface ChatActionView {
 function outcomeOf(action: ChatAction): string | undefined {
   switch (action.status) {
     case 'done':
-      return action.result?.from === 'page' && action.decidedBy ? `Lo hizo ${action.decidedBy} desde la página.` : 'Hecho.';
+      if (action.result?.from === 'page' && action.decidedBy) return `Lo hizo ${action.decidedBy} desde la página.`;
+
+      // Some issues made, and one that wasn't (#1083).
+      return typeof action.result?.failed === 'string' ? `No se pudo crear ${action.result.failed}` : 'Hecho.';
     case 'cancelled':
       return 'Sin hacer.';
     case 'replaced':
@@ -45,14 +51,23 @@ function outcomeOf(action: ChatAction): string | undefined {
   }
 }
 
+function linksOf(created: unknown): Array<{ id: string; label: string }> {
+  if (!Array.isArray(created)) return [];
+
+  return created.flatMap((c: { id?: unknown; ref?: unknown }) =>
+    typeof c.id === 'string' && typeof c.ref === 'string' ? [{ id: c.id, label: `Seguir en ${c.ref} →` }] : [],
+  );
+}
+
 export function chatActionView(action: ChatAction, login: string): ChatActionView {
   const card = action.card ?? { title: action.name, button: action.name, notes: [] };
   const outcome = outcomeOf(action);
   const url = typeof action.result?.url === 'string' && action.result.url ? action.result.url : undefined;
+  const links = linksOf(action.result?.created);
 
   return {
     id: action.id,
-    action: action.action as ActionId,
+    action: action.action as ActionId | WorkspaceActionId,
     status: action.status === 'asking' ? 'running' : action.status,
     title: card.title,
     button: card.button,
@@ -60,6 +75,7 @@ export function chatActionView(action: ChatAction, login: string): ChatActionVie
     notes: card.notes,
     ...(outcome ? { outcome } : {}),
     ...(url ? { url } : {}),
+    ...(links.length ? { links } : {}),
     askedBy: action.askedBy,
     canConfirm: action.status === 'pending' && action.askedBy === login,
     at: action.createdAt,

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { answerCard, type CardAnswer, type ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { Card } from '@ui/components/conversation/Card.js';
+import { useShell } from '../hooks.js';
+import { itemPath } from '../state/explorations.js';
 
 // What ronin asked for from the page in the chat (#1081): a card with what
 // will be done, whole what goes out in the person's name, and its notes.
@@ -14,6 +16,7 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
   const [busy, setBusy] = useState<CardAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mine = card.askedBy === me;
+  const shell = useShell();
 
   const answer = async (what: CardAnswer) => {
     setBusy(what);
@@ -54,6 +57,21 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
             </>
           )}
         </span>
+        {/* What it made, to go on there (#1083). */}
+        {card.status === 'done' &&
+          card.links?.map((link) => (
+            <a
+              key={link.id}
+              className="cv-next"
+              href={itemPath(link.id)}
+              onClick={(e) => {
+                e.preventDefault();
+                shell.openItem(link.id);
+              }}
+            >
+              {link.label}
+            </a>
+          ))}
         {card.status === 'failed' && mine && (
           <button type="button" className="btn-s" disabled={busy !== null} onClick={() => void answer('retry')}>
             Volver a intentar

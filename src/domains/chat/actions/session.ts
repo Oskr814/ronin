@@ -56,6 +56,8 @@ const DONE_STEPS: Record<string, string> = {
   'preview-stop': 'Bajó la preview',
   // With the person's answer (#1085): a card, without one, ends on its click.
   unblock: 'Anotó tu respuesta y retomó el trabajo',
+  // The workspace's (#1083): it only reads.
+  attention: 'Leyó lo que necesita a alguien',
 };
 
 // page.actions too needs an item to read: the API leaves it when there's one.
@@ -129,8 +131,16 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
   };
 }
 
+// What a card made (#1083), for the agent to name it: «#12 (Cupones)», and the one that failed.
+function madeOf(action: ChatAction): string {
+  const created = Array.isArray(action.result?.created) ? (action.result.created as Array<{ ref?: string; title?: string }>) : [];
+  const failed = typeof action.result?.failed === 'string' ? `; no se pudo crear ${action.result.failed}` : '';
+
+  return created.length ? `: ${created.map((c) => `${c.ref ?? ''} (${c.title ?? ''})`).join(', ')}${failed}` : '';
+}
+
 const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = {
-  done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : 'se confirmó y se hizo'),
+  done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : `se confirmó y se hizo${madeOf(a)}`),
   failed: (a) => `se confirmó, pero falló: ${a.error ?? 'sin motivo'}`,
   cancelled: () => 'se canceló: no se hizo',
   stale: (a) => `quedó sin efecto: ${a.error ?? 'ya no valía'}`,

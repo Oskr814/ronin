@@ -636,3 +636,60 @@ describe('a blocked work in the chat (#1085)', () => {
     expect(notice()).toBeNull();
   });
 });
+
+describe("issues that start in the workspace's chat (#1083)", () => {
+  const created = (id: string, more: Record<string, unknown> = {}) =>
+    card(id, {
+      action: 'new-issue',
+      title: 'Crear 3 issues',
+      button: 'Crear',
+      text: { label: 'Títulos y descripciones', value: '**1. Envío gratis**\n\nDesde cierto monto.' },
+      notes: ['Se crean a tu nombre.'],
+      ...more,
+    });
+  const inWorkspace = async (...actions: object[]) => {
+    chat = chatView({
+      id: 'c7',
+      kind: 'workspace',
+      messages: [message(1, 'ana-dev', 'Ábrelos'), message(2, null, 'Quedó la tarjeta.', { replyTo: 1 })],
+      actions,
+    });
+    await open('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Conversaciones' }));
+    fireEvent.click((await screen.findAllByRole('menuitemradio'))[0]!);
+  };
+
+  it('shows the card with every issue whole, and Crear for who asked', async () => {
+    // Act
+    await inWorkspace(created('k1'));
+    const k1 = await waitFor(() => {
+      expect(cardOf('k1')).not.toBeNull();
+
+      return cardOf('k1')!;
+    });
+
+    // Assert
+    expect(k1.querySelector('.who b')?.textContent).toBe('Crear 3 issues');
+    expect(k1.querySelector('.cv-said')?.textContent).toContain('Envío gratis');
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Crear']);
+  });
+
+  it('leaves Seguir en #N → once done, which opens the issue', async () => {
+    // Arrange
+    await inWorkspace(
+      created('k1', { status: 'done', outcome: 'Hecho.', canConfirm: false, links: [{ id: 'northwind/shoppingcart#14', label: 'Seguir en #14 →' }] }),
+    );
+    const next = await waitFor(() => {
+      expect(cardOf('k1')?.querySelector('.cv-next')).toBeTruthy();
+
+      return cardOf('k1')!.querySelector<HTMLAnchorElement>('.cv-next')!;
+    });
+
+    // Act
+    fireEvent.click(next);
+
+    // Assert
+    expect([next.textContent, next.getAttribute('href')]).toEqual(['Seguir en #14 →', '/northwind/shoppingcart/issues/14']);
+    await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/14'));
+  });
+});

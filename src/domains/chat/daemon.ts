@@ -189,13 +189,26 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
       hand: (messages) => handFiles(home, checkout.user, messages),
       refresh: checkout.refresh,
     },
-    intro: async () => introOf({ repo, branch, base: baseBranch(), about: await aboutOf(db, conversation, branch), acts: true }),
+    intro: async () =>
+      introOf({
+        repo,
+        branch,
+        base: baseBranch(),
+        about: await aboutOf(db, conversation, branch),
+        acts: true,
+        workspace: conversation.kind === 'workspace',
+      }),
     actions: { asking: acting.asking, news: (since) => chatActionNews(db, conversation.id, since) },
-    blocked: async () => {
-      const block = await blockOf(db, conversation);
+    // A work's block is said in its own chat, never in the workspace's (#1083).
+    ...(conversation.kind === 'item'
+      ? {
+          blocked: async () => {
+            const block = await blockOf(db, conversation);
 
-      return block ? blockedText(block) : null;
-    },
+            return block ? blockedText(block) : null;
+          },
+        }
+      : {}),
     // Cambiar, in the branch's workshop: the one its checkout is.
     ...(branch !== null && checkout.workshop
       ? { change: changeOps({ db, repo, branch, dir: checkout.dir, user: checkout.user, conversation: conversation.id, label: `chat ${conversation.id}` }) }
