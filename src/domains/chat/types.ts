@@ -32,8 +32,27 @@ export type ChatMode = 'ask' | 'change';
 // As every conversation with ronin has them (ui/components/conversation/types.ts).
 export type ChatStatus = 'queued' | 'told' | 'taken' | 'working' | 'done' | 'failed' | 'notice';
 
-// What a message refers to, as ids: never the text, which is read when ronin takes it.
-export type ChatRef = { kind: 'comment'; id: string } | { kind: 'code'; path: string; from: number; to: number; sha: string };
+// What a message refers to (#1080). Lines, by where they are. A comment, by
+// its id and with what the person saw of it: ronin reads it as data, and
+// what it does with it (reply, resolve) reads the change again.
+export type ChatRef = CommentRef | { kind: 'code'; path: string; from: number; to: number; sha: string };
+
+export interface CommentRef {
+  kind: 'comment';
+  // A comment of a thread of the code, a general comment, or a review's text.
+  source: 'thread' | 'comment' | 'review';
+  // The one a reply goes to: `review-comment:<n>`, `<n>` or `review:<n>`.
+  id: string;
+  // A thread's, to resolve it: `thread:<node>`.
+  thread?: string;
+  author: string;
+  // A thread's place in the code.
+  path?: string;
+  line?: number;
+  url?: string;
+  // What it said: a thread's comments in order, or the one.
+  said: Array<{ author: string; body: string }>;
+}
 
 // What ronin proposes, for a person to confirm or choose.
 export interface ChatCard {

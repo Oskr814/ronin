@@ -40,6 +40,26 @@ export const CHAT_ACTIONS = {
     summary: 'Resuelve una conversación abierta del pull request, a nombre de la persona. Se hace en el momento.',
     input: z.object({ thread: z.string().trim().min(1).max(200).describe('El id de la conversación, como lo da page.actions') }).strict(),
   },
+  'comment.reply': {
+    summary:
+      'Responde comentarios del pull request que la persona sumó al chat, a su nombre: con su revisión pendiente, las respuestas a una conversación del código van a esa revisión; si no, queda una tarjeta Publicar que la persona confirma. Un comentario general o el texto de una review se responde con un comentario nuevo que lo cita.',
+    input: z
+      .object({
+        replies: z
+          .array(
+            z
+              .object({
+                comment: z.string().trim().min(1).max(200).describe('El id del comentario, como lo da el mensaje'),
+                text: text.describe('La respuesta, en Markdown: sale a nombre de la persona'),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(20)
+          .describe('Todas las respuestas juntas: un pedido nuevo reemplaza la tarjeta anterior'),
+      })
+      .strict(),
+  },
   'preview.up': {
     summary: 'Levanta la preview del pull request, como Levantar una preview. Se hace en el momento.',
     input: z.object({ app: app.optional() }).strict(),
@@ -72,6 +92,8 @@ export const CHAT_ACTION_OF = {
   'pr.merge': { action: 'merge', card: true },
   'pr.close': { action: 'close-pr', card: true },
   'thread.resolve': { action: 'resolve-thread', card: false },
+  // A card unless all go to the person's pending review (chat/actions/take.ts).
+  'comment.reply': { action: 'reply-comment', card: true },
   'preview.up': { action: 'preview', card: false },
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },

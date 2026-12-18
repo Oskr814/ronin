@@ -4,7 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import { recordAgentModels } from '@platform/agents/agent-models.js';
 import type { Access, WorkspaceScope } from '@domains/access/types.js';
 import { addMessage, openConversation, startConversation, updateMessage, updateSession } from '@domains/chat/store.js';
-import type { Conversation } from '@domains/chat/types.js';
+import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import { askChatAction, leaveCard } from '@domains/chat/actions/store.js';
 import type { ChatHistory, ChatView } from '../types.js';
 
@@ -13,6 +13,7 @@ import type { ChatHistory, ChatView } from '../types.js';
 
 const REPO = 'northwind/shoppingcart';
 const OTHER = 'contoso/contoso';
+const COMMENT: ChatRef = { kind: 'comment', source: 'comment', id: '31', author: 'luis-qa', said: [{ author: 'luis-qa', body: 'Falta el test.' }] };
 let db: Db | null = null;
 
 vi.mock('@platform/db/db.js', async (importOriginal) => ({
@@ -74,7 +75,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's routes", () => {
       text: '¿Por qué falla el cupón?',
       status: 'done',
       mode: 'ask',
-      refs: [{ kind: 'comment', id: 'c1' }],
+      refs: [COMMENT],
       attachments: [{ name: 'carrito.png', type: 'image/png', size: 10, path: '/datos/secreto/carrito.png' }],
     });
     await addMessage(db, shared, { kind: 'ronin', sessionLogin: 'ana-dev', replyTo: 1, text: 'Porque vence antes.', status: 'done' });
@@ -113,7 +114,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's routes", () => {
         login: 'ana-dev',
         fromAgent: false,
         mode: 'ask',
-        refs: [{ kind: 'comment', id: 'c1' }],
+        refs: [COMMENT],
         files: [{ name: 'carrito.png', size: 10, href: `/api/chat/${shared.id}/files/1/0` }],
       }),
       expect.objectContaining({ n: 2, author: 'ronin', login: null, fromAgent: true, replyTo: 1, text: 'Porque vence antes.' }),

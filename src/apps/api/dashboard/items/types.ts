@@ -43,7 +43,8 @@ export type ActionId =
   | 'request-changes'
   | 'merge'
   | 'close-pr'
-  | 'resolve-thread';
+  | 'resolve-thread'
+  | 'reply-comment';
 
 export interface ActionView {
   id: ActionId;
@@ -118,12 +119,13 @@ export interface Discussion {
   stateReason?: string;
   // A PR's.
   isDraft?: boolean;
-  comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
+  // `id`: a PR's, what a reply goes to (#1080).
+  comments: Array<{ author: string; body: string; createdAt: string; url: string; id?: string }>;
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   baseRefName?: string;
   headRefName?: string;
   // Only the ones that say something: a body, or a decision.
-  reviews?: Array<{ author: string; body: string; state: string; submittedAt: string }>;
+  reviews?: Array<{ author: string; body: string; state: string; submittedAt: string; id?: string }>;
   threads?: Array<{
     path: string | null;
     // On the current head; null once the code under it changed (isOutdated).

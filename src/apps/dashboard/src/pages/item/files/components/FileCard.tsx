@@ -1,6 +1,8 @@
 import { memo, useState } from 'react';
 import { CommentCard, CommentMenu, type MenuAt } from '../DraftComments.js';
-import { diffLines, startComment, useDraftComments } from '@apps/dashboard/src/lib/draft-comments.js';
+import { diffLines, startComment, useDraftComments, type CommentKind } from '@apps/dashboard/src/lib/draft-comments.js';
+import { addChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
+import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { BIG_DIFF_LINES, fileAnchor, threadsSeen, type PrFile } from '../diff.js';
 import { isMarkdown, MdToggle, PrMdView, useMdMode } from '../MdView.js';
 import { diffRows, DiffTable } from '../Diff.js';
@@ -31,6 +33,8 @@ interface CardProps {
   eager: boolean;
   // What was read of the whole file, for "show more lines": the map is the tab's, and changes in place.
   content: string;
+  // What of the chat is on it (#1080): its lines and comments are marked.
+  chat: string;
   calls: CardCalls;
 }
 
@@ -48,6 +52,7 @@ export const FileCard = memo(FileCardView, (prev, next) => {
     prev.explicit === next.explicit &&
     prev.eager === next.eager &&
     prev.content === next.content &&
+    prev.chat === next.chat &&
     p.item === n.item &&
     p.data.threads === n.data.threads &&
     p.data.headSha === n.data.headSha &&
@@ -88,8 +93,9 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
   // What's selected in Código gets the draft's menu (#796): on a line of the new side its diff shows.
   const notes = useDraftComments(ctx.item.id);
   const [menu, setMenu] = useState<MenuAt | null>(null);
+  const chatable = !ctx.readOnly && canDo(ctx.item.repo, 'acciones');
   const onCode = (e: React.MouseEvent<HTMLElement>) => {
-    if (!ctx.notesOn) return;
+    if (!ctx.notesOn && !chatable) return;
     const sel = window.getSelection();
     const quote = sel?.toString().trim();
     if (!sel || !quote || !sel.rangeCount) return;
@@ -111,14 +117,19 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
       x: rect.left + rect.width / 2 - card.left,
       y: rect.top - card.top - 8,
       quote: quote.slice(0, 300),
-      start: (kind) =>
-        startComment(ctx.item.id, {
-          file: file.path,
-          at: { mode: 'code', line, ...(from < line ? { from } : {}) },
-          where: from < line ? `líneas ${from}–${line}` : `línea ${line}`,
-          quote: quote.slice(0, kind === 'ask' ? 2000 : 300),
-          kind,
-        }),
+      ...(ctx.notesOn
+        ? {
+            start: (kind: CommentKind) =>
+              startComment(ctx.item.id, {
+                file: file.path,
+                at: { mode: 'code', line, ...(from < line ? { from } : {}) },
+                where: from < line ? `líneas ${from}–${line}` : `línea ${line}`,
+                quote: quote.slice(0, kind === 'ask' ? 2000 : 300),
+                kind,
+              }),
+          }
+        : {}),
+      ...(chatable ? { chat: () => addChatRef(ctx.item.id, { kind: 'code', path: file.path, from, to: line, sha: ctx.data.headSha }) } : {}),
     });
   };
   // What was asked of the companion (#898): under its last line while the

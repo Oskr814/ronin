@@ -61,6 +61,7 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   merge: 'head',
   'close-pr': 'head',
   'resolve-thread': 'thread',
+  'reply-comment': 'thread',
 };
 
 // Which ones the chat does only after the person confirms them on a card
@@ -73,6 +74,8 @@ const CONFIRM: Record<ActionId, boolean> = {
   merge: true,
   'close-pr': true,
   'resolve-thread': false,
+  // Into the person's pending review at once; without one, a card (chat/actions/take.ts).
+  'reply-comment': true,
   preview: false,
   'preview-stop': false,
   'resolve-conflicts': true,

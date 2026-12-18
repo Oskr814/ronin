@@ -38,6 +38,37 @@ const lineRef = z
   })
   .refine((r) => r.to >= r.from);
 
+const MAX_SAID = 8_000;
+
+const line = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^[^\r\n]+$/);
+
+// What the person saw of a comment (#1080): data for the agent, never what it acts on.
+const commentRef = z
+  .object({
+    kind: z.literal('comment'),
+    source: z.enum(['thread', 'comment', 'review']),
+    id: z.string().regex(/^(review-comment:|review:)?[A-Za-z0-9_/#.-]{1,120}$/),
+    thread: z
+      .string()
+      .regex(/^thread:[A-Za-z0-9_=-]{1,120}$/)
+      .optional(),
+    author: z.string().max(100),
+    path: line(500).optional(),
+    line: z.number().int().positive().optional(),
+    url: z.url().max(500).optional(),
+    said: z
+      .array(z.strictObject({ author: z.string().max(100), body: z.string().max(MAX_SAID) }))
+      .min(1)
+      .max(50),
+  })
+  .strict()
+  .refine((r) => r.said.reduce((n, c) => n + c.body.length, 0) <= MAX_SAID * 2);
+
 const fieldsOf = z.object({
   clientId: z
     .string('Falta el identificador del mensaje.')
@@ -76,9 +107,10 @@ function refsOf(raw: string | undefined): ChatRef[] {
   } catch {
     list = null;
   }
-  if (Array.isArray(list) && list.some((r) => (r as { kind?: unknown } | null)?.kind === 'comment'))
-    throw new DomainError('El chat todavía no recibe comentarios como referencia.');
-  const refs = z.array(lineRef).max(20).safeParse(list);
+  const refs = z
+    .array(z.union([lineRef, commentRef]))
+    .max(20)
+    .safeParse(list);
   if (!refs.success) throw new DomainError('No se entienden las referencias del mensaje.');
 
   return refs.data;

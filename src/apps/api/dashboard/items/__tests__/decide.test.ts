@@ -55,13 +55,23 @@ describe('decideActions', () => {
   });
 
   it('offers resolving while a thread is open, on a draft too', () => {
-    expect(ids({ isDraft: true, threads: [thread(true), thread(false)] })).toEqual(['resolve-thread']);
-    expect(ids({ isDraft: true, threads: [thread(true)] })).toEqual([]);
+    expect(ids({ isDraft: true, threads: [thread(true), thread(false)] })).toEqual(['resolve-thread', 'reply-comment']);
+    expect(ids({ isDraft: true, threads: [thread(true)] })).toEqual(['reply-comment']);
+  });
+
+  it('offers answering from the chat while there is a comment, a review with words or a thread (#1080)', () => {
+    const comment = { author: 'ana-qa', body: 'Falta el test.', createdAt: '', url: '', id: '31' };
+    const review = (body: string) => ({ author: 'eva-dev', body, state: 'COMMENTED', submittedAt: '', id: 'review:5' });
+
+    expect(ids({ comments: [comment] })).toContain('reply-comment');
+    expect(ids({ reviews: [review('Revisa los nombres.')] })).toContain('reply-comment');
+    expect(ids({ reviews: [review('')] })).not.toContain('reply-comment');
+    expect(refusalOf('reply-comment', pr(), TEAM)).toBe('El pull request no tiene comentarios que responder.');
   });
 
   it('offers nothing on one that is closed, nor a decision on an exploration, which has its own', () => {
     expect(ids({ state: 'MERGED', threads: [thread(false)] })).toEqual([]);
-    expect(ids({ threads: [thread(false)] }, TEAM, true)).toEqual(['resolve-thread']);
+    expect(ids({ threads: [thread(false)] }, TEAM, true)).toEqual(['resolve-thread', 'reply-comment']);
     expect(decideActions(undefined, TEAM)).toEqual([]);
   });
 

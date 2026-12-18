@@ -16,6 +16,7 @@ const change = {
   createdAt: new Date(0),
 } as unknown as ExternalChange;
 const review = (body: string, minute: number) => ({
+  ref: { connectionId: 'conn-github', kind: 'review', id: `review:${minute}` },
   author: { login: 'review-bot' },
   body,
   state: 'commented',
@@ -32,6 +33,6 @@ describe('prDocOf', () => {
 
     const doc = prDocOf(change, talk, null);
 
-    expect(doc.reviews).toEqual([{ author: 'review-bot', body: 'LGTM! 🚀', state: 'COMMENTED', submittedAt: '2026-10-21T14:01:00.000Z' }]);
+    expect(doc.reviews).toEqual([{ author: 'review-bot', body: 'LGTM! 🚀', state: 'COMMENTED', submittedAt: '2026-10-21T14:01:00.000Z', id: 'review:1' }]);
   });
 });

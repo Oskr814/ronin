@@ -5,7 +5,9 @@ import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted } from '../state/chat.js';
+import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
 import { ChatMeta } from './ChatMeta.js';
+import { RefChips } from './RefChips.js';
 import { slashItems, slashKey, slashMatches, slashOf, SlashMenu, type SessionAsk, type SlashItem } from './Slash.js';
 
 // What was being written, per conversation, while the person is elsewhere.
@@ -36,6 +38,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   if (!view.canWrite) return <p className="ctx-ro">No tienes permiso para escribir aquí.</p>;
 
   const working = view.session.working !== null;
+  const refs = chatRefs(item);
   const empty = !text.trim() && !files.length;
   const o = view.options.files;
   const items = slashItems(view);
@@ -62,19 +65,23 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
     const slash = slashOf(text, items);
     if (slash?.item.ask) return ask(slash.item.ask);
 
-    const sent = { text: text.trim(), files };
+    const sent = { text: text.trim(), files, refs };
     const clientId = failed.current?.text === sent.text ? failed.current.id : newId();
     const k = chatKey(item);
     setText('');
     setFiles([]);
+    setChatRefs(item, []);
     setError(null);
     drafts.delete(key);
-    queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: [...c.messages, pendingMessage(clientId, me, sent.text, sent.files)] } : c));
+    queryClient.setQueryData<ChatView>(k, (c) =>
+      c ? { ...c, messages: [...c.messages, { ...pendingMessage(clientId, me, sent.text, sent.files), ...(refs.length ? { refs } : {}) }] } : c,
+    );
     try {
       const done = await sendChat({
         clientId,
         text: slash ? slash.rest : sent.text,
         files: sent.files,
+        refs: sent.refs,
         item,
         conversation: item ? null : S.chat.conversation,
         mode: view.session.mode,
@@ -88,6 +95,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
       queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
       setText(sent.text);
       setFiles(sent.files);
+      setChatRefs(item, sent.refs);
       setError((e as Error).message);
     }
   };
@@ -127,7 +135,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         onSend={() => void submit()}
         onKeyDown={(e) => slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick)}
         sendKey="ctrl-enter"
-        placeholder="Pregunta o pide un cambio"
+        placeholder={refs.length ? 'Pregunta o pide algo sobre esto…' : 'Pregunta o pide un cambio'}
         label="Mensaje para ronin"
         canSend={!empty}
         {...(working ? { onStop: () => void stop(), stopTitle: 'Detener la respuesta: lo que lleva escrito queda' } : {})}
@@ -139,18 +147,23 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
             }
           : {})}
         files={
-          files.length > 0 && (
-            <div className="att">
-              {files.map((f, i) => (
-                <span key={i} className="att-f">
-                  <span className="n">{f.name}</span>
-                  <span className="z">{fileSize(f.size)}</span>
-                  <button type="button" aria-label={`Quitar ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
+          (files.length > 0 || refs.length > 0) && (
+            <>
+              <RefChips refs={refs} item={item} removable />
+              {files.length > 0 && (
+                <div className="att">
+                  {files.map((f, i) => (
+                    <span key={i} className="att-f">
+                      <span className="n">{f.name}</span>
+                      <span className="z">{fileSize(f.size)}</span>
+                      <button type="button" aria-label={`Quitar ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
           )
         }
         error={error}

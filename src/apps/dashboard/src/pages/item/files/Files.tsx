@@ -15,6 +15,7 @@ import { filesCaps, filesKey, reloadFiles, type FilesRead } from './model.js';
 import { useArrived, useVisit } from './heads.js';
 import { chooseCommit, rangeCommits, takeCameFrom, useCommits } from './commits.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
+import { chatMark } from '@apps/dashboard/src/lib/chat/refs.js';
 import { prefs } from './prefs.js';
 import type { Composing, FilesCtx } from './types.js';
 import { contents, contentState, dropOldContents, useShowMore } from './useShowMore.js';
@@ -351,6 +352,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
                 explicit={fold[f.path] !== undefined}
                 eager={f.path === shown || f.path === comp?.path}
                 content={contentState(contents.get(`${key}|${f.path}`))}
+                chat={chatMark(v.item.id, f.path)}
                 calls={calls}
               />
             ))}

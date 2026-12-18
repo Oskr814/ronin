@@ -13465,3 +13465,127 @@ select.cv-pill {
   opacity: 0.4;
   cursor: default;
 }
+
+/* Lo que se suma al chat (#1080): un chip por comentario o líneas, en la caja
+   y sobre el mensaje; en la página, lo sumado queda marcado y se ilumina al
+   pasar por su chip. */
+.refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.refs.crefs {
+  margin-bottom: var(--s-1);
+}
+.chat .msg.mine .refs {
+  justify-content: flex-end;
+  margin-bottom: var(--s-1);
+}
+.ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  padding: 1px var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.ref > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref:hover {
+  background: var(--hover);
+}
+.ref.code {
+  border-color: color-mix(in srgb, var(--run) 45%, var(--rule));
+}
+.ref.comment {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--rule));
+}
+.ref svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ref button {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.addc {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.addc:hover {
+  color: var(--ink);
+}
+.addc[aria-pressed='true'] {
+  color: var(--warn);
+}
+.dthread .tc .addc {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.dthread .tc:hover .addc,
+.dthread .tc.inctx .addc,
+.dthread .tc .addc:focus-visible {
+  opacity: 1;
+}
+.dthread .tc.inctx,
+.ev.inctx .ev-box {
+  box-shadow: inset 3px 0 0 var(--warn);
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.dthread .tc.flash,
+.ev.flash .ev-box {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+}
+.ev-line .addc {
+  margin-left: var(--s-2);
+}
+table.fdiff tr.inctx td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--run) 10%, transparent);
+}
+table.fdiff tr.inctx td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--run),
+    inset 0 0 0 9999px color-mix(in srgb, var(--run) 10%, transparent);
+}
+table.fdiff tr.inctx.flash td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--run) 24%, transparent);
+}
+.dc-menu button.dc-chat {
+  display: inline-flex;
+  gap: var(--s-1);
+  width: auto;
+  padding: 0 var(--s-2);
+  font-size: 12px;
+}
+.dc-menu kbd,
+.dcomp .dtool kbd {
+  padding: 0 var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  color: var(--muted);
+  font:
+    10.5px 'JetBrains Mono',
+    monospace;
+}

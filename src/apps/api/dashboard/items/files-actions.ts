@@ -143,6 +143,9 @@ export async function runFilesAction(
 
       return { ok: true };
     }
+    // A general comment, the person's own: what answers one, or a review's text, from the chat (#1080).
+    case 'general':
+      return posted(await code.commentAs(ref, await person(), text(body)));
     case 'resolve': {
       const thread = files.threads.find((t) => t.id === body.threadId);
       if (!thread) throw new FilesActionError('esa conversación no es de este pull request');

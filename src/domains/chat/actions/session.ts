@@ -50,6 +50,8 @@ export interface ChatActionsOptions {
 // What has no card is a step of the answer: what it did.
 const DONE_STEPS: Record<string, string> = {
   'resolve-thread': 'Resolvió una conversación del código',
+  // Without a card: into the person's pending review (#1080).
+  'reply-comment': 'Sumó las respuestas a tu revisión pendiente',
   preview: 'Levantó la preview',
   'preview-stop': 'Bajó la preview',
 };

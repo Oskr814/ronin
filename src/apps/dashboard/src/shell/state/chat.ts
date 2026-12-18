@@ -66,6 +66,20 @@ export function hideChat(wide: boolean) {
   changed();
 }
 
+// Whether the page shown takes the right column's room, as the shell last
+// drew it: for what opens the chat from inside a page (#1080).
+let wideShown = false;
+
+export function setWideShown(wide: boolean) {
+  wideShown = wide;
+}
+
+// Shown, or the box focused if it already was.
+export function revealChat() {
+  if (!chatShown(wideShown)) showChat(wideShown);
+  else window.setTimeout(() => document.getElementById('chat-text')?.focus(), 0);
+}
+
 export function toggleChat(wide: boolean) {
   if (chatShown(wide)) hideChat(wide);
   else showChat(wide);

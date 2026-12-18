@@ -3,6 +3,9 @@ import { Event, PersonNode, RequestEvent, When } from '@apps/dashboard/src/pages
 import { useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
 import { pendingOn, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
 import type { Doc } from '@apps/dashboard/src/pages/item/model.js';
+import { inChat, litRef, refKey, type ChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
+import { canDo } from '@apps/dashboard/src/shell/state.js';
+import { AddToChat } from '@apps/dashboard/src/shell/context/AddToChat.js';
 import { Clipped } from './Clipped.js';
 import { conversation, type Entry } from './model.js';
 import { ThreadEntry } from './ThreadEntry.js';
@@ -27,15 +30,18 @@ function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: st
     const run = e.cmd.runId ? (asked?.runIds ?? []).indexOf(e.cmd.runId) : -1;
     return <RequestEvent c={e.cmd} repo={repo} item={item ?? ''} run={run} repeats={asked?.repeats.get(e.cmd.id)} />;
   }
-  if (e.kind === 'comment')
+  if (e.kind === 'comment') {
+    const ref = chatable(doc, item, e.c.id) ? generalRef('comment', e.c.id, e.c.author, e.c.body, e.c.url) : null;
+
     return (
       <Event
-        className="comment"
+        className={`comment${marked(item, ref)}`}
         node={<PersonNode login={e.c.author} />}
         line={
           <>
             <b>{e.c.author || 'alguien'}</b> comentó
             <When at={e.c.createdAt} url={e.c.url} />
+            {ref && item && <AddToChat item={item} chatRef={ref} />}
           </>
         }
       >
@@ -44,16 +50,20 @@ function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: st
         </div>
       </Event>
     );
-  if (e.kind === 'review')
+  }
+  if (e.kind === 'review') {
+    const ref = e.r.body && chatable(doc, item, e.r.id) ? generalRef('review', e.r.id, e.r.author, e.r.body) : null;
+
     return (
       <Event
-        className="review"
+        className={`review${marked(item, ref)}`}
         node={<PersonNode login={e.r.author} />}
         line={
           <>
             <b>{e.r.author || 'alguien'}</b> {REVIEW_SAID[e.r.state] ?? REVIEW_SAID.COMMENTED}
             <When at={e.r.submittedAt} url={doc.url} />
             {e.r.state === 'CHANGES_REQUESTED' && <span className="ev-state crit">cambios pedidos</span>}
+            {ref && item && <AddToChat item={item} chatRef={ref} />}
           </>
         }
       >
@@ -64,7 +74,25 @@ function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: st
         ) : null}
       </Event>
     );
+  }
   return <ThreadEntry t={e.t} repo={repo} />;
+}
+
+// A PR's general comment or review text, for the chat (#1080): one it can answer.
+const chatable = (doc: Doc, item: string | undefined, id: string | undefined): id is string =>
+  Boolean(item && id && doc.headRefName !== undefined && canDo(item.split('#')[0] ?? '', 'acciones'));
+
+function generalRef(source: 'comment' | 'review', id: string, author: string, body: string, url?: string): ChatRef {
+  return { kind: 'comment', source, id, author, ...(url ? { url } : {}), said: [{ author, body }] };
+}
+
+// Added to the chat: marked; its chip hovered: lit.
+function marked(item: string | undefined, ref: ChatRef | null): string {
+  if (!item || !ref) return '';
+
+  const key = refKey(ref);
+
+  return `${inChat(item, key) ? ' inctx' : ''}${litRef() === key ? ' flash' : ''}`;
 }
 
 // `asked`: what was asked of ronin on it, among the comments (#659); `item`

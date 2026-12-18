@@ -57,7 +57,10 @@ export interface MenuAt {
   x: number;
   y: number;
   quote: string;
-  start: (kind: CommentKind) => void;
+  // Without it, the menu only copies or sums it to the chat.
+  start?: (kind: CommentKind) => void;
+  // The lines, to the chat with ronin (#1080): Ctrl L.
+  chat?: () => void;
 }
 
 export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
@@ -70,23 +73,45 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
       if (window.getSelection()?.toString().trim()) return;
       close();
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      if (at.chat && e.key.toLowerCase() === 'l' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        window.getSelection()?.removeAllRanges();
+        at.chat();
+        close();
+      }
+    };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
     return () => {
       document.removeEventListener('mousedown', away);
       document.removeEventListener('keydown', esc);
     };
-  }, [close]);
+  }, [close, at]);
   const pick = (kind: CommentKind) => {
     window.getSelection()?.removeAllRanges();
-    at.start(kind);
+    at.start?.(kind);
     close();
   };
 
   return (
     <div ref={box} className="dc-menu" role="toolbar" aria-label="Sobre lo seleccionado" style={{ left: at.x, top: at.y }}>
-      {(['comment', 'change', 'ask'] as const).map((k) => (
+      {at.chat && (
+        <button
+          type="button"
+          className="dc-chat"
+          title="Sumar estas líneas a la conversación con ronin"
+          onClick={() => {
+            window.getSelection()?.removeAllRanges();
+            at.chat?.();
+            close();
+          }}
+        >
+          + A la conversación <kbd>Ctrl L</kbd>
+        </button>
+      )}
+      {(at.start ? (['comment', 'change', 'ask'] as const) : []).map((k) => (
         <button
           key={k}
           type="button"

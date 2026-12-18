@@ -31,6 +31,7 @@ export {
 export type { Asked, ChangeActionKind, ChangeAsked, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
+export { ownPrGeneralComments } from './general.js';
 export { runInternalReview } from './internal.js';
 export { latestPresentation, requestPresentation } from './present/store.js';
 export { presentOwnPr } from './present/own.js';

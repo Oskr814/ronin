@@ -23,6 +23,8 @@ export interface ThreadParts {
   note?: (m: Message) => string | null;
   // Under the message: what it changed, the suggested answers, a card.
   below?: (m: Message) => ReactNode;
+  // Above a person's bubble: what the message points at (the chat's comments and lines).
+  above?: (m: Message) => ReactNode;
 }
 
 // The conversation's messages, and whatever goes between them (a prototype, a mark).
@@ -53,6 +55,7 @@ export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
     <div className={`msg${ronin ? ' ai' : ''}${mine ? ' mine' : ''}${m.team ? ' team' : ''}${m.status === 'failed' ? ' failed' : ''}`} data-n={m.id}>
       <div className="body">
         {m.team && who}
+        {!ronin && parts.above?.(m)}
         <div className="bubble">{said}</div>
         {ronin && m.status !== 'working' && <Steps steps={m.steps ?? []} />}
         {ronin && note && <div className="who">{note}</div>}

@@ -6,7 +6,9 @@ import { runWithConcurrency } from '@platform/workers/concurrency.js';
 import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import type { SubmittedReview } from '@platform/integrations/contract/code-review.js';
-import { isRonin, lastMarkedReviewSha, reviewCode, threadsIn, threadsOf } from './code.js';
+import type { IdentityRef } from '@platform/integrations/contract/common.js';
+import { isRonin, lastMarkedReviewSha, reviewCode, threadsIn } from './code.js';
+import { generalComments } from './general.js';
 import type { ReviewCandidate, TrustedFixCandidate } from './types.js';
 
 // The last reviewed SHA as the PR shows it (ronin's review marker), else the
@@ -35,6 +37,7 @@ interface ExternalPr {
   headRefOid: string;
   baseRefName: string;
   isCrossRepository: boolean;
+  author: IdentityRef | null;
 }
 
 // Every open PR ronin did NOT open (author excluded, not branch-name-filtered
@@ -47,7 +50,7 @@ async function openExternalPrs(repo: RepoCode): Promise<ExternalPr[]> {
   return open.flatMap((pr) => {
     if (pr.draft || isRonin(repo.code, pr.author)) return [];
 
-    return [{ number: pr.number, headRefName: pr.branch, headRefOid: pr.headSha, baseRefName: pr.base, isCrossRepository: pr.fromFork }];
+    return [{ number: pr.number, headRefName: pr.branch, headRefOid: pr.headSha, baseRefName: pr.base, isCrossRepository: pr.fromFork, author: pr.author }];
   });
 }
 
@@ -98,10 +101,19 @@ export async function findPrsNeedingReview(only?: number[]): Promise<{
           // too, unlike on ronin's own PR (which only ever sees threads it
           // didn't open itself). With fix-comments they're what's asked; with a
           // request in words, the agent answers the ones it touches.
-          const openThreads = (await threadsOf(repo, pr.number))
+          // With them, the general comments and the reviews' text (#1080).
+          const talk = await repo.code.discussion(repo.change(pr.number));
+          const openThreads = threadsIn(repo.code, talk.threads)
             .filter((t) => !t.isResolved)
             .map((t) => ({ id: t.id, ...(t.commentId ? { commentId: t.commentId } : {}), body: t.body }));
-          results[index].fix = { prNumber: pr.number, headRefName: pr.headRefName, trigger: asked, openThreads };
+          const general = generalComments(repo.code, talk, { author: pr.author, skip: asked.map((m) => m.id) });
+          results[index].fix = {
+            prNumber: pr.number,
+            headRefName: pr.headRefName,
+            trigger: asked,
+            openThreads,
+            ...(general.length ? { generalComments: general } : {}),
+          };
           return;
         }
         if (lastSha === pr.headRefOid) return;

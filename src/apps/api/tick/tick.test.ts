@@ -189,6 +189,9 @@ vi.mock('@domains/review/internal.js', () => ({
 // ronin's PR still open after its internal review: its presentation is asked for.
 const presentOwnPr = vi.fn(async () => {});
 vi.mock('@domains/review/present/own.js', () => ({ presentOwnPr: (...args: unknown[]) => presentOwnPr(...(args as [])) }));
+// The general comments and the reviews' text of ronin's PR (#1080).
+const ownPrGeneralComments = vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []);
+vi.mock('@domains/review/general.js', () => ({ ownPrGeneralComments: (...args: unknown[]) => ownPrGeneralComments(...args) }));
 
 const changesRequestedOnHead = vi.fn();
 const runAgentTask = vi.fn();
@@ -1534,6 +1537,20 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
 
     expect(othersOpenThreads).toHaveBeenCalledWith(230);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-findings', asked: [asked], openThreads: [thread] }));
+  });
+
+  it('sends the general comments and the reviews’ text too, without what was asked (#1080)', async () => {
+    planWork.mockResolvedValueOnce(planned([{ kind: 'answer', change: KEY }])).mockResolvedValueOnce(planned([]));
+    const asked = { id: 12, kind: 'command', body: '/fix-comments', reactionsEyes: 0, authorLogin: 'ana' };
+    const general = { kind: 'issue', id: '31', author: 'luis-qa', body: 'Falta el changelog.' };
+    tableroMentions.mockResolvedValue([asked]);
+    ownPrGeneralComments.mockResolvedValueOnce([general]);
+    runAgentTask.mockResolvedValue('Listo');
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(ownPrGeneralComments).toHaveBeenCalledWith(230, [12]);
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-findings', generalComments: [general] }));
   });
 
   it('sweeps the auto-merge after the internal review, but not in personal mode, where the dev merges (#592)', async () => {

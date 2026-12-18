@@ -25,8 +25,8 @@ vi.mock('@domains/access/visible.js', async (importOriginal) => ({
 vi.mock('../../../src/apps/api/dashboard/items/github.js', () => ({ repoGithub: async () => ({ prs: [], issues: [] }), forgetGithub: () => {} }));
 // The item and its PR's files, as GitHub would have them.
 const ref = { kind: 'issue', number: 12 };
-vi.mock('../../../src/apps/api/dashboard/items/service.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../src/apps/api/dashboard/items/service.js')>()),
+vi.mock('../../../src/apps/api/dashboard/items/service/context.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/apps/api/dashboard/items/service/context.js')>()),
   itemContext: async () => ({ entry: { productRepo: 'acme/tienda', productRepoPath: '/x' }, ref, gh: null, detail: {} }),
   filesContext: async () => ({ entry: { productRepo: 'acme/tienda', productRepoPath: '/x' }, prNumber: 13, files: { files: [] } }),
 }));
