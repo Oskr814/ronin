@@ -58,6 +58,28 @@ describe("the chat's git, only to read (#959)", () => {
   });
 });
 
+describe('an allowed command with a quoted argument of several lines', () => {
+  it('runs when what spans lines, pipes or redirects is inside the quotes', () => {
+    // Arrange
+    const json = '{"issues":[{"title":"Migrar","body":"## Qué\n\n| a | b |\n> nota & más\n- `x`"}]}';
+    const wrapped = `bash -lc 'ronin-act issues.create --json '"'"'${json}'"'"''`;
+    const decide = (command: string) => commandDecision({ command, commandActions: [{ type: 'unknown' }] }, ['ronin-act']);
+
+    // Act
+    const decisions = [wrapped, `ronin-act issues.create --json '${json}'`].map(decide);
+    const outside = [
+      `ronin-act issues.create --json '${json}'\nrm -rf x`,
+      `ronin-act a --json "$(cat x)"`,
+      `ronin-act a --json '{}' | sh`,
+      `ronin-act a --json '{}' &`,
+    ].map(decide);
+
+    // Assert
+    expect(decisions).toEqual(['accept', 'accept']);
+    expect(outside.every((d) => d === 'decline')).toBe(true);
+  });
+});
+
 describe('a command in its shell wrapper', () => {
   it('is read as the shell runs it', () => {
     expect(innerCommand(`bash -lc 'ronin-act app.exec --command '"'"'psql'"'"''`)).toBe("ronin-act app.exec --command 'psql'");
