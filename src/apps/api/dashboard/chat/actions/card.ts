@@ -17,6 +17,7 @@ const VERBS: Record<string, string> = {
   'close-pr': 'Cerrar',
   assign: 'Delegarle a ronin',
   'reply-comment': 'Responder en',
+  comment: 'Comentar en',
   // A blocked work taken up again without an answer (#1085).
   unblock: 'Retomar',
   'rerun-checks': 'Relanzar los checks fallidos de',
@@ -35,7 +36,11 @@ const TEXTS: Record<string, { field: string; label: string }> = {
   'close-pr': { field: 'reason', label: 'Motivo' },
   assign: { field: 'text', label: 'Contexto' },
   spec: { field: 'text', label: 'Por dónde empezar' },
+  comment: { field: 'body', label: 'Comentario' },
 };
+
+// What the button says when it isn't the page's: a comment is published as is (#959).
+const BUTTONS: Record<string, string> = { comment: 'Publicar' };
 
 // Convertir en spec a blocked issue (#1075), or Pedir un spec of one nobody took.
 const verbOf = (action: string, label: string) => (action === 'spec' ? `${label} de` : (VERBS[action] ?? label));
@@ -52,13 +57,15 @@ export interface CardOf {
   listed: ActionView;
   // What it publishes, when it isn't one field of what ronin passed (the answers to comments).
   text?: { label: string; value: string };
+  // What it's done on, when the action says which: a comment's issue or PR.
+  on?: { issue: boolean; number: number };
 }
 
-export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text }: CardOf): Promise<ChatActionCard> {
+export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text, on }: CardOf): Promise<ChatActionCard> {
   const words = (await repoVocabularies(db, [repo]))[repo];
   const issue = refIssue(ref);
-  const onIssue = ON_ISSUE.has(row.action);
-  const object = onIssue ? named(words.issue, issue ?? listed.target) : named(words.change, pr ?? listed.target);
+  const onIssue = on ? on.issue : ON_ISSUE.has(row.action);
+  const object = named(onIssue ? words.issue : words.change, on ? on.number : onIssue ? (issue ?? listed.target) : (pr ?? listed.target));
   const asked = TEXTS[row.action];
   const value = asked ? row.input[asked.field] : undefined;
   const notes = [listed.help];
@@ -73,7 +80,7 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
         row.action === 'spec' && listed.label === 'Convertir en spec'
         ? sentence(`Convertir ${object} en spec`)
         : sentence(`${verbOf(row.action, listed.label)} ${object}`),
-    button: listed.label,
+    button: BUTTONS[row.action] ?? listed.label,
     ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
     notes: notes.filter(Boolean),
   };

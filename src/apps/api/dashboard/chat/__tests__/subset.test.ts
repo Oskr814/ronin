@@ -85,6 +85,17 @@ describe('what the chat offers', () => {
     expect([CHAT_ACTION_OF['issues.create'].card, CHAT_ACTION_OF['today.attention'].card]).toEqual([true, false]);
   });
 
+  it('offers a comment of its own only with the box Comentar, on a card (#959)', () => {
+    // Act
+    const withBox = chatActionsFor(['comment']);
+    const onlyReplies = chatActionsFor(['reply-comment']);
+
+    // Assert
+    expect(withBox).toEqual(['comment.post', 'page.actions']);
+    expect(onlyReplies).not.toContain('comment.post');
+    expect(CHAT_ACTION_OF['comment.post']).toEqual({ action: 'comment', card: true });
+  });
+
   it('offers nothing to ask but reading the page when the page offers nothing', () => {
     // Act
     const offered = chatActionsFor([]);

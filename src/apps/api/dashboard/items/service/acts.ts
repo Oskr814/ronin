@@ -9,12 +9,12 @@ import type { Access, Session } from '@domains/access/types.js';
 import { settleCards } from '@domains/chat/actions/store.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
-import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction } from '../actions.js';
+import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
 import { checkBase } from '../actions/branches.js';
 import { isSpecPr, type DecideId } from '../actions/decide.js';
 import { runLinkAction } from '../actions/link.js';
 import { runDecision } from '../decision.js';
-import { expireDetails, refIssue, refNumbers } from '../detail.js';
+import { addDetailComment, expireDetails, refIssue, refNumbers } from '../detail.js';
 import { expirePersonFiles, knownPending } from '../files.js';
 import { runFilesAction } from '../files-actions.js';
 import { expireItem } from '../freshness.js';
@@ -157,6 +157,25 @@ export async function filesActionFor(person: Person, id: string, given: Record<s
   if (given.action === 'submit') expireGithub(repo);
   // Resolving a thread leaves no card (the chat does it at once): only a verdict settles one.
   if (verdict) await settled(repo, [...new Set([id, `${repo}#${ctx.prNumber}`])], verdict, person.session.login);
+
+  return done;
+}
+
+// Where a comment goes when nobody says: the page's own, an issue's or a PR's.
+export const commentOn = (on: unknown, ref: ItemRef): 'issue' | 'pr' => (on === 'issue' || on === 'pr' ? on : ref.kind === 'issue' ? 'issue' : 'pr');
+
+// A comment on the item's issue or PR, as the person: the box under its
+// conversation, and the chat's comment.post (#959).
+export async function commentFor(person: Person, id: string, on: unknown, text: unknown) {
+  const ctx = await itemContext(person.access, id);
+  if (!ctx) throw new DomainError(NO_ITEM.error, { status: 404 });
+  const repo = ctx.entry.productRepo;
+  mayAct(person, repo);
+
+  const done = await runComment(ctx.entry, ctx.detail, person.session, commentOn(on, ctx.ref), text);
+  // In the conversation right away; the read that follows confirms it.
+  addDetailComment(repo, done.number, done.comment);
+  expireDetails(repo, done.number);
 
   return done;
 }

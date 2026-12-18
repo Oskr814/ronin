@@ -2,7 +2,7 @@ import { getDb } from '@platform/db/db.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { askSpec } from '@apps/api/dashboard/spec/ask.js';
 import { stopSpecOf } from '@apps/api/dashboard/spec/stop.js';
-import { decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
+import { commentFor, decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { runReplies } from './replies.js';
 
@@ -33,6 +33,9 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return filesActionFor(person, item, { action: 'resolve', threadId: input.thread, resolved: true }, wake);
     case 'reply-comment':
       return runReplies(person, row, wake);
+    // As the box under the conversation sends it (#959).
+    case 'comment':
+      return commentFor(person, item, input.on, input.body);
     // Levantar with what to prepare, as the page's dialog sends it (#1082).
     case 'preview':
       return itemActionFor(person, item, { action: 'preview', ...(appOf ? { app: appOf } : {}), ...(str(input.text) ? { text: input.text } : {}) }, wake);

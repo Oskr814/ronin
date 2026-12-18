@@ -98,7 +98,7 @@ beforeEach(() => {
 describe('listActions', () => {
   it("offers a PR's commands, resolving conflicts first when it has them", () => {
     const actions = listActions(PR_REF, gh(), { fetchedAt: '', pr: discussion(849, { mergeable: 'CONFLICTING' }) }, 'Oskr814');
-    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'auto-merge-on', 'approve', 'request-changes', 'close-pr']);
+    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'auto-merge-on', 'approve', 'request-changes', 'close-pr', 'comment']);
     expect(actions[0]).toMatchObject({ primary: true, target: 849 });
   });
 
@@ -136,8 +136,18 @@ describe('listActions', () => {
       { fetchedAt: '', pr: discussion(849, { autoMerge: true }) },
       'Oskr814',
     );
-    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-off', 'approve', 'request-changes', 'close-pr']);
+    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-off', 'approve', 'request-changes', 'close-pr', 'comment']);
     expect(actions[0].primary).toBe(false);
+  });
+
+  it('offers Comentar, in the box under the conversation, only with an issue or a PR read (#959)', () => {
+    // Act
+    const withIssue = listActions({ kind: 'issue', number: 844 }, gh(), { fetchedAt: '', issue: discussion(844) }, 'Oskr814');
+    const unread = listActions({ kind: 'issue', number: 844 }, gh(), undefined, 'Oskr814');
+
+    // Assert
+    expect(withIssue.at(-1)).toMatchObject({ id: 'comment', label: 'Comentar', place: 'composer', confirm: true });
+    expect(ids(unread)).not.toContain('comment');
   });
 
   it("gives a blocked issue the way to unblock it, and its PR's commands aimed at the PR", () => {

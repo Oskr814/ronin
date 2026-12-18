@@ -82,6 +82,7 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
       pr: checked.pr,
       listed: checked.listed,
       ...(checked.replies ? { text: { label: 'Respuestas', value: repliesText(checked.replies.replies) } } : {}),
+      ...(checked.comment ? { on: { issue: checked.comment.on === 'issue', number: checked.comment.number } } : {}),
     });
 
     return leaveCard(db, row.id, card, checked.headSha);
