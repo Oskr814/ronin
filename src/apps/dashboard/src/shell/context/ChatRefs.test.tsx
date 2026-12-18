@@ -160,6 +160,21 @@ describe('what the page adds to the chat (#1080)', () => {
     answerSend(json({ error: 'No se pudo' }, 500));
     await waitFor(() => expect(chips()).toEqual(['luis-qa · cart.ts:12×', 'cart.ts:10–14×']));
   });
+
+  it('takes what the page puts in its box below what is written, with its lines, without sending it (#959)', async () => {
+    // Arrange
+    await open();
+    const { putInChat } = await import('@apps/dashboard/src/lib/chat/draft.js');
+    fireEvent.change(box(), { target: { value: 'Una duda:' } });
+
+    // Act
+    act(() => putInChat(ITEM, '¿Por qué se valida aquí?', LINES));
+
+    // Assert
+    expect(box().value).toBe('Una duda:\n\n¿Por qué se valida aquí?');
+    expect(chips()).toEqual(['cart.ts:10–14×']);
+    expect(posts).toEqual([]);
+  });
 });
 
 describe('a comment of the page, to the chat', () => {

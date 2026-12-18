@@ -6,12 +6,10 @@ import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted } from '../state/chat.js';
 import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
+import { chatDraft, draftFills, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
 import { ChatMeta } from './ChatMeta.js';
 import { RefChips } from './RefChips.js';
 import { slashItems, slashKey, slashMatches, slashOf, SlashMenu, type SessionAsk, type SlashItem } from './Slash.js';
-
-// What was being written, per conversation, while the person is elsewhere.
-const drafts = new Map<string, string>();
 
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
@@ -25,16 +23,20 @@ const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? c
 export function ChatBox({ item, view }: { item: string | null; view: ChatView }) {
   const me = useSession().me;
   const key = item ?? 'workspace';
-  const [text, setText] = useState(() => drafts.get(key) ?? '');
+  const [text, setText] = useState(() => chatDraft(key));
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [slashAt, setSlashAt] = useState(0);
   const failed = useRef<{ id: string; text: string } | null>(null);
+  const fills = draftFills();
   useEffect(() => {
-    setText(drafts.get(key) ?? '');
     setFiles([]);
     setError(null);
   }, [key]);
+  // Another conversation, or the page put something in this box (putInChat).
+  useEffect(() => {
+    setText(chatDraft(key));
+  }, [key, fills]);
   if (!view.canWrite) return <p className="ctx-ro">No tienes permiso para escribir aquí.</p>;
 
   const working = view.session.working !== null;
@@ -45,7 +47,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   const listed = slashMatches(text, items) ?? [];
   const write = (value: string) => {
     setText(value);
-    drafts.set(key, value);
+    keepDraft(key, value);
   };
   const ask = async (what: SessionAsk) => {
     if (!view.id) return;
@@ -72,7 +74,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
     setFiles([]);
     setChatRefs(item, []);
     setError(null);
-    drafts.delete(key);
+    keepDraft(key, '');
     queryClient.setQueryData<ChatView>(k, (c) =>
       c ? { ...c, messages: [...c.messages, { ...pendingMessage(clientId, me, sent.text, sent.files), ...(refs.length ? { refs } : {}) }] } : c,
     );

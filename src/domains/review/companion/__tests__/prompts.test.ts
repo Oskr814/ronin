@@ -1,82 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
-import { changeReply, changeText, hookText, opening, presentText, questionText, readProposed } from '../prompts.js';
+import { changeReply, changeText, hookText, opening, presentText } from '../prompts.js';
 import type { StoredChange } from '../changes-store.js';
-import type { StoredQuestion } from '../store.js';
 
-const Q: StoredQuestion = {
-  id: '1',
-  repo: 'northwind/shoppingcart',
-  pr: 12,
-  headSha: 'aaa1111222',
-  path: 'src/a.ts',
-  from: 3,
-  to: 5,
-  quote: 'const x = 40;',
-  question: '¿Por qué 40?',
-  answer: null,
-  status: 'answering',
-  error: null,
-  askedBy: 'ana-dev',
-  askedAt: '2026-12-07T00:00:00Z',
-  parentId: null,
-  proposedChange: null,
-  resolvedBy: null,
-};
 const FILE = { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3 +3 @@\n-const x = 30;\n+const x = 40;' } as never;
 
 describe("the companion's messages", () => {
-  it('asks with the lines, what was selected and the file diff', () => {
-    const text = questionText(Q, FILE, 'aaa1111222');
-
-    expect(text).toContain('`src/a.ts`, líneas 3–5 (commit aaa1111)');
-    expect(text).toContain('const x = 40;');
-    expect(text).toContain('+const x = 40;');
-    expect(text).toContain('¿Por qué 40?');
-    expect(text).toContain('respóndelo de cero');
-    expect(text).not.toContain('Ojo');
-  });
-
-  it('goes on in a thread with what was asked and answered before in it', () => {
-    // Arrange
-    const first = { ...Q, status: 'answered' as const, answer: 'Es el límite del carrito.', proposedChange: 'Subirlo a 50' };
-    const next = { ...Q, id: '2', parentId: '1', question: '¿Y si pasa de 40?' };
-
-    // Act
-    const text = questionText(next, FILE, 'aaa1111222', [first]);
-
-    // Assert
-    expect(text).toContain('ana-dev sigue la conversación sobre `src/a.ts`, líneas 3–5');
-    expect(text).toContain('**ana-dev:** ¿Por qué 40?\n\n**Tú:** Es el límite del carrito.\n\nCAMBIO: Subirlo a 50');
-    expect(text).toContain('Lo que pregunta ahora: ¿Y si pasa de 40?');
-    expect(text).not.toContain('respóndelo de cero');
-    expect(text).toContain('const x = 40;');
-  });
-
-  it('takes the change ronin offers out of its answer, and leaves an answer without one as it is', () => {
-    // Act
-    const offered = readProposed('Cambiaría el 40 por 50 en `src/a.ts`.\n\nCAMBIO: Poner 50 en vez de 40');
-    const plain = readProposed('Es el tope del carrito.');
-
-    // Assert
-    expect(offered).toEqual({ answer: 'Cambiaría el 40 por 50 en `src/a.ts`.', proposed: 'Poner 50 en vez de 40', apply: false });
-    expect(plain).toEqual({ answer: 'Es el tope del carrito.', proposed: null, apply: false });
-  });
-
-  it('tells a change the person agreed to, to make it then', () => {
-    // Act
-    const agreed = readProposed('Pongo 60 en las dos listas.\n\n**APLICAR:** Poner 60 en `src/a.ts` y `src/b.ts`');
-
-    // Assert
-    expect(agreed).toEqual({ answer: 'Pongo 60 en las dos listas.', proposed: 'Poner 60 en `src/a.ts` y `src/b.ts`', apply: true });
-  });
-
-  it('warns when the clone is on another commit', () => {
-    expect(questionText(Q, FILE, 'bbb2222333')).toContain('el clon está en bbb2222');
-  });
-
   it('reads the diff first on a PR without a session, and not when it goes on from one', () => {
-    const base = { repo: Q.repo, pr: 12, branch: 'feat/x', files: [FILE] };
+    const base = { repo: 'northwind/shoppingcart', pr: 12, branch: 'feat/x', files: [FILE] };
 
     expect(opening({ ...base, resumed: false })).toContain('+const x = 40;');
     expect(opening({ ...base, resumed: true })).not.toContain('+const x = 40;');

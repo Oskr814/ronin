@@ -1,6 +1,7 @@
 // A PR's companion (#898, part 2): the agent of the PR's workshop, kept
-// warm while someone looks at the PR, answering what's asked about lines
-// selected in Archivos.
+// warm while someone looks at the PR. What was asked of it about lines
+// selected in Archivos, before the chat took those questions (#959), is
+// still read as it was.
 
 export type PrQuestionStatus = 'pending' | 'answering' | 'answered' | 'failed';
 
@@ -26,18 +27,6 @@ export interface PrQuestion {
   proposedChange: string | null;
   // On the question that opens a thread: who resolved it. Null: open.
   resolvedBy: string | null;
-}
-
-export interface Asked {
-  repo: string;
-  pr: number;
-  headSha: string;
-  path: string;
-  from: number | null;
-  to: number | null;
-  quote: string;
-  question: string;
-  parentId?: string | null;
 }
 
 // The companion's process: one per PR.
@@ -94,7 +83,6 @@ export interface ChangeAsked {
   to: number | null;
   quote: string;
   request: string;
-  questionId?: string | null;
 }
 
 // keep: ronin puts them on a branch apart when a run of its needs the

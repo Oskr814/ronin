@@ -3,7 +3,6 @@ import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { keptChanges, keptWhere } from './kept-store.js';
 import type { ChangeActionKind, ChangeAsked, ChangePick, ChangesView, PrChange, PrChangeAction, PrChangeStatus, SendHow } from './types.js';
-import type { StoredQuestion } from './store.js';
 
 // The changes asked of a PR's companion (#898, part 6) and what's asked of
 // them, for everyone who opens the PR. One person at a time asks for
@@ -178,10 +177,6 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
   const refusal = await changeRefusal(db, asked.repo, asked.pr, by);
   if (refusal) throw new ChangeRefused(refusal);
 
-  // What ronin offered in a thread is made once.
-  if (asked.questionId && (await db.selectFrom('pr_changes').select('id').where('question_id', '=', asked.questionId).executeTakeFirst()))
-    throw new ChangeRefused('ese cambio ya se pidió');
-
   const row = await db
     .insertInto('pr_changes')
     .values({
@@ -193,7 +188,6 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
       line_to: asked.to,
       quote: asked.quote,
       request: asked.request,
-      question_id: asked.questionId ?? null,
       status: 'pending',
       asked_by: by,
     })
@@ -310,21 +304,6 @@ export async function closeChanges(db: Db, repo: string, pr: number, status: 'se
 
 export async function undoneChange(db: Db, id: string): Promise<void> {
   await db.updateTable('pr_changes').set({ status: 'undone' }).where('id', '=', id).execute();
-}
-
-// The change the person agreed to in a question's thread: asked in their
-// name, on the thread's lines, as clicking Hacer el cambio would. Why it
-// can't be (someone else has changes, some are set apart), when it can't.
-export async function askAgreedChange(db: Db, q: StoredQuestion, request: string): Promise<string | null> {
-  const asked = { repo: q.repo, pr: q.pr, headSha: q.headSha, path: q.path, from: q.from, to: q.to, quote: q.quote, request, questionId: q.id };
-  try {
-    await askChange(db, asked, q.askedBy);
-
-    return null;
-  } catch (error) {
-    if (error instanceof ChangeRefused) return error.message;
-    throw error;
-  }
 }
 
 // What's asked of the pending changes, or of the ones kept apart (#1028).
