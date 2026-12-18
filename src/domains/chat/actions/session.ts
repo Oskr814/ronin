@@ -138,17 +138,21 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
   };
 }
 
-// What a card made (#1083), for the agent to name it: «#12 (Cupones)», and the one that failed.
+// What a card made (#1083), for the agent to name it: «#12 (Cupones)». One
+// that failed keeps what it made before (#959).
 function madeOf(action: ChatAction): string {
   const created = Array.isArray(action.result?.created) ? (action.result.created as Array<{ ref?: string; title?: string }>) : [];
-  const failed = typeof action.result?.failed === 'string' ? `; no se pudo crear ${action.result.failed}` : '';
 
-  return created.length ? `: ${created.map((c) => `${c.ref ?? ''} (${c.title ?? ''})`).join(', ')}${failed}` : '';
+  return created.length ? `: ${created.map((c) => `${c.ref ?? ''} (${c.title ?? ''})`).join(', ')}` : '';
 }
 
 const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = {
   done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : `se confirmó y se hizo${madeOf(a)}`),
-  failed: (a) => `se confirmó, pero falló: ${a.error ?? 'sin motivo'}`,
+  failed: (a) => {
+    const made = madeOf(a);
+
+    return `se confirmó, pero falló: ${a.error ?? 'sin motivo'}${made ? `. Antes de fallar se hizo${made}` : ''}`;
+  },
   cancelled: (a) => (a.error ? `no se hizo: ${a.error}` : 'se canceló: no se hizo'),
   stale: (a) => `quedó sin efecto: ${a.error ?? 'ya no valía'}`,
   replaced: () => 'la reemplazó otra tarjeta',

@@ -10,7 +10,7 @@ import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { runChatAction } from './execute.js';
 import { allPending, repliesText } from './replies.js';
-import { checkIssuesAction, isIssuesAction, issuesCard, runWorkspaceAction } from './workspace.js';
+import { checkIssuesAction, failedWith, isIssuesAction, issuesCard, madeOf, runWorkspaceAction } from './workspace.js';
 
 // What the API does with what a session of the chat asked for (#1081, 3.3):
 // it checks it for who wrote the message, refuses what the page doesn't
@@ -63,7 +63,7 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
   if (isIssuesAction(row)) {
     const checked = await checkIssuesAction(row, person, db);
     if (!checked.ok) return moveChatAction(db, row.id, ['asking'], 'refused', { error: checked.why });
-    if (of.card) return leaveCard(db, row.id, await issuesCard(db, checked), null);
+    if (of.card) return leaveCard(db, row.id, await issuesCard(db, checked, madeOf(row.input.made)), null);
 
     return atOnce(db, row, () => runWorkspaceAction(person, row, checked, wake));
   }
@@ -116,7 +116,7 @@ async function atOnce(db: Db, row: ChatAction, run: (running: ChatAction) => Pro
   try {
     return await moveChatAction(db, row.id, ['running'], 'done', { result: await run(running) });
   } catch (error) {
-    return moveChatAction(db, row.id, ['running'], 'failed', { error: failureOf(error, `${row.name} ${row.id}`) });
+    return moveChatAction(db, row.id, ['running'], 'failed', failedWith(error, `${row.name} ${row.id}`));
   }
 }
 

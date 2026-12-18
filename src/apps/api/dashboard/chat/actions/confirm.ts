@@ -4,10 +4,10 @@ import { askChatAction, getChatAction, moveChatAction, type ChatAction } from '@
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import { seen } from '../viewed.js';
-import { checkChatAction, failureOf } from './check.js';
+import { checkChatAction } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
-import { checkIssuesAction, isIssuesAction, runWorkspaceAction } from './workspace.js';
+import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
 
 // What the person does on a card (#1081, 3.3): confirm it, cancel it, or
@@ -75,7 +75,7 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
     return done ? answered(done, login) : asItIs(id, login, NOT_PENDING);
   } catch (error) {
     // Failed, the card says why and offers to try again.
-    const failed = await moveChatAction(db, id, ['running'], 'failed', { error: failureOf(error, `confirmar ${id}`) });
+    const failed = await moveChatAction(db, id, ['running'], 'failed', failedWith(error, `confirmar ${id}`));
 
     return failed ? answered(failed, login) : asItIs(id, login, NOT_PENDING);
   }
@@ -105,7 +105,8 @@ export async function retryChatAction(person: Person, id: string, wake?: Wake): 
     item: row.item,
     name: row.name,
     action: row.action,
-    input: row.input,
+    // «Crear N issues» goes on from what it made (#959).
+    input: row.action === 'new-issue' ? retriedIssuesInput(row) : row.input,
     askedBy: row.askedBy,
   });
   const taken = (await takeChatAction(again.id, { wake })) ?? (await getChatAction(db, again.id));

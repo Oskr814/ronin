@@ -1,5 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import { getDb } from '@platform/db/db.js';
+import { DomainError } from '@platform/errors.js';
 import { isWorkspaceItem } from '@platform/actions/catalog/chat.js';
 import { can } from '@domains/access/team.js';
 import { itemContext } from '@apps/api/dashboard/items/service.js';
@@ -137,11 +138,22 @@ async function termOf(db: Db, issues: PlannedIssue[]): Promise<Term> {
   return terms.every((t) => t.one === terms[0]!.one) ? terms[0]! : { one: 'issue', many: 'issues', article: 'el', prefix: '#' };
 }
 
-// «Crear 3 issues»: each one whole, with its repo when there's a choice.
-export async function issuesCard(db: Db, checked: Extract<WorkspaceChecked, { ok: true }>): Promise<ChatActionCard> {
-  const { issues } = checked;
+// «Crear 3 issues»: each one whole, with its repo when there's a choice. A
+// retry's (#959) has only what's left, and says what was made already.
+export async function issuesCard(db: Db, checked: Extract<WorkspaceChecked, { ok: true }>, made: Made[] = []): Promise<ChatActionCard> {
+  const done = new Set(made.map((m) => m.index));
+  const left = checked.issues.filter((_, i) => !done.has(i));
+  const card = await plannedCard(db, checked.repos, left.length ? left : checked.issues);
+  if (!made.length) return card;
+
+  const already = `Ya se crearon: ${made.map((m) => `${m.ref} «${m.title}»`).join(', ')}. No se crean otra vez.`;
+
+  return { ...card, notes: [already, ...card.notes] };
+}
+
+async function plannedCard(db: Db, repos: string[], issues: PlannedIssue[]): Promise<ChatActionCard> {
   const term = await termOf(db, issues);
-  const where = checked.repos.length > 1;
+  const where = repos.length > 1;
   const value = issues
     .map((issue, i) => [`**${issues.length > 1 ? `${i + 1}. ` : ''}${issue.title}**${where ? ` · ${issue.entry.productRepo}` : ''}`, issue.body].join('\n\n'))
     .join('\n\n---\n\n');
@@ -155,33 +167,101 @@ export async function issuesCard(db: Db, checked: Extract<WorkspaceChecked, { ok
   };
 }
 
-interface Made {
+// One made: `index`, its place on the card; `spec`, whether its spec started.
+export interface Made {
+  index: number;
   id: string;
   ref: string;
   title: string;
   url: string;
+  spec?: boolean;
 }
 
 const refOf = (created: CreatedIssue) => (created.number !== undefined ? `#${created.number}` : (created.key ?? created.id));
 
-// One by one, as Nuevo issue; the ones made stay if one fails, and the card says which.
-async function createIssues(person: Person, issues: PlannedIssue[], wake?: Wake): Promise<Record<string, unknown>> {
-  const made: Made[] = [];
-  for (const issue of issues) {
-    try {
-      const raw = { title: issue.title, body: issue.body, after: issue.spec ? 'spec' : 'none', ...(issue.app ? { app: issue.app } : {}) };
-      const created = await createIssueFor(person.session, issue.entry, raw, wake);
-      made.push({ id: created.id, ref: refOf(created), title: issue.title, url: created.url });
-      if (issue.spec)
-        await askSpec(
-          getDb(),
-          { login: person.session.login, access: person.access },
-          { item: created.id, ...(issue.start ? { text: issue.start } : {}), app: issue.app ?? null },
-        );
-    } catch (error) {
-      if (!made.length) throw error;
+// What a card made before failing: the card's failed result keeps it, and
+// a retry carries it on (#959).
+export class IssuesFailed extends DomainError {
+  constructor(
+    message: string,
+    readonly made: Made[],
+  ) {
+    super(message, { status: 409 });
+  }
+}
 
-      return { created: made, failed: `«${issue.title}»: ${failureOf(error, `crear «${issue.title}»`)}` };
+// How a card that failed is kept: why, and what it made before (#959).
+export function failedWith(error: unknown, label: string): { error: string; result?: Record<string, unknown> } {
+  const made = error instanceof IssuesFailed ? error.made : [];
+
+  return { error: failureOf(error, label), ...(made.length ? { result: { created: made } } : {}) };
+}
+
+export function madeOf(value: unknown): Made[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.filter((m): m is Made => typeof m?.index === 'number' && typeof m?.id === 'string' && typeof m?.ref === 'string');
+}
+
+// What a retry of «Crear N issues» asks with (#959): what was made already,
+// so it isn't made again; the key each issue goes by in a tracker, the same
+// as the first try's; and since when to look on GitHub for one made by a
+// try that failed after making it.
+export function retriedIssuesInput(row: ChatAction): Record<string, unknown> {
+  const made = new Map([...madeOf(row.input.made), ...madeOf(row.result?.created)].map((m) => [m.index, m]));
+
+  return {
+    ...row.input,
+    made: [...made.values()].sort((a, b) => a.index - b.index),
+    creationKey: typeof row.input.creationKey === 'string' ? row.input.creationKey : row.id,
+    since: typeof row.input.since === 'string' ? row.input.since : row.createdAt,
+  };
+}
+
+// The tracker's key for one of a card's issues: the same on every retry.
+const keyOf = (row: ChatAction, index: number) =>
+  `chat-${String(typeof row.input.creationKey === 'string' ? row.input.creationKey : row.id)
+    .replace(/[^A-Za-z0-9-]/g, '')
+    .slice(0, 48)}-${index}`;
+
+async function startSpec(person: Person, issue: PlannedIssue, id: string): Promise<void> {
+  const who = { login: person.session.login, access: person.access };
+  await askSpec(getDb(), who, { item: id, ...(issue.start ? { text: issue.start } : {}), app: issue.app ?? null }).catch((error) => {
+    // Already there: a try before started it.
+    if (error instanceof DomainError && error.status === 409) return;
+    throw error;
+  });
+}
+
+// One by one, as Nuevo issue. What was made stays if one fails: the card
+// fails with it in its result, and Volver a intentar makes only what's left.
+async function createIssues(person: Person, row: ChatAction, issues: PlannedIssue[], wake?: Wake): Promise<Record<string, unknown>> {
+  const before = new Map(madeOf(row.input.made).map((m) => [m.index, m]));
+  const since = typeof row.input.since === 'string' ? new Date(row.input.since) : undefined;
+  const made: Made[] = [];
+  for (const [index, issue] of issues.entries()) {
+    let one = before.get(index);
+    try {
+      if (!one) {
+        const raw = {
+          title: issue.title,
+          body: issue.body,
+          after: issue.spec ? 'spec' : 'none',
+          key: keyOf(row, index),
+          ...(issue.app ? { app: issue.app } : {}),
+        };
+        const created = await createIssueFor(person.session, issue.entry, raw, wake, since);
+        one = { index, id: created.id, ref: refOf(created), title: issue.title, url: created.url };
+      }
+      made.push(one);
+      if (issue.spec && !one.spec) {
+        await startSpec(person, issue, one.id);
+        made[made.length - 1] = { ...one, spec: true };
+      }
+    } catch (error) {
+      const what = one ? `empezar el spec de «${issue.title}»` : `crear «${issue.title}»`;
+
+      throw new IssuesFailed(`No se pudo ${what}: ${failureOf(error, what)}`, made);
     }
   }
 
@@ -190,7 +270,7 @@ async function createIssues(person: Person, issues: PlannedIssue[], wake?: Wake)
 
 export async function runWorkspaceAction(person: Person, row: ChatAction, checked: WorkspaceChecked, wake?: Wake): Promise<Record<string, unknown>> {
   if (!checked.ok) throw new Error(checked.why);
-  if (row.action === 'new-issue') return createIssues(person, checked.issues, wake);
+  if (row.action === 'new-issue') return createIssues(person, row, checked.issues, wake);
   if (row.action === 'attention') {
     const repos = (await workspaceRepos(getDb(), workspaceIdOf(row.item), person.access)).map((e) => e.productRepo);
 

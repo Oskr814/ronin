@@ -8,7 +8,7 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { issueResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import type { Wake } from './types.js';
-import { createIssueAs } from './issue-writes.js';
+import { createIssueAs, findCreatedAs } from './issue-writes.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { createCommand } from '@platform/commands/store.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
@@ -111,14 +111,19 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
 }
 
 // `delegate`: what hands the new issue to ronin, in the model (B5c, #838).
+// `since`: a retry's (#959), which takes the same issue made since then
+// instead of making it again.
 export async function createFromDashboard(
   entry: RepoEntry,
   session: Session,
   issue: NewIssue,
   delegate: (number: number) => Promise<void>,
   wake: Wake = async () => {},
+  since?: Date,
 ): Promise<{ id: string; number: number; url: string }> {
-  const created = await createIssueAs(session.login, entry.productRepo, { title: issue.title, body: issue.body });
+  const asked = { title: issue.title, body: issue.body };
+  const made = since ? await findCreatedAs(session.login, entry.productRepo, asked, since) : null;
+  const created = made ?? (await createIssueAs(session.login, entry.productRepo, asked));
   if (issue.after === 'assign') await delegate(created.number);
   // A spec (#772) is asked for by the dashboard right after, as from the
   // issue's Acciones; a spike, here, the same way (items/actions/ask.ts).

@@ -37,6 +37,30 @@ export async function closeIssueAs(login: string, repo: string, number: number, 
   return { url: work.url };
 }
 
+// An issue the same as `issue`, made by the person since `since`: what a
+// retry looks for before creating, since createAs takes no key and a
+// failure may come after the issue was made (#959). The last changed first,
+// as the tracker lists them; null if there's none.
+export async function findCreatedAs(
+  login: string,
+  repo: string,
+  issue: { title: string; body: string },
+  since: Date,
+): Promise<{ number: number; url: string } | null> {
+  const { numbered, as } = await writer(login, repo);
+  const open = await numbered.issues.openWorks({ first: 30, project: numbered.project });
+  const same = open.find(
+    (work) =>
+      work.title === issue.title &&
+      work.body.trim() === issue.body.trim() &&
+      work.createdAt.getTime() >= since.getTime() &&
+      (!as || !work.author || work.author.id === as.id),
+  );
+  const number = same ? workNumber(numbered, same) : null;
+
+  return same && number !== null ? { number, url: same.url } : null;
+}
+
 export async function createIssueAs(login: string, repo: string, issue: { title: string; body: string }): Promise<{ number: number; url: string }> {
   const { numbered, as } = await writer(login, repo);
   const work = await numbered.issues.createAs({ ...issue, project: numbered.project }, as);
