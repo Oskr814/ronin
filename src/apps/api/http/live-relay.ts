@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Hono } from 'hono';
 import { getDb } from '@platform/db/db.js';
 import type { Access, Session } from '@domains/access/types.js';
+import { RELAY_KEY, RELAY_LOGIN } from '@domains/previews/live-edit/relay.js';
 import { relayedBy } from '@domains/previews/live-edit/store.js';
 import { liveRelayRoutes, type LiveRelayEnv } from '@apps/api/dashboard/live-relay.js';
 import { wake } from '../routes.js';
@@ -13,8 +14,6 @@ import { answer } from './hono.js';
 // and only the conversation of the preview's PR (dashboard/live-relay.ts).
 
 export const LIVE_RELAY_PREFIX = '/api/live-relay/';
-export const RELAY_KEY = 'x-ronin-relay';
-export const RELAY_LOGIN = 'x-ronin-relay-login';
 
 const app = new Hono<LiveRelayEnv>().notFound((c) => c.json({ error: 'no existe' }, 404)).route('/api/live-relay/:session', liveRelayRoutes({ wake }));
 

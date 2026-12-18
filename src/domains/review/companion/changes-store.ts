@@ -193,8 +193,6 @@ export async function askChange(db: Db, asked: ChangeAsked, by: string): Promise
       line_to: asked.to,
       quote: asked.quote,
       request: asked.request,
-      page: asked.page ?? null,
-      pick: asked.pick ? JSON.stringify(asked.pick) : null,
       question_id: asked.questionId ?? null,
       status: 'pending',
       asked_by: by,

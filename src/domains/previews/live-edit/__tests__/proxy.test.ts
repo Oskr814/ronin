@@ -4,8 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cookieValue, COOKIE, createLiveProxy, injectLoader, samePath, withoutOurCookie, type Viewer } from '../proxy.js';
-import type { ChatRelay } from '../relay.js';
+import { cookieValue, COOKIE, createLiveProxy, injectLoader, samePath, withoutOurCookie, type Relay, type Viewer } from '../proxy.js';
 
 const listen = (server: Server) => new Promise<number>((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
 
@@ -36,14 +35,9 @@ describe('the proxy in front of the app', () => {
   let proxy: Server;
   let base: string;
   let seen: Array<{ url: string; cookie?: string }>;
-  const session = {
-    view: vi.fn((viewer: Viewer) => ({ owner: viewer.login, role: viewer.role })),
-    onChange: vi.fn(() => () => {}),
-    ask: vi.fn(async () => {}),
-    undo: vi.fn(async () => {}),
-    finish: vi.fn(async () => {}),
-    discard: vi.fn(async () => {}),
-  };
+  // The dashboard's API, as the process asks it (relay.ts).
+  const relay = vi.fn<Relay>(async (asked) => ({ status: 200, type: 'application/json; charset=utf-8', body: JSON.stringify({ asked: asked.path }) }));
+  const touch = vi.fn();
   let tokens: Map<string, Viewer>;
 
   beforeEach(async () => {
@@ -67,7 +61,8 @@ describe('the proxy in front of the app', () => {
     writeFileSync(join(web, 'loader.js'), '/* loader */');
     proxy = createLiveProxy({
       target,
-      session: session as unknown as ChatRelay,
+      relay,
+      touch,
       enter: async (token) => {
         const viewer = tokens.get(token) ?? null;
         tokens.delete(token);
@@ -119,40 +114,56 @@ describe('the proxy in front of the app', () => {
     expect(await (await fetch(`${base}/__ronin/loader.js`, { headers: { cookie } })).text()).toBe('/* loader */');
   });
 
-  it('takes requests from who can write, with the chat header only, as theirs', async () => {
+  it("hands the chat's API to the dashboard's as whoever entered, a change only with the chat header (#1084)", async () => {
+    // Arrange
+    relay.mockClear();
+    touch.mockClear();
     const { cookie } = await enter('own');
-    const ask = (headers: Record<string, string>) =>
-      fetch(`${base}/__ronin/api/ask`, {
-        method: 'POST',
-        headers: { cookie, 'content-type': 'application/json', ...headers },
-        body: JSON.stringify({ text: 'Más aire', pick: { label: '<div>' }, page: '/pedidos' }),
-      });
+    const body = JSON.stringify({ clientId: 'm1', text: 'Más aire', mode: 'change' });
+    const write = (headers: Record<string, string>) =>
+      fetch(`${base}/__ronin/api/chat/messages`, { method: 'POST', headers: { cookie, 'content-type': 'application/json', ...headers }, body });
 
-    expect((await ask({})).status).toBe(403);
-    expect((await ask({ 'x-ronin-live': '1' })).status).toBe(200);
-    expect(session.ask).toHaveBeenCalledWith({ text: 'Más aire', pick: { label: '<div>' }, page: '/pedidos' }, 'ana-dev');
+    // Act
+    const bare = await write({});
+    const written = await write({ 'x-ronin-live': '1' });
+    const read = await fetch(`${base}/__ronin/api/chat?before=4`, { headers: { cookie } });
+    const elsewhere = await fetch(`${base}/__ronin/api/../settings`, { headers: { cookie } });
+
+    // Assert
+    expect([bare.status, written.status, read.status, elsewhere.status]).toEqual([403, 200, 200, 404]);
+    expect(await read.json()).toEqual({ asked: 'chat?before=4' });
+    expect(relay.mock.calls.map(([asked]) => asked)).toEqual([
+      { method: 'POST', path: 'chat/messages', body, login: 'ana-dev' },
+      { method: 'GET', path: 'chat?before=4', body: null, login: 'ana-dev' },
+    ]);
+    expect(touch).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the chat to anyone else, read-only', async () => {
+  it('says so when the API does not answer', async () => {
+    // Arrange
     const { cookie } = await enter('see');
+    relay.mockRejectedValueOnce(new Error('ECONNREFUSED'));
 
-    const state = await (await fetch(`${base}/__ronin/api/state`, { headers: { cookie } })).json();
-    const post = await fetch(`${base}/__ronin/api/undo`, { method: 'POST', headers: { cookie, 'x-ronin-live': '1' } });
+    // Act
+    const res = await fetch(`${base}/__ronin/api/chat`, { headers: { cookie } });
 
-    expect(state).toEqual({ owner: 'luis-qa', role: 'viewer' });
-    expect(post.status).toBe(403);
-    expect(await post.json()).toEqual({ error: 'pedir cambios es de quien puede escribir en el repositorio' });
+    // Assert
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'No se pudo hablar con ronin. Se puede volver a intentar.' });
   });
 
   it('has no way in for anyone without the chat, not even the old control channel', async () => {
+    // Arrange
+    relay.mockClear();
+
     // Act
     const control = await fetch(`${base}/__ronin/control/discard`, { method: 'POST', headers: { 'x-ronin-control': 'algo' } });
     const chat = await fetch(`${base}/__ronin/chat`);
+    const api = await fetch(`${base}/__ronin/api/chat`);
 
     // Assert
-    expect(control.status).toBe(403);
-    expect(chat.status).toBe(403);
-    expect(session.discard).not.toHaveBeenCalled();
+    expect([control.status, chat.status, api.status]).toEqual([403, 403, 403]);
+    expect(relay).not.toHaveBeenCalled();
   });
 
   it('passes a websocket through to the app', async () => {
