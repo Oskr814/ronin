@@ -73,7 +73,7 @@ export const CHAT_ACTIONS = {
     input: z
       .object({
         body: text.describe('El comentario, en Markdown: sale a nombre de la persona'),
-        on: z.enum(['issue', 'pr']).optional().describe('Dónde: "issue" o "pr"; sin él, el de la página'),
+        on: z.enum(['issue', 'pr']).describe('Dónde: "issue" o "pr". Si la persona dice «en este issue» o está en la página del issue, "issue"'),
       })
       .strict(),
   },
