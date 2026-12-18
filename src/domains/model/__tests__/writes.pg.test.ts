@@ -331,6 +331,26 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     expect(written).toEqual([`Que sume el IVA\n\n## Spec\n\n${links}\n`]);
   });
 
+  // A request's work whose spec merged, with its plan cut before its slices:
+  // without the mark the tick took it as a direct issue and never planned it again.
+  it('marks the work of a merged spec as planned, before its plan leaves any slice', async () => {
+    // Arrange
+    const tracking = new ModelWrites({
+      db,
+      repo: REPO,
+      source: 'tick',
+      integrations: { issues: async () => ({ get: async () => ({ body: '' }), updateBody: async () => {} }) as never, code: async () => ({}) as never },
+    });
+
+    // Act
+    await tracking.addSpecLinks(12, '- [docs/ronin/specs/a.md](https://github.com/northwind/shoppingcart/blob/main/docs/ronin/specs/a.md)');
+
+    // Assert
+    const { options } = await db.selectFrom('works').select('options').where('id', '=', work).executeTakeFirstOrThrow();
+    expect(options).toMatchObject({ planned: true });
+    expect(await tasks()).toEqual([]);
+  });
+
   // #501, B6a: the tick works a work of another tracker by its issue there,
   // without importing anything.
   describe('a work of another tracker', () => {

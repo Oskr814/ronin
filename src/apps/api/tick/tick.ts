@@ -67,7 +67,7 @@ export {
   spikeJobs,
   updateJobs,
 } from './steps/issue-commands.js';
-export { planIssue, runIssueStep } from './steps/plan-issue.js';
+export { planIssue, runIssueStep, specPathsOfIssue } from './steps/plan-issue.js';
 
 // Best-effort — prints "unknown" rather than throwing if this checkout ever
 // runs without a .git dir (e.g. a packaged install). Exists so a stale

@@ -21,6 +21,7 @@ import {
   closeWork,
   finishIfMerged,
   incrementWorkAttempts,
+  markPlanned,
   readSlices,
   releaseRunner,
   resetWorkAttempts,
@@ -430,13 +431,13 @@ export class ModelWrites {
     return workOfChange(this.deps.db, this.deps.repo, prNumber);
   }
 
-  // A merged spec's links at the end of its work's issue (#501, B7c), on any tracker: under "## Spec",
-  // once. Returns the issue's description as it stays, where a later plan reads the spec's files from.
+  // A merged spec's links at the end of its work's issue (#501, B7c), under "## Spec", once; the work goes by its
+  // spec from now on, even if its plan is cut. Returns the issue's description, where a later plan reads the spec from.
   async addSpecLinks(target: WorkTarget, links: string): Promise<string> {
     const { work, issues } = await this.issuesOf(target, 'escribir en');
-    const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
+    await markPlanned(this.deps.db, work.id);
 
-    return appendSpecLinks(issues, ref, links);
+    return appendSpecLinks(issues, { connectionId: work.connectionId, kind: 'work', id: work.externalId }, links);
   }
 
   private async issuesOf(target: WorkTarget, what: string): Promise<{ work: WorkRef; issues: IssuesIntegration }> {

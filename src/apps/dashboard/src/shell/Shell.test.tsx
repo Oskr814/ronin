@@ -692,6 +692,32 @@ describe('the shell, in React', () => {
     expect(JSON.parse(posts[0].body!)).toMatchObject({ title: 'El cupón no se aplica', type: '2' });
   });
 
+  // A repo added to the workspace after the sidebar read its tracker: the dialog reads it again.
+  it("says the workspace's tracker for a repo the sidebar's last read didn't have yet", async () => {
+    const types = [
+      { id: '2', name: 'Historia', default: false },
+      { id: '3', name: 'Tarea', default: true },
+    ];
+    let repos: string[] = [];
+    const before = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/tracker') return json({ queues: [{ workspace: 'tienda', name: 'Tienda', label: 'JIRA · SHOP', repos, issues: [], types }] });
+      return before(input, init);
+    });
+    const { container } = await open('/');
+    const { queryClient, TRACKER_KEY } = await import('./state.js');
+    await waitFor(() => expect(queryClient.getQueryData(TRACKER_KEY)).toBeTruthy());
+    repos = ['acme/tienda'];
+
+    fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+
+    const help = () => container.ownerDocument.querySelector('.dlg-new .help')?.textContent;
+    await waitFor(() => expect(help()).toContain('Se crea en JIRA · SHOP'));
+    expect((container.ownerDocument.getElementById('ni-type') as HTMLSelectElement).value).toBe('3');
+  });
+
   it('in personal mode, delegates the new issue and offers no /spike or /spec (#503)', async () => {
     snap = { ...SNAP, install: { preset: 'personal', people: 'one', ownAccount: true, takes: 'delegated', webhooks: false, probe: true, previews: 'local' } };
     const { container } = await open('/');
