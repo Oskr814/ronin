@@ -452,6 +452,8 @@ export interface SpecMessagesTable {
   changed: ColumnType<unknown, string | undefined, string>;
   created_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;
+  // What the page offered who wrote it (#1086): { conversation, actions: [{ action, item }] }.
+  offered: ColumnType<unknown, string | null | undefined, string | null>;
 }
 
 export interface SpecPrototypesTable {
@@ -487,6 +489,100 @@ export interface SpecPrototypeAsksTable {
   told: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;
+}
+
+// The chat with ronin (#1079, domains/chat): an item's conversation, the
+// team's, or a person's own in a workspace.
+export interface ConversationsTable {
+  id: Generated<string>;
+  kind: string;
+  repo: string | null;
+  workspace_id: string | null;
+  owner: string | null;
+  title: string | null;
+  created_at: ColumnType<Date, string | undefined, never>;
+  active_at: Stamp;
+}
+
+// The items that open each one: an issue and its PR, the same.
+export interface ConversationItemsTable {
+  item: string;
+  conversation_id: string;
+  kind: string;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
+export interface ConversationMessagesTable {
+  conversation_id: string;
+  n: number;
+  client_id: string | null;
+  kind: string;
+  author: string | null;
+  session_login: string | null;
+  reply_to: number | null;
+  text: string;
+  status: string;
+  mode: string | null;
+  skill: string | null;
+  steps: ColumnType<unknown, string | undefined, string>;
+  attachments: ColumnType<unknown, string | undefined, string>;
+  refs: ColumnType<unknown, string | undefined, string>;
+  page_url: string | null;
+  card: ColumnType<unknown, string | null | undefined, string | null>;
+  event: ColumnType<unknown, string | null | undefined, string | null>;
+  visible_to: string | null;
+  created_at: ColumnType<Date, string | undefined, never>;
+  ended_at: MaybeStamp;
+  // What the page offered who wrote it (#1081): [{ action, item }].
+  offered: ColumnType<unknown, string | null | undefined, string | null>;
+}
+
+// What ronin asks for from the chat (#1081): done at once or a card.
+export interface ChatActionsTable {
+  id: Generated<string>;
+  created_at: ColumnType<Date, string | undefined, never>;
+  updated_at: Stamp;
+  conversation_id: string;
+  message_n: number | null;
+  repo: string;
+  item: string;
+  name: string;
+  action: string;
+  input: ColumnType<unknown, string | undefined, string>;
+  asked_by: string;
+  head_sha: string | null;
+  card: ColumnType<unknown, string | null | undefined, string | null>;
+  status: string;
+  decided_by: string | null;
+  result: ColumnType<unknown, string | null | undefined, string | null>;
+  error: string | null;
+  // Asked from a spec's conversation (#1086): its session, and ronin's answer that asked.
+  spec_session_id: ColumnType<string | null, string | null | undefined, string | null>;
+  spec_message_n: ColumnType<number | null, number | null | undefined, number | null>;
+}
+
+// Each person's session of ronin in a conversation.
+export interface ConversationSessionsTable {
+  conversation_id: string;
+  login: string;
+  status: Generated<string>;
+  pid: number | null;
+  agent: string | null;
+  agent_session: string | null;
+  checkout: string | null;
+  mode: Generated<string>;
+  model: string | null;
+  effort: string | null;
+  context_used: number | null;
+  context_window: number | null;
+  context_from: Generated<number>;
+  told_n: Generated<number>;
+  read_n: Generated<number>;
+  waiting: ColumnType<unknown, string | null | undefined, string | null>;
+  cost_usd: Generated<number>;
+  agent_ms: Generated<number>;
+  error: string | null;
+  active_at: Stamp;
 }
 
 export interface LiveTokensTable {
@@ -579,6 +675,9 @@ export interface PrChangesTable {
   pick: ColumnType<ChangePickColumn | null, string | null | undefined, string | null>;
   // Made from what ronin offered in a question's thread.
   question_id: string | null;
+  // Made in a chat (0085): the message that asked for it. Null for the companion's.
+  conversation_id: string | null;
+  message_n: number | null;
 }
 
 type ChangePickColumn = { label: string; selector?: string; component?: string; file?: string };
@@ -1027,6 +1126,11 @@ export interface Database {
   live_sessions: LiveSessionsTable;
   live_requests: LiveRequestsTable;
   live_tokens: LiveTokensTable;
+  conversations: ConversationsTable;
+  conversation_items: ConversationItemsTable;
+  conversation_messages: ConversationMessagesTable;
+  conversation_sessions: ConversationSessionsTable;
+  chat_actions: ChatActionsTable;
   spec_sessions: SpecSessionsTable;
   follows: FollowsTable;
   spec_messages: SpecMessagesTable;

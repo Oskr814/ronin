@@ -1,0 +1,205 @@
+import type { Attachment } from '@platform/agents/conversation/attachments.js';
+
+// The chat with ronin (#1079), as its tables keep it (store.ts).
+
+export type ConversationKind = 'item' | 'workspace';
+
+export interface Conversation {
+  id: string;
+  kind: ConversationKind;
+  // The item's; in a workspace's, the one ronin reads.
+  repo: string | null;
+  // Only a workspace's: whose it is, the only one who sees it.
+  workspaceId: string | null;
+  owner: string | null;
+  title: string | null;
+  // The items that open it, by their dashboard id.
+  items: string[];
+  createdAt: string;
+  activeAt: string;
+}
+
+// An item of the dashboard, with the others its conversation may already be under.
+export interface ItemPlace {
+  item: string;
+  kind: 'issue' | 'change';
+  // An issue's PRs; a PR's issue.
+  related: string[];
+}
+
+export type ChatMode = 'ask' | 'change';
+
+// As every conversation with ronin has them (ui/components/conversation/types.ts).
+export type ChatStatus = 'queued' | 'told' | 'taken' | 'working' | 'done' | 'failed' | 'notice';
+
+// What a message refers to (#1080). Lines, by where they are. A comment, by
+// its id and with what the person saw of it: ronin reads it as data, and
+// what it does with it (reply, resolve) reads the change again.
+export type ChatRef = CommentRef | PreviewRef | { kind: 'code'; path: string; from: number; to: number; sha: string };
+
+// Written from the preview (#1084): the app's page the person was on, and the
+// element of it they pointed at. Its text is the app's: data for ronin.
+export interface PreviewRef {
+  kind: 'preview';
+  // The path and query, never a host.
+  page: string;
+  element?: PreviewElement;
+}
+
+export interface PreviewElement {
+  // Its tag and text, and where it comes from when the app's development build says.
+  label: string;
+  selector?: string;
+  component?: string;
+  file?: string;
+}
+
+export interface CommentRef {
+  kind: 'comment';
+  // A comment of a thread of the code, a general comment, or a review's text.
+  source: 'thread' | 'comment' | 'review';
+  // The one a reply goes to: `review-comment:<n>`, `<n>` or `review:<n>`.
+  id: string;
+  // A thread's, to resolve it: `thread:<node>`.
+  thread?: string;
+  author: string;
+  // A thread's place in the code.
+  path?: string;
+  line?: number;
+  url?: string;
+  // What it said: a thread's comments in order, or the one.
+  said: Array<{ author: string; body: string }>;
+}
+
+// What ronin proposes, for a person to confirm or choose.
+export interface ChatCard {
+  kind: 'confirm' | 'options';
+  title: string;
+  body?: string;
+  options: Array<{ id: string; label: string; primary?: boolean }>;
+  state: 'open' | 'done' | 'cancelled' | 'failed';
+  chosen?: string;
+  result?: { text: string; href?: string };
+  // What runs when it's confirmed, by its name (#1081).
+  action?: { name: string; args: unknown };
+}
+
+// An action the page offered who wrote a message (#1081), and the item it acts on.
+export interface ChatOffer {
+  action: string;
+  item: string;
+}
+
+export interface ChatMessage {
+  n: number;
+  kind: 'person' | 'ronin' | 'system';
+  author: string | null;
+  sessionLogin: string | null;
+  replyTo: number | null;
+  text: string;
+  status: ChatStatus;
+  mode: ChatMode | null;
+  skill: string | null;
+  steps: string[];
+  attachments: Attachment[];
+  refs: ChatRef[];
+  pageUrl: string | null;
+  card: ChatCard | null;
+  event: { code: string; data?: unknown } | null;
+  visibleTo: string | null;
+  createdAt: string;
+  endedAt: string | null;
+  // A person's: what the page offered them when they sent it; null when nothing was read.
+  offered?: ChatOffer[] | null;
+}
+
+export type NewMessage = Pick<ChatMessage, 'kind' | 'text' | 'status'> &
+  Partial<
+    Pick<
+      ChatMessage,
+      'author' | 'sessionLogin' | 'replyTo' | 'mode' | 'skill' | 'attachments' | 'refs' | 'pageUrl' | 'card' | 'event' | 'visibleTo' | 'offered'
+    >
+  > & {
+    // The page's own id of it: the same one again isn't written twice.
+    clientId?: string;
+  };
+
+export type MessagePatch = Partial<Pick<ChatMessage, 'text' | 'status' | 'steps' | 'card' | 'event'>>;
+
+export interface ChatSession {
+  conversationId: string;
+  login: string;
+  status: 'idle' | 'starting' | 'open';
+  pid: number | null;
+  agent: string | null;
+  agentSession: string | null;
+  checkout: string | null;
+  mode: ChatMode;
+  // Null: the workspace's.
+  model: string | null;
+  effort: string | null;
+  // Tokens; null while the agent doesn't say.
+  contextUsed: number | null;
+  contextWindow: number | null;
+  contextFrom: number;
+  toldN: number;
+  readN: number;
+  // Why it waits, as the page says it; null when it doesn't.
+  waiting: { text: string } | null;
+  costUsd: number;
+  agentMs: number;
+  error: string | null;
+  activeAt: string;
+}
+
+export type SessionPatch = Partial<Omit<ChatSession, 'conversationId' | 'login' | 'readN' | 'activeAt'>> & { active?: true };
+
+// What worker.ts and the process it starts are asked for: a person's session
+// of a conversation, on the code of `repo`, and the open branch its item has.
+export interface ChatDaemonRequest {
+  repo: string;
+  conversation: string;
+  login: string;
+  branch: string | null;
+}
+
+// What a session's process is told while it's up: to stop the answer under
+// way, to make room for another session, or the branch its item has now.
+export interface ChatControl {
+  conversation: string;
+  login: string;
+  stop?: true;
+  pause?: true;
+  branch?: string | null;
+}
+
+// What the conversation is about, as its agent reads it (about.ts).
+export interface ItemText {
+  key: string;
+  title: string;
+  body: string;
+  url: string | null;
+  comments: Array<{ author: string | null; at: string; body: string }>;
+}
+
+export interface ChangeText {
+  key: string;
+  title: string;
+  body: string;
+  // Its branch is in another repo: its code isn't in the checkout.
+  fromFork: boolean;
+  files: Array<{ path: string; status: string; additions: number; deletions: number; patch?: string }>;
+}
+
+export interface About {
+  items: ItemText[];
+  change: ChangeText | null;
+}
+
+// A person's own conversation, as their history lists it.
+export interface HistoryEntry {
+  id: string;
+  title: string | null;
+  activeAt: string;
+  unread: boolean;
+}

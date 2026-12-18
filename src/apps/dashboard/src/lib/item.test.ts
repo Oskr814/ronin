@@ -15,7 +15,7 @@ describe('docTabsOf', () => {
 
     const tabs = docTabsOf(ISSUE, d, false);
 
-    expect(tabs.map(([k]) => k)).toEqual(['pr', 'pr:190', 'issue', 'files']);
+    expect(tabs.map(([k]) => k)).toEqual(['pr', 'pr:190', 'issue', 'files', 'corridas']);
     expect(tabs[1][1]).toBe('Pull request #190');
   });
 
@@ -28,6 +28,7 @@ describe('docTabsOf', () => {
       ['prs', 'Pull requests'],
       ['issue', 'Issue'],
       ['files', 'Archivos'],
+      ['corridas', 'Corridas'],
     ]);
   });
 
@@ -36,6 +37,34 @@ describe('docTabsOf', () => {
 
     const tabs = docTabsOf(ISSUE, d, false);
 
-    expect(tabs.map(([k]) => k)).toEqual(['pr', 'files']);
+    expect(tabs.map(([k]) => k)).toEqual(['pr', 'files', 'corridas']);
+  });
+});
+
+// An issue with a spec opens on its draft (#1086).
+describe('docTabsOf, with a spec', () => {
+  it('opens on Spec while it goes on, before it has a pull request', () => {
+    const item = { ...ISSUE, spec: { id: 's1', working: false } } as Snapshot['items'][number];
+    const d = { issue: { number: 123 }, spec: { id: 's1', status: 'open', outcome: null } } as unknown as ItemDetail;
+
+    const tabs = docTabsOf(item, d, false);
+
+    expect(tabs.map(([k]) => k)).toEqual(['spec', 'issue', 'files', 'corridas']);
+  });
+
+  it('keeps it first once approved, with the pull requests of its slices', () => {
+    const d = { issue: { number: 123 }, pr: { number: 212 }, spec: { id: 's1', status: 'closed', outcome: 'merged' } } as unknown as ItemDetail;
+
+    const tabs = docTabsOf(ISSUE, d, false);
+
+    expect(tabs.map(([k]) => k)).toEqual(['spec', 'pr', 'issue', 'files', 'corridas']);
+  });
+
+  it('has none for a stopped one: its draft was deleted', () => {
+    const d = { issue: { number: 123 }, spec: { id: 's1', status: 'closed', outcome: 'stopped' } } as unknown as ItemDetail;
+
+    const tabs = docTabsOf(ISSUE, d, false);
+
+    expect(tabs.map(([k]) => k)).toEqual(['issue', 'corridas']);
   });
 });

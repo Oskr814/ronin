@@ -319,8 +319,11 @@ a {
 }
 
 .shell {
+  --side-w: 288px;
+  /* The chat's width: dragged by its edge, 300–640 px (shell/state/chat.ts). */
+  --chat-w: 400px;
   display: grid;
-  grid-template-columns: 288px minmax(0, 1fr) 316px;
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--chat-w);
   grid-template-rows: minmax(0, 1fr) 30px;
   height: 100vh;
 }
@@ -341,6 +344,111 @@ a {
   justify-content: space-between;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-3) var(--s-2);
+}
+/* The sidebar folded to a rail of icons (#1077): « and [ fold it. A phone has no rail. */
+.brand .seal {
+  margin-left: auto;
+}
+.side-fold {
+  flex: none;
+  padding: 2px var(--s-2);
+  border-radius: 5px;
+  color: var(--muted);
+}
+.side-fold:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail-col {
+  display: none;
+}
+@media (max-width: 760px) {
+  .side-fold {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .shell.rail {
+    --side-w: 52px;
+  }
+  .shell.rail .side > :not(.rail-col) {
+    display: none;
+  }
+  .shell.rail .rail-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 0;
+    padding: var(--s-3) 0;
+  }
+}
+.rail-list,
+.rail-repo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-1);
+}
+.rail-list {
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rail-repo,
+.rail-col .rail-open {
+  flex: none;
+  position: relative;
+  margin-top: var(--s-3);
+}
+.rail-repo::before,
+.rail-open::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--s-2));
+  left: calc(50% - 12px);
+  width: 24px;
+  border-top: 1px solid var(--rule);
+}
+.rail-col button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.rail-col button:hover,
+.rail-col button[aria-current='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail-col button:focus-visible {
+  outline-offset: -2px;
+}
+.rail-col svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The button's tooltip, not the icon's own. */
+.rail-col button > * {
+  pointer-events: none;
+}
+.rail-col .dot {
+  margin: 0;
+}
+.rail-col .ws-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11px;
 }
 /* The workspace and its menu (#708): rows of the same height, the dashboard's spacing. */
 .ws-trigger {
@@ -1273,8 +1381,42 @@ select,
   color: var(--ink-2);
   align-items: center;
 }
-.head .state .chip {
+.head .state > .chip,
+.head .state .chip-m {
   margin-right: calc(var(--s-2) * -1);
+}
+/* A chip with its detail in a dropdown: the whole chip opens it, or its ▾
+   when the chip is a link. */
+.chip-m {
+  position: relative;
+  display: inline-flex;
+}
+.head .state .chip a,
+.head .state a.chip {
+  color: inherit;
+  text-decoration: none;
+}
+.head .state .chip a:hover,
+.head .state a.chip:hover {
+  text-decoration: underline;
+}
+.chip-m .chip > button {
+  margin-left: var(--s-1);
+  color: inherit;
+}
+/* What runs on the item, with its clock. */
+.run-l .dot {
+  margin: 0;
+  width: 8px;
+  height: 8px;
+}
+.run-l .dot.live {
+  width: 9px;
+  height: 9px;
+}
+.run-l .m {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .gh {
   display: inline-flex;
@@ -1351,6 +1493,12 @@ select,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* ronin says its work is blocked, in the chat (#1085). */
+.msg.ai .blk {
+  color: var(--crit);
+  font-weight: 600;
+}
+
 .blockbar {
   flex: none;
   display: flex;
@@ -1366,6 +1514,20 @@ select,
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  padding: 0;
+  background: none;
+}
+.blockbar .why .ask {
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+/* A notice of something a person decided (a pause), not of something wrong. */
+.blockbar.calm {
+  background: var(--side);
+}
+.blockbar.calm .why b {
+  color: var(--ink);
 }
 .blockbar .btn-s {
   flex: none;
@@ -2038,7 +2200,8 @@ details.ev-box .tc {
   padding: var(--s-2);
   z-index: 20;
 }
-.menu button {
+/* A menu's items; the preview's panel (#1082) keeps its own buttons. */
+.menu button:where(:not(.pvpop *)) {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 1px var(--s-3);
@@ -2046,8 +2209,8 @@ details.ev-box .tc {
   padding: var(--s-2) var(--s-2);
   border-radius: 5px;
 }
-.menu button:hover,
-.menu button:focus-visible {
+.menu button:where(:not(.pvpop *)):hover,
+.menu button:where(:not(.pvpop *)):focus-visible {
   background: var(--hover);
 }
 .menu b {
@@ -2066,6 +2229,31 @@ details.ev-box .tc {
   grid-column: 1 / -1;
   color: var(--muted);
   font-size: 12px;
+}
+/* A dropdown that only tells something: a chip's detail, the runner in the status bar. */
+.menu.info {
+  max-height: min(70vh, 480px);
+  overflow: auto;
+  padding: var(--s-3) var(--s-4);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink);
+  white-space: normal;
+}
+.menu.info.start {
+  left: 0;
+  right: auto;
+}
+.menu.info section + section {
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+.menu.info h3 {
+  margin: 0 0 var(--s-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
 }
 #act {
   align-items: center;
@@ -2352,43 +2540,488 @@ details.ev-box .tc {
   transition: opacity 0.08s;
 }
 
-/* context */
+/* The right column: the chat with ronin (#1078). Without a bar on top:
+   its buttons float in the corner, and its left edge is dragged to make it
+   wider. Over the whole center, or hidden with a button on the right edge;
+   where it has no room of its own, shown over the page. */
 .ctx {
+  position: relative;
   grid-row: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   border-left: 1px solid var(--rule);
-  background: var(--side);
-  overflow: auto;
+  background: var(--bg);
+  overflow: hidden;
   min-height: 0;
 }
-.ctx-inline {
+.shell.chat-hidden,
+.shell.chat-over {
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
+}
+.shell.chat-hidden .ctx {
   display: none;
-  border-top: 1px solid var(--rule);
-  background: var(--side);
 }
-:is(.ctx, .ctx-inline) section {
-  padding: var(--s-4) var(--s-4);
-  border-bottom: 1px solid var(--rule);
+.shell.chat-full {
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
 }
-:is(.ctx, .ctx-inline) h3 {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  margin: 0 0 var(--s-2);
+.shell.chat-full .center {
+  display: none;
 }
-:is(.ctx, .ctx-inline) .title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
-  margin: var(--s-1) 0 var(--s-2);
-  overflow-wrap: anywhere;
+.shell.chat-full .ctx {
+  grid-column: 2;
+  border-left: 0;
 }
-:is(.ctx, .ctx-inline) .links {
+.shell.chat-full .ctx .cv {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.shell.chat-over .ctx {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 30px;
+  z-index: 30;
+  width: min(var(--chat-w), 92vw);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 0.45);
+}
+.shell.chat-over .chat-grip {
+  display: none;
+}
+/* Its buttons, in a row of their own above what scrolls: a long answer
+   goes under the row, never under the buttons. */
+.ctx-tools {
+  z-index: 3;
   display: flex;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  font-size: 12.5px;
+  justify-content: flex-end;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-3) 0;
+  background: var(--bg);
+}
+.ctx-tools > button,
+.ctx-hist > button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  background: var(--bg);
   color: var(--muted);
+}
+.ctx-tools > button:hover,
+.ctx-hist > button:hover,
+.ctx-hist > button[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ctx-tools svg,
+.chat-open svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ctx-scroll {
+  overflow: auto;
+  min-height: 0;
+  padding: var(--s-2) var(--s-4) 0;
+}
+.ctx .cv {
+  max-width: none;
+  min-height: 100%;
+}
+.ctx .cv.cv-new {
+  min-height: 100%;
+  justify-content: flex-end;
+  padding-bottom: var(--s-4);
+}
+.ctx .cv.cv-new > h2 {
+  margin-top: 30%;
+  margin-bottom: auto;
+  font-size: 20px;
+}
+.ctx .cv > .chat {
+  flex: 1;
+  align-content: end;
+}
+.ctx .chat-mark.note {
+  justify-content: center;
+}
+.ctx-ro,
+.ctx-wait,
+.ctx-err {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+.ctx-ro {
+  padding-bottom: var(--s-4);
+}
+.ctx-err {
+  color: var(--crit);
+}
+/* The box and, under it, outside and quiet, where ronin is and how it
+   runs: fixed at the foot together, with the menus above them. */
+.ctx-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--s-2);
+  padding-bottom: var(--s-3);
+  background: var(--bg);
+}
+.ctx-foot > .chat-composer {
+  position: static;
+  box-shadow: 0 var(--s-2) var(--s-5) rgb(0 0 0 / 0.25);
+}
+.cv.cv-new > .ctx-foot {
+  position: relative;
+}
+.cmeta {
+  display: flex;
   align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  padding: 0 var(--s-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cmeta .sp {
+  flex: 1;
+}
+.cmeta .cmi {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.cmeta .cmi .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmeta .cmi svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+.cmeta .cbtn {
+  padding: 2px var(--s-2);
+  border-radius: 6px;
+}
+.cmeta .cbtn:hover,
+.cmeta .cbtn[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.cmeta .ef {
+  color: var(--muted);
+}
+.mpill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+.mpill .cbtn,
+.mpill .cbtn:hover,
+.mpill .cbtn[aria-expanded='true'] {
+  background: transparent;
+  color: inherit;
+}
+.mpill .x {
+  padding: 2px var(--s-2) 2px 2px;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+}
+.mpill button:hover {
+  color: var(--ink);
+}
+.ctxring {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ctxring:hover,
+.ctxring[aria-expanded='true'] {
+  background: var(--hover);
+}
+.ctxring svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+.ctxring circle {
+  fill: none;
+  stroke-width: 2.4;
+}
+.ctxring .bg {
+  stroke: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.ctxring .fg {
+  stroke: var(--muted);
+  stroke-linecap: round;
+}
+.ctxring.warn {
+  color: var(--warn);
+}
+.ctxring.warn .fg {
+  stroke: var(--warn);
+}
+/* The line's menus, over the box; Conversaciones', under its button. */
+.cpop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--s-1));
+  left: 0;
+  z-index: 30;
+  display: grid;
+  padding: var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cpop button {
+  display: grid;
+  gap: 2px var(--s-3);
+  width: 100%;
+  padding: var(--s-2) var(--s-3);
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+}
+.cpop button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.cpop button:disabled {
+  opacity: 0.5;
+}
+.cpop b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cpop .d {
+  margin: 0;
+  color: var(--muted);
+}
+.cpop.cmenu button[aria-checked='true'] b::after {
+  content: ' ✓';
+  color: var(--ok);
+}
+.cpop h5 {
+  margin: var(--s-2) var(--s-3) 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cpop .seg {
+  display: flex;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-2) var(--s-2);
+}
+.cpop .seg button {
+  display: block;
+  padding: var(--s-1) 0;
+  border: 1px solid var(--rule);
+  text-align: center;
+}
+.cpop .seg button[aria-pressed='true'] {
+  border-color: var(--muted);
+  background: var(--hover);
+  color: var(--ink);
+}
+.cpop.info {
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+.cpop.info .r {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.cpop.info .bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--rule);
+}
+.cpop.info .bar i {
+  display: block;
+  height: 100%;
+  background: var(--run);
+}
+.cpop.info .acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+.cpop.info .acts button {
+  display: inline-flex;
+  width: auto;
+}
+/* «/» at the start of the box: the skills, over it. */
+.cpop.slash {
+  max-height: 50vh;
+  overflow: auto;
+}
+.cpop.slash button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.cpop.slash button[aria-selected='true'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.cpop.slash .mono {
+  color: var(--ink);
+}
+.cpop.slash .d {
+  grid-column: 1;
+}
+.cpop.slash .tag {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  padding: 0 var(--s-1);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--warn);
+}
+.ctx-hist {
+  position: relative;
+}
+.ctx-hist-l.cpop {
+  top: calc(100% + var(--s-1));
+  right: 0;
+  bottom: auto;
+  left: auto;
+  width: min(320px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+}
+.ctx-hist-l button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.ctx-hist-l button b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ctx-hist-l .unr {
+  grid-column: 2;
+  grid-row: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hanko);
+}
+.ctx-hist-l button .d {
+  grid-column: 1;
+}
+.ctx-hist-l p.d {
+  padding: var(--s-2) var(--s-3);
+}
+.ctx-hist-l .more {
+  color: var(--muted);
+}
+.chat-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  width: 6px;
+  cursor: col-resize;
+}
+.chat-grip:hover,
+.chat-grip:focus-visible,
+.chat-grip.on {
+  outline: 0;
+  background: color-mix(in srgb, var(--run) 50%, transparent);
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.chat-open {
+  position: fixed;
+  right: var(--s-4);
+  bottom: 46px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--raise);
+  color: var(--ink-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+}
+.chat-open:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.chat-open svg {
+  width: 18px;
+  height: 18px;
+}
+.chat-open .unr {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hanko);
+}
+@media (max-width: 1180px) {
+  .chat-grip {
+    display: none;
+  }
+}
+/* On a phone, shown, it takes the whole screen. */
+@media (max-width: 760px) {
+  .shell.chat-hidden,
+  .shell.chat-over,
+  .shell.chat-full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell.chat-over .ctx,
+  .shell.chat-full .ctx {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: auto;
+    border-left: 0;
+    box-shadow: none;
+  }
 }
 .repo-tag {
   display: inline-flex;
@@ -2758,10 +3391,6 @@ details.ev-box .tc {
   color: var(--muted);
   font-size: 12px;
 }
-.pv {
-  font-weight: 500;
-  margin-bottom: 2px;
-}
 .pv-row {
   margin-bottom: var(--s-2);
 }
@@ -2778,18 +3407,6 @@ details.ev-box .tc {
 }
 .url.off {
   color: var(--muted);
-}
-.pv-prep {
-  display: flex;
-  gap: var(--s-2);
-  align-items: flex-start;
-  margin: var(--s-2) 0;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.pv-prep .dot {
-  margin-top: var(--s-1);
-  flex: none;
 }
 .ttl {
   height: 4px;
@@ -2877,16 +3494,17 @@ details.ev-box .tc {
 .bar-s button:hover {
   color: var(--ink);
 }
+/* Its dropdowns open over it: fixed, because the bar hides what overflows. */
+.bar-s .menu {
+  position: fixed;
+  top: auto;
+  right: var(--s-3);
+  bottom: 40px;
+}
 
 /* reviewing an exploration PR (#93) */
-@media (min-width: 1181px) {
-  .shell.wide {
-    grid-template-columns: 288px minmax(0, 1fr);
-  }
-  .shell.wide .ctx {
-    display: none;
-  }
-}
+/* A page that takes the right column (Fichas, Archivos) leaves the chat
+   hidden (shell/state/chat.ts): shown, it goes over the page. */
 kbd {
   font:
     11px 'JetBrains Mono',
@@ -3655,12 +4273,19 @@ details.sec li {
 /* a PR's files (#111) */
 .doc.files {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
+}
+/* The tree, hidden until asked for (#1077): the diffs take the whole width. */
+.doc.files.with-tree {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+.doc.files.with-tree .ftree {
+  display: flex;
 }
 .ftree {
   border-right: 1px solid var(--rule);
-  display: flex;
+  display: none;
   flex-direction: column;
   min-height: 0;
   background: var(--side);
@@ -3681,8 +4306,7 @@ details.sec li {
   font-size: 12.5px;
   padding: var(--s-1) var(--s-2);
 }
-.ftreex,
-.ftreebtn {
+.ftreex {
   display: none;
 }
 .fdir {
@@ -3834,6 +4458,52 @@ details.sec li {
   border-bottom: 1px solid var(--rule);
   font-size: 12.5px;
   color: var(--muted);
+}
+/* The tree's button, first in the toolbar, with its tooltip under it, as in GitHub (#1077). */
+.ftool .tree-tg {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--ink-2);
+}
+.ftool .tree-tg:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ftool .tree-tg svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ftool .tree-tg::after {
+  position: absolute;
+  top: calc(100% + var(--s-1));
+  left: 0;
+  z-index: 30;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 6px;
+  background: var(--ink-2);
+  color: var(--bg);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ftool .tree-tg:focus-visible::after {
+  content: attr(data-tip);
+}
+@media (hover: hover) {
+  .ftool .tree-tg:hover::after {
+    content: attr(data-tip);
+  }
 }
 .ftool .seg {
   display: inline-flex;
@@ -3989,6 +4659,8 @@ table.fdiff {
     12px/1.55 'JetBrains Mono',
     ui-monospace,
     monospace;
+  /* As in GitHub: === reads as three signs. */
+  font-variant-ligatures: none;
 }
 table.fdiff col.cn {
   width: 46px;
@@ -4006,53 +4678,76 @@ table.fdiff td.n {
   user-select: none;
   white-space: nowrap;
 }
-/* The code's colors in Archivos (#657): highlight.js's classes, on the
-   theme's tokens. The diff's own colors (added, removed) stay the rows'. */
+/* The code's colors in Archivos (#657): highlight.js's classes, with
+   GitHub's colors (Primer, #1077), and so the rows (added, removed, a
+   hunk's head). */
 :root,
 :root[data-theme='dark'] {
-  --syn-keyword: #c58ae0;
-  --syn-string: #8fc27f;
-  --syn-number: #e0a35c;
-  --syn-comment: #6b7287;
-  --syn-title: #7fa8f0;
-  --syn-type: #5fc4b0;
-  --syn-attr: #e4c06a;
-  --syn-meta: #e07f6b;
+  --syn-ink: #e6edf3;
+  --syn-keyword: #ff7b72;
+  --syn-string: #a5d6ff;
+  --syn-number: #79c0ff;
+  --syn-comment: #8b949e;
+  --syn-title: #d2a8ff;
+  --syn-type: #ffa657;
+  --syn-tag: #7ee787;
+  --syn-attr: #79c0ff;
+  --syn-meta: #ffa657;
+  --diff-add: #2ea04326;
+  --diff-add-n: #3fb9504d;
+  --diff-del: #f851491a;
+  --diff-del-n: #f8514966;
+  --diff-hunk: #388bfd1a;
+  --diff-hunk-ink: #9198a1;
 }
 :root[data-theme='light'] {
-  --syn-keyword: #8a3fb0;
-  --syn-string: #2f7a2a;
-  --syn-number: #a35a0c;
-  --syn-comment: #737b8c;
-  --syn-title: #2f5fc4;
-  --syn-type: #0f7f6c;
-  --syn-attr: #8a6a10;
-  --syn-meta: #b8432d;
+  --syn-ink: #1f2328;
+  --syn-keyword: #cf222e;
+  --syn-string: #0a3069;
+  --syn-number: #0550ae;
+  --syn-comment: #59636e;
+  --syn-title: #8250df;
+  --syn-type: #953800;
+  --syn-tag: #116329;
+  --syn-attr: #0550ae;
+  --syn-meta: #953800;
+  --diff-add: #dafbe1;
+  --diff-add-n: #aceebb;
+  --diff-del: #ffebe9;
+  --diff-del-n: #ffcecb;
+  --diff-hunk: #ddf4ff;
+  --diff-hunk-ink: #59636e;
 }
-.hl :is(.hljs-keyword, .hljs-built_in, .hljs-literal, .hljs-selector-tag, .hljs-doctag) {
+.hl :is(.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-doctag) {
   color: var(--syn-keyword);
 }
 .hl :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag, .hljs-symbol) {
   color: var(--syn-string);
 }
-.hl :is(.hljs-number, .hljs-variable.constant_, .hljs-bullet) {
+.hl :is(.hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-bullet) {
   color: var(--syn-number);
 }
 .hl :is(.hljs-comment, .hljs-quote) {
   color: var(--syn-comment);
-  font-style: italic;
 }
 .hl :is(.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class) {
   color: var(--syn-title);
 }
-.hl :is(.hljs-type, .hljs-class .hljs-title, .hljs-title.class_, .hljs-name, .hljs-tag) {
+.hl :is(.hljs-type, .hljs-class .hljs-title, .hljs-title.class_) {
   color: var(--syn-type);
+}
+.hl .hljs-name {
+  color: var(--syn-tag);
 }
 .hl :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-template-variable) {
   color: var(--syn-attr);
 }
-.hl :is(.hljs-meta, .hljs-deletion, .hljs-subst, .hljs-link) {
+.hl :is(.hljs-meta, .hljs-deletion, .hljs-link) {
   color: var(--syn-meta);
+}
+/* The code inside a string (`${…}`), and a tag's signs: as the rest of the code. */
+.hl :is(.hljs-subst, .hljs-tag) {
+  color: var(--syn-ink);
 }
 .hl .hljs-emphasis {
   font-style: italic;
@@ -4060,27 +4755,32 @@ table.fdiff td.n {
 .hl .hljs-strong {
   font-weight: 600;
 }
+table.fdiff td.c {
+  color: var(--syn-ink);
+}
 table.fdiff td.c .m {
   display: inline-block;
   width: 12px;
-  color: var(--faint);
+  opacity: 0.7;
   user-select: none;
 }
 table.fdiff tr.add td,
 table.fdiff td.add {
-  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  background: var(--diff-add);
 }
 table.fdiff tr.del td,
 table.fdiff td.del {
-  background: color-mix(in srgb, var(--crit) 13%, transparent);
+  background: var(--diff-del);
 }
 table.fdiff tr.add td.n,
 table.fdiff td.n.add {
-  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  background: var(--diff-add-n);
+  color: var(--syn-ink);
 }
 table.fdiff tr.del td.n,
 table.fdiff td.n.del {
-  background: color-mix(in srgb, var(--crit) 20%, transparent);
+  background: var(--diff-del-n);
+  color: var(--syn-ink);
 }
 table.fdiff td.none {
   background: var(--raise);
@@ -4089,8 +4789,8 @@ table.fdiff.split td.c + td.n {
   border-left: 1px solid var(--rule);
 }
 table.fdiff tr.fhunk td {
-  background: var(--run-bg);
-  color: var(--run);
+  background: var(--diff-hunk);
+  color: var(--diff-hunk-ink);
   padding: var(--s-1) var(--s-2);
   font-size: 11.5px;
   white-space: nowrap;
@@ -4832,13 +5532,8 @@ table.fdiff td.asked {
 }
 @media (max-width: 1180px) {
   .shell {
-    grid-template-columns: 260px minmax(0, 1fr);
-  }
-  .ctx {
-    display: none;
-  }
-  .ctx-inline {
-    display: block;
+    --side-w: 260px;
+    grid-template-columns: var(--side-w) minmax(0, 1fr);
   }
 }
 @media (max-width: 760px) {
@@ -4906,6 +5601,7 @@ table.fdiff td.asked {
     position: static;
   }
   .act-line,
+  .blockbar,
   .last-err {
     padding-left: var(--s-4);
     padding-right: var(--s-4);
@@ -4963,17 +5659,12 @@ table.fdiff td.asked {
     display: block;
     overflow: visible;
   }
-  .doc.files .ftree {
-    display: none;
-  }
-  .doc.files.tree .ftree {
-    display: flex;
+  .doc.files.with-tree .ftree {
     position: fixed;
     inset: 0;
     z-index: 20;
   }
-  .doc.files.tree .ftreex,
-  .ftreebtn {
+  .doc.files.with-tree .ftreex {
     display: inline-flex;
   }
   .fdiffs {
@@ -5153,6 +5844,26 @@ table.fdiff td.asked {
   .bar-s .hide-m,
   .meter .m {
     display: none;
+  }
+  /* First, so the quotas are what gives way. */
+  .bar-s .bar-m {
+    order: -1;
+    flex: none;
+  }
+  /* A chip's dropdown takes the line's width, wherever its chip fell. */
+  .head .state {
+    position: relative;
+  }
+  .head .state .chip-m {
+    position: static;
+  }
+  .head .state .menu.info {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  .proj-t .only-m {
+    display: inline;
   }
   .foot .r {
     display: none;
@@ -10219,7 +10930,36 @@ select.aj-in {
   overflow: hidden;
 }
 
-/* An item's Preview tab (#518) */
+/* The preview's chip in the head (#1082): ▾ opens what its tab showed, and Bajar and Abrir at its foot. */
+.menu.info.pvpop {
+  width: 480px;
+  max-height: min(75vh, 640px);
+  padding: var(--s-3);
+}
+/* Open, above the tabs and the page under the head, which come after it. */
+.head:has(.pvpop) {
+  position: relative;
+  z-index: 25;
+}
+.pvpop .pvt {
+  max-width: none;
+  padding: 0;
+  gap: var(--s-3);
+}
+.pvpop .acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+.pvpop .acts .sp {
+  flex: 1;
+}
+.pvpop a.btn-s {
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* An item's preview (#518), in its head chip's panel (#1082) */
 .pvt {
   max-width: 92ch;
   padding: var(--s-4) var(--s-5) var(--s-7);
@@ -10534,8 +11274,27 @@ select.aj-in {
   color: var(--ink);
   white-space: nowrap;
 }
-.pvt-card:has(> .pvt-users) {
-  overflow-x: auto;
+/* A long login or password breaks within its column instead of pushing
+   the others out of the panel, and Copiar stays next to it (#959). */
+.pvt-users {
+  table-layout: fixed;
+}
+.pvt-users th:first-child {
+  width: 16%;
+}
+.pvt-users th:last-child {
+  width: 34%;
+}
+.pvt-users .cell .mono:not(.masked) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pvt-users .cell .icon-b {
+  flex: none;
+}
+.pvt-users td:first-child {
+  overflow-wrap: anywhere;
 }
 .pvt-users .masked {
   letter-spacing: 2px;
@@ -10644,7 +11403,6 @@ p.warnl {
 .dot.run {
   background: var(--run);
 }
-/* The tabs' row, on the right: the run going on (or failed) and the history. */
 .doctabs {
   min-width: 0;
 }
@@ -10662,44 +11420,17 @@ p.warnl {
   min-width: 0;
   flex-shrink: 2;
 }
-/* What runs on the item and its history, at the end of its state row. */
-.runs-l {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s-5);
+/* The item's runs in their tab: the page scrolls. */
+.doc .hist {
+  overflow: visible;
+  padding: var(--s-4) var(--s-5) var(--s-7);
 }
-.runs-l .hist-l {
-  flex: none;
+.doc .hist > h3:first-child {
+  margin-top: 0;
+}
+.hist .kv .mono {
   font-size: 12px;
-}
-.runs-l .run-l {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 12px;
-  color: var(--ink-2);
-  padding: var(--s-1) var(--s-3);
-  border-radius: 999px;
-  background: var(--run-bg);
-  white-space: nowrap;
-}
-.runs-l .run-l.crit {
-  background: var(--crit-bg);
-}
-.runs-l .run-l .dot {
-  margin: 0;
-  width: 8px;
-  height: 8px;
-}
-.runs-l .run-l .dot.live {
-  width: 9px;
-  height: 9px;
-}
-.runs-l .run-l .m {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .hist .hcmd .cmd {
   padding: 0 var(--s-2) var(--s-2) var(--s-5);
@@ -10713,7 +11444,8 @@ p.warnl {
   margin-left: 0;
 }
 @media (max-width: 760px) {
-  .pvt {
+  .pvt,
+  .doc .hist {
     padding: var(--s-4) var(--s-4) var(--s-7);
   }
   .pvt-users th:first-child,
@@ -10727,13 +11459,6 @@ p.warnl {
   .doctabs {
     overflow-x: auto;
     scrollbar-width: none;
-  }
-  .runs-l .run-l {
-    display: none;
-  }
-  .doctabs .hist-l {
-    margin-left: auto;
-    padding-right: var(--s-2);
   }
 }
 
@@ -11410,6 +12135,10 @@ html.ws-change .bar-s {
   color: var(--ink-2);
   font-weight: 500;
 }
+/* Where the spec stands, after who asked for it (#1086). */
+.spec-mark .c {
+  color: var(--run);
+}
 .spec-earlier {
   justify-self: center;
   border: 1px solid var(--rule);
@@ -11520,6 +12249,29 @@ html.ws-change .bar-s {
 .cv-steps li {
   overflow-wrap: anywhere;
 }
+/* A preview that didn't come up (#1082): its log, folded as the steps, and Volver a intentar. */
+.pvlog .logt {
+  margin: var(--s-1) 0 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--raise);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.pvacts {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  font-size: 12.5px;
+}
 .chat .changed {
   display: flex;
   flex-wrap: wrap;
@@ -11587,6 +12339,45 @@ html.ws-change .bar-s {
   justify-content: flex-end;
   gap: var(--s-2);
   margin-top: var(--s-1);
+}
+/* A card of the chat (#1081): what goes out in the person's name, whole,
+   the notes under it, and how it ended at the foot. */
+.cv-card .tot {
+  margin-right: auto;
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cv-card .tot.crit {
+  color: var(--crit);
+}
+/* What a card made, to go on there (#1083): «Seguir en #12 →». */
+.cv-card .cv-next {
+  align-self: center;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cv-card .cv-said {
+  padding: var(--s-2) var(--s-3);
+  border-left: 2px solid var(--rule);
+  background: var(--raise);
+  border-radius: 0 6px 6px 0;
+}
+.cv-card .cv-said > b {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.cv-card .cv-notes {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.cv-card.done {
+  background: transparent;
 }
 /* The box, fixed at the foot while the conversation scrolls under it:
    rounded, on the page's own background around it, growing with the text
@@ -11801,6 +12592,49 @@ select.cv-pill {
   .chat .msg.team .bubble {
     max-width: 90%;
   }
+}
+/* A spec's draft in its tab (#1086): its sections, the ones the last answer changed marked. */
+.spec-doc > p.m {
+  margin: 0 0 var(--s-3);
+  font-size: 12px;
+  color: var(--muted);
+}
+.spec-doc section {
+  margin: 0 0 var(--s-2) calc(-1 * var(--s-3));
+  padding: var(--s-1) var(--s-3) var(--s-2);
+  border-left: 2px solid transparent;
+  border-radius: 0 6px 6px 0;
+}
+.spec-doc section.chg {
+  border-left-color: var(--run);
+}
+.spec-doc section.flash {
+  animation: spec-flash 1.2s ease-out;
+}
+@keyframes spec-flash {
+  from {
+    background: var(--run-bg);
+  }
+  to {
+    background: transparent;
+  }
+}
+.spec-doc h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 var(--s-1);
+  font-size: 14px;
+}
+.spec-doc h2 .tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--run);
+}
+.spec-doc p.tbd {
+  margin: 0;
+  font-style: italic;
+  color: var(--faint);
 }
 /* A spec's draft in Archivos (#772): not in a pull request yet, and what the last answer changed. */
 .doctab .c.drf {
@@ -12427,7 +13261,8 @@ select.cv-pill {
    the toolbar, which stays on top while scrolling. */
 .ftool .cmt-nav {
   display: flex;
-  flex: 1 1 100%;
+  /* A row with only the tree's button before it. */
+  flex: 1 1 calc(100% - 30px - var(--s-3));
   align-items: center;
   gap: var(--s-2);
   min-width: 0;
@@ -12669,27 +13504,22 @@ select.cv-pill {
   }
 }
 
-/* An issue's slices and a project's issues in the context column (#1002):
-   the group with how much is done, then one row per slice or issue, each
-   with its icon, how it stands under it and its PR to the right. */
-.orch .sl-head {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  gap: var(--s-2);
+/* An issue's slices under its body (#1002): how many are done, then one row
+   per slice with its icon, how it stands under it and its PR to the right. */
+.page .orch {
+  margin-top: var(--s-5);
+}
+.page .orch h3 {
+  display: flex;
   align-items: center;
-  background: var(--raise);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: var(--s-2) var(--s-3);
-}
-.orch .sl-head .slt {
+  gap: var(--s-3);
+  margin: 0;
+  font-size: 15px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.orch .sl-head .ring-c {
+.page .orch h3 .ring-c {
   font-size: 12px;
+  font-weight: 400;
   color: var(--muted);
 }
 .sl-list {
@@ -12707,8 +13537,7 @@ select.cv-pill {
   padding: var(--s-2) var(--s-3);
   border-radius: 8px;
 }
-.sl-list li:hover,
-.sl-list li.here {
+.sl-list li:hover {
   background: var(--hover);
 }
 /* Each icon on its title's first line. */
@@ -12767,4 +13596,128 @@ select.cv-pill {
 .slice-nav .gh:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* Lo que se suma al chat (#1080): un chip por comentario o líneas, en la caja
+   y sobre el mensaje; en la página, lo sumado queda marcado y se ilumina al
+   pasar por su chip. */
+.refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.refs.crefs {
+  margin-bottom: var(--s-1);
+}
+.chat .msg.mine .refs {
+  justify-content: flex-end;
+  margin-bottom: var(--s-1);
+}
+.ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  padding: 1px var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.ref > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref:hover {
+  background: var(--hover);
+}
+.ref.code {
+  border-color: color-mix(in srgb, var(--run) 45%, var(--rule));
+}
+.ref.comment {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--rule));
+}
+.ref svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ref button {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.addc {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.addc:hover {
+  color: var(--ink);
+}
+.addc[aria-pressed='true'] {
+  color: var(--warn);
+}
+.dthread .tc .addc {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.dthread .tc:hover .addc,
+.dthread .tc.inctx .addc,
+.dthread .tc .addc:focus-visible {
+  opacity: 1;
+}
+.dthread .tc.inctx,
+.ev.inctx .ev-box {
+  box-shadow: inset 3px 0 0 var(--warn);
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.dthread .tc.flash,
+.ev.flash .ev-box {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+}
+.ev-line .addc {
+  margin-left: var(--s-2);
+}
+table.fdiff tr.inctx td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--run) 10%, transparent);
+}
+table.fdiff tr.inctx td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--run),
+    inset 0 0 0 9999px color-mix(in srgb, var(--run) 10%, transparent);
+}
+table.fdiff tr.inctx.flash td {
+  box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--run) 24%, transparent);
+}
+.dc-menu button.dc-chat {
+  display: inline-flex;
+  gap: var(--s-1);
+  width: auto;
+  padding: 0 var(--s-2);
+  font-size: 12px;
+}
+.dc-menu kbd,
+.dcomp .dtool kbd {
+  padding: 0 var(--s-1);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  color: var(--muted);
+  font:
+    10.5px 'JetBrains Mono',
+    monospace;
 }

@@ -19,7 +19,7 @@ export {
 } from './ingest.js';
 export { claudeAccounts, prepareInstallation } from './installation.js';
 export { linkPr, LinkError, linkedPrEnded, linkedPrMoved, openLinkedPrs, replacePr, unlinkPr } from './linked-changes.js';
-export { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
+export { BLOCK_LABELED, GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export {
   autoMergeOf,
@@ -79,7 +79,9 @@ export type { Querier } from './work/types.js';
 export { modelWrites } from './writes.js';
 export {
   activeCode,
+  checksOfChange,
   commentOnPr,
+  decisionWithoutRule,
   failedChecksOf,
   markPrReady,
   mergeApprovedPr,

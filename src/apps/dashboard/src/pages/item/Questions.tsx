@@ -37,7 +37,7 @@ const answered = (q: PrQuestion, said: string[]) => {
 // open); else its issue's not answered yet, in a request or a comment.
 export function questionsOf(v: ItemPage, commands: ItemCommand[] = []): Asking | null {
   const d = v.detail?.data;
-  if (v.decidable && d?.questions?.length) return { on: 'pr', questions: d.questions, blocked: false };
+  if (v.heads.length > 0 && d?.questions?.length) return { on: 'pr', questions: d.questions, blocked: false };
   if (!d?.issue || !d.issueQuestions?.length) return null;
   const said = [
     ...commands.filter((c) => c.kind === 'unblock' || c.kind === 'issue-answers').map((c) => (typeof c.args.text === 'string' ? c.args.text : '')),
@@ -103,7 +103,7 @@ export function Questions({ v }: { v: ItemPage }) {
             ? 'Destrabaste el issue con tus respuestas: ronin lo retoma.'
             : 'Guardaste tus respuestas: las lee la próxima corrida de este issue.'
           : r.command
-            ? 'Le mandaste las respuestas a ronin. Su respuesta queda en el Historial.'
+            ? 'Le mandaste las respuestas a ronin. Su respuesta queda en Corridas.'
             : 'Le mandaste las respuestas a ronin.',
         r.url,
       );

@@ -95,6 +95,18 @@ describe('what the check finds', () => {
     ]);
   });
 
+  it("finds a single word between the dashboard's tags, and not a key without a space (#959)", () => {
+    const found = scan(
+      'src/apps/dashboard/src/x.tsx',
+      ['const a = <th>PRs</th>;', 'const b = <option value="">Repos</option>;', "const c = open('repos');", 'const d = <th>Repositorios</th>;'].join('\n'),
+    );
+
+    expect(found).toEqual([
+      { kind: 'abreviatura', word: 'PRs' },
+      { kind: 'abreviatura', word: 'Repos' },
+    ]);
+  });
+
   it('finds «pull request» written by hand only in the dashboard and the portal, which take it from the integration', () => {
     const text = `const a = <p>Se abre el pull request con el cambio.</p>;`;
 

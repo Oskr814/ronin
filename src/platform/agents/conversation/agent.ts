@@ -17,13 +17,16 @@ import { repoAgent } from '../repo-agent.js';
 export type TurnAgentOptions = Omit<LiveAgentOptions, 'resume' | 'configDir'> & { configDir: string };
 
 // What a turn's process is, for a test to stand in for it.
-export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'> & Partial<Pick<LiveAgent, 'tell' | 'follow' | 'interrupt' | 'onExit'>>;
+export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'> &
+  Partial<Pick<LiveAgent, 'tell' | 'follow' | 'interrupt' | 'compact' | 'onExit'>>;
 
 const refused = (reply: string): TurnResult => ({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
 
 export class TurnAgent {
   private current: TurnProcess | null = null;
   private turning = false;
+  // Told to stop since the turn began.
+  private halted: 'interrupted' | 'stopped' | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private session: string | null;
 
@@ -53,10 +56,11 @@ export class TurnAgent {
 
   // One turn: in the process that's up, or one started for it. A process
   // that doesn't start throws; one that goes half-way answers not ok.
-  async ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+  // `onEdit`: each file it changes, when it may (`access: 'edit'`).
+  async ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}, onEdit?: (path: string) => void): Promise<TurnResult> {
     if (this.turning) return refused('el agente todavía está con el turno anterior');
 
-    return this.turn((agent) => agent.ask(text, onStep, undefined, hooks));
+    return this.turn((agent) => agent.ask(text, onStep, onEdit, hooks));
   }
 
   // A message for the turn under way (#931): false when there's none, or
@@ -66,21 +70,34 @@ export class TurnAgent {
   }
 
   // The turn the agent opened on its own for what the last one didn't read (TurnResult.unheard).
-  async follow(onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
+  async follow(onStep: (line: string) => void, hooks: TurnHooks = {}, onEdit?: (path: string) => void): Promise<TurnResult> {
     if (this.turning) return refused('el agente todavía está con el turno anterior');
     const follow = this.current?.follow;
     if (!follow) return refused('no hay un turno que seguir');
 
-    return this.turn((agent) => follow.call(agent, onStep, undefined, hooks));
+    return this.turn((agent) => follow.call(agent, onStep, onEdit, hooks));
+  }
+
+  // The session goes on with a summary of what came before (#1079): a turn
+  // of its own, in the process that's up or one that resumes it.
+  async compact(): Promise<TurnResult> {
+    if (this.turning) return refused('el agente todavía está con el turno anterior');
+
+    return this.turn((agent) => (agent.compact ? agent.compact() : Promise.resolve(refused('este agente no compacta su contexto'))));
   }
 
   // Stops the turn under way; the process, if it stays up, goes on (#931).
+  // While the process is still starting (#1079), what it was going to be
+  // asked isn't: the turn ends as interrupted.
   interrupt(): void {
-    if (this.turning) this.current?.interrupt?.();
+    if (!this.turning) return;
+    this.halted ??= 'interrupted';
+    this.current?.interrupt?.();
   }
 
   // Ends the process, and the turn under way: it answers not ok.
   async stop(): Promise<void> {
+    this.halted = 'stopped';
     this.clearIdle();
     const agent = this.current;
     this.current = null;
@@ -90,10 +107,15 @@ export class TurnAgent {
   private async turn(run: (agent: TurnProcess) => Promise<TurnResult>): Promise<TurnResult> {
     this.clearIdle();
     this.turning = true;
+    this.halted = null;
     let result: TurnResult | null = null;
     try {
       const agent = this.current ?? (await this.started());
-      result = await run(agent);
+      if (this.halted === 'stopped') {
+        await agent.stop().catch(() => {});
+        return refused('el agente se detuvo antes de responder');
+      }
+      result = this.halted === 'interrupted' ? { ...refused(''), interrupted: true } : await run(agent);
       if (agent.sessionId) this.session = agent.sessionId;
 
       return result;

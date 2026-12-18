@@ -9,6 +9,7 @@
     "src/platform/integrations/claude/simulator/*.ts",
     "src/platform/integrations/codex/simulator",
     "src/apps/dashboard",
+    "src/apps/live",
     "src/apps/portal",
     "src/ui"
   ]

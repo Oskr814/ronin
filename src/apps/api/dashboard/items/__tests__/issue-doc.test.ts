@@ -16,7 +16,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({ connectionRegist
 
 const { fakeRepoCode, fakeRepoIssues, issueNumbered, keyedWorkspace, openPr } = await import('./fake-code.js');
 const { itemKindOf, readIssueDoc, workNumber } = await import('../issue-doc.js');
-const { closeIssueAs, commentOnIssueAs, createIssueAs } = await import('../issue-writes.js');
+const { closeIssueAs, commentOnIssueAs, createIssueAs, findCreatedAs } = await import('../issue-writes.js');
 
 const REPO = 'acme/product';
 const ANA = { id: 'u-ana', login: 'ana' };
@@ -130,6 +130,25 @@ describe('what a person writes on an issue', () => {
     expect(closed.url).toBe((await tracker.get(ref)).url);
     expect(await tracker.get(tracker.workRef({ repo: REPO }, created.number))).toMatchObject({ title: 'El recibo', url: created.url });
     expect(tracker.world.createdBy(tracker.workRef({ repo: REPO }, created.number))).toEqual(ANA);
+  });
+
+  it('finds the same issue the person made since a time, for a retry not to make it again (#959)', async () => {
+    // Arrange
+    const created = await createIssueAs('ana', REPO, { title: 'El recibo', body: 'Con el total' });
+    const at = (await tracker.get(tracker.workRef({ repo: REPO }, created.number))).createdAt.getTime();
+    const since = new Date(at - 60_000);
+
+    // Act
+    const same = await findCreatedAs('ana', REPO, { title: 'El recibo', body: 'Con el total\n' }, since);
+    const otherBody = await findCreatedAs('ana', REPO, { title: 'El recibo', body: 'Sin el total' }, since);
+    const someoneElse = await findCreatedAs('luis', REPO, { title: 'El recibo', body: 'Con el total' }, since);
+    const later = await findCreatedAs('ana', REPO, { title: 'El recibo', body: 'Con el total' }, new Date(at + 60_000));
+
+    // Assert
+    expect(same).toEqual(created);
+    expect(otherBody).toBeNull();
+    expect(someoneElse).toBeNull();
+    expect(later).toBeNull();
   });
 
   it("writes on the code's GitHub issue in a workspace on Linear, and says not_found where there's none", async () => {

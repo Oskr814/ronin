@@ -91,6 +91,18 @@ export interface TrustedFixCandidate {
   headRefName: string;
   trigger: Comment[];
   openThreads: ReviewThread[];
+  // The general comments and the reviews' text (#1080), when there are.
+  generalComments?: GeneralComment[];
+}
+
+// A general comment or a review's text, for fix-findings (#1080, general.ts).
+export interface GeneralComment {
+  // `issue`: a general comment, by its id; `review-body`: a review's text.
+  kind: 'issue' | 'review-body';
+  id: string;
+  author: string;
+  body: string;
+  url?: string;
 }
 
 export type FindingType = 'bug' | 'decision' | 'improvement';

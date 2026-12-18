@@ -100,6 +100,7 @@ const keysHelp = (w: Words): Array<[string, Array<[string, string]>]> => [
   [
     'En Archivos',
     [
+      ['\\', 'Mostrar u ocultar los archivos'],
       ['v', 'Marcar el archivo como visto'],
       ['r', `Revisión, en ${w.change.many} de personas`],
       ['← →', 'Presentando: la parte anterior o la siguiente'],
@@ -109,6 +110,8 @@ const keysHelp = (w: Words): Array<[string, Array<[string, string]>]> => [
   [
     'General',
     [
+      ['[', 'Plegar o desplegar la barra lateral'],
+      ['.', 'Mostrar u ocultar el chat'],
       ['?', 'Esta ayuda'],
       ['Esc', 'Cerrar lo que esté abierto'],
     ],

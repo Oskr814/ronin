@@ -2,12 +2,12 @@ import { QueryClient } from '@tanstack/react-query';
 import type { ShownRun, Snapshot } from '@apps/dashboard/src/api.js';
 
 // The dashboard's shell (#65): what it has open, the routes, and what reads
-// the API for the sidebar, the context column and an item's page. What it
-// has open is plain state with a version: the shell's components redraw each
-// time it changes (useShellVersion), and so do the pages that read it
-// (hooks.ts). What it reads goes to TanStack Query's cache, which the pages
-// read too: the snapshot, an item's detail and runs, the run shown, the
-// explorations' list.
+// the API for the sidebar and an item's page. What it has open is plain
+// state with a version: the shell's components redraw each time it changes
+// (useShellVersion), and so do the pages that read it (hooks.ts). What it
+// reads goes to TanStack Query's cache, which the pages read too: the
+// snapshot, an item's detail and runs, the run shown, the explorations'
+// list.
 
 export const SNAPSHOT_EVERY_MS = 5000;
 // An item's detail, read again this often while it's shown.
@@ -62,6 +62,7 @@ export const EXPLORATIONS_KEY = ['explorations'];
 export type ReadRun = ShownRun & { from: number };
 // What an item's page shows: its page, a run's transcript or its runs' history (#363).
 export type ItemViewMode = 'ficha' | 'tx' | 'history';
+export type ChatLayout = 'side' | 'full' | 'hidden';
 
 export const S = {
   // The snapshot, as the shell's query last read it.
@@ -91,6 +92,13 @@ export const S = {
   doc: {} as Record<string, string>,
   ficha: {} as Record<string, string>,
   fichaOpen: {} as Record<string, boolean>,
+  // The sidebar folded to icons (rail.ts).
+  rail: false,
+  // The chat with ronin in the right column (#1078, chat.ts): beside the
+  // page, over the whole center or hidden, its width, whether it's shown
+  // over the page where it has no room, and the workspace's conversation
+  // it shows when no item is open (null: a new one).
+  chat: { view: 'side' as ChatLayout, width: 400, over: false, conversation: null as string | null },
   scope: 'all' as 'all' | 'cycle',
   project: '',
   // What was opened by its number without being in the list (#100): a

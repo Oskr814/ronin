@@ -4,7 +4,9 @@
 // test/structure.test.ts fails on an import that this list doesn't have.
 
 export { KeptRefused, applyKept, discardKept } from './live-edit/kept.js';
-export { getSession, issueToken, keptOf, listRequests, openSessions, updateSession } from './live-edit/store.js';
+export { previewOwner } from './live-edit/launch.js';
+export { RELAY_KEY, RELAY_LOGIN } from './live-edit/relay.js';
+export { getSession, issueToken, keptOf, listRequests, openSessions, relayedBy, updateSession } from './live-edit/store.js';
 export type { LiveSession } from './live-edit/types.js';
 export { startLocalPublisher } from './local-publisher.js';
 export { launchPreviewUpdates, launchPreviewWorker, listPreviewStates, readPreviewOf, sweepPreviews } from './preview.js';

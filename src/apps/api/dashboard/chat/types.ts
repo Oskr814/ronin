@@ -1,0 +1,104 @@
+import type { Message } from '@ui/components/conversation/types.js';
+import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
+
+export type { ChatRef, CommentRef, PreviewElement, PreviewRef } from '@domains/chat/types.js';
+import type { ChatActionView } from './actions/view.js';
+
+export type { ChatActionView };
+
+// What the dashboard's chat reads (#1079, #1078): GET /api/chat.
+
+export interface ChatView {
+  // Null: nobody wrote in it yet.
+  id: string | null;
+  kind: ConversationKind;
+  title: string | null;
+  // The repo ronin reads in it; null when the person sees none.
+  repo: string | null;
+  // The branch ronin may change from here; null while there's none.
+  branch: string | null;
+  canWrite: boolean;
+  // Oldest first; `more`: there are earlier ones (`?before=<n>` of the first).
+  messages: ChatMessageView[];
+  // ronin's cards (#1081): each after the message that asked for it, by `after` and `at`.
+  actions: ChatActionView[];
+  // Its work waits on a person (#1085): ronin says so in the conversation, by when it blocked.
+  blocked: ChatBlockView | null;
+  more: boolean;
+  unread: boolean;
+  session: ChatSessionView;
+  options: ChatOptions;
+}
+
+// A blocked work, as the head of its page says it, and its kind (BlockCause): what ronin asks for.
+export interface ChatBlockView {
+  // Null when ronin didn't keep when: it goes last.
+  at: string | null;
+  reason: string | null;
+  cause: string | null;
+  // The question, or the part of the log, that goes with it.
+  excerpt: string | null;
+}
+
+// A message as every conversation with ronin shows it, and what's the chat's own.
+export interface ChatMessageView extends Message {
+  n: number;
+  // Who wrote it; null for ronin's and the conversation's own lines.
+  login: string | null;
+  // Whose session answers: ronin's answer to each person.
+  replyTo: number | null;
+  mode?: ChatMode;
+  skill?: string;
+  refs?: ChatRef[];
+  card?: ChatCard;
+  // A preview that didn't come up (#1082): its log and Volver a intentar.
+  preview?: ChatPreviewFailure;
+}
+
+// What a failed preview's message keeps, and the page draws under it.
+export interface ChatPreviewFailure {
+  command: string;
+  // Its PR, as the page names it: what Volver a intentar asks on.
+  item: string;
+  app?: string;
+  why: string;
+  // The log's last lines, as the worker kept them.
+  log: string[];
+  // Who asked for it again from the message.
+  retriedBy?: string;
+}
+
+// The session of whoever looks.
+export interface ChatSessionView {
+  mode: ChatMode;
+  // What it runs with: what they chose, or the workspace's; '' when that's the agent's own default.
+  model: string;
+  effort: string;
+  // Tokens; null while the agent doesn't say.
+  context: { used: number; window: number } | null;
+  // The answer to them under way, by its number.
+  working: number | null;
+  // Why theirs waits, as the page says it.
+  waiting: string | null;
+}
+
+// What PATCH /api/chat/session answers: the conversation, made if it wasn't, and the session as it is now.
+export interface ChatSessionChosen {
+  conversation: string;
+  session: ChatSessionView;
+}
+
+export interface ChatOptions {
+  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean }>;
+  // The skills it offers with «/»; `changes`: only in Cambiar.
+  skills: Array<{ name: string; description: string; changes: boolean }>;
+  // What the person may ask of their own session: Compactar and Limpiar.
+  context: { compact: boolean; clear: boolean };
+  change: { allowed: boolean; reason: string | null };
+  files: { max: number; maxBytes: number; types: string[] };
+}
+
+export interface ChatHistory {
+  conversations: HistoryEntry[];
+  more: boolean;
+}

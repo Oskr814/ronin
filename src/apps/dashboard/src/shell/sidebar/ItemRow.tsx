@@ -18,6 +18,16 @@ const EXPLORE_ICON = (
   </svg>
 );
 
+// What an item is or how it stands, on its row and in the rail. The open
+// one's page says it's going on: it doesn't spin here too (#519). A blocked
+// group says so.
+export function ItemMark({ item }: { item: Item }) {
+  if (item.pinned) return EXPLORE_ICON;
+  if (item.slices?.length && item.status !== 'blocked') return <ProjectIcon label="Issue con slices" />;
+
+  return <RunDot state={item.status} still={S.sel === item.id} />;
+}
+
 // An item's preview, on its sidebar row: ready to open, or still on its way
 // (its data being prepared).
 function PreviewTag({ preview, w }: { preview: Item['preview']; w: Words }) {
@@ -72,14 +82,7 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
       title={item.pinned ? `${capital(w.change.one)} de exploración: sus fichas se revisan aquí` : undefined}
       onClick={() => void select(item.id)}
     >
-      {/* The open one's page says it's going on: its row doesn't spin too (#519). A blocked group says so. */}
-      {item.pinned ? (
-        EXPLORE_ICON
-      ) : slices.length && item.status !== 'blocked' ? (
-        <ProjectIcon label="Issue con slices" />
-      ) : (
-        <RunDot state={item.status} still={S.sel === item.id} />
-      )}
+      <ItemMark item={item} />
       <span className="t">{item.title}</span>
       {slices.length ? (
         <span className="age ring-c" title={`${merged} de ${slices.length} slices mergeadas`}>

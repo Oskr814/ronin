@@ -109,6 +109,29 @@ describe('the chat of a conversation', () => {
     expect([...going.querySelector('.cv')!.children].map((e) => e.className.split(' ')[0])).toEqual(['chat', 'chat-composer']);
   });
 
+  it('keeps the height of one line when the first letter is written', () => {
+    // Arrange: jsdom doesn't measure. One line of 24 px, plus the padding of .chat-composer, which scrollHeight includes.
+    const style = document.createElement('style');
+    style.textContent = 'textarea { box-sizing: content-box; padding: 2px 0; border: 0; }';
+    document.head.append(style);
+    const measured = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(28);
+    const box = (text: string) => (
+      <Composer text={text} onText={() => {}} onSend={() => {}} sendKey="ctrl-enter" placeholder="" label="Mensaje" canSend={text !== ''} />
+    );
+
+    // Act
+    const { rerender } = render(box(''));
+    const empty = screen.getByRole('textbox').style.height;
+    rerender(box('H'));
+    const written = screen.getByRole('textbox').style.height;
+    measured.mockRestore();
+    style.remove();
+
+    // Assert
+    expect(empty).toBe('24px');
+    expect(written).toBe('24px');
+  });
+
   it('sends with Ctrl+Enter in the tablero and with Enter in the portal, never while ronin answers', () => {
     const sent = vi.fn();
     function Box({ sendKey, disabled }: { sendKey: 'enter' | 'ctrl-enter'; disabled?: boolean }) {

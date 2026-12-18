@@ -132,6 +132,17 @@ describe('tailnet listener', () => {
     expect(await res.json()).toMatchObject({ me: 'oskr814', repos: ['acme/product'], items: [] });
   });
 
+  it("lets a preview's chat in only with its process's key, never with a session, and not elsewhere (#1084)", async () => {
+    // Act
+    const withSession = await fetch(`${base}/api/live-relay/vivo1/chat`, { headers: { cookie: session() } });
+    const withKey = await fetch(`${base}/api/live-relay/vivo1/chat`, { headers: { 'x-ronin-relay': 'algo', 'x-ronin-relay-login': 'oskr814' } });
+    const elsewhere = await fetch(`${base}/api/snapshot`, { headers: { 'x-ronin-relay': 'algo', 'x-ronin-relay-login': 'oskr814' } });
+
+    // Assert
+    expect([withSession.status, withKey.status, elsewhere.status]).toEqual([403, 403, 401]);
+    expect(access).not.toHaveBeenCalled();
+  });
+
   it('serves evidence only behind the session, and only of a repo of ronin', async () => {
     const path = `${base}/api/evidence/other/repo/abc1234/a.png`;
     expect((await fetch(path)).status).toBe(401);

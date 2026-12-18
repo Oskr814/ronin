@@ -22,7 +22,8 @@ vi.mock('@platform/state/local-state.js', () => ({ clearInternalReviewFailure: (
 const unblockStuckWrites = vi.fn(async (..._args: unknown[]) => 2);
 vi.mock('@domains/model/stuck-writes.js', () => ({ unblockStuckWrites: (...args: unknown[]) => unblockStuckWrites(...args) }));
 
-const { listActions, runAction, autoMergesSettled } = await import('../actions.js');
+const { autoMergesSettled } = await import('../actions.js');
+const { listActions, runAction } = await import('./listed.js');
 const { getCommand } = await import('@platform/commands/store.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
@@ -102,6 +103,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       action: 'up',
       args: 'webapp\n\nun cliente con 10 pedidos',
       command: first.command!.id,
+      by: 'ana-dev',
     });
     const again = await runAction(ENTRY, REF, gh(), DETAIL, { login: 'beto-dev', token: 't' }, 'preview', '', post, ['webapp', 'backoffice'], 'backoffice');
     expect(again).toMatchObject({ existing: true, command: { id: first.command!.id, requestedBy: 'ana-dev' } });

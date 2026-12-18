@@ -283,6 +283,17 @@ describe('findPrsNeedingReview — trustedFixCandidates', () => {
     expect(reviewCandidates.map((c) => c.prNumber)).toEqual(order);
   });
 
+  it('takes the general comments of someone other than the author, without what was asked (#1080)', async () => {
+    const pr = await openPr(repo, 'feature/x');
+    await repo.code.commentAs(pr.ref, { id: '9', login: 'luis-qa' }, 'Falta el changelog.');
+    await repo.code.commentAs(pr.ref, PERSON, 'Lo agrego.');
+    tableroMentions.mockResolvedValue([asked]);
+
+    const { trustedFixCandidates } = await findPrsNeedingReview();
+
+    expect(trustedFixCandidates[0].generalComments).toEqual([expect.objectContaining({ kind: 'issue', author: 'luis-qa', body: 'Falta el changelog.' })]);
+  });
+
   it('leaves a non-fork PR with nothing asked out of trustedFixCandidates', async () => {
     await openPr(repo, 'feature/x');
 

@@ -11,10 +11,12 @@ import type { FilesKeys } from '@apps/dashboard/src/pages/item/files/Files.js';
 import { LiveFiles, useFilesSource } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
 import type { FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
 import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
+import { SpecDraft } from '@apps/dashboard/src/pages/item/SpecDraft.js';
 import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js';
 import { useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
-import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
-import { Preview } from '@apps/dashboard/src/pages/item/Preview.js';
+import type { ItemPage } from '@apps/dashboard/src/pages/item/model.js';
+import { History } from '@apps/dashboard/src/pages/item/components/Runs/History.js';
+import { RunSummary } from '@apps/dashboard/src/pages/item/components/Runs/RunSummary.js';
 import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
 import { DocBar } from './DocBar.js';
 import { ClosedLinked, LinkedPrList, LinkedPrTab } from './LinkedPrs.js';
@@ -31,7 +33,6 @@ export function Tab({
   keys,
   ask,
   fichaKeys,
-  pick,
 }: {
   v: ItemPage;
   files: UseQueryResult<FilesRead>;
@@ -39,7 +40,6 @@ export function Tab({
   keys: MutableRefObject<FilesKeys | null>;
   ask: (asked: FichaAsked) => void;
   fichaKeys: FichaKeys;
-  pick: (action: Action) => void;
 }) {
   const d = v.detail?.data;
   // A live edit session's changes (#752), or the PR's.
@@ -50,7 +50,15 @@ export function Tab({
   if (!d)
     return (
       <div className="doc" id="doc">
-        {v.detail?.error ? <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div> : <Skeleton kind="ficha" label="Cargando de GitHub…" />}
+        {v.detail?.error ? (
+          <>
+            <div className="empty">No se pudo leer de GitHub: {v.detail.error}</div>
+            {/* Its runs are ronin's, not GitHub's: they show without its tabs. */}
+            <History v={v} tab />
+          </>
+        ) : (
+          <Skeleton kind="ficha" label="Cargando de GitHub…" />
+        )}
       </div>
     );
   const cur = v.doc!;
@@ -60,7 +68,8 @@ export function Tab({
       <Skeleton kind="list" />
     </div>
   );
-  if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
+  if (cur === 'spec') body = <SpecDraft item={v.item} />;
+  else if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
   else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
   else if (cur === 'files' && commit && commits.data) body = <CommitFiles item={v.item} view={commits.data} refName={commit} />;
   else if (cur === 'files')
@@ -75,16 +84,21 @@ export function Tab({
         <Fichas v={v} ask={ask} keys={fichaKeys} />
       </Suspense>
     );
-  else if (cur === 'preview')
+  else if (cur === 'corridas' && !v.exploration)
     body = (
       <div className="doc" id="doc" key={cur}>
-        <Preview v={v} pick={pick} />
+        <History v={v} tab />
       </div>
     );
   else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {
     const { repo, app } = v.exploration;
     body = (
       <div className="doc" id="doc" key={cur}>
+        {cur === 'corridas' && v.runs?.length ? (
+          <div className="hist">
+            <RunSummary v={v} />
+          </div>
+        ) : null}
         <div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div>
       </div>
     );

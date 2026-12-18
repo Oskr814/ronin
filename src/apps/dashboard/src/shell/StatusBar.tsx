@@ -3,10 +3,14 @@ import { short } from '@ui/time.js';
 import { MINUTE, repoShort, S } from './state.js';
 import { CodexMeter, showsCodex } from './CodexMeter.js';
 import { loginLost, outTitle } from './quota-text.js';
-import type { Snapshot } from '@apps/dashboard/src/api.js';
+import { BarMenu } from './status/BarMenu.js';
+import { Previews } from './status/Previews.js';
+import { Runner } from './status/Runner.js';
+import { slowTickText } from './status/slow-tick.js';
 
 // The status bar: each Claude and Codex account's quota, the runner's machine, the
-// agents, the queue, the previews, GitHub, the tick, who's in, the theme.
+// agents, the queue, the previews (which ones, in its dropdown), GitHub, and
+// the tick, with the runner and what it reads in its dropdown.
 
 type Usage = NonNullable<typeof S.snap>['usage'][number];
 type Quota = NonNullable<typeof S.snap>['quotas'][number];
@@ -76,13 +80,6 @@ function HostMeter({ host }: { host: HostLoad | null | undefined }) {
   );
 }
 
-type SlowTick = Snapshot['runner']['tick']['slow'][number];
-
-// A repo whose tick goes over its target (#504): for the status bar's title
-// and Runner, in the context panel.
-export const slowTickText = (slow: SlowTick) =>
-  `${repoShort(slow.repo)}: ${Math.round(slow.p50Ms / 1000)} s${slow.githubCalls !== null ? ` y ${slow.githubCalls} llamadas a GitHub` : ''} de mediana en sus últimos ${slow.ticks} ticks sin agentes, y el objetivo es ≤ ${slow.budget.ms / 1000} s y ≤ ${slow.budget.githubCalls} llamadas`;
-
 export function StatusBar() {
   const snap = S.snap!;
   const { slots, queue, tick } = snap.runner;
@@ -101,7 +98,9 @@ export function StatusBar() {
         agentes {slots.used}/{slots.limit}
       </span>
       <span className="hide-m">en cola {queue.length}</span>
-      <span className="hide-m">previews {snap.previews.length}</span>
+      <BarMenu label={`previews ${snap.previews.length}`} name="Previews arriba">
+        <Previews />
+      </BarMenu>
       {(snap.quotas ?? [])
         .filter((q) => q.kind !== 'claude' && q.kind !== 'codex' && q.state === 'exhausted' && q.resetAt)
         .map((quota) => (
@@ -112,10 +111,17 @@ export function StatusBar() {
           GitHub sin responder
         </span>
       ) : null}
-      <span className="hide-m">
-        <span className={`ok-dot${tickAge === null || tickAge > 45 * MINUTE ? ' stale' : ''}`} />
-        {tickAge === null ? 'sin tick hoy' : `tick hace ${short(tickAge)}`}
-      </span>
+      <BarMenu
+        name="Runner"
+        label={
+          <>
+            <span className={`ok-dot${tickAge === null || tickAge > 45 * MINUTE ? ' stale' : ''}`} />
+            {tickAge === null ? 'sin tick hoy' : `tick hace ${short(tickAge)}`}
+          </>
+        }
+      >
+        <Runner />
+      </BarMenu>
       {tick.slow.length ? (
         <span className="hide-m bad" title={tick.slow.map(slowTickText).join('; ')}>
           tick lento

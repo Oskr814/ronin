@@ -1,0 +1,302 @@
+import { z } from 'zod';
+import { hasMention } from '../mention.js';
+
+// What ronin may ask for from the chat (#1081): the same as the buttons of
+// the item's page, never more. A session asks with `ronin-act`; the API
+// checks it against the page's list, for who wrote the message, and does it
+// at once (`card: false`) or leaves a card that only that person confirms.
+// The agent never names the repo, the PR, the person or the commit: they
+// come from the conversation and the message it answers. Each schema is
+// strict, so one that does is refused.
+
+// What it writes on someone's behalf: shown whole on the card.
+const text = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4_000)
+  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' });
+
+const app = z.string().trim().min(1).max(80).describe('La aplicación, si el repositorio tiene varias');
+
+// What a read names (#959): an issue or a PR, and a file in a repository.
+const itemRef = z
+  .string()
+  .trim()
+  .regex(/^(?:[\w.-]+\/[\w.-]+)?#\d+$/, { message: 'va como #27, o dueño/nombre#27 para otro repositorio' })
+  .describe('#27 en este repositorio, o dueño/nombre#27 en otro');
+
+const repoPath = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
+  .describe('La ruta del archivo en el repositorio');
+
+export const CHAT_ACTIONS = {
+  'pr.approve': {
+    summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Queda una tarjeta que la persona confirma: no está hecho hasta entonces.',
+    input: z.object({}).strict(),
+  },
+  'pr.request-changes': {
+    summary: 'Pide mandar una revisión que pide cambios, con el texto que redactas. Queda una tarjeta que la persona confirma.',
+    input: z.object({ body: text.describe('Qué hay que cambiar, en Markdown: sale a nombre de la persona') }).strict(),
+  },
+  'pr.merge': {
+    summary: 'Pide mergear el pull request, si la página ofrece Mergear (está listo). Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'pr.close': {
+    summary: 'Pide cerrar el pull request sin mergear, con un motivo opcional. Su issue sigue abierto. Queda una tarjeta que la persona confirma.',
+    input: z.object({ reason: text.optional().describe('Por qué se cierra: queda como comentario de la persona') }).strict(),
+  },
+  'thread.resolve': {
+    summary: 'Resuelve una conversación abierta del pull request, a nombre de la persona. Se hace en el momento.',
+    input: z.object({ thread: z.string().trim().min(1).max(200).describe('El id de la conversación, como lo da page.actions') }).strict(),
+  },
+  'comment.reply': {
+    summary:
+      'Responde comentarios del pull request que la persona sumó al chat, a su nombre: con su revisión pendiente, las respuestas a una conversación del código van a esa revisión; si no, queda una tarjeta Publicar que la persona confirma. Un comentario general o el texto de una review se responde con un comentario nuevo que lo cita. Con `after: "send"`, espera a que se envíen los cambios de la conversación y sale con el commit.',
+    input: z
+      .object({
+        replies: z
+          .array(
+            z
+              .object({
+                comment: z.string().trim().min(1).max(200).describe('El id del comentario, como lo da el mensaje'),
+                text: text.describe('La respuesta, en Markdown: sale a nombre de la persona'),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(20)
+          .describe('Todas las respuestas juntas: un pedido nuevo reemplaza la tarjeta anterior'),
+        after: z
+          .literal('send')
+          .optional()
+          .describe(
+            'Con "send", las respuestas esperan a que se envíen los cambios sin enviar de esta conversación y salen con el commit enviado; si se descartan, no salen. Para responder lo que cambiaste en este turno.',
+          ),
+      })
+      .strict(),
+  },
+  // The box under the conversation (#959), with ronin's words.
+  'comment.post': {
+    summary:
+      'Pide dejar un comentario general en el issue o el pull request de la página, con el texto que redactas, a nombre de la persona, como el cuadro Comentar. Queda una tarjeta Publicar con el texto entero que la persona confirma.',
+    input: z
+      .object({
+        body: text.describe('El comentario, en Markdown: sale a nombre de la persona'),
+        on: z.enum(['issue', 'pr']).describe('Dónde: "issue" o "pr". Si la persona dice «en este issue» o está en la página del issue, "issue"'),
+      })
+      .strict(),
+  },
+  'preview.up': {
+    summary:
+      'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba: así se ajustan los datos de la preview. Se hace en el momento.',
+    input: z
+      .object({
+        app: app.optional(),
+        text: text.optional().describe('Qué datos preparar, además de los pasos de prueba: usuarios, pedidos, el estado que hace falta para probar'),
+      })
+      .strict(),
+  },
+  'preview.down': {
+    summary: 'Baja la preview del pull request. Se hace en el momento.',
+    input: z.object({ app: app.optional() }).strict(),
+  },
+  'work.delegate': {
+    summary: 'Pide delegarle a ronin el issue de la página, con un contexto opcional. Queda una tarjeta que la persona confirma.',
+    input: z.object({ text: text.optional().describe('El contexto: queda como comentario de la persona en el issue') }).strict(),
+  },
+  'spec.approve': {
+    summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus slices. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  // The issue's spec going on, before its pull request (#1086), as Detener at its head.
+  'spec.stop': {
+    summary: 'Pide detener el spec del issue: se borra el borrador y la conversación queda en el chat. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  // A blocked work (#1085): what the page offers to take it up again.
+  'work.answer': {
+    summary:
+      'Destraba el trabajo bloqueado con la respuesta que la persona te dio en su mensaje, como Destrabar: queda en ronin y la corrida que lo retoma la lee. Se hace en el momento.',
+    input: z
+      .object({
+        answer: text.describe(
+          'Su respuesta, tal como la dio, junto a cada pregunta que responde: «Respuestas a las preguntas del issue:», y cada una como «1. <pregunta>» y «   Respuesta: <respuesta>»',
+        ),
+      })
+      .strict(),
+  },
+  'work.retry': {
+    summary:
+      'Pide destrabar el trabajo sin respuesta, para que ronin lo vuelva a intentar: el plan quedó vacío por la cuota, o lo que lo frenó ya se resolvió. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'work.spec': {
+    summary:
+      'Pide convertir el issue en un spec, cuando lo que falta es más que una respuesta: ronin conversa el spec con la persona y, al aprobarlo, su plan reemplaza el arreglo. Queda una tarjeta que la persona confirma.',
+    input: z
+      .object({
+        text: text.optional().describe('Por dónde empezar: el primer mensaje del spec, a nombre de la persona'),
+        app: app.optional(),
+      })
+      .strict(),
+  },
+  'writes.retry': {
+    summary: 'Pide volver a mandar lo que ronin no pudo escribir en el tracker o en la integración de código. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'checks.rerun': {
+    summary:
+      'Pide volver a correr los checks que fallaron por algo de afuera (los minutos de Actions, un runner caído), sin cambiar el código. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'page.actions': {
+    summary: 'Dice qué ofrece ahora la página a la persona que escribió: lo único que puedes pedir.',
+    input: z.object({}).strict(),
+  },
+  // The workspace's chat (#1083): Hoy's page offers these, not an item's.
+  // Nuevo issue is also the «+» of every page: an item's chat asks for it
+  // in its repo, and it says where it comes from (#1086).
+  'issues.create': {
+    summary:
+      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Con spec, al crearlo ronin empieza su spec.',
+    input: z
+      .object({
+        issues: z
+          .array(
+            z
+              .object({
+                title: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(256)
+                  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
+                  .describe('El título del issue'),
+                body: text.describe('La descripción, en Markdown: sale a nombre de la persona'),
+                repo: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(200)
+                  .optional()
+                  .describe('owner/repo: obligatorio si el workspace tiene más de un repositorio; en el chat de un ítem, el suyo'),
+                spec: z.boolean().optional().describe('true: al crearlo, ronin empieza su spec'),
+                app: app.optional(),
+                start: text.optional().describe('Con spec: su primer mensaje, lo que salió de la entrevista, a nombre de la persona'),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(5)
+          .describe('Todos los issues juntos: un pedido nuevo reemplaza la tarjeta anterior'),
+      })
+      .strict(),
+  },
+  // Reading another item or repository (#959): what the person sees in ronin, nothing more.
+  'read.item': {
+    summary:
+      'Lee otro issue o pull request, de este repositorio o de otro que la persona ve en ronin: su título, estado, texto y comentarios, y de un pull request sus ramas, reviews, conversaciones del código y archivos. Solo lee. Se hace en el momento.',
+    input: z.object({ item: itemRef }).strict(),
+  },
+  'read.diff': {
+    summary:
+      'Lee el diff de un pull request, de este repositorio o de otro que la persona ve en ronin; con `path`, solo el de ese archivo. Solo lee. Se hace en el momento.',
+    input: z.object({ item: itemRef, path: repoPath.optional() }).strict(),
+  },
+  'read.file': {
+    summary:
+      'Lee un archivo de otro repositorio que la persona ve en ronin, en su rama base o en `ref` (una rama, un tag o un commit). Para el de esta conversación, lee tu carpeta. Solo lee. Se hace en el momento.',
+    input: z
+      .object({
+        repo: z
+          .string()
+          .regex(/^[\w.-]+\/[\w.-]+$/)
+          .describe('El repositorio, como dueño/nombre'),
+        path: repoPath,
+        ref: z
+          .string()
+          .regex(/^[\w./-]{1,200}$/)
+          .optional()
+          .describe('Una rama, un tag o un commit; sin él, la rama base'),
+      })
+      .strict(),
+  },
+  'today.attention': {
+    summary:
+      'Dice lo que necesita a alguien en el workspace, como Hoy lo muestra a la persona: lo bloqueado y por qué, lo que espera su review o su merge, la exploración y las previews, cada uno con su enlace. Se hace en el momento.',
+    input: z.object({}).strict(),
+  },
+} as const;
+
+export type ChatActionName = keyof typeof CHAT_ACTIONS;
+
+// The id of each one in the item's list (items/types.ts's ActionId), and
+// whether it leaves a card; `page.actions` only reads it.
+export const CHAT_ACTION_OF = {
+  'pr.approve': { action: 'approve', card: true },
+  'pr.request-changes': { action: 'request-changes', card: true },
+  'pr.merge': { action: 'merge', card: true },
+  'pr.close': { action: 'close-pr', card: true },
+  'thread.resolve': { action: 'resolve-thread', card: false },
+  // A card unless all go to the person's pending review (chat/actions/take.ts).
+  'comment.reply': { action: 'reply-comment', card: true },
+  'comment.post': { action: 'comment', card: true },
+  'preview.up': { action: 'preview', card: false },
+  'preview.down': { action: 'preview-stop', card: false },
+  'work.delegate': { action: 'assign', card: true },
+  'spec.approve': { action: 'approve-spec', card: true },
+  'spec.stop': { action: 'spec-stop', card: true },
+  // Destrabar twice (#1085): with the person's answer at once, as the
+  // questions' box does; without one, to try again, on a card.
+  'work.answer': { action: 'unblock', card: false },
+  'work.retry': { action: 'unblock', card: true },
+  'work.spec': { action: 'spec', card: true },
+  'writes.retry': { action: 'retry-writes', card: true },
+  'checks.rerun': { action: 'rerun-checks', card: true },
+  'page.actions': null,
+  // The workspace's list (apps/api/dashboard/chat/workspace.ts).
+  'issues.create': { action: 'new-issue', card: true },
+  // Reads of what the person sees (#959): no button of the page.
+  'read.item': null,
+  'read.diff': null,
+  'read.file': null,
+  'today.attention': { action: 'attention', card: false },
+} as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
+
+// The page's ids the chat may ask for: items/types.ts's ActionId, or the
+// workspace's list's, must have each (chat-subset.test.ts).
+export type ChatActionId = NonNullable<(typeof CHAT_ACTION_OF)[ChatActionName]>['action'];
+
+// What Hoy's page offers in the workspace's chat (#1083).
+export const WORKSPACE_ACTION_IDS = ['new-issue', 'attention'] as const;
+
+export type WorkspaceActionId = (typeof WORKSPACE_ACTION_IDS)[number];
+
+// The item a workspace's row acts on: the workspace, not an item of it.
+export const WORKSPACE_ITEM = 'workspace:';
+
+export const isWorkspaceItem = (item: string) => item.startsWith(WORKSPACE_ITEM);
+
+export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
+
+// What only reads, and no button of the page offers: always there (page.actions, read.*).
+export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null);
+
+export function isChatAction(name: string): name is ChatActionName {
+  return Object.hasOwn(CHAT_ACTIONS, name);
+}
+
+// The names the chat offers for what the page offers now: what the session may ask.
+export function chatActionsFor(offered: readonly string[]): ChatActionName[] {
+  return CHAT_ACTION_NAMES.filter((name) => {
+    const of = CHAT_ACTION_OF[name];
+
+    return of === null || offered.includes(of.action);
+  });
+}

@@ -90,6 +90,16 @@ describe("the live agent's command line", () => {
     expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Edit,Write,Glob,Grep,Skill,Bash(ronin-act *)');
   });
+
+  it("gives the chat's Preguntar its actions and git only to read, and nothing to write (#959)", () => {
+    // Act
+    const args = liveArgs({ pluginDir: '/plugin', access: 'read', commands: ['ronin-act', 'ronin-git'] });
+
+    // Assert
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep,Skill,Bash');
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,Glob,Grep,Skill,Bash(ronin-act *),Bash(ronin-git *)');
+  });
 });
 
 describe('what the agent says between steps (#772)', () => {

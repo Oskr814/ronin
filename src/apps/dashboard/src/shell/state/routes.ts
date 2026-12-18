@@ -16,6 +16,7 @@ import {
 } from './navigation.js';
 import { loadDetail, loadRuns, refresh } from './reading.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
+import { chatChanged, chatTextArrived } from '@apps/dashboard/src/lib/chat/events.js';
 
 // ---------- routes
 // /pedidos, /pedidos/<n> (#132), /proyectos/<n> (#954), /portal (the accounts, admins only),
@@ -173,7 +174,11 @@ function listenLive() {
   // the item open, if it's of that repo. The sidebar, on its next read.
   stream.addEventListener('github', (event) => {
     const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
-    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) reloadItem(S.sel);
+    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) {
+      reloadItem(S.sel);
+      // Blocked or taken up again (#1085): ronin says so in its chat, or stops saying it.
+      void queryClient.invalidateQueries({ queryKey: ['chat', S.sel] });
+    }
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {
@@ -195,13 +200,23 @@ function listenLive() {
   stream.addEventListener('spec-text', (event) => {
     liveTextArrived(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof liveTextArrived>[0]);
   });
+  // The chat with ronin (#1078): a conversation changed, and the text of an answer as it's written.
+  stream.addEventListener('chat', (event) => {
+    chatChanged(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof chatChanged>[0]);
+  });
+  stream.addEventListener('chat-text', (event) => {
+    chatTextArrived(JSON.parse((event as MessageEvent<string>).data) as Parameters<typeof chatTextArrived>[0]);
+  });
+  // A card of the chat (#1081) changed: its conversation, and the item open once it's done.
+  stream.addEventListener('chat-action', (event) => {
+    const card = JSON.parse((event as MessageEvent<string>).data) as { conversation?: string; items?: string[]; status?: string };
+    // By its items too: the spec's column may have read the issue's chat before its conversation was opened (#1086).
+    chatChanged({ conversation: card.conversation, items: card.items });
+    if (card.status === 'done' && S.sel) reloadItem(S.sel);
+  });
   // A PR's presentation asked, being made or done (#479): Archivos reads it again.
   stream.addEventListener('presentation', () => {
     void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });
-  });
-  // A question to a PR's companion asked, being answered or answered (#898): Archivos reads them again.
-  stream.addEventListener('pr-questions', () => {
-    void queryClient.invalidateQueries({ queryKey: ['pr-questions'] });
   });
   // A change asked of a PR's companion, made, sent or discarded (#898, part 6).
   stream.addEventListener('pr-changes', () => {

@@ -1,0 +1,176 @@
+import { useQuery } from '@tanstack/react-query';
+import { ApiError } from '@apps/dashboard/src/api.js';
+import { api, queryClient, S } from '@apps/dashboard/src/shell/state.js';
+import { chatStarted } from '@apps/dashboard/src/shell/state/chat.js';
+import type { ChatBlockView, ChatHistory, ChatMessageView, ChatOptions, ChatRef, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
+
+// The chat with ronin in the right column (#1078), as the dashboard reads
+// and writes it (#1079): the open item's conversation, or the workspace's
+// when none is open; what the person writes to it, with files; stopping the
+// answer to them, and how far they read.
+
+export type { ChatBlockView, ChatHistory, ChatMessageView, ChatOptions, ChatView };
+
+export const chatKey = (item: string | null) => ['chat', item ?? 'workspace'];
+
+function chatPath(item: string | null, before?: number): string {
+  const query = new URLSearchParams();
+  if (item) query.set('item', item);
+  else if (S.chat.conversation) query.set('conversation', S.chat.conversation);
+  if (before !== undefined) query.set('before', String(before));
+  const q = query.toString();
+
+  return `/api/chat${q ? `?${q}` : ''}`;
+}
+
+// Read again, its earlier messages the person asked to see stay above the new ones.
+async function readChat(item: string | null): Promise<ChatView> {
+  const read = await api<ChatView>(chatPath(item));
+  if (!Array.isArray(read?.messages)) throw new Error('No se pudo leer la conversación.');
+
+  const had = queryClient.getQueryData<ChatView>(chatKey(item));
+  const first = read.messages[0]?.n;
+  if (!had || had.id !== read.id || first === undefined) return read;
+
+  const earlier = had.messages.filter((m) => m.n > 0 && m.n < first);
+
+  return earlier.length ? { ...read, messages: [...earlier, ...read.messages], more: had.more } : read;
+}
+
+export function useChat(item: string | null, enabled = true) {
+  return useQuery({
+    queryKey: chatKey(item),
+    queryFn: () => readChat(item),
+    enabled,
+    // The bus says when it changes (shell/state/routes.ts); this, in case a notice was lost while ronin answers.
+    refetchInterval: (q) => (q.state.data?.session.working != null ? 15_000 : false),
+  });
+}
+
+// The messages before the first one shown, above it.
+export async function showEarlier(item: string | null): Promise<void> {
+  const key = chatKey(item);
+  const had = queryClient.getQueryData<ChatView>(key);
+  const first = had?.messages.find((m) => m.n > 0)?.n;
+  if (!had || first === undefined) return;
+
+  const older = await api<ChatView>(chatPath(item, first));
+  queryClient.setQueryData<ChatView>(key, (c) =>
+    c ? { ...c, messages: [...older.messages.filter((m) => m.n < first), ...c.messages.filter((m) => !(m.n > 0 && m.n < first))], more: older.more } : c,
+  );
+}
+
+// The routes that take multipart, by hand, with the API's explanation when it refuses.
+async function post<T>(path: string, body: string | FormData): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) };
+  const response = await fetch(path, { method: 'POST', headers, body });
+  const out = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!response.ok) throw new ApiError(out?.error ?? 'No se pudo. Vuelve a intentarlo.', response.status, out);
+
+  return out as T;
+}
+
+export interface ChatSend {
+  // One per message: sent again, the server doesn't take it twice.
+  clientId: string;
+  text: string;
+  files: File[];
+  // The item's conversation, the workspace's by its id, or none: a new one of the workspace.
+  item: string | null;
+  conversation: string | null;
+  // The skill it asks for, with «/».
+  skill?: string;
+  // The session's: in Cambiar, ronin may change the branch.
+  mode?: 'ask' | 'change';
+  // The comments and lines added from the page (#1080).
+  refs?: ChatRef[];
+}
+
+export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: number }> {
+  const body = new FormData();
+  body.append('clientId', m.clientId);
+  body.append('text', m.text);
+  body.append('mode', m.mode ?? 'ask');
+  if (m.skill) body.append('skill', m.skill);
+  body.append('refs', JSON.stringify(m.refs ?? []));
+  // Where the person is, never the host.
+  body.append('pageUrl', `${location.pathname}${location.search}`);
+  if (m.item) body.append('item', m.item);
+  else if (m.conversation) body.append('conversation', m.conversation);
+  for (const f of m.files) body.append('files', f);
+
+  return post('/api/chat/messages', body);
+}
+
+// What the person chooses for their session: the mode, the model or its
+// effort. In a workspace's nobody wrote in yet, it starts one; the cache
+// takes the session as the API says it is now.
+export async function chooseChat(item: string | null, choice: { mode?: 'ask' | 'change'; model?: string; effort?: string }): Promise<void> {
+  const where = item ? { item } : S.chat.conversation ? { conversation: S.chat.conversation } : {};
+  const done = await api<ChatSessionChosen>('/api/chat/session', { method: 'PATCH', body: JSON.stringify({ ...where, ...choice }) });
+  queryClient.setQueryData<ChatView>(chatKey(item), (c) => (c ? { ...c, id: done.conversation, session: done.session } : c));
+  if (!item) chatStarted(done.conversation);
+}
+
+// The person's own conversations in the workspace, the last used first; `before`: the last one shown.
+export function chatHistory(before?: string): Promise<ChatHistory> {
+  return api<ChatHistory>(`/api/chat/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+}
+
+// Stops ronin's answer to the person.
+export async function stopChat(conversation: string): Promise<void> {
+  await post(`/api/chat/${encodeURIComponent(conversation)}/stop`, '{}');
+}
+
+// What the person asks of their own session: Compactar, or Limpiar (a new context).
+export async function askSession(conversation: string, what: 'compact' | 'fresh'): Promise<void> {
+  await post(`/api/chat/${encodeURIComponent(conversation)}/${what}`, '{}');
+}
+
+export async function markRead(conversation: string, n: number): Promise<void> {
+  await post(`/api/chat/${encodeURIComponent(conversation)}/read`, JSON.stringify({ n }));
+}
+
+// Why the files can't go, as the API says it: too many, of a type the chat doesn't take, or too heavy.
+export function attachRefusal(files: File[], o: ChatOptions['files']): string | null {
+  if (files.length > o.max) return `Se adjuntan hasta ${o.max} archivos por mensaje.`;
+
+  const odd = files.find((f) => !accepts(f, o.types));
+  if (odd) return `«${odd.name}» no se puede adjuntar: se aceptan ${o.types.join(', ')}.`;
+
+  const heavy = files.find((f) => f.size > o.maxBytes);
+  if (heavy) return `«${heavy.name}» pesa más de ${Math.round(o.maxBytes / 1024 / 1024)} MB.`;
+
+  return null;
+}
+
+// A type is an extension (.png), a MIME type (image/png) or a family (image/*).
+function accepts(f: File, types: string[]): boolean {
+  if (!types.length) return true;
+
+  const name = f.name.toLowerCase();
+
+  return types.some((t) => {
+    const type = t.toLowerCase();
+    if (type.startsWith('.')) return name.endsWith(type);
+    if (type.endsWith('/*')) return f.type.startsWith(type.slice(0, -1));
+
+    return f.type === type;
+  });
+}
+
+// The person's message at once, until the conversation is read again.
+export function pendingMessage(clientId: string, me: string, text: string, files: File[]): ChatMessageView {
+  return {
+    id: clientId,
+    n: -Date.now(),
+    author: me,
+    login: me,
+    fromAgent: false,
+    at: new Date().toISOString(),
+    text,
+    status: 'queued',
+    replyTo: null,
+    ...(files.length ? { files: files.map((f) => ({ name: f.name, size: f.size })) } : {}),
+  };
+}

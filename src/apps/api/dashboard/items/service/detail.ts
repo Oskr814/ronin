@@ -1,31 +1,107 @@
 import { config } from '@platform/config/config.js';
 import type { Access } from '@domains/access/types.js';
-import { getDb } from '@platform/db/db.js';
+import { getDb, type Db } from '@platform/db/db.js';
 import { listRequests } from '@domains/portal/requests.js';
 import { requestBehind } from '@domains/portal/close-note.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
-import { askReasonForRequest, listActions } from '../actions.js';
+import { can } from '@domains/access/team.js';
+import { log } from '@platform/logger.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { ActionError, askReasonForRequest, listActions } from '../actions.js';
+import { refusalOf, type ActionPerson, type DecideId } from '../actions/decide.js';
+import { specIssueOf } from '../actions/list.js';
+import { lastSessionOf } from '@domains/spec/store.js';
 import { refIssue } from '../detail.js';
-import type { ItemRef } from '../types.js';
+import { personOf } from '../files.js';
+import type { ActionView, ItemRef } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
+import type { MergeReadiness } from '@domains/develop/merge.js';
 import { itemContext } from './context.js';
+import { readinessOf } from './merge.js';
 
 // An item's page: what it is, what can be asked of it, and its portal request.
 
 // What closing the item closes, to find the portal request behind it.
-export function closingRef(ref: ItemRef): { issue?: number; work?: string } {
+function closingRef(ref: ItemRef): { issue?: number; work?: string } {
   if (ref.kind === 'work') return { work: ref.tracker.id };
 
   return ref.kind === 'pr' ? {} : { issue: ref.number };
 }
 
-// The item's actions, with the repo's apps and where each one lives.
-export async function actionsOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>, login: string) {
-  const [paths, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
-  const actions = listActions(ctx.ref, ctx.gh, ctx.detail, login, Object.keys(paths), paths);
+type ItemContext = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+
+type ListedItem = Pick<ItemContext, 'entry' | 'ref' | 'gh' | 'detail'>;
+
+// Who looks at the item or asks for something on it.
+export interface Viewer {
+  login: string;
+  access: Access;
+}
+
+// What the list needs to know of them: their permission, and on a PR, their
+// account in the integration. Unreadable, the list goes on without it, and
+// running the action says what's wrong.
+async function personIn({ entry, detail: { pr } }: ListedItem, viewer: Viewer): Promise<ActionPerson> {
+  const allowed = can(viewer.access, entry.productRepo, 'acciones');
+  if (!allowed || !pr) return { can: allowed, identity: null, ronin: null };
+
+  try {
+    const code = await codeOf(entry.productRepo);
+
+    return { can: allowed, identity: await personOf(viewer.login, code), ronin: code.code.actor.identity };
+  } catch (error) {
+    log.error(`tablero: no se pudo leer la cuenta de ${viewer.login} para ${entry.productRepo}#${pr.number}`, error);
+
+    return { can: allowed, identity: null, ronin: null };
+  }
+}
+
+const isExploration = ({ detail: { pr } }: ListedItem) => isExplorationPr({ headRefName: pr?.headRefName ?? '' });
+
+async function listFor(ctx: ListedItem, person: ActionPerson, merge: MergeReadiness | null): Promise<ActionView[]> {
+  const [apps, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
+  const actions = listActions({ ref: ctx.ref, gh: ctx.gh, detail: ctx.detail, apps, person, exploration: isExploration(ctx), merge });
 
   return request ? askReasonForRequest(actions) : actions;
+}
+
+// The item's actions for that person, with the repo's apps and where each
+// one lives. The only way to its list (#1081): the page shows this one, and
+// what runs an action looks for it here again.
+export async function actionsOf(ctx: ListedItem, viewer: Viewer): Promise<ActionView[]> {
+  const [person, merge] = await Promise.all([personIn(ctx, viewer), readinessOf(ctx)]);
+
+  return listFor(ctx, person, merge);
+}
+
+const DECIDED = new Set<string>(['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment']);
+const NOT_OFFERED = 'Esa acción no está disponible para este ítem ahora.';
+
+// The list, and why one isn't in it: what the chat says when ronin asks for
+// one the page doesn't offer (#1081).
+export async function offeredTo(ctx: ListedItem, viewer: Viewer): Promise<{ actions: ActionView[]; why: (id: string) => string }> {
+  const [person, merge] = await Promise.all([personIn(ctx, viewer), readinessOf(ctx)]);
+  const actions = await listFor(ctx, person, merge);
+  const pr = ctx.detail.pr;
+  const why = (id: string) => (DECIDED.has(id) && pr && refusalOf(id as DecideId, pr, person, isExploration(ctx), merge)) || NOT_OFFERED;
+
+  return { actions, why };
+}
+
+// Whether it's ready is what running the merge reads again (mergeAsPerson),
+// not what the page had: here, only the rest of its rules.
+const READ_WHEN_RUN: MergeReadiness = { ready: true, why: null };
+
+// Before running what's decided on the item's PR: a 409 with the reason
+// when its list doesn't offer it to them.
+export async function mustOffer(ctx: ListedItem, viewer: Viewer, id: DecideId): Promise<void> {
+  const person = await personIn(ctx, viewer);
+  const actions = await listFor(ctx, person, READ_WHEN_RUN);
+  if (actions.some((a) => a.id === id)) return;
+
+  const why = ctx.detail.pr && refusalOf(id, ctx.detail.pr, person, isExploration(ctx), READ_WHEN_RUN);
+  throw new ActionError(why || NOT_OFFERED);
 }
 
 export async function detail(access: Access, id: string, login: string) {
@@ -41,14 +117,27 @@ export async function detail(access: Access, id: string, login: string) {
     ...ctx.detail,
     exploration: Boolean(pr && isExplorationPr(pr)),
     linked: linkedOf(ctx),
-    actions: await actionsOf(ctx, login),
+    // Each one with where the page draws it: the head, the menu or a thread (#1081).
+    actions: await actionsOf(ctx, { login, access }),
     pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
+    spec: await specOf(getDb(), ctx.entry.productRepo, ctx.ref),
   };
+}
+
+// Its spec (#1086), going on or ended: the page opens on its draft, also once
+// it's approved and the issue is an epic. Null for one that never had one.
+export async function specOf(db: Db, repo: string, ref: ItemRef): Promise<{ id: string; status: string; outcome: string | null } | null> {
+  const issue = specIssueOf(ref);
+  if (issue === null) return null;
+
+  const session = await lastSessionOf(db, repo, issue);
+
+  return session ? { id: session.id, status: session.status, outcome: session.outcome ?? null } : null;
 }
 
 // A work's pull requests linked by hand (#945, #956), each with what
 // GitHub's read of the open ones says: its page has a tab for each.
-function linkedOf(ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>) {
+function linkedOf(ctx: ItemContext) {
   const ref = ctx.ref;
   const work = ref.kind === 'work' ? ctx.gh?.issues.find((w) => w.id === ref.id) : undefined;
 

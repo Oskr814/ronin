@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactElement } from 'react';
-import { showDoc, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { queryClient } from '@apps/dashboard/src/shell/state.js';
 import { sendSpecMessage, specKey } from '@apps/dashboard/src/lib/spec.js';
 import { client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
@@ -57,11 +57,16 @@ export interface MenuAt {
   x: number;
   y: number;
   quote: string;
-  start: (kind: CommentKind) => void;
+  // Without it, the menu only copies or sums it to the chat.
+  start?: (kind: CommentKind) => void;
+  // The lines, to the chat with ronin (#1080): Ctrl L.
+  chat?: () => void;
 }
 
 export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
   const shell = useShell();
+  // On a PR, what's asked of ronin about some lines goes to the chat (#959): no «Pregunta» there.
+  const kinds: CommentKind[] = useContext(AskContext) ? ['comment', 'change'] : ['comment', 'change', 'ask'];
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -70,23 +75,45 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
       if (window.getSelection()?.toString().trim()) return;
       close();
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+      if (at.chat && e.key.toLowerCase() === 'l' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        window.getSelection()?.removeAllRanges();
+        at.chat();
+        close();
+      }
+    };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
     return () => {
       document.removeEventListener('mousedown', away);
       document.removeEventListener('keydown', esc);
     };
-  }, [close]);
+  }, [close, at]);
   const pick = (kind: CommentKind) => {
     window.getSelection()?.removeAllRanges();
-    at.start(kind);
+    at.start?.(kind);
     close();
   };
 
   return (
     <div ref={box} className="dc-menu" role="toolbar" aria-label="Sobre lo seleccionado" style={{ left: at.x, top: at.y }}>
-      {(['comment', 'change', 'ask'] as const).map((k) => (
+      {at.chat && (
+        <button
+          type="button"
+          className="dc-chat"
+          title="Sumar estas líneas a la conversación con ronin"
+          onClick={() => {
+            window.getSelection()?.removeAllRanges();
+            at.chat?.();
+            close();
+          }}
+        >
+          + A la conversación <kbd>Ctrl L</kbd>
+        </button>
+      )}
+      {(at.start ? kinds : []).map((k) => (
         <button
           key={k}
           type="button"
@@ -116,17 +143,15 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
   );
 }
 
-// What the API takes: MAX_PR_QUESTION and MAX_CHANGE_REQUEST in domains/review.
-const MAX_QUESTION = 4000;
+// What the API takes: MAX_CHANGE_REQUEST in domains/review.
 const MAX_CHANGE = 2000;
 
 export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   const [text, setText] = useState(c.text);
-  // On a PR, a question goes right away to its companion (#898), and its answer shows where it was asked.
+  // On a PR, a change goes right away to its companion (#898, part 6): ronin
+  // makes it in the PR's workshop, not pushed until it's sent.
   const asking = useContext(AskContext);
-  // A change too (part 6): ronin makes it in the PR's workshop, not pushed until it's sent.
-  const now = (c.kind === 'ask' || c.kind === 'change') && asking ? asking : null;
-  const changing = c.kind === 'change';
+  const now = c.kind === 'change' && asking ? asking : null;
   const [sending, setSending] = useState(false);
   const save = () => {
     if (!text.trim() || sending) return;
@@ -135,7 +160,7 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
     setSending(true);
     const to = c.at.line ?? null;
     const from = c.at.mode === 'code' ? (c.at.from ?? to) : to;
-    void (changing ? now.change : now.ask)({ path: c.file, from, to, quote: c.quote }, text.trim()).then((sent) => {
+    void now.change({ path: c.file, from, to, quote: c.quote }, text.trim()).then((sent) => {
       setSending(false);
       if (sent) removeComment(item, c.id);
     });
@@ -171,7 +196,7 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
           <textarea
             autoFocus
             value={text}
-            maxLength={now ? (changing ? MAX_CHANGE : MAX_QUESTION) : undefined}
+            maxLength={now ? MAX_CHANGE : undefined}
             aria-label={KIND_LABEL[c.kind]}
             placeholder={KIND_HINT[c.kind]}
             onChange={(e) => setText(e.target.value)}
@@ -186,26 +211,14 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
           <div className="row">
             <span className="m">
               {now
-                ? changing
-                  ? 'ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes'
-                  : null
+                ? 'ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes'
                 : 'Queda pendiente hasta que lo envíes con los demás'}
             </span>
             <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
               Cancelar
             </button>
             <button type="button" className="btn-s primary" disabled={!text.trim() || sending} onClick={save}>
-              {now
-                ? changing
-                  ? sending
-                    ? 'Pidiendo…'
-                    : 'Pedir el cambio'
-                  : sending
-                    ? 'Preguntando…'
-                    : 'Preguntar'
-                : c.text
-                  ? 'Guardar'
-                  : 'Agregar comentario'}
+              {now ? (sending ? 'Pidiendo…' : 'Pedir el cambio') : c.text ? 'Guardar' : 'Agregar comentario'}
             </button>
           </div>
         </>
@@ -230,8 +243,7 @@ export function CommentsBar({ item, session }: { item: string; session: string }
       await sendSpecMessage(session, commentsMessage(ready), []);
       clearComments(item);
       void queryClient.invalidateQueries({ queryKey: specKey(item) });
-      shell.toast(`Listo: ronin responde ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} en la pestaña Issue.`);
-      showDoc(item, 'issue');
+      shell.toast(`Listo: ronin responde ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} en el chat.`);
     } catch (e) {
       shell.toast(`No se pudieron enviar los comentarios: ${(e as Error).message}`);
     } finally {

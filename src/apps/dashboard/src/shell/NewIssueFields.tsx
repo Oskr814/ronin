@@ -1,6 +1,5 @@
 import { LinearIcon } from '../lib/github.js';
-import { dayMonth } from '../lib/format.js';
-import { endDay } from './context/model.js';
+import { dayMonth, endDay } from '../lib/format.js';
 import { cycleName } from './sidebar/Scope.js';
 import { changed, linearRepos, trackerOfRepo, type NewIssue } from './state.js';
 

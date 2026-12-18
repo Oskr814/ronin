@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
-import type { PrQuestion } from '../companion.js';
 import { CATEGORY_NAME, KIND_NAME, grouped, whereOf, type PresentationRow, type PresentedFile, type Suggested } from '../presentation.js';
 
 interface Props {
@@ -10,13 +8,12 @@ interface Props {
   row: PresentationRow;
   // It's of an earlier head than the one shown.
   stale: boolean;
-  // Presenting again needs the actions permission; asking, a PR the companion takes questions on.
+  // Presenting again and asking need the actions permission.
   canPresent: boolean;
   canAsk: boolean;
-  asked: PrQuestion[];
   go(path: string): void;
-  // A suggested question, to the companion; true once it went.
-  ask(q: Suggested): Promise<boolean>;
+  // A suggested question, to the chat's box with its lines (#959).
+  ask(q: Suggested): void;
   redo(): void;
   close(): void;
 }
@@ -40,21 +37,11 @@ function Ticks({ text }: { text: string }) {
 
 // The light presentation (#898, part 3), above the diffs: what the PR is
 // about, its files by category with the trivial ones folded, what deserves
-// a look (folded too), and questions to send to its companion.
-export function PresentationCard({ repo, row, stale, canPresent, canAsk, asked, go, ask, redo, close }: Props) {
+// a look (folded too), and questions to ask in the chat.
+export function PresentationCard({ repo, row, stale, canPresent, canAsk, go, ask, redo, close }: Props) {
   const w = useWords()(repo);
-  const [sending, setSending] = useState<number | null>(null);
   const p = row.data!;
   const { groups, trivial } = grouped(p.files);
-  const wasAsked = (q: Suggested) => asked.some((a) => a.path === q.path && a.question === q.question);
-  const send = async (i: number, q: Suggested) => {
-    setSending(i);
-    try {
-      if (await ask(q)) go(q.path);
-    } finally {
-      setSending(null);
-    }
-  };
   const fileRow = (f: PresentedFile) => (
     <li key={f.path}>
       <button className="pres-file" title={f.path} onClick={() => go(f.path)}>
@@ -137,30 +124,25 @@ export function PresentationCard({ repo, row, stale, canPresent, canAsk, asked, 
         <div className="pres-qs">
           <h3>Preguntas para ronin</h3>
           <ul>
-            {p.questions.map((q, i) => {
-              const done = wasAsked(q);
-
-              return (
-                <li key={i}>
-                  <span className="pres-q">
-                    <Ticks text={q.question} />
-                  </span>
-                  <span className="pres-where mono">{whereOf(q)}</span>
-                  <button
-                    className="btn-s"
-                    disabled={!canAsk || done || sending === i}
-                    title={
-                      canAsk
-                        ? 'ronin responde en esas líneas del archivo'
-                        : `Se pregunta en ${w.change.a} abierto que no sea borrador, con el permiso de acciones`
-                    }
-                    onClick={() => void send(i, q)}
-                  >
-                    {done ? 'Preguntada' : sending === i ? 'Preguntando…' : 'Preguntar'}
-                  </button>
-                </li>
-              );
-            })}
+            {p.questions.map((q, i) => (
+              <li key={i}>
+                <span className="pres-q">
+                  <Ticks text={q.question} />
+                </span>
+                <span className="pres-where mono">{whereOf(q)}</span>
+                <button
+                  className="btn-s"
+                  disabled={!canAsk}
+                  title={canAsk ? 'Va a la caja del chat, con sus líneas, para enviarla desde ahí' : 'Se pregunta con el permiso de acciones'}
+                  onClick={() => {
+                    ask(q);
+                    go(q.path);
+                  }}
+                >
+                  Preguntar
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       )}

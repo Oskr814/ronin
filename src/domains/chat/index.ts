@@ -1,0 +1,62 @@
+// The contract of the domain (#824): what the other domains and the apps may
+// take from it, and from which file. They import that file, never this one.
+// test/structure.test.ts fails on an import that this list doesn't have.
+
+export {
+  askChatAction,
+  askingSince,
+  CHAT_ACTION_EVENT,
+  failOrphans,
+  getChatAction,
+  heldActions,
+  leaveCard,
+  listCards,
+  moveChatAction,
+  settleCards,
+} from './actions/store.js';
+export type { ChatAction, ChatActionCard, ChatActionStatus } from './actions/store.js';
+// A spec's session asks for Aprobar el spec and Detener too (#1086).
+export { chatActionNews, startChatActions } from './actions/session.js';
+export type { ChatActions, ChatAsked } from './actions/session.js';
+export { TAKE_TIMEOUT_MS } from './actions/wait.js';
+export { dropAttachments, keepAttachments } from './attachments.js';
+export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
+export { isCommand } from './constants.js';
+export type { ChatCommand } from './constants.js';
+export { skillPlace, skillsFor } from './skills.js';
+export type { SkillPlace } from './skills.js';
+export { stopAnswer, sweepChats, wake } from './lifecycle.js';
+export {
+  addMessage,
+  chooseSession,
+  dropConversation,
+  findConversation,
+  getConversation,
+  getMessage,
+  getSession,
+  hasQueued,
+  listHistory,
+  listMessages,
+  markRead,
+  nameConversation,
+  openConversation,
+  sentInWorkspace,
+  startConversation,
+  unreadFor,
+  updateMessage,
+  workingOn,
+} from './store.js';
+export type {
+  ChatCard,
+  ChatMessage,
+  ChatMode,
+  ChatOffer,
+  ChatRef,
+  CommentRef,
+  Conversation,
+  ConversationKind,
+  HistoryEntry,
+  ItemPlace,
+  PreviewElement,
+  PreviewRef,
+} from './types.js';

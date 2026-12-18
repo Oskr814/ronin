@@ -1,0 +1,87 @@
+import type { Db } from '@platform/db/db.js';
+import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
+import type { Term } from '@platform/integrations/registry/vocabulary.js';
+import type { ChatAction, ChatActionCard } from '@domains/chat/actions/store.js';
+import { refIssue } from '@apps/api/dashboard/items/detail.js';
+import type { ActionView, ItemRef } from '@apps/api/dashboard/items/types.js';
+
+// What a card says (#1081, 3.4): what will be done, in the words of the
+// item's integration, the page's own button, and whole what goes out on the
+// person's behalf, since ronin wrote it.
+
+const VERBS: Record<string, string> = {
+  approve: 'Aprobar',
+  'approve-spec': 'Aprobar el spec de',
+  'request-changes': 'Pedir cambios en',
+  merge: 'Mergear',
+  'close-pr': 'Cerrar',
+  assign: 'Delegarle a ronin',
+  'reply-comment': 'Responder en',
+  comment: 'Comentar en',
+  // A blocked work taken up again without an answer (#1085).
+  unblock: 'Retomar',
+  'rerun-checks': 'Relanzar los checks fallidos de',
+  // An issue's spec going on (#1086).
+  'spec-stop': 'Detener el spec de',
+};
+
+// The ones done to the issue, not to its change.
+const ON_ISSUE = new Set(['assign', 'unblock', 'spec', 'spec-stop']);
+
+// The ones whose label already says all: it names what they act on.
+const WHOLE = new Set(['retry-writes']);
+
+const TEXTS: Record<string, { field: string; label: string }> = {
+  'request-changes': { field: 'body', label: 'Qué hay que cambiar' },
+  'close-pr': { field: 'reason', label: 'Motivo' },
+  assign: { field: 'text', label: 'Contexto' },
+  spec: { field: 'text', label: 'Por dónde empezar' },
+  comment: { field: 'body', label: 'Comentario' },
+};
+
+// What the button says when it isn't the page's: a comment is published as is (#959).
+const BUTTONS: Record<string, string> = { comment: 'Publicar' };
+
+// Convertir en spec a blocked issue (#1075), or Pedir un spec of one nobody took.
+const verbOf = (action: string, label: string) => (action === 'spec' ? `${label} de` : (VERBS[action] ?? label));
+
+// «el pull request #27», «la incidencia ENG-12».
+const named = (term: Term, n: number | undefined) => `${term.article} ${term.one}${n !== undefined ? ` ${term.prefix}${n}` : ''}`;
+
+const sentence = (words: string) => words.replace(/\bde el\b/g, 'del').replace(/^./, (c) => c.toUpperCase());
+
+export interface CardOf {
+  repo: string;
+  ref: ItemRef;
+  pr: number | undefined;
+  listed: ActionView;
+  // What it publishes, when it isn't one field of what ronin passed (the answers to comments).
+  text?: { label: string; value: string };
+  // What it's done on, when the action says which: a comment's issue or PR.
+  on?: { issue: boolean; number: number };
+}
+
+export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text, on }: CardOf): Promise<ChatActionCard> {
+  const words = (await repoVocabularies(db, [repo]))[repo];
+  const issue = refIssue(ref);
+  const onIssue = on ? on.issue : ON_ISSUE.has(row.action);
+  const object = named(onIssue ? words.issue : words.change, on ? on.number : onIssue ? (issue ?? listed.target) : (pr ?? listed.target));
+  const asked = TEXTS[row.action];
+  const value = asked ? row.input[asked.field] : undefined;
+  const notes = [listed.help];
+  // Closing a PR from the chat leaves its issue as it is (#1081, doubt 5).
+  if (row.action === 'close-pr' && issue !== undefined)
+    notes.push(sentence(`${named(words.issue, issue)} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));
+
+  return {
+    title: WHOLE.has(row.action)
+      ? listed.label
+      : // «Convertir el issue #9 en spec», not «Convertir en spec el issue #9».
+        row.action === 'spec' && listed.label === 'Convertir en spec'
+        ? sentence(`Convertir ${object} en spec`)
+        : sentence(`${verbOf(row.action, listed.label)} ${object}`),
+    button: BUTTONS[row.action] ?? listed.label,
+    ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
+    notes: notes.filter(Boolean),
+  };
+}

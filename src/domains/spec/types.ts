@@ -1,3 +1,5 @@
+import type { Attachment } from '@platform/agents/conversation/attachments.js';
+
 // What a spec's conversation keeps (store.ts): its session, its messages
 // and its files, as the dashboard and the process read them.
 
@@ -19,13 +21,7 @@ export interface SpecFile {
   content?: string;
 }
 
-export interface SpecAttachment {
-  name: string;
-  type: string;
-  size: number;
-  // Where it's kept, in ronin's data: never shown to the dashboard.
-  path: string;
-}
+export type SpecAttachment = Attachment;
 
 export interface SpecSuggestion {
   text: string;
@@ -51,6 +47,16 @@ export interface SpecMessage {
   changed: SpecChange[];
   createdAt: string;
   endedAt: string | null;
+  // What the page offered who wrote it, when it offered something (#1086).
+  offered?: SpecOffered;
+}
+
+// What a person may have ronin ask for from the spec (#1086): Aprobar el
+// spec and Detener, each on its item, and the issue's conversation where
+// the card goes. The API reads it when they write; the session can't.
+export interface SpecOffered {
+  conversation: string;
+  actions: Array<{ action: string; item: string }>;
 }
 
 export interface SpecSession {
@@ -97,12 +103,6 @@ export interface SpecView {
   prState: PrState | null;
   // Whether ronin wrote anything yet: the pull request opens on something.
   drafted: boolean;
-}
-
-export interface Upload {
-  name: string;
-  size: number;
-  bytes: () => Promise<ArrayBuffer>;
 }
 
 // The checkout, as the conversation works on it (live-edit's checkout.ts

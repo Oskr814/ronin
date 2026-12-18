@@ -22,6 +22,8 @@ import { createTailnetHandler } from './http/tailnet.js';
 import { alignWithAccounts, linkByEmail } from '@domains/access/dashboard-accounts.js';
 import { loadTeam } from '@domains/access/team.js';
 import { warmDashboard } from '@apps/api/dashboard/items/service.js';
+import { startChatActionListener } from '@apps/api/dashboard/chat/actions/listener.js';
+import { wake } from '@apps/api/routes.js';
 import { applyLiveEvent } from '@apps/api/dashboard/items/freshness.js';
 import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
@@ -158,4 +160,6 @@ if (missing.length > 0) {
   });
   // Read before anyone asks (see warmDashboard).
   warmDashboard().catch((error) => log.error('tablero: no se pudo leer GitHub al arrancar', error));
+  // What the sessions of the chat ask for (#1081): taken, checked and run or left as a card.
+  startChatActionListener(eventHub(), { wake }).catch((error) => log.error('chat: no se pudo escuchar lo que piden las sesiones', error));
 }

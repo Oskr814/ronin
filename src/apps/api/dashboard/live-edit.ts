@@ -27,11 +27,9 @@ import { applyKept, discardKept, KeptRefused } from '@domains/previews/live-edit
 const MAX_BODY = 4 * 1024;
 const ENTER_WAIT_MS = 30_000;
 
-// What the dashboard shows of it: what's pending, without the patches, and
-// never how to reach its process.
+// What the dashboard shows of it: what's pending, without the patches.
 function shown(session: LiveSession) {
-  const { control: _, ...rest } = session;
-  return { ...rest, files: session.files.map(({ patch: _p, ...file }) => file) };
+  return { ...session, files: session.files.map(({ patch: _p, ...file }) => file) };
 }
 
 export function liveRoutes() {

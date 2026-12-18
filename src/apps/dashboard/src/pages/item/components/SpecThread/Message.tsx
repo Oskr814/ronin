@@ -3,7 +3,9 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import type { SpecMessage, SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { fileAnchor } from '@apps/dashboard/src/pages/item/files/diff.js';
+import { scrollToStay } from '@apps/dashboard/src/pages/item/files/scrollToStay.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
+import { changeChips, DESIGN_FILE, sectionAnchor } from '@apps/dashboard/src/lib/spec-draft.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import { PHRASES, Working as Doing } from '@ui/components/conversation/Working.js';
 import type { Message as ChatMessage } from '@ui/components/conversation/types.js';
@@ -17,6 +19,7 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
   // A spec asked for without saying where to start: the mark above already says who asked.
   if (m.author !== RONIN && !m.text.trim() && !m.attachments.length) return null;
 
+  const chips = changeChips(m.changed);
   const parts: ThreadParts = {
     when,
     text: (c) => (c.text ? <Md text={c.text} repo={item.repo} /> : null),
@@ -24,14 +27,21 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
     note: (c) => NOTES[c.status] ?? null,
     below: () => (
       <>
-        {m.changed.length > 0 && (
+        {chips.length > 0 && (
           <div className="changed">
             Cambió en el spec:{' '}
-            {m.changed.map((c, i) => (
-              <button key={i} title="Verlo en Archivos" onClick={() => jump(item.id, `${session.specDir}/${c.file}`)}>
-                {c.section ? `${c.file} · ${c.section}` : c.file}
-              </button>
-            ))}
+            {chips.map((c) =>
+              // A section of the draft, in the Spec tab (#1086); the design, in Archivos.
+              c.kind === 'section' ? (
+                <button key={c.title} title="Verla en el borrador" onClick={() => toSection(item.id, c.title)}>
+                  {c.title}
+                </button>
+              ) : (
+                <button key="design" title="Verlo en Archivos" onClick={() => jump(item.id, `${session.specDir}/${DESIGN_FILE}`)}>
+                  Diseño
+                </button>
+              ),
+            )}
           </div>
         )}
         {last && session.status !== 'closed' && m.suggestions.length > 0 && <Suggestions m={m} item={item} session={session} />}
@@ -80,13 +90,32 @@ export function chatMessage(m: SpecMessage, session: Pick<SpecSession, 'id'>): C
   };
 }
 
+// To the section in the Spec tab, once it's drawn, flashing it.
+function toSection(item: string, section: string): void {
+  showDoc(item, 'spec');
+  let tries = 0;
+  const find = () => {
+    const el = document.getElementById(sectionAnchor(section));
+    if (!el) {
+      if (tries++ < 20) window.setTimeout(find, 100);
+      return;
+    }
+
+    scrollToStay(el);
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  };
+  window.setTimeout(find, 0);
+}
+
 // To the file in Archivos, once the tab is drawn.
 function jump(item: string, path: string): void {
   showDoc(item, 'files');
   let tries = 0;
   const find = () => {
     const card = document.getElementById(fileAnchor(path));
-    if (card) card.scrollIntoView({ block: 'start' });
+    if (card) scrollToStay(card);
     else if (tries++ < 20) window.setTimeout(find, 100);
   };
   window.setTimeout(find, 0);

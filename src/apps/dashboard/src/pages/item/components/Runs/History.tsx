@@ -5,8 +5,10 @@ import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
 import { duration, money, RunDot, Skeleton, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { type Entry, entryRun, FAILED, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
+import { type Entry, entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
 import { CommandRow } from '@apps/dashboard/src/pages/item/Commands.js';
+import { totalsOf } from './model.js';
+import { RunSummary } from './RunSummary.js';
 
 // The day a run started: today, yesterday or its date.
 function dayOf(iso: string): string {
@@ -18,15 +20,17 @@ function dayOf(iso: string): string {
 // All of an item's runs, newest first and by day, with what they add up to;
 // each opens its transcript, a group's steps unfold under it. What was asked
 // of ronin from the tablero (#446) goes with its run, with what ronin
-// answered, or on a row of its own if it has none (#518).
-export function History({ v }: { v: ItemView }) {
+// answered, or on a row of its own if it has none (#518). `tab`: as the
+// item's Corridas tab, under the last run's detail; without it, a view of
+// its own, for what has no such tab (shell/state/reading.ts, showRuns).
+export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
   const { item } = v;
   const runs = runsOf(v);
   const { data } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
   const commands = data ?? [];
   const [unfolded, setUnfolded] = useState<number[]>([]);
   const back =
-    item.kind !== 'other' ? (
+    item.kind !== 'other' && !tab ? (
       <button className="pill back-ficha" onClick={() => showRun(item.id, 0, 'ficha')}>
         ← Ficha
       </button>
@@ -49,19 +53,7 @@ export function History({ v }: { v: ItemView }) {
   }
   const index = Math.min(v.runIdx, Math.max(0, runs.length - 1));
   const entries = runEntries(runs);
-  const failed = entries.filter((entry) => FAILED.includes(entryRun(runs, entry).state)).length;
-  const sum = (key: 'durationMs' | 'costUsd') => runs.reduce((total, run) => total + (run[key] ?? 0), 0);
-  const cost = runs.some((run) => run.costUsd !== undefined) ? money(sum('costUsd')) : null;
-  const totals = entries.length
-    ? [
-        `${entries.length} ${entries.length === 1 ? 'corrida' : 'corridas'}`,
-        failed ? `${failed} ${failed === 1 ? 'falló' : 'fallaron'}` : null,
-        duration(sum('durationMs')),
-        cost,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : null;
+  const totals = totalsOf(runs);
   const listed = new Set(runs.map((run) => run.runId));
   const own = commands.filter((c) => !(c.runId && listed.has(c.runId)));
   const asked = (entry: Entry) => commands.filter((c) => c.runId && entry.idx.some((i) => runs[i].runId === c.runId));
@@ -77,10 +69,12 @@ export function History({ v }: { v: ItemView }) {
     if (days.at(-1)?.[0] === day) days.at(-1)![1].push(r);
     else days.push([day, [r]]);
   }
+  // The latest one spins on the head's chip, not on the tab too (#519).
+  const told = (i: number) => tab && entries[0].idx.includes(i);
   // A group's steps, unfolded: its row is the one that spins (#519).
   const row = (i: number, label: string, run: (typeof runs)[number], current: boolean, step = false) => (
     <button className="hrow" aria-current={current || undefined} onClick={() => showRun(item.id, i, 'tx')}>
-      <RunDot state={run.state} still={step} />
+      <RunDot state={run.state} still={step || told(i)} />
       <b>{label}</b>
       <span className="m">
         {run.state === 'running'
@@ -98,17 +92,19 @@ export function History({ v }: { v: ItemView }) {
   );
   return (
     <>
-      <div className="runs">
-        {back}
-        {runs.length > 0 && (
-          <button className="pill" onClick={() => showRun(item.id, index, 'tx')}>
-            Transcript
-          </button>
-        )}
-        <span className="lbl">Historial</span>
-      </div>
+      {!tab && (
+        <div className="runs">
+          {back}
+          {runs.length > 0 && (
+            <button className="pill" onClick={() => showRun(item.id, index, 'tx')}>
+              Transcript
+            </button>
+          )}
+          <span className="lbl">Historial</span>
+        </div>
+      )}
       <div className="hist">
-        {totals && <p className="htot">{totals}</p>}
+        {tab ? <RunSummary v={v} /> : totals && <p className="htot">{totals}</p>}
         {days.map(([day, list]) => (
           <section key={day}>
             <h3>{day}</h3>
@@ -117,7 +113,7 @@ export function History({ v }: { v: ItemView }) {
                 if ('command' in r)
                   return (
                     <li key={r.command.id} className="hcmd">
-                      <CommandRow c={r.command} first repo={item.repo} run={-1} item={item.id} />
+                      <CommandRow c={r.command} first repo={item.repo} run={-1} item={item.id} still={tab} />
                     </li>
                   );
                 const { entry } = r;

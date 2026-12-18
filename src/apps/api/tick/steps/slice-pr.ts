@@ -7,6 +7,7 @@ import { othersOpenThreads, readPrStatus, retargetDependents, setPrBody, setRoni
 import { repoIssueComments } from '@domains/model/repo-issues.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
+import { ownPrGeneralComments } from '@domains/review/general.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
@@ -94,9 +95,27 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
   try {
     // Every request carries the open threads (#995): with the review's
     // fix-comments they're what's asked, otherwise the agent answers the ones the request touches.
-    const openThreads = await othersOpenThreads(pr.number);
+    // With them, the general comments and the reviews' text (#1080).
+    const [openThreads, generalComments] = await Promise.all([
+      othersOpenThreads(pr.number),
+      ownPrGeneralComments(
+        pr.number,
+        asked.map((m) => m.id),
+      ),
+    ]);
     await setRoninStatus(pr.number, 'pending', 'ronin está atendiendo lo que se pidió…');
-    await runAgentTask(reviewTask({ type: 'fix-findings', from: 'person', pr: 'own', ...reviewIssueOf(issue), prNumber: pr.number, asked, openThreads }));
+    await runAgentTask(
+      reviewTask({
+        type: 'fix-findings',
+        from: 'person',
+        pr: 'own',
+        ...reviewIssueOf(issue),
+        prNumber: pr.number,
+        asked,
+        openThreads,
+        ...(generalComments.length ? { generalComments } : {}),
+      }),
+    );
     await setRoninStatus(pr.number, 'success', 'Pedidos atendidos');
     for (const m of asked) await settleTableroMention(m);
     // `pr` was read before a claude -p run that can take up to 30 minutes

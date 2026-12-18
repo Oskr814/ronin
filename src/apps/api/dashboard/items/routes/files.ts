@@ -1,17 +1,13 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { anyObject, body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
-import { refusal } from '@domains/access/visible.js';
-import { expirePersonFiles, fileContent, knownPending, personFiles } from '../files.js';
-import { runFilesAction } from '../files-actions.js';
+import { fileContent, personFiles } from '../files.js';
 import { pendingView } from '../files-view.js';
-import { expireItem } from '../freshness.js';
-import { expireGithub } from '../github.js';
 import { filesContext } from '../service.js';
+import { filesActionFor } from '../service/acts.js';
 import { MAX_BODY, NO_PR } from './shared.js';
 import type { Wake } from '../types.js';
 import { visitFiles } from '../visits.js';
@@ -66,31 +62,9 @@ export function filesRoutes({ wake }: { wake?: Wake } = {}) {
 
       // { action: comment | reply | resolve | viewed | pending-… | submit, … }
       .post('/:id/files/actions', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
-        const given = c.req.valid('json');
-        const ctx = await filesContext(c.env.access, c.req.param('id'));
-        if (!ctx) return c.json(NO_PR, 404);
-        // Marking a file as looked at is only the person's own.
-        if (given.action !== 'viewed') {
-          const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
-          if (refused) return refused;
-        }
-        const done = await runFilesAction(
-          ctx.entry,
-          ctx.prNumber,
-          ctx.files,
-          c.env.session,
-          given,
-          config.githubLogin,
-          await knownPending(c.env.session, ctx.entry.productRepo, ctx.prNumber),
-          wake,
-        );
-        // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
-        expirePersonFiles(c.env.session.login, ctx.entry.productRepo, ctx.prNumber);
-        // A viewed mark and a pending review are only the person's; the rest changes what everyone reads.
-        if (!(given.action === 'viewed' || given.review || String(given.action).startsWith('pending-'))) expireItem(ctx.entry.productRepo, [ctx.prNumber]);
-        // An approval or a request for changes is on the PR's chips.
-        if (given.action === 'submit') expireGithub(ctx.entry.productRepo);
-        return c.json(done, 200);
+        const person = { session: c.env.session, access: c.env.access };
+
+        return c.json(await filesActionFor(person, c.req.param('id'), c.req.valid('json'), wake), 200);
       })
   );
 }

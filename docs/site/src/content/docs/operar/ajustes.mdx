@@ -13,7 +13,7 @@ Cada ajuste vale lo que se guardó en el tablero o, si nadie lo cambió, el de p
 
 Para todos:
 
-- **Perfil:** tu nombre (el de tu cuenta también), tu correo, quién eres en el equipo de Linear de cada workspace (o, donde el workspace no eligió equipo, en el de cada repositorio con Linear) y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
+- **Perfil:** tu nombre (el de tu cuenta también), tu correo, *Tu acceso* (los repositorios que ves y tu rol en cada uno), quién eres en el equipo de Linear de cada workspace (o, donde el workspace no eligió equipo, en el de cada repositorio con Linear) y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
 - **Mis cuentas:** tu propia cuenta de GitHub, conectada con un token tuyo (clásico con el scope `repo`, o fine-grained con acceso a los repositorios). Tu usuario de ronin y tu login de GitHub pueden ser distintos: al conectarla, lo que ronin trae de esa cuenta de GitHub (sus issues y comentarios) queda a tu nombre. Con ella ronin aprueba, mergea, comenta y revisa a tu nombre desde el tablero, y mergea los pull requests que apruebas. Una cuenta de GitHub la conecta una sola persona. ronin prueba el token contra GitHub antes de guardarlo, lo guarda cifrado y avisa cuando le quedan menos de 7 días. Conectada, tiene *Quitar*: para cambiar el token, se quita y se pega el nuevo. Sin conectarla, no puedes aprobar, mergear ni comentar en GitHub desde el tablero, y ves solo los repositorios que te dio un administrador.
 - **Notificaciones:** qué correos de ronin te llegan, repositorio por repositorio: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las eliges tú y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
 
@@ -21,11 +21,12 @@ Para todos:
 
 Solo para administradores:
 
-- **General,** en cuatro secciones:
+- **General,** en cinco secciones:
   - **Tablero:** su dirección y la duración de la sesión (7 días).
   - **Portal de pedidos:** la duración de la sesión del portal (30 días), los pedidos por día de cada persona (5), cuántos de ellos puede marcar como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) (1) y las horas del recordatorio (12) y del vencimiento (24) de un pedido que espera a la persona.
   - **Runner:** el runner y la cuenta de GitHub de ronin, que solo se ven.
   - **Tick:** cada cuánto corre (30 minutos) y cuántas tareas a la vez por repositorio (3).
+  - **Chat con ronin:** cuántas conversaciones puede tener abiertas a la vez en toda la instalación (6, de 1 a 20). Cada una ocupa memoria del servidor. Con el tope lleno, se pausa la que lleva más tiempo quieta; si todas están respondiendo, el mensaje espera.
 
   Lo demás quedó fijo en el código: el tope de una corrida (30 minutos) y de un handler de webhook (120 minutos), cuántas reviews de pull requests de personas a la vez (2) y los reintentos antes de [bloquear](/ronin/referencia/bloqueos/).
 - **Workspaces:** un workspace por equipo, con sus repositorios y sus integraciones. Cada uno aparece también debajo, en la barra lateral. Ver [Workspaces](#workspaces).
@@ -147,7 +148,7 @@ Las credenciales son de la instalación: el token de GitHub o el de una cuenta d
 
   Se elige el modelo y el esfuerzo de cada nivel, y vacío es *Por defecto (opus)*, con esfuerzo alto, para el profundo y, para los otros dos, lo que ronin trae para cada tarea: el rápido, con poco esfuerzo. La elección del workspace gana sobre lo que trae ronin. Los agentes que revisan cada dimensión de una review usan sonnet.
 - **Los modelos de la cuenta:** los selectores ofrecen los que la cuenta tiene, según Claude: cada alias con el nombre del modelo de hoy (*opus · Opus 5.5*), y los anteriores aparte, en *Modelos anteriores*. El esfuerzo ofrece solo los que acepta el modelo elegido. ronin los lee al conectar la cuenta y con *Actualizar*, sin gastar cuota (no hace una corrida: le pregunta a Claude qué modelos tiene), y los guarda: la página no pregunta cada vez que se abre. Antes de leerlos por primera vez, los selectores ofrecen opus, sonnet y haiku. Al guardar, ronin solo acepta un modelo y un esfuerzo de la lista; si un modelo guardado ya no está en ella, la página lo avisa: las corridas lo siguen pidiendo hasta que se elige otro.
-- **Avanzado: por tipo de tarea,** plegado: una tarea puede tener su propio modelo y esfuerzo, que ganan sobre su nivel, con los mismos selectores. Se guardan en la base, y la tabla dice de qué nivel es cada una.
+- **Avanzado: por tipo de tarea,** plegado: una tarea puede tener su propio modelo y esfuerzo, que ganan sobre su nivel, con los mismos selectores. Se guardan en la base, y la tabla dice de qué nivel es cada una. *Chat con ronin* es el modelo y el esfuerzo con los que responde el chat mientras cada persona no elige otros para su sesión.
 
 **La página de Codex** (`/ajustes/workspaces/<slug>/codex`) conecta una cuenta de Codex, que corre las tareas de un workspace igual que Claude: las corridas, las reviews, el chat del spec y el compañero de un pull request. Su tarjeta dice *Disponible*, *En uso* (es el agente por defecto), *Conectada* (está, sin ser el de por defecto) o *Sin sesión*.
 

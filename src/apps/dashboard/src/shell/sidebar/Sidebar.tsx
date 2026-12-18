@@ -2,11 +2,13 @@ import { useCommonWords } from '../hooks.js';
 import { changed, S } from '../state.js';
 import { WorkspaceMenu } from '../WorkspaceMenu.js';
 import { Quick } from './Quick.js';
+import { Rail } from './Rail.js';
 import { Scope } from './Scope.js';
 import { Tree } from './Tree.js';
 
 // The sidebar: where to go (Hoy, what runs, the queue, the pages), Linear's
-// filter, and the work, repo by repo. Ajustes has its own.
+// filter, and the work, repo by repo. Ajustes has its own. Folded (#1077),
+// the rail takes its place; a phone has no rail, and shows all of it (app.css).
 
 export function Sidebar() {
   const w = useCommonWords();
@@ -36,6 +38,7 @@ export function Sidebar() {
       <Quick />
       <Scope />
       <Tree />
+      {S.rail && <Rail />}
     </aside>
   );
 }

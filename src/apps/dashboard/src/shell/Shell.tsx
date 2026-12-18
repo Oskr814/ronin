@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { onAnnounce } from '../lib/motion.js';
 import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
 import { preloadPages } from './lazy.js';
 import { Context } from './context/Context.js';
+import { chatClass, hideChat, setWideShown, toggleChat } from './state/chat.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
 import { Login } from './Login.js';
@@ -19,25 +20,27 @@ import {
   followPath,
   movePr,
   queryClient,
+  railKey,
   readExplorations,
   readSnapshot,
   S,
   SNAPSHOT_EVERY_MS,
   SNAPSHOT_KEY,
   toggleKeysHelp,
+  undoRailKey,
   XPL_EVERY_MS,
   XPL_PAGE_EVERY_MS,
   xplRows,
 } from './state.js';
 
 // The dashboard (#65): the login, or the shell (the sidebar, the page, the
-// context column and the status bar) with what opens on top of it. All of
+// right column and the status bar) with what opens on top of it. All of
 // it from the API, behind ronin's own login (Login.tsx).
 
 // ]p and [p, the next or the previous PR that waits on a decision, from
 // anywhere: the second key of a sequence is waited for a moment. True when
 // the key was one of them (or its first half). An item's page has its own
-// keys first (pages/item).
+// keys first (pages/item). [ alone folds the sidebar (state/rail.ts).
 const KEY_SEQ_MS = 900;
 const seq = { key: null as string | null, timer: 0 };
 function nextPrKey(event: KeyboardEvent) {
@@ -47,10 +50,12 @@ function nextPrKey(event: KeyboardEvent) {
   clearTimeout(seq.timer);
   if ((prev === ']' || prev === '[') && event.key === 'p') {
     event.preventDefault();
+    if (prev === '[') undoRailKey();
     movePr(prev === ']' ? 1 : -1);
     return true;
   }
   if (event.key === ']' || event.key === '[') {
+    if (event.key === '[') railKey(event);
     seq.key = event.key;
     seq.timer = window.setTimeout(() => {
       seq.key = null;
@@ -69,9 +74,17 @@ function onKey(event: KeyboardEvent) {
     return;
   }
   if (!typing && !S.newIssue && !S.xnow && nextPrKey(event)) return;
+  // . shows or hides the chat (#1078).
+  if (event.key === '.' && !typing && !S.newIssue && !S.xnow && !S.keysHelp && S.snap) {
+    event.preventDefault();
+    toggleChat(route().wide);
+    return;
+  }
   if (event.key !== 'Escape') return;
   if (S.keysHelp) toggleKeysHelp();
   else if (S.newIssue) closeNewIssue();
+  // The chat over the page, where it has no room of its own.
+  else if (S.chat.over && S.chat.view !== 'full' && S.snap) hideChat(route().wide);
 }
 
 // An image of a comment that didn't load (lib/md.ts) goes back to being a label; an
@@ -134,10 +147,13 @@ export function Shell() {
     document.addEventListener('error', onError, true);
     document.addEventListener('keydown', onKey);
     addEventListener('popstate', followPath);
+    // The chat goes over the page in a narrow window, and beside it in a wide one.
+    const narrow = typeof matchMedia === 'function' ? matchMedia('(max-width: 1180px)') : null;
+    narrow?.addEventListener?.('change', changed);
     const clocks = setInterval(tickClocks, 1000);
     // What the pages read that the shell shows: a deploy going, the projects
     // of the cycles (the sidebar), the apps' findings, an item's tabs (the
-    // center's width) and its runs (the context column).
+    // center's width) and its runs.
     const stop = queryClient.getQueryCache().subscribe((event) => {
       const key = event.query.queryKey[0] as string;
       if (event.type === 'updated' && event.action.type === 'success' && SHOWN.has(key)) changed();
@@ -146,20 +162,29 @@ export function Shell() {
       document.removeEventListener('error', onError, true);
       document.removeEventListener('keydown', onKey);
       removeEventListener('popstate', followPath);
+      narrow?.removeEventListener?.('change', changed);
       clearInterval(clocks);
       stop();
     };
   }, []);
   const at = S.booted && S.snap ? route() : null;
+  setWideShown(at?.wide ?? false);
+
   return (
     <ShellContext.Provider value={shellActions}>
       <Login />
-      <div className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}`} id="shell" data-m={S.m} hidden={!at || Boolean(S.login)}>
+      <div
+        className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}${at ? chatClass(at.wide) : ''}`}
+        id="shell"
+        style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties}
+        data-m={S.m}
+        hidden={!at || Boolean(S.login)}
+      >
         {at ? (
           <>
             <Sidebar />
             <Center at={at} />
-            <Context />
+            <Context wide={at.wide} />
             <StatusBar />
           </>
         ) : null}

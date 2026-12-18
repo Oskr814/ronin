@@ -1,0 +1,118 @@
+import { loadRepos } from '@platform/config/repos.js';
+import { DomainError } from '@platform/errors.js';
+import { IntegrationError } from '@platform/integrations/contract/errors.js';
+import { log } from '@platform/logger.js';
+import { can, teamAccess } from '@domains/access/team.js';
+import { PERM_REFUSAL } from '@domains/access/visible.js';
+import type { Access, Session } from '@domains/access/types.js';
+import type { ChatAction } from '@domains/chat/actions/store.js';
+import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/service.js';
+import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.js';
+import type { ActionView } from '@apps/api/dashboard/items/types.js';
+import { repliesOf, type Replies } from './replies.js';
+
+// What a chat action needs to hold before it runs (#1081, 2.2), when the
+// API takes it and again when the person confirms it: their permission, the
+// page's list for them, and what ronin passed (a thread of this PR, an app
+// of the list's).
+
+// The ones that act on the commit the person saw: another one, and the card is stale.
+export const ON_COMMIT = new Set(['approve', 'approve-spec', 'request-changes', 'merge']);
+
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
+export const NO_PERMISSION = sentence(PERM_REFUSAL.acciones);
+
+export const GONE = 'Esa página ya no está, o ya no la ves.';
+
+export const NO_ANSWER = 'Aquí Destrabar no lleva una respuesta: va como comentario en el issue de su tracker. Después se puede pedir volver a intentar.';
+
+// Who wrote the message, as the team has them now: the session's process
+// says who, never the agent. Nothing of theirs on GitHub is needed: what
+// goes in their name takes their connected account.
+export async function personOf(login: string): Promise<Person> {
+  return { session: { login, token: '' }, access: await teamAccess({ login }, await loadRepos()) };
+}
+
+export const personFrom = (session: Session, access: Access): Person => ({ session, access });
+
+export type Checked =
+  | {
+      ok: true;
+      listed: ActionView;
+      actions: ActionView[];
+      pr: number | undefined;
+      headSha: string | null;
+      ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+      // The app it runs on: the one ronin named, or the page's.
+      app?: string;
+      // Answering comments: each one, and where its answer goes.
+      replies?: Replies;
+      // A comment (#959): on the issue or the PR, and its number.
+      comment?: { on: 'issue' | 'pr'; number: number };
+    }
+  | { ok: false; why: string };
+
+export async function checkChatAction(row: ChatAction, person: Person): Promise<Checked> {
+  if (!can(person.access, row.repo, 'acciones')) return { ok: false, why: NO_PERMISSION };
+  const ctx = await itemContext(person.access, row.item);
+  if (!ctx || ctx.entry.productRepo !== row.repo) return { ok: false, why: GONE };
+
+  const { actions, why } = await offeredTo(ctx, { login: person.session.login, access: person.access });
+  const listed = actions.find((a) => a.id === row.action);
+  if (!listed) return { ok: false, why: why(row.action) };
+
+  const pr = ctx.detail.pr?.number;
+  const needsFiles = ON_COMMIT.has(row.action) || row.action === 'resolve-thread';
+  const files = needsFiles ? await filesContext(person.access, row.item) : null;
+  if (needsFiles && !files) return { ok: false, why: GONE };
+
+  if (row.action === 'resolve-thread') {
+    const thread = files!.files.threads.find((t) => t.id === row.input.thread);
+    if (!thread) return { ok: false, why: 'Esa conversación no es de este pull request.' };
+    if (thread.isResolved) return { ok: false, why: 'Esa conversación ya está resuelta.' };
+  }
+
+  // An answer goes where the page takes one (#1085): a work of another tracker's Destrabar takes none.
+  if (typeof row.input.answer === 'string' && !listed.text) return { ok: false, why: NO_ANSWER };
+
+  const replies = row.action === 'reply-comment' ? await repliesOf(person, row) : undefined;
+  if (replies && 'why' in replies) return { ok: false, why: replies.why };
+
+  const comment = row.action === 'comment' ? commentTarget(row.input.on, ctx) : undefined;
+  if (comment && 'why' in comment) return { ok: false, why: comment.why };
+
+  // Unnamed, the one the page would pick, or the only one there is.
+  const app = typeof row.input.app === 'string' ? row.input.app : (listed.app ?? (listed.apps?.length === 1 ? listed.apps[0] : undefined));
+  if (listed.apps && (!app || !listed.apps.includes(app))) return { ok: false, why: `Falta la aplicación: una de ${listed.apps.join(', ')}.` };
+
+  return {
+    ok: true,
+    listed,
+    actions,
+    pr,
+    headSha: ON_COMMIT.has(row.action) ? files!.files.headSha : null,
+    ctx,
+    ...(app ? { app } : {}),
+    ...(replies ? { replies } : {}),
+    ...(comment ? { comment } : {}),
+  };
+}
+
+// Where a comment goes, as the box under that conversation would leave it.
+function commentTarget(on: unknown, ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>): { on: 'issue' | 'pr'; number: number } | { why: string } {
+  const where = commentOn(on, ctx.ref);
+  const doc = where === 'issue' ? ctx.detail.issue : ctx.detail.pr;
+
+  return doc ? { on: where, number: doc.number } : { why: where === 'issue' ? 'Esta página no tiene un issue.' : 'Esta página no tiene un pull request.' };
+}
+
+// What a failure says on the card and to ronin: the reason, when it's one
+// the person can act on.
+export function failureOf(error: unknown, label: string): string {
+  if (error instanceof DomainError || error instanceof IntegrationError) return error.message;
+
+  log.error(`chat: falló ${label}`, error);
+
+  return 'Algo falló de nuestro lado. Se puede volver a intentar.';
+}

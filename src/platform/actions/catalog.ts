@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { CommentKind } from '../commands/comment.js';
 import { closingRefs } from '@platform/integrations/contract/change-body.js';
-import { withoutSignature } from '../integrations/contract/signature.js';
+import { hasMention } from './mention.js';
+import { CHAT_ACTIONS, isChatAction } from './catalog/chat.js';
 
 // The actions an agent can ask the supervisor for (#257): everything that
 // changes something outside the agent's own checkout goes through one of
@@ -82,6 +83,9 @@ export interface RunScope {
   // pr.comment.
   triggers: Array<{ id: number; kind: CommentKind }>;
   allowed: ActionName[];
+  // A session of the chat with ronin (#1081): only it sees and asks for
+  // CHAT_ACTIONS, which the API runs or leaves as a card. A run never does.
+  chat?: true;
 }
 
 export class ActionRefused extends Error {}
@@ -92,17 +96,7 @@ const prNumberOf = (scope: RunScope): number => {
 };
 export { prNumberOf };
 
-// "@persona" pings that person on GitHub; an e-mail address ("x@y.z"), an
-// npm scope ("@scope/pkg") and anything inside backticks don't. Same rule
-// every prompt repeats, enforced. ronin's own signature isn't the agent's
-// (#503: "a pedido de @dev", in a PR body it reads back and writes again):
-// whoever writes it signs it again, once.
-const MENTION_RE = /(^|[^\w.+-])@[A-Za-z0-9][A-Za-z0-9-]{0,38}(?![A-Za-z0-9/-])/;
-const CODE_RE = /```[\s\S]*?```|`[^`\n]*`/g;
-
-export function hasMention(text: string): boolean {
-  return MENTION_RE.test(withoutSignature(text).replace(CODE_RE, ''));
-}
+export { hasMention };
 
 const body = z
   .string()
@@ -315,6 +309,7 @@ export const ACTIONS = {
       status: z.enum(['done', 'needs-info']).optional().describe('Si la corrida lo pide: done si terminaste, needs-info si te detuviste a preguntar'),
     }),
   },
+  ...CHAT_ACTIONS,
 } as const;
 
 export type ActionName = keyof typeof ACTIONS;
@@ -328,7 +323,9 @@ export function isActionName(name: string): name is ActionName {
 // agent sends (io: 'input'), before any transform, which JSON Schema can't
 // say (tasks.set's slices, #1056).
 export function describeActions(scope: RunScope): Array<{ name: ActionName; summary: string; inputSchema: unknown }> {
-  return scope.allowed.map((name) => ({ name, summary: ACTIONS[name].summary, inputSchema: z.toJSONSchema(ACTIONS[name].input, { io: 'input' }) }));
+  return scope.allowed
+    .filter((name) => scope.chat || !isChatAction(name))
+    .map((name) => ({ name, summary: ACTIONS[name].summary, inputSchema: z.toJSONSchema(ACTIONS[name].input, { io: 'input' }) }));
 }
 
 // What git says about the run's checkout, for git.push's rule.
@@ -349,7 +346,7 @@ export type ValidAction = { [A in ActionName]: { name: A; input: ActionInput<A> 
 // `checkout`, which only git.push needs.
 export async function validateAction(scope: RunScope, name: string, raw: unknown, checkout?: () => Promise<CheckoutState>): Promise<ValidAction> {
   if (!isActionName(name)) throw new ActionRefused(`no existe la acción "${name}"`);
-  if (!scope.allowed.includes(name)) throw new ActionRefused(`esta corrida no puede usar "${name}"`);
+  if (!scope.allowed.includes(name) || (isChatAction(name) && !scope.chat)) throw new ActionRefused(`esta corrida no puede usar "${name}"`);
   const parsed = ACTIONS[name].input.safeParse(raw ?? {});
   if (!parsed.success) throw new ActionRefused(parsed.error.issues.map((i) => `${i.path.join('.') || 'entrada'}: ${i.message}`).join('; '));
   const action = { name, input: parsed.data } as ValidAction;

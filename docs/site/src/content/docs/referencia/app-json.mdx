@@ -88,7 +88,7 @@ Cualquier paso puede llevar `rerunOn`: globs sobre las rutas del repositorio que
 
 - un `run` vuelve a correr su comando, `compose` corre `compose up -d --build`, `start` reinicia ese proceso y `wait` vuelve a esperar, en el orden del manifiesto;
 - un paso sin `rerunOn` no se repite, porque los dev servers recompilan solos lo que cambia en el código;
-- **si ningún paso lo declara**, ronin no sabe qué es seguro saltear: la preview no sigue los commits nuevos por su cuenta y la pestaña Preview lo dice. Se deja al día levantándola de cero desde **Acciones**.
+- **si ningún paso lo declara**, ronin no sabe qué es seguro saltear: la preview no sigue los commits nuevos por su cuenta y el panel de la preview lo dice. Se deja al día levantándola de cero desde **Acciones**.
 
 <Aside type="caution">
 Los globs son los de `path.matchesGlob` de Node: `**` no entra en carpetas que empiezan con punto.

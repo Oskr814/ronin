@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemView, showRun, showRuns } from '@apps/dashboard/src/shell/hooks.js';
 import { hhmm, isMobile } from '@apps/dashboard/src/lib/format.js';
 import { duration, Ending, RUN_STATE, RunDot, Since, Skeleton, Steps, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
@@ -64,8 +64,8 @@ export function Transcript({ v }: { v: ItemView }) {
       <div className="runs">
         {back}
         {entries.length > SHOWN && (
-          <button className="pill" onClick={() => showRun(item.id, index, 'history')}>
-            Historial<span className="m">{entries.length}</span>
+          <button className="pill" onClick={() => showRuns(item.id)}>
+            Todas las corridas<span className="m">{entries.length}</span>
           </button>
         )}
         <span className="lbl">Corridas</span>
@@ -107,7 +107,9 @@ export function Transcript({ v }: { v: ItemView }) {
               <span>{RUN_STATE[loaded.summary.state]?.[2] ?? loaded.summary.state}</span>
             )}
             <span>{runNames.title(loaded.summary)}</span>
-            <span className="r">{[loaded.summary.model, loaded.summary.worktree].filter(Boolean).join('  ')}</span>
+            <span className="r">
+              {[loaded.summary.model, loaded.summary.effort, loaded.summary.account, loaded.summary.worktree].filter(Boolean).join('  ')}
+            </span>
           </div>
         </>
       )}

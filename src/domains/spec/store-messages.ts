@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { changed } from './store-sessions.js';
 import { RONIN } from './constants.js';
-import type { MessageStatus, SpecAttachment, SpecChange, SpecMessage, SpecSession, SpecSuggestion } from './types.js';
+import type { MessageStatus, SpecAttachment, SpecChange, SpecMessage, SpecOffered, SpecSession, SpecSuggestion } from './types.js';
 
 // A spec session's messages (store.ts): the team's, queued for ronin's next turn, and ronin's answers.
 
@@ -17,9 +17,12 @@ type MessageRow = {
   changed: unknown;
   created_at: Date;
   ended_at: Date | null;
+  offered?: unknown;
 };
 
 function toMessage(row: MessageRow): SpecMessage {
+  const offered = row.offered as SpecOffered | null | undefined;
+
   return {
     n: row.n,
     author: row.author,
@@ -31,6 +34,7 @@ function toMessage(row: MessageRow): SpecMessage {
     changed: (row.changed ?? []) as SpecChange[],
     createdAt: row.created_at.toISOString(),
     endedAt: row.ended_at?.toISOString() ?? null,
+    ...(offered ? { offered } : {}),
   };
 }
 
@@ -39,7 +43,7 @@ function toMessage(row: MessageRow): SpecMessage {
 export async function addMessage(
   db: Db,
   session: Pick<SpecSession, 'id' | 'repo' | 'issue'>,
-  m: { author: string; text: string; status: MessageStatus; attachments?: SpecAttachment[] },
+  m: { author: string; text: string; status: MessageStatus; attachments?: SpecAttachment[]; offered?: SpecOffered | null },
 ): Promise<number> {
   const at = m.status === 'notice' || m.status === 'done' ? new Date().toISOString() : null;
   const insert = () =>
@@ -53,6 +57,7 @@ export async function addMessage(
         attachments: JSON.stringify(m.attachments ?? []),
         status: m.status,
         ended_at: at,
+        offered: m.offered ? JSON.stringify(m.offered) : null,
       })
       .returning('n')
       .executeTakeFirstOrThrow();

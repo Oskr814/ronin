@@ -1,9 +1,8 @@
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
-import type { StoredQuestion } from './store.js';
 import type { StoredChange } from './changes-store.js';
 
 // What the companion is told (#898, part 2): who it is, on its first
-// message, and each question with the lines it's about.
+// message, then the presentation or each change asked of it.
 
 const MAX_PATCH = 8000;
 const MAX_DIFF = 80_000;
@@ -20,84 +19,16 @@ export interface Opening {
   files: ChangedFile[];
 }
 
-// Before the first question of the process.
+// Before the first task of the process.
 export function opening(o: Opening): string {
-  const who = `Eres ronin, el compañero del pull request #${o.pr} (rama ${o.branch}) de ${o.repo}. Desde aquí, quienes revisan el pull request te preguntan sobre líneas que seleccionan en su diff, una pregunta por mensaje. Respondes sin cambiar archivos: solo lees el clon de la rama. Si alguien te pide abrir un issue, ábrelo con la skill ronin:open-issue y pásale el texto con \`--body\`.`;
+  const who = `Eres ronin, el compañero del pull request #${o.pr} (rama ${o.branch}) de ${o.repo}. Desde aquí, quienes revisan el pull request te piden presentarlo o hacer cambios, uno por mensaje. Cambias archivos solo cuando el mensaje lo dice; si no, solo lees el clon de la rama. Si alguien te pide abrir un issue, ábrelo con la skill ronin:open-issue y pásale el texto con \`--body\`.`;
   if (o.resumed) return `${who} Esta conversación sigue a la tuya sobre el cambio, en una copia: lo que respondas aquí no la toca.`;
   // The message after brings the diff itself (presentText).
   if (!o.files.length) return `${who}\n\nAntes de lo primero que te piden, entiende el cambio con el diff que viene abajo; lee del clon lo que necesites.`;
 
   const diff = o.files.map((f) => `### ${f.path} (${f.status}, +${f.additions} −${f.deletions})\n${clip(f.patch ?? '(sin diff)', MAX_PATCH)}`).join('\n\n');
 
-  return `${who}\n\nAntes de la primera pregunta, entiende el cambio: estos son sus archivos y su diff (puede venir recortado). Lee del clon lo que necesites.\n\n${clip(diff, MAX_DIFF)}`;
-}
-
-// One question, with what was selected and the file's diff. One asked after
-// an answer goes on in its thread: what was asked and answered before in it
-// comes along, in case this process didn't hear it (the thread started on
-// another one, or on another day).
-const MAX_EARLIER = 4000;
-
-export function questionText(q: StoredQuestion, file: ChangedFile | undefined, cloneAt: string | null, earlier: StoredQuestion[] = []): string {
-  const lines = q.from && q.to ? (q.from === q.to ? `línea ${q.to}` : `líneas ${q.from}–${q.to}`) : 'el archivo';
-  const stale =
-    cloneAt && !cloneAt.startsWith(q.headSha) && !q.headSha.startsWith(cloneAt)
-      ? `\n\nOjo: el clon está en ${cloneAt.slice(0, 7)}, no en ${q.headSha.slice(0, 7)}, el commit que la persona ve: lo que leas puede no coincidir.`
-      : '';
-  const thread = earlier
-    .map(
-      (e) =>
-        `**${e.askedBy}:** ${e.question}\n\n**Tú:** ${e.status === 'answered' && e.answer ? e.answer : '(sin respuesta)'}${e.proposedChange ? `\n\nCAMBIO: ${e.proposedChange}` : ''}`,
-    )
-    .join('\n\n');
-
-  return [
-    earlier.length
-      ? `${q.askedBy} sigue la conversación sobre \`${q.path}\`, ${lines} (commit ${q.headSha.slice(0, 7)}).`
-      : `Pregunta de ${q.askedBy} sobre \`${q.path}\`, ${lines} (commit ${q.headSha.slice(0, 7)}).`,
-    `Lo seleccionado:\n\`\`\`\n${q.quote}\n\`\`\``,
-    file?.patch ? `El diff de ese archivo:\n\`\`\`diff\n${clip(file.patch, MAX_PATCH)}\n\`\`\`` : '',
-    thread ? `Lo que ya se habló en esta conversación:\n\n${clip(thread, MAX_EARLIER)}` : '',
-    earlier.length ? `Lo que pregunta ahora: ${q.question}` : `La pregunta: ${q.question}`,
-    // A thread deleted to ask again from scratch (after a fix, say): its answers still in the session.
-    earlier.length
-      ? ''
-      : 'Es una conversación nueva: si en esta sesión ya te preguntaron algo parecido, respóndelo de cero, leyendo el código como está ahora, sin apoyarte en lo que respondiste antes.',
-    `Responde en español, en Markdown, corto y al punto: lo que la persona necesita para entender estas líneas. Lee el código del clon si hace falta. No cambies archivos.${stale}`,
-    CHANGE_ASKED,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-}
-
-// What's written in a thread may ask for a change instead of a question:
-// ronin doesn't make it at once, it says what it would change and marks it
-// (CAMBIO), and goes on refining it as the thread goes. Once the person
-// agrees, it marks it to be made (APLICAR) and ronin makes it then; the
-// person can also make the last one offered with a click (readProposed).
-const CHANGE_ASKED = [
-  `Si lo que escribe pide cambiar el código (hazlo, cámbialo, agrega…) y no es una pregunta, todavía no lo cambies: di en una o dos líneas qué cambiarías y en qué archivos, y termina con una línea aparte que empiece con \`CAMBIO:\` y diga el cambio completo, como se lo pedirías a quien lo hace sin haber leído esta conversación.`,
-  `Mientras la conversación siga afinando ese cambio, cada respuesta termina otra vez con su línea \`CAMBIO:\`, con el cambio como quedó con todo lo que se dijo.`,
-  `Cuando la persona da el visto bueno (sí, hazlo, aplícalo, adelante, o una última precisión junto con el visto bueno), responde en una línea qué se va a hacer y termina con una línea aparte que empiece con \`APLICAR:\` y el cambio completo, como quedó: ronin lo hace en ese momento. Si no queda claro que lo aprueba, pregúntalo y vuelve a terminar con \`CAMBIO:\`.`,
-  `No anuncies que es un pedido de cambio ni le digas a la persona con qué palabras aprobarlo: la caja ya le ofrece hacerlo.`,
-  `Si es una pregunta, no pongas ninguna de las dos líneas.`,
-].join(' ');
-
-// The answer without its change line, the change it offers, and whether
-// the person already agreed to it (APLICAR): then ronin makes it.
-export function readProposed(reply: string): { answer: string; proposed: string | null; apply: boolean } {
-  const lines = reply.trimEnd().split('\n');
-  const mark = /^\s*\**(CAMBIO|APLICAR):\**\s*/;
-  const at = lines.length - 1 - [...lines].reverse().findIndex((l) => mark.test(l));
-  if (!lines.some((l) => mark.test(l))) return { answer: reply, proposed: null, apply: false };
-
-  const apply = lines[at]!.match(mark)![1] === 'APLICAR';
-  const proposed = lines[at]!.replace(mark, '')
-    .replace(/^`([^`]*)`$/, '$1')
-    .trim();
-  const answer = [...lines.slice(0, at), ...lines.slice(at + 1)].join('\n').trim();
-
-  return proposed ? { answer: answer || proposed, proposed, apply } : { answer: reply, proposed: null, apply: false };
+  return `${who}\n\nAntes de lo primero que te piden, entiende el cambio: estos son sus archivos y su diff (puede venir recortado). Lee del clon lo que necesites.\n\n${clip(diff, MAX_DIFF)}`;
 }
 
 // Asked to present the PR (#898, part 3): the light presentation, as the

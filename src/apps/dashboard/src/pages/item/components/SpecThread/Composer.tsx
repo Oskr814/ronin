@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { queryClient } from '@apps/dashboard/src/shell/state.js';
-import { ACCEPT, attachRefusal, interruptSpec, MAX_FILES, requestSpecPr, specKey, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
+import { ACCEPT, attachRefusal, interruptSpec, MAX_FILES, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { Composer as Chat } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { send } from './send.js';
@@ -13,7 +12,8 @@ const drafts = new Map<string, string>();
 // conversation's chat box (#841). It writes also while ronin answers: the
 // message reaches that answer, and the round button, with nothing written,
 // stops it (#931, #964). It waits only
-// while the pull request is being opened (`held`).
+// while the pull request is being opened (`held`), which is asked for at
+// the head of the issue (#1086).
 export function Composer({
   item,
   session,
@@ -37,15 +37,6 @@ export function Composer({
   if (session.status === 'closed' || !me.can(item.repo, 'acciones')) return null;
 
   const empty = !text.trim() && !files.length;
-  const openPr = async () => {
-    try {
-      await requestSpecPr(session.id);
-      void queryClient.invalidateQueries({ queryKey: specKey(item.id) });
-      shell.toast(`Listo: ronin revisa el spec y abre el ${w.change.one}. Si algo pide una decisión, te lo pregunta aquí.`);
-    } catch (e) {
-      shell.toast(`No se pudo pedir el ${w.change.one}: ${(e as Error).message}`);
-    }
-  };
   const stop = async () => {
     try {
       await interruptSpec(session.id);
@@ -118,16 +109,6 @@ export function Composer({
         ) : undefined
       }
       {...(working ? { onStop: () => void stop(), stopTitle: 'Detiene esta respuesta: lo que lleva escrito queda, y el spec sigue' } : {})}
-      actions={
-        !working &&
-        !session.prNumber &&
-        !session.prState &&
-        session.files.length > 0 && (
-          <button className="btn-s" disabled={answering} onClick={() => void openPr()}>
-            Abrir el {w.change.one}
-          </button>
-        )
-      }
     />
   );
 }

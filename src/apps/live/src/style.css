@@ -250,7 +250,7 @@ svg.i {
   background: var(--run-bg);
   color: var(--run);
 }
-.body {
+.pn > .body {
   overflow: auto;
   padding: var(--s-3);
   display: grid;
@@ -337,14 +337,6 @@ svg.i {
   color: var(--muted);
   border-left: 2px solid var(--rule);
   padding: 2px 0 2px 10px;
-}
-.sys.w {
-  border-left-color: var(--warn);
-  color: var(--ink-2);
-}
-.sys.w b {
-  color: var(--warn);
-  font-weight: 600;
 }
 .sys.e {
   border-left-color: var(--crit);
@@ -471,21 +463,6 @@ textarea::placeholder {
 .bt:hover:not(:disabled) {
   background: var(--hover);
 }
-.bt.pri {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
-  font-weight: 600;
-}
-.bt.dan {
-  color: var(--crit);
-}
-.bt.dan-pri {
-  background: var(--crit);
-  border-color: var(--crit);
-  color: #fff;
-  font-weight: 600;
-}
 .bt:disabled {
   opacity: 0.4;
 }
@@ -501,70 +478,7 @@ textarea::placeholder {
   font-size: 12px;
 }
 
-/* finishing */
-.close {
-  display: grid;
-  gap: 10px;
-}
-.close p {
-  margin: 0;
-  color: var(--ink-2);
-}
-.close label.f {
-  font-size: 12px;
-  color: var(--muted);
-  display: grid;
-  gap: var(--s-1);
-}
-.close textarea {
-  background: var(--bg);
-  border: 1px solid var(--rule);
-  border-radius: var(--s-2);
-  padding: var(--s-2);
-  min-height: 120px;
-  max-height: none;
-  font:
-    12px/1.5 'JetBrains Mono',
-    monospace;
-}
-.how {
-  display: grid;
-  gap: 6px;
-}
-.opt {
-  display: flex;
-  gap: var(--s-2);
-  align-items: flex-start;
-  border: 1px solid var(--rule);
-  border-radius: var(--s-2);
-  padding: var(--s-2) 10px;
-  cursor: pointer;
-  color: var(--ink-2);
-}
-.opt.on {
-  border-color: var(--run);
-  background: var(--run-bg);
-}
-.opt.dis {
-  opacity: 0.5;
-  cursor: default;
-}
-.opt input {
-  margin: 3px 0 0;
-  accent-color: var(--run);
-}
-.opt > span {
-  display: grid;
-  gap: 2px;
-}
-.opt b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.opt span span {
-  font-size: 12px;
-  color: var(--muted);
-}
+/* the prototype's chat, ended */
 .done {
   display: grid;
   gap: 10px;
@@ -582,6 +496,403 @@ textarea::placeholder {
   margin: 0;
   color: var(--ink-2);
 }
-.done .sv {
-  color: var(--ok);
+
+/* A live preview's chat (#1084): the conversation's components
+   (ui/components/conversation), with the dashboard's classes (app.css), in
+   a narrow panel and with the chat's own tokens. */
+.lc .lc-body {
+  overflow: auto;
+  padding: var(--s-3);
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+}
+.lc .chat {
+  display: grid;
+  gap: var(--s-4);
+}
+.lc .chat-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc .chat-mark::before,
+.lc .chat-mark::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--rule);
+}
+.lc .chat .msg {
+  min-width: 0;
+}
+.lc .chat .msg > .body {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+.lc .chat .msg .who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lc .chat .msg .who b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.lc .chat .msg.team .who {
+  margin: 0 0 var(--s-1);
+}
+.lc .chat .bubble {
+  max-width: 100%;
+  color: var(--ink);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.lc .chat .msg.mine > .body {
+  justify-items: end;
+}
+.lc .chat .msg.mine .bubble,
+.lc .chat .msg.team .bubble {
+  max-width: 88%;
+  padding: 6px var(--s-3);
+  border-radius: 14px;
+  background: var(--raise);
+}
+.lc .chat .msg.team .bubble {
+  border: 1px solid color-mix(in srgb, var(--run) 35%, var(--rule));
+  background: var(--run-bg);
+}
+.lc .chat .msg.failed .bubble {
+  color: var(--crit);
+}
+.lc .md p,
+.lc .md ul {
+  margin: 0 0 var(--s-2);
+}
+.lc .md > :last-child {
+  margin-bottom: 0;
+}
+.lc .md ul {
+  padding-left: 1.2em;
+}
+.lc .typing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: 100%;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lc .sw-now {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lc .sw-time {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.lc .cv-steps {
+  margin-top: var(--s-1);
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc .cv-steps summary {
+  cursor: pointer;
+  width: max-content;
+}
+.lc .cv-steps ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+}
+.lc .cv-steps li {
+  overflow-wrap: anywhere;
+}
+.lc .att.in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+  padding: 0;
+  background: none;
+}
+.lc .att-f {
+  display: inline-flex;
+  gap: var(--s-2);
+  padding: 1px var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+.lc .att-f .z {
+  color: var(--faint);
+}
+.lc .refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.lc .chat .msg.mine .refs {
+  justify-content: flex-end;
+  margin-bottom: var(--s-1);
+}
+.lc .ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  padding: 1px var(--s-1);
+  border: 1px solid color-mix(in srgb, var(--run) 45%, var(--rule));
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.lc .ref.comment {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--rule));
+}
+.lc .ref > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc .ref button {
+  padding: 0 2px;
+  color: var(--muted);
+}
+
+/* ronin's cards */
+.lc .cv-card {
+  display: grid;
+  gap: var(--s-2);
+  padding: 10px var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--raise);
+  font-size: 12.5px;
+}
+.lc .cv-card.done {
+  background: transparent;
+}
+.lc .cv-card > .who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  color: var(--muted);
+}
+.lc .cv-card > .who b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lc .cv-card p {
+  margin: 0;
+}
+.lc .cv-said {
+  padding: 6px 10px;
+  border-left: 2px solid var(--rule);
+  border-radius: 0 6px 6px 0;
+  background: var(--panel);
+}
+.lc .cv-said > b {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.lc .cv-notes {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+}
+.lc .cv-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-2);
+}
+.lc .tot {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lc a.tot {
+  color: var(--run);
+  text-decoration: none;
+}
+.lc .tot.crit {
+  color: var(--crit);
+}
+.lc .btn-s {
+  padding: var(--s-1) 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lc .btn-s:hover:not(:disabled) {
+  background: var(--hover);
+}
+.lc .btn-s.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+.lc .btn-s:disabled {
+  opacity: 0.45;
+}
+.lc a.ib {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+/* the box */
+.lc-ft {
+  display: grid;
+  gap: var(--s-2);
+  padding: 10px;
+  border-top: 1px solid var(--rule);
+}
+.lc-note {
+  color: var(--ink-2);
+  font-size: 12px;
+  border-left: 2px solid var(--warn);
+  padding: 2px 0 2px 10px;
+}
+.lc-note.crit {
+  border-left-color: var(--crit);
+}
+.lc-ro {
+  padding: 10px var(--s-3);
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lc-unsent {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc-unsent b {
+  color: var(--warn);
+  font-weight: 600;
+}
+.lc-unsent a {
+  color: var(--muted);
+}
+.lc-unsent .sp {
+  flex: 1;
+}
+.lc .chat-composer {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-2) 6px var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.lc .chat-composer:focus-within {
+  border-color: var(--run);
+}
+.lc .chat-composer.off {
+  opacity: 0.6;
+}
+.lc .chat-composer textarea {
+  box-sizing: content-box;
+  width: 100%;
+  min-height: 20px;
+  max-height: 160px;
+  padding: 2px 0;
+  overflow-y: auto;
+  line-height: 20px;
+}
+.lc .chat-composer .r {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lc .chat-composer .r > .sp {
+  flex: 1;
+}
+.lc .chat-composer .att-bad {
+  color: var(--crit);
+  font-size: 12px;
+}
+.lc .cv-pill {
+  height: 26px;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lc .cv-pill option {
+  background: var(--panel);
+}
+.lc .cv-icon,
+.lc .cv-send {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.lc .cv-icon {
+  color: var(--muted);
+}
+.lc .cv-icon:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.lc .cv-icon[aria-pressed='true'] {
+  background: var(--run-bg);
+  color: var(--run);
+}
+.lc .cv-send {
+  background: var(--ink);
+  color: var(--bg);
+}
+.lc .cv-send:disabled {
+  opacity: 0.35;
+}
+.lc .cv-send.stop {
+  background: var(--ink-2);
+}
+.lc .cv-icon svg,
+.lc .cv-send svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lc .cv-icon svg {
+  stroke-width: 1.8;
+}
+.lc .cv-send.stop svg {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  stroke: none;
 }

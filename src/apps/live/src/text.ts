@@ -16,9 +16,6 @@ export const fmt = (ms: number) => {
   return t >= 60 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${t} s`;
 };
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-// «a» + «el …» is «al …».
-export const toThe = (the: string) => (the.startsWith('el ') ? `al ${the.slice(3)}` : `a ${the}`);
-export const ofThe = (the: string) => (the.startsWith('el ') ? `del ${the.slice(3)}` : `de ${the}`);
 
 // Alt+Shift+R hides the chat, seal and all, and shows it again. By the key's
 // place (code), not its letter: on a Mac, Alt changes the letter.

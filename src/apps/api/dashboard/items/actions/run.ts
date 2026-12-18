@@ -8,10 +8,9 @@ import { createCommand, finishCommand, noteCommand, type Command } from '@platfo
 import { issueResource } from '@platform/locks/locks.js';
 import { stuckScope } from '../detail.js';
 import { closeIssueAs, commentOnIssueAs } from '../issue-writes.js';
-import type { ItemDetail, ItemRef, RepoGithub, Wake } from '../types.js';
+import type { ActionView, ItemDetail, ItemRef, Wake } from '../types.js';
 import { askRonin } from './ask.js';
 import { checkBase } from './branches.js';
-import { listActions } from './list.js';
 import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
 import { ActionError, actionComment, MAX_TEXT } from './view.js';
 
@@ -38,25 +37,34 @@ export type Post = (login: string, repo: string, number: number, body: string, o
 export const postAsPerson: Post = (login, repo, number, body, on) =>
   on === 'pr' ? commentOnPr({ login }, repo, number, body) : commentOnIssueAs(login, repo, number, body);
 
+// What's asked: the action, and what it takes.
+export interface AskedAction {
+  id: string;
+  text?: unknown;
+  app?: unknown;
+  // The branch Delegar a ronin starts from (#1040).
+  base?: string;
+}
+
+export interface RunActionDeps {
+  wake?: Wake;
+  post?: Post;
+  close?: (login: string, repo: string, number: number) => Promise<{ url: string }>;
+  rerun?: (session: Pick<Session, 'login'>, repo: string, prNumber: number) => Promise<{ runs: number; url: string }>;
+}
+
+// `actions`: what the item offers, from actionsOf, as its page shows it.
 export async function runAction(
   entry: RepoEntry,
   ref: ItemRef,
-  gh: RepoGithub | undefined,
-  detail: ItemDetail | undefined,
+  actions: ActionView[],
   session: Session,
-  id: string,
-  rawText?: unknown,
-  post: Post = postAsPerson,
-  apps: string[] = [],
-  rawApp?: unknown,
-  close: (login: string, repo: string, number: number) => Promise<{ url: string }> = closeIssueAs,
-  wake?: Wake,
-  rerun: (session: Pick<Session, 'login'>, repo: string, prNumber: number) => Promise<{ runs: number; url: string }> = rerunAsPerson,
-  // The branch Delegar a ronin starts from (#1040).
-  rawBase?: string,
+  { id, text: rawText, app: rawApp, base: rawBase }: AskedAction,
+  { wake, post = postAsPerson, close = closeIssueAs, rerun = rerunAsPerson }: RunActionDeps = {},
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
-  const action = listActions(ref, gh, detail, session.login, apps).find((a) => a.id === id);
-  if (!action || action.opens) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+  const action = actions.find((a) => a.id === id);
+  // What's decided on a PR runs in its own routes (decision.ts, files-actions.ts).
+  if (!action || action.opens || action.place !== 'menu') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   let text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (action.text?.required && !text) throw new ActionError('Falta el texto.');
   if (!action.text && text) throw new ActionError('Esta acción no lleva texto.');

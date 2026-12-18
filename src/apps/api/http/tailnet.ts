@@ -13,6 +13,7 @@ import { GITHUB_WEBHOOK_PATHS } from './public.js';
 import { serveStatic, staticAsk, WEB_ROOT } from './static.js';
 import { connectedGithubToken } from '@domains/access/my-accounts.js';
 import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAuth } from './local-login.js';
+import { handleLiveRelay, LIVE_RELAY_PREFIX } from './live-relay.js';
 
 // What the tailnet listener serves (#65): the whole API under /api and the
 // web app (src/apps/dashboard/public/) everywhere else. Only the tailnet reaches it — it
@@ -70,6 +71,17 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
   // The team in Ajustes (#174, access/team.ts) on top of GitHub's answer: its admins, hidden repos and permissions.
   const accessOf: AccessOf = options.access ?? (async (session) => teamAccess(session, await loadRepos()));
   const connected = options.connected ?? connectedGithubToken;
+  // What it does on GitHub as the person goes with the account they
+  // connected in «Mis cuentas» (#617); with one person, their own token
+  // until they connect one. Without either, what needs it says so.
+  const tokenOf = async (login: string): Promise<string> => {
+    const own = await connected(login).catch((error: unknown) => {
+      log.error(`tablero: no se pudo leer la cuenta de GitHub conectada de ${login}`, error);
+      return null;
+    });
+
+    return own ?? personal?.token ?? '';
+  };
   return async (req, res) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
@@ -77,6 +89,12 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
 
     if (personal && !localHostAllowed(req, auth)) {
       res.writeHead(403).end();
+      return;
+    }
+
+    // A preview's chat process (#1084): its own key, not a session.
+    if (path.startsWith(LIVE_RELAY_PREFIX)) {
+      await handleLiveRelay(req, res, path, { accessOf, tokenOf });
       return;
     }
 
@@ -107,14 +125,7 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
           .end(JSON.stringify({ error: 'sin sesión', entry: personal ? 'link' : 'password' }));
         return;
       }
-      // What it does on GitHub as the person goes with the account they
-      // connected in «Mis cuentas» (#617); with one person, their own token
-      // until they connect one. Without either, what needs it says so.
-      const own = await connected(signedIn.login).catch((error: unknown) => {
-        log.error(`tablero: no se pudo leer la cuenta de GitHub conectada de ${signedIn.login}`, error);
-        return null;
-      });
-      const session: Session = { login: signedIn.login, token: own ?? personal?.token ?? '' };
+      const session: Session = { login: signedIn.login, token: await tokenOf(signedIn.login) };
       // Which repos it sees (#106), every request: someone taken off a repo
       // on GitHub stops seeing it within the cache's minutes. With none, the
       // page says how to get some.

@@ -138,6 +138,58 @@ describe('the agent of a conversation that stays up (#931)', () => {
     expect(followed.reply).toBe('lo que faltaba');
   });
 
+  // A process that takes a while to start, and whether it was asked anything.
+  function slow() {
+    let up: () => void = () => {};
+    const state = { asked: 0, stopped: false };
+    const make = (): TurnProcess => ({
+      sessionId: 's-1',
+      start: () => new Promise((resolve) => (up = resolve)),
+      ask: async (text) => (state.asked++, answered(`a ${text}`)),
+      interrupt: () => {},
+      stop: async () => void (state.stopped = true),
+    });
+
+    return { state, make, up: () => up() };
+  }
+
+  it('asks nothing of a process stopped while it was starting, which stays up for the next turn (#1079)', async () => {
+    // Arrange
+    const { state, make, up } = slow();
+    const agent = new TurnAgent(OPTS, null, make, { idleMs: 1000 });
+
+    // Act
+    const answer = agent.ask('hola', () => {});
+    agent.interrupt();
+    up();
+    const result = await answer;
+    const asked = state.asked;
+    const next = await agent.ask('sigue', () => {});
+    await agent.stop();
+
+    // Assert
+    expect(result).toMatchObject({ ok: false, interrupted: true });
+    expect(asked).toBe(0);
+    expect(next.reply).toBe('a sigue');
+  });
+
+  it('ends a process that was starting when it is told to go, without asking it anything (#1079)', async () => {
+    // Arrange
+    const { state, make, up } = slow();
+    const agent = new TurnAgent(OPTS, null, make, { idleMs: 1000 });
+
+    // Act
+    const answer = agent.ask('hola', () => {});
+    await agent.stop();
+    up();
+    const result = await answer;
+
+    // Assert
+    expect(result).toMatchObject({ ok: false, interrupted: false });
+    expect(state).toEqual({ asked: 0, stopped: true });
+    expect(agent.busy).toBe(false);
+  });
+
   it('ends the process of a turn someone stopped with a message it did not read, so nothing answers it later', async () => {
     // Arrange
     const { made, make, release } = live();

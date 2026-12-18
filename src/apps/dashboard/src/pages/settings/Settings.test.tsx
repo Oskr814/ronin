@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Snapshot } from '@apps/dashboard/src/api.js';
 import type { SettingsView } from '@apps/dashboard/src/shell/hooks.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
 import { resetShell, showPage, testSnapshot } from '@apps/dashboard/src/test-shell.js';
@@ -217,7 +218,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const show = (view: Partial<SettingsView>) => {
+const show = (view: Partial<SettingsView>, access?: Snapshot['access']) => {
   // Where the shell routed Ajustes.
   Object.assign(
     S.aj,
@@ -232,7 +233,7 @@ const show = (view: Partial<SettingsView>) => {
       workspace: view.workspace ?? null,
     },
   );
-  return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'] }) }).shell;
+  return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda', 'acme/web'], ...(access && { access }) }) }).shell;
 };
 
 describe('Ajustes, in React', () => {
@@ -245,6 +246,20 @@ describe('Ajustes, in React', () => {
     show({ section: 'notificaciones' });
     expect(await screen.findByText('Sin correo.')).toBeTruthy();
     expect(screen.getAllByRole('switch').every((s) => (s as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  // #1078: what the right column told of the session.
+  it('says in the profile which repos the session sees and with what role, or that an admin sees them all', async () => {
+    who = 'member';
+    show({ section: 'perfil' }, { admin: false, repos: [{ repo: 'acme/web', role: 'lectura' }] } as unknown as Snapshot['access']);
+    const member = (await screen.findByRole('heading', { name: 'Tu acceso' })).parentElement!.textContent;
+    cleanup();
+
+    show({ section: 'perfil' });
+    const admin = (await screen.findByRole('heading', { name: 'Tu acceso' })).parentElement!.textContent;
+
+    expect(member).toContain('acme/webLectura');
+    expect(admin).toContain('Todos los repositorios');
   });
 
   // #713: who they are in Linear, by workspace, with what they chose before in one of its repos.

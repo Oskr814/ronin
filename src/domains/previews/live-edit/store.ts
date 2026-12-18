@@ -78,7 +78,6 @@ function toSession(row: SessionRow): LiveSession {
     startedAt: row.started_at.toISOString(),
     activeAt: row.active_at.toISOString(),
     endedAt: row.ended_at?.toISOString() ?? null,
-    control: row.control_port && row.control_token ? { port: row.control_port, token: row.control_token } : null,
     leftover:
       row.leftover_branch && row.leftover_sha
         ? { branch: row.leftover_branch, sha: row.leftover_sha, state: (row.leftover_state ?? 'kept') as LeftoverState }
@@ -224,11 +223,11 @@ export interface SessionPatch {
   commitSha?: string;
   error?: string | null;
   active?: boolean;
-  control?: { port: number; token: string } | null;
   leftover?: { branch: string; sha: string };
   leftoverState?: LeftoverState;
   closeReason?: CloseReason;
   closedBy?: string;
+  owner?: string;
 }
 
 export async function updateSession(db: Db, id: string, patch: SessionPatch): Promise<void> {
@@ -256,10 +255,7 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.leftoverState) set.leftover_state = patch.leftoverState;
   if (patch.closeReason) set.close_reason = patch.closeReason;
   if (patch.closedBy) set.closed_by = patch.closedBy;
-  if (patch.control !== undefined) {
-    set.control_port = patch.control?.port ?? null;
-    set.control_token = patch.control?.token ?? null;
-  }
+  if (patch.owner) set.owner = patch.owner;
   if (Object.keys(set).length === 0) return;
 
   const row = await db.updateTable('live_sessions').set(set).where('id', '=', id).returning(['repo', 'pr_number']).executeTakeFirst();
@@ -319,6 +315,48 @@ export async function listRequests(db: Db, sessionId: string): Promise<LiveReque
   const rows = await db.selectFrom('live_requests').selectAll().where('session_id', '=', sessionId).orderBy('n').execute();
 
   return rows.map((row) => toRequest(row as RequestRow));
+}
+
+// --- the chat's way to the API (#1084) ---
+
+// The key the chat's process asks the API with, for the people who entered
+// it: made when it opens, kept only in its memory; the API keeps its hash,
+// in the column that once said how to reach the process (0047).
+export async function openRelay(db: Db, sessionId: string): Promise<string> {
+  const key = randomBytes(32).toString('base64url');
+  await db
+    .updateTable('live_sessions')
+    .set({ control_port: null, control_token: hashToken(key) })
+    .where('id', '=', sessionId)
+    .execute();
+
+  return key;
+}
+
+// The session, open, whose process asks with `key` on behalf of `login`,
+// who entered it by a link: null otherwise.
+export async function relayedBy(db: Db, sessionId: string, key: string, login: string): Promise<LiveSession | null> {
+  if (!key || !login) return null;
+
+  const row = await db
+    .selectFrom('live_sessions')
+    .selectAll()
+    .where('id', '=', sessionId)
+    .where('status', '=', 'open')
+    .where('control_token', '=', hashToken(key))
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('live_tokens')
+          .select('hash')
+          .whereRef('live_tokens.session_id', '=', 'live_sessions.id')
+          .where('live_tokens.login', '=', login)
+          .where('live_tokens.used_at', 'is not', null),
+      ),
+    )
+    .executeTakeFirst();
+
+  return row ? toSession(row as SessionRow) : null;
 }
 
 // --- links to enter ---

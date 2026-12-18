@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } f
 import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/board.js';
 import type { LinearPlanning } from '@platform/linear/linear-api.js';
 import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
-import { decidable, docOf, docTabsOf, hasPreviewTab, reviewable } from '../lib/item.js';
+import { docOf, docTabsOf, hasPreview, headActions, reviewsDraft, type ItemAction } from '../lib/item.js';
 import { md } from '../lib/md.js';
 import {
   canDo,
@@ -95,7 +95,7 @@ export function useShell(): ShellActions {
 }
 
 // What the pages change of what the shell has open.
-export { changed, explored, refresh, reread, reviewed, showDoc, showRun, unreviewed } from './state.js';
+export { changed, explored, railKey, refresh, reread, reviewed, showDoc, showRun, showRuns, undoRailKey, unreviewed } from './state.js';
 
 // ---------- what the pages read
 // The shell's state, again each time it changes.
@@ -218,10 +218,12 @@ export interface ItemView {
   // read.
   tabs: Array<[string, string]>;
   doc: string | null;
-  // A PR of ronin's that's decided here (Aprobar, Cerrar), or
-  // anyone's PR that's reviewed here.
-  decidable: boolean;
-  reviewable: boolean;
+  // Its head has the preview's chip (#1082): up, on its way, or had one in the last day.
+  preview: boolean;
+  // What its head offers on its PR, from the item's list (#1081): Aprobar,
+  // Pedir cambios, Mergear, Cerrar. A draft keeps the review panel instead.
+  heads: ItemAction[];
+  draftReview: boolean;
   // An exploration PR's app (#155), whose page it is.
   exploration: ExplorationRow | null;
 }
@@ -236,7 +238,7 @@ export function useItem(key: string): ItemView | null {
   const item = itemOf(snap, key);
   const detail = useQuery({ ...detailQuery(key), enabled: Boolean(item) && item!.kind !== 'other', refetchInterval: DETAIL_EVERY_MS });
   const runs = useQuery({ ...runsQuery(key), enabled: Boolean(item) });
-  // What was asked of ronin on it, read with its runs: whether it has the Preview tab (#518).
+  // What was asked of ronin on it, read with its runs: whether its head has the preview's chip (#518, #1082).
   const commands = useQuery({ queryKey: commandsKey(key), queryFn: async () => itemCommands(key), enabled: false });
   const listed = runs.data ?? (item?.lastRun ? [item.lastRun as ItemRun] : []);
   const shown = listed.length ? listed[Math.min(S.runIdx[key] ?? 0, listed.length - 1)] : null;
@@ -253,7 +255,7 @@ export function useItem(key: string): ItemView | null {
     if (!item) return null;
     const d = detail.data;
     const exploration = xplOfItem(key, xplRows(snap));
-    const tabs = d ? docTabsOf(item, d, Boolean(exploration), hasPreviewTab(item, listed, commands.data ?? []), wordsOfRepo(item.repo)) : [];
+    const tabs = d ? docTabsOf(item, d, Boolean(exploration), wordsOfRepo(item.repo)) : [];
     return {
       item,
       detail: detailOf(detail),
@@ -263,8 +265,9 @@ export function useItem(key: string): ItemView | null {
       view: viewOf(item),
       tabs,
       doc: docOf(tabs, S.doc[key]),
-      decidable: Boolean(d) && decidable(item, d!),
-      reviewable: Boolean(d) && reviewable(item, d!),
+      preview: hasPreview(item, listed, commands.data ?? []),
+      heads: headActions(d),
+      draftReview: Boolean(d) && reviewsDraft(item, d!),
       exploration,
     };
     // `detail` and `listed` are read through detail.data, detail.error, runs.data and item.

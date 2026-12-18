@@ -64,7 +64,7 @@ El primer contenido aparece a los 200 ms (500 ms con CPU 4×).
 
 ### Archivos, después
 
-Cada archivo se dibuja cuando se acerca a la vista, unas pantallas antes, y queda dibujado. Mientras tanto ocupa lo que ocuparían sus líneas. Un archivo al que se salta (`j`/`k`, el árbol, un comentario), el de la parada de la presentación y el que se está comentando se dibujan enseguida. El navegador no calcula el layout de los que no se ven (`content-visibility`). Seguir el archivo a la vista en el árbol ya no dibuja de nuevo la pestaña, y un archivo se vuelve a dibujar solo cuando cambia algo suyo.
+Cada archivo se dibuja cuando se acerca a la vista, unas pantallas antes, y queda dibujado. Mientras tanto ocupa lo que ocuparían sus líneas. Un archivo al que se salta (`j`/`k`, el árbol, un comentario), el de la parada de la presentación y el que se está comentando se dibujan enseguida. El navegador no calcula el layout de los que no se ven (`content-visibility`): ocupan un alto estimado, y al tomar el real mueven el archivo al que se saltó, más todavía si cambió el ancho (el árbol o la barra lateral se ocultaron, #1077). Por eso el salto se corrige cuadro a cuadro hasta que nada se mueve, o hasta que la persona hace scroll (`files/scrollToStay.ts`). Seguir el archivo a la vista en el árbol ya no dibuja de nuevo la pestaña, y un archivo se vuelve a dibujar solo cuando cambia algo suyo.
 
 | PR de 300 archivos | CPU 1× | | CPU 4× | |
 |---|---|---|---|---|
@@ -114,7 +114,7 @@ Una decisión, sumar un comentario a la revisión y *Terminar revisión* ya no l
 
 Después, lo que quedaba en la confirmación sin ser lo que se pidió:
 
-- **Aprobar con auto-merge:** después de la review, el clic esperaba también al auto-merge, que lee todos los PRs abiertos y pone el label (1 a 3 s). Ahora el pedido de auto-merge vuelve en curso y termina en segundo plano. La página lo ve terminar por el bus, en su fila del Historial. Lo mismo pasa con *Activar auto-merge* desde Acciones.
+- **Aprobar con auto-merge:** después de la review, el clic esperaba también al auto-merge, que lee todos los PRs abiertos y pone el label (1 a 3 s). Ahora el pedido de auto-merge vuelve en curso y termina en segundo plano. La página lo ve terminar por el bus, en su fila de Corridas. Lo mismo pasa con *Activar auto-merge* desde Acciones.
 - **Delegar un issue:** ponía los dos labels uno tras otro y después importaba el repositorio entero de GitHub al modelo, aunque el issue ya estuviera. En la instalación de prueba fueron 4,9 s con 5 llamadas. Ahora los labels van en una sola llamada a la API REST, que crea los que el repositorio no tiene (antes se aseguraba cada uno primero: 1,7 s de los 3,4 s que quedaban), el contexto se comenta al mismo tiempo, y se importa solo si el modelo no tiene el issue.
 - **Cerrar con su issue:** el PR y el issue se cierran a la vez, no uno después del otro.
 
@@ -131,7 +131,7 @@ Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo
 
 ### El aviso del tick
 
-Ahora el tablero lo dice. Si la mediana de los últimos 6 ticks sin agentes de un repo pasa de 15 s o de 20 llamadas a GitHub, la barra de estado muestra *tick lento*. Al pasar el mouse dice cuál y cuánto, y *Runner*, en la columna de contexto, también. Son unas 3 horas de ticks: el salto del 7 de noviembre se hubiera visto esa misma tarde, y un tick lento suelto no lo dispara. `pnpm timings` lo marca con ⚠ debajo del repo. Se calcula con el final del log del tick que el tablero ya leía para el último tick, y solo cuando el log cambió.
+Ahora el tablero lo dice. Si la mediana de los últimos 6 ticks sin agentes de un repo pasa de 15 s o de 20 llamadas a GitHub, la barra de estado muestra *tick lento*. Al pasar el mouse dice cuál y cuánto, y *Runner*, que se abre desde el tick de esa barra, también. Son unas 3 horas de ticks: el salto del 7 de noviembre se hubiera visto esa misma tarde, y un tick lento suelto no lo dispara. `pnpm timings` lo marca con ⚠ debajo del repo. Se calcula con el final del log del tick que el tablero ya leía para el último tick, y solo cuando el log cambió.
 
 ### Los despliegues, después
 

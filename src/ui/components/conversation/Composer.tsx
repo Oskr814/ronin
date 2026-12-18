@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 // The box under a conversation with ronin (#841), fixed at its foot (#964):
 // rounded, it grows with what's written up to about ten lines and only then
@@ -40,6 +40,8 @@ export interface ComposerProps {
   actions?: ReactNode;
   maxLength?: number;
   id?: string;
+  // Before the box's own keys: a key it handles (preventDefault) goes no further.
+  onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
 }
 
 export function Composer(p: ComposerProps) {
@@ -51,7 +53,9 @@ export function Composer(p: ComposerProps) {
     if (!el) return;
 
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    // The box is content-box: its height leaves out the padding, and scrollHeight includes it.
+    const { paddingTop, paddingBottom } = getComputedStyle(el);
+    el.style.height = `${el.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)}px`;
   }, [p.text]);
   const send = () => {
     if (!p.disabled && p.canSend) p.onSend();
@@ -85,6 +89,8 @@ export function Composer(p: ComposerProps) {
         {...(p.maxLength ? { maxLength: p.maxLength } : {})}
         onChange={(e) => p.onText(e.target.value)}
         onKeyDown={(e) => {
+          p.onKeyDown?.(e);
+          if (e.defaultPrevented) return;
           const enter = e.key === 'Enter' && !e.nativeEvent.isComposing;
           if (enter && p.sendKey === 'ctrl-enter' && (e.ctrlKey || e.metaKey)) send();
           if (enter && p.sendKey === 'enter' && !e.shiftKey) {

@@ -1,8 +1,7 @@
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { Db } from '@platform/db/db.js';
-import type { AgentUser } from '@platform/agents/agent-user.js';
-import { host } from '@platform/host/host.js';
+import { handFiles } from '@platform/agents/conversation/hand-files.js';
 import { issueResource, unlockResource, waitLockResource } from '@platform/locks/locks.js';
 import { changedPaths, pendingFiles, restore, snapshot, type LiveCheckout } from '@platform/git/live-checkout.js';
 import type { SpecOps } from './types.js';
@@ -83,25 +82,6 @@ export function opsOf(
 
       return Promise.all(files.map(async ({ requests, ...f }): Promise<SpecFile> => ({ ...f, changedIn: requests[0] ?? null, ...(await withContent(f)) })));
     },
-    hand: (messages) => handAttachments(home, checkout.user, messages),
+    hand: (messages) => handFiles(home, checkout.user, messages),
   };
-}
-
-// The attachments, copied where the agent's user reads them: its session's
-// home, next to its Claude config, outside the checkout.
-async function handAttachments(home: string, user: AgentUser | null, messages: Array<{ attachments: Array<{ path: string }> }>): Promise<Map<string, string>> {
-  const files = new Map<string, string>();
-  const all = messages.flatMap((m) => m.attachments);
-  if (!all.length) return files;
-
-  const dir = join(home, 'attachments');
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  for (const a of all) {
-    const to = join(dir, basename(a.path));
-    await copyFile(a.path, to);
-    files.set(a.path, to);
-  }
-  if (user) await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, dir]);
-
-  return files;
 }

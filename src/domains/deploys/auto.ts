@@ -26,7 +26,7 @@ import { nextTag } from '@platform/git/tag-pattern.js';
 // are read from the model (#838), which keeps them as the portal does.
 
 const TAG_PROBLEM: Record<TagProblem, (pattern: string, last: string | null) => string> = {
-  'pattern-invalid': (pattern) => `El patrón del tag (${pattern}) no sirve: revísalo en Ajustes → Repos.`,
+  'pattern-invalid': (pattern) => `El patrón del tag (${pattern}) no sirve: revísalo en Ajustes → Repositorios.`,
   'no-base': () => 'El repositorio no tiene un release anterior: el primero se publica a mano.',
   'base-mismatch': (pattern, last) =>
     `El último release (${last}) no encaja con el patrón del tag (${pattern}): publica uno a mano con ese formato o cambia el patrón.`,

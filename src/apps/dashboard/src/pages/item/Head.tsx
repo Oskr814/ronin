@@ -1,19 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useProjectColor, useRepoColor, useSession, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { currentCycleOf } from '@apps/dashboard/src/shell/state.js';
+import { endDay } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { XplHead } from '../explorations/model.js';
 import { DecideBar, DecidedNote, type Decide } from './Decide.js';
-import { checksChip, Chips, GhPill, itemRef, runNames, type ItemPage } from './model.js';
+import { Chips, entryRun, GhPill, itemRef, runEntries, runNames, runsOf, type ItemPage } from './model.js';
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 import { sliceOfPage, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { ChecksChip } from './components/Item/ChecksChip.js';
 import { SliceChips } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
+import { githubUrl } from './components/Item/model.js';
+import { GithubChip, TrackerChip } from './components/Item/TrackerChips.js';
 import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
-import { githubWebUrl, isGithubUrl } from '@apps/dashboard/src/lib/github-web.js';
 
-// The head of an item's page (#85): what it is, its buttons (deciding a PR
-// of ronin's, reviewing anyone's, the actions), and where it stands. An
+// The head of an item's page (#85): what it is, its buttons (deciding its PR
+// with what the item's list offers, reviewing a draft, the actions), and where it stands. An
 // exploration PR's page is its app's (#155), headed as the app's.
 
 // The project and cycle in Linear (#101), for a repo with a Linear key.
@@ -21,6 +25,8 @@ function LinearChips({ v }: { v: ItemPage }) {
   const projectColor = useProjectColor();
   const l = v.item.linear;
   if (!l) return null;
+  const current = l.cycle?.current ? currentCycleOf(v.item.repo) : null;
+
   return (
     <>
       {l.project ? (
@@ -32,7 +38,7 @@ function LinearChips({ v }: { v: ItemPage }) {
         <span className="chip plain">sin proyecto</span>
       )}
       {l.cycle ? (
-        <span className={`chip ${l.cycle.current ? 'run' : 'plain'}`}>
+        <span className={`chip ${l.cycle.current ? 'run' : 'plain'}`} title={current ? `Termina el ${endDay(current.endsAt)}` : undefined}>
           {l.cycle.name || `Ciclo ${l.cycle.number}`}
           {l.cycle.current ? ', el actual' : ''}
         </span>
@@ -117,15 +123,17 @@ export function Head({
   review,
   explore,
   run,
+  preview,
 }: {
   v: ItemPage;
   actions: ReactNode;
   decide: Decide;
   review: Review;
   explore: (action: 'general' | 'approve') => void;
-  // What runs or waits on it, and its history: at the end of its state, not
-  // in the tabs' row, where a run going on cut the rest.
+  // What runs or waits on it, or when its last run was (RunChip).
   run?: ReactNode;
+  // Its preview, with what its tab showed under ▾ (#1082).
+  preview?: ReactNode;
 }) {
   const shell = useShell();
   const repoColor = useRepoColor();
@@ -153,17 +161,18 @@ export function Head({
     </button>
   );
   if (v.exploration) {
-    const url =
-      item.url && isGithubUrl(item.url)
-        ? item.url
-        : /^[\w.-]+\/[\w.-]+$/.test(item.repo) && item.number !== undefined
-          ? githubWebUrl(`${item.repo}/${item.kind === 'pr' ? 'pull' : 'issues'}/${item.number}`)
-          : null;
+    const url = githubUrl(item);
     return (
       <XplHead
         r={v.exploration}
         compact
-        pill={<GhPill item={item} d={d} />}
+        pill={
+          <>
+            <GhPill item={item} d={d} />
+            <ChecksChip item={item} />
+            <TrackerChip item={item} d={d} />
+          </>
+        }
         buttons={
           <>
             {url && (
@@ -187,18 +196,21 @@ export function Head({
   const pending = v.files.pending.length;
   // For an issue, what's said about its PR is said with the PR's number.
   const ofPr = item.kind === 'issue' && pr ? `#${pr.number}: ` : '';
-  // A run's outcome is in the activity line, not here: "terminó bien" next to "conflictos" would read as the PR's.
-  const chips: Array<[string, string]> = STATE_CHIP[item.status] && !(item.paused && item.status === 'waiting') ? [STATE_CHIP[item.status]] : [];
-  // Paused by a person (#973): who and why, in the context column.
+  // The run going on has its own chip, which says which one: «trabajando» would repeat it.
+  const runs = runsOf(v);
+  const running = runs.length > 0 && entryRun(runs, runEntries(runs)[0]).state === 'running';
+  const said = (item.paused && item.status === 'waiting') || (running && item.status === 'running');
+  const chips: Array<[string, string]> = STATE_CHIP[item.status] && !said ? [STATE_CHIP[item.status]] : [];
+  // Paused by a person (#973): who and why, in the notice under the head.
   if (item.paused) chips.push(['idle', 'pausado']);
   if (prDoc?.mergeable === 'CONFLICTING') chips.push(['crit', `${ofPr}conflictos con ${prDoc.baseRefName}`]);
-  const checks = checksChip(pr?.checks);
-  if (checks) chips.push([checks[0], ofPr + checks[1]]);
-  if (pr?.reviewDecision === 'APPROVED') chips.push(['ok', `${ofPr}aprobado`]);
-  else if (pr?.reviewDecision === 'CHANGES_REQUESTED') chips.push(['warn', `${ofPr}cambios pedidos`]);
-  if (pr?.isDraft) chips.push(['idle', `${ofPr}draft`]);
+  // After the checks' chip.
+  const reviewed: Array<[string, string]> = [];
+  if (pr?.reviewDecision === 'APPROVED') reviewed.push(['ok', `${ofPr}aprobado`]);
+  else if (pr?.reviewDecision === 'CHANGES_REQUESTED') reviewed.push(['warn', `${ofPr}cambios pedidos`]);
+  if (pr?.isDraft) reviewed.push(['idle', `${ofPr}draft`]);
   // It didn't block the PR (#491): it's said here, and Acciones asks for it again.
-  if (d?.internalReviewFailed) chips.push(['warn', `${ofPr}la review interna no corrió`]);
+  if (d?.internalReviewFailed) reviewed.push(['warn', `${ofPr}la review interna no corrió`]);
   const facts: string[] = [];
   if (item.slices?.length) facts.push(`${item.slices.filter((s) => s.status === 'merged').length} de ${item.slices.length} slices mergeadas`);
   if (item.note && item.status !== 'running' && !item.paused) facts.push(item.note);
@@ -207,7 +219,31 @@ export function Head({
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);
   if (several) facts.push(several);
   const open = review.p?.at === 'head';
-  const reviewButton = v.reviewable && (
+  // The list decides it (#1081): its head is the list's. A draft keeps the review panel.
+  const decides = v.heads.length > 0;
+  const changes = v.heads.find((a) => a.id === 'request-changes');
+  const changesButton = changes && (
+    <ReviewButton
+      v={v}
+      review={review}
+      at="head"
+      button={
+        <button
+          className="gh"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={changes.help}
+          onClick={(e) => {
+            e.stopPropagation();
+            review.open('head', 'REQUEST_CHANGES');
+          }}
+        >
+          {changes.label} ▾
+        </button>
+      }
+    />
+  );
+  const reviewButton = v.draftReview && (
     <ReviewButton
       v={v}
       review={review}
@@ -259,15 +295,16 @@ export function Head({
           )}
         </h1>
         {general}
-        {v.decidable ? (
+        {decides ? (
           <div className="hbtns">
+            {changesButton}
             <DecideBar v={v} decide={decide} />
             {actions}
           </div>
         ) : (
           reviewButton
         )}
-        {!v.decidable && actions}
+        {!decides && actions}
         {finish}
       </div>
       <div className="state">
@@ -290,11 +327,16 @@ export function Head({
         )}
         <LinearChips v={v} />
         <Chips chips={chips} />
-        {v.decidable && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}
+        <ChecksChip item={item} prefix={ofPr} />
+        <Chips chips={reviewed} />
+        {decides && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}
         {facts.map((f, i) => (
           <span key={i}>{f}</span>
         ))}
-        {run ? <span className="runs-l">{run}</span> : null}
+        {run}
+        {preview}
+        <GithubChip item={item} />
+        <TrackerChip item={item} d={d} />
       </div>
       <DecidedNote id={item.id} repo={item.repo} />
     </div>

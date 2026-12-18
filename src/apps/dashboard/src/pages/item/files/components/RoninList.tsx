@@ -1,4 +1,5 @@
-import { showDoc, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { showPreview } from '@apps/dashboard/src/pages/item/components/Head/PreviewChip.js';
 import { Chip } from '@ui/components/Chip.js';
 import { currentRound, usePrChanges } from '../changes.js';
 import { linesLabel, roninGroups, type RoninEntry } from '../ronin.js';
@@ -47,7 +48,7 @@ export function RoninList({ item, repo, entries, order, can, jump }: Props) {
                 type="button"
                 className="rn-it"
                 title={e.path ? 'Ir a su hilo' : e.commit ? 'Ver el commit' : 'Ir a la preview'}
-                onClick={() => (e.path ? jump(e) : e.commit ? showCommit(item, e.commit) : showDoc(item, 'preview'))}
+                onClick={() => (e.path ? jump(e) : e.commit ? showCommit(item, e.commit) : showPreview())}
               >
                 <span className="kindc">{e.kind}</span>
                 <span className="rl">{e.path ? linesLabel(e) : 'preview'}</span>

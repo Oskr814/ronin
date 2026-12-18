@@ -429,5 +429,8 @@ export async function executeAction(
     }
     case 'result.report':
       return {};
+    default:
+      // The chat's (#1081): the API runs them, never a run.
+      throw new ActionRefused(`una corrida no puede usar "${action.name}"`);
   }
 }

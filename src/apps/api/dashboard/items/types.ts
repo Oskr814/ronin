@@ -1,4 +1,4 @@
-import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
 import type { LinearRef } from '@platform/linear/linear.js';
 import type { PrQuestion } from '@platform/integrations/contract/change-body.js';
 import type { StuckWrites, WorkPause } from '@domains/model/types.js';
@@ -36,11 +36,26 @@ export type ActionId =
   | 'spec-pr'
   | 'link-pr'
   | 'replace-pr'
-  | 'unlink-pr';
+  | 'unlink-pr'
+  // What a person decides on a pull request (actions/decide.ts).
+  | 'approve'
+  | 'approve-spec'
+  | 'request-changes'
+  | 'merge'
+  | 'close-pr'
+  | 'resolve-thread'
+  | 'reply-comment'
+  // The box under the issue's or PR's conversation (#959): a comment as the person.
+  | 'comment';
 
 export interface ActionView {
   id: ActionId;
   label: string;
+  // Where the page draws it: next to the title, in its Acciones menu, on
+  // each thread, or the box under the conversation (Comentar).
+  place: 'head' | 'menu' | 'thread' | 'composer';
+  // Asked in the chat, it waits for the person to confirm it on a card (#1081).
+  confirm: boolean;
   // How it's written on GitHub, to recognize it.
   command: string;
   help: string;
@@ -76,6 +91,11 @@ export interface ActionView {
   opens?: 'spec' | 'spec-stop' | 'spec-pr';
 }
 
+// An action before the list says where it goes and whether the chat asks
+// first (actions/list.ts); and as it's written, without the comment it leaves.
+export type ListedAction = Omit<ActionView, 'place' | 'confirm'>;
+export type ActionDraft = Omit<ListedAction, 'preview'>;
+
 // Whether a PR's page offers the decisions: open and not a draft, whoever opened it —
 // but for a spec, which an older one may still be: approving it is what
 // starts it, and ronin takes it out of draft then.
@@ -92,6 +112,8 @@ export interface Discussion {
   title: string;
   body: string;
   author: string;
+  // A PR's: its author's account, to tell whether it's the person's own.
+  authorRef?: IdentityRef | null;
   // Empty when the integration doesn't say.
   createdAt: string;
   url: string;
@@ -100,12 +122,13 @@ export interface Discussion {
   stateReason?: string;
   // A PR's.
   isDraft?: boolean;
-  comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
+  // `id`: a PR's, what a reply goes to (#1080).
+  comments: Array<{ author: string; body: string; createdAt: string; url: string; id?: string }>;
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   baseRefName?: string;
   headRefName?: string;
   // Only the ones that say something: a body, or a decision.
-  reviews?: Array<{ author: string; body: string; state: string; submittedAt: string }>;
+  reviews?: Array<{ author: string; body: string; state: string; submittedAt: string; id?: string }>;
   threads?: Array<{
     path: string | null;
     // On the current head; null once the code under it changed (isOutdated).
@@ -139,6 +162,8 @@ export interface OpenPr {
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   // Its head commit: what the internal review ran on, or failed on (#491).
   headRefOid?: string;
+  // Its branch is in a fork, not in the repo (#1079).
+  fork?: true;
 }
 
 export interface OpenIssue {

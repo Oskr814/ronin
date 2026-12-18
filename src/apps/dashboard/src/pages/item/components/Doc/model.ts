@@ -25,6 +25,21 @@ export function conversation(doc: Doc, commands: ItemCommand[] = []): Entry[] {
   ].sort((a, b) => b.at.localeCompare(a.at));
 }
 
+// An issue's body without the slices' checklist ronin writes in it
+// (platform/integrations/github/checklist.ts). A section where a person
+// wrote something else stays as it is.
+export function withoutSlices(body: string): string {
+  const lines = body.split('\n');
+  const start = lines.findIndex((line) => /^## Slices\s*$/.test(line));
+  if (start < 0) return body;
+
+  const next = lines.findIndex((line, i) => i > start && /^#{1,2} /.test(line));
+  const end = next < 0 ? lines.length : next;
+  const ronins = lines.slice(start + 1, end).every((line) => /^\s*(- \[[ xX]\] Slice \d+: .*|<!--.*-->)?\s*$/.test(line));
+
+  return ronins ? [...lines.slice(0, start), ...lines.slice(end)].join('\n') : body;
+}
+
 // A work of another tracker (#501, B5b), as the issue's page draws it: its
 // key and its link to the tracker, its body and its last comments.
 export function workDoc(work: ItemDetail['work']): Doc | undefined {

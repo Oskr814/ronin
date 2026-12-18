@@ -4,11 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { specKey } from '@apps/dashboard/src/lib/spec.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
+import { useRef } from 'react';
+import type { ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { ChatThread } from '@apps/dashboard/src/shell/context/ChatThread.js';
 import { Item } from './Item.js';
+import type { SpecShown } from './SpecThread.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
-// A spec's conversation in the issue's tab (#772): the chat with ronin, its
-// suggestions, and the box that writes to it. Invented data.
+// A spec's conversation (#772), in the issue's chat in the right column
+// (#1086): the chat with ronin, its suggestions, and the box that writes to
+// it. Invented data.
 
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60e3).toISOString();
 const session = {
@@ -57,16 +62,54 @@ const answered = [
       { text: 'Sí, en las dos', recommended: true },
       { text: 'Solo en la ficha', recommended: false },
     ],
-    changed: [{ file: 'spec.md', section: 'R1' }],
+    changed: [
+      { file: 'spec.md', section: 'Criterios de aceptación' },
+      { file: 'spec.md', section: 'Decisiones' },
+      { file: 'design.md', section: 'Modelo de datos' },
+      { file: 'design.md', section: 'API' },
+    ],
   }),
 ];
+
+// The issue's chat as GET /api/chat answers it: its own messages, none by default.
+const chatView = (more: Partial<ChatView> = {}): ChatView =>
+  ({
+    id: null,
+    kind: 'item',
+    title: null,
+    repo: 'acme/tienda',
+    branch: null,
+    canWrite: true,
+    messages: [],
+    actions: [],
+    blocked: null,
+    more: false,
+    unread: false,
+    session: { mode: 'ask', model: '', effort: '', context: null, working: null, waiting: null },
+    options: {
+      models: [],
+      skills: [],
+      context: { compact: false, clear: false },
+      change: { allowed: false, reason: 'Este issue todavía no tiene rama.' },
+      files: { max: 5, maxBytes: 10 * 1024 * 1024, types: ['.png', '.md'] },
+    },
+    ...more,
+  }) as ChatView;
+let chat = chatView();
 
 let posted: Array<[string, FormData | unknown]> = [];
 // What the server says of the session, over the one above.
 let served: Record<string, unknown> = {};
+// The text of spec.md, when a test reads it whole.
+let specText: string | null = null;
+// The messages the server reads again: the ones shown.
+let servedMessages: unknown[] = answered;
 beforeEach(() => {
   posted = [];
   served = {};
+  specText = null;
+  servedMessages = answered;
+  chat = chatView();
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal(
@@ -76,13 +119,21 @@ beforeEach(() => {
       const url = String(input);
       if (url.endsWith('/files/visit')) return json({ since: null, unviewed: [] });
       if (!init?.method || init.method === 'GET') {
-        if (url.startsWith('/api/spec?')) return json({ session: { ...session, ...served }, messages: answered });
+        if (url.startsWith('/api/spec?')) return json({ session: { ...session, ...served }, messages: servedMessages });
         if (url.endsWith('/api/spec/sp1/files'))
           return json({
             base: 'a41c9e2f0',
             specDir: session.specDir,
             files: [
-              { path: `${session.specDir}/spec.md`, status: 'added', additions: 2, deletions: 0, patch: '@@ -0,0 +1,2 @@\n+# Teléfono\n+R1', changedIn: 2 },
+              {
+                path: `${session.specDir}/spec.md`,
+                status: 'added',
+                additions: 2,
+                deletions: 0,
+                patch: '@@ -0,0 +1,2 @@\n+# Teléfono\n+R1',
+                changedIn: 2,
+                ...(specText ? { content: specText } : {}),
+              },
               { path: `${session.specDir}/design.md`, status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+# Diseño', changedIn: 1 },
             ],
           });
@@ -119,21 +170,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = []) {
+function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = [], actions: unknown[] = []) {
+  servedMessages = messages;
   const shown = itemRead({
     doc,
     item: { spec: { id: 'sp1', working: false }, pr: undefined },
-    detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined } as never),
+    detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined, actions } as never),
   });
 
-  return showPage(<Item id={shown.id} />, {
-    shell: testShell(),
-    snap: shown.snap,
-    data: [...shown.data, [specKey(shown.id), { session: { ...session, ...over }, messages, prototypes }]],
-  });
+  const spec = { session: { ...session, ...over }, messages, prototypes, earlier: 0 };
+
+  return showPage(
+    <>
+      <Item id={shown.id} />
+      <Column id={shown.id} spec={spec as unknown as SpecShown} chat={chat} />
+    </>,
+    {
+      shell: testShell(),
+      snap: shown.snap,
+      data: [...shown.data, [specKey(shown.id), spec]],
+    },
+  );
 }
 
-describe("a spec's conversation in the Issue tab", () => {
+// The issue's conversation, in the right column (#1086).
+function Column({ id, spec, chat: view }: { id: string; spec: SpecShown; chat: ChatView }) {
+  const scroller = useRef<HTMLDivElement>(null);
+
+  return (
+    <aside className="ctx">
+      <div className="ctx-scroll" ref={scroller}>
+        <ChatThread item={id} view={view} shown scroller={scroller} spec={spec} />
+      </div>
+    </aside>
+  );
+}
+
+describe("a spec's conversation in the issue's chat (#1086)", () => {
   it('shows ronin on the left and the team on the right, with what it changed and the attachments', () => {
     // Act
     const { container } = show();
@@ -143,8 +216,9 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(msgs.map((m) => m.classList.contains('mine'))).toEqual([true, false]);
     expect(container.querySelector('.chat-mark')?.textContent).toContain('ana-dev pidió un spec · aplicación tienda');
     expect(container.querySelector('.att-f')?.getAttribute('href')).toBe('/api/spec/sp1/attachments/1/0');
-    expect(container.querySelector('.changed')?.textContent).toBe('Cambió en el spec: spec.md · R1');
-    expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin borrador');
+    expect([...container.querySelectorAll('.changed button')].map((b) => b.textContent)).toEqual(['Criterios de aceptación', 'Diseño']);
+    expect(container.querySelector('.spec-mark .c')?.textContent).toBe('borrador');
+    expect(container.querySelector('.doc .chat')).toBeNull();
   });
 
   it("sends a suggestion as the person's message", async () => {
@@ -213,7 +287,7 @@ describe("a spec's conversation in the Issue tab", () => {
       'Escríbele a ronin: lo lee mientras responde',
     );
     expect(screen.queryByRole('button', { name: /Sí, en las dos/ })).toBeNull();
-    expect(container.querySelector('.spec-conv h3')?.textContent).toBe('Spec con ronin ronin responde');
+    expect(container.querySelector('.spec-mark .c')?.textContent).toBe('ronin responde');
     await waitFor(() => expect(posted.map(([url]) => url)).toContain('/api/spec/sp1/interrupt'));
   });
 
@@ -294,6 +368,111 @@ describe("a spec's conversation in the Issue tab", () => {
     expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
     expect(container.querySelector('.spec-closed')?.textContent).toContain('luis-qa detuvo el spec');
   });
+
+  it("keeps it once approved, among the issue's messages by when they were written, with the chat's box", () => {
+    // Arrange
+    chat = chatView({
+      id: 'c1',
+      messages: [
+        { id: '1', n: 1, author: 'luis-qa', login: 'luis-qa', fromAgent: false, at: iso(30), text: '¿Hace falta un spec?', status: 'done', replyTo: null },
+        {
+          id: '2',
+          n: 2,
+          author: 'ana-dev',
+          login: 'ana-dev',
+          fromAgent: false,
+          at: iso(1),
+          text: '¿Cuándo empieza la slice 1?',
+          status: 'done',
+          replyTo: null,
+        },
+      ],
+    });
+
+    // Act
+    const { container } = show(answered, { status: 'closed', outcome: 'merged', endedAt: iso(2) });
+
+    // Assert
+    const shown = [...container.querySelectorAll('.ctx .msg, .ctx .spec-mark, .ctx .spec-closed')].map((e) => e.textContent ?? '');
+    const at = (text: string) => shown.findIndex((t) => t.includes(text));
+    expect([at('¿Hace falta'), at('pidió un spec'), at('Empieza por'), at('Encontré la'), at('se aprobó'), at('¿Cuándo')]).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(container.querySelector('.spec-closed')?.textContent).toContain('El spec se aprobó y se mergeó');
+    expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin' })).toBeTruthy();
+  });
+
+  it('shows the card ronin asked for in the spec after the answer that asked, with its buttons for who asked', () => {
+    // Arrange
+    const asked = {
+      id: 'k1',
+      action: 'approve-spec',
+      status: 'pending',
+      title: 'Aprobar el spec del pull request #42',
+      button: 'Aprobar el spec',
+      notes: ['ronin lo mergea y empieza sus slices.'],
+      askedBy: 'luis-qa',
+      canConfirm: true,
+      at: iso(1),
+      after: null,
+      spec: { session: 'sp1', after: 2 },
+    };
+    const before = { ...asked, id: 'k0', status: 'done', outcome: 'Hecho.', canConfirm: false, spec: { session: 'sp0', after: 2 }, at: iso(40) };
+    chat = chatView({ id: 'c1', actions: [before, asked] as never });
+
+    // Act
+    const { container } = show();
+
+    // Assert
+    const order = [...container.querySelectorAll('.ctx .msg, .ctx [data-card]')].map((e) => e.getAttribute('data-card') ?? e.textContent?.slice(0, 12));
+    expect(order).toEqual(['k0', 'Empieza por ', 'Encontré la ', 'k1']);
+    const k1 = container.querySelector('.ctx [data-card="k1"]')!;
+    expect(k1.querySelector('.who b')?.textContent).toBe('Aprobar el spec del pull request #42');
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => [b.textContent, b.className])).toEqual([
+      ['Cancelar', 'btn-s'],
+      ['Aprobar el spec', 'btn-s primary'],
+    ]);
+  });
+});
+
+describe('the Spec tab (#1086)', () => {
+  it('shows the draft by its sections, the ones still missing with what they wait for and the changed ones marked', async () => {
+    // Arrange
+    specText =
+      '# Teléfono\n\n## Lo que se busca\nVer el teléfono del cliente en su ficha.\n\n## Alcance\nSolo la ficha.\n\n## Decisiones\n- En la ficha (ana-dev).';
+    const changed = [answered[0]!, message({ ...answered[1]!, changed: [{ file: 'spec.md', section: 'Alcance' }] })];
+
+    // Act
+    const { container } = show(changed, {}, 'spec');
+
+    // Assert
+    await waitFor(() => expect(container.querySelectorAll('.spec-doc section')).toHaveLength(5));
+    const sections = [...container.querySelectorAll('.spec-doc section')];
+    expect(sections.map((s) => s.querySelector('h2')?.textContent)).toEqual([
+      'Lo que se busca',
+      'Alcancecambió',
+      'Criterios de aceptación',
+      'Preguntas abiertas',
+      'Decisiones',
+    ]);
+    expect(sections[0]!.textContent).toContain('Ver el teléfono del cliente en su ficha.');
+    expect(sections[2]!.querySelector('.tbd')?.textContent).toBe('Sin definir todavía: sale de la conversación.');
+    expect(sections[1]!.classList.contains('chg')).toBe(true);
+    expect(sections[1]!.id).toBe('spec-sec-alcance');
+    expect(container.querySelector('.doctab')?.textContent).toContain('Spec');
+  });
+
+  it('goes from the section a message names to the draft', async () => {
+    // Arrange
+    specText = '## Lo que se busca\nA.\n\n## Alcance\nB.';
+    const changed = [answered[0]!, message({ ...answered[1]!, changed: [{ file: 'spec.md', section: 'Alcance' }] })];
+    const { container } = show(changed);
+
+    // Act
+    fireEvent.click(within(container.querySelector('.changed') as HTMLElement).getByRole('button', { name: 'Alcance' }));
+
+    // Assert
+    await waitFor(() => expect(container.querySelector('#spec-sec-alcance')?.classList.contains('flash')).toBe(true));
+  });
 });
 
 describe("a spec's draft and its pull request", () => {
@@ -308,14 +487,37 @@ describe("a spec's draft and its pull request", () => {
     expect(container.querySelector('.doctab .c.drf')?.textContent).toBe('borrador');
   });
 
-  it('asks for the pull request from next to the box, once there is a draft', async () => {
+  it('asks for the pull request and stops it from the head of the issue, as the list offers them (#1086)', async () => {
     // Arrange
-    show(answered, { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] });
+    const head = (id: string, label: string) => ({
+      id,
+      label,
+      command: label.toLowerCase(),
+      help: `Ayuda de ${id}.`,
+      preview: '',
+      opens: id,
+      place: 'head',
+      confirm: true,
+    });
+    const { container } = show(
+      answered,
+      { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] },
+      'issue',
+      [],
+      [head('spec-pr', 'Abrir el pull request'), head('spec-stop', 'Detener el spec')],
+    );
+    const buttons = [...container.querySelectorAll('.head [data-action]')].map((b) => [b.textContent, b.className]);
 
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el pull request' }));
+    fireEvent.click(within(container.querySelector('.head') as HTMLElement).getByRole('button', { name: 'Abrir el pull request' }));
+    fireEvent.click(document.getElementById('dlg-yes')!);
 
     // Assert
+    expect(buttons).toEqual([
+      ['Abrir el pull request', 'btn-s primary'],
+      ['Detener el spec', 'btn-s'],
+    ]);
+    expect(container.querySelector('.chat-composer .btn-s')).toBeNull();
     await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/pr']));
   });
 

@@ -12,6 +12,8 @@ const DOMAINS = join(SRC, 'domains');
 export const ALLOWED: Record<string, string[]> = {
   model: [],
   access: [],
+  // review: Cambiar commits and records its changes as the PR's companion does (#1079).
+  chat: ['model', 'review'],
   runtime: [],
   knowledge: ['runtime'],
   workspaces: ['model', 'access', 'runtime'],
@@ -19,7 +21,8 @@ export const ALLOWED: Record<string, string[]> = {
   previews: ['access', 'model', 'runtime', 'knowledge', 'review'],
   review: ['access', 'model', 'runtime', 'knowledge'],
   develop: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'review'],
-  spec: ['access', 'model', 'workspaces', 'runtime', 'knowledge'],
+  // chat: its session asks for Aprobar el spec and Detener as the chat's does (#1086).
+  spec: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'chat'],
   deploys: ['access', 'model', 'workspaces', 'runtime'],
   meetings: ['access', 'model', 'workspaces'],
   portal: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'develop', 'spec', 'deploys'],
@@ -34,6 +37,7 @@ export const PLATFORM = 'platform';
 // dónde» of the analysis). The longest path that matches wins.
 export const DESTINATION: Record<string, string> = {
   access: 'access',
+  chat: 'chat',
   deploys: 'deploys',
   develop: 'develop',
   explorations: 'explorations',

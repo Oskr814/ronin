@@ -4,21 +4,24 @@
 // test/structure.test.ts fails on an import that this list doesn't have.
 
 export { closeChangesOfClosed, ensureCompanion, keepCompanion, keepWantedChanges } from './companion/launch.js';
-export { ChangeRefused, MAX_CHANGE_REQUEST, askChange, askChangeAction, listChanges, pendingChanges } from './companion/changes-store.js';
 export {
-  MAX_PR_QUESTION,
-  MAX_PR_QUOTE,
-  askPrQuestion,
-  deleteThread,
-  listPrQuestions,
-  prQuestion,
-  resolveThread,
-  stampCompanion,
-  threadOpener,
-} from './companion/store.js';
-export type { Asked, ChangeActionKind, ChangeAsked, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
+  ChangeRefused,
+  MAX_CHANGE_REQUEST,
+  askChange,
+  askChangeAction,
+  changeRefusal,
+  finishChange,
+  listChanges,
+  pendingChanges,
+} from './companion/changes-store.js';
+export { changeUnderWay, failChatChanges, fateOfChanges, startChatChange, unsentChatChanges } from './companion/chat-changes.js';
+export { BUILD_COMMANDS, commitAsked, markChanges, settleChanges } from './companion/commit.js';
+export { changeReply, hookText } from './companion/prompts.js';
+export { MAX_PR_QUOTE, listPrQuestions, stampCompanion } from './companion/store.js';
+export type { ChangeActionKind, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
+export { ownPrGeneralComments } from './general.js';
 export { runInternalReview } from './internal.js';
 export { latestPresentation, requestPresentation } from './present/store.js';
 export { presentOwnPr } from './present/own.js';

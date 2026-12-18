@@ -80,6 +80,7 @@ const TYPE: Record<string, string> = {
   'present-answer': 'Pregunta de la presentación',
   'pr-question': 'Pregunta sobre las líneas',
   'live-edit': 'Edición en vivo',
+  chat: 'Chat con ronin',
 };
 export const typeName = (type: string) => TYPE[type] ?? type;
 // Runs that are steps of one thing (platform/agents/run-group.ts): a preview's seed

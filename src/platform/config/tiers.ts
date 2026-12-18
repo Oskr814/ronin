@@ -23,6 +23,8 @@ export const TASK_TIER: Record<string, Tier> = {
   'live-edit': 'fast',
   // A spec's prototype in HTML (#931): each change in seconds.
   'spec-prototype': 'fast',
+  // The chat (#1079): each person may choose another for theirs.
+  chat: 'normal',
   'explore-inventory': 'normal',
   'prepare-preview-data': 'normal',
   'preview-seed-catalog': 'normal',

@@ -4,6 +4,8 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { canDo, openNewIssue } from '@apps/dashboard/src/shell/state.js';
 import { useExpanded } from '@apps/dashboard/src/pages/item/Doc.js';
 import { Avatar, sameLogin } from '@apps/dashboard/src/pages/item/model.js';
+import { inChat, litRef, type ChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
+import { AddToChat } from '@apps/dashboard/src/shell/context/AddToChat.js';
 import { isSending, SENDING, type SeenThread } from '../diff.js';
 import { threadIssue } from '../model.js';
 import type { ComposerT, FilesCtx } from '../types.js';
@@ -28,6 +30,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
   const replying = Boolean(c && c.reply === t.id);
   const busy = ctx.busy.has(t.id);
   const count = t.comments.length + (t.pending?.length ?? 0);
+  const chatable = canDo(ctx.item.repo, 'acciones');
   return (
     <details
       className={`dthread${t.mine ? ' mine' : ''}`}
@@ -47,7 +50,10 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
         </span>
       </summary>
       {t.comments.map((x) => (
-        <div key={x.id} className={`tc${isSending(x) ? ' sending' : ''}`}>
+        <div
+          key={x.id}
+          className={`tc${isSending(x) ? ' sending' : ''}${inChat(ctx.item.id, `c:${x.id}`) ? ' inctx' : ''}${litRef() === `c:${x.id}` ? ' flash' : ''}`}
+        >
           <Avatar login={x.author} />
           <div>
             <header>
@@ -60,6 +66,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
                   {when(x.createdAt)}
                 </a>
               )}
+              {!isSending(x) && chatable && <AddToChat item={ctx.item.id} chatRef={threadRef(t, x)} />}
             </header>
             <Md text={x.body} repo={ctx.item.repo} />
           </div>
@@ -98,9 +105,11 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
             <button className="treply" onClick={() => ctx.openComposer({ path: t.path, reply: t.id, commentId: t.comments[t.comments.length - 1].id })}>
               Responder…
             </button>
-            <button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>
-              {busy ? '…' : t.isResolved ? 'Reabrir' : 'Resolver conversación'}
-            </button>
+            {(t.isResolved || ctx.resolvable) && (
+              <button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>
+                {busy ? '…' : t.isResolved ? 'Reabrir' : 'Resolver conversación'}
+              </button>
+            )}
             {canDo(ctx.item.repo, 'acciones') && (
               <button
                 className="btn-s"
@@ -116,4 +125,22 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
       )}
     </details>
   );
+}
+
+// A comment of the thread, for the chat: who wrote it, where, and the thread up to it.
+function threadRef(t: SeenThread, x: SeenThread['comments'][number]): ChatRef {
+  const upTo = t.comments.slice(0, t.comments.indexOf(x) + 1);
+  const line = t.line ?? t.originalLine;
+
+  return {
+    kind: 'comment',
+    source: 'thread',
+    id: x.id,
+    thread: t.id,
+    author: x.author,
+    path: t.path,
+    ...(line ? { line } : {}),
+    url: x.url,
+    said: upTo.map((c) => ({ author: c.author, body: c.body })),
+  };
 }

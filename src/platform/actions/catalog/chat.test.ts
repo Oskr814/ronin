@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { ActionRefused, describeActions, validateAction, type RunScope } from '../catalog.js';
+import { executeAction, rootCheckout } from '../executors.js';
+import { CHAT_ACTION_NAMES, CHAT_ACTION_OF, chatActionsFor } from './chat.js';
+
+// What ronin may ask for from the chat (#1081): only a chat session sees it,
+// and the agent names nothing but what each one takes.
+
+const chat: RunScope = { threads: [], triggers: [], allowed: [...CHAT_ACTION_NAMES], chat: true };
+
+const refusal = (p: Promise<unknown>) =>
+  p.then(
+    () => 'aceptada',
+    (e) => (e instanceof ActionRefused ? e.message : `otro error: ${e}`),
+  );
+
+describe("the chat's actions", () => {
+  it('take only what each one needs: a repo, a number, a person or a commit is refused', async () => {
+    // Arrange
+    const extra = [
+      ['pr.approve', { repo: 'northwind/shoppingcart' }],
+      ['pr.merge', { headSha: 'abc1234' }],
+      ['pr.close', { reason: 'Otro enfoque', number: 27 }],
+      ['work.delegate', { text: 'Con envío', login: 'persona' }],
+    ] as const;
+
+    // Act
+    const refused = await Promise.all(extra.map(([name, input]) => refusal(validateAction(chat, name, input))));
+
+    // Assert
+    expect(refused.every((r) => r !== 'aceptada')).toBe(true);
+  });
+
+  it('check their text: asking for changes needs one, and none mentions anybody', async () => {
+    // Act
+    const empty = await refusal(validateAction(chat, 'pr.request-changes', {}));
+    const mention = await refusal(validateAction(chat, 'pr.close', { reason: 'Lo pidió @persona' }));
+    const long = await refusal(validateAction(chat, 'pr.close', { reason: 'a'.repeat(4_001) }));
+    const ok = await validateAction(chat, 'pr.request-changes', { body: '  Falta el caso de un cliente sin pedidos.  ' });
+
+    // Assert
+    expect(empty).toContain('body');
+    expect(mention).toContain('@');
+    expect(long).toContain('reason');
+    expect(ok).toEqual({ name: 'pr.request-changes', input: { body: 'Falta el caso de un cliente sin pedidos.' } });
+  });
+
+  it("aren't seen nor asked by a run, even listed in its scope", async () => {
+    // Arrange
+    const run: RunScope = { ...chat, chat: undefined, allowed: ['pr.comment', 'pr.approve'] };
+
+    // Act
+    const listed = describeActions(run).map((a) => a.name);
+    const asked = await refusal(validateAction(run, 'pr.approve', {}));
+    const ran = await refusal(executeAction(run, rootCheckout('/tmp/x', 'northwind/shoppingcart'), { name: 'pr.approve', input: {} }));
+
+    // Assert
+    expect(listed).toEqual(['pr.comment']);
+    expect(asked).toContain('no puede usar');
+    expect(ran).toContain('no puede usar');
+  });
+
+  it('are offered for what the page offers, and the reads always', () => {
+    // Act
+    const offered = chatActionsFor(['approve', 'close-pr', 'rerun-checks']);
+
+    // Assert
+    expect(offered).toEqual(['pr.approve', 'pr.close', 'checks.rerun', 'page.actions', 'read.item', 'read.diff', 'read.file']);
+    expect(Object.keys(CHAT_ACTION_OF)).toEqual(CHAT_ACTION_NAMES);
+  });
+
+  it('read an item or a file by what names it, never by a path out of the repository (#959)', async () => {
+    // Act
+    const item = await validateAction(chat, 'read.item', { item: ' #27 ' });
+    const other = await validateAction(chat, 'read.diff', { item: 'contoso/contoso#4', path: 'src/a.ts' });
+    const file = await validateAction(chat, 'read.file', { repo: 'contoso/contoso', path: 'README.md', ref: 'main' });
+    const refused = await Promise.all(
+      [
+        ['read.item', { item: '27' }],
+        ['read.item', { item: '#27', login: 'persona' }],
+        ['read.file', { repo: 'contoso', path: 'README.md' }],
+        ['read.file', { repo: 'contoso/contoso', path: '../secreto' }],
+        ['read.file', { repo: 'contoso/contoso', path: '/etc/passwd' }],
+        ['read.file', { repo: 'contoso/contoso', path: 'a', ref: 'main; rm' }],
+      ].map(([name, input]) => refusal(validateAction(chat, name as 'read.item', input))),
+    );
+
+    // Assert
+    expect([item.input, other.input, file.input]).toEqual([
+      { item: '#27' },
+      { item: 'contoso/contoso#4', path: 'src/a.ts' },
+      { repo: 'contoso/contoso', path: 'README.md', ref: 'main' },
+    ]);
+    expect(refused.every((r) => r !== 'aceptada')).toBe(true);
+  });
+});

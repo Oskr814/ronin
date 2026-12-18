@@ -5,12 +5,12 @@ import { connect } from 'node:net';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { log } from '@platform/logger.js';
-import { LiveRefused, type ChatRelay } from './relay.js';
-import type { LivePick, LiveRole } from './types.js';
+import type { LiveRole } from './types.js';
 
 // The proxy in front of a preview's dev server (#752), with the chat over
-// it, on the PR's companion (#898, parts 6b and 6c, relay.ts), for as long
-// as the preview is up. The preview's public port points here instead of at the app
+// it, for as long as the preview is up (#898, part 6c). The chat is the
+// conversation of the issue and its PR (#1084): its API is the dashboard's,
+// asked by this process (relay.ts). The preview's public port points here instead of at the app
 // (daemon.ts); everything goes through to the app as it came, the hot
 // reload's websocket included, except:
 //
@@ -36,11 +36,22 @@ export interface Viewer {
   role: LiveRole;
 }
 
+export interface Relayed {
+  method: string;
+  // Under the chat's API: `chat?…`, `chat/messages`, `changes/send`.
+  path: string;
+  body: string | null;
+  login: string;
+}
+
+export type Relay = (asked: Relayed) => Promise<{ status: number; type: string; body: string }>;
+
 export interface LiveProxyOptions {
   // Where the app listens, in loopback: read on each connection, since a
   // preview brought up again from scratch may listen somewhere else.
   target: number | (() => number);
-  session: ChatRelay;
+  // The dashboard's API, for whoever entered: what the chat page asks under /__ronin/api/.
+  relay: Relay;
   // Spends a link's token: who it was for, or null.
   enter: (token: string) => Promise<Viewer | null>;
   // Someone asked for something in the chat: the preview is in use.
@@ -175,86 +186,48 @@ export function createLiveProxy(opts: LiveProxyOptions): Server {
       return;
     }
     if (path.startsWith('api/')) {
-      await api(req, res, path.slice('api/'.length), viewer);
+      await api(req, res, path.slice('api/'.length), url.search, viewer);
       return;
     }
     res.writeHead(404).end();
   }
 
-  async function api(req: IncomingMessage, res: ServerResponse, path: string, viewer: Viewer): Promise<void> {
-    const { session } = opts;
-    if (req.method === 'GET' && path === 'state') {
-      json(res, 200, session.view(viewer));
-      return;
-    }
-    if (req.method === 'GET' && path === 'events') {
-      events(req, res, viewer);
-      return;
-    }
-    if (req.method !== 'POST') {
+  // The chat's API is the dashboard's (#1084): what the page asks goes to it
+  // as it came, with the process's key and who entered, and its answer back.
+  async function api(req: IncomingMessage, res: ServerResponse, path: string, query: string, viewer: Viewer): Promise<void> {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'POST') {
       res.writeHead(405).end();
       return;
     }
     // A cross-site form can't set this header, nor a page of another origin
     // without a preflight this server never answers.
-    if (req.headers['x-ronin-live'] !== '1') {
+    if (method === 'POST' && req.headers['x-ronin-live'] !== '1') {
       json(res, 403, { error: 'falta la cabecera del chat' });
       return;
     }
-    if (viewer.role !== 'owner') {
-      json(res, 403, { error: 'pedir cambios es de quien puede escribir en el repositorio' });
+    if (!/^(chat|changes)(\/[\w.-]+)*$/.test(path)) {
+      res.writeHead(404).end();
       return;
     }
 
-    const body = await readJson(req);
-    opts.touch?.();
-    try {
-      switch (path) {
-        case 'ask':
-          await session.ask(
-            {
-              text: String(body.text ?? ''),
-              pick: pickOf(body.pick),
-              ...(typeof body.page === 'string' ? { page: body.page.slice(0, 500) } : {}),
-            },
-            viewer.login,
-          );
-          break;
-        case 'undo':
-          await session.undo(viewer.login);
-          break;
-        case 'finish':
-          await session.finish({ message: String(body.message ?? '') }, viewer.login);
-          break;
-        case 'discard':
-          await session.discard(viewer.login);
-          break;
-        default:
-          res.writeHead(404).end();
-          return;
-      }
-    } catch (error) {
-      if (error instanceof LiveRefused) {
-        json(res, 409, { error: error.message });
-        return;
-      }
-      throw error;
+    const body = method === 'POST' ? await readBody(req) : null;
+    if (body === null && method === 'POST') {
+      json(res, 413, { error: 'el pedido es demasiado grande' });
+      return;
     }
-    json(res, 200, session.view(viewer));
-  }
+    if (method === 'POST') opts.touch?.();
 
-  // The chat's view every time it changes, and a comment now and then so
-  // no proxy on the way takes the stream for dead.
-  function events(req: IncomingMessage, res: ServerResponse, viewer: Viewer): void {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    const send = () => res.write(`data: ${JSON.stringify(opts.session.view(viewer))}\n\n`);
-    send();
-    const off = opts.session.onChange(send);
-    const beat = setInterval(() => res.write(': sigue\n\n'), 15_000);
-    req.on('close', () => {
-      off();
-      clearInterval(beat);
+    const answer = await opts.relay({ method, path: `${path}${query}`, body, login: viewer.login }).catch((error: Error) => {
+      log.error('chat de la preview: la API no respondió', error);
+      return null;
     });
+    if (!answer) {
+      json(res, 502, { error: 'No se pudo hablar con ronin. Se puede volver a intentar.' });
+      return;
+    }
+    res.writeHead(answer.status, { 'Content-Type': answer.type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(answer.body);
   }
 
   function forward(req: IncomingMessage, res: ServerResponse, inject: boolean): void {
@@ -315,20 +288,8 @@ function wantsPage(req: IncomingMessage): boolean {
   return String(req.headers.accept ?? '').includes('text/html');
 }
 
-function pickOf(value: unknown): LivePick | null {
-  if (!value || typeof value !== 'object') return null;
-  const v = value as Record<string, unknown>;
-  const text = (key: string, max = 300) => (typeof v[key] === 'string' && v[key] ? String(v[key]).slice(0, max) : undefined);
-  const label = text('label');
-  if (!label) return null;
-  const selector = text('selector', 500);
-  const component = text('component');
-  const file = text('file', 500);
-
-  return { label, ...(selector ? { selector } : {}), ...(component ? { component } : {}), ...(file ? { file } : {}) };
-}
-
-function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+// The page's JSON, as it came; null past MAX_BODY.
+function readBody(req: IncomingMessage): Promise<string | null> {
   return new Promise((resolveBody) => {
     let size = 0;
     const chunks: Buffer[] = [];
@@ -336,14 +297,7 @@ function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
       size += chunk.length;
       if (size <= MAX_BODY) chunks.push(chunk);
     });
-    req.on('end', () => {
-      try {
-        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-        resolveBody(parsed && typeof parsed === 'object' ? parsed : {});
-      } catch {
-        resolveBody({});
-      }
-    });
+    req.on('end', () => resolveBody(size > MAX_BODY ? null : Buffer.concat(chunks).toString('utf8')));
   });
 }
 

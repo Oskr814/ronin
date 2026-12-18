@@ -6,6 +6,8 @@ import { Item } from '../Item.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
 import { wordsOf } from '@apps/dashboard/src/lib/words.js';
 import { threadIssue } from './model.js';
+import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
+import { chatDraft, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
 import { detail, doc, itemRead } from '../test-view.js';
 
 // Archivos of a person's PR, on what the shell read of it, and a server that answers with invented files: what's sent when
@@ -70,6 +72,8 @@ beforeEach(() => {
   asked = [];
   questions = [];
   changes = [];
+  setChatRefs('acme/tienda#50', []);
+  keepDraft('acme/tienda#50', '');
   mine = { viewed: [], review: null };
   // A desk's window: diffs can go side by side.
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -87,30 +91,9 @@ beforeEach(() => {
       if (url.endsWith('/files/watch')) return json({ ok: true });
       if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner: null, kept: null });
       if (url.endsWith('/files/questions') && (!init?.method || init.method === 'GET')) return json({ questions });
-      // A change made from what ronin offered in a thread: done at once here.
       if (url.endsWith('/changes') && init?.method === 'POST') {
-        const asked = JSON.parse(String(init.body ?? 'null')) as { questionId?: string };
-        posted.push([url, asked]);
-        if (asked.questionId)
-          changes = [
-            {
-              id: '9',
-              questionId: asked.questionId,
-              status: 'done',
-              commitSha: 'c0ffee1234',
-              subject: 'Poner 5',
-              request: 'Poner 5',
-              askedBy: 'carla-dev',
-              askedAt: at,
-              files: [],
-            },
-          ];
+        posted.push([url, JSON.parse(String(init.body ?? 'null'))]);
         return json({ change: {} });
-      }
-      if (url.endsWith('/files/questions')) {
-        const q = JSON.parse(String(init?.body ?? 'null')) as Record<string, unknown>;
-        posted.push([url, q]);
-        return json({ question: { id: '7', ...q, answer: null, status: 'pending', error: null, askedBy: 'carla-dev', askedAt: at } });
       }
       if (init?.method === 'DELETE') {
         deleted.push(url);
@@ -177,6 +160,8 @@ const PR = detail({
     reviewDecision: '',
     decisions: [],
   }),
+  // Its threads, resolved from Archivos: the item's list offers it (#1081).
+  actions: [{ id: 'resolve-thread', label: 'Resolver conversación', command: 'resolver', help: '', target: 50, preview: '', place: 'thread', confirm: false }],
 });
 const person = () => itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: PR, doc: 'files', me: 'carla-dev' });
 let shown: ReturnType<typeof person>;
@@ -208,6 +193,60 @@ const PRESENTED = {
     dropped: [],
   },
 };
+
+describe('Archivos, its tree (#1077)', () => {
+  const shownTree = () => document.getElementById('doc')!.classList.contains('with-tree');
+
+  it('starts hidden, and the button shows it and hides it', async () => {
+    // Arrange
+    show(person());
+    // The file's first render loads the page's parts: more than the usual second on a busy machine.
+    const open = await screen.findByRole('button', { name: 'Mostrar los archivos' }, { timeout: 4000 });
+    const atFirst = shownTree();
+
+    // Act
+    fireEvent.click(open);
+    const opened = shownTree();
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar los archivos' }));
+
+    // Assert
+    expect([atFirst, opened, shownTree()]).toEqual([false, true, false]);
+    expect(open.getAttribute('data-tip')).toBe('Mostrar los archivos \\');
+    expect(document.querySelector('.ftool')!.firstElementChild).toBe(open);
+  });
+
+  it('opens with the key \\, not while something is written, and choosing a file leaves it open', async () => {
+    // Arrange
+    show(person());
+    await screen.findByText('0 / 2 vistos');
+    const filter = screen.getByRole('searchbox', { name: 'Filtrar archivos' });
+
+    // Act
+    filter.focus();
+    fireEvent.keyDown(filter, { key: '\\' });
+    const writing = shownTree();
+    filter.blur();
+    fireEvent.keyDown(document.body, { key: '\\' });
+    fireEvent.click(document.querySelector('.ffile[data-path="web/src/orden.ts"]')!);
+
+    // Assert
+    expect(writing).toBe(false);
+    expect(shownTree()).toBe(true);
+  });
+
+  it('on a phone, where it covers the diffs, closes when a file is chosen', async () => {
+    // Arrange
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    show(person());
+    fireEvent.click(await screen.findByRole('button', { name: 'Mostrar los archivos' }));
+
+    // Act
+    fireEvent.click(document.querySelector('.ffile[data-path="web/src/orden.ts"]')!);
+
+    // Assert
+    expect(shownTree()).toBe(false);
+  });
+});
 
 describe('Archivos', () => {
   it('comments a range of lines at once, with a suggestion', async () => {
@@ -287,7 +326,7 @@ describe('Archivos', () => {
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining('ronin hace el cambio en el taller')));
   });
 
-  it('asks ronin about the lines selected in Código, right away, and shows the question there waiting for its answer (#898)', async () => {
+  it('asks ronin about the lines selected in Código in the chat, with the lines as a chip, and offers no Pregunta apart (#959)', async () => {
     // Arrange
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
@@ -304,21 +343,15 @@ describe('Archivos', () => {
 
     // Act
     fireEvent.mouseUp(to);
-    fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
-    const box = screen.getByRole('textbox', { name: 'Pregunta' }) as HTMLTextAreaElement;
-    fireEvent.change(box, { target: { value: '¿Por qué 4?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
+    const menu = within(document.querySelector<HTMLElement>('.dc-menu')!);
+    const offered = menu.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    fireEvent.click(menu.getByRole('button', { name: /A la conversación/ }));
 
     // Assert
-    expect(box.maxLength).toBe(4000);
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([
-      '/api/items/acme%2Ftienda%2350/files/questions',
-      { headSha: 'def5678', path: 'web/src/Lista.tsx', from: 2, to: 3, quote: expect.stringContaining('const c = 4;'), question: '¿Por qué 4?' },
-    ]);
-    expect(await screen.findByText('respondiendo…')).toBeTruthy();
-    expect(screen.getByText('Pregunta a ronin, líneas 2–3')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
+    expect(offered).not.toContain('Pregunta');
+    expect(offered).toContain('Pedir un cambio');
+    expect(chatRefs('acme/tienda#50')).toEqual([{ kind: 'code', path: 'web/src/Lista.tsx', from: 2, to: 3, sha: 'def5678' }]);
+    expect(posted).toEqual([]);
   });
 
   it('starts a review on the whole file with Ctrl+Enter', async () => {
@@ -350,6 +383,19 @@ describe('Archivos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resolver conversación' }));
     await waitFor(() => expect(posted).toHaveLength(2));
     expect(posted[1]).toEqual([FILES, { action: 'resolve', threadId: 'T1', resolved: true }]);
+  });
+
+  it("doesn't offer resolving a thread when the item's list doesn't (#1081)", async () => {
+    // Arrange
+    const read = itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: { ...PR, actions: [] }, doc: 'files', me: 'carla-dev' });
+
+    // Act
+    show(read);
+    await screen.findByText('¿Por qué 4?');
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Resolver conversación' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Responder…' })).toBeTruthy();
   });
 
   // #458: a conversation that's for another day, as a new issue of the repo.
@@ -661,9 +707,10 @@ describe('Archivos', () => {
     expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
   });
 
-  it('sends a suggested question to the companion, on its lines, and the answer comes in the file (#898)', async () => {
+  it("puts a suggested question in the chat's box with its lines as a chip, without sending it (#959)", async () => {
     // Arrange
     presentation = PRESENTED;
+    keepDraft('acme/tienda#50', 'Antes:');
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
     await waitFor(() => expect(document.querySelector('.pres')).toBeTruthy());
@@ -672,20 +719,12 @@ describe('Archivos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
 
     // Assert
-    await waitFor(() =>
-      expect(posted).toEqual([
-        [
-          '/api/items/acme%2Ftienda%2350/files/questions',
-          { headSha: 'def5678', path: 'web/src/Lista.tsx', from: 3, to: 3, quote: '', question: '¿Por qué 4?' },
-        ],
-      ]),
-    );
-    expect(await screen.findByText('respondiendo…')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Preguntada' })).toBeTruthy();
+    expect(chatDraft('acme/tienda#50')).toBe('Antes:\n\n¿Por qué 4?');
+    expect(chatRefs('acme/tienda#50')).toEqual([{ kind: 'code', path: 'web/src/Lista.tsx', from: 3, to: 3, sha: 'def5678' }]);
+    expect(posted).toEqual([]);
   });
 
-  // Answered, its thread goes on: the reply hangs from the first question,
-  // and a change ronin offers is made on a click, and followed there.
+  // What was asked of the companion before the chat took the questions (#959): read only.
   const answered = (over: object = {}) => ({
     id: '1',
     headSha: 'def5678',
@@ -714,64 +753,43 @@ describe('Archivos', () => {
       }),
     );
 
-  it("replies in a question's thread, in a review's reply box", async () => {
-    // Arrange
-    questions = [answered()];
-    openPr();
-    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
-    fireEvent.click(within(document.querySelector<HTMLElement>('.dthread.asked')!).getByRole('button', { name: 'Responder…' }));
-
-    // Act
-    fireEvent.change(screen.getByRole('textbox', { name: 'Respuesta a ronin' }), { target: { value: '¿Y si son 5?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
-
-    // Assert
-    await waitFor(() =>
-      expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/questions', { parentId: '1', headSha: 'def5678', question: '¿Y si son 5?' }]]),
-    );
-    expect(await screen.findByText('respondiendo…')).toBeTruthy();
-  });
-
-  it('makes the change ronin offered on a click, and the thread says when it is done', async () => {
+  it('shows a saved thread where it was, read only, with the change made from it, and goes on in the chat (#959)', async () => {
     // Arrange
     questions = [
       answered(),
       answered({ id: '2', parentId: '1', question: 'Hazlo con 5', answer: 'Cambiaría el 4 por 5.', proposedChange: 'Poner 5 en vez de 4' }),
     ];
-    openPr();
-
-    // Act
-    fireEvent.click(await screen.findByRole('button', { name: 'Hacer el cambio' }));
-
-    // Assert
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/changes', { headSha: 'def5678', questionId: '2', request: '' }]);
-    expect(await screen.findByText(/Hecho, sin enviar/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Hacer el cambio' })).toBeNull();
-  });
-
-  it('offers to make only the last change ronin proposed in the thread, as it was refined', async () => {
-    // Arrange
-    questions = [
-      answered({ question: 'Hazlo con 5', answer: 'Cambiaría el 4 por 5.', proposedChange: 'Poner 5 en vez de 4' }),
-      answered({
-        id: '2',
-        parentId: '1',
-        question: 'Mejor 6, y en las dos listas',
-        answer: 'Cambiaría el 4 por 6 en las dos.',
-        proposedChange: 'Poner 6 en las dos listas',
-      }),
+    changes = [
+      {
+        id: '9',
+        questionId: '2',
+        status: 'sent',
+        commitSha: 'c0ffee1234',
+        subject: 'Poner 5',
+        request: 'Poner 5',
+        askedBy: 'carla-dev',
+        askedAt: at,
+        files: [],
+      },
     ];
     openPr();
+    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+    const thread = document.querySelector<HTMLElement>('.dthread.asked')!;
+    const offered = () =>
+      within(thread)
+        .queryAllByRole('button')
+        .map((b) => b.textContent);
 
     // Act
-    const buttons = await screen.findAllByRole('button', { name: 'Hacer el cambio' });
-    fireEvent.click(buttons[0]!);
+    await within(thread).findByText(/Poner 5/);
+    const buttons = offered();
+    fireEvent.click(within(thread).getByRole('button', { name: 'Seguir en el chat' }));
 
     // Assert
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]!.closest('.turn')?.getAttribute('data-question')).toBe('2');
-    await waitFor(() => expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2350/changes', { headSha: 'def5678', questionId: '2', request: '' }]));
+    expect(within(thread).getByText('Cambiaría el 4 por 5.')).toBeTruthy();
+    expect(buttons).toEqual(['Seguir en el chat']);
+    expect(chatRefs('acme/tienda#50')).toEqual([{ kind: 'code', path: 'web/src/Lista.tsx', from: 3, to: 3, sha: 'def5678' }]);
+    expect(posted).toEqual([]);
   });
 
   it("shows a long thread's first question and its last turns, and the ones between on a click", async () => {
@@ -794,53 +812,18 @@ describe('Archivos', () => {
     expect(said()).toEqual(['1', '2', '3', '4', '5']);
   });
 
-  it('resolves a thread of questions for everyone, and it folds as a resolved review thread', async () => {
-    // Arrange
-    questions = [answered()];
-    openPr();
-    await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
-    const thread = document.querySelector<HTMLDetailsElement>('.dthread.asked')!;
-
-    // Act
-    fireEvent.click(within(thread).getByRole('button', { name: 'Resolver conversación' }));
-
-    // Assert
-    await waitFor(() => expect(within(thread).getByText('resuelto')).toBeTruthy());
-    expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/questions/1/resolve', { resolved: true }]]);
-    expect(thread.open).toBe(false);
-  });
-
-  it('leaves a thread reopened open, though it was opened while resolved', async () => {
+  it('folds a thread resolved before, as a resolved review thread', async () => {
     // Arrange
     questions = [answered({ resolvedBy: 'beto-dev' })];
+
+    // Act
     openPr();
     await waitFor(() => expect(document.querySelector('.dthread.asked')).toBeTruthy());
+
+    // Assert
     const thread = document.querySelector<HTMLDetailsElement>('.dthread.asked')!;
-    thread.open = true;
-    fireEvent(thread, new Event('toggle'));
-
-    // Act
-    fireEvent.click(await within(thread).findByRole('button', { name: 'Reabrir' }));
-
-    // Assert
-    await within(thread).findByRole('button', { name: 'Resolver conversación' });
-    expect(thread.open).toBe(true);
-  });
-
-  it('deletes a thread once confirmed, also one someone else opened', async () => {
-    // Arrange
-    questions = [answered({ askedBy: 'beto-dev' }), answered({ id: '2', path: 'web/src/orden.ts' })];
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    openPr();
-    await waitFor(() => expect(document.querySelectorAll('.dthread.asked')).toHaveLength(2));
-    const [theirs] = [...document.querySelectorAll<HTMLElement>('.dthread.asked')];
-
-    // Act
-    fireEvent.click(within(theirs!).getByRole('button', { name: 'Borrar conversación' }));
-
-    // Assert
-    await waitFor(() => expect(document.querySelectorAll('.dthread.asked')).toHaveLength(1));
-    expect(deleted).toEqual(['/api/items/acme%2Ftienda%2350/files/questions/1']);
+    expect(within(thread).getByText('resuelto')).toBeTruthy();
+    expect(thread.open).toBe(false);
   });
 
   // What was asked of ronin (#960): a question on line 3 of Lista.tsx, and a change asked from a selection of lines 2–3.
@@ -879,6 +862,8 @@ describe('Archivos', () => {
     expect(row('web/src/Lista.tsx')?.querySelector('.talk')?.textContent).toBe('1');
     await waitFor(() => expect(row('web/src/orden.ts')).toBeNull());
     expect(document.querySelectorAll('.fcard')).toHaveLength(1);
+    // Said in the toolbar too: the tree may be hidden.
+    expect(document.querySelector('.ftool')?.textContent).toContain('1 de 2 archivos');
   });
 
   it('leaves a change asked from a selection on its lines, as a thread with its state and its commit (#960)', async () => {

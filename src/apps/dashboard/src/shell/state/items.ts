@@ -1,5 +1,5 @@
 import type { ItemCommand, ItemDetail, ItemRun, Snapshot } from '@apps/dashboard/src/api.js';
-import { docOf as docShown, docTabsOf, hasPreviewTab } from '@apps/dashboard/src/lib/item.js';
+import { docOf as docShown, docTabsOf } from '@apps/dashboard/src/lib/item.js';
 import { md as markdown } from '@apps/dashboard/src/lib/md.js';
 import { commonWords, wordsOf, type Words } from '@apps/dashboard/src/lib/words.js';
 import type { Vocabulary } from '@platform/integrations/registry/vocabulary.js';
@@ -152,12 +152,7 @@ export const viewOf = (item: Item) => S.view[item.id] ?? (item.kind === 'other' 
 // The tab its page shows, once its detail is read.
 export function docOf(item: Item): string | null {
   const d = detailOf(item.id);
-  return d
-    ? docShown(
-        docTabsOf(item, d, Boolean(xplOfItem(item.id)), hasPreviewTab(item, itemRuns(item), itemCommands(item.id)), wordsOfRepo(item.repo)),
-        S.doc[item.id],
-      )
-    : null;
+  return d ? docShown(docTabsOf(item, d, Boolean(xplOfItem(item.id)), wordsOfRepo(item.repo)), S.doc[item.id]) : null;
 }
 
 // How a repo's integrations name a change and an issue (#611), from the

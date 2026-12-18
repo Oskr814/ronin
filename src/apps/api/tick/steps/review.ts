@@ -80,6 +80,7 @@ export async function processTrustedFixCandidate(candidate: TrustedFixCandidate)
         headRefName: candidate.headRefName,
         asked: candidate.trigger,
         openThreads: candidate.openThreads,
+        ...(candidate.generalComments ? { generalComments: candidate.generalComments } : {}),
       }),
     );
     await setReviewStatus(candidate.prNumber, 'success', 'Pedidos atendidos');

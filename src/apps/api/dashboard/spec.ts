@@ -1,28 +1,22 @@
 import { Hono, type Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { readFile } from 'node:fs/promises';
-import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
-import { notifyChange } from '@platform/events/changes.js';
+import { onError } from '@platform/http/middleware.js';
 import { refusal } from '@domains/access/visible.js';
 import { sees } from '@domains/access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { issueOfItem } from '@apps/api/dashboard/items/service.js';
-import { adoptRepoIssue, adoptTrackerWork } from '@domains/model/tracker-work.js';
-import { forgetOpen, trackerIssue } from '@apps/api/dashboard/items/tracker.js';
-import { refKey } from '@domains/model/keys.js';
-import { branchIdOf, specBranch } from '@domains/model/stack.js';
-import { AttachmentRefused, keepAttachments, MAX_BYTES, MAX_FILES, refusalOf } from '@domains/spec/attachments.js';
-import type { Upload } from '@domains/spec/types.js';
-import { interruptAnswer, start, stop, wake } from '@domains/spec/lifecycle.js';
-import { announce } from '@domains/spec/milestones.js';
-import { withActiveRepo } from '@platform/agents/repo-context.js';
-import { withProductRepo } from '@platform/workers/run.js';
-import { createSession, getSession, lastSessionOf, listMessages, requestPr, SpecTaken, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
+import { branchIdOf } from '@domains/model/stack.js';
+import { AttachmentRefused, keepAttachments } from '@domains/spec/attachments.js';
+import { interruptAnswer, wake } from '@domains/spec/lifecycle.js';
+import { getSession, lastSessionOf, listMessages, requestPr, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
 import { addMessage } from '@domains/spec/store-messages.js';
-import { specDirFor } from '@domains/spec/turn.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
+import { limited, readForm } from './form.js';
+import { askSpec, MAX_SPEC_TEXT as MAX_TEXT } from './spec/ask.js';
+import { stopSpecSession } from './spec/stop.js';
+import { specOffered } from './spec/offered.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
@@ -40,42 +34,6 @@ import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.j
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
 // are multipart when they carry files, JSON otherwise.
 
-const MAX_TEXT = 20_000;
-// The files and the rest of the form.
-const MAX_BODY = MAX_FILES * MAX_BYTES + 256 * 1024;
-
-const limited = bodyLimit({
-  maxSize: MAX_BODY,
-  onError: (c) => c.json({ error: `Se adjuntan hasta ${MAX_FILES} archivos de ${MAX_BYTES / 1024 / 1024} MB.` }, 413),
-});
-
-interface Form {
-  fields: Record<string, string>;
-  files: Upload[];
-}
-
-async function readForm(c: Context): Promise<Form> {
-  const type = c.req.header('content-type') ?? '';
-  if (type.startsWith('application/json')) {
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    const fields = Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])));
-
-    return { fields, files: [] };
-  }
-
-  const body = await c.req.parseBody({ all: true });
-  const fields: Record<string, string> = {};
-  const files: Upload[] = [];
-  for (const [key, value] of Object.entries(body)) {
-    for (const one of Array.isArray(value) ? value : [value]) {
-      if (typeof one === 'string') fields[key] = one;
-      else if (key === 'files') files.push({ name: one.name, size: one.size, bytes: () => one.arrayBuffer() });
-    }
-  }
-
-  return { fields, files };
-}
-
 // What the dashboard shows: never where a file is kept, nor the process.
 function shown(session: SpecSession) {
   const { checkout: _c, pid: _p, agentSession: _a, ...rest } = session;
@@ -83,7 +41,8 @@ function shown(session: SpecSession) {
   return { ...rest, files: session.files.map(({ patch: _patch, content: _content, ...f }) => f) };
 }
 
-const shownMessage = (m: SpecMessage) => ({ ...m, attachments: m.attachments.map(({ path: _, ...a }) => a) });
+// What the page offered who wrote it is the session's, not the dashboard's.
+const shownMessage = ({ offered: _offered, ...m }: SpecMessage) => ({ ...m, attachments: m.attachments.map(({ path: _, ...a }) => a) });
 
 // The issue's page reads the last few at first; the rest, when asked for.
 export const LAST_SHOWN = 6;
@@ -113,72 +72,17 @@ async function seen(c: Context<DashboardEnv>): Promise<{ db: Db; session: SpecSe
 export function specRoutes() {
   return (
     new Hono<DashboardEnv>()
+      .onError(onError)
       .post('/', limited, async (c) => {
         const db = getDb();
         const { fields, files } = await readForm(c);
-        const item = fields.item ?? '';
-        const found = await issueOfItem(c.env.access, item);
-        if (!found) return c.json({ error: 'el spec se pide desde un issue' }, 404);
-        const repo = found.entry.productRepo;
-        const refused = refusal(c, c.env.access, repo, 'acciones');
-        if (refused) return refused;
-        const text = (fields.text ?? '').trim();
-        if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
-        const tooMany = refusalOf(files);
-        if (tooMany) return c.json({ error: tooMany }, 400);
+        const session = await askSpec(
+          db,
+          { login: c.env.session.login, access: c.env.access },
+          { item: fields.item ?? '', text: fields.text ?? '', app: fields.app ?? null, files },
+        );
 
-        const login = c.env.session.login;
-        const ref = found.ref;
-        // A tracker's issue the model doesn't have yet (#699): it enters it, not delegated, as the old /spec did.
-        if (ref.kind === 'work' && ref.pending) {
-          const ext = await trackerIssue(found.entry, ref.pending.workspace, ref.tracker.id);
-          found.workId = (await adoptTrackerWork(db, repo, ext, login, { origin: 'spec' })).id;
-          found.title = ext.title;
-        }
-        const issueNumber = ref.kind === 'issue' ? ref.number : null;
-        const issue = issueNumber !== null ? String(issueNumber) : branchIdOf(ref.kind === 'work' ? ref.key : '');
-        // A GitHub issue of a repo whose issues are GitHub's goes into the model, as the old /spec did.
-        let workId = found.workId;
-        if (issueNumber !== null && !workId) {
-          const adopted = await adoptRepoIssue(db, repo, issueNumber, { origin: 'spec', by: login }).catch((error) => {
-            log.error(`spec ${repo}#${issueNumber}: no se pudo tener el issue en el modelo`, error);
-            return false;
-          });
-          if (adopted) workId = await workIdOf(db, repo, issueNumber);
-        }
-        let session: SpecSession;
-        try {
-          session = await createSession(db, {
-            repo,
-            issue,
-            issueNumber,
-            issueKey: ref.kind === 'work' ? ref.key : `${repo}#${issueNumber}`,
-            workId: workId ?? null,
-            item,
-            appName: (fields.app ?? '').trim() || null,
-            requestedBy: login,
-            branch: specBranch(issue),
-            specDir: specDirFor(config.specDir, found.title),
-          });
-        } catch (error) {
-          if (error instanceof SpecTaken) return c.json({ error: error.message }, 409);
-          throw error;
-        }
-        // The first message: what the person said to start with, or nothing (ronin analyzes the issue).
-        try {
-          await addMessage(db, session, { author: login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
-        } catch (error) {
-          if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
-          throw error;
-        }
-        start(session);
-        void withActiveRepo(found.entry, () => announce(db, session, { kind: 'started', by: login }));
-        // The sidebar shows it at once; a tracker's issue it took leaves that list.
-        notifyChange({ type: 'github', repo });
-        forgetOpen();
-        log.info(`tablero: ${login} pidió el spec de ${session.issueKey}`);
-
-        return c.json(await conversation(db, (await getSession(db, session.id))!), 200);
+        return c.json(await conversation(db, session), 200);
       })
       .get('/', async (c) => {
         const db = getDb();
@@ -208,9 +112,17 @@ export function specRoutes() {
         const text = (fields.text ?? '').trim();
         if (!text && !files.length) return c.json({ error: 'Falta el mensaje.' }, 400);
         if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
+        // What ronin may ask for on their behalf in its answer (#1086).
+        const offered = await specOffered(db, { login: c.env.session.login, access: c.env.access }, session.item);
         let n: number;
         try {
-          n = await addMessage(db, session, { author: c.env.session.login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
+          n = await addMessage(db, session, {
+            author: c.env.session.login,
+            text,
+            status: 'queued',
+            attachments: await keepAttachments(session.id, files),
+            offered,
+          });
         } catch (error) {
           if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
           throw error;
@@ -302,24 +214,9 @@ export function specRoutes() {
         const { db, session } = got;
         const refused = refusal(c, c.env.access, session.repo, 'acciones');
         if (refused) return refused;
-        if (session.status === 'closed') return c.json({ ok: true }, 200);
-        await stop(db, session, c.env.session.login);
-        void withProductRepo(session.repo, () => announce(db, session, { kind: 'stopped', by: c.env.session.login })).catch(() => {});
-        log.info(`tablero: ${c.env.session.login} detuvo el spec de ${session.issueKey}`);
+        await stopSpecSession(db, { login: c.env.session.login, access: c.env.access }, session);
 
         return c.json({ ok: true }, 200);
       })
   );
-}
-
-async function workIdOf(db: Db, repo: string, number: number): Promise<string | null> {
-  const row = await db
-    .selectFrom('external_refs')
-    .select('entity_id')
-    .where('entity_type', '=', 'work')
-    .where('kind', '=', 'work')
-    .where('external_id', '=', refKey(repo, number))
-    .executeTakeFirst();
-
-  return row?.entity_id ?? null;
 }

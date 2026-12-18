@@ -1,7 +1,7 @@
 // The dashboard's shell (#65): what it has open, the routes, and what reads
-// the API for the sidebar, the context column and an item's page. Each part
-// lives in state/, by section; this re-exports them, for the rest of the
-// dashboard to import from here.
+// the API for the sidebar and an item's page. Each part lives in state/, by
+// section; this re-exports them, for the rest of the dashboard to import
+// from here.
 
 export {
   SNAPSHOT_EVERY_MS,
@@ -22,6 +22,7 @@ export {
   changed,
   MINUTE,
 } from './state/store.js';
+export { toggleRail, railKey, undoRailKey } from './state/rail.js';
 export type { Item, MetricsTab, Page, NewIssue, ReadRun, ItemViewMode } from './state/store.js';
 export { Unauthorized, LINK_ENTRY, api, showLogin } from './state/api.js';
 export {
@@ -76,5 +77,19 @@ export {
   openSliceOf,
   select,
 } from './state/navigation.js';
-export { detailQuery, runsQuery, runQuery, follow, loadDetail, loadRuns, showRun, showDoc, showFicha, reread, readSnapshot, refresh } from './state/reading.js';
+export {
+  detailQuery,
+  runsQuery,
+  runQuery,
+  follow,
+  loadDetail,
+  loadRuns,
+  showRun,
+  showRuns,
+  showDoc,
+  showFicha,
+  reread,
+  readSnapshot,
+  refresh,
+} from './state/reading.js';
 export { openPortalPath, currentItemId, itemFromPath, followPath, boot, logout } from './state/routes.js';

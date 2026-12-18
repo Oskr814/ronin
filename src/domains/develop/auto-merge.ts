@@ -91,9 +91,9 @@ export function autoMergeBlockers(
   return { waits };
 }
 
-const rootBranchName = (): string | undefined => (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef)?.replace(/^origin\//, '');
+export const rootBranchName = (): string | undefined => (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef)?.replace(/^origin\//, '');
 
-function headIndex(candidates: AutoMergeCandidate[]): Map<string, number> {
+export function headIndex(candidates: AutoMergeCandidate[]): Map<string, number> {
   return new Map(candidates.map((c) => [c.status.headRefName, c.status.number]));
 }
 

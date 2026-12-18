@@ -14,6 +14,7 @@ import { mdImageRoutes } from '@apps/api/dashboard/md-images.js';
 import { evidenceRoutes, runsRoutes } from '@apps/api/dashboard/runs.js';
 import { eventsRoutes } from './dashboard/events.js';
 import { liveRoutes } from '@apps/api/dashboard/live-edit.js';
+import { chatRoutes } from '@apps/api/dashboard/chat/routes.js';
 import { specRoutes } from '@apps/api/dashboard/spec.js';
 import { specLiveRoutes } from '@apps/api/dashboard/spec-live.js';
 import { followsRoutes } from '@apps/api/dashboard/follows/routes.js';
@@ -25,7 +26,7 @@ import { enqueueEvent } from './jobs/store.js';
 // What's asked from the tablero starts its issue's or PR's run now (#446):
 // a job like a webhook's (webhooks/github.ts), joined to one already
 // waiting for the same ones.
-async function wake(repo: string, resources: string[], flows: string[] = ['issues']): Promise<void> {
+export async function wake(repo: string, resources: string[], flows: string[] = ['issues']): Promise<void> {
   const db = getDb();
   const payload = { repo, scope: { flows, resources }, receivedAt: Date.now() };
   await enqueueEvent(db, { repo, payload, dedupeKey: `event:${JSON.stringify([repo, [...resources].sort()])}` });
@@ -50,6 +51,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/evidence', evidenceRoutes())
   .route('/api/md-images', mdImageRoutes())
   .route('/api/live', liveRoutes())
+  .route('/api/chat', chatRoutes({ wake }))
   .route('/api/spec', specRoutes())
   .route('/api/spec', specLiveRoutes())
   .route('/api/follows', followsRoutes())

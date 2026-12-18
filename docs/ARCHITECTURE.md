@@ -103,7 +103,8 @@ src/
 │                      review, develop, previews, runtime
 ├── platform/          lo técnico que usan todos: config/, db/, github/, linear/, git/, claude/, agents/, state/, locks/, workers/, notify/,
 │                      http/, store/, fs/, logger, timing, errors.ts
-└── ui/                React compartido por el tablero y el portal: components/, api-client.ts, time.ts
+└── ui/                React compartido por el tablero y el portal: components/, api-client.ts, time.ts; y attention.ts,
+                       sin imports, que también usa el servidor (lo que el chat del workspace ve como Hoy)
 ```
 
 **Reglas:**
