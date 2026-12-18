@@ -533,6 +533,27 @@ export interface ConversationMessagesTable {
   ended_at: MaybeStamp;
 }
 
+// What ronin asks for from the chat (#1081): done at once or a card.
+export interface ChatActionsTable {
+  id: Generated<string>;
+  created_at: ColumnType<Date, string | undefined, never>;
+  updated_at: Stamp;
+  conversation_id: string;
+  message_n: number | null;
+  repo: string;
+  item: string;
+  name: string;
+  action: string;
+  input: ColumnType<unknown, string | undefined, string>;
+  asked_by: string;
+  head_sha: string | null;
+  card: ColumnType<unknown, string | null | undefined, string | null>;
+  status: string;
+  decided_by: string | null;
+  result: ColumnType<unknown, string | null | undefined, string | null>;
+  error: string | null;
+}
+
 // Each person's session of ronin in a conversation.
 export interface ConversationSessionsTable {
   conversation_id: string;
@@ -1102,6 +1123,7 @@ export interface Database {
   conversation_items: ConversationItemsTable;
   conversation_messages: ConversationMessagesTable;
   conversation_sessions: ConversationSessionsTable;
+  chat_actions: ChatActionsTable;
   spec_sessions: SpecSessionsTable;
   follows: FollowsTable;
   spec_messages: SpecMessagesTable;
