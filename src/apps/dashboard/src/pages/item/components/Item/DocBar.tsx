@@ -1,9 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
-import { previewDot } from '@apps/dashboard/src/lib/item.js';
-import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
 import { useExploration } from '@apps/dashboard/src/pages/item/fichas.js';
 import { runEntries, runsOf, type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
@@ -15,7 +12,6 @@ export function DocBar({ v }: { v: ItemPage }) {
   const session = useSession();
   const d = v.detail!.data!;
   const fichas = useExploration(v.item.id, Boolean(d.exploration)).data?.fichas.length ?? null;
-  const { data: commands } = useQuery({ queryKey: commandsKey(v.item.id), queryFn: async () => itemCommands(v.item.id), enabled: false });
   const { data: spec } = useSpec(v.item.id, Boolean(v.item.spec));
   const cur = v.doc;
   // ronin's commits not sent yet, or kept apart (#1028): on Archivos, as git marks them.
@@ -26,15 +22,11 @@ export function DocBar({ v }: { v: ItemPage }) {
     return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
   };
   // The conversation's size, how many runs, findings or files (the PR says
-  // how many before they're read), and whether the preview is up (#656).
+  // how many before they're read).
   const counter = (k: string) => {
     if (k === 'corridas' && !v.exploration) {
       const runs = runEntries(runsOf(v)).length;
       return runs ? <span className="c">{runs}</span> : null;
-    }
-    if (k === 'preview') {
-      const dot = previewDot(v.item, commands ?? []);
-      return <span className={`dot ${dot.cls}`} aria-hidden="true" title={`Preview ${dot.label}`} />;
     }
     const n =
       k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? d.pr?.changedFiles ?? null) : null;

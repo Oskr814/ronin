@@ -9,7 +9,7 @@ Una preview es la aplicación del pull request levantada en el runner, con una U
 
 ## Pedirla
 
-En la ficha del pull request, **Acciones** → **Levantar la preview**. Puedes escribir qué datos quieres, por ejemplo «un cliente con 40 catálogos, algunos vencidos». El pedido va directo a ronin, sin un comentario en GitHub: la ficha suma al momento la pestaña **Preview**, que dice cómo va y, cuando está lista, tiene la URL, los usuarios y los datos. Lo ve cualquiera que tenga el ítem abierto, y lo que ronin respondió queda en **Corridas**. Si alguien ya la pidió y todavía está en curso, el tablero te lo dice en vez de pedirla otra vez. Las actualizaciones por cada commit también quedan ahí, no en el pull request.
+En la ficha del pull request, **Acciones** → **Levantar la preview**. Puedes escribir qué datos quieres, por ejemplo «un cliente con 40 catálogos, algunos vencidos». También se le puede pedir en el chat de la ficha («levanta la preview con un pedido vencido»). El pedido va directo a ronin, sin un comentario en GitHub: el encabezado de la ficha suma al momento el chip de la preview, que dice cómo va y, cuando está lista, abre la aplicación; su ▾ tiene la URL, los usuarios y los datos. Lo ve cualquiera que tenga el ítem abierto, y lo que ronin respondió queda en **Corridas**. Si alguien ya la pidió y todavía está en curso, el tablero te lo dice en vez de pedirla otra vez. Las actualizaciones por cada commit también quedan ahí, no en el pull request.
 
 Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que está arriba, o la única que cambia el pull request. Cuando el manifiesto define una sola y el pull request no cambia su carpeta (un cambio solo de la API, por ejemplo), ronin la levanta igual y lo avisa en la respuesta. Si el texto nombra una carpeta que está junto a las aplicaciones del manifiesto pero que el manifiesto no declara, ronin no levanta otra en su lugar: responde que hay que agregarla al manifiesto. No funciona en un pull request que viene de un fork.
 
@@ -31,7 +31,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 </Steps>
 
-En el tablero, la fila del issue lo dice: **preview…** mientras prepara los datos, **preview** en verde cuando está lista. La ficha tiene una pestaña **Preview**, la última, la pidas desde GitHub o desde el tablero:
+En el tablero, la fila del issue lo dice: **preview…** mientras prepara los datos, **preview** en verde cuando está lista. El encabezado de la ficha tiene su chip: **levantando la preview…**, **preview lista ↗** (su nombre abre la aplicación), **preview pausada** o, en rojo, **la preview no levantó**. Su flecha ▾ despliega:
 
 - **La URL**, que abre la preview con el chat de ronin para pedir cambios (ver abajo), con un botón para copiarla y cuánto le queda antes de pausarse.
 - **Cambios pedidos a ronin:** aparece cuando hay cambios que le pediste al compañero del pull request, que la preview muestra antes de subirlos ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Mientras ronin prepara los datos, la URL ya se abre, con los seeds base.
@@ -40,10 +40,13 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 - **Tiempos,** cerrado hasta que lo abres: cuánto tardó cada paso del `ronin.app.json` la última vez que se levantó, se reanudó o se actualizó, cuánto tardó la URL, el catálogo de seeds y los datos. Sirve para ver dónde se va el tiempo de una preview.
 - **La historia de la preview:** cuándo se levantó, se actualizó, falló o se bajó; cada paso abre su transcript.
 - **Si no se pudo levantar,** el error y las últimas líneas del log, con un botón para levantarla otra vez.
+- **Bajar** y **Abrir**, al pie.
 
-Con la preview arriba, levantarla de cero o bajarla se hace desde el menú **Acciones**; sin preview, y sin un pedido que ya la esté levantando, la pestaña ofrece **Levantar la preview…**. La pestaña sigue un día después de que la preview se baja o falla.
+Con la preview arriba, levantarla de cero se hace desde el menú **Acciones** o el chat; sin preview, y sin un pedido que ya la esté levantando, el panel ofrece **Levantar la preview…**. El chip sigue un día después de que la preview se baja o falla.
 
-![La pestaña Preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
+**Si no levanta,** ronin lo dice en el chat de la ficha, sin tarjeta: qué falló, en rojo, y por qué; debajo, **El log de la preview · N líneas**, plegado como los pasos de una respuesta, que al abrirlo muestra el final; y **Volver a intentar**, que la pide otra vez y queda como **Reintentada**. El mensaje queda en la conversación.
+
+![El panel de la preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
 
 **Los datos base.** La primera preview que prepara datos con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
 
@@ -55,7 +58,7 @@ Con la preview arriba, levantarla de cero o bajarla se hace desde el menú **Acc
 
 ## Pedir cambios en la preview
 
-Para iterar sobre algo visual (un margen, un color, un orden) mirando la aplicación. Toda preview arriba trae el chat de ronin: la URL de la pestaña Preview la abre con el chat flotando sobre la aplicación, sin nada más que abrir. Lo que pides ahí lo hace el compañero del pull request, igual que lo que pides desde el tablero ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)):
+Para iterar sobre algo visual (un margen, un color, un orden) mirando la aplicación. Toda preview arriba trae el chat de ronin: la URL del chip de la preview la abre con el chat flotando sobre la aplicación, sin nada más que abrir. Lo que pides ahí lo hace el compañero del pull request, igual que lo que pides desde el tablero ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)):
 
 <Steps>
 
@@ -76,14 +79,14 @@ Lo que conviene saber:
 - **También se le puede preguntar:** cómo funciona algo o por qué se ve así. Contesta desde el código, sin cambiar nada.
 - **También ajusta los datos de la preview:** que un registro cambie de estado o que un usuario tenga otro rol. ronin lo cambia en la base de la preview, no en el código: no es un commit, y se pierde si la preview se levanta de cero.
 - **También abre issues:** «crea un issue para…» en el chat abre uno en el tracker del repositorio, con la página y la conversación, como se cuenta en [Pedirle un issue](/ronin/guias/revisar-un-pr/#preguntar-sobre-unas-líneas).
-- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en la pestaña Preview, y en la lista **ronin · N** de Archivos, y se envían o se descartan desde ahí.
+- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en el panel de la preview, y en la lista **ronin · N** de Archivos, y se envían o se descartan desde ahí.
 - **Quien puede escribir en el repositorio pide cambios** (el permiso de acciones); el resto del equipo ve el chat en solo lectura. Quien abre la URL a mano, sin pasar por el tablero, ve la preview como siempre, sin el chat. Como en el tablero, una persona a la vez tiene cambios sin enviar en un pull request: si es otra, el chat lo dice.
 - **Con cambios sin enviar,** la URL muestra la aplicación con ellos, no como está el pull request.
 - **Un pedido cuenta como uso:** la hora de la preview vuelve a correr desde ahí, así que no se pausa mientras alguien trabaja en ella. Cuando se pausa o se baja, el chat se va con ella, y vuelve cuando se reanuda.
 - **El agente solo lee y edita archivos:** no corre comandos ni instala nada; ronin hace el commit de cada pedido. Para editar usa el nivel **rápido** de modelo del workspace (la tarea `live-edit` en [Ajustes](/ronin/operar/ajustes/)).
 - **Los cambios esperan** a que su dueño los envíe o los descarte, sin límite de tiempo. Si una corrida de ronin necesita el pull request, pasan a una rama aparte, la del pull request con `-vivo` al final, y su dueño los trae de vuelta o los descarta después.
 - **Los pull requests que vienen de un fork** no tienen chat: su código no corre aquí.
-- **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en la pestaña Preview hasta que su dueño los aplica al pull request o los descarta.
+- **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en el panel de la preview hasta que su dueño los aplica al pull request o los descarta.
 - **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
 
 ## Sigue al pull request sola
@@ -91,7 +94,7 @@ Lo que conviene saber:
 La preview corre desde la copia en la que ronin trabaja el pull request, así que el dev server ya muestra cada cambio que se hace ahí. Con cada commit nuevo, de ronin aplicando un pedido o de cualquiera, sin que nadie lo pida:
 
 - **Vuelve a correr solo los pasos que el commit toca,** si el `ronin.app.json` lo dice con [`rerunOn`](/ronin/referencia/app-json/#rerunon): instalar si cambió el lockfile, migrar si hay migraciones nuevas. La URL, los usuarios, los datos y la sesión de quien la está probando se conservan.
-- **Nunca se levanta de cero sola.** Si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la aplicación, o si falla un paso, la preview sigue arriba como estaba, y la pestaña Preview dice por qué no siguió. Para dejarla al día, **Levantar de cero la preview** en **Acciones** la vuelve a levantar con una base y datos nuevos.
+- **Nunca se levanta de cero sola.** Si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la aplicación, o si falla un paso, la preview sigue arriba como estaba, y su panel dice por qué no siguió. Para dejarla al día, **Levantar de cero la preview** en **Acciones** la vuelve a levantar con una base y datos nuevos.
 - **Con cambios del chat sin enviar,** no se mueve: ya los muestra, y sigue al pull request cuando se envían o se descartan.
 - **Los datos:** un modelo barato mira los commits nuevos y decide si cambian lo que hay que probar. Si los cambian, ronin agrega lo que falta sobre lo que ya estaba, sin borrar nada.
 
@@ -103,7 +106,7 @@ Una preview está arriba, pausada o abajo. **Pausada** quiere decir que su aplic
 
 - **Se pausa sola** a la hora de levantarse (cuánto vive una preview: 60 minutos por defecto, en Ajustes → Previews). Las actualizaciones no reinician la hora. El pull request lo dice en un comentario.
 - **Hay un tope** de previews arriba a la vez: 2 por workspace y 4 en toda la instalación, por defecto, en Ajustes → Previews. Una nueva nunca espera: con el cupo lleno, ronin pausa la más vieja que está arriba, primero en el mismo workspace, y lo dice en su pull request. Una pausada no cuenta. El tope de la instalación es el de todas las aplicaciones que ronin levanta: un prototipo, una reproducción o una exploración espera a que haya lugar, y las previews van primero.
-- **Reanudar la preview,** en la pestaña Preview o en **Acciones**, la trae de vuelta con sus datos, en la misma URL y en el último commit del pull request: ronin vuelve a correr solo lo que piden los commits nuevos y completa los datos que hagan falta. Si escribes otro texto, o si no se puede en el lugar (cambió el `ronin.app.json`, por ejemplo), se levanta de cero.
+- **Reanudar la preview,** en el panel de la preview o en **Acciones**, la trae de vuelta con sus datos, en la misma URL y en el último commit del pull request: ronin vuelve a correr solo lo que piden los commits nuevos y completa los datos que hagan falta. Si escribes otro texto, o si no se puede en el lugar (cambió el `ronin.app.json`, por ejemplo), se levanta de cero.
 - **Se baja** al mergear o cerrar el pull request, o con **Bajar la preview**, y con ella se borran sus datos. Si hay una sesión en vivo abierta, primero la cierra y guarda lo pendiente en una rama aparte.
 - **Un despliegue del runner de ronin** detiene sus procesos. Después, se vuelve a pedir desde el tablero.
 

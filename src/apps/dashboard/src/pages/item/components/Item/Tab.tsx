@@ -13,8 +13,7 @@ import type { FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
 import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
 import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js';
 import { useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
-import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
-import { Preview } from '@apps/dashboard/src/pages/item/Preview.js';
+import type { ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { History } from '@apps/dashboard/src/pages/item/components/Runs/History.js';
 import { RunSummary } from '@apps/dashboard/src/pages/item/components/Runs/RunSummary.js';
 import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
@@ -33,7 +32,6 @@ export function Tab({
   keys,
   ask,
   fichaKeys,
-  pick,
 }: {
   v: ItemPage;
   files: UseQueryResult<FilesRead>;
@@ -41,7 +39,6 @@ export function Tab({
   keys: MutableRefObject<FilesKeys | null>;
   ask: (asked: FichaAsked) => void;
   fichaKeys: FichaKeys;
-  pick: (action: Action) => void;
 }) {
   const d = v.detail?.data;
   // A live edit session's changes (#752), or the PR's.
@@ -84,12 +81,6 @@ export function Tab({
       <Suspense key={cur} fallback={loading}>
         <Fichas v={v} ask={ask} keys={fichaKeys} />
       </Suspense>
-    );
-  else if (cur === 'preview')
-    body = (
-      <div className="doc" id="doc" key={cur}>
-        <Preview v={v} pick={pick} />
-      </div>
     );
   else if (cur === 'corridas' && !v.exploration)
     body = (

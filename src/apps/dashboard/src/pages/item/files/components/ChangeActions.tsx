@@ -10,7 +10,7 @@ import { SendBox } from './SendBox.js';
 // the last, discarding them or sending them. Kept apart by ronin (#1028),
 // they show until their owner brings them back, drops them or asks them
 // again. At the foot of the list of what was asked of ronin in Archivos
-// (#960) and of the panel of the Preview tab.
+// (#960) and of the preview's panel (#1082).
 
 // What became of the last ones sent shows for a while after.
 const TOLD_MS = 30 * 60 * 1000;

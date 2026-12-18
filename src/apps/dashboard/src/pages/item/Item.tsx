@@ -13,6 +13,7 @@ import { useItem, type Action, type ItemPage } from './model.js';
 import { Questions } from './Questions.js';
 import { useReview } from './Review.js';
 import { Activity, History, RunChip, Transcript } from './Runs.js';
+import { PreviewChip } from './components/Head/PreviewChip.js';
 import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
 import { menuActions } from './components/Actions/menu.js';
@@ -268,7 +269,15 @@ export function Item({ id }: { id: string }) {
   const stuck = v.detail?.data?.stuckWrites ?? [];
   return (
     <>
-      <Head v={v} actions={menuEl} decide={decide} review={review} explore={(action) => setFasked({ action })} run={<RunChip v={v} />} />
+      <Head
+        v={v}
+        actions={menuEl}
+        decide={decide}
+        review={review}
+        explore={(action) => setFasked({ action })}
+        run={<RunChip v={v} />}
+        preview={v.preview ? <PreviewChip v={v} pick={pick} /> : null}
+      />
       {retry && stuck.length > 0 && (
         <div className="blockbar" role="status">
           <span className="why">
@@ -289,7 +298,7 @@ export function Item({ id }: { id: string }) {
         rest say it in the head's chip and in Corridas (#518, #1078). */}
       {v.item.kind === 'other' && <Activity v={v} />}
       <Questions key={id} v={v} />
-      {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} pick={pick} />}
+      {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} />}
       {asked && (
         <ActionDialog
           key={asked.retry ? `retry:${asked.retry.error}` : 'ask'}

@@ -32,7 +32,9 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return filesActionFor(person, item, { action: 'resolve', threadId: input.thread, resolved: true }, wake);
     case 'reply-comment':
       return runReplies(person, row, wake);
+    // Levantar with what to prepare, as the page's dialog sends it (#1082).
     case 'preview':
+      return itemActionFor(person, item, { action: 'preview', ...(appOf ? { app: appOf } : {}), ...(str(input.text) ? { text: input.text } : {}) }, wake);
     case 'preview-stop':
       return itemActionFor(person, item, { action: row.action, ...(appOf ? { app: appOf } : {}) }, wake);
     case 'assign':

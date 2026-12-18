@@ -128,6 +128,7 @@ export async function updateMessage(db: Db, conversation: Conversation, n: numbe
   if (patch.status && ENDED.includes(patch.status)) set.ended_at = sql`now()`;
   if (patch.steps) set.steps = JSON.stringify(patch.steps);
   if (patch.card !== undefined) set.card = patch.card ? JSON.stringify(patch.card) : null;
+  if (patch.event !== undefined) set.event = patch.event ? JSON.stringify(patch.event) : null;
   if (!Object.keys(set).length) return;
 
   await db.updateTable('conversation_messages').set(set).where('conversation_id', '=', conversation.id).where('n', '=', n).execute();

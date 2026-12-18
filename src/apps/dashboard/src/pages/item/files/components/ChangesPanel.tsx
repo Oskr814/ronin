@@ -6,7 +6,7 @@ import { changeThread } from '../ronin.js';
 import { changeGoing, currentRound, usePrChanges, type PrChange } from '../changes.js';
 import { ChangeActions, changesShown } from './ChangeActions.js';
 
-// The changes asked of a PR's companion (#898, part 6), in the Preview tab:
+// The changes asked of a PR's companion (#898, part 6), in the preview's panel:
 // what was asked and what ronin did, each one a commit in the PR's workshop
 // that the preview shows; and, for their owner, undoing the last,
 // discarding them or sending them. They're asked on lines of a file (a
@@ -19,7 +19,7 @@ const STATUS: Partial<Record<PrChange['status'], string>> = {
   undone: 'Deshecho',
 };
 
-// Archivos on that commit, from its top: from the Preview tab too. Closed,
+// Archivos on that commit, from its top: from the preview's panel too. Closed,
 // the whole PR goes back to `from`, the thread it was opened from.
 export function showCommit(item: string, sha: string, from: CommitFrom | null = null): void {
   chooseCommit(item, sha, from);

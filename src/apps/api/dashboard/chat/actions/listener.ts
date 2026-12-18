@@ -4,6 +4,7 @@ import { log } from '@platform/logger.js';
 import { askingSince, CHAT_ACTION_EVENT, failOrphans } from '@domains/chat/actions/store.js';
 import { TAKE_TIMEOUT_MS } from '@domains/chat/actions/wait.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
+import { isPreviewKind, notePreviewFailed } from '../preview-failed.js';
 import { takeChatAction } from './take.js';
 
 // The API takes what the sessions of the chat ask for (#1081, 3.5): on each
@@ -14,6 +15,9 @@ import { takeChatAction } from './take.js';
 export const ORPHAN = 'No se sabe si llegó a hacerse. Revisa la página.';
 
 const quietly = (id: string, wake?: Wake) => void takeChatAction(id, { wake }).catch((error) => log.error(`chat: no se pudo tomar la acción ${id}`, error));
+
+// A preview that failed says so in its item's conversation (#1082).
+const failed = (id: string) => void notePreviewFailed(id).catch((error) => log.error(`chat: no se pudo avisar la preview que falló ${id}`, error));
 
 async function sweep(wake?: Wake): Promise<void> {
   for (const asked of await askingSince(getDb(), TAKE_TIMEOUT_MS)) quietly(asked.id, wake);
@@ -26,6 +30,7 @@ export async function startChatActionListener(hub: EventHub | null, { wake }: { 
   const stop =
     hub?.subscribe((event: LiveEvent) => {
       if (event.type === CHAT_ACTION_EVENT && event.status === 'asking' && typeof event.id === 'string') quietly(event.id, wake);
+      if (event.type === 'command' && event.status === 'failed' && typeof event.id === 'string' && isPreviewKind(event.kind)) failed(event.id);
       if (event.type === 'reconnected') void sweep(wake).catch((error) => log.error('chat: no se pudieron tomar las acciones pendientes', error));
     }) ?? (() => {});
   await sweep(wake);

@@ -15,6 +15,7 @@ import { listCards, type ChatAction } from '@domains/chat/actions/store.js';
 import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
 import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
+import { previewFailureOf } from './preview-failed.js';
 import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
 
 // A conversation as whoever asks sees it: its messages, their own session
@@ -36,6 +37,8 @@ export interface Viewed {
 }
 
 function shown(conversation: string, m: ChatMessage): ChatMessageView {
+  const preview = previewFailureOf(m);
+
   return {
     id: String(m.n),
     n: m.n,
@@ -56,6 +59,7 @@ function shown(conversation: string, m: ChatMessage): ChatMessageView {
     ...(m.skill ? { skill: m.skill } : {}),
     ...(m.refs.length ? { refs: m.refs } : {}),
     ...(m.card ? { card: m.card } : {}),
+    ...(preview ? { preview } : {}),
   };
 }
 

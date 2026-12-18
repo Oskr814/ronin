@@ -123,6 +123,7 @@ export function Head({
   review,
   explore,
   run,
+  preview,
 }: {
   v: ItemPage;
   actions: ReactNode;
@@ -131,6 +132,8 @@ export function Head({
   explore: (action: 'general' | 'approve') => void;
   // What runs or waits on it, or when its last run was (RunChip).
   run?: ReactNode;
+  // Its preview, with what its tab showed under ▾ (#1082).
+  preview?: ReactNode;
 }) {
   const shell = useShell();
   const repoColor = useRepoColor();
@@ -331,6 +334,7 @@ export function Head({
           <span key={i}>{f}</span>
         ))}
         {run}
+        {preview}
         <GithubChip item={item} />
         <TrackerChip item={item} d={d} />
       </div>

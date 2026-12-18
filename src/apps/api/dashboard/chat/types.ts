@@ -51,6 +51,21 @@ export interface ChatMessageView extends Message {
   skill?: string;
   refs?: ChatRef[];
   card?: ChatCard;
+  // A preview that didn't come up (#1082): its log and Volver a intentar.
+  preview?: ChatPreviewFailure;
+}
+
+// What a failed preview's message keeps, and the page draws under it.
+export interface ChatPreviewFailure {
+  command: string;
+  // Its PR, as the page names it: what Volver a intentar asks on.
+  item: string;
+  app?: string;
+  why: string;
+  // The log's last lines, as the worker kept them.
+  log: string[];
+  // Who asked for it again from the message.
+  retriedBy?: string;
 }
 
 // The session of whoever looks.

@@ -15,6 +15,7 @@ import { queryClient } from '../state.js';
 import { ActionCard } from './ActionCard.js';
 import { BlockNotice } from './BlockNotice.js';
 import { ChatBox } from './ChatBox.js';
+import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd } from './follow.js';
 
@@ -85,10 +86,22 @@ export function ChatThread({
     await showEarlier(item).finally(() => setLoading(false));
   };
   const refs = new Map(messages.map((m) => [m.id, m.refs ?? []]));
+  // A preview that didn't come up (#1082): its log and Volver a intentar under it.
+  const failed = new Map(messages.flatMap((m) => (m.preview ? [[m.id, m.preview] as const] : [])));
   const parts: ThreadParts = {
     when,
     above: (m) => <RefChips refs={refs.get(m.id) ?? []} item={item} />,
-    text: (m) => (m.text ? <Md text={m.text} repo={repo} /> : null),
+    text: (m) => {
+      const preview = failed.get(m.id);
+      if (preview) return <FailedText text={m.text} preview={preview} />;
+
+      return m.text ? <Md text={m.text} repo={repo} /> : null;
+    },
+    below: (m) => {
+      const preview = failed.get(m.id);
+
+      return preview && view.id ? <PreviewFailed preview={preview} item={item} conversation={view.id} n={Number(m.id)} /> : null;
+    },
     working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
     note: (m) => NOTES[m.status] ?? null,
   };

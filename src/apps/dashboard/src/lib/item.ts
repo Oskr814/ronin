@@ -20,14 +20,10 @@ export const sameLogin = (a: string | null | undefined, b: string | null | undef
 
 // The page's tabs ([key, label]). `app`: an exploration PR that's its app's
 // page (#155), with the app's runs and inventory; any other has its own
-// runs in Corridas (#1078). `preview`: its PR's preview has a tab of its
-// own, the last one (#518), so the keys of the others don't move.
-// `w`: the words of the item's repo, for its change's tab (#611).
-export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, preview = false, w: Words = wordsOf(undefined)): Array<[string, string]> {
-  const last: Array<[string, string]> = [
-    ...(d?.exploration && app ? [] : [['corridas', 'Corridas'] as [string, string]]),
-    ...(preview ? [['preview', 'Preview'] as [string, string]] : []),
-  ];
+// runs in Corridas (#1078). Its preview is a chip of the head (#1082), not
+// a tab. `w`: the words of the item's repo, for its change's tab (#611).
+export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w: Words = wordsOf(undefined)): Array<[string, string]> {
+  const last: Array<[string, string]> = d?.exploration && app ? [] : [['corridas', 'Corridas']];
   // Archivos: the PR's "Files changed" (#111), an issue's moving PR's.
   // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
   // Without an issue or a work to show (a change of a work of a tracker the
@@ -76,28 +72,16 @@ function changeTabs(moving: number, linked: Array<{ number: number; state: strin
 export const PREVIEW_COMMANDS = ['preview', 'preview-update', 'preview-stop'];
 export const isPreviewRun = (run: { group?: string }) => run.group?.startsWith('preview:') ?? false;
 
-// Whether the item's page has the Preview tab (#518): while its PR has a
-// preview up or on its way, or had one in the last day (to see why it
+// Whether the item's head has the preview's chip (#518, #1082): while its PR
+// has a preview up or on its way, or had one in the last day (to see why it
 // failed, or that it went).
-export function hasPreviewTab(item: Item, runs: ItemRun[], commands: ItemCommand[], now = Date.now()): boolean {
+export function hasPreview(item: Item, runs: ItemRun[], commands: ItemCommand[], now = Date.now()): boolean {
   if (item.preview) return true;
   const recent = (at: string | null | undefined) => Boolean(at) && now - Date.parse(at!) < DAY_MS;
   return (
     commands.some((c) => PREVIEW_COMMANDS.includes(c.kind) && (c.status === 'queued' || c.status === 'running' || recent(c.finishedAt ?? c.createdAt))) ||
     runs.some((run) => isPreviewRun(run) && (run.state === 'running' || recent(run.endedAt ?? run.startedAt)))
   );
-}
-
-// The Preview tab's dot (#656), like the other tabs' counters: the preview
-// up, on its way (asked, its data being prepared) or down.
-export function previewDot(item: Item, commands: ItemCommand[]): { cls: 'ok' | 'run' | 'idle'; label: string } {
-  const preview = item.preview;
-  if (preview?.preparing) return { cls: 'run', label: 'preparando los datos' };
-  if (preview && !preview.paused) return { cls: 'ok', label: 'arriba' };
-  const asked = commands.some((c) => (c.kind === 'preview' || c.kind === 'preview-update') && (c.status === 'queued' || c.status === 'running'));
-  if (asked) return { cls: 'run', label: preview?.paused ? 'reanudándose' : 'levantándose' };
-
-  return preview?.paused ? { cls: 'idle', label: 'pausada' } : { cls: 'idle', label: 'abajo' };
 }
 
 // The tab shown: the one chosen, while the page has it, or the first.
