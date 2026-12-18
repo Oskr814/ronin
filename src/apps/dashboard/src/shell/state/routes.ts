@@ -209,8 +209,9 @@ function listenLive() {
   });
   // A card of the chat (#1081) changed: its conversation, and the item open once it's done.
   stream.addEventListener('chat-action', (event) => {
-    const card = JSON.parse((event as MessageEvent<string>).data) as { conversation?: string; status?: string };
-    chatChanged({ conversation: card.conversation });
+    const card = JSON.parse((event as MessageEvent<string>).data) as { conversation?: string; items?: string[]; status?: string };
+    // By its items too: the spec's column may have read the issue's chat before its conversation was opened (#1086).
+    chatChanged({ conversation: card.conversation, items: card.items });
     if (card.status === 'done' && S.sel) reloadItem(S.sel);
   });
   // A PR's presentation asked, being made or done (#479): Archivos reads it again.

@@ -5,7 +5,7 @@ import { startActionsServer, type ActionsServer } from '@platform/actions/server
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ChatOffer } from '../types.js';
-import { askChatAction, decidedSince, type ChatAction } from './store.js';
+import { askChatAction, decidedSince, type ChatAction, type ChatActionSpec } from './store.js';
 import { waitChatAction } from './wait.js';
 
 // What a session of the chat asks for with `ronin-act` (#1081, 3.8): each
@@ -29,6 +29,10 @@ export interface ChatAsked {
   messageN: number | null;
   by: string;
   offered: readonly ChatOffer[];
+  // A spec's session (#1086): the issue's conversation the card goes to,
+  // and ronin's answer in the spec that asks.
+  conversation?: string;
+  spec?: ChatActionSpec;
 }
 
 export interface ChatActions {
@@ -40,7 +44,8 @@ export interface ChatActions {
 }
 
 export interface ChatActionsOptions {
-  conversation: string;
+  // The chat's; a spec's session has none of its own: each turn says which (ChatAsked).
+  conversation?: string;
   repo: string;
   label: string;
   db?: Db;
@@ -108,8 +113,11 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       const item = asked.offered.find((o) => o.action === id)?.item;
       // tone: keep, an answer to the agent.
       if (!item) throw new ActionRefused(`la página no ofrece "${action.name}" a quien te escribió`);
+      const conversation = asked.conversation ?? opts.conversation;
+      // tone: keep, an answer to the agent.
+      if (!conversation) throw new ActionRefused('esta conversación no tiene dónde dejar la tarjeta');
       const row = await askChatAction(db, {
-        conversationId: opts.conversation,
+        conversationId: conversation,
         messageN: asked.messageN,
         repo: opts.repo,
         item,
@@ -117,6 +125,7 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
         action: id,
         input: action.input as Record<string, unknown>,
         askedBy: asked.by,
+        ...(asked.spec ? { spec: asked.spec } : {}),
       });
       log.info(`[${opts.label}] pidió ${action.name} para ${asked.by} (${row.id})`);
 
@@ -159,9 +168,10 @@ const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = 
 };
 
 // What the session hears on its next turn (#1081, 3.3): how the cards of
-// the conversation ended since `since`. A click doesn't spend a turn.
-export async function chatActionNews(db: Db, conversation: string, since: string): Promise<string[]> {
-  return (await decidedSince(db, conversation, since)).flatMap((action) => {
+// the conversation ended since `since`. A click doesn't spend a turn. A
+// spec's session (#1086), only the cards it left.
+export async function chatActionNews(db: Db, conversation: string, since: string, opts: { spec?: string } = {}): Promise<string[]> {
+  return (await decidedSince(db, conversation, since, opts)).flatMap((action) => {
     const ended = ENDED[action.status];
 
     // tone: keep, a line for the agent.

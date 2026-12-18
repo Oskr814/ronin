@@ -452,6 +452,8 @@ export interface SpecMessagesTable {
   changed: ColumnType<unknown, string | undefined, string>;
   created_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;
+  // What the page offered who wrote it (#1086): { conversation, actions: [{ action, item }] }.
+  offered: ColumnType<unknown, string | null | undefined, string | null>;
 }
 
 export interface SpecPrototypesTable {
@@ -554,6 +556,9 @@ export interface ChatActionsTable {
   decided_by: string | null;
   result: ColumnType<unknown, string | null | undefined, string | null>;
   error: string | null;
+  // Asked from a spec's conversation (#1086): its session, and ronin's answer that asked.
+  spec_session_id: ColumnType<string | null, string | null | undefined, string | null>;
+  spec_message_n: ColumnType<number | null, number | null | undefined, number | null>;
 }
 
 // Each person's session of ronin in a conversation.

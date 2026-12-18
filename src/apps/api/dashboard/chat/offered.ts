@@ -34,6 +34,23 @@ async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
   return [...found, ...more].flatMap(({ ctx }) => (ctx ? [ctx] : []));
 }
 
+// What the pages of an issue and its PR offer: also to a spec's session (#1086).
+export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOffer[]> {
+  const ctxs = (await itemsOf(who, [...new Set(items)])).sort((a, b) => Number(isPr(b)) - Number(isPr(a)));
+  const offered = new Map<string, string>();
+  for (const ctx of ctxs) {
+    const item = idOf(ctx);
+    for (const action of await actionsOf(ctx, { login: who.login, access: who.access }))
+      if (CHAT_IDS.has(action.id) && !offered.has(action.id)) offered.set(action.id, item);
+  }
+  // Reading the page: the PR's, when there's one.
+  if (ctxs[0]) offered.set(PAGE_ACTIONS, idOf(ctxs[0]));
+  // A new issue (#1086), as the «+» of the repo offers it on every page: it says it comes from here.
+  if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
+
+  return [...offered].map(([action, item]) => ({ action, item }));
+}
+
 export async function offeredFor(who: Viewer, conversation: Conversation, items: string[] = conversation.items): Promise<ChatOffer[] | null> {
   // The workspace's: what Hoy offers (#1083).
   if (conversation.kind === 'workspace' && conversation.workspaceId !== null) {
@@ -48,19 +65,7 @@ export async function offeredFor(who: Viewer, conversation: Conversation, items:
   if (conversation.kind !== 'item' || !items.length) return null;
 
   try {
-    const ctxs = (await itemsOf(who, [...new Set(items)])).sort((a, b) => Number(isPr(b)) - Number(isPr(a)));
-    const offered = new Map<string, string>();
-    for (const ctx of ctxs) {
-      const item = idOf(ctx);
-      for (const action of await actionsOf(ctx, { login: who.login, access: who.access }))
-        if (CHAT_IDS.has(action.id) && !offered.has(action.id)) offered.set(action.id, item);
-    }
-    // Reading the page: the PR's, when there's one.
-    if (ctxs[0]) offered.set(PAGE_ACTIONS, idOf(ctxs[0]));
-    // A new issue (#1086), as the «+» of the repo offers it on every page: it says it comes from here.
-    if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
-
-    return [...offered].map(([action, item]) => ({ action, item }));
+    return await itemOffered(who, items);
   } catch (error) {
     // Unread, the session asks for nothing this turn: the message goes anyway.
     log.error(`chat: no se pudo leer qué ofrece la página en ${conversation.id}`, error);

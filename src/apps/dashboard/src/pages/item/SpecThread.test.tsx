@@ -400,6 +400,38 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Mensaje para ronin' })).toBeTruthy();
   });
+
+  it('shows the card ronin asked for in the spec after the answer that asked, with its buttons for who asked', () => {
+    // Arrange
+    const asked = {
+      id: 'k1',
+      action: 'approve-spec',
+      status: 'pending',
+      title: 'Aprobar el spec del pull request #42',
+      button: 'Aprobar el spec',
+      notes: ['ronin lo mergea y empieza sus slices.'],
+      askedBy: 'luis-qa',
+      canConfirm: true,
+      at: iso(1),
+      after: null,
+      spec: { session: 'sp1', after: 2 },
+    };
+    const before = { ...asked, id: 'k0', status: 'done', outcome: 'Hecho.', canConfirm: false, spec: { session: 'sp0', after: 2 }, at: iso(40) };
+    chat = chatView({ id: 'c1', actions: [before, asked] as never });
+
+    // Act
+    const { container } = show();
+
+    // Assert
+    const order = [...container.querySelectorAll('.ctx .msg, .ctx [data-card]')].map((e) => e.getAttribute('data-card') ?? e.textContent?.slice(0, 12));
+    expect(order).toEqual(['k0', 'Empieza por ', 'Encontré la ', 'k1']);
+    const k1 = container.querySelector('.ctx [data-card="k1"]')!;
+    expect(k1.querySelector('.who b')?.textContent).toBe('Aprobar el spec del pull request #42');
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => [b.textContent, b.className])).toEqual([
+      ['Cancelar', 'btn-s'],
+      ['Aprobar el spec', 'btn-s primary'],
+    ]);
+  });
 });
 
 describe('the Spec tab (#1086)', () => {

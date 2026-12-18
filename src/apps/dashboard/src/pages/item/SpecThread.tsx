@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { type SnapshotItem, useSession, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
@@ -27,7 +27,16 @@ export type SpecShown = SpecConversation & { session: SpecSession };
 
 export const specGoesOn = (spec: SpecShown | null): spec is SpecShown => spec !== null && spec.session.status !== 'closed';
 
-export function SpecMessages({ item, spec }: { item: SnapshotItem; spec: SpecShown }) {
+export function SpecMessages({
+  item,
+  spec,
+  below,
+}: {
+  item: SnapshotItem;
+  spec: SpecShown;
+  // What goes after a message: the chat's cards ronin asked for in that answer (#1086).
+  below?: (n: number) => ReactNode;
+}) {
   const w = useWords()(item.repo);
   const [loading, setLoading] = useState(false);
   const { session, messages } = spec;
@@ -58,6 +67,7 @@ export function SpecMessages({ item, spec }: { item: SnapshotItem; spec: SpecSho
               <PrototypeCard key={`p${p.n}`} p={p} session={session} />
             ))}
           <Message m={m} session={session} item={item} last={i === lastAnswer(messages)} />
+          {below?.(m.n)}
         </Fragment>
       ))}
       {prototypes

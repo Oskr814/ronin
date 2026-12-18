@@ -4,6 +4,7 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
 import { chatKey, markRead, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import type { ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
 import { interleave } from '@apps/dashboard/src/lib/chat/cards.js';
 import { asMessage, waitNote } from '@ui/components/conversation/entries.js';
@@ -112,8 +113,19 @@ export function ChatThread({
     working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
     note: waitNote,
   };
-  const listed = interleave(messages, view.actions, view.blocked ?? null);
+  // What ronin asked for in the spec (#1086) goes among the spec's messages, after the answer that asked.
+  const ofSpec = (card: ChatActionView) => withSpec && card.spec?.session === spec?.session.id;
+  const cards = view.actions ?? [];
+  const listed = interleave(
+    messages,
+    cards.filter((card) => !ofSpec(card)),
+    view.blocked ?? null,
+  );
   const entries = withSpec && spec ? withSpecAt(listed, spec.session.startedAt, (e) => (e.kind === 'message' ? e.m.at : null)) : listed;
+  const afterAnswer = (n: number) =>
+    cards
+      .filter((card) => ofSpec(card) && card.spec?.after === n)
+      .map((card) => <ActionCard key={`card-${card.id}`} card={card} item={item} me={me} repo={repo} />);
 
   return (
     <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
@@ -124,7 +136,7 @@ export function ChatThread({
       )}
       {entries.map((entry) =>
         entry.kind === 'spec' ? (
-          <SpecMessages key="spec" item={known!} spec={spec!} />
+          <SpecMessages key="spec" item={known!} spec={spec!} below={afterAnswer} />
         ) : entry.kind === 'message' ? (
           <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
         ) : entry.kind === 'card' ? (

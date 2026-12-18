@@ -21,7 +21,8 @@ export const ALLOWED: Record<string, string[]> = {
   previews: ['access', 'model', 'runtime', 'knowledge', 'review'],
   review: ['access', 'model', 'runtime', 'knowledge'],
   develop: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'review'],
-  spec: ['access', 'model', 'workspaces', 'runtime', 'knowledge'],
+  // chat: its session asks for Aprobar el spec and Detener as the chat's does (#1086).
+  spec: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'chat'],
   deploys: ['access', 'model', 'workspaces', 'runtime'],
   meetings: ['access', 'model', 'workspaces'],
   portal: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'develop', 'spec', 'deploys'],

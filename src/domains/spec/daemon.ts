@@ -36,6 +36,7 @@ import { SpecPrototyper } from './prototyper.js';
 import { pendingPrototypes } from './prototypes.js';
 import { addMessage, noticeAtEnd, RONIN } from './store.js';
 import { manifestIn, parseAppManifest } from '@domains/runtime/manifest.js';
+import { chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
 
 const request = workerRequest<SpecDaemonRequest>();
 
@@ -69,6 +70,17 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
   const home = homeDirFor(row.id);
   // Root's, and only crossed by the rest (711): its user reaches its own directories in it.
   await mkdir(home, { recursive: true, mode: 0o711 });
+  // Aprobar el spec and Detener, asked with `ronin-act` as the chat does
+  // (#1086): the API checks them and leaves a card for who wrote.
+  const acting = await startChatActions({ repo: request.repo, label: `spec ${row.issueKey}` });
+  try {
+    await converse(db, row, checkout, base, home, acting);
+  } finally {
+    await acting.server.close();
+  }
+}
+
+async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: string, home: string, acting: ChatActions): Promise<void> {
   const agent = new TurnAgent(
     {
       cwd: checkout.dir,
@@ -78,6 +90,9 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
       pluginDir: PLUGIN_DIR,
       label: `spec ${row.issueKey}`,
       access: 'edit',
+      commands: ['ronin-act'],
+      env: acting.env,
+      onSpawn: acting.server.bind,
       textSteps: true,
       partialText: true,
       configDir: agentDirOf(home),
@@ -128,6 +143,7 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
       const waiting = await quotaWait();
       return waiting ? resumeText(waiting.resetAt) : null;
     },
+    actions: { asking: acting.asking, news: (conversation, since) => chatActionNews(db, conversation, since, { spec: row.id }) },
   });
   await conversation.recover();
   log.info(`spec ${row.issueKey}: responde${row.agentSession ? ', retoma la conversación' : ''}`);
