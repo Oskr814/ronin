@@ -14,6 +14,7 @@ import { getSession, listMessages, unreadFor, workingOn } from '@domains/chat/st
 import { listCards, type ChatAction } from '@domains/chat/actions/store.js';
 import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
 import { chatActionView, type ChatActionView } from './actions/view.js';
+import { blockedOf } from './blocked.js';
 import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
 
 // A conversation as whoever asks sees it: its messages, their own session
@@ -30,6 +31,8 @@ export interface Viewed {
   change: boolean;
   // Its branch is in a fork: ronin can't write there.
   fork?: boolean;
+  // An item's, before anybody wrote: the item and the ones its conversation will be under.
+  items?: string[];
 }
 
 function shown(conversation: string, m: ChatMessage): ChatMessageView {
@@ -114,12 +117,14 @@ function cardsAmong(cards: ChatAction[], messages: ChatMessage[], more: boolean,
 export async function viewOf(db: Db, viewed: Viewed, login: string, access: Access, before?: number): Promise<ChatView> {
   const { conversation, entry } = viewed;
   const canWrite = entry !== null && can(access, entry.productRepo, 'acciones');
-  const [{ messages, more }, cards, unread, session, models] = await Promise.all([
+  const items = [...new Set([...(conversation?.items ?? []), ...(viewed.items ?? [])])];
+  const [{ messages, more }, cards, unread, session, models, blocked] = await Promise.all([
     conversation ? listMessages(db, conversation.id, login, { before }) : { messages: [], more: false },
     conversation ? listCards(db, conversation.id) : [],
     conversation ? unreadFor(db, conversation.id, login) : false,
     sessionOf(db, viewed, login),
     modelsOf(entry),
+    viewed.kind === 'item' ? blockedOf(access, entry?.productRepo ?? null, items) : null,
   ]);
 
   return {
@@ -132,6 +137,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     // What they asked of their session isn't a message: its line says it.
     messages: conversation ? messages.filter((m) => !isCommand(m)).map((m) => shown(conversation.id, m)) : [],
     actions: cardsAmong(cards, messages, more, before, login),
+    blocked,
     more,
     unread,
     session,

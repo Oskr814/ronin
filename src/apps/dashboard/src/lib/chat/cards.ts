@@ -1,7 +1,7 @@
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { queryClient, S } from '@apps/dashboard/src/shell/state.js';
 import { loadDetail } from '@apps/dashboard/src/shell/state/reading.js';
-import type { ChatActionView, ChatMessageView, ChatView } from '@apps/api/dashboard/chat/types.js';
+import type { ChatActionView, ChatBlockView, ChatMessageView, ChatView } from '@apps/api/dashboard/chat/types.js';
 import { chatKey } from './api.js';
 
 // ronin's cards in the chat (#1081): what it asked for from the page, which
@@ -45,9 +45,21 @@ export async function answerCard(item: string | null, id: string, answer: CardAn
 // The messages and the cards in one list: each card after the answer to the
 // message that asked for it (or that message, while there's none), and by
 // when, the one whose message isn't shown.
-export type ThreadEntry = { kind: 'message'; m: ChatMessageView } | { kind: 'card'; card: ChatActionView };
+// The block of its work (#1085), where it blocked: before the first message after it, or last.
+export type ThreadEntry = { kind: 'message'; m: ChatMessageView } | { kind: 'card'; card: ChatActionView } | { kind: 'block'; block: ChatBlockView };
 
-export function interleave(messages: ChatMessageView[], cards: ChatActionView[] = []): ThreadEntry[] {
+export function interleave(messages: ChatMessageView[], cards: ChatActionView[] = [], block: ChatBlockView | null = null): ThreadEntry[] {
+  const entries = withCards(messages, cards);
+  if (!block) return entries;
+
+  const at = block.at;
+  const next = at === null ? -1 : entries.findIndex((e) => e.kind === 'message' && e.m.at > at);
+  const entry = { kind: 'block' as const, block };
+
+  return next < 0 ? [...entries, entry] : [...entries.slice(0, next), entry, ...entries.slice(next)];
+}
+
+function withCards(messages: ChatMessageView[], cards: ChatActionView[]): ThreadEntry[] {
   const after = new Map<number, ChatActionView[]>();
   const loose: ChatActionView[] = [];
   for (const card of [...cards].sort((a, b) => a.at.localeCompare(b.at))) {

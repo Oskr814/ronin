@@ -54,6 +54,8 @@ const DONE_STEPS: Record<string, string> = {
   'reply-comment': 'Sumó las respuestas a tu revisión pendiente',
   preview: 'Levantó la preview',
   'preview-stop': 'Bajó la preview',
+  // With the person's answer (#1085): a card, without one, ends on its click.
+  unblock: 'Anotó tu respuesta y retomó el trabajo',
 };
 
 // page.actions too needs an item to read: the API leaves it when there's one.

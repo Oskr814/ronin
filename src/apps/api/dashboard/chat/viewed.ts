@@ -46,7 +46,7 @@ export async function itemViewed(who: Viewer, db: Db, id: string): Promise<(View
   const conversation = await findConversation(db, place);
   if (conversation && !readable(who, conversation)) return null;
 
-  return { conversation, kind: 'item', entry: found.entry, place, ...inPlace(place) };
+  return { conversation, kind: 'item', entry: found.entry, place, items: [place.item, ...place.related], ...inPlace(place) };
 }
 
 // A conversation by its id: an item's, as its item shows it.

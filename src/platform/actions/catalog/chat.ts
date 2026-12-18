@@ -76,6 +76,42 @@ export const CHAT_ACTIONS = {
     summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus slices. Queda una tarjeta que la persona confirma.',
     input: z.object({}).strict(),
   },
+  // A blocked work (#1085): what the page offers to take it up again.
+  'work.answer': {
+    summary:
+      'Destraba el trabajo bloqueado con la respuesta que la persona te dio en su mensaje, como Destrabar: queda en ronin y la corrida que lo retoma la lee. Se hace en el momento.',
+    input: z
+      .object({
+        answer: text.describe(
+          'Su respuesta, tal como la dio, junto a cada pregunta que responde: «Respuestas a las preguntas del issue:», y cada una como «1. <pregunta>» y «   Respuesta: <respuesta>»',
+        ),
+      })
+      .strict(),
+  },
+  'work.retry': {
+    summary:
+      'Pide destrabar el trabajo sin respuesta, para que ronin lo vuelva a intentar: el plan quedó vacío por la cuota, o lo que lo frenó ya se resolvió. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'work.spec': {
+    summary:
+      'Pide convertir el issue en un spec, cuando lo que falta es más que una respuesta: ronin conversa el spec con la persona y, al aprobarlo, su plan reemplaza el arreglo. Queda una tarjeta que la persona confirma.',
+    input: z
+      .object({
+        text: text.optional().describe('Por dónde empezar: el primer mensaje del spec, a nombre de la persona'),
+        app: app.optional(),
+      })
+      .strict(),
+  },
+  'writes.retry': {
+    summary: 'Pide volver a mandar lo que ronin no pudo escribir en el tracker o en la integración de código. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
+  'checks.rerun': {
+    summary:
+      'Pide volver a correr los checks que fallaron por algo de afuera (los minutos de Actions, un runner caído), sin cambiar el código. Queda una tarjeta que la persona confirma.',
+    input: z.object({}).strict(),
+  },
   'page.actions': {
     summary: 'Dice qué ofrece ahora la página a la persona que escribió: lo único que puedes pedir.',
     input: z.object({}).strict(),
@@ -98,6 +134,13 @@ export const CHAT_ACTION_OF = {
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },
   'spec.approve': { action: 'approve-spec', card: true },
+  // Destrabar twice (#1085): with the person's answer at once, as the
+  // questions' box does; without one, to try again, on a card.
+  'work.answer': { action: 'unblock', card: false },
+  'work.retry': { action: 'unblock', card: true },
+  'work.spec': { action: 'spec', card: true },
+  'writes.retry': { action: 'retry-writes', card: true },
+  'checks.rerun': { action: 'rerun-checks', card: true },
   'page.actions': null,
 } as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
 

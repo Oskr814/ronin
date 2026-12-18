@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { api, queryClient, S } from '@apps/dashboard/src/shell/state.js';
 import { chatStarted } from '@apps/dashboard/src/shell/state/chat.js';
-import type { ChatHistory, ChatMessageView, ChatOptions, ChatRef, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
+import type { ChatBlockView, ChatHistory, ChatMessageView, ChatOptions, ChatRef, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
 
 // The chat with ronin in the right column (#1078), as the dashboard reads
 // and writes it (#1079): the open item's conversation, or the workspace's
 // when none is open; what the person writes to it, with files; stopping the
 // answer to them, and how far they read.
 
-export type { ChatHistory, ChatMessageView, ChatOptions, ChatView };
+export type { ChatBlockView, ChatHistory, ChatMessageView, ChatOptions, ChatView };
 
 export const chatKey = (item: string | null) => ['chat', item ?? 'workspace'];
 

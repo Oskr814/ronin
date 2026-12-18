@@ -1493,6 +1493,12 @@ select,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* ronin says its work is blocked, in the chat (#1085). */
+.msg.ai .blk {
+  color: var(--crit);
+  font-weight: 600;
+}
+
 .blockbar {
   flex: none;
   display: flex;

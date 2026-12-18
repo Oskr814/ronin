@@ -65,7 +65,7 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   if (!running) return asItIs(id, login, NOT_PENDING);
 
   try {
-    const result = await runChatAction(person, running, { wake, app: checked.ok ? checked.listed.app : undefined });
+    const result = await runChatAction(person, running, { wake, ...(checked.ok && checked.app ? { app: checked.app } : {}) });
     const done = await moveChatAction(db, id, ['running'], 'done', { result });
 
     return done ? answered(done, login) : asItIs(id, login, NOT_PENDING);

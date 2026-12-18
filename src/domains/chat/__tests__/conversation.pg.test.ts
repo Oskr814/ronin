@@ -406,4 +406,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
     // Assert
     expect((await getSession(db, conversation.id, ANA))!.costUsd).toBeCloseTo(5);
   });
+
+  it('tells each turn that its work is blocked, and answers all the same when that can not be read (#1085)', async () => {
+    // Arrange
+    const conversation = await newConversation(db);
+    const reads = ['El trabajo de #12 está bloqueado desde ayer: falta una respuesta.', new Error('la base no responde')];
+    const blocked = async () => {
+      const read = reads.shift();
+      if (read instanceof Error) throw read;
+
+      return read ?? null;
+    };
+    const { chat, agents } = await serving(db, conversation, ANA, [async () => answered('Anoto.'), async () => answered('Va.')], { blocked });
+
+    // Act
+    await says(db, conversation, ANA, 'Sí, se suma al cupón');
+    await chat.turn();
+    await says(db, conversation, ANA, '¿Y ahora?');
+    const second = await chat.turn();
+
+    // Assert
+    expect(agents[0]!.asked[0]).toContain('El trabajo de #12 está bloqueado desde ayer: falta una respuesta.');
+    expect(second).toBe('answered');
+    expect(agents[0]!.asked[1]).not.toContain('bloqueado');
+  });
 });
