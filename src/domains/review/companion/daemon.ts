@@ -1,18 +1,17 @@
 // A PR's companion (#898, part 2), in its own process: the agent of the
-// PR's workshop, up while someone looks at the PR, answering what's asked
-// about the lines they select in Archivos, one at a time. It goes on from
-// a copy of the workshop's session, so the session that wrote the code
-// stays as it was; on a PR without one, its first question reads the
-// change, and that becomes the workshop's session. It only reads (access
-// 'read'). It also makes the PR's light presentation when someone asks for
-// it (part 3), between questions. And it makes the changes asked of it
-// (part 6, changes.ts): for the first one it comes back up able to edit
-// (access 'edit'), on the same session, and to
+// PR's workshop, up while someone looks at the PR. It goes on from a copy
+// of the workshop's session, so the session that wrote the code stays as
+// it was; on a PR without one, its first task reads the change, and that
+// becomes the workshop's session. It makes the PR's light presentation
+// when someone asks for it (part 3), only reading (access 'read'). And it
+// makes the changes asked of it (part 6, changes.ts): for the first one it
+// comes back up able to edit (access 'edit'), on the same session, and to
 // adjust the data of the PR's preview with `ronin-act app.exec`
-// (preview-actions.ts), its only command.
+// (preview-actions.ts), its only command. What's asked about some lines
+// goes to the chat (#959), no longer here.
 //
 // It goes once nobody has had the PR open for WATCH_MS, or nothing was asked
-// for IDLE_MS. The next question launches it again (launch.ts), and that one
+// for IDLE_MS. The next task launches it again (launch.ts), and that one
 // goes on from the copy this one left.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
@@ -33,13 +32,13 @@ import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
 import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
 import type { PresentationRow } from '../present/types.js';
-import { opening, presentText, questionText, readProposed } from './prompts.js';
-import { claimNext, companionAges, failWaiting, finishPrQuestion, prThread, requeue, stampCompanion, type StoredQuestion } from './store.js';
+import { opening, presentText } from './prompts.js';
+import { companionAges, requeue, stampCompanion } from './store.js';
 import type { CompanionRequest } from './types.js';
 import { BUILD_COMMANDS, changeHandlers } from './changes.js';
 import { editResume } from './resume.js';
 import { startCompanionActions, type CompanionActions } from './actions.js';
-import { askAgreedChange, claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
+import { claimNextAction, claimNextChange, failWaitingChanges, requeueChanges } from './changes-store.js';
 
 const request = workerRequest<CompanionRequest>();
 
@@ -87,8 +86,7 @@ async function main(): Promise<void> {
       const change = code.change(pr);
       const head = await code.code.getChange(change);
       if (head.state !== 'open' || head.fromFork) {
-        const why = 'solo se pregunta sobre un pull request abierto de este repositorio';
-        await failWaiting(db, repo, pr, why);
+        const why = 'solo se pide sobre un pull request abierto de este repositorio';
         await failPresentations(db, repo, pr, why);
         await failWaitingChanges(db, repo, pr, why);
         return;
@@ -190,29 +188,6 @@ async function main(): Promise<void> {
 
         return (await refreshWorkshop(reading.dir, head.branch, `companion #${pr}`).catch(() => false)) ? cloneHead(reading) : at;
       };
-      const answer = async (q: StoredQuestion) => {
-        acting.asking({ by: q.askedBy, path: q.path, from: q.from, to: q.to });
-        const at = await cloneAt(q.headSha);
-        const prFiles = await filesAt(q.headSha);
-        // In a thread: what was asked in it before this one.
-        const earlier = q.parentId ? (await prThread(db, repo, pr, q.parentId)).filter((e) => Number(e.id) < Number(q.id)) : [];
-        const result = await say(
-          questionText(
-            q,
-            prFiles.find((f) => f.path === q.path),
-            at,
-            earlier,
-          ),
-          prFiles,
-        );
-        if (!result.ok || !result.reply) return finishPrQuestion(db, q.id, { error: result.reply.split('\n')[0] || 'el agente no respondió' });
-
-        // A change asked in it: offered, and made once the person agrees to it.
-        const { answer, proposed, apply } = readProposed(result.reply);
-        const refused = apply && proposed ? await askAgreedChange(db, q, proposed) : null;
-        const text = refused ? `${answer}\n\nNo se pudo hacer: ${refused}.` : answer;
-        await finishPrQuestion(db, q.id, { answer: text, costUsd: result.cost, proposedChange: proposed });
-      };
       // The light presentation (part 3): its JSON checked against the diff;
       // one that doesn't hold, asked again once with why.
       const present = async (p: PresentationRow) => {
@@ -266,7 +241,7 @@ async function main(): Promise<void> {
 
       let lastAsked = Date.now();
       let touched = Date.now();
-      // Questions first, they're quick; then a presentation asked for.
+      // What's asked of the changes and the changes first; then a presentation asked for.
       const next = async (): Promise<(() => Promise<void>) | null> => {
         if (Date.now() >= busyUntil) {
           const a = await claimNextAction(db, repo, pr);
@@ -284,9 +259,6 @@ async function main(): Promise<void> {
             };
         }
 
-        const q = await claimNext(db, repo, pr);
-        if (q) return () => answer(q);
-
         const p = await claimPresentation(db, repo, pr);
 
         return p ? () => present(p) : null;
@@ -297,8 +269,8 @@ async function main(): Promise<void> {
           const ages = await companionAges(db, repo, pr);
           const watched = ages.watched_at !== null && ages.watched_at < WATCH_MS;
           if (!watched || Date.now() - lastAsked > IDLE_MS) {
-            // Going: no longer up for a question asked from now on, which
-            // launches another; one asked just before is still this one's.
+            // Going: no longer up for what's asked from now on, which
+            // launches another; what was asked just before is still this one's.
             clearInterval(beating);
             await stampCompanion(db, repo, pr, 'beat_at', null);
             job = await next();
@@ -323,7 +295,6 @@ async function main(): Promise<void> {
     } catch (error) {
       log.error(`compañero ${repo}#${pr}: no pudo seguir`, error);
       const why = (error as Error).message.split('\n')[0];
-      await failWaiting(db, repo, pr, `no se pudo responder: ${why}`).catch(() => {});
       await failPresentations(db, repo, pr, `no se pudo presentar: ${why}`).catch(() => {});
       await failWaitingChanges(db, repo, pr, `no se pudo hacer: ${why}`).catch(() => {});
     } finally {

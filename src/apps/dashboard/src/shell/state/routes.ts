@@ -218,10 +218,6 @@ function listenLive() {
   stream.addEventListener('presentation', () => {
     void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });
   });
-  // A question to a PR's companion asked, being answered or answered (#898): Archivos reads them again.
-  stream.addEventListener('pr-questions', () => {
-    void queryClient.invalidateQueries({ queryKey: ['pr-questions'] });
-  });
   // A change asked of a PR's companion, made, sent or discarded (#898, part 6).
   stream.addEventListener('pr-changes', () => {
     void queryClient.invalidateQueries({ queryKey: ['pr-changes'] });

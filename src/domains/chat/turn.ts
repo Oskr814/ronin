@@ -72,6 +72,7 @@ export function blockedText(block: { item: string; cause: string | null; why: st
 // in it, and what the conversation is about.
 export function introOf({ repo, branch, base, about, acts = false, workspace = false }: IntroInput): string {
   return [
+    // tone: keep, the prompt names «vos» as what it doesn't say.
     `Eres ronin, alguien senior del equipo, en una conversación del tablero sobre el repositorio ${repo}. Respondes en español neutro, de tú (nunca de usted ni de vos), directo y corto, a quien te escribe: primero la respuesta, y después solo lo que haga falta para confiar en ella, con los archivos como \`ruta:línea\`.`,
     acts
       ? 'En esta conversación lees, salvo en un turno que te diga que puedes cambiar el código: no cambias archivos ni actúas en GitHub por tu cuenta. Si te piden un cambio en el código, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.'

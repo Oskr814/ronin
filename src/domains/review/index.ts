@@ -17,18 +17,8 @@ export {
 export { changeUnderWay, failChatChanges, fateOfChanges, startChatChange, unsentChatChanges } from './companion/chat-changes.js';
 export { BUILD_COMMANDS, commitAsked, markChanges, settleChanges } from './companion/commit.js';
 export { changeReply, hookText } from './companion/prompts.js';
-export {
-  MAX_PR_QUESTION,
-  MAX_PR_QUOTE,
-  askPrQuestion,
-  deleteThread,
-  listPrQuestions,
-  prQuestion,
-  resolveThread,
-  stampCompanion,
-  threadOpener,
-} from './companion/store.js';
-export type { Asked, ChangeActionKind, ChangeAsked, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
+export { MAX_PR_QUOTE, listPrQuestions, stampCompanion } from './companion/store.js';
+export type { ChangeActionKind, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
 export { ownPrGeneralComments } from './general.js';
