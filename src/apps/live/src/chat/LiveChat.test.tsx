@@ -52,6 +52,7 @@ function chatView(over: Partial<LiveChatView> = {}, live: Partial<LiveChatView['
     live: {
       item: 'northwind/shoppingcart#51',
       me: 'ana-dev',
+      owner: 'ana-dev',
       edits: true,
       held: null,
       unsent: { count: 0, by: null },
@@ -200,6 +201,29 @@ describe('the chat of a live preview', () => {
     expect(screen.getByText(/luis-qa tiene cambios sin enviar/)).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Modo' })).toBeNull();
     expect(screen.queryByText('2 cambios sin enviar')).toBeNull();
+  });
+
+  it("asks in Preguntar in someone else's preview, and says whose it is in one line", async () => {
+    // Arrange
+    const sent = serve(
+      chatView(
+        {},
+        { me: 'luis-qa', owner: 'ana-dev', edits: false, held: 'ana-dev tiene cambios sin enviar en el pull request', unsent: { count: 1, by: 'ana-dev' } },
+      ),
+    );
+    const { container } = render(<LiveChat />);
+    const box = await screen.findByRole('textbox');
+
+    // Act
+    fireEvent.change(box, { target: { value: '¿Qué cambió en el filtro?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+
+    // Assert
+    expect(sent[0]!.body.mode).toBe('ask');
+    expect([...container.querySelectorAll('.lc-note')].map((n) => n.textContent)).toEqual(['La preview es de ana-dev: aquí ronin responde preguntas.']);
+    expect(screen.queryByRole('combobox', { name: 'Modo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Descartar' })).toBeNull();
   });
 
   it('sends the changes not sent, as Archivos does', async () => {

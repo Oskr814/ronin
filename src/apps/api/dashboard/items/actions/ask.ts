@@ -116,7 +116,7 @@ export async function askRonin(
   launchPreviewWorker({
     repo: entry.productRepo,
     prNumber: action.target,
-    ...(stop ? { action: 'stop' as const } : { action: 'up' as const, ...(args ? { args } : {}) }),
+    ...(stop ? { action: 'stop' as const } : { action: 'up' as const, ...(args ? { args } : {}), by: login }),
     command: command.id,
   });
   log.info(`tablero: ${login} pidió ${action.id} en ${entry.productRepo}#${action.target} (comando ${command.id})`);

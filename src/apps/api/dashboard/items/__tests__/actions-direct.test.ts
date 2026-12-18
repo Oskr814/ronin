@@ -103,6 +103,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
       action: 'up',
       args: 'webapp\n\nun cliente con 10 pedidos',
       command: first.command!.id,
+      by: 'ana-dev',
     });
     const again = await runAction(ENTRY, REF, gh(), DETAIL, { login: 'beto-dev', token: 't' }, 'preview', '', post, ['webapp', 'backoffice'], 'backoffice');
     expect(again).toMatchObject({ existing: true, command: { id: first.command!.id, requestedBy: 'ana-dev' } });
