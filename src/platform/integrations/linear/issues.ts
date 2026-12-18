@@ -16,7 +16,7 @@ import {
   type TaskView,
   type WorkReflection,
 } from '../contract/issues.js';
-import { reflectLinearSubWorks } from './sub-works.js';
+import { linearChildren, reflectLinearSubWorks } from './sub-works.js';
 import type { SubWorkRef } from '../contract/sub-works.js';
 import { uploadImage } from './upload.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
@@ -336,6 +336,11 @@ export class LinearIssues implements IssuesIntegration {
   // Without it, Linear doesn't show them (capabilities.tasks).
   reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
     return reflectLinearSubWorks(this, { client: this.client, teamId: this.teamId }, ref, tasks);
+  }
+
+  // Its sub-issues, whoever made them (#1124).
+  async children(ref: ExternalRef): Promise<ExternalWork[]> {
+    return (await linearChildren(this.client, ref)).map((n) => this.toWork(n));
   }
 
   // The team's projects (with a summary of each), its current and coming

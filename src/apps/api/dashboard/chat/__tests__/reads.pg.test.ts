@@ -77,6 +77,39 @@ const code = vi.hoisted(() => ({
   }),
 }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async (repo: string) => ({ project: { repo }, code }) }));
+// The workspaces' trackers (#1124): this repository's in Linear, the other's
+// in GitHub, and the hidden one's in Jira, with an issue that's only there.
+const trackers = vi.hoisted(() => {
+  const work = (key: string, title: string, assignee: string | null) => ({
+    ref: { connectionId: 'conn-linear', kind: 'work', id: `id-${key}` },
+    key,
+    title,
+    body: `Lo que pide ${key}.`,
+    status: 'open',
+    stateName: 'En curso',
+    closedReason: null,
+    assignee: assignee ? { id: `u-${assignee}`, login: assignee } : null,
+    author: null,
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    url: `https://example.test/${key}`,
+    updatedAt: new Date('2026-12-02T00:00:00Z'),
+  });
+  const linear = {
+    search: vi.fn(async (key: string) => (key.toUpperCase() === 'SAN-39' ? [work('SAN-39', 'Checkout en un paso', 'Ana')] : [])),
+    comments: vi.fn(async () => [{ ref: { id: 'c1' }, author: 'Luis', body: 'Falta el diseño.', createdAt: new Date('2026-12-03T00:00:00Z') }]),
+    children: vi.fn(async () => [work('SAN-40', 'Guardar la dirección', null)]),
+  };
+  const jira = { search: vi.fn(async () => [work('PAY-1', 'Nómina', null)]), comments: vi.fn(async () => []) };
+  const github = { search: vi.fn(async () => []) };
+  const of: Record<string, unknown> = {
+    'northwind/shoppingcart': { connectionId: 'conn-linear', integration: 'linear', issues: linear },
+    'contoso/contoso': { connectionId: 'conn-github', integration: 'github', issues: github },
+    'contoso/payroll': { connectionId: 'conn-jira', integration: 'jira', issues: jira },
+  };
+
+  return { linear, jira, github, of };
+});
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async (repo: string) => trackers.of[repo] }));
 
 const { takeChatAction } = await import('../actions/take.js');
 
@@ -165,6 +198,39 @@ describe.skipIf(!TEST_DATABASE_URL)('reading another item or repository from the
     expect(item).toMatchObject({ status: 'refused', error: 'Ese issue o pull request no existe, o quien te escribió no lo ve en ronin.' });
     expect(diff.status).toBe('refused');
     expect(item.result).toBeNull();
+  });
+
+  it("reads an issue of the workspace's tracker by its key, with its assignee and its children (#1124)", async () => {
+    // Act
+    const row = await asked('read.item', { item: 'san-39' });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'done', card: null });
+    expect(row.result).toEqual({
+      item: 'SAN-39',
+      work: {
+        tracker: 'linear',
+        key: 'SAN-39',
+        title: 'Checkout en un paso',
+        state: 'En curso',
+        assignee: 'Ana',
+        url: 'https://example.test/SAN-39',
+        body: 'Lo que pide SAN-39.',
+        comments: [{ author: 'Luis', at: '2026-12-03T00:00:00.000Z', body: 'Falta el diseño.' }],
+        children: [{ key: 'SAN-40', title: 'Guardar la dirección', state: 'En curso', assignee: null, url: 'https://example.test/SAN-40' }],
+      },
+    });
+    expect(trackers.github.search).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key that isn't in the trackers the person sees, without reading the hidden one's (#1124)", async () => {
+    // Act
+    const row = await asked('read.item', { item: 'PAY-1' });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: 'Ese issue no está en el tracker de los workspaces que ve quien te escribió.' });
+    expect(trackers.linear.search).toHaveBeenCalledWith('PAY-1', { first: 5 });
+    expect(trackers.jira.search).not.toHaveBeenCalled();
   });
 
   it('reads a file of another repository the person sees, on its base or a ref', async () => {

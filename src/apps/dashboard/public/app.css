@@ -12165,6 +12165,8 @@ html.ws-change .bar-s {
 }
 .chat .msg > .body {
   display: grid;
+  /* As wide as the column at most: a long code block scrolls inside it. */
+  grid-template-columns: minmax(0, 100%);
   justify-items: start;
   min-width: 0;
 }
@@ -12187,6 +12189,7 @@ html.ws-change .bar-s {
 }
 .chat .bubble {
   max-width: 100%;
+  min-width: 0;
   color: var(--ink);
   font-size: 15px;
   line-height: 1.7;

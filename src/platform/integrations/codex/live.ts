@@ -1,12 +1,12 @@
 import { relative } from 'node:path';
 import { log } from '@platform/logger.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
-import { textStep } from '@platform/agents/live-steps.js';
+import { declinedStep, failedStep, ranStep, textStep } from '@platform/agents/live-steps.js';
 import type { LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
 import { withCodexHome, CodexLoginMissingError } from './home.js';
 import { CODEX_LIMIT_PATTERN, CODEX_LOGIN_PATTERN, codexEnv, codexLimitReset, spawnCodexProcess, type CodexChild } from './process.js';
 import { codexRateLimitsOf, recordCodexLimit, recordCodexUsage } from './quota.js';
-import { commandDecision } from './commands.js';
+import { commandDecision, innerCommand } from './commands.js';
 
 export { allowedCommand, commandDecision, innerCommand } from './commands.js';
 
@@ -46,7 +46,20 @@ export function commandStep(item: any, cwd: string): string | null {
   if (first?.type === 'search') return `Buscó «${String(first.query ?? '')}»${first.path ? ` en ${path(first.path)}` : ''}`;
   if (first?.type === 'listFiles') return `Buscó archivos${first.path ? ` en ${path(first.path)}` : ''}`;
 
-  return String(item?.command ?? '').includes('app.exec') ? 'Corrió un comando en la preview' : 'Corrió un comando';
+  return ranStep(innerCommand(String(item?.command ?? '')));
+}
+
+// A command that ended badly, as a step (#1124): declined, or failed with
+// its output's last line. Null for one that went well.
+export function commandEndStep(item: any): string | null {
+  const command = innerCommand(String(item?.command ?? ''));
+  if (item?.status === 'declined') return declinedStep(command);
+  const failed = item?.status === 'failed' || (typeof item?.exitCode === 'number' && item.exitCode !== 0);
+  if (!failed) return null;
+
+  const output = String(item?.aggregatedOutput ?? '');
+
+  return failedStep(command, output.trim() || (typeof item?.exitCode === 'number' ? `código de salida ${item.exitCode}` : ''));
 }
 
 // A step for a tool codex calls on its own: a search on the web, or an MCP server's tool.
@@ -341,6 +354,9 @@ export class LiveCodex implements LiveAgent {
     if (method === 'item/agentMessage/delta') this.delta(turn, String(params.itemId ?? ''), String(params.delta ?? ''));
     else if (method === 'item/started' && item?.type === 'commandExecution') {
       const step = commandStep(item, this.opts.cwd);
+      if (step) turn.onStep(step);
+    } else if (method === 'item/completed' && item?.type === 'commandExecution') {
+      const step = commandEndStep(item);
       if (step) turn.onStep(step);
     } else if (method === 'item/started' && toolStep(item)) turn.onStep(toolStep(item)!);
     else if (method === 'item/completed' && item?.type === 'fileChange' && item.status !== 'failed' && item.status !== 'declined') {

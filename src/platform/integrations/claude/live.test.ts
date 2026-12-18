@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { textStep } from '@platform/agents/live-steps.js';
-import { editedPaths, liveArgs, liveEnv, stepLine } from './live.js';
+import { editedPaths, failedCommandSteps, liveArgs, liveEnv, stepLine } from './live.js';
 
 describe("the live agent's steps", () => {
   const cwd = '/work/preview-pr-128';
@@ -12,7 +12,30 @@ describe("the live agent's steps", () => {
     expect(stepLine('Grep', { pattern: 'filtrar', path: `${cwd}/src` }, cwd)).toBe('Buscó «filtrar» en src');
     expect(stepLine('Glob', { pattern: '**/*.tsx' }, cwd)).toBe('Buscó archivos «**/*.tsx»');
     expect(stepLine('Bash', { command: "ronin-act app.exec --service db --command 'psql'" }, cwd)).toBe('Corrió un comando en la preview');
+    expect(stepLine('Bash', { command: 'ronin-git log --oneline -5' }, cwd)).toBe('Corrió «ronin-git log --oneline -5»');
     expect(stepLine('TodoWrite', {}, cwd)).toBeNull();
+  });
+
+  it('says which command failed and the last line it wrote, once per call (#1124)', () => {
+    // Arrange
+    const commands = new Map([
+      ['t1', 'ronin-act read.item --item SAN-39'],
+      ['t2', 'ronin-git log -1'],
+    ]);
+    const content = [
+      { type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'Exit code 127\n/bin/bash: line 1: ronin-act: command not found' },
+      { type: 'tool_result', tool_use_id: 't2', content: [{ type: 'text', text: 'abc123 Suma el envío' }] },
+      { type: 'tool_result', tool_use_id: 'read-1', is_error: true, content: 'No existe' },
+    ];
+
+    // Act
+    const steps = failedCommandSteps(content, commands);
+    const again = failedCommandSteps(content, commands);
+
+    // Assert
+    expect(steps).toEqual(['Falló «ronin-act read.item --item SAN-39»: /bin/bash: line 1: ronin-act: command not found']);
+    expect(again).toEqual([]);
+    expect(commands.size).toBe(0);
   });
 
   it('tells the files it writes from the ones it reads, inside the checkout only', () => {

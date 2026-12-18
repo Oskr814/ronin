@@ -245,6 +245,27 @@ describe('JiraIssues', () => {
     expect([...sim.remoteLinks.get(ref.id)!]).toEqual([]);
   });
 
+  it("reads an epic's issues, in any project, the oldest first (#1124)", async () => {
+    // Arrange
+    const { sim, issues, open } = await setup();
+    const epic = open('Checkout en un paso');
+    const { key } = sim.issues.get(epic.id)!;
+    const first = sim.createIssue(PROJECT, { summary: 'Guardar la dirección' });
+    const second = sim.createIssue('OTRO', { summary: 'Cobrar con un clic' });
+    sim.createIssue(PROJECT, { summary: 'Suelto' });
+    first.parent = key;
+    second.parent = key;
+
+    // Act
+    const children = await issues.children(epic);
+
+    // Assert
+    expect(children.map((c) => [c.key, c.title])).toEqual([
+      [first.key, 'Guardar la dirección'],
+      [second.key, 'Cobrar con un clic'],
+    ]);
+  });
+
   it('advances a work one status forward in its workflow, never back nor to a canceled one (#945)', async () => {
     const { sim, issues, open } = await setup({ canceled: true });
     const ref = open('Con PR mergeado');
