@@ -157,7 +157,7 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
       await send({ item: item(12), clientId: ' ' }),
       await send({ item: item(13), mode: 'change' }),
       await send({ item: item(12), refs: '[{"kind":"code"}]' }),
-      await send({ item: item(12), refs: '[{"kind":"comment","id":"c1"}]' }),
+      await send({ item: item(12), refs: '[{"kind":"comment","source":"comment","id":"31","author":"luis-qa","said":[]}]' }),
       await send({ item: item(12) }, [text('virus.exe')]),
       await send({ item: item(12) }, [text('grande.pdf', 10 * 1024 * 1024 + 1)]),
       await send(
@@ -192,17 +192,27 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
     ]);
   });
 
-  it('keeps the lines a message refers to and the page it came from, never a host', async () => {
+  it('keeps the lines and comments a message refers to and the page it came from, never a host', async () => {
     // Arrange
     const ref = { kind: 'code', path: 'src/cart.ts', from: 10, to: 12, sha: 'abc1234' };
+    const comment = {
+      kind: 'comment',
+      source: 'thread',
+      id: 'review-comment:7',
+      thread: 'thread:T1',
+      author: 'luis-qa',
+      path: 'src/cart.ts',
+      line: 12,
+      said: [{ author: 'luis-qa', body: 'Falta el test.' }],
+    };
 
     // Act
-    await send({ item: item(12), refs: JSON.stringify([ref]), pageUrl: '/northwind/shoppingcart/pull/51' });
+    await send({ item: item(12), refs: JSON.stringify([ref, comment]), pageUrl: '/northwind/shoppingcart/pull/51' });
     await send({ item: item(12), pageUrl: 'https://pedidos.example.com/x' });
     await send({ item: item(12), pageUrl: '//pedidos.example.com/x' });
 
     // Assert
-    expect((await read(12)).messages[0]!.refs).toEqual([ref]);
+    expect((await read(12)).messages[0]!.refs).toEqual([ref, comment]);
     const rows = await db!.selectFrom('conversation_messages').select('page_url').orderBy('n').execute();
     expect(rows.map((r) => r.page_url)).toEqual(['/northwind/shoppingcart/pull/51', null, null]);
   });
