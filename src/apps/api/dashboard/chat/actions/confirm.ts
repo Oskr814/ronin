@@ -108,6 +108,8 @@ export async function retryChatAction(person: Person, id: string, wake?: Wake): 
     // «Crear N issues» goes on from what it made (#959).
     input: row.action === 'new-issue' ? retriedIssuesInput(row) : row.input,
     askedBy: row.askedBy,
+    // A spec's (#1086) goes after the same answer of ronin's.
+    spec: row.spec,
   });
   const taken = (await takeChatAction(again.id, { wake })) ?? (await getChatAction(db, again.id));
   if (!taken) throw new DomainError(NOT_THERE, { status: 404 });

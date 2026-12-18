@@ -50,6 +50,13 @@ export interface ChatAction {
   decidedBy: string | null;
   result: Record<string, unknown> | null;
   error: string | null;
+  // Asked from a spec's conversation (#1086): its session, and ronin's answer that asked.
+  spec: ChatActionSpec | null;
+}
+
+export interface ChatActionSpec {
+  session: string;
+  n: number;
 }
 
 export interface NewChatAction {
@@ -61,6 +68,7 @@ export interface NewChatAction {
   action: string;
   input: Record<string, unknown>;
   askedBy: string;
+  spec?: ChatActionSpec | null;
 }
 
 export interface ChatActionPatch {
@@ -91,6 +99,8 @@ type Row = {
   decided_by: string | null;
   result: unknown;
   error: string | null;
+  spec_session_id: string | null;
+  spec_message_n: number | null;
 };
 
 const toAction = (row: Row): ChatAction => ({
@@ -111,6 +121,7 @@ const toAction = (row: Row): ChatAction => ({
   decidedBy: row.decided_by,
   result: row.result as Record<string, unknown> | null,
   error: row.error,
+  spec: row.spec_session_id !== null && row.spec_message_n !== null ? { session: row.spec_session_id, n: row.spec_message_n } : null,
 });
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -148,6 +159,8 @@ export async function askChatAction(db: Db, asked: NewChatAction): Promise<ChatA
       action: asked.action,
       input: JSON.stringify(asked.input),
       asked_by: asked.askedBy,
+      spec_session_id: asked.spec?.session ?? null,
+      spec_message_n: asked.spec?.n ?? null,
       status: 'asking',
     })
     .returningAll()
@@ -286,12 +299,13 @@ export async function failOrphans(db: Db, why: string): Promise<ChatAction[]> {
 }
 
 // What the cards of a conversation came to since `since`: the session
-// hears it on its next turn.
-export async function decidedSince(db: Db, conversationId: string, since: string): Promise<ChatAction[]> {
+// hears it on its next turn. A spec's (#1086), only the ones it asked for.
+export async function decidedSince(db: Db, conversationId: string, since: string, opts: { spec?: string } = {}): Promise<ChatAction[]> {
   const rows = await db
     .selectFrom('chat_actions')
     .selectAll()
     .where('conversation_id', '=', conversationId)
+    .$if(opts.spec !== undefined, (q) => q.where('spec_session_id', '=', opts.spec!))
     .where('card', 'is not', null)
     .where('status', 'in', ['done', 'failed', 'cancelled', 'stale', 'replaced'])
     .where('updated_at', '>', new Date(since))

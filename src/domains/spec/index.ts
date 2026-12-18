@@ -18,4 +18,4 @@ export { addMessage } from './store-messages.js';
 export { SPEC_EVENT, SpecTaken, createSession, getSession, lastSessionOf, listMessages, openSessionOf, requestPr, sessionsWithPr, specViews } from './store.js';
 export type { SpecMessage, SpecSession } from './store.js';
 export { specDirFor } from './turn.js';
-export type { SpecPrototype, SpecView } from './types.js';
+export type { SpecOffered, SpecPrototype, SpecView } from './types.js';

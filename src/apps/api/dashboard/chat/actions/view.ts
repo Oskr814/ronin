@@ -27,6 +27,8 @@ export interface ChatActionView {
   // Where it goes among the messages: when, and after which one.
   at: string;
   after: number | null;
+  // Asked from the spec (#1086): after that answer of ronin's in the spec's messages.
+  spec?: { session: string; after: number };
 }
 
 function outcomeOf(action: ChatAction): string | undefined {
@@ -82,5 +84,6 @@ export function chatActionView(action: ChatAction, login: string): ChatActionVie
     canConfirm: action.status === 'pending' && action.askedBy === login,
     at: action.createdAt,
     after: action.messageN,
+    ...(action.spec ? { spec: { session: action.spec.session, after: action.spec.n } } : {}),
   };
 }

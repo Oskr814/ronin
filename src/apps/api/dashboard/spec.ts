@@ -16,6 +16,7 @@ import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.j
 import { limited, readForm } from './form.js';
 import { askSpec, MAX_SPEC_TEXT as MAX_TEXT } from './spec/ask.js';
 import { stopSpecSession } from './spec/stop.js';
+import { specOffered } from './spec/offered.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
@@ -40,7 +41,8 @@ function shown(session: SpecSession) {
   return { ...rest, files: session.files.map(({ patch: _patch, content: _content, ...f }) => f) };
 }
 
-const shownMessage = (m: SpecMessage) => ({ ...m, attachments: m.attachments.map(({ path: _, ...a }) => a) });
+// What the page offered who wrote it is the session's, not the dashboard's.
+const shownMessage = ({ offered: _offered, ...m }: SpecMessage) => ({ ...m, attachments: m.attachments.map(({ path: _, ...a }) => a) });
 
 // The issue's page reads the last few at first; the rest, when asked for.
 export const LAST_SHOWN = 6;
@@ -110,9 +112,17 @@ export function specRoutes() {
         const text = (fields.text ?? '').trim();
         if (!text && !files.length) return c.json({ error: 'Falta el mensaje.' }, 400);
         if (text.length > MAX_TEXT) return c.json({ error: 'El mensaje es demasiado largo.' }, 400);
+        // What ronin may ask for on their behalf in its answer (#1086).
+        const offered = await specOffered(db, { login: c.env.session.login, access: c.env.access }, session.item);
         let n: number;
         try {
-          n = await addMessage(db, session, { author: c.env.session.login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
+          n = await addMessage(db, session, {
+            author: c.env.session.login,
+            text,
+            status: 'queued',
+            attachments: await keepAttachments(session.id, files),
+            offered,
+          });
         } catch (error) {
           if (error instanceof AttachmentRefused) return c.json({ error: error.message }, 400);
           throw error;

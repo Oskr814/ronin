@@ -22,6 +22,7 @@ import { Inbox } from '@platform/agents/conversation/inbox.js';
 import type { LiveText } from '@platform/agents/conversation/live-text.js';
 import { newKey, teamMessage } from '@platform/agents/conversation/team-key.js';
 import { specLiveText } from './live-text.js';
+import type { ChatAsked } from '@domains/chat/actions/session.js';
 
 // A spec's conversation while its process runs (#772): it takes the team's
 // messages, all those queued since the last answer as one turn, gives them
@@ -61,6 +62,18 @@ export interface ConversationInit {
   quotaWait: () => Promise<string | null>;
   // What the code integration calls a change (#611).
   change?: { one: string };
+  // What the agent may ask for with `ronin-act` (#1086): Aprobar el spec and
+  // Detener, as the chat's session does, and how its cards ended.
+  actions?: { asking(asked: ChatAsked | null): void; news(conversation: string, since: string): Promise<string[]> };
+}
+
+// What an answer asks for: on behalf of who wrote the last message, with
+// what the page offered them then; its card, after this answer (`n`).
+export function askedOf(taken: SpecMessage[], session: string, n: number): ChatAsked | null {
+  const last = taken.at(-1);
+  if (!last?.offered) return null;
+
+  return { messageN: null, by: last.author, offered: last.offered.actions, conversation: last.offered.conversation, spec: { session, n } };
 }
 
 export { CHECK_STEP, type TurnOutcome };
@@ -85,6 +98,9 @@ export class SpecConversation {
   private keyPending = false;
   private readonly live: LiveText;
   private readonly pr: SpecPullRequest;
+  // The issue's conversation its cards go to, as the last message said (#1086), and since when their news are told.
+  private conversation: string | null = null;
+  private newsSince: string | null = null;
 
   constructor(private readonly init: ConversationInit) {
     this.live = specLiveText(init.db, init.session);
@@ -181,6 +197,7 @@ export class SpecConversation {
 
     return ops.exclusive(async () => {
       if (now.prState === 'open') await ops.sync();
+      const news = await this.news(taken);
       let turn = await this.answer(
         taken,
         async (files) => {
@@ -204,6 +221,8 @@ export class SpecConversation {
             specDir: session.specDir,
             key: this.key,
             newKey,
+            acts: this.init.actions !== undefined,
+            news,
           });
         },
         [],
@@ -217,6 +236,24 @@ export class SpecConversation {
         by = turn.follow.at(-1)!.author;
         turn = await this.answer(turn.follow, null, [], { listen: true });
       }
+    });
+  }
+
+  // How the cards this spec left ended since its last answer (#1086), in the
+  // issue's conversation the last message named.
+  private async news(taken: SpecMessage[]): Promise<string[]> {
+    const { db, session, actions } = this.init;
+    this.conversation = [...taken].reverse().find((m) => m.offered)?.offered?.conversation ?? this.conversation;
+    if (!actions || !this.conversation) return [];
+
+    // The first turn of a process: since the last answer of the one before.
+    const since = this.newsSince ?? (await listMessages(db, session.id)).filter((m) => m.author === RONIN).at(-1)?.createdAt ?? session.startedAt;
+    this.newsSince = new Date().toISOString();
+
+    return actions.news(this.conversation, since).catch((error: unknown) => {
+      log.error(`spec ${session.issueKey}: no se pudo leer cómo terminaron sus tarjetas`, error);
+
+      return [];
     });
   }
 
@@ -281,6 +318,8 @@ export class SpecConversation {
     let before: string;
     this.stoppedBy = null;
     this.live.start(n);
+    // What it may ask for in this answer: what the page offered who wrote (#1086).
+    this.init.actions?.asking(askedOf(taken, session.id, n));
     try {
       const files = await ops.hand(taken);
       before = await ops.snapshot();
@@ -294,6 +333,8 @@ export class SpecConversation {
     } finally {
       this.inbox.listen(false);
       this.live.end();
+      // Between answers, nobody asked for anything.
+      this.init.actions?.asking(null);
     }
 
     // What was told meanwhile: read, it was answered here; not read, the agent answers it next.

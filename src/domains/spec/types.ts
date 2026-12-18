@@ -47,6 +47,16 @@ export interface SpecMessage {
   changed: SpecChange[];
   createdAt: string;
   endedAt: string | null;
+  // What the page offered who wrote it, when it offered something (#1086).
+  offered?: SpecOffered;
+}
+
+// What a person may have ronin ask for from the spec (#1086): Aprobar el
+// spec and Detener, each on its item, and the issue's conversation where
+// the card goes. The API reads it when they write; the session can't.
+export interface SpecOffered {
+  conversation: string;
+  actions: Array<{ action: string; item: string }>;
 }
 
 export interface SpecSession {

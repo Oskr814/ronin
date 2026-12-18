@@ -15,6 +15,9 @@ export {
   settleCards,
 } from './actions/store.js';
 export type { ChatAction, ChatActionCard, ChatActionStatus } from './actions/store.js';
+// A spec's session asks for Aprobar el spec and Detener too (#1086).
+export { chatActionNews, startChatActions } from './actions/session.js';
+export type { ChatActions, ChatAsked } from './actions/session.js';
 export { TAKE_TIMEOUT_MS } from './actions/wait.js';
 export { dropAttachments, keepAttachments } from './attachments.js';
 export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
