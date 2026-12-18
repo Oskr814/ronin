@@ -42,6 +42,22 @@ describe('a compound command the live Codex asks to run', () => {
   });
 });
 
+describe("the chat's git, only to read (#959)", () => {
+  it('runs ronin-git alone, never chained, piped or substituted', () => {
+    // Arrange
+    const allowed = ['ronin-act', 'ronin-git'];
+    const decide = (command: string) => commandDecision({ command, commandActions: [{ type: 'unknown' }] }, allowed);
+
+    // Act
+    const alone = [`bash -lc 'ronin-git log --oneline -5'`, 'ronin-git show HEAD~1 -- src/a.ts'].map(decide);
+    const more = ['ronin-git log; rm -rf src', 'ronin-git log | sh', 'ronin-git log > a.ts', 'ronin-git log $(rm x)', 'git log --output=a.ts'].map(decide);
+
+    // Assert
+    expect(alone).toEqual(['accept', 'accept']);
+    expect(more.every((d) => d === 'decline')).toBe(true);
+  });
+});
+
 describe('a command in its shell wrapper', () => {
   it('is read as the shell runs it', () => {
     expect(innerCommand(`bash -lc 'ronin-act app.exec --command '"'"'psql'"'"''`)).toBe("ronin-act app.exec --command 'psql'");

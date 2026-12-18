@@ -16,6 +16,10 @@ import { waitChatAction } from './wait.js';
 
 const ACTIONS_BIN_DIR = resolve('bin');
 
+// The commands a session of the chat runs, both in bin/: its actions, and
+// git only to read in its folder (#959, bin/ronin-git.mjs says what passes).
+export const CHAT_COMMANDS = ['ronin-act', 'ronin-git'];
+
 // tone: keep, an answer to the agent.
 export const WAITING = 'Quedó una tarjeta para que la persona confirme. No está hecho: no digas que lo hiciste.';
 
@@ -67,6 +71,10 @@ const DONE_STEPS: Record<string, string> = {
   unblock: 'Anotó tu respuesta y retomó el trabajo',
   // The workspace's (#1083): it only reads.
   attention: 'Leyó lo que necesita a alguien',
+  // Another item or another repository (#959), with what the person sees.
+  'read.item': 'Leyó otro issue o pull request',
+  'read.diff': 'Leyó el diff de un pull request',
+  'read.file': 'Leyó un archivo de otro repositorio',
 };
 
 // page.actions too needs an item to read: the API leaves it when there's one.

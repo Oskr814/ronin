@@ -9,6 +9,7 @@ import { cardOf } from './card.js';
 import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { runChatAction } from './execute.js';
+import { isReadAction, readFor } from './reads.js';
 import { allPending, repliesText } from './replies.js';
 import { checkIssuesAction, failedWith, isIssuesAction, issuesCard, madeOf, runWorkspaceAction } from './workspace.js';
 
@@ -51,6 +52,14 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
   const person = await personOf(row.askedBy);
   if (row.name === 'page.actions') {
     const read = await pageActions(person, row);
+
+    return 'why' in read
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: read.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { result: read.result });
+  }
+  // Another item or repository (#959): read with what the person sees, at once.
+  if (isReadAction(row.name)) {
+    const read = await readFor(person, row);
 
     return 'why' in read
       ? moveChatAction(db, row.id, ['asking'], 'refused', { error: read.why })

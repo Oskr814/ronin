@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+// git, only to read, in the chat's folder (#959). What passes is in
+// ronin-git.mjs; anything else is refused before git runs.
+import { spawnSync } from 'node:child_process';
+import { GIT_ENV, gitArgs, refusal } from './ronin-git.mjs';
+
+const argv = process.argv.slice(2);
+const why = refusal(argv);
+if (why) {
+  console.error(why);
+  process.exit(2);
+}
+
+const run = spawnSync('git', gitArgs(argv), { stdio: 'inherit', env: { ...process.env, ...GIT_ENV } });
+if (run.error) {
+  console.error(`ronin-git: no se pudo correr git: ${run.error.message}`);
+  process.exit(2);
+}
+process.exit(run.status ?? 1);

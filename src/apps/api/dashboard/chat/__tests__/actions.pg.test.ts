@@ -178,8 +178,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     });
   });
 
-  // Nuevo issue isn't in the item's list but the «+» of its repo: workspace.pg.test.ts (#1086).
-  it.each(Object.keys(CHAT_ACTION_OF).filter((name) => name !== 'page.actions' && name !== 'issues.create') as ChatActionName[])(
+  // Nuevo issue isn't in the item's list but the «+» of its repo: workspace.pg.test.ts (#1086). The reads are no button: reads.pg.test.ts (#959).
+  it.each(Object.keys(CHAT_ACTION_OF).filter((name) => CHAT_ACTION_OF[name as ChatActionName] !== null && name !== 'issues.create') as ChatActionName[])(
     'refuses %s with the reason when the page doesn’t offer it',
     async (name) => {
       // Act: the page offers nothing (beforeEach).

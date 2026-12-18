@@ -48,6 +48,9 @@ describe('what the page offers in the chat', () => {
       { action: 'preview', item: `${REPO}#51` },
       { action: 'assign', item: `${REPO}#12` },
       { action: 'page.actions', item: `${REPO}#51` },
+      { action: 'read.item', item: `${REPO}#51` },
+      { action: 'read.diff', item: `${REPO}#51` },
+      { action: 'read.file', item: `${REPO}#51` },
       { action: 'new-issue', item: `${REPO}#51` },
     ]);
   });
@@ -64,6 +67,8 @@ describe('what the page offers in the chat', () => {
 
     // Assert
     expect(offered?.map((o) => o.action)).not.toContain('new-issue');
+    // Reading needs no permission but seeing the repository (#959).
+    expect(offered?.map((o) => o.action)).toContain('read.item');
   });
 
   it('offers nothing in a conversation of the workspace', async () => {
