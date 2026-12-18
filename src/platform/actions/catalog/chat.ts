@@ -19,6 +19,21 @@ const text = z
 
 const app = z.string().trim().min(1).max(80).describe('La aplicación, si el repositorio tiene varias');
 
+// What a read names (#959): an issue or a PR, and a file in a repository.
+const itemRef = z
+  .string()
+  .trim()
+  .regex(/^(?:[\w.-]+\/[\w.-]+)?#\d+$/, { message: 'va como #27, o dueño/nombre#27 para otro repositorio' })
+  .describe('#27 en este repositorio, o dueño/nombre#27 en otro');
+
+const repoPath = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
+  .describe('La ruta del archivo en el repositorio');
+
 export const CHAT_ACTIONS = {
   'pr.approve': {
     summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Queda una tarjeta que la persona confirma: no está hecho hasta entonces.',
@@ -183,6 +198,35 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  // Reading another item or repository (#959): what the person sees in ronin, nothing more.
+  'read.item': {
+    summary:
+      'Lee otro issue o pull request, de este repositorio o de otro que la persona ve en ronin: su título, estado, texto y comentarios, y de un pull request sus ramas, reviews, conversaciones del código y archivos. Solo lee. Se hace en el momento.',
+    input: z.object({ item: itemRef }).strict(),
+  },
+  'read.diff': {
+    summary:
+      'Lee el diff de un pull request, de este repositorio o de otro que la persona ve en ronin; con `path`, solo el de ese archivo. Solo lee. Se hace en el momento.',
+    input: z.object({ item: itemRef, path: repoPath.optional() }).strict(),
+  },
+  'read.file': {
+    summary:
+      'Lee un archivo de otro repositorio que la persona ve en ronin, en su rama base o en `ref` (una rama, un tag o un commit). Para el de esta conversación, lee tu carpeta. Solo lee. Se hace en el momento.',
+    input: z
+      .object({
+        repo: z
+          .string()
+          .regex(/^[\w.-]+\/[\w.-]+$/)
+          .describe('El repositorio, como dueño/nombre'),
+        path: repoPath,
+        ref: z
+          .string()
+          .regex(/^[\w./-]{1,200}$/)
+          .optional()
+          .describe('Una rama, un tag o un commit; sin él, la rama base'),
+      })
+      .strict(),
+  },
   'today.attention': {
     summary:
       'Dice lo que necesita a alguien en el workspace, como Hoy lo muestra a la persona: lo bloqueado y por qué, lo que espera su review o su merge, la exploración y las previews, cada uno con su enlace. Se hace en el momento.',
@@ -218,6 +262,10 @@ export const CHAT_ACTION_OF = {
   'page.actions': null,
   // The workspace's list (apps/api/dashboard/chat/workspace.ts).
   'issues.create': { action: 'new-issue', card: true },
+  // Reads of what the person sees (#959): no button of the page.
+  'read.item': null,
+  'read.diff': null,
+  'read.file': null,
   'today.attention': { action: 'attention', card: false },
 } as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
 
@@ -236,6 +284,9 @@ export const WORKSPACE_ITEM = 'workspace:';
 export const isWorkspaceItem = (item: string) => item.startsWith(WORKSPACE_ITEM);
 
 export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
+
+// What only reads, and no button of the page offers: always there (page.actions, read.*).
+export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null);
 
 export function isChatAction(name: string): name is ChatActionName {
   return Object.hasOwn(CHAT_ACTIONS, name);

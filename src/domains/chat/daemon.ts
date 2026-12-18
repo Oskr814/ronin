@@ -24,7 +24,7 @@ import { failChatChanges } from '@domains/review/companion/chat-changes.js';
 import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
 import { aboutOf } from './about.js';
 import { changeOps } from './change-ops.js';
-import { chatActionNews, startChatActions } from './actions/session.js';
+import { CHAT_COMMANDS, chatActionNews, startChatActions } from './actions/session.js';
 import { waitPlace } from './capacity.js';
 import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
 import { CHAT_CONTROL, CHAT_EVENT } from './constants.js';
@@ -172,7 +172,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
           label: `chat ${conversation.id}`,
           // In Cambiar, also the repository's build tools, as the companion's changes (#1079).
           access: choice.mode === 'change' ? 'edit' : 'read',
-          commands: choice.mode === 'change' ? [...BUILD_COMMANDS, 'git rm', 'ronin-act'] : ['ronin-act'],
+          // In both, git only to read (`ronin-git`, #959).
+          commands: choice.mode === 'change' ? [...BUILD_COMMANDS, 'git rm', ...CHAT_COMMANDS] : CHAT_COMMANDS,
           env: acting.env,
           onSpawn: acting.server.bind,
           textSteps: true,

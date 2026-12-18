@@ -2,6 +2,7 @@ import { CHAT_ACTION_OF, CHAT_ACTION_NAMES } from '@platform/actions/catalog/cha
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
+import { READ_ACTIONS } from './actions/reads.js';
 import { workspaceOffered } from './workspace.js';
 import type { ChatOffer, Conversation } from '@domains/chat/types.js';
 import { actionsOf, itemContext } from '@apps/api/dashboard/items/service.js';
@@ -45,6 +46,8 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
   }
   // Reading the page: the PR's, when there's one.
   if (ctxs[0]) offered.set(PAGE_ACTIONS, idOf(ctxs[0]));
+  // Reading another item or repository (#959): what the person sees, checked when the API reads it.
+  if (ctxs[0]) for (const name of READ_ACTIONS) offered.set(name, idOf(ctxs[0]));
   // A new issue (#1086), as the «+» of the repo offers it on every page: it says it comes from here.
   if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
 
@@ -55,7 +58,11 @@ export async function offeredFor(who: Viewer, conversation: Conversation, items:
   // The workspace's: what Hoy offers (#1083).
   if (conversation.kind === 'workspace' && conversation.workspaceId !== null) {
     try {
-      return await workspaceOffered(getDb(), conversation.workspaceId, who.access);
+      const offered = await workspaceOffered(getDb(), conversation.workspaceId, who.access);
+      const item = offered[0]?.item;
+
+      // And reading an item or a repository (#959), when it offers anything: the person sees one of its repositories.
+      return item ? [...offered, ...[...READ_ACTIONS].map((action) => ({ action, item }))] : offered;
     } catch (error) {
       log.error(`chat: no se pudo leer qué ofrece el workspace en ${conversation.id}`, error);
 

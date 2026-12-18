@@ -60,12 +60,37 @@ describe("the chat's actions", () => {
     expect(ran).toContain('no puede usar');
   });
 
-  it('are offered for what the page offers, and page.actions always', () => {
+  it('are offered for what the page offers, and the reads always', () => {
     // Act
     const offered = chatActionsFor(['approve', 'close-pr', 'rerun-checks']);
 
     // Assert
-    expect(offered).toEqual(['pr.approve', 'pr.close', 'checks.rerun', 'page.actions']);
+    expect(offered).toEqual(['pr.approve', 'pr.close', 'checks.rerun', 'page.actions', 'read.item', 'read.diff', 'read.file']);
     expect(Object.keys(CHAT_ACTION_OF)).toEqual(CHAT_ACTION_NAMES);
+  });
+
+  it('read an item or a file by what names it, never by a path out of the repository (#959)', async () => {
+    // Act
+    const item = await validateAction(chat, 'read.item', { item: ' #27 ' });
+    const other = await validateAction(chat, 'read.diff', { item: 'contoso/contoso#4', path: 'src/a.ts' });
+    const file = await validateAction(chat, 'read.file', { repo: 'contoso/contoso', path: 'README.md', ref: 'main' });
+    const refused = await Promise.all(
+      [
+        ['read.item', { item: '27' }],
+        ['read.item', { item: '#27', login: 'persona' }],
+        ['read.file', { repo: 'contoso', path: 'README.md' }],
+        ['read.file', { repo: 'contoso/contoso', path: '../secreto' }],
+        ['read.file', { repo: 'contoso/contoso', path: '/etc/passwd' }],
+        ['read.file', { repo: 'contoso/contoso', path: 'a', ref: 'main; rm' }],
+      ].map(([name, input]) => refusal(validateAction(chat, name as 'read.item', input))),
+    );
+
+    // Assert
+    expect([item.input, other.input, file.input]).toEqual([
+      { item: '#27' },
+      { item: 'contoso/contoso#4', path: 'src/a.ts' },
+      { repo: 'contoso/contoso', path: 'README.md', ref: 'main' },
+    ]);
+    expect(refused.every((r) => r !== 'aceptada')).toBe(true);
   });
 });

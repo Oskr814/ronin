@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT_ACTION_NAMES,
   CHAT_ACTION_OF,
+  CHAT_READS,
   chatActionsFor,
   WORKSPACE_ACTION_IDS,
   type ChatActionId,
@@ -27,13 +28,14 @@ function everyList(ids: string[]): string[][] {
 }
 
 describe('what the chat offers', () => {
-  it('names an action of the page for each one but page.actions', () => {
+  it('names an action of the page for each one but the reads: the page and, with what the person sees, another item or repository (#959)', () => {
     // Act
     const without = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null);
 
     // Assert
     expect(everyNameIsThePages).toBe(true);
-    expect(without).toEqual(['page.actions']);
+    expect(without).toEqual(['page.actions', 'read.item', 'read.diff', 'read.file']);
+    expect(CHAT_READS).toEqual(without);
   });
 
   it("is, with any list of the item's page or of Hoy, a subset of it", () => {
@@ -61,8 +63,8 @@ describe('what the chat offers', () => {
     const answered = chatActionsFor(['close-issue']);
 
     // Assert
-    expect(blocked).toEqual(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun', 'page.actions']);
-    expect(answered).toEqual(['page.actions']);
+    expect(blocked).toEqual(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun', ...CHAT_READS]);
+    expect(answered).toEqual(CHAT_READS);
     expect((['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun'] as ChatActionName[]).map((name) => CHAT_ACTION_OF[name]?.card)).toEqual([
       false,
       true,
@@ -79,8 +81,8 @@ describe('what the chat offers', () => {
     const onAnItem = chatActionsFor(['approve', 'merge', 'close-pr']);
 
     // Assert
-    expect(both.filter((name) => name !== 'page.actions')).toEqual(['issues.create', 'today.attention']);
-    expect(reads.filter((name) => name !== 'page.actions')).toEqual(['today.attention']);
+    expect(both.filter((name) => !CHAT_READS.includes(name))).toEqual(['issues.create', 'today.attention']);
+    expect(reads.filter((name) => !CHAT_READS.includes(name))).toEqual(['today.attention']);
     expect(onAnItem).not.toContain('issues.create');
     expect([CHAT_ACTION_OF['issues.create'].card, CHAT_ACTION_OF['today.attention'].card]).toEqual([true, false]);
   });
@@ -91,16 +93,16 @@ describe('what the chat offers', () => {
     const onlyReplies = chatActionsFor(['reply-comment']);
 
     // Assert
-    expect(withBox).toEqual(['comment.post', 'page.actions']);
+    expect(withBox).toEqual(['comment.post', ...CHAT_READS]);
     expect(onlyReplies).not.toContain('comment.post');
     expect(CHAT_ACTION_OF['comment.post']).toEqual({ action: 'comment', card: true });
   });
 
-  it('offers nothing to ask but reading the page when the page offers nothing', () => {
+  it('offers nothing to ask but reading when the page offers nothing', () => {
     // Act
     const offered = chatActionsFor([]);
 
     // Assert
-    expect(offered).toEqual(['page.actions']);
+    expect(offered).toEqual(CHAT_READS);
   });
 });
