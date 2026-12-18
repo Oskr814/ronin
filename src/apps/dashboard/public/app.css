@@ -12220,6 +12220,38 @@ html.ws-change .bar-s {
   gap: var(--s-2);
   margin-top: var(--s-1);
 }
+/* A card of the chat (#1081): what goes out in the person's name, whole,
+   the notes under it, and how it ended at the foot. */
+.cv-card .tot {
+  margin-right: auto;
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cv-card .tot.crit {
+  color: var(--crit);
+}
+.cv-card .cv-said {
+  padding: var(--s-2) var(--s-3);
+  border-left: 2px solid var(--rule);
+  background: var(--raise);
+  border-radius: 0 6px 6px 0;
+}
+.cv-card .cv-said > b {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.cv-card .cv-notes {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.cv-card.done {
+  background: transparent;
+}
 /* The box, fixed at the foot while the conversation scrolls under it:
    rounded, on the page's own background around it, growing with the text
    up to about ten lines (24 px each) and only then scrolling. */

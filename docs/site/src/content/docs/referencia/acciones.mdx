@@ -39,6 +39,16 @@ En un issue, las acciones de pull request van al pull request de su slice que av
 
 El menú no repite lo que la ficha ya tiene en otro lugar. **Aprobar**, **Pedir cambios**, **Mergear** y **Cerrar** van en el encabezado ([Decidir un pull request](/ronin/guias/decidir-un-pr/#las-decisiones)), y **Resolver conversación**, en cada conversación de Archivos. Salen de la misma lista que el menú: cada botón aparece solo cuando esa lista lo ofrece, y el chat con ronin ofrece lo mismo.
 
+### Desde el chat
+
+En el chat de un issue o de un pull request, puedes pedirle a ronin lo que los botones de la ficha te dejan hacer, y nada más. ronin no aprueba, no mergea ni cierra nada por su cuenta:
+
+- **Aprobar**, **Pedir cambios**, **Mergear**, **Cerrar**, **Aprobar el spec** y **Delegar a ronin** dejan una tarjeta en la conversación, después de la respuesta de ronin. Dice qué se va a hacer, el texto entero que va a quedar en GitHub a tu nombre y lo que conviene saber (por ejemplo, que cerrar el pull request no cierra su issue). Solo quien lo pidió la confirma, con el mismo botón de la ficha, o la cancela. Lo hace a su nombre, como si usara el botón.
+- **Resolver conversación** y **Levantar** o **Bajar la preview** se hacen en el momento, y quedan como un paso de la respuesta.
+- Desde un issue, lo que es del pull request va al pull request de su slice.
+
+Cada tarjeta muestra cómo terminó: hecha, cancelada, reemplazada por otra, sin efecto con el motivo (por ejemplo, si llegaron commits nuevos antes de aprobar) o fallida, con **Volver a intentar**, que deja otra tarjeta para confirmar. Si alguien usa el botón de la ficha, la tarjeta pendiente de esa acción queda hecha. ronin se entera de cómo terminó en su respuesta siguiente.
+
 ## Antes de pedirla
 
 Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el diálogo se cierra y el pedido aparece en la cabecera, *en cola*, sin esperar a nadie. Lo que ronin responde queda en la pestaña **Corridas**. Si mientras tanto la acción dejó de aplicar (el pull request se cerró), el diálogo vuelve con tu texto y te dice por qué. En **Delegar**, **Marcar como hecho**, **Descartar** y **Cerrar el issue**, el diálogo muestra el comentario que va a quedar en GitHub a tu nombre.

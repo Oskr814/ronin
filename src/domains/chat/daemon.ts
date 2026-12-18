@@ -152,7 +152,7 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
   // What the agent may ask for with `ronin-act` (#1081): the API checks it
   // and does it, or leaves a card for whoever wrote the message.
   const repo = activeRepo().productRepo;
-  const acting = await startChatActions({ conversation: conversation.id, repo, label: `chat ${conversation.id}` });
+  const acting = await startChatActions({ conversation: conversation.id, repo, label: `chat ${conversation.id}`, onDone: (step) => told.current?.step(step) });
   const chat = new ChatConversation({
     db,
     conversation,

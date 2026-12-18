@@ -43,7 +43,16 @@ export interface ChatActionsOptions {
   // The waits of wait.ts, shorter in the tests.
   wait?: { takeMs?: number; runMs?: number; pollMs?: number };
   fromRun?: (clientPort: number, serverPort: number, root: number) => boolean;
+  // What was done at once, as a step of the answer under way.
+  onDone?: (step: string) => void;
 }
+
+// What has no card is a step of the answer: what it did.
+const DONE_STEPS: Record<string, string> = {
+  'resolve-thread': 'Resolvió una conversación del código',
+  preview: 'Levantó la preview',
+  'preview-stop': 'Bajó la preview',
+};
 
 // page.actions too needs an item to read: the API leaves it when there's one.
 const offers = (asked: ChatAsked, name: string) => {
@@ -98,7 +107,10 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       });
       log.info(`[${opts.label}] pidió ${action.name} para ${asked.by} (${row.id})`);
 
-      return answerOf(await waitChatAction(db, row.id, opts.wait));
+      const ended = await waitChatAction(db, row.id, opts.wait);
+      if (ended.status === 'done' && DONE_STEPS[id]) opts.onDone?.(DONE_STEPS[id]);
+
+      return answerOf(ended);
     },
   });
 

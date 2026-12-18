@@ -100,6 +100,8 @@ export class ChatConversation {
   private key = newKey();
   // Since when the cards' news are told: its session's last turn.
   private newsSince: string;
+  // The steps of the answer under way.
+  private steps: StepLog | null = null;
   private choice: AgentChoice;
   private readonly inbox: Inbox<ChatMessage>;
   private readonly live: LiveText;
@@ -149,6 +151,11 @@ export class ChatConversation {
     this.missed = true;
 
     return this.inbox.relay();
+  }
+
+  // What was done at once while it answers (#1081): a step of the answer.
+  step(line: string): void {
+    this.steps?.add(line);
   }
 
   // The person stops the answer under way; the conversation goes on.
@@ -212,6 +219,7 @@ export class ChatConversation {
       status: 'working',
     });
     const steps = new StepLog((lines) => updateMessage(db, conversation, n, { steps: lines }));
+    this.steps = steps;
     this.live.start(n);
     this.init.actions?.asking(askedOf(taken, this.login));
 
@@ -223,6 +231,7 @@ export class ChatConversation {
     }
     this.live.end();
     steps.end();
+    this.steps = null;
 
     // What was told meanwhile: read, it was answered here; not read, the agent answers it next.
     const { read, unread } = await this.inbox.close(Boolean(result.unheard));
