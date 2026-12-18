@@ -5,7 +5,7 @@ import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
 import { preloadPages } from './lazy.js';
 import { Context } from './context/Context.js';
-import { chatClass, hideChat, setWideShown, toggleChat } from './state/chat.js';
+import { chatClass, hideChat, setQuietShown, setWideShown, toggleChat } from './state/chat.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssue, Relogin, Toast } from './Overlays.js';
 import { Login } from './Login.js';
@@ -169,6 +169,7 @@ export function Shell() {
   }, []);
   const at = S.booted && S.snap ? route() : null;
   setWideShown(at?.wide ?? false);
+  setQuietShown(at?.quiet ?? null);
 
   return (
     <ShellContext.Provider value={shellActions}>
