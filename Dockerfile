@@ -92,6 +92,9 @@ COPY prompts ./prompts
 # ronin's skills and the agent's client for its actions (#257).
 COPY plugin ./plugin
 COPY --chmod=755 bin ./bin
+# Codex runs each command in a login shell (`bash -lc`), and /etc/profile
+# sets PATH again: the agent's commands go where that PATH finds them too.
+RUN ln -s /app/bin/ronin-act /usr/local/bin/ronin-act && ln -s /app/bin/ronin-git /usr/local/bin/ronin-git
 COPY templates ./templates
 COPY .env.example ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
