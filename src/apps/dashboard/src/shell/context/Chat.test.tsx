@@ -181,6 +181,33 @@ describe('the chat in the right column (#1078)', () => {
     await waitFor(() => expect(posts.map((p) => [p.path, p.body])).toContainEqual(['/api/chat/c1/read', JSON.stringify({ n: 3 })]));
   });
 
+  it('marks as read the answer to a new conversation of the workspace once it ends in view, not while it is written', async () => {
+    // Arrange
+    await open('/');
+    fireEvent.change((await waitFor(() => box()))!, { target: { value: '¿Qué falta?' } });
+    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+    chat = chatView({
+      id: 'c9',
+      kind: 'workspace',
+      messages: [message(1, 'ana-dev', '¿Qué falta?', { status: 'taken' }), message(2, null, '', { status: 'working' })],
+      session: { ...chatView().session, working: 2 },
+    });
+    answerSend(json({ conversation: 'c9', n: 1 }, 201));
+    await waitFor(() => expect(document.querySelector('.ctx .msg[data-n="2"]')).not.toBeNull());
+    const marked = () => posts.filter((p) => p.path === '/api/chat/c9/read').map((p) => p.body);
+    const whileWritten = marked();
+    chat = chatView({ id: 'c9', kind: 'workspace', unread: true, messages: [message(1, 'ana-dev', '¿Qué falta?'), message(2, null, 'Falta el envío.')] });
+    const { queryClient } = await import('../state.js');
+
+    // Act
+    await queryClient.invalidateQueries({ queryKey: ['chat', 'workspace'] });
+
+    // Assert
+    await screen.findByText('Falta el envío.');
+    expect(whileWritten).toEqual([]);
+    await waitFor(() => expect(marked()).toEqual([JSON.stringify({ n: 2 })]));
+  });
+
   it('sends with Ctrl+Enter to the open item, with its id, and shows the message before the answer', async () => {
     // Arrange
     await open('/northwind/shoppingcart/issues/14');
