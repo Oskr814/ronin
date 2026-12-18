@@ -31,7 +31,12 @@ const base = (path: string) => path.split('/').at(-1) ?? path;
 
 // Null with why, for one that isn't of this PR.
 export async function repliesOf(person: Person, row: Pick<ChatAction, 'item' | 'input'>): Promise<Replies | { why: string }> {
-  const asked = (row.input.replies ?? []) as Array<{ comment: string; text: string }>;
+  // Held till the changes went (#1080): each answer says the commit that has them, which GitHub links.
+  const commit = typeof row.input.commit === 'string' ? row.input.commit : null;
+  const asked = ((row.input.replies ?? []) as Array<{ comment: string; text: string }>).map((r) => ({
+    ...r,
+    text: commit ? `${r.text}\n\nCommit: ${commit}` : r.text,
+  }));
   const [files, ctx] = await Promise.all([filesContext(person.access, row.item), itemContext(person.access, row.item)]);
   const pr = ctx?.detail.pr;
   if (!files || !pr) return { why: 'Esa página ya no tiene un pull request.' };

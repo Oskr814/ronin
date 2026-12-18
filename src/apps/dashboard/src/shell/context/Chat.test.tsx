@@ -500,6 +500,25 @@ describe("ronin's cards in the chat (#1081)", () => {
     ]);
   });
 
+  it('says an answer held for the changes goes when they are sent, with Cancelar only for who asked (#1080)', async () => {
+    // Arrange
+    const held = { action: 'reply-comment', status: 'held', title: 'Responder en el pull request #27', button: 'Publicar', canConfirm: false };
+    chat = withCards(
+      card('h1', { ...held, outcome: 'Sale cuando se envíen los cambios.' }),
+      card('h2', { ...held, askedBy: 'luis-qa', outcome: 'Sale cuando se envíen los cambios.' }),
+    );
+
+    // Act
+    await shownCard('h2');
+
+    // Assert
+    const foot = (id: string) => [cardOf(id)!.querySelector('.tot')?.textContent, [...cardOf(id)!.querySelectorAll('button')].map((b) => b.textContent)];
+    expect(['h1', 'h2'].map(foot)).toEqual([
+      ['Sale cuando se envíen los cambios.', ['Cancelar']],
+      ['Sale cuando se envíen los cambios.', []],
+    ]);
+  });
+
   it('confirms through the route and draws the card as it came back', async () => {
     // Arrange
     chat = withCards(card('k1'));

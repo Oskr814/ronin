@@ -84,7 +84,9 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
 export async function cancelChatAction(person: Person, id: string): Promise<Answered> {
   const login = person.session.login;
   const row = await cardFor(person, id);
-  const cancelled = row.status === 'pending' ? await moveChatAction(getDb(), id, ['pending'], 'cancelled', { decidedBy: login }) : null;
+  // An answer held for the changes too (#1080): it won't go out when they're sent.
+  const open = row.status === 'pending' || row.status === 'held';
+  const cancelled = open ? await moveChatAction(getDb(), id, ['pending', 'held'], 'cancelled', { decidedBy: login }) : null;
 
   return cancelled ? answered(cancelled, login) : asItIs(id, login, NOT_PENDING);
 }
