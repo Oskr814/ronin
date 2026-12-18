@@ -75,7 +75,9 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
   // Every preview up has its chat (#898, part 6c).
   const db = getDb();
   if (!db) return;
-  const up = (await listPreviewStates()).filter((s) => s.status === 'up' && heads.has(s.prNumber)).map((s) => s.prNumber);
+  const up = (await listPreviewStates())
+    .filter((s) => s.status === 'up' && heads.has(s.prNumber))
+    .map((s) => ({ pr: s.prNumber, ...(s.by ? { by: s.by } : {}) }));
   await sweepPreviewChats(db, activeRepo().productRepo, up);
 }
 

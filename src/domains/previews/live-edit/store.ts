@@ -227,6 +227,7 @@ export interface SessionPatch {
   leftoverState?: LeftoverState;
   closeReason?: CloseReason;
   closedBy?: string;
+  owner?: string;
 }
 
 export async function updateSession(db: Db, id: string, patch: SessionPatch): Promise<void> {
@@ -254,6 +255,7 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.leftoverState) set.leftover_state = patch.leftoverState;
   if (patch.closeReason) set.close_reason = patch.closeReason;
   if (patch.closedBy) set.closed_by = patch.closedBy;
+  if (patch.owner) set.owner = patch.owner;
   if (Object.keys(set).length === 0) return;
 
   const row = await db.updateTable('live_sessions').set(set).where('id', '=', id).returning(['repo', 'pr_number']).executeTakeFirst();

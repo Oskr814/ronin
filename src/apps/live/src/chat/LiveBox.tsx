@@ -5,9 +5,9 @@ import { post, Refused, sendMessage, type LiveChatView, type Mode } from './api.
 
 // The box under the preview's chat (#1084), the conversation's own
 // (ui/components/conversation/Composer.tsx): what's written goes with the
-// page open and the element pointed at. Who edits the preview asks in
-// Cambiar, and the app reloads with what ronin changes; who can't, asks in
-// Preguntar, or only reads.
+// page open and the element pointed at. Who brought the preview up asks in
+// Cambiar, and the app reloads with what ronin changes; anyone else who can
+// write asks in Preguntar, and the rest only read.
 
 export interface BoxProps {
   view: LiveChatView;
@@ -63,10 +63,16 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
   const conversation = view.id;
   // The changes not sent are theirs when nobody else holds the PR.
   const theirs = live.unsent.count > 0 && live.held === null;
+  // Only who brought the preview up changes it from here (#1084).
+  const others = live.owner !== null && live.owner.toLowerCase() !== live.me.toLowerCase();
 
   return (
     <div className="lc-ft">
-      {live.held && <div className="lc-note">{live.held}. Mientras tanto, ronin responde preguntas.</div>}
+      {others ? (
+        <div className="lc-note">La preview es de {live.owner}: aquí ronin responde preguntas.</div>
+      ) : (
+        live.held && <div className="lc-note">{live.held}. Mientras tanto, ronin responde preguntas.</div>
+      )}
       {theirs && (
         <div className="lc-unsent">
           <b>{live.unsent.count === 1 ? '1 cambio sin enviar' : `${live.unsent.count} cambios sin enviar`}</b>

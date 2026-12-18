@@ -10,6 +10,7 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { getChatAction } from '@domains/chat/actions/store.js';
 import { stopAnswer } from '@domains/chat/lifecycle.js';
 import { markRead } from '@domains/chat/store.js';
+import { previewOwner } from '@domains/previews/live-edit/launch.js';
 import type { LiveSession } from '@domains/previews/live-edit/types.js';
 import { ensureCompanion } from '@domains/review/companion/launch.js';
 import { askChangeAction, ChangeRefused, changeRefusal, pendingChanges } from '@domains/review/companion/changes-store.js';
@@ -45,6 +46,9 @@ export interface LivePart {
   item: string;
   // Who looks: their messages go on the right.
   me: string;
+  // Who brought the preview up: only they change the app from here (#1084).
+  // Null for a preview that doesn't say: as in the dashboard, then.
+  owner: string | null;
   // Who looks may change the app from here (Cambiar).
   edits: boolean;
   // Why not, when they could write: someone else has changes not sent.
@@ -66,6 +70,16 @@ const itemOf = (live: LiveSession) => `${live.repo}#${live.prNumber}`;
 
 const viewer = (c: Context<LiveRelayEnv>): Viewer => ({ access: c.env.access, login: c.env.session.login });
 
+// Whether `login` may change the app from the preview: the one who brought
+// it up (both logins of ronin's), or anyone when the preview doesn't say.
+function ownsPreview(live: LiveSession, login: string): boolean {
+  const owner = previewOwner(live);
+
+  return owner === null || owner.toLowerCase() === login.toLowerCase();
+}
+
+export const notOwner = (owner: string) => `La preview es de ${owner}: desde aquí, solo esa persona pide cambios.`;
+
 // The conversation's id, once anybody wrote in it.
 async function conversationOf(c: Context<LiveRelayEnv>, db: Db): Promise<string | null> {
   return (await itemViewed(viewer(c), db, itemOf(c.env.live)))?.conversation?.id ?? null;
@@ -78,7 +92,8 @@ async function livePart(db: Db, live: LiveSession, login: string, view: ChatView
   return {
     item: itemOf(live),
     me: login,
-    edits: view.canWrite && view.options.change.allowed && held === null,
+    owner: previewOwner(live),
+    edits: ownsPreview(live, login) && view.canWrite && view.options.change.allowed && held === null,
     held,
     unsent: { count: pending.length, by: pending[0]?.askedBy ?? null },
     cards: [...PREVIEW_CARDS],
@@ -116,6 +131,8 @@ export function liveRelayRoutes({ wake }: { wake?: Wake } = {}) {
       // Only its conversation: the item is the preview's, whatever came.
       const { conversation: _, ...fields } = form.fields;
       if (fields.mode === 'change') {
+        if (!ownsPreview(c.env.live, c.env.session.login)) throw new DomainError(notOwner(previewOwner(c.env.live)!), { status: 409 });
+
         const held = await changeRefusal(getDb(), c.env.live.repo, c.env.live.prNumber, c.env.session.login);
         if (held) throw new DomainError(`${held}.`, { status: 409 });
       }

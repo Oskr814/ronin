@@ -15,6 +15,8 @@ export type PreviewWorkerRequest =
       args?: string;
       // The command asked from the tablero (#446), to answer there.
       command?: string;
+      // Who asked for it (a login of ronin's): the preview is theirs (`by`).
+      by?: string;
     }
   | { repo: string; prNumber: number; action: 'update' };
 
@@ -58,6 +60,9 @@ export interface PreviewState {
   updatedAt?: string;
   // Asked from the tablero (#446): its updates are told there, not on the PR.
   origin?: 'tablero';
+  // Who brought it up last (a login of ronin's): only they change it from
+  // its chat (#1084). A preview brought up before this doesn't say.
+  by?: string;
   // Who to log in as and what was prepared to try the PR with (#518): the
   // tablero shows them in the item's Preview tab. `data` is what the latest
   // preparation left: an update's added to the first's.

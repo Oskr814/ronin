@@ -166,6 +166,8 @@ export async function startPreview(
       ...(config.previewPrepareData && !seeded ? { preparing: true } : {}),
       ...(seeded ? { data: seeded } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
+      // Until the worker says who asked this time (worker.ts, handOver).
+      ...(existing?.by ? { by: existing.by } : {}),
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
       timings: { kind: 'start', at: began.toISOString(), steps: session.steps ?? [], urlMs: Date.now() - began.getTime() },
     };

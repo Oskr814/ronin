@@ -49,10 +49,12 @@ const member = (acciones = true): Access => ({
   admin: false,
   repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: true, acciones, desplegar: false } }],
 });
-const LIVE = { id: 'vivo1', repo: REPO, prNumber: 51 } as LiveSession;
+const LIVE = { id: 'vivo1', repo: REPO, prNumber: 51, owner: 'ronin' } as LiveSession;
+// The session the process asks for: one brought up before #1084 says nobody.
+let live = LIVE;
 
 const call = (path: string, init?: RequestInit, login = 'ana-dev', access = member()) =>
-  liveRelayRoutes().request(path, init, { session: { login, token: 't' }, access, live: LIVE } as never);
+  liveRelayRoutes().request(path, init, { session: { login, token: 't' }, access, live } as never);
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 let sent = 0;
 const write = (fields: Record<string, string>, login?: string, access?: Access) =>
@@ -72,6 +74,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the preview's chat, through its process", (
 
   beforeEach(async () => {
     launched.length = 0;
+    live = LIVE;
     await db!.deleteFrom('pr_changes').execute();
     await db!.deleteFrom('conversations').execute();
   });
@@ -125,6 +128,39 @@ describe.skipIf(!TEST_DATABASE_URL)("the preview's chat, through its process", (
     expect(mine.live).toMatchObject({ edits: false, unsent: { count: 1, by: 'luis-qa' } });
     expect(mine.live.held).toContain('luis-qa');
     expect([theirs.canWrite, theirs.live.edits, theirs.live.held]).toEqual([false, false, null]);
+  });
+
+  it('lets only who brought the preview up change it from there: anyone else asks, and Cambiar is refused with whose it is', async () => {
+    // Arrange
+    live = { ...LIVE, owner: 'Ana-Dev' };
+
+    // Act
+    const owner = await write({});
+    const other = await write({}, 'luis-qa');
+    const asking = await write({ mode: 'ask', text: '¿Qué cambió?' }, 'luis-qa');
+    const ownerView = await read();
+    const otherView = await read('luis-qa');
+
+    // Assert
+    expect([owner.status, other.status, asking.status]).toEqual([201, 409, 201]);
+    expect(((await other.json()) as { error: string }).error).toBe('La preview es de Ana-Dev: desde aquí, solo esa persona pide cambios.');
+    expect(ownerView.live).toMatchObject({ owner: 'Ana-Dev', edits: true });
+    expect(otherView.live).toMatchObject({ owner: 'Ana-Dev', edits: false, held: null });
+    expect(otherView.canWrite).toBe(true);
+    expect(otherView.messages.map((m) => [m.login, m.mode])).toEqual([
+      ['ana-dev', 'change'],
+      ['luis-qa', 'ask'],
+    ]);
+  });
+
+  it('leaves Cambiar to anyone who could change the branch when the preview says nobody brought it up', async () => {
+    // Act
+    const changing = await write({}, 'luis-qa');
+    const view = await read('luis-qa');
+
+    // Assert
+    expect(changing.status).toBe(201);
+    expect(view.live).toMatchObject({ owner: null, edits: true });
   });
 
   it("confirms only the preview's own cards, of its conversation", async () => {

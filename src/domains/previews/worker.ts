@@ -32,6 +32,7 @@ import { createCommand, finishCommand, noteCommand, startCommand } from '@platfo
 import { install } from '@platform/config/reach.js';
 import { ensurePreviewChat } from './live-edit/launch.js';
 import { commentOnPreviewChange, readPreviewChange } from './preview/change.js';
+import { patchPreview } from './preview/state.js';
 
 const request = workerRequest<PreviewWorkerRequest>();
 
@@ -125,10 +126,14 @@ async function run(): Promise<void> {
 // what was added for the new commits.
 async function handOver(result: PreviewResult): Promise<void> {
   await reply(renderPreviewReady(result, config.githubLogin, config.previewTtlMinutes));
+  // Theirs from now on, whoever's it was (#1084).
+  const by = request.action === 'up' ? request.by : undefined;
+  if (by)
+    await patchPreview(request.prNumber, { by }).catch((error) => log.error(`preview pull request #${request.prNumber}: no se guardó quién la levantó`, error));
   // With its chat (#898, part 6c); if it can't start now, the sweep tries.
   const db = getDb();
   if (db)
-    await ensurePreviewChat(db, request.repo, request.prNumber).catch((error) =>
+    await ensurePreviewChat(db, request.repo, request.prNumber, by).catch((error) =>
       log.error(`preview pull request #${request.prNumber}: no arrancó su chat`, error),
     );
   if (!result.pendingData) return;
