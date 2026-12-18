@@ -91,25 +91,21 @@ export function changeOps(at: ChangeAt): ChangeOps {
       commit: async (reply, fix) => {
         const { text, subject } = changeReply(reply);
         try {
-          const { made, cost } = await commitAsked(checkout, {
+          const made = await commitAsked(checkout, {
             edited,
             subject,
             body: `Pedido por @${login} desde el chat de ronin: ${request.split('\n')[0]!.slice(0, 200)}`,
             branch,
             label: `${at.label}, cambio de ${login}`,
-            fix: async (output) => {
-              const fixed = await fix(hookText(output));
-
-              return { ok: fixed.ok, cost: fixed.costUsd };
-            },
+            fix: (output) => fix(hookText(output)),
           });
           if (!made) {
-            await finishChange(db, id, { status: 'nothing', reply: text, costUsd: cost });
+            await finishChange(db, id, { status: 'nothing', reply: text });
 
             return { text, line: null };
           }
 
-          await finishChange(db, id, { status: 'done', reply: text, subject, commitSha: made.sha, files: made.files, costUsd: cost });
+          await finishChange(db, id, { status: 'done', reply: text, subject, commitSha: made.sha, files: made.files });
           log.info(`${at.label}: cambio ${made.sha.slice(0, 7)} de ${login} (${made.files.length} archivos), sin enviar`);
 
           return { text, line: `Quedó en el commit \`${made.sha.slice(0, 7)}\`, sin enviar: «${subject}».` };

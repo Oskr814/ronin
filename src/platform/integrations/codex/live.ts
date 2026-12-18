@@ -176,7 +176,7 @@ export class LiveCodex implements LiveAgent {
   // `hooks.onText`: its text as it comes (partialText), like Claude's (#958).
   // It has no tell or follow: app-server takes a message only as a new turn.
   ask(text: string, onStep: (line: string) => void, onEdit: (path: string) => void = () => {}, hooks: TurnHooks = {}): Promise<TurnResult> {
-    const refused = (reply: string) => Promise.resolve({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
+    const refused = (reply: string) => Promise.resolve({ ok: false, reply, durationMs: 0, interrupted: false });
     if (!this.child || !this.thread) return refused('el agente de la sesión no está corriendo');
     if (this.turn) return refused('el agente todavía está con el pedido anterior');
 
@@ -402,6 +402,6 @@ export class LiveCodex implements LiveAgent {
     if (!turn) return;
 
     this.turn = null;
-    turn.resolve({ ok: r.ok, reply: r.reply, costUsd: null, durationMs: Date.now() - turn.started, interrupted: turn.interrupted });
+    turn.resolve({ ok: r.ok, reply: r.reply, durationMs: Date.now() - turn.started, interrupted: turn.interrupted });
   }
 }

@@ -263,7 +263,6 @@ export function requestDetail(r: PortalRequest, user: PortalUser | undefined, en
     scope,
     activity: activity(r, own),
     runs: [...own].sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-    costUsd: own.reduce((sum, run) => sum + (run.costUsd ?? 0), 0),
   };
 }
 

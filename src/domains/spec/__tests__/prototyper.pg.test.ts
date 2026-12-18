@@ -14,7 +14,7 @@ import { newSession } from './conversation-helpers.js';
 // A spec's prototype in HTML (#931): written by an agent of the spec's
 // process in the spec's folder, kept as a version for the dashboard.
 
-const answered = (reply: string): TurnResult => ({ ok: true, reply, costUsd: 0.01, durationMs: 3000, interrupted: false });
+const answered = (reply: string): TurnResult => ({ ok: true, reply, durationMs: 3000, interrupted: false });
 
 describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
   let db: Db;

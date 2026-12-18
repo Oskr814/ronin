@@ -70,7 +70,6 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
     worktree: String(start.worktree ?? ''),
     startedAt: String(start.startedAt),
     ...(end ? { endedAt: String(end.endedAt), durationMs: Number(end.durationMs) } : {}),
-    ...(typeof end?.costUsd === 'number' ? { costUsd: end.costUsd } : {}),
     ...(typeof end?.error === 'string' ? { error: end.error } : {}),
     state: end ? (end.outcome as RunOutcome) : pidAlive(start.pid) ? 'running' : 'cut',
     steps: steps.length,

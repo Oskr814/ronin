@@ -52,14 +52,13 @@ export function syntheticLimit(text = "You've hit your session limit · resets 1
   });
 }
 
-export function result(opts: { text: string; sessionId: string; costUsd?: number; isError?: boolean }): string {
+export function result(opts: { text: string; sessionId: string; isError?: boolean }): string {
   return JSON.stringify({
     type: 'result',
     subtype: 'success',
     is_error: opts.isError ?? false,
     result: opts.text,
     session_id: opts.sessionId,
-    total_cost_usd: opts.costUsd ?? 0.12,
     num_turns: 3,
     usage: { input_tokens: 1200, output_tokens: 340, cache_read_input_tokens: 5000, cache_creation_input_tokens: 800 },
   });

@@ -1,10 +1,10 @@
 import type { ItemView } from '@apps/dashboard/src/shell/hooks.js';
-import { duration, money, runTitle } from '@apps/dashboard/src/lib/runs.js';
+import { duration, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { runsOf } from '@apps/dashboard/src/pages/item/model.js';
 import { totalsOf } from './model.js';
 
 // At the top of the Corridas tab: the run shown (the latest, unless another
-// was opened) with what it ran on and what it cost, and what the item's add
+// was opened) with what it ran on and how long it took, and what the item's add
 // up to.
 export function RunSummary({ v }: { v: ItemView }) {
   const runs = runsOf(v);
@@ -38,12 +38,6 @@ export function RunSummary({ v }: { v: ItemView }) {
           <>
             <dt>Duró</dt>
             <dd>{duration(run.durationMs)}</dd>
-          </>
-        ) : null}
-        {run.costUsd !== undefined ? (
-          <>
-            <dt>Costo</dt>
-            <dd>{money(run.costUsd)}</dd>
           </>
         ) : null}
         <dt>Worktree</dt>

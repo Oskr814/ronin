@@ -39,7 +39,6 @@ export function describeAgentContract(name: string, makeHarness: () => Promise<A
       expect(['succeeded', 'failed', 'timed_out']).toContain(result.status);
       expect(typeof result.output).toBe('string');
       expect(result.durationMs).toBeGreaterThanOrEqual(0);
-      expect(result.costUsd === null || result.costUsd >= 0).toBe(true);
     });
 
     it('no corre lo que pide una capacidad que no tiene', async (ctx) => {

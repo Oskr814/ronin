@@ -83,7 +83,6 @@ const STEP_PERSIST_MS = 1000;
 export class SpecConversation {
   private discarded: string[] = [];
   private turns = 0;
-  private costBase: number;
   private agentMs: number;
   private readonly changedIn = new Map<string, number>();
   // The process is going (stopped, or the runner): the turn under way isn't an answer.
@@ -123,7 +122,6 @@ export class SpecConversation {
       answer: (taken, prompt, firstSteps) => this.answer(taken, prompt, firstSteps),
       notice: (text) => this.notice(text),
     });
-    this.costBase = init.session.costUsd;
     this.agentMs = init.session.agentMs;
     for (const f of init.session.files) if (f.changedIn !== null) this.changedIn.set(f.path, f.changedIn);
   }
@@ -386,8 +384,6 @@ export class SpecConversation {
     this.agentMs += result.durationMs;
     await updateSession(db, session.id, {
       files,
-      // Each turn's process says what it cost: the session's is their sum.
-      ...(result.costUsd !== null ? { costUsd: (this.costBase += result.costUsd) } : {}),
       agentMs: this.agentMs,
       ...(agent.sessionId ? { agentSession: agent.sessionId } : {}),
       active: true,

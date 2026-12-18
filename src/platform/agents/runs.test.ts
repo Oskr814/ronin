@@ -29,14 +29,14 @@ function start(runId: string, extra: Record<string, unknown> = {}): RunLine {
 }
 
 describe('summarizeRun', () => {
-  it('takes its outcome, cost and last step from the record', () => {
+  it('takes its outcome, duration and last step from the record', () => {
     const summary = summarizeRun([
       start('20261016T100000-implement-slice-879-aaaa', { sliceIndex: 1, sliceTitle: 'Validar stock' }),
       { type: 'text', text: 'Arranco' },
       { type: 'tool', name: 'Bash', summary: '$ pnpm test' },
-      { type: 'run_end', endedAt: '2026-10-16T10:06:00.000Z', durationMs: 360000, outcome: 'ok', costUsd: 0.4 },
+      { type: 'run_end', endedAt: '2026-10-16T10:06:00.000Z', durationMs: 360000, outcome: 'ok' },
     ]);
-    expect(summary).toMatchObject({ state: 'ok', costUsd: 0.4, durationMs: 360000, steps: 2, lastStep: '$ pnpm test', sliceTitle: 'Validar stock' });
+    expect(summary).toMatchObject({ state: 'ok', durationMs: 360000, steps: 2, lastStep: '$ pnpm test', sliceTitle: 'Validar stock' });
   });
 
   it('keeps the group a run is a step of, and nothing for one that is not', () => {

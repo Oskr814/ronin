@@ -12,7 +12,7 @@ const { changeUnderWay, failChatChanges, startChatChange } = await import('../ch
 
 const REPO = 'northwind/shoppingcart';
 const PR = 12;
-const DONE = { status: 'done' as const, reply: 'Cambié el texto.', subject: 'El botón dice Pagar', commitSha: 'ccc333', files: ['cart.tsx'], costUsd: 0.03 };
+const DONE = { status: 'done' as const, reply: 'Cambié el texto.', subject: 'El botón dice Pagar', commitSha: 'ccc333', files: ['cart.tsx'] };
 
 describe.skipIf(!TEST_DATABASE_URL)('the changes asked in the chat', () => {
   let db: Db;

@@ -165,21 +165,18 @@ async function main(): Promise<void> {
       };
       let first = true;
       let kept = false;
-      let costSoFar = 0;
       // Said to the agent: the first message of the process opens with who it is.
       const say = async (text: string, prFiles: ChangedFile[], onEdit?: (path: string) => void) => {
         const said = first ? `${opening({ repo, pr, branch: head.branch, resumed: Boolean(reading.resume), files: prFiles })}\n\n---\n\n${text}` : text;
         first = false;
         const result = await (onEdit ? await editor() : live).ask(said, () => {}, onEdit);
         answered = true;
-        const cost = result.costUsd !== null ? result.costUsd - costSoFar : null;
-        if (result.costUsd !== null) costSoFar = result.costUsd;
         if (!kept && live.sessionId) {
           kept = true;
           await keepReading(reading, live.sessionId).catch((error) => log.error(`compañero ${repo}#${pr}: no se pudo guardar su sesión`, error));
         }
 
-        return { ...result, cost };
+        return result;
       };
       // The clone at the asked head, if the branch moved since it was opened.
       const cloneAt = async (sha: string) => {
@@ -230,7 +227,7 @@ async function main(): Promise<void> {
         ask: async (text, onEdit) => {
           const result = await say(text, [], onEdit);
 
-          return { ok: result.ok, reply: result.reply, cost: result.cost };
+          return { ok: result.ok, reply: result.reply };
         },
       });
       // A run has the workshop: changes and actions wait until then.

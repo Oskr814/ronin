@@ -508,14 +508,12 @@
    "failed": 3,
    "usageLimit": 1,
    "medianMs": 960000,
-   "p90Ms": 4500000,
-   "costUsd": 4.25
+   "p90Ms": 4500000
   },
   "yesterday": {
    "runs": 10,
    "ok": 8,
-   "finished": 10,
-   "costUsd": 3.9
+   "finished": 10
   },
   "week": [
    {
@@ -523,56 +521,49 @@
     "runs": 4,
     "ok": 3,
     "finished": 4,
-    "medianMs": 540000,
-    "costUsd": 1.2
+    "medianMs": 540000
    },
    {
     "day": "2026-10-16",
     "runs": 9,
     "ok": 8,
     "finished": 9,
-    "medianMs": 840000,
-    "costUsd": 3.4
+    "medianMs": 840000
    },
    {
     "day": "2026-10-17",
     "runs": 3,
     "ok": 3,
     "finished": 3,
-    "medianMs": 360000,
-    "costUsd": 0.8
+    "medianMs": 360000
    },
    {
     "day": "2026-10-18",
     "runs": 12,
     "ok": 9,
     "finished": 11,
-    "medianMs": 1200000,
-    "costUsd": 5.1
+    "medianMs": 1200000
    },
    {
     "day": "2026-10-19",
     "runs": 7,
     "ok": 6,
     "finished": 7,
-    "medianMs": 660000,
-    "costUsd": 2.2
+    "medianMs": 660000
    },
    {
     "day": "2026-10-20",
     "runs": 10,
     "ok": 8,
     "finished": 10,
-    "medianMs": 780000,
-    "costUsd": 3.9
+    "medianMs": 780000
    },
    {
     "day": "2026-10-21",
     "runs": 11,
     "ok": 8,
     "finished": 10,
-    "medianMs": 960000,
-    "costUsd": 4.25
+    "medianMs": 960000
    }
   ],
   "cycles": [
@@ -797,14 +788,12 @@
    "failed": 0,
    "usageLimit": 0,
    "medianMs": null,
-   "p90Ms": null,
-   "costUsd": 0
+   "p90Ms": null
   },
   "yesterday": {
    "runs": 10,
    "ok": 8,
-   "finished": 10,
-   "costUsd": 3.9
+   "finished": 10
   },
   "week": [
    {
@@ -812,56 +801,49 @@
     "runs": 4,
     "ok": 3,
     "finished": 4,
-    "medianMs": 540000,
-    "costUsd": 1.2
+    "medianMs": 540000
    },
    {
     "day": "2026-10-16",
     "runs": 9,
     "ok": 8,
     "finished": 9,
-    "medianMs": 840000,
-    "costUsd": 3.4
+    "medianMs": 840000
    },
    {
     "day": "2026-10-17",
     "runs": 3,
     "ok": 3,
     "finished": 3,
-    "medianMs": 360000,
-    "costUsd": 0.8
+    "medianMs": 360000
    },
    {
     "day": "2026-10-18",
     "runs": 12,
     "ok": 9,
     "finished": 11,
-    "medianMs": 1200000,
-    "costUsd": 5.1
+    "medianMs": 1200000
    },
    {
     "day": "2026-10-19",
     "runs": 7,
     "ok": 6,
     "finished": 7,
-    "medianMs": 660000,
-    "costUsd": 2.2
+    "medianMs": 660000
    },
    {
     "day": "2026-10-20",
     "runs": 10,
     "ok": 8,
     "finished": 10,
-    "medianMs": 780000,
-    "costUsd": 3.9
+    "medianMs": 780000
    },
    {
     "day": "2026-10-21",
     "runs": 11,
     "ok": 8,
     "finished": 10,
-    "medianMs": 960000,
-    "costUsd": 4.25
+    "medianMs": 960000
    }
   ],
   "cycles": []

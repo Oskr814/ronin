@@ -10,7 +10,7 @@ const OPTS: TurnAgentOptions = {
   label: 'spec',
   configDir: '/tmp/spec-home/claude',
 };
-const answered = (reply: string): TurnResult => ({ ok: true, reply, costUsd: 0.1, durationMs: 5, interrupted: false });
+const answered = (reply: string): TurnResult => ({ ok: true, reply, durationMs: 5, interrupted: false });
 
 // A process per turn, as the fake sees them: what it was started with, and whether it ended.
 function fakes(sessions: string[], opts: { failStart?: boolean } = {}) {

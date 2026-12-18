@@ -9,7 +9,7 @@
 import { mkdir } from 'node:fs/promises';
 import { agentEffortFor, agentModelFor, config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
-import { eventHub } from '@platform/events/bus.js';
+import { eventHub, stopEventHub } from '@platform/events/bus.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { repoAgent } from '@platform/agents/repo-agent.js';
@@ -62,7 +62,7 @@ runWorker(`chat ${request.conversation}`, async () => {
     });
   } finally {
     // Its connection would keep the process up.
-    await eventHub()?.stop();
+    await stopEventHub();
   }
 });
 

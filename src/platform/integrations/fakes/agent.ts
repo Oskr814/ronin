@@ -65,7 +65,6 @@ export class FakeAgent implements AgentIntegration {
       status: 'succeeded',
       output: '',
       transcriptRef: `transcripts/${task.runId}.jsonl`,
-      costUsd: 0.01,
       durationMs: 1000,
       ...scripted,
     };

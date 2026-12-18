@@ -80,14 +80,13 @@ const week = Array.from({ length: 7 }, (_, i) => ({
   ok: 0,
   finished: 0,
   medianMs: null,
-  costUsd: 0,
 }));
 const today = {
   from: NOW,
   to: NOW,
   timeline: [],
-  today: { runs: 0, finished: 0, ok: 0, failed: 0, usageLimit: 0, medianMs: null, p90Ms: null, costUsd: 0 },
-  yesterday: { runs: 0, ok: 0, finished: 0, costUsd: 0 },
+  today: { runs: 0, finished: 0, ok: 0, failed: 0, usageLimit: 0, medianMs: null, p90Ms: null },
+  yesterday: { runs: 0, ok: 0, finished: 0 },
   week,
 };
 

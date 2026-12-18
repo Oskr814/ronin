@@ -311,7 +311,7 @@ export class LiveClaude implements LiveAgent {
   }
 
   private send(content: unknown, onStep: (line: string) => void, onEdit: (path: string) => void, hooks: TurnHooks): Promise<TurnResult> {
-    const refused = (reply: string) => Promise.resolve({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
+    const refused = (reply: string) => Promise.resolve({ ok: false, reply, durationMs: 0, interrupted: false });
     if (!this.stream) return refused('el agente de la sesión no está corriendo');
     if (this.turn) return refused('el agente todavía está con el pedido anterior');
 
@@ -335,7 +335,7 @@ export class LiveClaude implements LiveAgent {
   // The turn for what the last one didn't read: what it did so far, then the rest as it comes.
   follow(onStep: (line: string) => void, onEdit: (path: string) => void = () => {}, hooks: TurnHooks = {}): Promise<TurnResult> {
     const carried = this.carried;
-    if (!carried) return Promise.resolve({ ok: false, reply: 'no hay un turno que seguir', costUsd: null, durationMs: 0, interrupted: false });
+    if (!carried) return Promise.resolve({ ok: false, reply: 'no hay un turno que seguir', durationMs: 0, interrupted: false });
     this.carried = null;
     for (const step of carried.steps) onStep(step);
     for (const path of carried.edits) onEdit(path);
@@ -411,7 +411,6 @@ export class LiveClaude implements LiveAgent {
       const result = {
         ok: !event.is_error,
         reply: event.is_error && this.turn.interrupted ? '' : reply,
-        ...(typeof event.total_cost_usd === 'number' ? { costUsd: event.total_cost_usd } : {}),
         ...(this.turn.context !== null ? { context: { used: this.turn.context, window: windowOf(event.modelUsage, this.turn.model) } } : {}),
       };
       // Out of quota: the turn ends once the registry knows, so whoever reads it next finds the account out.
@@ -447,14 +446,13 @@ export class LiveClaude implements LiveAgent {
     if (limit) await recordUsageLimitHit(this.opts.claudeConfigDir, { ...this.limitHint, ...limit });
   }
 
-  private finishTurn(r: Pick<TurnResult, 'ok' | 'reply' | 'context'> & { costUsd?: number }): void {
+  private finishTurn(r: Pick<TurnResult, 'ok' | 'reply' | 'context'>): void {
     const turn = this.turn;
     if (!turn) return;
     this.turn = null;
     const result: TurnResult = {
       ok: r.ok,
       reply: r.reply,
-      costUsd: r.costUsd ?? null,
       durationMs: Date.now() - turn.started,
       interrupted: turn.interrupted,
       ...(turn.said ? { said: turn.said } : {}),

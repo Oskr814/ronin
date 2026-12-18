@@ -27,26 +27,22 @@ export interface Asked {
   branch: string;
   // For the log: whose change it is.
   label: string;
-  // The agent again, with what the hooks printed: whether it fixed it, and what it cost.
-  fix(output: string): Promise<{ ok: boolean; cost: number | null }>;
+  // The agent again, with what the hooks printed: whether it fixed it.
+  fix(output: string): Promise<{ ok: boolean }>;
 }
 
-// The commit, or null when the agent wrote nothing; and what fixing it cost.
-export async function commitAsked(checkout: LiveCheckout, asked: Asked): Promise<{ made: { sha: string; files: string[] } | null; cost: number | null }> {
-  let cost: number | null = null;
+// The commit, or null when the agent wrote nothing.
+export async function commitAsked(checkout: LiveCheckout, asked: Asked): Promise<{ sha: string; files: string[] } | null> {
   // A commit the repository's hooks refuse goes back to the agent with
   // what they printed, as a person would read it, and is tried again.
   for (let attempt = 0; ; attempt++) {
     try {
-      const made = await commitChange(checkout, { paths: [...asked.edited], subject: asked.subject, body: asked.body, branch: asked.branch });
-
-      return { made, cost };
+      return await commitChange(checkout, { paths: [...asked.edited], subject: asked.subject, body: asked.body, branch: asked.branch });
     } catch (error) {
       if (!(error instanceof CommitRefused) || attempt >= HOOK_RETRIES) throw error;
 
       log.info(`${asked.label}: el hook rechazó el commit (${error.message}); el agente lo corrige`);
       const fixed = await asked.fix(error.output);
-      if (fixed.cost !== null) cost = (cost ?? 0) + fixed.cost;
       if (!fixed.ok) throw error;
     }
   }

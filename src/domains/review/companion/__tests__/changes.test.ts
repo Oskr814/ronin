@@ -77,7 +77,7 @@ const handlers = (edit: string[], reply = 'Listo.\n\nCommit: Botón naranja', tu
     ask: async (text, onEdit) => {
       (turns[asked.length] ?? []).forEach(onEdit);
       asked.push(text);
-      return { ok: true, reply, cost: 0.01 };
+      return { ok: true, reply };
     },
   });
 const refuse = (output: string) => async () => {
@@ -119,7 +119,7 @@ describe("a PR companion's changes", () => {
     expect(done).toBe('done');
     expect(asked[1]).toContain('mapper.ts 174:8 error Unsafe assignment');
     expect(commits.commitChange).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ paths: ['app.css', 'mapper.ts'] }));
-    expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done', costUsd: 0.02 }));
+    expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done' }));
   });
 
   it('fails with what the hook said once the agent could not fix it, and throws its edits away', async () => {

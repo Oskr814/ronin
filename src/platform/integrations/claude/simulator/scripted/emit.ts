@@ -15,6 +15,6 @@ export function startStream(write: (line: string) => void = (line) => process.st
 
   return {
     step: (text) => write(says(text)),
-    finish: (text, isError = false) => write(result({ text, sessionId, costUsd: 0, isError })),
+    finish: (text, isError = false) => write(result({ text, sessionId, isError })),
   };
 }

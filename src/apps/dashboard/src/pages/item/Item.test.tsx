@@ -1175,7 +1175,6 @@ describe('an item’s page', () => {
         state: 'ok',
         steps: 4,
         durationMs: 300_000,
-        costUsd: 0.5,
         ...over,
       }) as ItemRun;
     return [
@@ -1195,7 +1194,7 @@ describe('an item’s page', () => {
     fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
     const rows = [...container.querySelectorAll('.hist > section > ol > li')];
     expect(rows).toHaveLength(6);
-    expect(container.querySelector('.hist .htot')?.textContent).toBe('6 corridas · 1 falló · 35 min · US$3,50');
+    expect(container.querySelector('.hist .htot')?.textContent).toBe('6 corridas · 1 falló · 35 min');
     // The group is one row, its steps unfold under it.
     fireEvent.click(screen.getByRole('button', { name: /2 pasos/ }));
     expect(rows[5].querySelectorAll(':scope > ol .hrow')).toHaveLength(2);

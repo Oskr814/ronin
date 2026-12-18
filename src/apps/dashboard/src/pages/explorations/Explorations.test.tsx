@@ -40,7 +40,6 @@ const RUNS = {
       startedAt: at,
       endedAt: '2026-10-15T12:40:00Z',
       state: 'ok',
-      costUsd: 1.5,
       seed: 7,
       functions: [
         { id: 'carrito', status: 'ok', charter: 'pagar', viewports: ['móvil'] },

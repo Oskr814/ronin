@@ -158,7 +158,6 @@ export function resultStats(event: any): RunResult {
   const usage = event.usage ?? {};
   const stats: RunResult = {};
   if (typeof event.session_id === 'string') stats.sessionId = event.session_id;
-  if (typeof event.total_cost_usd === 'number') stats.costUsd = event.total_cost_usd;
   if (typeof event.num_turns === 'number') stats.numTurns = event.num_turns;
   if (typeof usage.input_tokens === 'number') stats.inputTokens = usage.input_tokens;
   if (typeof usage.output_tokens === 'number') stats.outputTokens = usage.output_tokens;

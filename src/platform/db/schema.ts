@@ -191,7 +191,6 @@ export interface RunsTable {
   ended_at: ColumnType<Date | null, string | null, string | null>;
   duration_ms: MaybeNum;
   outcome: string | null;
-  cost_usd: MaybeNum;
   billing: ColumnType<string | null, string | null | undefined, string | null>;
   error: string | null;
   steps: ColumnType<number, number | undefined, number>;
@@ -371,7 +370,6 @@ export interface LiveSessionsTable {
   pid: number | null;
   files: ColumnType<unknown, string | undefined, string>;
   requests: ColumnType<number, number | undefined, number>;
-  cost_usd: ColumnType<number, number | undefined, number>;
   agent_ms: ColumnType<number, number | undefined, number>;
   commit_sha: string | null;
   error: string | null;
@@ -428,7 +426,6 @@ export interface SpecSessionsTable {
   agent_session: string | null;
   files: ColumnType<unknown, string | undefined, string>;
   pr_number: number | null;
-  cost_usd: ColumnType<number, number | undefined, number>;
   agent_ms: ColumnType<number, number | undefined, number>;
   error: string | null;
   stopped_by: string | null;
@@ -579,7 +576,6 @@ export interface ConversationSessionsTable {
   told_n: Generated<number>;
   read_n: Generated<number>;
   waiting: ColumnType<unknown, string | null | undefined, string | null>;
-  cost_usd: Generated<number>;
   agent_ms: Generated<number>;
   error: string | null;
   active_at: Stamp;
@@ -623,7 +619,6 @@ export interface PrQuestionsTable {
   answer: string | null;
   status: string;
   error: string | null;
-  cost_usd: number | null;
   asked_by: string;
   asked_at: Stamp;
   answered_at: MaybeStamp;
@@ -666,7 +661,6 @@ export interface PrChangesTable {
   commit_sha: string | null;
   files: ColumnType<string[] | null, string | null | undefined, string | null>;
   error: string | null;
-  cost_usd: number | null;
   asked_by: string;
   asked_at: Stamp;
   done_at: MaybeStamp;

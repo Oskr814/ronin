@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL } from '@platform/db/testing.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import type { Db } from '@platform/db/db.js';
-import { addMessage, createSession, RONIN, updateSession, type SpecSession } from '@domains/spec/store.js';
-import { newSession } from '@domains/spec/__tests__/conversation-helpers.js';
 import { MAX_SPEC, specTalk } from '../spec.js';
 import { newConversation } from './helpers.js';
 import type { Conversation } from '../types.js';
@@ -11,22 +9,50 @@ import type { Conversation } from '../types.js';
 // What the issue's chat agent reads of its spec while it goes on (#1121):
 // its conversation is the issue's. On a real database; an invented spec.
 
-// The spec of the conversation's issue.
-async function specOf(db: Db, conversation: Conversation): Promise<SpecSession> {
-  const item = conversation.items[0]!;
-  const number = Number(item.slice(item.lastIndexOf('#') + 1));
+const RONIN = 'ronin';
 
-  return createSession(db, newSession({ issue: String(number), issueNumber: number, issueKey: item, item }));
+// The spec of the conversation's issue, as the spec domain writes it: its id.
+async function specOf(db: Db, conversation: Conversation): Promise<string> {
+  const item = conversation.items[0]!;
+  const issue = item.slice(item.lastIndexOf('#') + 1);
+  const id = `spec-${conversation.id.slice(0, 8)}`;
+  await db
+    .insertInto('spec_sessions')
+    .values({
+      id,
+      repo: conversation.repo!,
+      issue,
+      issue_number: Number(issue),
+      issue_key: item,
+      item,
+      requested_by: 'persona',
+      branch: `ronin/${issue}/spec`,
+      spec_dir: 'docs/ronin',
+    })
+    .execute();
+
+  return id;
 }
 
-// A message of the spec, said at `at`.
-async function saysInSpec(db: Db, session: SpecSession, author: string, text: string, at: string): Promise<void> {
-  const n = await addMessage(db, session, { author, text, status: author === RONIN ? 'done' : 'queued' });
+// A message of the spec, said at `at` (ronin's, when it ended); `working` while it's written.
+async function saysInSpec(db: Db, session: string, author: string, text: string, at: string, status?: string): Promise<void> {
+  const last = await db
+    .selectFrom('spec_messages')
+    .select((e) => e.fn.max('n').as('n'))
+    .where('session_id', '=', session)
+    .executeTakeFirst();
+  const done = author === RONIN && status !== 'working';
   await db
-    .updateTable('spec_messages')
-    .set({ created_at: at, ended_at: author === RONIN ? at : null })
-    .where('session_id', '=', session.id)
-    .where('n', '=', n)
+    .insertInto('spec_messages')
+    .values({
+      session_id: session,
+      n: Number(last?.n ?? 0) + 1,
+      author,
+      text,
+      status: status ?? (author === RONIN ? 'done' : 'queued'),
+      created_at: at,
+      ended_at: done ? at : null,
+    })
     .execute();
 }
 
@@ -39,7 +65,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the issue's spec, for the chat's agent", ()
     const session = await specOf(db(), conversation);
     await saysInSpec(db(), session, 'persona', 'El descuento se suma al cupón.', '2026-12-10T09:00:00Z');
     await saysInSpec(db(), session, RONIN, 'Lo anoto en el spec.', '2026-12-10T09:01:00Z');
-    await addMessage(db(), session, { author: RONIN, text: 'Escribiendo', status: 'working' });
+    await saysInSpec(db(), session, RONIN, 'Escribiendo', '2026-12-10T09:02:00Z', 'working');
 
     // Act
     const talk = await specTalk(db(), conversation, null);
@@ -85,7 +111,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the issue's spec, for the chat's agent", ()
     const closed = await newConversation(db());
     const session = await specOf(db(), closed);
     await saysInSpec(db(), session, 'persona', 'El descuento se suma al cupón.', '2026-12-10T09:00:00Z');
-    await updateSession(db(), session.id, { status: 'closed' });
+    await db().updateTable('spec_sessions').set({ status: 'closed' }).where('id', '=', session).execute();
     const without = await newConversation(db());
 
     // Act

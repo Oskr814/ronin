@@ -43,7 +43,7 @@ export class FakeAgent implements SpecAgent {
     onStep('Leyó src/cart.ts');
     for (const path of a.writes ?? []) this.files.add(path);
 
-    return { ok: a.ok ?? true, reply: a.reply, costUsd: 0.25, durationMs: 1000, interrupted: false };
+    return { ok: a.ok ?? true, reply: a.reply, durationMs: 1000, interrupted: false };
   }
 }
 

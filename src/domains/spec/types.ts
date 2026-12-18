@@ -83,7 +83,6 @@ export interface SpecSession {
   prState: PrState | null;
   prRequestedBy: string | null;
   headSha: string | null;
-  costUsd: number;
   agentMs: number;
   error: string | null;
   stoppedBy: string | null;
@@ -206,7 +205,6 @@ export interface SessionPatch {
   prState?: PrState | null;
   prRequestedBy?: string | null;
   headSha?: string;
-  costUsd?: number;
   agentMs?: number;
   error?: string | null;
   stoppedBy?: string;

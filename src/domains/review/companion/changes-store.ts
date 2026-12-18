@@ -263,8 +263,8 @@ export async function claimNextChange(db: Db, repo: string, pr: number): Promise
 }
 
 export type ChangeOutcome =
-  | { status: 'done'; reply: string; subject: string; commitSha: string; files: string[]; costUsd: number | null }
-  | { status: 'nothing'; reply: string; costUsd: number | null }
+  | { status: 'done'; reply: string; subject: string; commitSha: string; files: string[] }
+  | { status: 'nothing'; reply: string }
   | { status: 'failed'; error: string }
   // A run had the workshop: it waits again.
   | { status: 'pending' };
@@ -279,7 +279,6 @@ export async function finishChange(db: Db, id: string, outcome: ChangeOutcome): 
       commit_sha: outcome.status === 'done' ? outcome.commitSha : null,
       files: outcome.status === 'done' ? JSON.stringify(outcome.files) : null,
       error: outcome.status === 'failed' ? outcome.error.slice(0, 300) : null,
-      cost_usd: 'costUsd' in outcome ? outcome.costUsd : null,
       done_at: outcome.status === 'pending' ? null : sql<string>`now()`,
     })
     .where('id', '=', id)

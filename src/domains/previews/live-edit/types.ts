@@ -37,7 +37,6 @@ export interface LiveSession {
   pid: number | null;
   files: LiveFile[];
   requests: number;
-  costUsd: number;
   agentMs: number;
   commitSha: string | null;
   error: string | null;

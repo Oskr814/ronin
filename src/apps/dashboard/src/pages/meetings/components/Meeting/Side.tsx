@@ -1,5 +1,5 @@
 import { when } from '@apps/dashboard/src/lib/format.js';
-import { money, typeName } from '@apps/dashboard/src/lib/runs.js';
+import { runTook, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { chars, source, type Detail } from '@apps/dashboard/src/pages/meetings/model.js';
 
 export function Side({ d }: { d: Detail }) {
@@ -39,14 +39,14 @@ export function Side({ d }: { d: Detail }) {
       {d.runs.length > 0 && (
         <div className="pd-card">
           <h3>Corridas</h3>
-          <div className="pd-costs">
+          <div className="pd-runs">
             {d.runs
               .slice()
               .reverse()
               .map((run) => (
                 <div key={run.runId}>
                   <span>{typeName(run.taskType)}</span>
-                  <span>{run.costUsd !== undefined ? money(run.costUsd) : run.state === 'running' ? 'en curso' : '—'}</span>
+                  <span>{runTook(run)}</span>
                 </div>
               ))}
           </div>

@@ -20,7 +20,7 @@ export type TurnAgentOptions = Omit<LiveAgentOptions, 'resume' | 'configDir'> & 
 export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'> &
   Partial<Pick<LiveAgent, 'tell' | 'follow' | 'interrupt' | 'compact' | 'onExit'>>;
 
-const refused = (reply: string): TurnResult => ({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
+const refused = (reply: string): TurnResult => ({ ok: false, reply, durationMs: 0, interrupted: false });
 
 export class TurnAgent {
   private current: TurnProcess | null = null;

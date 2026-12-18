@@ -146,7 +146,6 @@ export interface ChatSession {
   readN: number;
   // Why it waits, as the page says it; null when it doesn't.
   waiting: { text: string } | null;
-  costUsd: number;
   agentMs: number;
   error: string | null;
   activeAt: string;

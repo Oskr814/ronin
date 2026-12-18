@@ -16,7 +16,7 @@ export function agentOf(
     async run(task, workspace) {
       const output = await run(task, workspace);
 
-      return { status: 'succeeded', output: output ?? '', transcriptRef: null, costUsd: null, durationMs: 0 };
+      return { status: 'succeeded', output: output ?? '', transcriptRef: null, durationMs: 0 };
     },
     async quota() {
       return null;

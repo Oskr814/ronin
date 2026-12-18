@@ -17,6 +17,7 @@ import { agentDirOf } from '@platform/agents/conversation/session.js';
 import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
 import { TurnAgent } from '@platform/agents/conversation/agent.js';
 import { serveTurns } from '@platform/agents/conversation/serve.js';
+import { stopEventHub } from '@platform/events/bus.js';
 import type { LiveCheckout } from '@platform/git/live-checkout.js';
 import { log } from '@platform/logger.js';
 import { quotaWait, resumeText } from '@platform/quotas/gate.js';
@@ -45,14 +46,19 @@ const IDLE_MS = 10 * 60_000;
 
 runWorker(`spec ${request.session}`, async () => {
   const db = getDb();
-  const row = await getSession(db, request.session);
-  if (!row || row.status === 'closed') {
-    await withProductRepo(request.repo, () => cleanUp(request.session));
-    return;
-  }
-  if (row.status !== 'starting') throw new Error(`el spec ${request.session} no está por arrancar`);
+  try {
+    const row = await getSession(db, request.session);
+    if (!row || row.status === 'closed') {
+      await withProductRepo(request.repo, () => cleanUp(request.session));
+      return;
+    }
+    if (row.status !== 'starting') throw new Error(`el spec ${request.session} no está por arrancar`);
 
-  await withProductRepo(request.repo, () => serve(db, row));
+    await withProductRepo(request.repo, () => serve(db, row));
+  } finally {
+    // Its connection would keep the process up (#1098).
+    await stopEventHub();
+  }
 });
 
 async function serve(db: Db, row: SpecSession): Promise<void> {

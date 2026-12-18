@@ -569,7 +569,6 @@ describe('runOn', () => {
     output: 'salida',
     ...(error ? { error } : {}),
     transcriptRef: null,
-    costUsd: null,
     durationMs: 1,
   });
   const go = (agent: AgentIntegration) => runOn(agent, { runId: 'r1', prompt: 'p', label: 'fix-review #2' }, { path: '/tmp/wt' });

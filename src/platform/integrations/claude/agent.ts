@@ -123,7 +123,6 @@ export class ClaudeAgent implements AgentIntegration {
       ...(outcome.kind === 'succeeded' ? {} : { error: outcome.message }),
       // The session: its transcript, under the account's config, by its id.
       transcriptRef: stats.sessionId ?? null,
-      costUsd: stats.costUsd ?? null,
       durationMs,
     };
   }

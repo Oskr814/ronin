@@ -33,7 +33,6 @@ const session = {
   specDir: 'docs/ronin/specs/2026-10-21-telefono-cliente',
   files: [],
   prNumber: null,
-  costUsd: 0.3,
   agentMs: 40_000,
   error: null,
   stoppedBy: null,

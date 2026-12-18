@@ -108,11 +108,7 @@ export function CodexUsage({ a, repos }: { a: CodexAccount; repos: string[] }) {
       <h3 className="aj-h3">Codex · {a.account}</h3>
       <p className="aj-d">{repos.length ? repos.join(', ') : 'Ningún repositorio la usa ahora.'}</p>
       <div className="aj-card">
-        <Row
-          label="Plan"
-          ctl={<span className="aj-ro">{a.plan ?? '—'}</span>}
-          src={<span>Lo dice Codex. No informa el costo de sus corridas, así que Métricas no las cuenta en dólares.</span>}
-        />
+        <Row label="Plan" ctl={<span className="aj-ro">{a.plan ?? '—'}</span>} src={<span>Lo dice Codex.</span>} />
         <Row label="Uso ahora" desc={desc} ctl={ctl} wide={!measuring && !lost && q?.windows.length ? <Windows windows={q.windows} /> : undefined} />
       </div>
     </section>

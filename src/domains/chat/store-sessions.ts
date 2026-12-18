@@ -24,7 +24,6 @@ type SessionRow = {
   told_n: number;
   read_n: number;
   waiting: unknown;
-  cost_usd: number;
   agent_ms: number;
   error: string | null;
   active_at: Date;
@@ -47,7 +46,6 @@ const toSession = (row: SessionRow): ChatSession => ({
   toldN: row.told_n,
   readN: row.read_n,
   waiting: row.waiting as ChatSession['waiting'],
-  costUsd: Number(row.cost_usd),
   agentMs: row.agent_ms,
   error: row.error,
   activeAt: row.active_at.toISOString(),
@@ -89,7 +87,6 @@ const COLUMN: Record<Exclude<keyof SessionPatch, 'active' | 'waiting'>, string> 
   contextWindow: 'context_window',
   contextFrom: 'context_from',
   toldN: 'told_n',
-  costUsd: 'cost_usd',
   agentMs: 'agent_ms',
   error: 'error',
 };

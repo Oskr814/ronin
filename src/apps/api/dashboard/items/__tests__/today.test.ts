@@ -18,20 +18,20 @@ function run(fields: Partial<RunSummary>): RunSummary {
 }
 
 describe('dayTotals', () => {
-  it('counts outcomes over finished runs, with duration percentiles and cost', () => {
+  it('counts outcomes over finished runs, with duration percentiles', () => {
     const totals = dayTotals([
-      run({ state: 'ok', durationMs: 60_000, costUsd: 0.5 }),
-      run({ state: 'ok', durationMs: 120_000, costUsd: 0.25 }),
+      run({ state: 'ok', durationMs: 60_000 }),
+      run({ state: 'ok', durationMs: 120_000 }),
       run({ state: 'error', durationMs: 600_000 }),
       run({ state: 'cut' }),
       run({ state: 'usage_limit', durationMs: 5_000 }),
       run({ state: 'running' }),
     ]);
-    expect(totals).toEqual({ runs: 6, finished: 5, ok: 2, failed: 2, usageLimit: 1, medianMs: 60_000, p90Ms: 600_000, costUsd: 0.75 });
+    expect(totals).toEqual({ runs: 6, finished: 5, ok: 2, failed: 2, usageLimit: 1, medianMs: 60_000, p90Ms: 600_000 });
   });
 
   it('has no percentiles without durations', () => {
-    expect(dayTotals([])).toMatchObject({ runs: 0, medianMs: null, p90Ms: null, costUsd: 0 });
+    expect(dayTotals([])).toMatchObject({ runs: 0, medianMs: null, p90Ms: null });
   });
 });
 
@@ -54,7 +54,7 @@ describe('today', () => {
       ['live', 'acme/product#879'],
     ]);
     expect(result.today).toMatchObject({ runs: 2, finished: 1, ok: 1 });
-    expect(result.yesterday).toEqual({ runs: 2, ok: 2, finished: 2, costUsd: 0 });
+    expect(result.yesterday).toEqual({ runs: 2, ok: 2, finished: 2 });
     expect(result.from).toBe(new Date(2026, 9, 16, 0).toISOString());
   });
 
@@ -62,14 +62,14 @@ describe('today', () => {
     const now = new Date(2026, 9, 16, 12, 0);
     const result = today(
       [
-        run({ startedAt: new Date(2026, 9, 16, 9).toISOString(), durationMs: 60_000, costUsd: 1 }),
+        run({ startedAt: new Date(2026, 9, 16, 9).toISOString(), durationMs: 60_000 }),
         run({ startedAt: new Date(2026, 9, 13, 9).toISOString(), state: 'error', durationMs: 120_000 }),
         run({ startedAt: new Date(2026, 9, 1, 9).toISOString() }),
       ],
       now,
     );
     expect(result.week).toHaveLength(7);
-    expect(result.week[6]).toMatchObject({ runs: 1, ok: 1, finished: 1, medianMs: 60_000, costUsd: 1 });
+    expect(result.week[6]).toMatchObject({ runs: 1, ok: 1, finished: 1, medianMs: 60_000 });
     expect(result.week[3]).toMatchObject({ runs: 1, ok: 0, finished: 1 });
     expect(result.week.reduce((sum, d) => sum + d.runs, 0)).toBe(2);
   });

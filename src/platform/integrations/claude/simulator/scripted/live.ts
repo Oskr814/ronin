@@ -163,7 +163,7 @@ export async function converse(
     }
 
     print(says(text));
-    print(result({ text, sessionId, costUsd: 0 }));
+    print(result({ text, sessionId }));
   };
 
   const play = async (n: number, text: string, skill: string | null) => {
@@ -191,8 +191,8 @@ export async function converse(
 
       reply(await run({ cwd: process.cwd(), text, sessionId, script, write, pause }));
     } catch (error) {
-      if (error instanceof Interrupted) print(result({ text: '', sessionId, costUsd: 0 }));
-      else print(result({ text: `El claude guionado no pudo responder: ${(error as Error).message}`, sessionId, costUsd: 0, isError: true }));
+      if (error instanceof Interrupted) print(result({ text: '', sessionId }));
+      else print(result({ text: `El claude guionado no pudo responder: ${(error as Error).message}`, sessionId, isError: true }));
     }
   };
 

@@ -151,7 +151,7 @@ src/
 | Reuniones | `meetings`, `meeting_items` (las notas originales, como archivo) |
 | Portal | `portal_users`, `portal_links`, `requests`, `request_messages`, `request_events`; las imágenes, como archivo |
 | Uso de las cuentas de Claude | `claude_accounts`, `usage_measurements` |
-| Corridas | `runs`: el resumen, con repo, tipo, issue, PR, pedido, cuenta, modelo, tokens, costo, duración y resultado; la transcripción completa sigue como archivo |
+| Corridas | `runs`: el resumen, con repo, tipo, issue, PR, pedido, cuenta, modelo, tokens, duración y resultado; la transcripción completa sigue como archivo |
 | Estado local | `repo_state`: una fila por entrada (claims, comentarios procesados, firmas de fallas, bloqueos…), no un JSON |
 | Locks, cupos, cola, workers | `jobs`, `resource_locks`, `slots` (ver la sección «Cola de trabajos») |
 
@@ -438,7 +438,7 @@ Fuera de #235, que deja todo preparado:
 - **El planificador reparte** según capacidades (repos, Docker, navegadores), turnos y carga.
 - **El runner local tiene una preferencia configurable:** usarlo como a cualquiera, solo si los demás están ocupados, o nunca.
 - **Antes de construirlo, un spike:**
-  - comparar con `fix-replay` la calidad, el tiempo y el costo de las herramientas MCP contra las propias de Claude Code;
+  - comparar con `fix-replay` la calidad, el tiempo y la cuota que gastan las herramientas MCP contra las propias de Claude Code;
   - resolver cómo recibe el agente el `CLAUDE.md` del repo cuando el worktree es remoto.
 
 **Lo que #235 respeta para no cerrarle la puerta:**
