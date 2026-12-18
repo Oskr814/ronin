@@ -144,6 +144,8 @@ export interface LiveAgentOptions {
   // The only commands it may run, by their first word (`ronin-act`):
   // anything else is refused. Without them, it runs no command.
   commands?: string[];
+  // Also search the web and read a page of it: the chat in Preguntar.
+  web?: boolean;
   // More of its environment, like the actions' URL and credential.
   env?: Record<string, string>;
   // Its pid, as soon as it starts: the actions server answers only it.

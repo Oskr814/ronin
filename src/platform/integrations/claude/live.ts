@@ -18,6 +18,9 @@ export const ACCESS_TOOLS: Record<LiveAccess, string[]> = {
   edit: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
 };
 
+// The web, for an agent that may search it: a search, and a page it found.
+export const WEB_TOOLS = ['WebSearch', 'WebFetch'];
+
 // What the agent needs of its connection on top of what any live agent gets.
 export interface LiveClaudeOptions extends LiveAgentOptions {
   command: string;
@@ -54,6 +57,10 @@ export function stepLine(name: string, input: Record<string, unknown>, cwd: stri
       return `Buscó archivos «${String(input.pattern ?? '')}»`;
     case 'Skill':
       return 'Leyó la skill de la sesión';
+    case 'WebSearch':
+      return input.query ? `Buscó en internet «${String(input.query)}»` : 'Buscó en internet';
+    case 'WebFetch':
+      return `Leyó ${String(input.url ?? 'una página')}`;
     case 'Bash':
       return ranStep(String(input.command ?? ''));
     default:
@@ -119,9 +126,9 @@ export function failedCommandSteps(content: unknown, commands: Map<string, strin
 // Its command line: stream-json both ways, the plugin's skills, the tools
 // it has and nothing else, and the agent's session to go on with.
 export function liveArgs(
-  opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'access' | 'resume' | 'fork' | 'commands' | 'partialText'>,
+  opts: Pick<LiveClaudeOptions, 'pluginDir' | 'model' | 'effort' | 'access' | 'resume' | 'fork' | 'commands' | 'partialText' | 'web'>,
 ): string[] {
-  const tools = [...ACCESS_TOOLS[opts.access], 'Skill'];
+  const tools = [...ACCESS_TOOLS[opts.access], 'Skill', ...(opts.web ? WEB_TOOLS : [])];
   const commands = opts.commands ?? [];
   // With commands, Bash only for them: what isn't allowed is refused, not asked.
   const permissions = commands.length
