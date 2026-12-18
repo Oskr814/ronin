@@ -79,6 +79,12 @@ export const CHAT_ACTIONS = {
               .object({
                 comment: z.string().trim().min(1).max(200).describe('El id del comentario, como lo da el mensaje'),
                 text: text.describe('La respuesta, en Markdown: sale a nombre de la persona'),
+                change: z
+                  .literal(true)
+                  .optional()
+                  .describe(
+                    'Con `after: "send"`, true en la respuesta que cuenta lo que cambiaste: solo esa lleva el commit. Sin ninguna marcada, lo llevan todas',
+                  ),
               })
               .strict(),
           )
