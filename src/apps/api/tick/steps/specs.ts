@@ -158,6 +158,9 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // A /spec's: the issue it came from (its branch is ronin/<issue>/spec)
       // is the one the work goes on. A spec a person wrote gets a new one.
       const issue = await trackSpec(pr, specPaths, title);
+      // Before anything can start: a fix tried before the spec left its
+      // task, and the planner would take it for the whole work.
+      await modelWrites().awaitPlan(issue.task.target);
       // Without this, the work stays ready forever and the tick's read of
       // the works in progress would never find it.
       await setState(issue.task.target, 'in-progress');
@@ -167,11 +170,12 @@ export async function discoverAssignedSpecs(handMerged: number[] = []): Promise<
       // is the one place a human watching that PR (not the tracking issue)
       // finds out where the actual work moved to.
       await commentOnPr(pr.number, `🚀 Started: tracked in ${issue.url}`, 'spec-started');
+      // A delegated issue that waited for an answer and became a spec
+      // instead: the spec answers it. Before the plan, so the planner sees
+      // one that's cut, and blocks it for that.
+      await modelWrites().unblock(issue.task.target, null);
       // The plan leaves the work's tasks, which the issue shows as its checklist.
       await runPlan(issue.task, specPaths);
-      // A delegated issue that waited for an answer and became a spec
-      // instead: planned now, its slices go on where its fix stopped.
-      await modelWrites().unblock(issue.task.target, null);
       if (issue.task.number !== null) started.push({ number: issue.task.number, title: `[spec] ${title}`, url: issue.url, direct: false, attempts: 0 });
     } catch (error) {
       // A monthly spend/usage cap is transient and resolves on its own —

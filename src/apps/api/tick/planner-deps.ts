@@ -2,6 +2,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { failureSignature } from '@platform/agents/failure-signature.js';
+import { lastRunOf } from '@platform/agents/runs.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { quotaWait } from '@platform/quotas/gate.js';
 import { readLocalState } from '@platform/state/local-state.js';
@@ -33,6 +34,7 @@ export function plannerDeps(hasSpec: () => Promise<boolean>, opts: { requests?: 
     code: (connectionId) => registry.resolve(connectionId, 'code'),
     counters: readLocalState,
     hasSpec: async () => hasSpec(),
+    planRun: (work) => lastRunOf(db, { repo, taskType: 'plan', workId: work.id, issueNumber: work.issueNumber }),
     quota: async () => !(await quotaWait()),
     limits: {
       e2eRetries: config.e2eRetryLimit,

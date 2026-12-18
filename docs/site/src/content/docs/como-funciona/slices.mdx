@@ -22,6 +22,8 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
    - **GitHub Issues y Linear:** un sub-issue del issue.
    - **JIRA:** un issue dentro de un épico. Si el issue del trabajo es un épico, van en él; si no, ronin crea un épico con su título y pone el issue dentro, salvo que ya esté en otro. El épico que creó ronin se cierra con la última slice. En un proyecto sin tipo épico, las slices se ven solo en el tablero.
 
+   El plan es el que manda: si antes del spec ronin intentó el arreglo directo y no llegó a abrir un pull request, esa tarea se descarta. Si lo abrió, se queda como está y las slices van después. Ninguna slice arranca hasta que el plan las deja, y si termina o se corta sin dejarlas, el trabajo [se bloquea](/ronin/referencia/bloqueos/).
+
    Lo de cada slice lo escribe ronin: si cambias su título o su descripción a mano, ronin los vuelve a escribir en el siguiente cambio de una slice. Si el plan cambia, la de una slice que ya no está se cierra sin hacerse.
 
    En el [tablero](/ronin/empezar/el-tablero/), cada slice se abre en ese issue: su detalle y sus comentarios, con su pull request en la pestaña de al lado.

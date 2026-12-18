@@ -43,6 +43,20 @@ export async function runStarted(db: Db, runId: string, context: RunContext, sta
     .execute();
 }
 
+// A run as the index has it, with what tells whether its process is still there.
+export interface IndexedRun {
+  summary: RunSummary;
+  pid: number | null;
+  host: string | null;
+}
+
+export interface RunOf {
+  repo: string;
+  taskType: string;
+  workId: string;
+  issueNumber: number | null;
+}
+
 export interface RunEnd {
   endedAt: string;
   durationMs: number;
@@ -85,6 +99,7 @@ export async function putRun(db: Db, run: RunSummary, pid?: number): Promise<voi
       worktree,
       issueNumber: run.issueNumber,
       prNumber: run.prNumber,
+      workId: run.workId,
       portalRequest: run.portalRequest,
       meeting: run.meeting,
       sliceIndex: run.sliceIndex,
@@ -117,10 +132,27 @@ export async function putRun(db: Db, run: RunSummary, pid?: number): Promise<voi
 // The runs of these days (local, as the files' folders), newest first. One
 // still going comes without its state (running or cut) nor its steps: the
 // caller reads them from its file, which has them as they happen.
-export async function listRunsDb(db: Db, days: string[]): Promise<Array<{ summary: RunSummary; pid: number | null; host: string | null }>> {
+export async function listRunsDb(db: Db, days: string[]): Promise<IndexedRun[]> {
   if (days.length === 0) return [];
   const rows = await db.selectFrom('runs').selectAll().where('day', 'in', days).orderBy('started_at', 'desc').execute();
   return rows.map((row) => ({ summary: toSummary(row), pid: row.pid, host: row.host }));
+}
+
+// The last run of a type on a work: by its id in the model, or by its GitHub
+// issue, as the run's context had it.
+export async function lastRunDb(db: Db, of: RunOf): Promise<IndexedRun | null> {
+  const row = await db
+    .selectFrom('runs')
+    .selectAll()
+    .where('task_type', '=', of.taskType)
+    .where(({ or, and, eb }) =>
+      or([eb('work_id', '=', of.workId), ...(of.issueNumber !== null ? [and([eb('repo', '=', of.repo), eb('issue_number', '=', of.issueNumber)])] : [])]),
+    )
+    .orderBy('started_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+
+  return row ? { summary: toSummary(row), pid: row.pid, host: row.host } : null;
 }
 
 function toSummary(row: Selectable<RunsTable>): RunSummary {

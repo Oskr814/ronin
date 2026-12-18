@@ -3,7 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { resolveBlock } from '@domains/model/work/blocks.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
-import { moveWork } from '@domains/model/work/work.js';
+import { moveWork, settleProgress } from '@domains/model/work/work.js';
 import { InvalidMoveError } from '@domains/model/work/states.js';
 import { NON_STOPPING_BLOCK_REASONS } from './keys.js';
 import { createTask } from './writes-rows.js';
@@ -53,21 +53,54 @@ export async function markPlanned(db: Querier, workId: string): Promise<void> {
     .execute();
 }
 
+// awaitPlan(): the work goes by a plan that hasn't left its slices yet
+// (`planPending`, since when), and its tasks from before without a change go: the plan
+// is the one that counts. The ones with a change stay as they are, and the
+// plan's slices come after them (`planBase`, the last one's position).
+export async function startAwaitingPlan(trx: Querier, ctx: EventContext, work: WorkRef): Promise<void> {
+  const have = await trx.selectFrom('tasks').select(['id', 'position', 'change_id', 'state']).where('work_id', '=', work.id).execute();
+  const stale = have.filter((t) => t.change_id === null && (t.state === 'pending' || t.state === 'in_progress'));
+  for (const task of stale) await removeTask(trx, ctx, work, task);
+
+  const planBase = Math.max(0, ...have.filter((t) => !stale.includes(t)).map((t) => t.position));
+  await trx
+    .updateTable('works')
+    .set({ options: sql`options || ${JSON.stringify({ planned: true, planPending: new Date().toISOString(), planBase })}::jsonb` })
+    .where('id', '=', work.id)
+    .execute();
+
+  await settleProgress(trx, ctx, work.id);
+}
+
+async function removeTask(trx: Querier, ctx: EventContext, work: WorkRef, task: { id: string; position: number }): Promise<void> {
+  await trx.deleteFrom('tasks').where('id', '=', task.id).execute();
+  await recordEvent(trx, ctx, { entity: { type: 'task', id: task.id }, kind: 'task.removed', payload: { work: work.id, position: task.position } });
+}
+
 // planTasks(): the work planned, and its tasks as the plan's slices, by
-// position. A task already there keeps its state and its change, and its
-// title and detail follow; one past the plan's that never had a change goes.
+// position, after the tasks from before the plan (startAwaitingPlan). A task
+// already there keeps its state and its change, and its title and detail
+// follow; one past the plan's that never had a change goes.
 export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkRef, slices: PlanSlices): Promise<void> {
-  await markPlanned(trx, work.id);
+  const { options } = await trx
+    .updateTable('works')
+    .set({ options: sql`(options || '{"planned": true}'::jsonb) - 'planPending'` })
+    .where('id', '=', work.id)
+    .returning('options')
+    .executeTakeFirstOrThrow();
+  const base = (options as { planBase?: number }).planBase ?? 0;
 
   const have = await trx
     .selectFrom('tasks')
     .select(['id', 'position', 'title', 'body', 'depends_on', 'change_id', 'state'])
     .where('work_id', '=', work.id)
     .execute();
-  const planned = slices.map((s): PlannedSlice => (typeof s === 'string' ? { title: s, body: null, dependsOn: [] } : s));
+  const planned = slices.map((s): PlannedSlice =>
+    typeof s === 'string' ? { title: s, body: null, dependsOn: [] } : { ...s, dependsOn: s.dependsOn.map((n) => base + n) },
+  );
 
   for (const [i, slice] of planned.entries()) {
-    const position = i + 1;
+    const position = base + i + 1;
     const current = have.find((t) => t.position === position);
     if (!current) {
       await createTask(trx, ctx, work, position, slice.title, slice);
@@ -83,13 +116,8 @@ export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkR
     await recordEvent(trx, ctx, { entity: { type: 'task', id: current.id }, kind: 'task.updated', payload: { work: work.id, position } });
   }
 
-  for (const extra of have.filter((t) => t.position > planned.length && t.change_id === null && t.state === 'pending')) {
-    await trx.deleteFrom('tasks').where('id', '=', extra.id).execute();
-    await recordEvent(trx, ctx, {
-      entity: { type: 'task', id: extra.id },
-      kind: 'task.removed',
-      payload: { work: work.id, position: extra.position },
-    });
+  for (const extra of have.filter((t) => t.position > base + planned.length && t.change_id === null && t.state === 'pending')) {
+    await removeTask(trx, ctx, work, extra);
   }
 }
 
@@ -200,10 +228,11 @@ export async function closeWork(trx: Querier, ctx: EventContext, work: WorkRef, 
   await trx.updateTable('works').set({ runner_id: null }).where('id', '=', work.id).where('runner_id', 'is not', null).execute();
 }
 
-// finishMerged(): done when every task is merged or discarded.
+// finishMerged(): done when every task is merged or discarded, and no plan
+// has yet to leave its slices.
 export async function finishIfMerged(trx: Querier, ctx: EventContext, work: WorkRef): Promise<string | null> {
-  const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
-  if (!WORKING.includes(state)) return null;
+  const { state, options } = await trx.selectFrom('works').select(['state', 'options']).where('id', '=', work.id).executeTakeFirstOrThrow();
+  if (!WORKING.includes(state) || (options as { planPending?: string }).planPending) return null;
 
   const tasks = await trx.selectFrom('tasks').select('state').where('work_id', '=', work.id).execute();
   if (tasks.length === 0 || tasks.some((t) => t.state !== 'merged' && t.state !== 'discarded')) return null;

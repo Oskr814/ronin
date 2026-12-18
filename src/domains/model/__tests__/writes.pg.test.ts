@@ -128,6 +128,50 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ]);
   });
 
+  it('drops the task of a fix tried before the spec when its plan is asked for, and takes the slices of the plan', async () => {
+    // Arrange
+    await model.seedTask(12, 'Fix — El total');
+
+    // Act
+    await model.awaitPlan(12);
+    const waiting = await tasks();
+    await model.planTasks(12, titles);
+
+    // Assert
+    expect(waiting).toEqual([]);
+    expect((await tasks()).map((t) => [t.position, t.title, t.state])).toEqual([
+      [1, 'El total con IVA', 'pending'],
+      [2, 'El recibo', 'pending'],
+    ]);
+    const { options } = await db.selectFrom('works').select('options').where('id', '=', work).executeTakeFirstOrThrow();
+    expect(options).toEqual({ planned: true, planBase: 0 });
+  });
+
+  it('keeps a task with its change when the plan is asked for: the slices go after it, and its merge alone ends nothing', async () => {
+    // Arrange
+    await db.updateTable('works').set({ state: 'in_progress' }).where('id', '=', work).execute();
+    await model.seedTask(12, 'Fix — El total');
+    await model.slicePr(12, 0, pr(40));
+    await model.awaitPlan(12);
+    await model.sliceMerged(12, 0, 40);
+
+    // Act
+    const finished = await model.finishMerged(12);
+    await model.planTasks(12, [
+      { title: 'El IVA', body: 'Suma el IVA.', dependsOn: [] },
+      { title: 'El recibo', body: 'Lo muestra.', dependsOn: [1] },
+    ]);
+
+    // Assert
+    expect(finished).toBeNull();
+    const rows = await db.selectFrom('tasks').select(['position', 'title', 'state', 'depends_on']).where('work_id', '=', work).orderBy('position').execute();
+    expect(rows).toEqual([
+      { position: 1, title: 'Fix — El total', state: 'merged', depends_on: [] },
+      { position: 2, title: 'El IVA', state: 'pending', depends_on: [] },
+      { position: 3, title: 'El recibo', state: 'pending', depends_on: [2] },
+    ]);
+  });
+
   it('marks a planned work, so the tick no longer takes it as a direct issue', async () => {
     await model.planTasks(12, titles);
 

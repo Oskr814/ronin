@@ -53,7 +53,7 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
 }
 
 function work(changes: ChangeView[] = []): WorkSnapshot {
-  return { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes, rootBranch: 'main', quota: true, paused: false };
+  return { origin: 'assigned', stackPrs: false, plan: null, tasks: [], changes, rootBranch: 'main', quota: true, paused: false };
 }
 
 describe('execute', () => {

@@ -132,7 +132,8 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       await startSlice(issue, slice.index, slice.title);
     },
     plan: async () => {
-      log.info(`${nameOf(issue)}: sin slices y con spec, vuelvo a correr su plan`);
+      log.info(`${nameOf(issue)}: sin slices y con spec, corro su plan`);
+      await modelWrites().awaitPlan(targetOf(issue));
       await runPlan(taskIssueOf(issue), await specPathsOfIssue(issue));
     },
     finish: async () => {
