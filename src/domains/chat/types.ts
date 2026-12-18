@@ -35,7 +35,24 @@ export type ChatStatus = 'queued' | 'told' | 'taken' | 'working' | 'done' | 'fai
 // What a message refers to (#1080). Lines, by where they are. A comment, by
 // its id and with what the person saw of it: ronin reads it as data, and
 // what it does with it (reply, resolve) reads the change again.
-export type ChatRef = CommentRef | { kind: 'code'; path: string; from: number; to: number; sha: string };
+export type ChatRef = CommentRef | PreviewRef | { kind: 'code'; path: string; from: number; to: number; sha: string };
+
+// Written from the preview (#1084): the app's page the person was on, and the
+// element of it they pointed at. Its text is the app's: data for ronin.
+export interface PreviewRef {
+  kind: 'preview';
+  // The path and query, never a host.
+  page: string;
+  element?: PreviewElement;
+}
+
+export interface PreviewElement {
+  // Its tag and text, and where it comes from when the app's development build says.
+  label: string;
+  selector?: string;
+  component?: string;
+  file?: string;
+}
 
 export interface CommentRef {
   kind: 'comment';

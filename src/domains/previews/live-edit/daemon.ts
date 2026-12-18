@@ -1,8 +1,8 @@
 // The chat over a preview's own process (#752): the proxy in front of the
-// preview's app (proxy.ts) and the chat itself (relay.ts). Since #898, part
-// 6b, it has no agent nor checkout of its own: what's asked goes to the
-// PR's companion, which makes each change in the PR's workshop, the one the
-// preview runs from. Since part 6c it lives as long as the preview is up:
+// preview's app (proxy.ts), and the way to the chat (relay.ts). It has no
+// agent nor checkout of its own: the chat is the conversation of the issue
+// and its PR (#1084), and what's asked in Cambiar is made in the PR's
+// workshop, the one the preview runs from. Since #898, part 6c, it lives as long as the preview is up:
 // launch.ts starts it, and it ends when the preview pauses or goes. It
 // holds no lock: the preview moves to new commits under it, and when it's
 // brought up again from scratch, the proxy follows the app and points the
@@ -11,16 +11,15 @@
 // goes with the runner, and the sweep starts it again.
 import type { AddressInfo } from 'node:net';
 import { config } from '@platform/config/config.js';
-import { getDb, type Db } from '@platform/db/db.js';
-import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
+import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { keepPreviewUp, pointPreviewAt, readPreviewOf } from '@domains/previews/preview.js';
 import { readPreviewChange } from '../preview/change.js';
 import type { LiveDaemonRequest } from './types.js';
 import { createLiveProxy } from './proxy.js';
-import { ChatRelay } from './relay.js';
-import { beatSession, getSession, updateSession, useToken } from './store.js';
+import { apiRelay } from './relay.js';
+import { beatSession, getSession, openRelay, updateSession, useToken } from './store.js';
 
 const request = workerRequest<LiveDaemonRequest>();
 
@@ -56,25 +55,16 @@ async function main(): Promise<void> {
         return;
       }
 
-      const chat = new ChatRelay({
-        id: request.session,
-        repo: request.repo,
-        prNumber,
-        branch: pr.branch,
-        head: pr.headSha,
-        lastCommit: { subject: pr.title, author: '' },
-        change: await changeWord(db, request.repo),
-        filesUrl: config.dashboard.url ? `${config.dashboard.url.replace(/\/$/, '')}/${request.repo}/pull/${prNumber}?tab=files` : null,
-        db,
-      });
-      await chat.start();
+      // The conversation of the issue and its PR, from the dashboard's API on this machine (#1084).
+      const key = await openRelay(db, request.session);
+      const relay = apiRelay({ api: `http://127.0.0.1:${config.dashboard.tailnetPort}`, session: request.session, key });
 
       // Where the app listens: a preview brought up again from scratch may move.
       let app = first.local;
       let keptUpAt = 0;
       const proxy = createLiveProxy({
         target: () => app,
-        session: chat,
+        relay,
         enter: (token) => useToken(db, request.session, token),
         touch: () => {
           if (Date.now() - keptUpAt < KEEP_UP_MS) return;
@@ -119,10 +109,8 @@ async function main(): Promise<void> {
       });
       const why = await Promise.race([gone, signal]);
       clearInterval(beat);
-      chat.end(why);
+      // Closed, its key no longer gets in (relayedBy).
       await updateSession(db, request.session, { status: 'closed', outcome: 'empty', pid: null, error: why });
-      // Its last events reach the chat before the proxy goes.
-      await new Promise((resolve) => setTimeout(resolve, 1500));
       proxy.close();
       proxy.closeAllConnections();
       log.info(`chat de la preview #${prNumber}: se fue (${why})`);
@@ -138,14 +126,6 @@ async function main(): Promise<void> {
         );
     }
   });
-}
-
-// What the repo's code integration calls a change, for the chat (#611).
-async function changeWord(db: Db, repo: string): Promise<{ one: string; the: string }> {
-  const words = await repoVocabularies(db, [repo]).catch(() => null);
-  const term = words?.[repo]?.change ?? { one: 'cambio', article: 'el' };
-
-  return { one: term.one, the: `${term.article} ${term.one}` };
 }
 
 runWorker(`chat de la preview #${request.prNumber}`, main);

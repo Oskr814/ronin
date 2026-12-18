@@ -16,12 +16,6 @@
       "@ui/*": ["./src/ui/*"]
     }
   },
-  "include": [
-    "src"
-  ],
-  "exclude": [
-    "src/apps/dashboard",
-    "src/apps/portal",
-    "src/ui"
-  ]
+  "include": ["src"],
+  "exclude": ["src/apps/dashboard", "src/apps/live", "src/apps/portal", "src/ui"]
 }

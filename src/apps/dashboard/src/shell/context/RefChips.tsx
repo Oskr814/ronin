@@ -21,7 +21,7 @@ export function RefChips({ refs, item, removable = false }: { refs: ChatRef[]; i
             onFocus={() => lightRef(key)}
             onBlur={() => lightRef(null)}
           >
-            {r.kind === 'code' ? <CodeIcon /> : <CommentIcon />}
+            {r.kind === 'code' ? <CodeIcon /> : r.kind === 'preview' ? <PreviewIcon /> : <CommentIcon />}
             <span>{label}</span>
             {removable && (
               <button
@@ -45,6 +45,13 @@ export function RefChips({ refs, item, removable = false }: { refs: ChatRef[]; i
 const CodeIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4" />
+  </svg>
+);
+
+// The preview's pointer (#1084), as the preview's chat draws it.
+const PreviewIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 2.5 12.5 7 8.3 8.3 7 12.5z" />
   </svg>
 );
 

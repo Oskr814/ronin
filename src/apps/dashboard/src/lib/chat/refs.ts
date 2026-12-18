@@ -1,6 +1,7 @@
 import { changed } from '@apps/dashboard/src/shell/state.js';
 import { revealChat } from '@apps/dashboard/src/shell/state/chat.js';
 import type { ChatRef, CommentRef } from '@apps/api/dashboard/chat/types.js';
+import { refLabel, refTitle } from '@ui/components/conversation/ref-label.js';
 
 // What the person adds to the chat from the page (#1080): a comment with a
 // click, lines by selecting them. Per item, until the message goes; a chip
@@ -12,23 +13,15 @@ const MAX = 20;
 const added = new Map<string, ChatRef[]>();
 let lit: string | null = null;
 
-export const refKey = (r: ChatRef): string => (r.kind === 'comment' ? `c:${r.id}` : `l:${r.path}:${r.from}-${r.to}`);
+export function refKey(r: ChatRef): string {
+  if (r.kind === 'comment') return `c:${r.id}`;
+  if (r.kind === 'preview') return `p:${r.page}:${r.element?.selector ?? r.element?.label ?? ''}`;
 
-const base = (path: string) => path.split('/').at(-1) ?? path;
-const lines = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
-const WHERE: Record<CommentRef['source'], string> = { thread: '', comment: 'comentario general', review: 'review' };
-
-// «ana-qa · cart.ts:12», «ana-qa · comentario general», «cart.ts:10–12».
-export function refLabel(r: ChatRef): string {
-  if (r.kind === 'code') return `${base(r.path)}:${lines(r.from, r.to)}`;
-
-  const where = r.path ? `${base(r.path)}${r.line ? `:${r.line}` : ''}` : WHERE[r.source] || 'comentario';
-
-  return `${r.author || 'alguien'} · ${where}`;
+  return `l:${r.path}:${r.from}-${r.to}`;
 }
 
-// What its chip shows on hover: the comment's text, or where the lines are.
-export const refTitle = (r: ChatRef): string => (r.kind === 'comment' ? (r.said.at(-1)?.body ?? '') : `${r.path}:${lines(r.from, r.to)}`);
+// Its chip's label and what it shows on hover, as the preview's chat says them too (#1084).
+export { refLabel, refTitle };
 
 export const chatRefs = (item: string | null): ChatRef[] => (item ? (added.get(item) ?? []) : []);
 
@@ -37,7 +30,7 @@ export const inChat = (item: string | null, key: string): boolean => chatRefs(it
 // What of the chat is on a file, and whether its chip is hovered: a file's card is drawn again when it changes.
 export function chatMark(item: string | null, path: string): string {
   const here = chatRefs(item)
-    .filter((r) => r.path === path)
+    .filter((r) => r.kind !== 'preview' && r.path === path)
     .map(refKey);
 
   return `${here.join(',')}|${lit && here.includes(lit) ? lit : ''}`;

@@ -6,7 +6,9 @@ import {
   createSession,
   issueToken,
   listRequests,
+  openRelay,
   openSessionOf,
+  relayedBy,
   SessionTaken,
   TOKEN_TTL_MS,
   updateRequest,
@@ -65,5 +67,31 @@ describe.skipIf(!TEST_DATABASE_URL)('live sessions in the database', () => {
     expect(await useToken(db, s.id, token, now)).toEqual({ login: 'ana-dev', role: 'owner' });
     expect(await useToken(db, s.id, token, now)).toBeNull();
     expect(await useToken(db, s.id, late, new Date(now.getTime() + TOKEN_TTL_MS + 1))).toBeNull();
+  });
+
+  it('lets its process ask the API only with its key, open, and for who entered it (#1084)', async () => {
+    // Arrange
+    const s = await createSession(db, { repo: 'northwind/shoppingcart', prNumber: 4, owner: 'ronin' });
+    await updateSession(db, s.id, { status: 'open' });
+    const key = await openRelay(db, s.id);
+    await useToken(db, s.id, await issueToken(db, s.id, 'ana-dev', 'owner'));
+    await issueToken(db, s.id, 'luis-qa', 'viewer');
+
+    // Act
+    const asked = [
+      await relayedBy(db, s.id, key, 'ana-dev'),
+      await relayedBy(db, s.id, 'otra', 'ana-dev'),
+      await relayedBy(db, s.id, key, 'luis-qa'),
+      await relayedBy(db, s.id, key, 'eva'),
+      await relayedBy(db, s.id, '', ''),
+    ];
+    await updateSession(db, s.id, { status: 'closed', outcome: 'empty' });
+    const closed = await relayedBy(db, s.id, key, 'ana-dev');
+
+    // Assert
+    expect(asked.map((r) => r?.id ?? null)).toEqual([s.id, null, null, null, null]);
+    expect(closed).toBeNull();
+    const row = await db.selectFrom('live_sessions').select('control_token').where('id', '=', s.id).executeTakeFirstOrThrow();
+    expect(row.control_token).not.toBe(key);
   });
 });
