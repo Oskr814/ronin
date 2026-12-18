@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 
+// A tab without a workspace (#662: before the first one): nothing to measure.
+export function NoWorkspace({ head }: { head: ReactNode }) {
+  return (
+    <div className="today mt">
+      {head}
+      <div className="empty">Sin un workspace no hay nada que medir.</div>
+    </div>
+  );
+}
+
 // The head of the tabs of Métricas: the title, what the tab is about, its
 // filters, and the tabs, each at its own address (/metricas,
 // /metricas/pedidos, /metricas/suscripcion), which the shell routes.

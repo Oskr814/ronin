@@ -404,20 +404,29 @@ describe('an admin (#222)', () => {
     ],
   };
 
-  it('gets the metrics of every workspace it sees, or of the one asked (#839)', async () => {
-    const workspaces = [SC, BM].map((r) => r.split('/')[1]);
+  it('gets the metrics of only the workspace asked, one it sees (#839)', async () => {
+    // Arrange
+    const [first, second] = [SC, BM].map((r) => r.split('/')[1]);
 
-    expect((await call('/api/metrics', 'GET', undefined, ADMIN as never)).body).toEqual({ workspaces, days: 30, workspace: null });
-    expect((await call(`/api/metrics?days=7&workspace=${workspaces[1]}`, 'GET', undefined, ADMIN as never)).body).toEqual({
-      workspaces,
-      days: 7,
-      workspace: workspaces[1],
-    });
+    // Act
+    const one = await call(`/api/metrics?workspace=${first}`, 'GET', undefined, ADMIN as never);
+    const other = await call(`/api/metrics?days=7&workspace=${second}`, 'GET', undefined, ADMIN as never);
+
+    // Assert
+    expect(one.body).toEqual({ workspaces: [first], days: 30, workspace: first });
+    expect(other.body).toEqual({ workspaces: [second], days: 7, workspace: second });
   });
 
   it('is told what it asked wrong', async () => {
-    expect((await call('/api/metrics?days=14', 'GET', undefined, ADMIN as never)).status).toBe(400);
-    expect((await call('/api/metrics?workspace=otro', 'GET', undefined, ADMIN as never)).status).toBe(404);
+    // Act
+    const days = await call('/api/metrics?days=14&workspace=shoppingcart', 'GET', undefined, ADMIN as never);
+    const none = await call('/api/metrics', 'GET', undefined, ADMIN as never);
+    const unseen = await call('/api/metrics?workspace=otro', 'GET', undefined, ADMIN as never);
+
+    // Assert
+    expect(days.status).toBe(400);
+    expect(none.status).toBe(400);
+    expect(unseen.status).toBe(404);
   });
 });
 

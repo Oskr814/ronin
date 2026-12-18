@@ -13,9 +13,11 @@ import { Movement } from './components/Work/Movement.js';
 import { People } from './components/Work/People.js';
 import { Ronin } from './components/Work/Ronin.js';
 import { duration } from './format.js';
-import { Head } from './Head.js';
+import { Head, NoWorkspace } from './Head.js';
+import { useMetricsWorkspace } from './workspace.js';
 
-// Métricas → Trabajo (#222, #839): how work moves in the workspaces: what
+// Métricas → Trabajo (#222, #839): how work moves in the workspace the
+// dashboard is in (pages/metrics/workspace.ts): what
 // comes in and goes out, how long it takes, who carries it and where it gets stuck.
 // Admins only. The numbers come computed (domains/metrics/compute.ts); this
 // only draws them. "Resolved" is an issue closed as completed, and times are
@@ -28,10 +30,12 @@ export function Work() {
   const session = useSession();
   const now = useNow();
   const [days, setDays] = useViewState<7 | 30 | 90>('mt.days', 30);
-  const [workspace, setWorkspace] = useViewState('mt.workspace', '');
+  const workspace = useMetricsWorkspace();
+  const slug = workspace?.slug ?? '';
   const query = useQuery({
-    queryKey: ['metrics', days, workspace],
-    queryFn: () => ok(client.api.metrics.$get({ query: { days: String(days), ...(workspace ? { workspace } : {}) } })),
+    queryKey: ['metrics', slug, days],
+    queryFn: () => ok(client.api.metrics.$get({ query: { workspace: slug, days: String(days) } })),
+    enabled: Boolean(workspace),
     placeholderData: keepPreviousData,
     refetchInterval: EVERY_MS,
   });
@@ -40,10 +44,7 @@ export function Work() {
   }, [query.error, shell]);
 
   const m = query.isPlaceholderData ? undefined : query.data;
-  const workspaces = query.data?.workspaces ?? [];
-  const words = useCommonWords(session.repos);
-  const named = workspaces.find((w) => w.slug === workspace)?.name;
-  const where = named ?? (workspaces.length === 1 ? workspaces[0]!.name : workspaces.length ? `los ${workspaces.length} workspaces` : 'los workspaces');
+  const words = useCommonWords(workspace?.repos ?? session.repos);
   const filters = (
     <div className="mt-filters">
       <div className="mt-seg" role="group" aria-label="Período">
@@ -53,23 +54,16 @@ export function Work() {
           </button>
         ))}
       </div>
-      <select id="mt-workspace" aria-label="Workspace" value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
-        <option value="">Todos los workspaces</option>
-        {workspaces.map((w) => (
-          <option key={w.slug} value={w.slug}>
-            {w.name}
-          </option>
-        ))}
-      </select>
     </div>
   );
   const head = (
     <Head
       tab="trabajo"
-      lead={`Cómo se mueve el trabajo en ${where}: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.`}
+      lead={`Cómo se mueve el trabajo en ${workspace?.name ?? 'el workspace'}: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.`}
       filters={filters}
     />
   );
+  if (!workspace) return <NoWorkspace head={head} />;
   if (!m) {
     const error = query.error && !(query.error instanceof ApiError && query.error.status === 401) ? (query.error as Error).message : null;
     return (
@@ -79,7 +73,7 @@ export function Work() {
           <p className="bad">{error}</p>
         ) : (
           <div className="empty">
-            {query.data ? 'Calculando…' : 'Leyendo el trabajo de los workspaces… La primera vez trae 6 meses de historia y puede tardar unos segundos.'}
+            {query.data ? 'Calculando…' : 'Leyendo el trabajo del workspace… La primera vez trae 6 meses de historia y puede tardar unos segundos.'}
           </div>
         )}
       </div>
@@ -117,7 +111,7 @@ export function Work() {
       </div>
       {failed.map((x) => (
         <p key={x.workspace} className="bad">
-          No se pudo leer {workspaces.find((w) => w.slug === x.workspace)?.name ?? x.workspace}: {x.error}. Se muestran los datos anteriores.
+          No se pudo leer {workspace.name}: {x.error}. Se muestran los datos anteriores.
         </p>
       ))}
       <div className="tiles mt-tiles">
