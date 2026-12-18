@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { busyProcesses, drain } from './drain.js';
+import { busyProcesses, drain, processName } from './drain.js';
 
 // A /proc with the runner (100), its init (1), and processes of its own
 // container and of the API's, which shares the PID namespace.
@@ -58,10 +58,31 @@ describe('what the runner waits for before it goes', () => {
     expect(busy).toEqual([150, 160]);
   });
 
-  it('goes once nothing is left, saying how many are still running', async () => {
-    const left = [2, 1, 0];
+  it('goes once nothing is left, saying which are still running', async () => {
+    // Arrange
+    const left = [['200 node job', '201 claude'], ['200 node job'], []];
     const report = vi.fn();
+
+    // Act
     await drain(report, { pollMs: 1, reportEveryMs: 0, busy: () => left.shift()! });
-    expect(report.mock.calls).toEqual([[2], [1]]);
+
+    // Assert
+    expect(report.mock.calls).toEqual([[['200 node job', '201 claude']], [['200 node job']]]);
+  });
+
+  it("names a process by its command line, with ronin's scripts short", () => {
+    // Arrange
+    dir = mkdtempSync(join(tmpdir(), 'proc-'));
+    proc(200, 1, RUNNER);
+    writeFileSync(join(dir, '200', 'cmdline'), `/usr/local/bin/node\0/app/dist/apps/api/jobs/child.js\0${'{"repo":"northwind/shoppingcart"}'.repeat(10)}\0`);
+
+    // Act
+    const name = processName(dir, 200);
+    const gone = processName(dir, 999);
+
+    // Assert
+    expect(name.startsWith('200 /usr/local/bin/node apps/api/jobs/child {"repo"')).toBe(true);
+    expect(name.endsWith('…')).toBe(true);
+    expect(gone).toBe('999');
   });
 });

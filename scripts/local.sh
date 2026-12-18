@@ -135,6 +135,15 @@ up() {
   [ -n "$(get_env RONIN_CONNECTIONS_KEY)" ] || set_env RONIN_CONNECTIONS_KEY "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
   echo "ronin: si ya estaba corriendo, espera a que terminen las corridas en curso antes de cambiar (hasta 30 minutos)."
+  if [ -n "$(compose ps -q ronin 2>/dev/null)" ]; then
+    # The new image first, so the wait is only the old one stopping. While
+    # it stops, what it waits for (its drain, apps/api/jobs/stop.ts).
+    compose build ronin
+    compose logs -f --no-log-prefix --since 1s ronin 2>/dev/null | grep --line-buffered -E 'esperando a|no queda nada' &
+    local shown=$!
+    compose stop ronin
+    kill "$shown" 2>/dev/null || true
+  fi
   compose up -d --build
   print_link
   print_next

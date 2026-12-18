@@ -45,7 +45,7 @@ Los demás comandos del asistente:
 
 | Comando | Qué hace |
 |---|---|
-| `scripts/local.sh` | Lo levanta, o lo vuelve a levantar con el token que `gh` tiene ahora. |
+| `scripts/local.sh` | Lo levanta, o lo vuelve a levantar con el token que `gh` tiene ahora. Si ya corría, primero construye la imagen nueva y después espera a que terminen las corridas en curso, hasta 30 minutos, diciendo qué procesos espera. |
 | `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
 | `scripts/local.sh logs` | Sigue su log. |
 | `scripts/local.sh connections` | Sus integraciones y qué le falta para trabajar; con `use-github-issues`, elige GitHub Issues. |
