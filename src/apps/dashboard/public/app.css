@@ -11274,8 +11274,27 @@ select.aj-in {
   color: var(--ink);
   white-space: nowrap;
 }
-.pvt-card:has(> .pvt-users) {
-  overflow-x: auto;
+/* A long login or password breaks within its column instead of pushing
+   the others out of the panel, and Copiar stays next to it (#959). */
+.pvt-users {
+  table-layout: fixed;
+}
+.pvt-users th:first-child {
+  width: 16%;
+}
+.pvt-users th:last-child {
+  width: 34%;
+}
+.pvt-users .cell .mono:not(.masked) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pvt-users .cell .icon-b {
+  flex: none;
+}
+.pvt-users td:first-child {
+  overflow-wrap: anywhere;
 }
 .pvt-users .masked {
   letter-spacing: 2px;

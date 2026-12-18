@@ -69,8 +69,8 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
             </>
           )}
         </span>
-        {/* What it made, to go on there (#1083). */}
-        {card.status === 'done' &&
+        {/* What it made, to go on there (#1083); also what a card that failed made before failing (#959). */}
+        {(card.status === 'done' || card.status === 'failed') &&
           card.links?.map((link) => (
             <a
               key={link.id}

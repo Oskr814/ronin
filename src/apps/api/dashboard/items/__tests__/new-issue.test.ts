@@ -6,7 +6,11 @@ import { join } from 'node:path';
 
 // Created as the person by the issues contract (#970; issue-writes.ts, tested in issue-doc.test.ts).
 const createIssue = vi.fn();
-vi.mock('../issue-writes.js', () => ({ createIssueAs: (...args: unknown[]) => createIssue(...args) }));
+const findCreated = vi.fn();
+vi.mock('../issue-writes.js', () => ({
+  createIssueAs: (...args: unknown[]) => createIssue(...args),
+  findCreatedAs: (...args: unknown[]) => findCreated(...args),
+}));
 
 // A spike is asked of ronin as a command (#831), not in a comment.
 const createCommand = vi.fn();
@@ -22,6 +26,7 @@ const SESSION = { login: 'Oskr814', token: 'gho_x' };
 beforeEach(() => {
   createIssue.mockReset().mockResolvedValue({ number: 950, url: 'https://github.com/acme/product/issues/950' });
   createCommand.mockReset().mockResolvedValue({ command: { id: 'C1' }, existing: false });
+  findCreated.mockReset().mockResolvedValue(null);
 });
 
 describe('parseNewIssue', () => {
@@ -102,6 +107,22 @@ describe('createFromDashboard', () => {
     expect(createIssue).toHaveBeenCalledWith('Oskr814', 'acme/product', { title: 't', body: 'b' });
     expect(delegate).toHaveBeenCalledWith(950);
     expect(done).toEqual({ id: 'acme/product#950', number: 950, url: 'https://github.com/acme/product/issues/950' });
+  });
+
+  it('takes, on a retry, the same issue made since then instead of making another (#959)', async () => {
+    // Arrange
+    const since = new Date('2026-12-18T10:00:00Z');
+    findCreated.mockResolvedValueOnce({ number: 949, url: 'https://github.com/acme/product/issues/949' });
+
+    // Act
+    const first = await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'none' }, async () => {});
+    const retried = await createFromDashboard(ENTRY, SESSION, { title: 't', body: 'b', after: 'none' }, async () => {}, undefined, since);
+
+    // Assert
+    expect(first.number).toBe(950);
+    expect(findCreated).toHaveBeenCalledExactlyOnceWith('Oskr814', 'acme/product', { title: 't', body: 'b' }, since);
+    expect(createIssue).toHaveBeenCalledTimes(1);
+    expect(retried).toEqual({ id: 'acme/product#949', number: 949, url: 'https://github.com/acme/product/issues/949' });
   });
 
   it('asks ronin for a spike, and leaves a spec to the dashboard (#772)', async () => {

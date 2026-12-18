@@ -27,7 +27,15 @@ export interface CreatedIssue {
   app?: string;
 }
 
-export async function createIssueFor(session: Session, entry: RepoEntry, raw: Record<string, unknown>, wake: Wake = async () => {}): Promise<CreatedIssue> {
+// `since`: a retry's (#959). In a tracker, `raw.key` already makes the
+// retry find the issue it made; on GitHub, it looks for one made since then.
+export async function createIssueFor(
+  session: Session,
+  entry: RepoEntry,
+  raw: Record<string, unknown>,
+  wake: Wake = async () => {},
+  since?: Date,
+): Promise<CreatedIssue> {
   const personal = install().takes === 'delegated';
   const tracker = await otherTracker(entry.productRepo);
   const apps = await repoApps(entry);
@@ -58,7 +66,7 @@ export async function createIssueFor(session: Session, entry: RepoEntry, raw: Re
       log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
     );
   };
-  const created = await createFromDashboard(entry, session, issue, delegate, wake);
+  const created = await createFromDashboard(entry, session, issue, delegate, wake, since);
   // Listed right away, so it can be opened; the read that follows brings the rest.
   updateGithub(entry.productRepo, (gh) => ({
     ...gh,

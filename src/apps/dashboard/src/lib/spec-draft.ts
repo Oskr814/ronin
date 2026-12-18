@@ -73,3 +73,22 @@ export function draftOf(text: string | null | undefined, changed: readonly strin
 export function changedSections(changed: ReadonlyArray<{ file: string; section?: string | null }>): string[] {
   return changed.flatMap((c) => (c.file === SPEC_FILE && c.section ? [c.section] : []));
 }
+
+export const DESIGN_FILE = 'design.md';
+
+// The draft's sections a message can link to: its four, and its slices once approved.
+const LINKED = [...DRAFT_SECTIONS, 'Slices'];
+
+export type ChangeChip = { kind: 'section'; title: string } | { kind: 'design' };
+
+// What «Cambió en el spec» lists under a message (#959): only the draft's
+// sections, once each and in the draft's order, and one «Diseño» for
+// whatever changed in design.md. The rest (Decisiones, a prototype's
+// files) is in Archivos.
+export function changeChips(changed: ReadonlyArray<{ file: string; section?: string | null }>): ChangeChip[] {
+  const named = new Set(changedSections(changed).map(sectionKey));
+  const sections = LINKED.filter((title) => named.has(sectionKey(title))).map((title): ChangeChip => ({ kind: 'section', title }));
+  const design = changed.some((c) => c.file === DESIGN_FILE);
+
+  return [...sections, ...(design ? [{ kind: 'design' } as const] : [])];
+}

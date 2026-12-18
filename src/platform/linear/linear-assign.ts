@@ -64,7 +64,7 @@ async function apply(key: string, pending: LinearPending, now: number): Promise<
       if (id) input.projectId = id;
       else
         log.info(
-          `Linear: no hay un proyecto "${pending.projectName}" (el proyecto de la aplicación en Ajustes → Repos); #${pending.number} queda sin proyecto`,
+          `Linear: no hay un proyecto "${pending.projectName}" (el proyecto de la aplicación en Ajustes → Repositorios); #${pending.number} queda sin proyecto`,
         );
     } else if (pending.fromIssue !== undefined) {
       const from = found.get(pending.fromIssue)?.project;

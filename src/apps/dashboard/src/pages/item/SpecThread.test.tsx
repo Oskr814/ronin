@@ -62,7 +62,12 @@ const answered = [
       { text: 'Sí, en las dos', recommended: true },
       { text: 'Solo en la ficha', recommended: false },
     ],
-    changed: [{ file: 'spec.md', section: 'R1' }],
+    changed: [
+      { file: 'spec.md', section: 'Criterios de aceptación' },
+      { file: 'spec.md', section: 'Decisiones' },
+      { file: 'design.md', section: 'Modelo de datos' },
+      { file: 'design.md', section: 'API' },
+    ],
   }),
 ];
 
@@ -211,7 +216,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(msgs.map((m) => m.classList.contains('mine'))).toEqual([true, false]);
     expect(container.querySelector('.chat-mark')?.textContent).toContain('ana-dev pidió un spec · aplicación tienda');
     expect(container.querySelector('.att-f')?.getAttribute('href')).toBe('/api/spec/sp1/attachments/1/0');
-    expect(container.querySelector('.changed')?.textContent).toBe('Cambió en el spec: R1');
+    expect([...container.querySelectorAll('.changed button')].map((b) => b.textContent)).toEqual(['Criterios de aceptación', 'Diseño']);
     expect(container.querySelector('.spec-mark .c')?.textContent).toBe('borrador');
     expect(container.querySelector('.doc .chat')).toBeNull();
   });

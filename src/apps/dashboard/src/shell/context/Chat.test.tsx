@@ -713,6 +713,29 @@ describe("issues that start in the workspace's chat (#1083)", () => {
     expect([next.textContent, next.getAttribute('href')]).toEqual(['Seguir en #14 →', '/northwind/shoppingcart/issues/14']);
     await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/14'));
   });
+
+  it('keeps on a failed card what it made before failing, with Volver a intentar (#959)', async () => {
+    // Arrange
+    await inWorkspace(
+      created('k1', {
+        status: 'failed',
+        outcome: 'No se pudo crear «Retiro en tienda»: GitHub no responde.',
+        links: [{ id: 'northwind/shoppingcart#14', label: 'Seguir en #14 →' }],
+      }),
+    );
+
+    // Act
+    const k1 = await waitFor(() => {
+      const shown = cardOf('k1');
+      expect(shown?.querySelector('.cv-next')).toBeTruthy();
+
+      return shown!;
+    });
+
+    // Assert
+    expect(k1.querySelector('.cv-next')?.textContent).toBe('Seguir en #14 →');
+    expect([...k1.querySelectorAll('button')].map((b) => b.textContent)).toContain('Volver a intentar');
+  });
 });
 
 // A preview that didn't come up (#1082), as GET /api/chat says it.

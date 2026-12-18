@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedSections, draftOf, sectionAnchor, UNDEFINED_YET } from './spec-draft.js';
+import { changeChips, changedSections, draftOf, sectionAnchor, UNDEFINED_YET } from './spec-draft.js';
 
 // The draft by its sections (#1086): the four always, the rest after.
 
@@ -64,6 +64,38 @@ describe('draftOf', () => {
 
     expect(sections[0]!.body).toBe('Un código de cupón en el checkout.');
     expect(sections.at(-1)!.title).toBe('Requisitos');
+  });
+});
+
+describe('changeChips', () => {
+  it("lists only the draft's sections, once each in its order, and one Diseño for all of design.md (#959)", () => {
+    const changed = [
+      { file: 'spec.md', section: 'Criterios de aceptacion' },
+      { file: 'spec.md', section: 'Lo que se busca' },
+      { file: 'spec.md', section: 'Decisiones' },
+      { file: 'spec.md', section: 'Escenarios' },
+      { file: 'spec.md', section: 'Lo que se busca' },
+      { file: 'spec.md', section: 'Slices' },
+      { file: 'design.md', section: 'Modelo de datos' },
+      { file: 'design.md', section: 'API' },
+      { file: 'design.md', section: null },
+      { file: 'prototype/index.html', section: null },
+    ];
+
+    const chips = changeChips(changed);
+
+    expect(chips).toEqual([
+      { kind: 'section', title: 'Lo que se busca' },
+      { kind: 'section', title: 'Criterios de aceptación' },
+      { kind: 'section', title: 'Slices' },
+      { kind: 'design' },
+    ]);
+  });
+
+  it('has nothing to list when the answer changed none of them', () => {
+    const chips = changeChips([{ file: 'spec.md', section: 'Decisiones' }]);
+
+    expect(chips).toEqual([]);
   });
 });
 

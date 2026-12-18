@@ -48,7 +48,10 @@ export function SpecDraft({ item }: { item: SnapshotItem }) {
             {s.body ? <Md text={s.body} repo={item.repo} /> : <p className="tbd">{EMPTY[s.key] ?? UNDEFINED_YET}</p>}
           </section>
         ))}
-        <Slices item={item} />
+        {/* Where «Cambió en el spec: Slices» takes one (#959), unless spec.md has its own. */}
+        <div id={sections.some((s) => s.key === 'slices') ? undefined : sectionAnchor('Slices')}>
+          <Slices item={item} />
+        </div>
       </div>
     </div>
   );

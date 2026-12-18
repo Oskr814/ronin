@@ -34,8 +34,7 @@ function outcomeOf(action: ChatAction): string | undefined {
     case 'done':
       if (action.result?.from === 'page' && action.decidedBy) return `Lo hizo ${action.decidedBy} desde la página.`;
 
-      // Some issues made, and one that wasn't (#1083).
-      return typeof action.result?.failed === 'string' ? `No se pudo crear ${action.result.failed}` : 'Hecho.';
+      return 'Hecho.';
     case 'cancelled':
       // A held answer whose changes were discarded says why (#1080).
       return action.error ?? 'Sin hacer.';
