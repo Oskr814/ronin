@@ -1,5 +1,6 @@
 import type { Snapshot, Today } from '@apps/dashboard/src/api.js';
 import { DAY_MS } from '@apps/dashboard/src/lib/format.js';
+import { attention as attentionOf } from '@ui/attention.js';
 
 export type Cycle = Today['cycles'][number];
 export type Item = Snapshot['items'][number];
@@ -39,27 +40,6 @@ export function burnGeometry(c: Cycle) {
   return { total, max, x, y };
 }
 
-// What waits on a person, to act on: blocked issues, ronin's PRs waiting for
-// a review or a merge (the longest waiting first), the exploration PR and
-// the previews that are up.
-export function attention(snap: Snapshot, now: number) {
-  const items = snap.items;
-  const blocked = items.filter((i) => i.status === 'blocked');
-  const waitedSince = (i: Item) => Date.parse(i.lastRun?.endedAt ?? i.lastRun?.startedAt ?? '') || now;
-  const review = items
-    .filter(
-      (i) =>
-        i.kind === 'issue' &&
-        i.slices?.length &&
-        i.status === 'waiting' &&
-        i.pr &&
-        !i.pr.isDraft &&
-        i.pr.reviewDecision !== 'CHANGES_REQUESTED' &&
-        !i.pr.checks.some((c) => c.outcome !== 'passed'),
-    )
-    .sort((a, b) => waitedSince(a) - waitedSince(b));
-  // The note is the server's (domains/items/list.ts), in the change's words.
-  const exploration = items.filter((i) => i.kind === 'pr' && Boolean(i.note?.endsWith('de exploración abierto')));
-  return { blocked, review, exploration, previews: snap.previews, waitedSince };
-}
+// What waits on a person (ui/attention.ts), on Hoy's snapshot.
+export const attention = (snap: Snapshot, now: number) => attentionOf(snap, now);
 export type Attention = ReturnType<typeof attention>;
