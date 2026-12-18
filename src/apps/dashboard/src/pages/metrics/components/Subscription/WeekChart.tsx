@@ -2,10 +2,10 @@ import type { SubscriptionAccount } from '@apps/dashboard/src/api.js';
 import { DAY_MS, isMobile, pct } from '@apps/dashboard/src/lib/format.js';
 import { tip } from '@apps/dashboard/src/lib/tip.js';
 import { day, when } from '@apps/dashboard/src/pages/metrics/format.js';
-import { ALL, OTHERS, RONIN } from './colors.js';
+import { USED } from './colors.js';
 
-// The week in course: the cumulative use, ronin's estimated part under the
-// others', the projection to the reset and a mark for the last measurement.
+// The week in course: the cumulative use, the projection to the reset and a
+// mark for the last measurement.
 export function WeekChart({ c }: { c: SubscriptionAccount }) {
   const w = c.week!;
   const narrow = isMobile();
@@ -16,8 +16,8 @@ export function WeekChart({ c }: { c: SubscriptionAccount }) {
     end = Date.parse(w.resetsAt);
   const x = (ms: number) => pad.l + ((ms - start) / (end - start)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - Math.min(v, 1)) * (H - pad.t - pad.b);
-  const pts = [{ at: w.start, used: 0, ronin: w.ronin === null ? null : 0 }, ...w.series];
-  const line = (key: (p: (typeof pts)[number]) => number) => pts.map((p) => `${x(Date.parse(p.at))},${y(key(p))}`).join(' L');
+  const pts = [{ at: w.start, used: 0 }, ...w.series];
+  const line = pts.map((p) => `${x(Date.parse(p.at))},${y(p.used)}`).join(' L');
   const last = pts.at(-1)!;
   const lx = x(Date.parse(last.at));
   const out = w.projection.exhaustsAt && Date.parse(w.projection.exhaustsAt) < end;
@@ -43,21 +43,7 @@ export function WeekChart({ c }: { c: SubscriptionAccount }) {
           {day(start + d * DAY_MS)}
         </text>
       ))}
-      {w.ronin === null ? (
-        <path d={`M${x(start)},${y(0)} L${line((p) => p.used)} L${lx},${y(0)} Z`} fill={ALL} opacity=".55" />
-      ) : (
-        <>
-          <path d={`M${x(start)},${y(0)} L${line((p) => p.ronin!)} L${lx},${y(0)} Z`} fill={RONIN} opacity=".9" />
-          <path
-            d={`M${line((p) => p.used)} L${[...pts]
-              .reverse()
-              .map((p) => `${x(Date.parse(p.at))},${y(p.ronin!)}`)
-              .join(' L')} Z`}
-            fill={OTHERS}
-            opacity=".9"
-          />
-        </>
-      )}
+      <path d={`M${x(start)},${y(0)} L${line} L${lx},${y(0)} Z`} fill={USED} opacity=".9" />
       <path d={`M${lx},${y(last.used)} L${px},${y(pv)}`} stroke="var(--ink-2)" strokeWidth="2" strokeDasharray="4 4" fill="none" />
       <text x={px + 5} y={y(pv) + 4} style={{ fill: 'var(--ink-2)' }}>
         {out ? 'tope' : pct(Math.min(pv, 1))}
@@ -67,7 +53,7 @@ export function WeekChart({ c }: { c: SubscriptionAccount }) {
       {w.series.map((p, i) => {
         const a = (xs[i] + xs[i + 1]) / 2,
           b = i + 2 < xs.length ? (xs[i + 1] + xs[i + 2]) / 2 : xs[i + 1] + 6;
-        const text = `${when(p.at)}\nUsado: ${pct(p.used)} de la semana${p.ronin === null ? '' : `\nronin: ${pct(p.ronin)} · otros: ${pct(p.used - p.ronin)}`}`;
+        const text = `${when(p.at)}\nUsado: ${pct(p.used)} de la semana`;
         return (
           <g key={p.at} className="mt-hit" {...tip(text)}>
             <rect x={a} y={pad.t} width={Math.max(b - a, 2)} height={H - pad.t - pad.b} fill="transparent" />

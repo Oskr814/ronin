@@ -173,8 +173,13 @@ describe('Métricas → Suscripción, in React', () => {
     await waitFor(() => expect(container.querySelectorAll('.su-acc')).toHaveLength(2));
     fireEvent.change(container.querySelector('#su-cuenta')!, { target: { value: 'personal' } });
     expect(container.querySelectorAll('.su-acc')).toHaveLength(1);
-    // The tasks in words: fix-issue is "Resolver issue".
-    expect(screen.getAllByText('Resolver issue').length).toBeGreaterThan(0);
+    // Only the quota: the week, its projection, the weeks before and the 5-hour windows.
+    expect([...container.querySelectorAll('.su-tiles .tile .l')].map((e) => e.textContent)).toEqual([
+      'Esta semana',
+      'Proyección',
+      'Aprovechamiento',
+      'Ventanas de 5 h',
+    ]);
     fireEvent.click(screen.getAllByText('Ver la cuenta')[0]);
     expect(shell.openSettings).toHaveBeenCalledWith('workspaces', 'default/claude');
     fireEvent.click(screen.getByRole('tab', { name: 'Trabajo' }));

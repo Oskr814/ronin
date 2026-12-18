@@ -8,10 +8,8 @@ import { Account } from './components/Subscription/Account.js';
 import { Head } from './Head.js';
 
 // Métricas → Suscripción (#234): how much of each Claude account's plan gets
-// used, whoever uses it, and how much of that is ronin (an estimate).
-// Computed by domains/metrics/subscription.ts; this only draws it. ronin is
-// --repo-0, other uses --repo-1 (the pair passes the colorblind and contrast
-// checks in both themes), what's left unused the raised gray.
+// used, whoever uses it. Computed by domains/metrics/subscription.ts; this
+// only draws it.
 
 const EVERY_MS = 5 * 60_000;
 
@@ -40,7 +38,7 @@ export function Subscription() {
   const head = (
     <Head
       tab="suscripcion"
-      lead="Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie, qué parte es de ronin y en qué se va."
+      lead="Cuánto se aprovecha cada cuenta de Claude: cuánto de la cuota semanal se usa antes de que se reinicie y cuánto de la de 5 horas."
       filters={filters}
     />
   );
@@ -61,7 +59,7 @@ export function Subscription() {
     <div className="today mt">
       {head}
       <div className="mt-asof">
-        Medido en cada corrida de ronin{last ? ` · la última ${ago(last, now)}` : ' · todavía sin mediciones'} · la parte de ronin es un estimado
+        Medido en cada corrida de ronin{last ? ` · la última ${ago(last, now)}` : ' · todavía sin mediciones'}
         {query.isFetching ? ' · actualizando…' : ''}
         {error ? (
           <>
@@ -82,13 +80,7 @@ export function Subscription() {
           últimas 4. <b>Proyección</b> lleva el ritmo de las últimas 48 horas hasta el reinicio.
         </p>
         <p>
-          <b>La parte de ronin es un estimado.</b> ronin sabe cuánto habría costado cada corrida suya en la API. Cuando solo ronin usa la cuenta, eso dice
-          cuánta cuota mueve cada dólar; si otros la usan a la vez, la cuota sube de más. Se toma lo que mueve un dólar en los intervalos más bajos de las
-          últimas 4 semanas, y lo que sube por encima se asigna a otros usos. Hacen falta varias mediciones para tenerlo.
-        </p>
-        <p>
-          <b>Rinde</b> compara lo que habrían costado las corridas de ronin en la API con el precio del plan. No cuenta lo que usan otros con la misma cuenta.
-          El plan sale de la cuenta de Claude: lo dice su inicio de sesión. Team y Enterprise se pagan aparte y no tienen precio para comparar.
+          <b>El plan</b> sale de la cuenta de Claude: lo dice su inicio de sesión. Team y Enterprise se pagan aparte y no tienen precio.
         </p>
       </details>
     </div>

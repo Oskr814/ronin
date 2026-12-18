@@ -111,7 +111,7 @@ export function CodexUsage({ a, repos }: { a: CodexAccount; repos: string[] }) {
         <Row
           label="Plan"
           ctl={<span className="aj-ro">{a.plan ?? '—'}</span>}
-          src={<span>Lo dice Codex. No informa el costo de sus corridas, así que Métricas no las cuenta en dólares.</span>}
+          src={<span>Lo dice Codex.</span>}
         />
         <Row label="Uso ahora" desc={desc} ctl={ctl} wide={!measuring && !lost && q?.windows.length ? <Windows windows={q.windows} /> : undefined} />
       </div>
