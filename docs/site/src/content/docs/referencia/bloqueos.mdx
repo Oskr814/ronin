@@ -15,7 +15,8 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 | **CI que nunca termina** | Los checks siguen pendientes durante 60 ticks, unas 5 horas. Un repositorio sin CI no llega a esto: ver abajo. |
 | **Stack sin retarget** | El pull request del fondo del stack sigue apuntando a una rama que no es la raíz. |
 | **Errores repetidos** | Procesar el issue falla varias veces seguidas con un error inesperado. |
-| **Plan vacío o slices huérfanas** | El plan no dejó slices, o quedan slices sin mergear y ningún pull request abierto. |
+| **Plan vacío** | El plan de un spec terminó, o se cortó, sin dejar slices. Al destrabarlo, ronin vuelve a pedir el plan. |
+| **Slices huérfanas** | Quedan slices sin mergear y ningún pull request abierto. |
 | **Falta información** | A un issue asignado le falta contexto para actuar sin adivinar. Las preguntas quedan en un comentario del issue, numeradas y con respuestas sugeridas. |
 
 <Aside type="note">

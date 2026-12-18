@@ -28,6 +28,7 @@ import {
   setTechnical,
   pauseOf,
   setPaused,
+  startAwaitingPlan,
   stoppingBlock,
   syncPlanTasks,
   type PlanSlices,
@@ -96,12 +97,12 @@ export class ModelWrites {
     });
   }
 
-  // The plan's tasks, in order, with their detail (#1002): syncPlanTasks.
-  //
-  // A planned work isn't a direct issue anymore, whatever its origin: a
-  // portal request or an assigned issue that went through a /spec has its
-  // slices, and each one is an implement-slice, not one fix-issue that
-  // closes it all. The work keeps it in its options (`planned`).
+  // A plan was asked for: its tasks from before without a change go.
+  async awaitPlan(target: WorkTarget): Promise<void> {
+    await this.on(target, 'la espera del plan', (trx, work) => startAwaitingPlan(trx, this.ctx, work));
+  }
+
+  // The plan's tasks, with their detail (#1002). `planned`: not a direct issue anymore, each is an implement-slice.
   async planTasks(target: WorkTarget, slices: PlanSlices): Promise<void> {
     await this.on(target, 'tareas', (trx, work) => syncPlanTasks(trx, this.ctx, work, slices));
   }
@@ -257,8 +258,7 @@ export class ModelWrites {
     return this.on(target, 'runner', (trx, work) => claimRunner(trx, this.ctx, work, runnerId));
   }
 
-  // Lets it go once it's no longer being worked (blocked, done, discarded),
-  // so another runner can take it when it comes back.
+  // Lets it go once it's no longer being worked (blocked, done, discarded), for another runner to take it later.
   async release(target: WorkTarget, runnerId: string): Promise<void> {
     await this.on(target, 'runner', (trx, work) => releaseRunner(trx, this.ctx, work, runnerId));
   }

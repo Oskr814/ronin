@@ -6,7 +6,7 @@ import { setDb } from '@platform/db/db.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import { RunRecord } from '@platform/agents/run-record.js';
 import { listRunsDb } from '@platform/agents/runs-store.js';
-import { listRuns } from '@platform/agents/runs.js';
+import { lastRunOf, listRuns } from '@platform/agents/runs.js';
 
 // The index of the runs in Postgres (#235, stage 3.4): what RunRecord
 // writes, and what the dashboard lists from it.
@@ -96,6 +96,31 @@ describe('the runs index', () => {
     expect(runs.find((r) => r.runId === ended.runId)?.state).toBe('ok');
     const row = await db.selectFrom('runs').select('outcome').where('run_id', '=', ended.runId).executeTakeFirst();
     expect(row?.outcome).toBe('ok');
+  });
+
+  it("finds a work's last run of a type, cut when its process is gone or it's long past its time", async () => {
+    // Arrange
+    const now = new Date('2026-12-17T10:00:00Z');
+    const plan = { ...context, taskType: 'plan', sliceIndex: undefined, sliceTitle: undefined };
+    const of = { repo: 'acme/product', taskType: 'plan', workId: '999', issueNumber: 879 };
+    await RunRecord.start({ ...plan }, new Date(now.getTime() - 60_000)).end('error');
+    RunRecord.start(plan, now);
+    RunRecord.start(context, new Date(now.getTime() + 60_000));
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Act
+    const going = await lastRunOf(db, of, now);
+    const overdue = await lastRunOf(db, of, new Date(now.getTime() + 3 * 60 * 60_000));
+    const other = await lastRunOf(db, { ...of, issueNumber: 880 }, now);
+    process.env.RONIN_LOGS_DIR = mkdtempSync(join(tmpdir(), 'ronin-runs-db-'));
+    await db.updateTable('runs').set({ pid: 999_999_999 }).execute();
+    const dead = await lastRunOf(db, of, now);
+
+    // Assert
+    expect(going).toMatchObject({ state: 'running', startedAt: now.toISOString() });
+    expect(overdue?.state).toBe('cut');
+    expect(other).toBeNull();
+    expect(dead?.state).toBe('cut');
   });
 
   it('tells a run whose process died without closing it', async () => {

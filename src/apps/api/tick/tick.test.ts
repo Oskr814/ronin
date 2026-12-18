@@ -1218,11 +1218,16 @@ describe('without Claude quota', () => {
     expect(readSpecPrs).not.toHaveBeenCalled();
   });
 
-  it('unblocks the work of a delegated issue that became a spec, once its plan replaced the fix', async () => {
+  it('drops the fix tried before the spec and unblocks its work before anything starts, and then plans', async () => {
     // Arrange
     specFlags.clear();
     model.writes.length = 0;
     gate.wait = null;
+    let before: string[] = [];
+    runAgentTask.mockImplementationOnce(async () => {
+      before = model.writes.map((w) => w.split(' ')[0]!);
+      return 'ok';
+    });
     const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
     (model as { workOfChange?: unknown }).workOfChange = { workId: '7', ref, key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' };
     readSpecPrs.mockResolvedValueOnce([{ number: 45, state: 'MERGED', isDraft: false, headRefName: 'ronin/eng-12/spec' }]);
@@ -1233,9 +1238,8 @@ describe('without Claude quota', () => {
     delete (model as { workOfChange?: unknown }).workOfChange;
 
     // Assert
-    const names = model.writes.map((w) => w.split(' ')[0]);
-    expect(names.slice(-1)).toEqual(['unblock']);
-    expect(names).toContain('claim');
+    expect(before).toEqual(['addSpecLinks', 'awaitPlan', 'state', 'claim', 'unblock']);
+    expect(runAgentTask).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'plan', specPaths: ['docs/ronin/specs/a.md'] }));
     expect(specFlags.get(45)).toBe('done');
   });
 
@@ -1476,7 +1480,7 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
   const planned = (actions: unknown[], changes: unknown[] = []) => ({
     workId: 'w1',
     numbers: new Map([[KEY, 230]]),
-    snapshot: { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes, rootBranch: 'main', quota: true, paused: false },
+    snapshot: { origin: 'assigned', stackPrs: false, plan: null, tasks: [], changes, rootBranch: 'main', quota: true, paused: false },
     actions,
   });
 
@@ -1493,6 +1497,21 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(model.writes[0]).toBe('slicePr 228 0 [object Object]');
     expect(planWork).toHaveBeenCalledWith({ opts: { requests: true } }, 228);
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-issue', sliceIndex: 1, sliceTitle: 'Fix — el total' }));
+  });
+
+  it('drops the tasks from before when it runs the plan again', async () => {
+    // Arrange
+    planWork.mockResolvedValue(planned([{ kind: 'plan' }]));
+    issueBody.mockResolvedValueOnce('## Spec\n\n- [a](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/a.md)');
+    activeRepo.mockReturnValue({ productRepo: 'contoso/contoso', worktreeBaseRef: 'origin/main' });
+    runAgentTask.mockResolvedValue('ok');
+
+    // Act
+    await planIssue(issue(), []);
+
+    // Assert
+    expect(model.writes).toContain('awaitPlan 228');
+    expect(runAgentTask).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'plan', specPaths: ['docs/ronin/specs/a.md'] }));
   });
 
   it('follows the autonomy of each open PR of a work with a technical proposal (#839)', async () => {

@@ -27,7 +27,7 @@ function change(over: Partial<ChangeView> = {}): ChangeView {
 }
 
 function work(over: Partial<WorkSnapshot> = {}): WorkSnapshot {
-  return { origin: 'assigned', stackPrs: false, hasSpec: false, tasks: [], changes: [], rootBranch: 'main', quota: true, paused: false, ...over };
+  return { origin: 'assigned', stackPrs: false, plan: null, tasks: [], changes: [], rootBranch: 'main', quota: true, paused: false, ...over };
 }
 
 const inReview = task(1, { state: 'in_review', changeState: 'open' });
@@ -40,8 +40,16 @@ describe('decide, with no change open', () => {
       { kind: 'start_task', position: 2 },
     ],
     ['waits for the quota to start it', { tasks: [task(1)], quota: false }, { kind: 'wait', reason: 'quota' }],
-    ["plans again a spec's work whose plan never wrote its tasks", { hasSpec: true }, { kind: 'plan' }],
+    ["runs a spec's plan that's due", { plan: 'due' }, { kind: 'plan' }],
+    ['waits for the quota to run it', { plan: 'due', quota: false }, { kind: 'wait', reason: 'quota' }],
     ['blocks a work with no tasks and nothing to plan from', {}, { kind: 'block', reason: 'empty_checklist' }],
+    ['waits for the plan instead of starting a task from before it', { plan: 'running', tasks: [task(1)] }, { kind: 'wait', reason: 'plan' }],
+    ['blocks when the plan ended without slices, whatever task was there', { plan: 'ended', tasks: [task(1)] }, { kind: 'block', reason: 'empty_checklist' }],
+    [
+      "doesn't finish with its fix merged while the plan has no slices",
+      { plan: 'ended', tasks: [task(1, { state: 'merged', changeState: 'merged' })] },
+      { kind: 'block', reason: 'empty_checklist' },
+    ],
     [
       'blocks when a task is left whose change was closed without merging',
       { tasks: [task(1, { state: 'merged', changeState: 'merged' }), task(2, { state: 'in_review', changeState: 'closed' })] },
@@ -234,7 +242,8 @@ describe('decide, on a paused work (#973)', () => {
 
   it.each<[string, Partial<WorkSnapshot>, Action]>([
     ["doesn't start the next task", { tasks: [merged, task(2)] }, { kind: 'wait', reason: 'paused' }],
-    ["doesn't plan again", { hasSpec: true }, { kind: 'wait', reason: 'paused' }],
+    ["doesn't plan again", { plan: 'due' }, { kind: 'wait', reason: 'paused' }],
+    ["doesn't finish while its plan has no slices", { plan: 'ended', tasks: [merged] }, { kind: 'wait', reason: 'paused' }],
     ["doesn't answer what was asked from the tablero", { tasks: [inReview], changes: [change({ requests: 1 })] }, { kind: 'wait', reason: 'paused' }],
     ["doesn't run the internal review", { tasks: [inReview], changes: [change({ internalReviewDue: true })] }, { kind: 'wait', reason: 'paused' }],
     [

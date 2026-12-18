@@ -1,3 +1,4 @@
+import type { RunSummary } from '@platform/agents/run-record.js';
 import type { BlockCause } from '@platform/notify/notifier.js';
 import type { ReviewDecision, CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { TaskState, ChangeState, WorkOrigin } from '@platform/db/schema.js';
@@ -55,12 +56,18 @@ export interface TaskView {
   changeState: ChangeState | null;
 }
 
+// `due`: to run, for the first time, after the quota cut it or because a
+// person took the work up again. `ended`: it ended, or was cut, without
+// leaving slices, or there's no spec to plan from.
+export type PlanProgress = 'due' | 'running' | 'ended';
+
 export interface WorkSnapshot {
   origin: WorkOrigin;
   // The next task starts while the stack is still open.
   stackPrs: boolean;
-  // The work comes from a spec whose plan can run again.
-  hasSpec: boolean;
+  // Where its plan is while it has yet to leave the slices; null once it
+  // did, and for a work that waits for none.
+  plan: PlanProgress | null;
   tasks: TaskView[];
   // The open ones, from the bottom of the stack up.
   changes: ChangeView[];
@@ -71,7 +78,8 @@ export interface WorkSnapshot {
   paused: boolean;
 }
 
-export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review' | 'paused';
+export type WaitReason =
+  'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review' | 'paused' | 'plan';
 
 // Why it blocks: the causes Métricas groups the blocks by, but the tick's own.
 export type BlockReason = Exclude<BlockCause, 'needs_info' | 'exception'>;
@@ -130,6 +138,8 @@ export interface SnapshotDeps {
   counters: () => Promise<Counters>;
   // The work's issue links spec files its plan can read again.
   hasSpec: (work: WorkTarget) => Promise<boolean>;
+  // The last run of the work's plan, as it is now.
+  planRun: (work: { id: string; issueNumber: number | null }) => Promise<Pick<RunSummary, 'state' | 'startedAt'> | null>;
   // The agent can run now.
   quota: () => Promise<boolean>;
   // How many of the tablero's requests on the PR wait for an answer (#446).

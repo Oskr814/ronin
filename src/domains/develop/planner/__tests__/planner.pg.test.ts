@@ -3,7 +3,8 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { FakeCode } from '@platform/integrations/fakes/code.js';
-import type { Counters, PlannerDeps } from '../types.js';
+import type { RunState } from '@platform/agents/run-record.js';
+import type { Action, Counters, PlannerDeps } from '../types.js';
 import { planWork } from '../planner.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
@@ -27,7 +28,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['events', 'commands', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
+    for (const table of ['events', 'blocks', 'commands', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
       await db.deleteFrom(table).execute();
     }
 
@@ -71,6 +72,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
       specAsked++;
       return false;
     },
+    planRun: async () => null,
     quota: async () => true,
     limits: { e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 },
     failure: async (pr) => {
@@ -237,6 +239,75 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(started?.actions).toEqual([{ kind: 'start_task', position: 1 }]);
     expect(empty?.actions).toEqual([{ kind: 'block', reason: 'empty_checklist' }]);
     expect(specAsked).toBe(1);
+  });
+
+  // A fix tried before the spec left its task, and the plan was cut: the
+  // planner took that task for the whole work, and it ended done with it.
+  describe('a work whose spec merged after a fix that stopped to ask', () => {
+    const startedAt = '2026-12-17T10:00:00.000Z';
+    const withSpec = (state: RunState | null) => deps({ hasSpec: async () => true, planRun: async () => (state ? { state, startedAt } : null) });
+
+    const askPlan = (planPending: string) =>
+      db
+        .updateTable('works')
+        .set({ options: JSON.stringify({ planned: true, planPending, planBase: 0 }) })
+        .where('id', '=', work)
+        .execute();
+
+    beforeEach(async () => {
+      await addTask(1, 'pending');
+      await askPlan('2026-12-17T09:55:00.000Z');
+    });
+
+    it("runs the plan of a second spec, whatever came of the first one's", async () => {
+      // Arrange
+      await askPlan('2026-12-17T12:00:00.000Z');
+
+      // Act
+      const result = await planWork(withSpec('ok'), 12);
+
+      // Assert
+      expect(result?.actions).toEqual([{ kind: 'plan' }]);
+    });
+
+    it.each<[string, RunState | null, Action]>([
+      ['waits while the plan runs', 'running', { kind: 'wait', reason: 'plan' }],
+      ['blocks when its process died', 'cut', { kind: 'block', reason: 'empty_checklist' }],
+      ['blocks when it ended without slices', 'ok', { kind: 'block', reason: 'empty_checklist' }],
+      ['runs it again after the quota cut it', 'usage_limit', { kind: 'plan' }],
+      ['runs it when it never did', null, { kind: 'plan' }],
+    ])('%s, and never starts the old task', async (_, state, expected) => {
+      const result = await planWork(withSpec(state), 12);
+
+      expect(result?.actions).toEqual([expected]);
+    });
+
+    it('runs the plan again once a person takes the work up after it was cut, and not for a block from before', async () => {
+      // Arrange
+      const resolved = (at: string) =>
+        db
+          .insertInto('blocks')
+          .values({ entity_type: 'work', entity_id: work, reason: 'labeled', cause: 'needs_info', detail: null, unblock: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+          .then(({ id }) =>
+            db
+              .updateTable('blocks')
+              .set({ resolved_at: new Date(at) })
+              .where('id', '=', id)
+              .execute(),
+          );
+      await resolved('2026-12-17T09:00:00.000Z');
+      const before = await planWork(withSpec('cut'), 12);
+      await resolved('2026-12-17T10:30:00.000Z');
+
+      // Act
+      const after = await planWork(withSpec('cut'), 12);
+
+      // Assert
+      expect(before?.actions).toEqual([{ kind: 'block', reason: 'empty_checklist' }]);
+      expect(after?.actions).toEqual([{ kind: 'plan' }]);
+    });
   });
 
   it('answers first what waits from the tablero on a change, and not what was already answered (§8 step 4)', async () => {

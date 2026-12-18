@@ -1,9 +1,9 @@
 import type { ChangeState, WorkOrigin } from '@platform/db/schema.js';
 import { workBaseOf } from '@domains/model/work-base.js';
 import type { CodeIntegration, ExternalChange } from '@platform/integrations/contract/code.js';
-import { refOfTarget } from '@domains/model/keys.js';
+import { BLOCK_LABELED, refOfTarget } from '@domains/model/keys.js';
 import type { WorkTarget } from '@domains/model/types.js';
-import type { ChangeView, ChecksState, Failure, TaskView, SnapshotDeps, ReadWork, Counters } from './types.js';
+import type { ChangeView, ChecksState, Failure, PlanProgress, TaskView, SnapshotDeps, ReadWork, Counters } from './types.js';
 
 // The snapshot the planner decides with (#501, S3 step 3): the work, its
 // tasks and its changes from the model; what only the code integration
@@ -72,7 +72,9 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
 
     return { position: t.position, state: changeState === 'merged' ? 'merged' : t.state, changeState };
   });
-  const hasSpec = taskViews.length === 0 && changes.length === 0 ? await deps.hasSpec(target) : false;
+  const askedAt = (work.options as { planPending?: string }).planPending ?? null;
+  const awaiting = askedAt !== null || (taskViews.length === 0 && changes.length === 0);
+  const plan = awaiting ? await planProgress(deps, target, work.id, askedAt) : null;
 
   return {
     workId: work.id,
@@ -80,7 +82,7 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
     snapshot: {
       origin: work.origin as WorkOrigin,
       stackPrs: (work.options as Record<string, unknown>).stackPrs === true,
-      hasSpec,
+      plan,
       tasks: taskViews,
       changes,
       // The branch it was delegated on while that one hasn't landed (#1040).
@@ -89,6 +91,30 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
       paused: Boolean((work.options as Record<string, unknown>).paused),
     },
   };
+}
+
+// Where the plan of a work without its slices is. One that ended, or whose
+// process died, isn't run again on its own: a person has to take the work up
+// again after it (its block resolved). The quota's cut isn't the plan's fault.
+// A run from before the plan was asked for (`askedAt`) is another spec's.
+async function planProgress(deps: SnapshotDeps, target: WorkTarget, workId: string, askedAt: string | null): Promise<PlanProgress> {
+  const last = await deps.planRun({ id: workId, issueNumber: typeof target === 'number' ? target : null });
+  const run = last && askedAt !== null && Date.parse(last.startedAt) < Date.parse(askedAt) ? null : last;
+  if (run?.state === 'running') return 'running';
+  if (!(await deps.hasSpec(target))) return 'ended';
+  if (!run || run.state === 'usage_limit') return 'due';
+
+  const retried = await deps.db
+    .selectFrom('blocks')
+    .select('id')
+    .where('entity_type', '=', 'work')
+    .where('entity_id', '=', workId)
+    .where('reason', '=', BLOCK_LABELED)
+    .where('resolved_at', '>', new Date(run.startedAt))
+    .limit(1)
+    .executeTakeFirst();
+
+  return retried ? 'due' : 'ended';
 }
 
 // The work's open changes, one read per connection and not one per change

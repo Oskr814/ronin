@@ -12,6 +12,8 @@ import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 //   the internal review or fix-e2e, or block, which stops there. A review
 //   asking for changes waits for a request from the tablero (#836).
 // - With stackPrs, also the next task while the stack is open.
+// While its plan has yet to leave the slices, no task starts and the work
+// doesn't finish: what it has is from before the plan.
 // An agent's run waits instead when the agent has no quota (#508).
 // A paused work (#973) waits whole: it runs nothing and counts nothing, and
 // only finishes, when what's left was merged by hand meanwhile.
@@ -38,24 +40,26 @@ export function decide(work: WorkSnapshot, limits: Limits): Action[] {
     if (action.kind === 'block' || action.kind === 'read_failure') return actions;
   }
 
-  const next = work.stackPrs ? nextTask(work) : null;
+  const next = work.stackPrs && work.plan === null ? nextTask(work) : null;
   if (next !== null) actions.push(agent(work, { kind: 'start_task', position: next }));
 
   return actions;
 }
 
 function paused(work: WorkSnapshot): Action {
-  const done = work.tasks.length > 0 && work.tasks.every((t) => t.state === 'merged' || t.state === 'discarded');
+  const done = work.plan === null && work.tasks.length > 0 && work.tasks.every((t) => t.state === 'merged' || t.state === 'discarded');
 
   return work.changes.length === 0 && done ? { kind: 'finish' } : { kind: 'wait', reason: 'paused' };
 }
 
 function withoutChanges(work: WorkSnapshot): Action {
+  if (work.plan === 'running') return { kind: 'wait', reason: 'plan' };
+  if (work.plan === 'due') return agent(work, { kind: 'plan' });
+  // The plan or the seed never got to write the tasks.
+  if (work.plan === 'ended' || work.tasks.length === 0) return { kind: 'block', reason: 'empty_checklist' };
+
   const next = nextTask(work);
   if (next !== null) return agent(work, { kind: 'start_task', position: next });
-
-  // The plan or the seed never got to write the tasks.
-  if (work.tasks.length === 0) return work.hasSpec ? agent(work, { kind: 'plan' }) : { kind: 'block', reason: 'empty_checklist' };
 
   // Nothing open and something left to merge: a change was closed without merging.
   if (work.tasks.some((t) => t.state !== 'merged' && t.state !== 'discarded')) return { kind: 'block', reason: 'orphan_task' };

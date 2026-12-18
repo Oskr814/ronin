@@ -2,10 +2,11 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } fro
 import { cpus, freemem, loadavg, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { logsDir, localDay } from '@platform/agents/run-files.js';
-import { getDb } from '@platform/db/db.js';
+import { config } from '@platform/config/config.js';
+import { getDb, type Db } from '@platform/db/db.js';
 import { overBudget, tickMetricsOf, type SlowTicks } from '@platform/timing-report.js';
 import { pidAlive } from '@platform/workers/process.js';
-import { listRunsDb, putRun, thisHost } from '@platform/agents/runs-store.js';
+import { lastRunDb, listRunsDb, putRun, thisHost, type IndexedRun, type RunOf } from '@platform/agents/runs-store.js';
 import { stepText, type RunLine, type RunOutcome, type RunSummary } from '@platform/agents/run-record.js';
 
 // What the dashboard reads from this runner's own files (#65): the per-run
@@ -84,20 +85,38 @@ export function summarizeRun(lines: RunLine[]): RunSummary | null {
 export async function listRuns(days: number, now = new Date()): Promise<RunSummary[]> {
   const wanted = new Set(Array.from({ length: days }, (_, i) => localDay(new Date(now.getTime() - i * 24 * 60 * 60 * 1000))));
   const db = getDb();
-  return Promise.all(
-    (await listRunsDb(db, [...wanted])).map(async ({ summary, pid, host }) => {
-      if (summary.endedAt) return summary;
-      const path = runPath(summary.runId);
-      const live = path && existsSync(path) ? summarizeRun(readRunLines(path)) : null;
-      if (live?.endedAt) {
-        await putRun(db, live).catch(() => {});
-        return live;
-      }
-      // Only this host can tell whether the process is gone.
-      const state = host !== null && host !== thisHost() ? 'running' : (live?.state ?? (pidAlive(pid) ? 'running' : 'cut'));
-      return { ...summary, ...(live ? { steps: live.steps, ...(live.lastStep ? { lastStep: live.lastStep } : {}) } : {}), state };
-    }),
-  );
+
+  return Promise.all((await listRunsDb(db, [...wanted])).map((run) => asItIs(db, run)));
+}
+
+// An indexed run as it is now: ended, still going, or cut.
+async function asItIs(db: Db, { summary, pid, host }: IndexedRun): Promise<RunSummary> {
+  if (summary.endedAt) return summary;
+
+  const path = runPath(summary.runId);
+  const live = path && existsSync(path) ? summarizeRun(readRunLines(path)) : null;
+  if (live?.endedAt) {
+    await putRun(db, live).catch(() => {});
+    return live;
+  }
+
+  // Only this host can tell whether the process is gone.
+  const state = host !== null && host !== thisHost() ? 'running' : (live?.state ?? (pidAlive(pid) ? 'running' : 'cut'));
+
+  return { ...summary, ...(live ? { steps: live.steps, ...(live.lastStep ? { lastStep: live.lastStep } : {}) } : {}), state };
+}
+
+// The last run of a type on a work, as it is now. One with no end long past
+// an agent's time limit is cut, whatever its pid says: after a restart
+// another process may have it, and another host's can't be asked.
+export async function lastRunOf(db: Db, of: RunOf, now = new Date()): Promise<RunSummary | null> {
+  const found = await lastRunDb(db, of);
+  if (!found) return null;
+
+  const run = await asItIs(db, found);
+  const overdue = now.getTime() - Date.parse(run.startedAt) > 2 * config.agentTaskTimeoutMs;
+
+  return run.state === 'running' && overdue ? { ...run, state: 'cut' } : run;
 }
 
 // What the dashboard calls an item: the issue or PR a run was about, or —
