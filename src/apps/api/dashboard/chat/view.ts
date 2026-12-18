@@ -3,11 +3,13 @@ import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { agentModelsOf } from '@platform/agents/agent-models.js';
 import { ACCEPTED, MAX_BYTES, MAX_FILES } from '@platform/agents/conversation/attachments.js';
-import { agentModelName, repoAccount } from '@platform/agents/repo-agent.js';
+import { agentModelName, repoAccount, repoAgent } from '@platform/agents/repo-agent.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL } from '@domains/access/visible.js';
 import type { Access } from '@domains/access/types.js';
+import { isCommand } from '@domains/chat/constants.js';
+import { skillPlace, skillsFor } from '@domains/chat/skills.js';
 import { getSession, listMessages, unreadFor, workingOn } from '@domains/chat/store.js';
 import { listCards, type ChatAction } from '@domains/chat/actions/store.js';
 import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
@@ -38,7 +40,8 @@ function shown(conversation: string, m: ChatMessage): ChatMessageView {
     login: m.author,
     fromAgent: m.kind !== 'person',
     at: m.createdAt,
-    text: m.text,
+    // A skill asked for shows as it was written: «/review-pr» and the rest.
+    text: m.kind === 'person' && m.skill ? [`/${m.skill}`, m.text].filter(Boolean).join(' ') : m.text,
     status: m.status,
     replyTo: m.replyTo,
     ...(m.steps.length ? { steps: m.steps } : {}),
@@ -70,6 +73,13 @@ export function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boole
   if (kind === 'workspace') return { allowed: false, reason: 'Solo en un issue o en un cambio con rama.' };
 
   return { allowed: false, reason: change ? 'Su rama ya no está abierta.' : 'Este issue todavía no tiene rama.' };
+}
+
+// What the person may ask of their own session: compacting it takes an
+// agent that can; a new context, an item's conversation (in a workspace's,
+// a new conversation is that).
+export function contextOptions({ kind, entry }: Viewed, canWrite: boolean): ChatOptions['context'] {
+  return { compact: canWrite && Boolean(repoAgent(entry).compacts), clear: canWrite && kind === 'item' };
 }
 
 export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<ChatSessionView> {
@@ -119,15 +129,16 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     repo: entry?.productRepo ?? null,
     branch: viewed.branch,
     canWrite,
-    messages: conversation ? messages.map((m) => shown(conversation.id, m)) : [],
+    // What they asked of their session isn't a message: its line says it.
+    messages: conversation ? messages.filter((m) => !isCommand(m)).map((m) => shown(conversation.id, m)) : [],
     actions: cardsAmong(cards, messages, more, before, login),
     more,
     unread,
     session,
     options: {
       models,
-      // The ones the chat offers come with the messages that use them.
-      skills: [],
+      skills: skillsFor(skillPlace(viewed.kind, viewed.branch)),
+      context: contextOptions(viewed, canWrite),
       change: changeOf(viewed, canWrite),
       files: { max: MAX_FILES, maxBytes: MAX_BYTES, types: ACCEPTED },
     },

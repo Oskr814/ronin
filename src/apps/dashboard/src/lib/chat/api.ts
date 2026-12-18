@@ -78,6 +78,8 @@ export interface ChatSend {
   // The item's conversation, the workspace's by its id, or none: a new one of the workspace.
   item: string | null;
   conversation: string | null;
+  // The skill it asks for, with «/».
+  skill?: string;
 }
 
 export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: number }> {
@@ -85,6 +87,7 @@ export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: 
   body.append('clientId', m.clientId);
   body.append('text', m.text);
   body.append('mode', 'ask');
+  if (m.skill) body.append('skill', m.skill);
   body.append('refs', '[]');
   // Where the person is, never the host.
   body.append('pageUrl', `${location.pathname}${location.search}`);
@@ -113,6 +116,11 @@ export function chatHistory(before?: string): Promise<ChatHistory> {
 // Stops ronin's answer to the person.
 export async function stopChat(conversation: string): Promise<void> {
   await post(`/api/chat/${encodeURIComponent(conversation)}/stop`, '{}');
+}
+
+// What the person asks of their own session: Compactar, or Limpiar (a new context).
+export async function askSession(conversation: string, what: 'compact' | 'fresh'): Promise<void> {
+  await post(`/api/chat/${encodeURIComponent(conversation)}/${what}`, '{}');
 }
 
 export async function markRead(conversation: string, n: number): Promise<void> {

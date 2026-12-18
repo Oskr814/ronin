@@ -1,5 +1,6 @@
 import { fenceBlock } from '@platform/agents/prompts.js';
 import { keyIntro, teamMessage } from '@platform/agents/conversation/team-key.js';
+import { chatSkill, skillText } from './skills.js';
 import type { About, ChangeText, ChatMessage, ItemText } from './types.js';
 
 // What a turn of the chat (#1079) is made of, for its agent: the pure part,
@@ -103,7 +104,10 @@ export function historyOf(messages: ChatMessage[], more = false): string {
 
 export interface TurnInput {
   // The ones to answer; `file`, where the agent finds each attachment.
-  messages: Array<Pick<ChatMessage, 'author' | 'text' | 'refs' | 'pageUrl'> & { attachments: Array<{ name: string; type: string; file: string }> }>;
+  messages: Array<
+    Pick<ChatMessage, 'author' | 'text' | 'refs' | 'pageUrl'> &
+      Partial<Pick<ChatMessage, 'skill'>> & { attachments: Array<{ name: string; type: string; file: string }> }
+  >;
   key: string;
   // The process is new: it's told what the key is.
   newKey: boolean;
@@ -139,8 +143,10 @@ export function turnText(input: TurnInput): string {
 // points at, and the page they were on.
 export function messageText(key: string, m: TurnInput['messages'][number]): string {
   const code = m.refs.flatMap((r) => (r.kind === 'code' ? [`- ${r.path}:${r.from}-${r.to}, en el commit ${r.sha}`] : []));
+  const skill = m.skill ? chatSkill(m.skill) : undefined;
   const text = [
     m.text,
+    ...(skill ? [skillText(skill.name, skill.changes)] : []),
     ...(code.length ? [`Se refiere a estas líneas:\n${code.join('\n')}`] : []),
     ...(m.pageUrl ? [`(Lo escribió desde la página ${m.pageUrl} del tablero.)`] : []),
   ]

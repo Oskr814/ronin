@@ -17,7 +17,8 @@ import { repoAgent } from '../repo-agent.js';
 export type TurnAgentOptions = Omit<LiveAgentOptions, 'resume' | 'configDir'> & { configDir: string };
 
 // What a turn's process is, for a test to stand in for it.
-export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'> & Partial<Pick<LiveAgent, 'tell' | 'follow' | 'interrupt' | 'onExit'>>;
+export type TurnProcess = Pick<LiveAgent, 'sessionId' | 'start' | 'ask' | 'stop'> &
+  Partial<Pick<LiveAgent, 'tell' | 'follow' | 'interrupt' | 'compact' | 'onExit'>>;
 
 const refused = (reply: string): TurnResult => ({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
 
@@ -74,6 +75,14 @@ export class TurnAgent {
     if (!follow) return refused('no hay un turno que seguir');
 
     return this.turn((agent) => follow.call(agent, onStep, undefined, hooks));
+  }
+
+  // The session goes on with a summary of what came before (#1079): a turn
+  // of its own, in the process that's up or one that resumes it.
+  async compact(): Promise<TurnResult> {
+    if (this.turning) return refused('el agente todavía está con el turno anterior');
+
+    return this.turn((agent) => (agent.compact ? agent.compact() : Promise.resolve(refused('este agente no compacta su contexto'))));
   }
 
   // Stops the turn under way; the process, if it stays up, goes on (#931).

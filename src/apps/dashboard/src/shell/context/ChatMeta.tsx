@@ -30,7 +30,17 @@ const Icon = ({ d }: { d: string }) => (
   </svg>
 );
 
-export function ChatMeta({ item, view, onError }: { item: string | null; view: ChatView; onError: (why: string | null) => void }) {
+export function ChatMeta({
+  item,
+  view,
+  onError,
+  onAsk,
+}: {
+  item: string | null;
+  view: ChatView;
+  onError: (why: string | null) => void;
+  onAsk: (what: 'compact' | 'fresh') => void;
+}) {
   const choose = async (choice: Choice) => {
     try {
       await chooseChat(item, choice);
@@ -46,7 +56,7 @@ export function ChatMeta({ item, view, onError }: { item: string | null; view: C
       <span className="sp" />
       <ModelMenu view={view} choose={choose} />
       <ModeMenu view={view} choose={choose} />
-      <ContextRing context={view.session.context} />
+      <ContextRing context={view.session.context} own={view.id ? view.options.context : { compact: false, clear: false }} onAsk={onAsk} />
     </div>
   );
 }
@@ -203,7 +213,16 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
 const thousands = (n: number) => `${Math.round(n / 1000)}k`;
 
 // How full the session's context is: nothing while the agent doesn't say.
-function ContextRing({ context }: { context: ChatView['session']['context'] }) {
+// Its panel compacts it, or starts a new one, when the session can.
+function ContextRing({
+  context,
+  own,
+  onAsk,
+}: {
+  context: ChatView['session']['context'];
+  own: ChatView['options']['context'];
+  onAsk: (what: 'compact' | 'fresh') => void;
+}) {
   const pop = usePopup<HTMLSpanElement>();
   if (!context || context.window <= 0) return null;
 
@@ -239,7 +258,40 @@ function ContextRing({ context }: { context: ChatView['session']['context'] }) {
           <div className="bar">
             <i style={{ width: `${used}%` }} />
           </div>
-          <p className="d">Lo que lleva tu sesión con ronin. Cada persona tiene la suya sobre la misma conversación.</p>
+          <p className="d">
+            {full
+              ? 'Queda poco: al compactar, ronin sigue con un resumen de lo anterior.'
+              : 'Lo que lleva tu sesión con ronin. Cada persona tiene la suya sobre la misma conversación.'}
+          </p>
+          {own.clear && <p className="d">Limpiar no borra la conversación: ronin sigue con lo que dicen el issue y su cambio.</p>}
+          {(own.compact || own.clear) && (
+            <div className="acts">
+              {own.clear && (
+                <button
+                  type="button"
+                  className="btn-s"
+                  onClick={() => {
+                    pop.toggle();
+                    onAsk('fresh');
+                  }}
+                >
+                  Limpiar contexto
+                </button>
+              )}
+              {own.compact && (
+                <button
+                  type="button"
+                  className={`btn-s${full ? ' primary' : ''}`}
+                  onClick={() => {
+                    pop.toggle();
+                    onAsk('compact');
+                  }}
+                >
+                  Compactar
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </span>

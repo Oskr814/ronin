@@ -1,17 +1,20 @@
-import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { Inbox } from '@platform/agents/conversation/inbox.js';
 import type { LiveText } from '@platform/agents/conversation/live-text.js';
 import { newKey } from '@platform/agents/conversation/team-key.js';
 import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
 import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
+import { runCommand } from './commands.js';
+import { isCommand } from './constants.js';
+import { askedOf, type AgentChoice, type ChatAgent, type ChatInit, type TurnOutcome } from './conversation-init.js';
 import { failedText, freshLine, quotaText, stoppedLine, stoppedText, stopWaiting, waitFor } from './lines.js';
 import { chatLiveText } from './live-text.js';
 import { StepLog } from './step-log.js';
 import { addMessage, changed, failWorking, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
 import { historyOf, messageText, turnText } from './turn.js';
-import type { ChatAsked } from './actions/session.js';
-import type { ChatMessage, ChatSession, Conversation } from './types.js';
+import type { ChatMessage } from './types.js';
+
+export type { AgentChoice, ChatAgent, ChatInit, TurnOutcome };
 
 // One person's session of ronin in a conversation, while its process runs
 // (#1079): it takes what they wrote since the last answer as one turn, gives
@@ -21,58 +24,6 @@ import type { ChatMessage, ChatSession, Conversation } from './types.js';
 // way (relay), which then goes after what it read; its text goes out as it
 // comes, and they can stop it (interrupt). daemon.ts wires it to the agent,
 // the checkout and the bus; this is the part a test drives.
-
-export interface ChatAgent {
-  readonly sessionId: string | null;
-  // Whether the next turn starts the agent's process: then it's told the key again.
-  readonly starting: boolean;
-  ask(text: string, onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
-  tell(text: string): boolean;
-  follow(onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
-  interrupt(): void;
-  stop(): Promise<void>;
-}
-
-export interface ChatInit {
-  db: Db;
-  conversation: Conversation;
-  // As it was when the process started.
-  session: ChatSession;
-  // An agent that goes on with that session of its own; with null, a new
-  // one. With the model and effort the person chose.
-  agent: (resume: string | null, choice: AgentChoice) => ChatAgent;
-  resume: string | null;
-  // Which agent it is and the folder it reads: the session is only resumed with the same two.
-  place: { agent: string; checkout: string };
-  ops: {
-    // The messages' attachments, where the agent reads them.
-    hand(messages: ChatMessage[]): Promise<Map<string, string>>;
-    // The code up to date: whether it moved.
-    refresh(): Promise<boolean>;
-  };
-  // The text before the first message of a context.
-  intro: () => Promise<string>;
-  // Why it can't run a turn now (no quota), with when it goes on; null when it can.
-  quotaWait: () => Promise<string | null>;
-  // What the person chose by now: another model or effort starts the agent again before the next turn.
-  choice?: () => Promise<AgentChoice>;
-  // What the agent may ask for with `ronin-act` (#1081): set at the start of
-  // each turn, and how the cards ended since `since`, for its text.
-  actions?: { asking(asked: ChatAsked | null): void; news(since: string): Promise<string[]> };
-}
-
-// What the turn answers, as the session's actions take it: the last
-// message, by its person, with what the page offered them then.
-function askedOf(taken: ChatMessage[], login: string): ChatAsked | null {
-  const last = [...taken].reverse().find((m) => m.kind === 'person');
-
-  return last ? { messageN: last.n, by: last.author ?? login, offered: last.offered ?? [] } : null;
-}
-
-// Null: the workspace's.
-export type AgentChoice = Pick<ChatSession, 'model' | 'effort'>;
-
-export type TurnOutcome = 'nothing' | 'answered' | 'failed' | 'quota';
 
 // How far back a new context reads.
 const HISTORY = 60;
@@ -119,7 +70,7 @@ export class ChatConversation {
     this.live = chatLiveText(db, conversation);
     this.inbox = new Inbox({
       store: {
-        take: () => takeQueued(db, conversation.id, this.login),
+        take: () => takeQueued(db, conversation.id, this.login, { commands: false }),
         mark: (n, status) => updateMessage(db, conversation, n, { status }),
         requeue: (numbers) => requeue(db, conversation.id, numbers),
       },
@@ -187,6 +138,18 @@ export class ChatConversation {
         this.first = false;
       } while (!taken.length && this.missed);
       if (!taken.length) return 'nothing';
+
+      // What they asked of the session is done in its place: what came after waits for it.
+      const at = taken.findIndex(isCommand);
+      if (at === 0) {
+        await this.requeue(taken.slice(1));
+
+        return await this.command(taken[0]!);
+      }
+      if (at > 0) {
+        await this.requeue(taken.slice(at));
+        taken = taken.slice(0, at);
+      }
 
       const waiting = await this.init.quotaWait();
       if (waiting) return await this.waitForQuota(taken, waiting);
@@ -360,9 +323,11 @@ export class ChatConversation {
     this.telling = ended.at(-1)?.n ?? this.toldN;
 
     const asked = new Set(taken.map((m) => m.n));
+    // Theirs still waiting comes in a turn of its own, after a request to their session.
+    const waiting = (m: ChatMessage) => m.kind === 'person' && !others(m) && ['queued', 'taken', 'told'].includes(m.status);
 
     return historyOf(
-      (this.knows ? ended.filter(others) : messages).filter((m) => m.status !== 'working' && !asked.has(m.n)),
+      (this.knows ? ended.filter(others) : messages).filter((m) => m.status !== 'working' && !asked.has(m.n) && !waiting(m)),
       more,
     );
   }
@@ -397,6 +362,53 @@ export class ChatConversation {
     this.knows = false;
     await this.sayFresh();
     await updateSession(db, conversation, this.login, { agentSession: null });
+  }
+
+  // What the person asked of their session (commands.ts): compacting it
+  // takes a turn of the agent's, and quota.
+  private async command(m: ChatMessage): Promise<TurnOutcome> {
+    const { db, conversation, session } = this.init;
+    const waiting = m.skill === 'compact' ? await this.init.quotaWait() : null;
+    if (waiting) return await this.waitForQuota([m], waiting);
+
+    await stopWaiting(db, conversation, this.login);
+    await runCommand(
+      {
+        db,
+        conversation,
+        login: this.login,
+        knows: this.knows,
+        compact: () => this.compact(),
+        forget: async (n) => {
+          // A new agent, and what was said up to `n` no longer told: its first turn starts from there.
+          await this.agent.stop();
+          this.agent = this.init.agent(null, this.choice);
+          this.knows = false;
+          this.toldN = this.telling = n;
+          Object.assign(session, { contextFrom: n, agentSession: null });
+          await updateSession(db, conversation, this.login, { agentSession: null, contextFrom: n, toldN: n, contextUsed: null, contextWindow: null });
+        },
+      },
+      m,
+    );
+
+    return 'answered';
+  }
+
+  private async compact(): Promise<TurnResult> {
+    await this.rechoose();
+    if (!this.agent.compact) return { ...NOT_ASKED, interrupted: false, reply: 'este agente no compacta su contexto' };
+
+    const result = await this.agent.compact();
+    // How full it is now, its next turn says.
+    if (result.ok)
+      await updateSession(this.init.db, this.init.conversation, this.login, {
+        ...(this.agent.sessionId ? { agentSession: this.agent.sessionId } : {}),
+        contextUsed: null,
+        contextWindow: null,
+      });
+
+    return result;
   }
 
   // Another model or effort chosen since the agent started: it starts again

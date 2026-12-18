@@ -9,6 +9,7 @@ import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
 import { dropAttachments, keepAttachments } from '@domains/chat/attachments.js';
 import { wake } from '@domains/chat/lifecycle.js';
 import { addMessage, dropConversation, hasQueued, nameConversation, openConversation, sentInWorkspace, startConversation } from '@domains/chat/store.js';
+import { skillPlace, skillsFor, type SkillPlace } from '@domains/chat/skills.js';
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import type { Form } from '../form.js';
 import { offeredFor } from './offered.js';
@@ -43,6 +44,10 @@ const fieldsOf = z.object({
     .max(100, 'El identificador del mensaje es demasiado largo.'),
   text: z.string().trim().max(MAX_TEXT, 'El mensaje es demasiado largo.').default(''),
   mode: z.enum(['ask', 'change'], 'Ese modo no existe.').default('ask'),
+  skill: z
+    .string()
+    .regex(/^[a-z0-9-]{1,60}$/, 'Esa skill no existe.')
+    .optional(),
   item: z.string().optional(),
   conversation: z.string().optional(),
 });
@@ -57,9 +62,8 @@ function sentOf(fields: Record<string, string>, files: number): Sent {
   const read = fieldsOf.safeParse(fields);
   if (!read.success) throw new DomainError(read.error.issues[0]!.message);
   const sent = { ...read.data, refs: refsOf(fields.refs), pageUrl: pageOf(fields.pageUrl) };
-  if (!sent.text && !files) throw new DomainError('Falta el mensaje.');
+  if (!sent.text && !files && !sent.skill) throw new DomainError('Falta el mensaje.');
   // What the next steps of the chat bring.
-  if (fields.skill) throw new DomainError('El chat todavía no usa skills.');
   if (sent.mode === 'change') throw new DomainError('En el chat, ronin todavía no hace cambios: solo responde.', { status: 409 });
 
   return sent;
@@ -85,6 +89,8 @@ const pageOf = (raw: string | undefined): string | null => (raw && /^\/(?!\/)\S*
 interface Target {
   repo: string;
   branch: string | null;
+  // Which skills it offers.
+  place: SkillPlace;
   // The items the page's actions are read on, besides the conversation's.
   items?: string[];
   // Made, if it isn't there yet; `made`: only for this message.
@@ -103,6 +109,7 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
     return {
       repo,
       branch: what.branch,
+      place: skillPlace('item', what.branch),
       items: [what.place.item, ...what.place.related],
       open: async () => ({ conversation: await openConversation(db, repo, what.place), made: false }),
     };
@@ -114,7 +121,9 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
     const { conversation } = got;
     if (conversation.repo === null) throw new DomainError('Esta conversación no tiene un repositorio que leer.', { status: 409 });
 
-    return { repo: conversation.repo, branch: (await viewed(who.access, conversation)).branch, open: async () => ({ conversation, made: false }) };
+    const { branch } = await viewed(who.access, conversation);
+
+    return { repo: conversation.repo, branch, place: skillPlace(conversation.kind, branch), open: async () => ({ conversation, made: false }) };
   }
 
   const workspace = slug ? await workspaceBySlug(db, slug) : null;
@@ -126,8 +135,21 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
   return {
     repo,
     branch: null,
-    open: async () => ({ conversation: await startConversation(db, { workspaceId: workspace.id, owner: who.login, repo, text: sent.text }), made: true }),
+    place: 'workspace',
+    open: async () => ({
+      conversation: await startConversation(db, { workspaceId: workspace.id, owner: who.login, repo, text: sent.text || `/${sent.skill ?? ''}` }),
+      made: true,
+    }),
   };
+}
+
+// The skill asked for, if the conversation offers it, and in the mode it needs.
+function checkSkill(sent: Sent, target: Target): void {
+  if (!sent.skill) return;
+
+  const skill = skillsFor(target.place).find((s) => s.name === sent.skill);
+  if (!skill) throw new DomainError('Esa skill no está disponible en esta conversación.');
+  if (skill.changes && sent.mode !== 'change') throw new DomainError(`/${skill.name} cambia la rama: elige Cambiar para usarla.`, { status: 409 });
 }
 
 export async function send(who: Viewer, slug: string | null, { fields, files }: Form): Promise<{ conversation: string; n: number }> {
@@ -135,6 +157,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
   const sent = sentOf(fields, files.length);
   const target = await targetOf(who, db, slug, sent);
   if (!can(who.access, target.repo, 'acciones')) throw new DomainError(PERM_REFUSAL.acciones, { status: 403 });
+  checkSkill(sent, target);
   const why = refused(files);
   if (why) throw refusedFiles(why);
 
@@ -158,6 +181,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
       text: sent.text,
       status: 'queued',
       mode: 'ask',
+      ...(sent.skill ? { skill: sent.skill } : {}),
       attachments: kept,
       refs: sent.refs,
       ...(sent.pageUrl ? { pageUrl: sent.pageUrl } : {}),
@@ -170,7 +194,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
   }
   if (written.repeated) await dropAttachments(kept);
   // One opened before its first message (by choosing its model) is named by it.
-  else if (conversation.kind === 'workspace' && conversation.title === null) await nameConversation(db, conversation.id, sent.text);
+  else if (conversation.kind === 'workspace' && conversation.title === null) await nameConversation(db, conversation.id, sent.text || `/${sent.skill ?? ''}`);
   if (await hasQueued(db, conversation.id, who.login)) await wake(db, conversation, who.login, target.branch);
   if (!written.repeated) log.info(`tablero: ${who.login} le escribió a ronin en el chat (${conversation.id})`);
 

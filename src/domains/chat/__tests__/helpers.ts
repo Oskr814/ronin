@@ -31,6 +31,14 @@ export class FakeAgent implements ChatAgent {
   stopped = false;
   // The model and effort it was started with.
   choice: AgentChoice = { model: null, effort: null };
+  compacted = 0;
+  // Its session goes on with a summary; a test takes it away for an agent that can't.
+  compact?: () => Promise<TurnResult> = async () => {
+    this.compacted++;
+    this.sessionId ??= this.own;
+
+    return answered('');
+  };
   private busy = false;
 
   constructor(
