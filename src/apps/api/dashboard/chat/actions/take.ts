@@ -6,6 +6,7 @@ import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { cardOf } from './card.js';
+import { aimDelegate, delegatedItem } from './delegate.js';
 import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { runChatAction } from './execute.js';
@@ -48,7 +49,8 @@ async function pageActions(person: Person, row: ChatAction): Promise<{ result: R
   return { result: { actions: offered, threads } };
 }
 
-async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | null> {
+async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction | null> {
+  let row = asked;
   const person = await personOf(row.askedBy);
   if (row.name === 'page.actions') {
     const read = await pageActions(person, row);
@@ -68,6 +70,12 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
 
   const of = isChatAction(row.name) ? CHAT_ACTION_OF[row.name] : null;
   if (!of || of.action !== row.action) return moveChatAction(db, row.id, ['asking'], 'refused', { error: NOT_A_CHAT_ACTION });
+  // An issue the workspace's chat delegates: from here on, that issue's.
+  const aimed = await aimDelegate(db, row, person);
+  if (!aimed) return null;
+  if ('why' in aimed) return moveChatAction(db, row.id, ['asking'], 'refused', { error: aimed.why });
+  row = aimed.row;
+
   // The workspace's (#1083): Hoy's list, not an item's; and a new issue from an item's chat (#1086).
   if (isIssuesAction(row)) {
     const checked = await checkIssuesAction(row, person, db);
@@ -85,6 +93,7 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
 
   // Answers that all go into the person's pending review need no card: nothing goes out until they send it (#1080).
   if (of.card && !(checked.replies && allPending(checked.replies))) {
+    const item = delegatedItem(row, checked.ctx.detail);
     const card = await cardOf(db, row, {
       repo: row.repo,
       ref: checked.ctx.ref,
@@ -92,6 +101,7 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
       listed: checked.listed,
       ...(checked.replies ? { text: { label: 'Respuestas', value: repliesText(checked.replies.replies) } } : {}),
       ...(checked.comment ? { on: { issue: checked.comment.on === 'issue', number: checked.comment.number } } : {}),
+      ...(item ? { item } : {}),
     });
 
     return leaveCard(db, row.id, card, checked.headSha);

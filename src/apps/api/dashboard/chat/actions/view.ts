@@ -16,6 +16,8 @@ export interface ChatActionView {
   // What it publishes on the person's behalf, whole.
   text?: { label: string; value: string };
   notes: string[];
+  // The item it's done on, when it isn't the conversation's: its title, linking to its page.
+  item?: { id: string; title: string };
   // How it ended: «Hecho», «Sin hacer», or why it failed.
   outcome?: string;
   url?: string;
@@ -77,6 +79,7 @@ export function chatActionView(action: ChatAction, login: string): ChatActionVie
     button: card.button,
     ...(card.text ? { text: card.text } : {}),
     notes: card.notes,
+    ...(card.item ? { item: card.item } : {}),
     ...(outcome ? { outcome } : {}),
     ...(url ? { url } : {}),
     ...(links.length ? { links } : {}),

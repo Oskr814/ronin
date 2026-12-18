@@ -45,8 +45,9 @@ const BUTTONS: Record<string, string> = { comment: 'Publicar' };
 // Convertir en spec a blocked issue (#1075), or Pedir un spec of one nobody took.
 const verbOf = (action: string, label: string) => (action === 'spec' ? `${label} de` : (VERBS[action] ?? label));
 
-// «el pull request #27», «la incidencia ENG-12».
-const named = (term: Term, n: number | undefined) => `${term.article} ${term.one}${n !== undefined ? ` ${term.prefix}${n}` : ''}`;
+// «el pull request #27», «la incidencia ENG-12»: a tracker's key goes as it is.
+const named = (term: Term, n: number | string | undefined) =>
+  `${term.article} ${term.one}${n === undefined ? '' : typeof n === 'string' ? ` ${n}` : ` ${term.prefix}${n}`}`;
 
 const sentence = (words: string) => words.replace(/\bde el\b/g, 'del').replace(/^./, (c) => c.toUpperCase());
 
@@ -59,19 +60,21 @@ export interface CardOf {
   text?: { label: string; value: string };
   // What it's done on, when the action says which: a comment's issue or PR.
   on?: { issue: boolean; number: number };
+  // The item, when it isn't the conversation's: an issue the workspace's chat delegates.
+  item?: { id: string; title: string };
 }
 
-export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text, on }: CardOf): Promise<ChatActionCard> {
+export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text, on, item }: CardOf): Promise<ChatActionCard> {
   const words = (await repoVocabularies(db, [repo]))[repo];
-  const issue = refIssue(ref);
+  const issue = refIssue(ref) ?? listed.target ?? (ref.kind === 'work' ? ref.key : undefined);
   const onIssue = on ? on.issue : ON_ISSUE.has(row.action);
-  const object = named(onIssue ? words.issue : words.change, on ? on.number : onIssue ? (issue ?? listed.target) : (pr ?? listed.target));
+  const object = named(onIssue ? words.issue : words.change, on ? on.number : onIssue ? issue : (pr ?? listed.target));
   const asked = TEXTS[row.action];
   const value = asked ? row.input[asked.field] : undefined;
   const notes = [listed.help];
   // Closing a PR from the chat leaves its issue as it is (#1081, doubt 5).
-  if (row.action === 'close-pr' && issue !== undefined)
-    notes.push(sentence(`${named(words.issue, issue)} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));
+  if (row.action === 'close-pr' && refIssue(ref) !== undefined)
+    notes.push(sentence(`${named(words.issue, refIssue(ref))} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));
 
   return {
     title: WHOLE.has(row.action)
@@ -83,5 +86,6 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
     button: BUTTONS[row.action] ?? listed.label,
     ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
     notes: notes.filter(Boolean),
+    ...(item ? { item } : {}),
   };
 }

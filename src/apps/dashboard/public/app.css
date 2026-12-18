@@ -12314,6 +12314,11 @@ html.ws-change .bar-s {
   font-weight: 600;
   white-space: nowrap;
 }
+/* The issue a card is done on, when it isn't the conversation's: its title, to its page. */
+.cv-card .cv-item {
+  font-size: 13.5px;
+  font-weight: 600;
+}
 .cv-card .cv-said {
   padding: var(--s-2) var(--s-3);
   border-left: 2px solid var(--rule);

@@ -95,6 +95,19 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
 
   return (
     <Card title={card.title} className={ENDED.has(card.status) ? 'done' : undefined} data-card={card.id} data-status={card.status} actions={foot()}>
+      {/* The issue it's done on, when it isn't the conversation's: delegated from the workspace's chat. */}
+      {card.item && (
+        <a
+          className="cv-item"
+          href={itemPath(card.item.id)}
+          onClick={(e) => {
+            e.preventDefault();
+            shell.openItem(card.item!.id);
+          }}
+        >
+          {card.item.title}
+        </a>
+      )}
       {card.text && (
         <div className="cv-said">
           <b>{card.text.label}</b>
