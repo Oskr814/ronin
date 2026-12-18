@@ -115,10 +115,7 @@ export function Account({ c, now }: { c: SubscriptionAccount; now: number }) {
             <div className="mt-chart">
               <WeekChart c={c} />
             </div>
-            <Table
-              head={['Medición', 'Usado']}
-              rows={[...w.series].reverse().map((p) => [when(p.at), pct(p.used)])}
-            />
+            <Table head={['Medición', 'Usado']} rows={[...w.series].reverse().map((p) => [when(p.at), pct(p.used)])} />
           </section>
         ) : (
           <section className="pd-card mt-card">

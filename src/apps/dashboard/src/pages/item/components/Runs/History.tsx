@@ -79,13 +79,7 @@ export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
       <span className="m">
         {run.state === 'running'
           ? 'en curso'
-          : [
-              hhmm(run.startedAt),
-              run.durationMs !== undefined ? duration(run.durationMs) : null,
-              run.model,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+          : [hhmm(run.startedAt), run.durationMs !== undefined ? duration(run.durationMs) : null, run.model].filter(Boolean).join(' · ')}
       </span>
     </button>
   );
