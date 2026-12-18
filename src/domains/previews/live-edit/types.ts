@@ -44,8 +44,6 @@ export interface LiveSession {
   startedAt: string;
   activeAt: string;
   endedAt: string | null;
-  // How the API reaches its process (0047): never shown to the dashboard.
-  control: { port: number; token: string } | null;
   // What it left on a branch apart when it closed without finishing (0048).
   leftover: { branch: string; sha: string; state: LeftoverState } | null;
   closeReason: CloseReason | null;
