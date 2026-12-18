@@ -198,7 +198,7 @@ describe('a comment of the page, to the chat', () => {
     expect(refs.inChat(ITEM, 'c:31')).toBe(false);
   });
 
-  it('shows the chat over a wide page, as Archivos, and beside a narrow one', async () => {
+  it('shows the chat over a wide page, as Métricas, and beside a narrow one', async () => {
     // Arrange
     const { revealChat, setWideShown } = await import('../state/chat.js');
     const { S } = await import('../state.js');
