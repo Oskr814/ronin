@@ -95,6 +95,23 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
     expect(await getSession(db, conversation.id, ANA)).toMatchObject({ checkout: '/trabajo/otra' });
   });
 
+  it('keeps how full the context is after each turn, and counts again from zero in a new one', async () => {
+    // Arrange
+    const conversation = await newConversation(db);
+    await says(db, conversation, ANA, 'Primera');
+    await (await serving(db, conversation, ANA, [async () => answered('Va.', { context: { used: 64_000, window: 200_000 } })])).chat.turn();
+    const measured = await getSession(db, conversation.id, ANA);
+    await says(db, conversation, ANA, 'Segunda');
+    const { chat } = await serving(db, conversation, ANA, [async () => answered('Otra vez.')], { place: { agent: 'claude', checkout: '/trabajo/otra' } });
+
+    // Act
+    await chat.turn();
+
+    // Assert
+    expect(measured).toMatchObject({ contextUsed: 64_000, contextWindow: 200_000 });
+    expect(await getSession(db, conversation.id, ANA)).toMatchObject({ contextUsed: null, contextWindow: null });
+  });
+
   it('starts its agent again on the same context when the person chose another model, from the next turn', async () => {
     // Arrange
     const conversation = await newConversation(db);

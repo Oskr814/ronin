@@ -143,7 +143,34 @@ type Turn = {
   text: string;
   said: string;
   told: number;
+  // The context its last message read and wrote, and that message's model.
+  context: number | null;
+  model: string | null;
 };
+
+// The tokens of a message's context: what it read, cached or not, and what it wrote.
+function contextOf(usage: any): number | null {
+  if (!usage || typeof usage.input_tokens !== 'number') return null;
+
+  const count = (key: string) => (typeof usage[key] === 'number' ? (usage[key] as number) : 0);
+
+  return count('input_tokens') + count('cache_read_input_tokens') + count('cache_creation_input_tokens') + count('output_tokens');
+}
+
+// The most a model takes, from the `modelUsage` of a turn's result: its
+// model's, or the largest of the ones it used; null when it doesn't say.
+export function windowOf(modelUsage: unknown, model: string | null): number | null {
+  if (!modelUsage || typeof modelUsage !== 'object') return null;
+
+  const windowIn = (u: any) => (typeof u?.contextWindow === 'number' && u.contextWindow > 0 ? (u.contextWindow as number) : null);
+  const usages = modelUsage as Record<string, unknown>;
+  const own = model ? windowIn(usages[model]) : null;
+  if (own) return own;
+
+  const all = Object.values(usages).flatMap((u) => windowIn(u) ?? []);
+
+  return all.length ? Math.max(...all) : null;
+}
 
 // What the turn wrote so far: its earlier messages, then the one under way.
 const joined = (...texts: string[]) =>
@@ -245,7 +272,7 @@ export class LiveClaude implements LiveAgent {
 
     const stream = this.stream;
     return new Promise((resolve) => {
-      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', said: '', told: 0 };
+      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', said: '', told: 0, context: null, model: null };
       stream.send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
     });
   }
@@ -312,6 +339,12 @@ export class LiveClaude implements LiveAgent {
         this.turn.hooks.onHeard?.();
       }
     } else if (event.type === 'assistant') {
+      // A subagent's message isn't the session's context.
+      const context = event.parent_tool_use_id ? null : contextOf(event.message?.usage);
+      if (context !== null) {
+        this.turn.context = context;
+        this.turn.model = typeof event.message?.model === 'string' ? event.message.model : this.turn.model;
+      }
       for (const block of event.message?.content ?? []) {
         if (this.opts.textSteps && block.type === 'thinking') this.turn.onStep('Pensando');
         // Its text as it comes says it already (partialText): not a step too.
@@ -331,6 +364,7 @@ export class LiveClaude implements LiveAgent {
         ok: !event.is_error,
         reply: event.is_error && this.turn.interrupted ? '' : reply,
         ...(typeof event.total_cost_usd === 'number' ? { costUsd: event.total_cost_usd } : {}),
+        ...(this.turn.context !== null ? { context: { used: this.turn.context, window: windowOf(event.modelUsage, this.turn.model) } } : {}),
       };
       // Out of quota: the turn ends once the registry knows, so whoever reads it next finds the account out.
       if (event.is_error && this.limit) {
@@ -365,11 +399,11 @@ export class LiveClaude implements LiveAgent {
     if (limit) await recordUsageLimitHit(this.opts.claudeConfigDir, { ...this.limitHint, ...limit });
   }
 
-  private finishTurn(r: { ok: boolean; reply: string; costUsd?: number }): void {
+  private finishTurn(r: Pick<TurnResult, 'ok' | 'reply' | 'context'> & { costUsd?: number }): void {
     const turn = this.turn;
     if (!turn) return;
     this.turn = null;
-    const result = {
+    const result: TurnResult = {
       ok: r.ok,
       reply: r.reply,
       costUsd: r.costUsd ?? null,
@@ -377,6 +411,7 @@ export class LiveClaude implements LiveAgent {
       interrupted: turn.interrupted,
       ...(turn.said ? { said: turn.said } : {}),
       ...(turn.told > 0 ? { unheard: turn.told } : {}),
+      ...(r.context ? { context: r.context } : {}),
     };
     // What it didn't read, claude answers in a turn of its own, right after: kept for follow().
     // Not after an interrupt: whether claude goes on then isn't sure, and the process goes (TurnAgent).
@@ -397,6 +432,8 @@ export class LiveClaude implements LiveAgent {
       text: '',
       said: '',
       told: 0,
+      context: null,
+      model: null,
     };
   }
 }

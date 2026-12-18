@@ -366,9 +366,12 @@ export class ChatConversation {
   }
 
   private async sayFresh(): Promise<void> {
-    await freshLine(this.init.db, this.init.conversation, this.login);
+    const { db, conversation } = this.init;
+    await freshLine(db, conversation, this.login);
     // Said once, even if the turn goes wrong.
     this.init.session.agentSession = null;
+    // The new context counts from zero: the ring goes until its first turn says how full it is.
+    await updateSession(db, conversation, this.login, { contextUsed: null, contextWindow: null });
   }
 
   // What the turn left in the session: only one the agent heard moves its context.
@@ -387,6 +390,8 @@ export class ChatConversation {
     this.agentMs += result.durationMs;
     await updateSession(db, conversation, this.login, {
       ...(heard && this.agent.sessionId ? { ...place, agentSession: this.agent.sessionId, toldN: this.toldN } : {}),
+      // How full its context is, for the ring: without the window the agent doesn't say it.
+      ...(result.context ? { contextUsed: result.context.used, contextWindow: result.context.window } : {}),
       costUsd: this.costUsd,
       agentMs: this.agentMs,
       active: true,
