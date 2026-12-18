@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The chat with ronin in the right column (#1078), with invented data: a
@@ -81,6 +81,8 @@ const chatView = (more: Record<string, unknown> = {}) => ({
 });
 
 let chat: ReturnType<typeof chatView>;
+// The issue's spec as GET /api/spec answers it: none by default.
+let spec: unknown = {};
 let answerSend: (r: Response) => void;
 let cardAnswer: (path: string) => Response = () => json({ error: 'no' }, 500);
 let retryAnswer: () => Response = () => json({ error: 'no' }, 500);
@@ -93,6 +95,7 @@ beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
   chat = chatView();
+  spec = {};
   cardAnswer = () => json({ error: 'no' }, 500);
   posts.length = 0;
   patches.length = 0;
@@ -124,6 +127,7 @@ beforeEach(() => {
       if (path === '/api/snapshot') return json(SNAP);
       if (path === '/api/follows') return json({ follows: [] });
       if (path === '/api/chat/history') return json(HISTORY);
+      if (path === '/api/spec') return json(spec);
       if (path === '/api/chat') {
         reads.push(url.search);
 
@@ -456,6 +460,92 @@ const shownCard = async (id: string) => {
 };
 
 describe("ronin's cards in the chat (#1081)", () => {
+  it('shows the card ronin asked for in the spec as soon as the stream says so, without reloading (#1086)', async () => {
+    // Arrange
+    const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        on: Record<string, (e: { data: string }) => void> = {};
+        onerror: (() => void) | null = null;
+        constructor(public url: string) {
+          sources.push(this);
+        }
+        addEventListener(type: string, fn: (e: { data: string }) => void) {
+          this.on[type] = fn;
+        }
+        close() {}
+      },
+    );
+    const said = (n: number, author: string, text: string) => ({
+      n,
+      author,
+      text,
+      attachments: [],
+      status: 'done',
+      steps: [],
+      suggestions: [],
+      changed: [],
+      createdAt: AT,
+      endedAt: AT,
+    });
+    spec = {
+      session: {
+        id: 'sp1',
+        repo: 'northwind/shoppingcart',
+        issue: '14',
+        issueKey: 'northwind/shoppingcart#14',
+        item: 'northwind/shoppingcart#14',
+        requestedBy: 'ana-dev',
+        status: 'open',
+        specDir: 'docs/specs/x',
+        files: [],
+        prNumber: null,
+        prState: null,
+        startedAt: AT,
+        activeAt: AT,
+        endedAt: null,
+      },
+      messages: [said(1, 'ana-dev', 'Detén el spec, lo retomamos la semana que viene'), said(2, 'ronin', 'Dejé la tarjeta para detenerlo.')],
+      prototypes: [],
+      earlier: 0,
+    };
+    // The issue had no conversation of the chat yet: the spec's first card opens it.
+    await open('/northwind/shoppingcart/issues/14');
+    await screen.findByText('Dejé la tarjeta para detenerlo.');
+    const live = sources.find((s) => s.url === '/api/events')!;
+    chat = chatView({
+      id: 'c5',
+      actions: [
+        card('k1', {
+          action: 'spec-stop',
+          title: 'Detener el spec del issue #14',
+          button: 'Detener el spec',
+          text: undefined,
+          notes: [],
+          after: null,
+          spec: { session: 'sp1', after: 2 },
+        }),
+      ],
+    });
+
+    // Act
+    act(() =>
+      live.on['chat-action']({
+        data: JSON.stringify({ type: 'chat-action', conversation: 'c5', items: ['northwind/shoppingcart#14'], id: 'k1', status: 'pending' }),
+      }),
+    );
+
+    // Assert
+    const k1 = await waitFor(() => {
+      expect(cardOf('k1')).not.toBeNull();
+
+      return cardOf('k1')!;
+    });
+    expect(k1.previousElementSibling?.textContent).toContain('Dejé la tarjeta para detenerlo.');
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Detener el spec']);
+  });
+
   it("shows a pending card after the answer, whole, with Cancelar and the page's button for who asked", async () => {
     // Arrange
     chat = withCards(card('k1'));

@@ -128,13 +128,19 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // Who hears it changed: who sees the repo, or the owner of a conversation of their own.
 async function announce(db: Db, action: ChatAction): Promise<void> {
-  const owner = await db.selectFrom('conversations').select('owner').where('id', '=', action.conversationId).executeTakeFirst();
+  const [owner, items] = await Promise.all([
+    db.selectFrom('conversations').select('owner').where('id', '=', action.conversationId).executeTakeFirst(),
+    db.selectFrom('conversation_items').select('item').where('conversation_id', '=', action.conversationId).execute(),
+  ]);
   const number = Number(/#(\d+)$/.exec(action.item)?.[1]);
   publishQuietly(db, {
     type: CHAT_ACTION_EVENT,
     ...(owner?.owner ? { to: owner.owner } : { repo: action.repo }),
     ...(Number.isInteger(number) ? { number } : {}),
     conversation: action.conversationId,
+    // Its items too: a page that read the conversation before it was opened
+    // (a spec's first card, #1086) knows it by its item, not by its id.
+    items: items.map((i) => i.item),
     id: action.id,
     status: action.status,
   });
