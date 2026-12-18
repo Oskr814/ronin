@@ -62,6 +62,7 @@ const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 export class ClaudeAgent implements AgentIntegration {
   readonly kind = 'claude';
   readonly projectFiles = CLAUDE_PROJECT_FILES;
+  readonly compacts = true;
   readonly connectionId: string;
   readonly actor: Actor;
   readonly capabilities: Readonly<AgentCapabilities>;

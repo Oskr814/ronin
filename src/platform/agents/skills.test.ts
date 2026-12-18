@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TASK_TYPES } from '../config/settings.js';
-import { ALL_RUNS, instructionsFor, parseSkill, readSkills, SKILL_FLOWS, TASK_SKILL } from './skills.js';
+import { ALL_RUNS, instructionsFor, NO_SKILL_TASKS, parseSkill, readSkills, SKILL_FLOWS, TASK_SKILL } from './skills.js';
 
 const PLUGIN = join(import.meta.dirname, '../../../plugin');
 
@@ -10,7 +10,7 @@ describe('skills (#739)', () => {
     const skills = await readSkills(PLUGIN);
     const names = skills.map((s) => s.name);
 
-    expect(TASK_TYPES.filter((t) => !TASK_SKILL[t])).toEqual([]);
+    expect(TASK_TYPES.filter((t) => !TASK_SKILL[t] && !NO_SKILL_TASKS.includes(t))).toEqual([]);
     expect([...new Set(Object.values(TASK_SKILL))].filter((s) => !names.includes(s))).toEqual([]);
     expect(names.filter((n) => !SKILL_FLOWS.some(([, group]) => group.includes(n)))).toEqual([]);
     expect(skills.find((s) => s.name === 'read-request')).toMatchObject({

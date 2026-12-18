@@ -12,6 +12,7 @@ import type { Wake } from '../items/types.js';
 import { limited, readForm } from '../form.js';
 import { personFrom } from './actions/check.js';
 import { cancelChatAction, confirmChatAction, retryChatAction, type Answered } from './actions/confirm.js';
+import { askSession } from './commands.js';
 import { MISSING, send } from './send.js';
 import { chooseFor, sessionChoice } from './session.js';
 import type { ChatHistory } from './types.js';
@@ -29,6 +30,8 @@ import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 //   PATCH /api/chat/session            { item | conversation, mode?, model?, effort? } what the person
 //                                       chooses for their session; with neither, in a new one of the workspace
 //   POST /api/chat/<id>/stop            stops the answer to the person
+//   POST /api/chat/<id>/compact         their session goes on with a summary (Compactar)
+//   POST /api/chat/<id>/fresh           their session starts a new context (Limpiar); not in a workspace's
 //   POST /api/chat/<id>/read            { n } the person read up to there
 //   GET  /api/chat/<id>/files/<n>/<i>   a file attached to a message
 //   POST /api/chat/actions/<id>/confirm a card of ronin's (#1081): done in the name of who asked for it;
@@ -100,6 +103,16 @@ export function chatRoutes({ wake }: { wake?: Wake } = {}) {
       await stopAnswer(got.db, got.conversation, c.env.session.login);
 
       return c.json({ ok: true }, 200);
+    })
+    .post('/:id/compact', onlyJson, async (c) => {
+      await askSession(viewer(c), c.req.param('id'), 'compact');
+
+      return c.json({ ok: true }, 202);
+    })
+    .post('/:id/fresh', onlyJson, async (c) => {
+      await askSession(viewer(c), c.req.param('id'), 'clear');
+
+      return c.json({ ok: true }, 202);
     })
     .post(
       '/:id/read',

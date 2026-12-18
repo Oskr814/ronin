@@ -61,7 +61,10 @@ export interface ChatSessionChosen {
 
 export interface ChatOptions {
   models: Array<{ id: string; label: string; efforts: string[]; older?: boolean }>;
+  // The skills it offers with «/»; `changes`: only in Cambiar.
   skills: Array<{ name: string; description: string; changes: boolean }>;
+  // What the person may ask of their own session: Compactar and Limpiar.
+  context: { compact: boolean; clear: boolean };
   change: { allowed: boolean; reason: string | null };
   files: { max: number; maxBytes: number; types: string[] };
 }

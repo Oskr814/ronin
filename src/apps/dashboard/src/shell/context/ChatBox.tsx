@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '@apps/dashboard/src/shell/hooks.js';
-import { attachRefusal, chatKey, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { askSession, attachRefusal, chatKey, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted } from '../state/chat.js';
 import { ChatMeta } from './ChatMeta.js';
+import { slashItems, slashKey, slashMatches, slashOf, SlashMenu, type SessionAsk, type SlashItem } from './Slash.js';
 
 // What was being written, per conversation, while the person is elsewhere.
 const drafts = new Map<string, string>();
@@ -16,14 +17,16 @@ const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? c
 // answers the person and nothing is written, the round button stops it.
 // The message shows at once and is replaced when the conversation is read
 // again; if it doesn't go, the box gets it back with the API's reason, and
-// sent again it keeps its id, so the server doesn't take it twice. Under
-// it, the line with where ronin is and how it runs (ChatMeta).
+// sent again it keeps its id, so the server doesn't take it twice. «/» at
+// the start lists the skills (Slash.tsx). Under it, the line with where
+// ronin is and how it runs (ChatMeta).
 export function ChatBox({ item, view }: { item: string | null; view: ChatView }) {
   const me = useSession().me;
   const key = item ?? 'workspace';
   const [text, setText] = useState(() => drafts.get(key) ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [slashAt, setSlashAt] = useState(0);
   const failed = useRef<{ id: string; text: string } | null>(null);
   useEffect(() => {
     setText(drafts.get(key) ?? '');
@@ -35,8 +38,29 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   const working = view.session.working !== null;
   const empty = !text.trim() && !files.length;
   const o = view.options.files;
+  const items = slashItems(view);
+  const listed = slashMatches(text, items) ?? [];
+  const write = (value: string) => {
+    setText(value);
+    drafts.set(key, value);
+  };
+  const ask = async (what: SessionAsk) => {
+    if (!view.id) return;
+
+    write('');
+    try {
+      await askSession(view.id, what);
+      setError(null);
+      void queryClient.invalidateQueries({ queryKey: chatKey(item) });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   const submit = async () => {
     if (empty) return;
+
+    const slash = slashOf(text, items);
+    if (slash?.item.ask) return ask(slash.item.ask);
 
     const sent = { text: text.trim(), files };
     const clientId = failed.current?.text === sent.text ? failed.current.id : newId();
@@ -47,7 +71,15 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
     drafts.delete(key);
     queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: [...c.messages, pendingMessage(clientId, me, sent.text, sent.files)] } : c));
     try {
-      const done = await sendChat({ clientId, text: sent.text, files: sent.files, item, conversation: item ? null : S.chat.conversation });
+      const done = await sendChat({
+        clientId,
+        text: slash ? slash.rest : sent.text,
+        files: sent.files,
+        item,
+        conversation: item ? null : S.chat.conversation,
+        mode: view.session.mode,
+        ...(slash ? { skill: slash.item.name } : {}),
+      });
       failed.current = null;
       if (!item) chatStarted(done.conversation);
       void queryClient.invalidateQueries({ queryKey: k });
@@ -74,18 +106,26 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
     setError(refused);
     if (!refused) setFiles(all);
   };
+  // A skill goes into the box, for what to add; what's asked of the session goes at once.
+  const pick = (s: SlashItem) => {
+    setSlashAt(0);
+    if (s.ask) void ask(s.ask);
+    else write(`/${s.name} `);
+  };
 
   return (
     <div className="ctx-foot">
       {view.session.waiting && <p className="ctx-wait">{view.session.waiting}</p>}
+      <SlashMenu list={listed} at={Math.min(slashAt, Math.max(0, listed.length - 1))} onPick={pick} />
       <Composer
         id="chat-text"
         text={text}
         onText={(value) => {
-          setText(value);
-          drafts.set(key, value);
+          write(value);
+          setSlashAt(0);
         }}
         onSend={() => void submit()}
+        onKeyDown={(e) => slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick)}
         sendKey="ctrl-enter"
         placeholder="Pregunta o pide un cambio"
         label="Mensaje para ronin"
@@ -115,7 +155,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }
         error={error}
       />
-      <ChatMeta item={item} view={view} onError={setError} />
+      <ChatMeta item={item} view={view} onError={setError} onAsk={(what) => void ask(what)} />
     </div>
   );
 }

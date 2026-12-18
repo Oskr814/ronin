@@ -197,6 +197,9 @@ export interface LiveAgent {
   follow?(onStep: (line: string) => void, onEdit?: (path: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
   // Stops the request going on; the session goes on.
   interrupt(): void;
+  // Its session goes on with a summary of what came before (#1079): a turn
+  // of its own, between two others. Only an agent that can (compacts).
+  compact?(): Promise<TurnResult>;
   stop(): Promise<void>;
   onExit(listener: (why: string) => void): void;
 }
@@ -223,6 +226,8 @@ export interface AgentIntegration extends Connection<AgentCapabilities> {
   // What the agent loads on its own from a checkout (its instructions, its
   // settings): taken out of a checkout whose author isn't trusted.
   readonly projectFiles: readonly string[];
+  // Its conversations' agent can compact its session (LiveAgent.compact).
+  readonly compacts?: boolean;
   // A run that ends badly is a result, not an error. Errors are for not
   // running at all: quota_exhausted (with resetAt), unauthorized, unsupported.
   // A run the quota cut halfway is quota_exhausted too: the work wasn't done,

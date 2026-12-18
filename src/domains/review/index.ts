@@ -4,7 +4,19 @@
 // test/structure.test.ts fails on an import that this list doesn't have.
 
 export { closeChangesOfClosed, ensureCompanion, keepCompanion, keepWantedChanges } from './companion/launch.js';
-export { ChangeRefused, MAX_CHANGE_REQUEST, askChange, askChangeAction, listChanges, pendingChanges } from './companion/changes-store.js';
+export {
+  ChangeRefused,
+  MAX_CHANGE_REQUEST,
+  askChange,
+  askChangeAction,
+  changeRefusal,
+  finishChange,
+  listChanges,
+  pendingChanges,
+} from './companion/changes-store.js';
+export { changeUnderWay, failChatChanges, startChatChange } from './companion/chat-changes.js';
+export { BUILD_COMMANDS, commitAsked, markChanges, settleChanges } from './companion/commit.js';
+export { changeReply, hookText } from './companion/prompts.js';
 export {
   MAX_PR_QUESTION,
   MAX_PR_QUOTE,

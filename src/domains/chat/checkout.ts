@@ -17,6 +17,8 @@ import type { Conversation } from './types.js';
 export interface ChatCheckout {
   dir: string;
   user: AgentUser | null;
+  // It's the branch's workshop: the one a turn in Cambiar changes (#1079).
+  workshop: boolean;
   // The code up to date with origin, if a while went by: whether it moved.
   refresh(): Promise<boolean>;
   // Still in use: the tick's sweep leaves it alone.
@@ -36,6 +38,7 @@ export async function readyCheckout(conversation: Conversation, branch: string |
     return {
       dir,
       user,
+      workshop: true,
       refresh: refresher(dir, user, ref, () => refreshWorkshop(dir, branch, purpose)),
       touch: () => touchWorkshop(dir),
     };
@@ -50,6 +53,7 @@ export async function readyCheckout(conversation: Conversation, branch: string |
   return {
     dir,
     user,
+    workshop: false,
     refresh: refresher(dir, user, ref, () => whileCloneMoves(conversation.id, 'wait', () => moveTo(dir, user, ref))),
     touch: async () => {},
   };

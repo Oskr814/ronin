@@ -44,6 +44,10 @@ export const TASK_SKILL: Record<string, string> = {
   'live-edit': 'live-edit',
 };
 
+// Task types whose prompt names no skill: the chat with ronin (#1079) uses
+// the one each message asks for, if any.
+export const NO_SKILL_TASKS: readonly string[] = ['chat'];
+
 // What every run carries, whatever its skill.
 export const ALL_RUNS = '*';
 

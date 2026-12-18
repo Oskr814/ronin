@@ -266,6 +266,23 @@ export class LiveClaude implements LiveAgent {
   // One request: resolves when the agent answers it (or is stopped).
   // `onEdit`: each file it writes, relative to the checkout.
   ask(text: string, onStep: (line: string) => void, onEdit: (path: string) => void = () => {}, hooks: TurnHooks = {}): Promise<TurnResult> {
+    return this.send([{ type: 'text', text }], onStep, onEdit, hooks);
+  }
+
+  // The session goes on with a summary of what came before (#1079): claude's
+  // `/compact`, sent as one more message, as the Agent SDK sends its slash
+  // commands (a text of its own, not in blocks). It says `compact_boundary`
+  // and ends the turn with its `result`. Not tried yet with the CLI itself.
+  compact(): Promise<TurnResult> {
+    return this.send(
+      '/compact',
+      () => {},
+      () => {},
+      {},
+    );
+  }
+
+  private send(content: unknown, onStep: (line: string) => void, onEdit: (path: string) => void, hooks: TurnHooks): Promise<TurnResult> {
     const refused = (reply: string) => Promise.resolve({ ok: false, reply, costUsd: null, durationMs: 0, interrupted: false });
     if (!this.stream) return refused('el agente de la sesión no está corriendo');
     if (this.turn) return refused('el agente todavía está con el pedido anterior');
@@ -273,7 +290,7 @@ export class LiveClaude implements LiveAgent {
     const stream = this.stream;
     return new Promise((resolve) => {
       this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', said: '', told: 0, context: null, model: null };
-      stream.send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
+      stream.send({ type: 'user', message: { role: 'user', content } });
     });
   }
 

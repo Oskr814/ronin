@@ -1,6 +1,7 @@
 import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { Attachment } from '@platform/agents/conversation/attachments.js';
+import { CHAT_COMMANDS } from './constants.js';
 import { changed } from './store-conversations.js';
 import type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, ChatStatus, Conversation, MessagePatch, NewMessage } from './types.js';
 
@@ -213,8 +214,16 @@ export async function sentInWorkspace(db: Db, workspaceId: string, owner: string
 }
 
 // The messages of `login` for their session's next turn, taken, in order.
-// `retake` (when a process starts): also what one that was cut left unanswered.
-export async function takeQueued(db: Db, conversationId: string, login: string, opts: { retake?: boolean } = {}): Promise<ChatMessage[]> {
+// `retake` (when a process starts): also what one that was cut left
+// unanswered. `commands: false`: not what they ask of the session, which
+// isn't for the agent (a turn under way takes the rest).
+// `mode`: only the ones written in it, for the turn under way in that mode.
+export async function takeQueued(
+  db: Db,
+  conversationId: string,
+  login: string,
+  opts: { retake?: boolean; commands?: boolean; mode?: ChatMode } = {},
+): Promise<ChatMessage[]> {
   const rows = await db
     .updateTable('conversation_messages')
     .set({ status: 'taken' })
@@ -222,6 +231,8 @@ export async function takeQueued(db: Db, conversationId: string, login: string, 
     .where('kind', '=', 'person')
     .where('session_login', '=', login)
     .where('status', 'in', opts.retake ? UNANSWERED : ['queued'])
+    .$if(opts.commands === false, (q) => q.where((eb) => eb.or([eb('skill', 'is', null), eb('skill', 'not in', [...CHAT_COMMANDS])])))
+    .$if(opts.mode !== undefined, (q) => q.where(sql<string>`coalesce(mode, 'ask')`, '=', opts.mode!))
     .returningAll()
     .execute();
 

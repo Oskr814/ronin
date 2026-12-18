@@ -70,7 +70,13 @@ const chatView = (more: Record<string, unknown> = {}) => ({
   more: false,
   unread: false,
   session: { mode: 'ask', model: '', effort: '', context: null, working: null, waiting: null },
-  options: { models: [], skills: [], change: { allowed: true, reason: null }, files: { max: 5, maxBytes: 10 * 1024 * 1024, types: ['.png', '.md'] } },
+  options: {
+    models: [],
+    skills: [],
+    context: { compact: false, clear: false },
+    change: { allowed: true, reason: null },
+    files: { max: 5, maxBytes: 10 * 1024 * 1024, types: ['.png', '.md'] },
+  },
   ...more,
 });
 

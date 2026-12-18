@@ -1,5 +1,6 @@
 import { fenceBlock } from '@platform/agents/prompts.js';
 import { keyIntro, teamMessage } from '@platform/agents/conversation/team-key.js';
+import { chatSkill, skillText } from './skills.js';
 import type { About, ChangeText, ChatMessage, ItemText } from './types.js';
 
 // What a turn of the chat (#1079) is made of, for its agent: the pure part,
@@ -36,7 +37,7 @@ export function introOf({ repo, branch, base, about, acts = false }: IntroInput)
   return [
     `Eres ronin, alguien senior del equipo, en una conversación del tablero sobre el repositorio ${repo}. Respondes en español, directo y corto, a quien te escribe: primero la respuesta, y después solo lo que haga falta para confiar en ella, con los archivos como \`ruta:línea\`.`,
     acts
-      ? 'En esta conversación lees: no cambias archivos ni actúas en GitHub por tu cuenta. Si te piden un cambio en el código, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.'
+      ? 'En esta conversación lees, salvo en un turno que te diga que puedes cambiar el código: no cambias archivos ni actúas en GitHub por tu cuenta. Si te piden un cambio en el código, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.'
       : 'En esta conversación solo lees: no cambias archivos, no corres comandos y no actúas en GitHub. Si te piden un cambio, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.',
     ...(acts ? ACTS : []),
     branch !== null
@@ -103,7 +104,10 @@ export function historyOf(messages: ChatMessage[], more = false): string {
 
 export interface TurnInput {
   // The ones to answer; `file`, where the agent finds each attachment.
-  messages: Array<Pick<ChatMessage, 'author' | 'text' | 'refs' | 'pageUrl'> & { attachments: Array<{ name: string; type: string; file: string }> }>;
+  messages: Array<
+    Pick<ChatMessage, 'author' | 'text' | 'refs' | 'pageUrl'> &
+      Partial<Pick<ChatMessage, 'skill'>> & { attachments: Array<{ name: string; type: string; file: string }> }
+  >;
   key: string;
   // The process is new: it's told what the key is.
   newKey: boolean;
@@ -115,6 +119,8 @@ export interface TurnInput {
   moved?: boolean;
   // How the cards it left ended since its last turn (#1081): a click doesn't spend a turn.
   news?: string[];
+  // What it may do in this turn, when it changed (change.ts): in Cambiar, edit.
+  mode?: string[];
 }
 
 export function turnText(input: TurnInput): string {
@@ -130,6 +136,7 @@ export function turnText(input: TurnInput): string {
       : []),
     ...(input.moved ? ['(El código de tu carpeta cambió desde tu última respuesta: vuelve a leer lo que cites.)'] : []),
     ...(input.news?.length ? [`Desde tu última respuesta:\n${input.news.map((line) => `- ${line}`).join('\n')}`] : []),
+    ...(input.mode ?? []),
     ...(messages.length > 1 ? [`Llegaron ${messages.length} mensajes; respóndelos juntos.`] : []),
     ...messages.map((m) => messageText(key, m)),
   ].join('\n\n');
@@ -139,8 +146,10 @@ export function turnText(input: TurnInput): string {
 // points at, and the page they were on.
 export function messageText(key: string, m: TurnInput['messages'][number]): string {
   const code = m.refs.flatMap((r) => (r.kind === 'code' ? [`- ${r.path}:${r.from}-${r.to}, en el commit ${r.sha}`] : []));
+  const skill = m.skill ? chatSkill(m.skill) : undefined;
   const text = [
     m.text,
+    ...(skill ? [skillText(skill.name, skill.changes)] : []),
     ...(code.length ? [`Se refiere a estas líneas:\n${code.join('\n')}`] : []),
     ...(m.pageUrl ? [`(Lo escribió desde la página ${m.pageUrl} del tablero.)`] : []),
   ]

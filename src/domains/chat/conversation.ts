@@ -1,17 +1,20 @@
-import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { Inbox } from '@platform/agents/conversation/inbox.js';
-import type { LiveText } from '@platform/agents/conversation/live-text.js';
 import { newKey } from '@platform/agents/conversation/team-key.js';
 import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
 import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
-import { failedText, freshLine, quotaText, stoppedLine, stoppedText, stopWaiting, waitFor } from './lines.js';
-import { chatLiveText } from './live-text.js';
+import { ASK_AGAIN_TEXT, CHANGE_TEXT, modeOf, type ChangeWork } from './change.js';
+import { runCommand } from './commands.js';
+import { isCommand } from './constants.js';
+import { ChatSessionState } from './conversation-base.js';
+import { askedOf, type AgentChoice, type ChatAgent, type ChatInit, type TurnOutcome } from './conversation-init.js';
+import { changeRefused, failedText, stopWaiting, waitFor } from './lines.js';
 import { StepLog } from './step-log.js';
-import { addMessage, changed, failWorking, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
+import { addMessage, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
 import { historyOf, messageText, turnText } from './turn.js';
-import type { ChatAsked } from './actions/session.js';
-import type { ChatMessage, ChatSession, Conversation } from './types.js';
+import type { ChatMessage, ChatMode } from './types.js';
+
+export type { AgentChoice, ChatAgent, ChatInit, TurnOutcome };
 
 // One person's session of ronin in a conversation, while its process runs
 // (#1079): it takes what they wrote since the last answer as one turn, gives
@@ -19,107 +22,25 @@ import type { ChatMessage, ChatSession, Conversation } from './types.js';
 // answered them in their own sessions, the agent gets as context before each
 // turn. While it answers, what the person writes reaches the answer under
 // way (relay), which then goes after what it read; its text goes out as it
-// comes, and they can stop it (interrupt). daemon.ts wires it to the agent,
-// the checkout and the bus; this is the part a test drives.
-
-export interface ChatAgent {
-  readonly sessionId: string | null;
-  // Whether the next turn starts the agent's process: then it's told the key again.
-  readonly starting: boolean;
-  ask(text: string, onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
-  tell(text: string): boolean;
-  follow(onStep: (line: string) => void, hooks?: TurnHooks): Promise<TurnResult>;
-  interrupt(): void;
-  stop(): Promise<void>;
-}
-
-export interface ChatInit {
-  db: Db;
-  conversation: Conversation;
-  // As it was when the process started.
-  session: ChatSession;
-  // An agent that goes on with that session of its own; with null, a new
-  // one. With the model and effort the person chose.
-  agent: (resume: string | null, choice: AgentChoice) => ChatAgent;
-  resume: string | null;
-  // Which agent it is and the folder it reads: the session is only resumed with the same two.
-  place: { agent: string; checkout: string };
-  ops: {
-    // The messages' attachments, where the agent reads them.
-    hand(messages: ChatMessage[]): Promise<Map<string, string>>;
-    // The code up to date: whether it moved.
-    refresh(): Promise<boolean>;
-  };
-  // The text before the first message of a context.
-  intro: () => Promise<string>;
-  // Why it can't run a turn now (no quota), with when it goes on; null when it can.
-  quotaWait: () => Promise<string | null>;
-  // What the person chose by now: another model or effort starts the agent again before the next turn.
-  choice?: () => Promise<AgentChoice>;
-  // What the agent may ask for with `ronin-act` (#1081): set at the start of
-  // each turn, and how the cards ended since `since`, for its text.
-  actions?: { asking(asked: ChatAsked | null): void; news(since: string): Promise<string[]> };
-}
-
-// What the turn answers, as the session's actions take it: the last
-// message, by its person, with what the page offered them then.
-function askedOf(taken: ChatMessage[], login: string): ChatAsked | null {
-  const last = [...taken].reverse().find((m) => m.kind === 'person');
-
-  return last ? { messageN: last.n, by: last.author ?? login, offered: last.offered ?? [] } : null;
-}
-
-// Null: the workspace's.
-export type AgentChoice = Pick<ChatSession, 'model' | 'effort'>;
-
-export type TurnOutcome = 'nothing' | 'answered' | 'failed' | 'quota';
+// comes, and they can stop it (interrupt). A turn in Cambiar holds the
+// branch's workshop and leaves a commit (change.ts). daemon.ts wires it to
+// the agent, the checkout and the bus; this is the part a test drives.
 
 // How far back a new context reads.
 const HISTORY = 60;
 const NOT_ASKED: TurnResult = { ok: false, reply: '', costUsd: null, durationMs: 0, interrupted: true };
 
-export class ChatConversation {
-  private agent: ChatAgent;
-  // Whether the agent has what came before: not in a new context.
-  private knows: boolean;
-  // Whether a turn of this process reached it.
-  private heard = false;
-  private first = true;
-  private turning = false;
-  // A notice came while the queue was being read: it's read again.
-  private missed = false;
-  private abandoned = false;
-  private stoppedBy: string | null = null;
-  // Up to which message the agent knows, and up to which the turn under way tells it.
-  private toldN: number;
-  private telling: number;
-  private costUsd: number;
-  private agentMs: number;
-  // What the agent's process said it had cost: each new one counts from zero.
-  private processCost = 0;
-  private key = newKey();
-  // Since when the cards' news are told: its session's last turn.
-  private newsSince: string;
-  // The steps of the answer under way.
-  private steps: StepLog | null = null;
-  private choice: AgentChoice;
+export class ChatConversation extends ChatSessionState {
   private readonly inbox: Inbox<ChatMessage>;
-  private readonly live: LiveText;
+  // The mode of the turn under way: what reaches it meanwhile is of the same.
+  private mode: ChatMode = 'ask';
 
-  constructor(private readonly init: ChatInit) {
-    const { db, conversation, session } = init;
-    this.choice = { model: session.model, effort: session.effort };
-    this.agent = init.agent(init.resume, this.choice);
-    this.knows = init.resume !== null;
-    this.toldN = session.toldN;
-    this.telling = session.toldN;
-    this.costUsd = session.costUsd;
-    this.agentMs = session.agentMs;
-    this.newsSince = session.activeAt;
-    this.live = chatLiveText(db, conversation);
+  constructor(init: ChatInit) {
+    super(init);
+    const { db, conversation } = init;
     this.inbox = new Inbox({
       store: {
-        take: () => takeQueued(db, conversation.id, this.login),
+        take: () => takeQueued(db, conversation.id, this.login, { commands: false, mode: this.mode }),
         mark: (n, status) => updateMessage(db, conversation, n, { status }),
         requeue: (numbers) => requeue(db, conversation.id, numbers),
       },
@@ -129,49 +50,11 @@ export class ChatConversation {
     });
   }
 
-  private get login(): string {
-    return this.init.session.login;
-  }
-
-  // Whether it has messages in hand, from when it looks for them until they're answered.
-  get busy(): boolean {
-    return this.turning;
-  }
-
-  // What an earlier process left half-way: its answer failed, and the
-  // messages it had taken go again with the first turn.
-  async recover(): Promise<void> {
-    const { db, conversation } = this.init;
-    await failWorking(db, conversation.id, this.login, 'La respuesta se cortó porque ronin se reinició.');
-    changed(db, conversation);
-  }
-
   // Something of the conversation changed while a turn is under way.
   relay(): Promise<void> {
     this.missed = true;
 
     return this.inbox.relay();
-  }
-
-  // What was done at once while it answers (#1081): a step of the answer.
-  step(line: string): void {
-    this.steps?.add(line);
-  }
-
-  // The person stops the answer under way; the conversation goes on.
-  interrupt(): void {
-    if (!this.turning) return;
-    this.stoppedBy = this.login;
-    this.agent.interrupt();
-  }
-
-  // The process is going: the turn under way isn't an answer.
-  abandon(): void {
-    this.abandoned = true;
-  }
-
-  stop(): Promise<void> {
-    return this.agent.stop();
   }
 
   // One turn, if there's something queued.
@@ -188,20 +71,78 @@ export class ChatConversation {
       } while (!taken.length && this.missed);
       if (!taken.length) return 'nothing';
 
+      // What they asked of the session is done in its place, and a turn is
+      // of one mode: what came after waits for it.
+      const mode = modeOf(taken[0]!);
+      const at = taken.findIndex((m) => isCommand(m) || modeOf(m) !== mode);
+      if (at === 0) {
+        await this.requeue(taken.slice(1));
+
+        return await this.command(taken[0]!);
+      }
+      if (at > 0) {
+        await this.requeue(taken.slice(at));
+        taken = taken.slice(0, at);
+      }
+
       const waiting = await this.init.quotaWait();
       if (waiting) return await this.waitForQuota(taken, waiting);
+      if (mode === 'change') return await this.changing(taken);
 
-      await this.rechoose();
-      let turn = await this.answer(taken, true);
-      // What it didn't read while it answered, it answers now.
-      while (turn.follow?.length) turn = await this.answer(turn.follow, false);
+      await this.rechoose('ask');
 
-      return turn.outcome;
+      return await this.answers(taken);
     } finally {
       // Between turns, nobody asked for anything.
       this.init.actions?.asking(null);
       this.turning = false;
+      this.mode = 'ask';
     }
+  }
+
+  // The answers to `taken`: and to what it didn't read while it answered.
+  private async answers(taken: ChatMessage[]): Promise<TurnOutcome> {
+    let turn = await this.answer(taken, true);
+    while (turn.follow?.length) turn = await this.answer(turn.follow, false);
+
+    return turn.outcome;
+  }
+
+  // A turn in Cambiar: with the branch's workshop, when nothing else holds
+  // it. While something does, the messages wait, and the conversation says
+  // what for; the session looks again with each notice, and every poll.
+  private async changing(taken: ChatMessage[]): Promise<TurnOutcome> {
+    const { db, conversation, change } = this.init;
+    const refuse = async (why: string) => {
+      await changeRefused(db, conversation, this.login, taken.at(-1)!.n, why);
+      await this.settle(taken);
+
+      return 'failed' as const;
+    };
+    if (!change) return refuse('esta conversación no tiene una rama que ronin pueda cambiar');
+
+    let outcome: TurnOutcome = 'nothing';
+    let held: boolean;
+    try {
+      const why = await change.refused(this.login);
+      if (why) return await refuse(why);
+
+      held = await change.hold(async () => {
+        this.mode = 'change';
+        await this.rechoose('change');
+        outcome = await this.answers(taken);
+      });
+    } catch (error) {
+      log.error(`chat ${conversation.id}: no se pudo preparar el cambio`, error);
+
+      return refuse((error as Error).message.split('\n')[0]!);
+    }
+    if (held) return outcome;
+
+    await this.requeue(taken);
+    await waitFor(db, conversation, this.login, await change.holder());
+
+    return 'nothing';
   }
 
   // One answer of the agent's to `taken`: with their text (`prompted`), or
@@ -209,6 +150,9 @@ export class ChatConversation {
   private async answer(taken: ChatMessage[], prompted: boolean): Promise<{ outcome: TurnOutcome; follow?: ChatMessage[] }> {
     const { db, conversation, session } = this.init;
     await stopWaiting(db, conversation, this.login);
+    // In Cambiar, the record of its change: before anything is written, for a refusal to leave nothing half done.
+    const work =
+      this.mode === 'change' ? await this.init.change!.begin({ login: this.login, n: taken.at(-1)!.n, request: taken.map((m) => m.text).join('\n\n') }) : null;
     // Their session had a context it can't go on with.
     if (!this.knows && !this.heard && session.agentSession !== null) await this.sayFresh();
     let { n } = await addMessage(db, conversation, {
@@ -223,12 +167,15 @@ export class ChatConversation {
     this.live.start(n);
     this.init.actions?.asking(askedOf(taken, this.login));
 
-    let result = await this.ask(taken, prompted, steps);
+    let result = await this.ask(taken, prompted, steps, work);
     if (prompted && this.lost(result, steps)) {
       log.info(`chat ${conversation.id}: no se pudo retomar la sesión del agente (${result.reply}); sigue con un contexto nuevo`);
       await this.renew();
-      result = await this.ask(taken, true, steps);
+      result = await this.ask(taken, true, steps, work);
     }
+    // In Cambiar, what it wrote is committed when it answered; stopped or failed, thrown away.
+    const committed = work && result.ok && !this.abandoned ? await work.commit(result.reply, (text) => this.agent.ask(text, () => {}, {}, work.onEdit)) : null;
+    if (work && !committed) await work.drop(result.interrupted ? 'se detuvo antes del commit' : 'la respuesta no terminó');
     this.live.end();
     steps.end();
     this.steps = null;
@@ -253,7 +200,7 @@ export class ChatConversation {
       return { outcome: 'failed' };
     }
     if (result.interrupted) {
-      await this.stopped(n, steps);
+      await this.stopped(n, steps, work ? 'Lo que había cambiado se descartó.' : null);
       await this.settle(all);
       await this.requeue(unread);
 
@@ -274,7 +221,7 @@ export class ChatConversation {
     }
 
     // What it said between steps stays above its reply, as it was seen.
-    const text = [result.said, result.reply.trim()].filter(Boolean).join('\n\n');
+    const text = [result.said, committed ? committed.text : result.reply.trim(), committed?.line].filter(Boolean).join('\n\n');
     await updateMessage(db, conversation, n, { text, status: 'done', steps: steps.lines });
     await this.settle(all);
     if (this.abandoned) await this.requeue(unread);
@@ -284,12 +231,13 @@ export class ChatConversation {
 
   // The turn itself. One the person stopped before it was asked isn't; an
   // agent that doesn't start is a turn that went wrong.
-  private async ask(taken: ChatMessage[], prompted: boolean, steps: StepLog): Promise<TurnResult> {
+  private async ask(taken: ChatMessage[], prompted: boolean, steps: StepLog, work: ChangeWork | null): Promise<TurnResult> {
     const hooks: TurnHooks = {
       onText: (text) => this.live.update(text),
       onHeard: () => this.inbox.heard(),
     };
     const onStep = (line: string) => steps.add(line);
+    const onEdit = work ? (path: string) => work.onEdit(path) : undefined;
 
     try {
       const text = prompted ? await this.prompt(taken) : null;
@@ -302,7 +250,7 @@ export class ChatConversation {
 
       this.inbox.listen(true);
 
-      return await (text === null ? this.agent.follow(onStep, hooks) : this.agent.ask(text, onStep, hooks));
+      return await (text === null ? this.agent.follow(onStep, hooks, onEdit) : this.agent.ask(text, onStep, hooks, onEdit));
     } catch (error) {
       log.error(`chat ${this.init.conversation.id}: el turno falló`, error);
 
@@ -329,8 +277,12 @@ export class ChatConversation {
       this.knows ? undefined : this.init.intro(),
       this.news(),
     ]);
+    // What it may do in this turn, when it isn't what it was told last: a new context starts in Preguntar.
+    const before = intro ? 'ask' : this.toldMode;
+    const mode = this.mode === 'change' ? [CHANGE_TEXT] : before === 'change' ? [ASK_AGAIN_TEXT] : [];
+    this.toldMode = this.mode;
 
-    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows, news });
+    return turnText({ messages, key: this.key, newKey: fresh, intro, said, moved: moved && this.knows, news, mode });
   }
 
   // How the cards ended since the last turn: from now on, since this one.
@@ -360,9 +312,11 @@ export class ChatConversation {
     this.telling = ended.at(-1)?.n ?? this.toldN;
 
     const asked = new Set(taken.map((m) => m.n));
+    // Theirs still waiting comes in a turn of its own, after a request to their session.
+    const waiting = (m: ChatMessage) => m.kind === 'person' && !others(m) && ['queued', 'taken', 'told'].includes(m.status);
 
     return historyOf(
-      (this.knows ? ended.filter(others) : messages).filter((m) => m.status !== 'working' && !asked.has(m.n)),
+      (this.knows ? ended.filter(others) : messages).filter((m) => m.status !== 'working' && !asked.has(m.n) && !waiting(m)),
       more,
     );
   }
@@ -371,21 +325,6 @@ export class ChatConversation {
     const files = await this.init.ops.hand(messages);
 
     return messages.map((m) => ({ ...m, attachments: m.attachments.map((a) => ({ ...a, file: files.get(a.path) ?? a.path })) }));
-  }
-
-  // A session resumed that doesn't answer its first turn, without a word: it can't be gone on with.
-  private lost(result: TurnResult, steps: StepLog): boolean {
-    return (
-      this.knows &&
-      !this.heard &&
-      !result.ok &&
-      !result.interrupted &&
-      !this.abandoned &&
-      !this.stoppedBy &&
-      !steps.lines.length &&
-      !this.live.text &&
-      !USAGE_LIMIT_PATTERN.test(result.reply)
-    );
   }
 
   private async renew(): Promise<void> {
@@ -399,78 +338,50 @@ export class ChatConversation {
     await updateSession(db, conversation, this.login, { agentSession: null });
   }
 
-  // Another model or effort chosen since the agent started: it starts again
-  // with them, on the same context of its own.
-  private async rechoose(): Promise<void> {
-    const now = await this.init.choice?.();
-    if (!now || (now.model === this.choice.model && now.effort === this.choice.effort)) return;
+  // What the person asked of their session (commands.ts): compacting it
+  // takes a turn of the agent's, and quota.
+  private async command(m: ChatMessage): Promise<TurnOutcome> {
+    const { db, conversation, session } = this.init;
+    const waiting = m.skill === 'compact' ? await this.init.quotaWait() : null;
+    if (waiting) return await this.waitForQuota([m], waiting);
 
-    this.choice = now;
-    const resume = this.knows ? (this.agent.sessionId ?? this.init.resume) : null;
-    await this.agent.stop();
-    this.agent = this.init.agent(resume, now);
-  }
-
-  private async sayFresh(): Promise<void> {
-    const { db, conversation } = this.init;
-    await freshLine(db, conversation, this.login);
-    // Said once, even if the turn goes wrong.
-    this.init.session.agentSession = null;
-    // The new context counts from zero: the ring goes until its first turn says how full it is.
-    await updateSession(db, conversation, this.login, { contextUsed: null, contextWindow: null });
-  }
-
-  // What the turn left in the session: only one the agent heard moves its context.
-  private async keep(result: TurnResult, steps: StepLog): Promise<void> {
-    const { db, conversation, place } = this.init;
-    const heard = result.ok || (!this.abandoned && result.interrupted && Boolean(this.live.text || steps.lines.length));
-    if (heard) {
-      this.knows = true;
-      this.heard = true;
-      this.toldN = Math.max(this.toldN, this.telling);
-    }
-    if (result.costUsd !== null) {
-      this.costUsd += Math.max(0, result.costUsd - this.processCost);
-      this.processCost = result.costUsd;
-    }
-    this.agentMs += result.durationMs;
-    await updateSession(db, conversation, this.login, {
-      ...(heard && this.agent.sessionId ? { ...place, agentSession: this.agent.sessionId, toldN: this.toldN } : {}),
-      // How full its context is, for the ring: without the window the agent doesn't say it.
-      ...(result.context ? { contextUsed: result.context.used, contextWindow: result.context.window } : {}),
-      costUsd: this.costUsd,
-      agentMs: this.agentMs,
-      active: true,
-    });
-  }
-
-  // Stopped: what it had written stays, with who stopped it after. Nothing written, only that.
-  private async stopped(n: number, steps: StepLog): Promise<void> {
-    const { db, conversation } = this.init;
-    const text = this.live.text;
-    if (!text && !steps.lines.length) return updateMessage(db, conversation, n, { text: stoppedText(this.login), status: 'notice' });
-
-    await updateMessage(db, conversation, n, { text, status: 'done', steps: steps.lines });
-    await stoppedLine(db, conversation, this.login);
-  }
-
-  private async settle(messages: ChatMessage[]): Promise<void> {
-    for (const m of messages) await updateMessage(this.init.db, this.init.conversation, m.n, { status: 'done' });
-  }
-
-  private requeue(messages: ChatMessage[]): Promise<void> {
-    return requeue(
-      this.init.db,
-      this.init.conversation.id,
-      messages.map((m) => m.n),
+    await stopWaiting(db, conversation, this.login);
+    await runCommand(
+      {
+        db,
+        conversation,
+        login: this.login,
+        knows: this.knows,
+        compact: () => this.compact(),
+        forget: async (n) => {
+          // A new agent, and what was said up to `n` no longer told: its first turn starts from there.
+          await this.agent.stop();
+          this.agent = this.init.agent(null, this.choice);
+          this.knows = false;
+          this.toldN = this.telling = n;
+          Object.assign(session, { contextFrom: n, agentSession: null });
+          await updateSession(db, conversation, this.login, { agentSession: null, contextFrom: n, toldN: n, contextUsed: null, contextWindow: null });
+        },
+      },
+      m,
     );
+
+    return 'answered';
   }
 
-  // Without quota the messages wait: back to the queue, and the conversation says until when, once.
-  private async waitForQuota(taken: ChatMessage[], until: string): Promise<'quota'> {
-    await this.requeue(taken);
-    await waitFor(this.init.db, this.init.conversation, this.login, quotaText(until));
+  private async compact(): Promise<TurnResult> {
+    await this.rechoose();
+    if (!this.agent.compact) return { ...NOT_ASKED, interrupted: false, reply: 'este agente no compacta su contexto' };
 
-    return 'quota';
+    const result = await this.agent.compact();
+    // How full it is now, its next turn says.
+    if (result.ok)
+      await updateSession(this.init.db, this.init.conversation, this.login, {
+        ...(this.agent.sessionId ? { agentSession: this.agent.sessionId } : {}),
+        contextUsed: null,
+        contextWindow: null,
+      });
+
+    return result;
   }
 }

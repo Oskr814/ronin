@@ -17,6 +17,10 @@ export type { ChatAction, ChatActionCard, ChatActionStatus } from './actions/sto
 export { TAKE_TIMEOUT_MS } from './actions/wait.js';
 export { dropAttachments, keepAttachments } from './attachments.js';
 export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
+export { isCommand } from './constants.js';
+export type { ChatCommand } from './constants.js';
+export { skillPlace, skillsFor } from './skills.js';
+export type { SkillPlace } from './skills.js';
 export { stopAnswer, sweepChats, wake } from './lifecycle.js';
 export {
   addMessage,
