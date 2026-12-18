@@ -20,7 +20,8 @@ vi.mock('@platform/db/db.js', async (importOriginal) => ({
 }));
 vi.mock('@platform/config/repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/config/repos.js')>()),
-  loadRepos: async () => [{ productRepo: REPO, agent: { tiers: { normal: { model: 'sonnet', effort: 'medium' } } } }, { productRepo: OTHER }],
+  // Its normal level by size, as ronin's defaults say it: the page gets the agent's name.
+  loadRepos: async () => [{ productRepo: REPO, agent: { tiers: { normal: { model: 'medium', effort: 'medium' } } } }, { productRepo: OTHER }],
 }));
 // Issue 12 has the open PR 51; issue 13, none.
 vi.mock('@apps/api/dashboard/items/service.js', () => ({

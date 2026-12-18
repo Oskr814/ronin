@@ -3,7 +3,7 @@ import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { EFFORTS, MODELS } from '@platform/config/settings.js';
 import { agentModelsOf } from '@platform/agents/agent-models.js';
 import { ACCEPTED, MAX_BYTES, MAX_FILES } from '@platform/agents/conversation/attachments.js';
-import { repoAccount } from '@platform/agents/repo-agent.js';
+import { agentModelName, repoAccount } from '@platform/agents/repo-agent.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL } from '@domains/access/visible.js';
@@ -73,7 +73,8 @@ export function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boole
 export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<ChatSessionView> {
   const { conversation, entry } = viewed;
   const [session, working] = conversation ? await Promise.all([getSession(db, conversation.id, login), workingOn(db, conversation.id, login)]) : [null, null];
-  const defaults = async () => ({ model: agentModelFor('chat'), effort: agentEffortFor('chat') });
+  // The workspace's model may be a size (large): by the agent's name, as `options.models` and its process say it.
+  const defaults = async () => ({ model: agentModelName(agentModelFor('chat'), entry), effort: agentEffortFor('chat') });
   const own = await (entry ? withActiveRepo(entry, defaults) : defaults());
   const measured = session && session.contextUsed !== null && session.contextWindow !== null;
 

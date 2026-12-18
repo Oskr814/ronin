@@ -75,16 +75,17 @@ describe.skipIf(!TEST_DATABASE_URL)("the person's choice for their session of th
 
   it("keeps the model and effort chosen in an item's conversation, made by it, for that person only", async () => {
     // Act
-    const res = await choose({ item: item(13), model: 'opus', effort: 'high' });
+    const res = await choose({ item: item(13), model: 'haiku', effort: 'high' });
     const chosen = (await res.json()) as ChatSessionChosen;
     const view = (await (await call(`/?item=${encodeURIComponent(item(13))}`)).json()) as ChatView;
     const theirs = (await (await call(`/?item=${encodeURIComponent(item(13))}`, undefined, 'luis-qa')).json()) as ChatView;
 
     // Assert
     expect(res.status).toBe(200);
-    expect(chosen).toEqual({ conversation: view.id, session: expect.objectContaining({ mode: 'ask', model: 'opus', effort: 'high' }) });
-    expect(view.session).toMatchObject({ model: 'opus', effort: 'high' });
-    expect(theirs.session.model).not.toBe('opus');
+    expect(chosen).toEqual({ conversation: view.id, session: expect.objectContaining({ mode: 'ask', model: 'haiku', effort: 'high' }) });
+    expect(view.session).toMatchObject({ model: 'haiku', effort: 'high' });
+    // ronin's default, by Claude's name.
+    expect(theirs.session.model).toBe('opus');
   });
 
   it("changes the effort alone, and keeps it when the new model takes it, or else the model's own", async () => {
