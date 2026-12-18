@@ -72,6 +72,12 @@ export class EventHub {
     try {
       await client.connect();
       await client.query(`LISTEN ${pg.escapeIdentifier(this.channel)}`);
+      // Stopped while it connected: nobody would end it.
+      if (this.stopped) {
+        await client.end().catch(() => {});
+        return;
+      }
+
       this.client = client;
     } catch (error) {
       log.error('eventos: no se pudo escuchar', error);
@@ -110,4 +116,10 @@ export function eventHub(): EventHub | null {
     void shared?.start();
   }
   return shared;
+}
+
+// Ends the process's hub, if it started one: its connection would keep a
+// worker's process up after its main (#1098).
+export async function stopEventHub(): Promise<void> {
+  await shared?.stop();
 }
