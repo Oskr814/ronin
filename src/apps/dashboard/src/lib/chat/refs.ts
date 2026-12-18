@@ -1,5 +1,5 @@
 import { changed } from '@apps/dashboard/src/shell/state.js';
-import { chatShown, showChat } from '@apps/dashboard/src/shell/state/chat.js';
+import { revealChat } from '@apps/dashboard/src/shell/state/chat.js';
 import type { ChatRef, CommentRef } from '@apps/api/dashboard/chat/types.js';
 
 // What the person adds to the chat from the page (#1080): a comment with a
@@ -67,8 +67,7 @@ export function addChatRef(item: string | null, ref: ChatRef): void {
 
   const list = chatRefs(item);
   if (!list.some((r) => refKey(r) === refKey(ref))) setChatRefs(item, [...list, ref]);
-  if (!chatShown(false)) showChat(false);
-  else window.setTimeout(() => document.getElementById('chat-text')?.focus(), 0);
+  revealChat();
 }
 
 export function toggleChatRef(item: string | null, ref: ChatRef): void {

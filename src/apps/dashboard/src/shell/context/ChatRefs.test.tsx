@@ -183,6 +183,26 @@ describe('a comment of the page, to the chat', () => {
     expect(refs.inChat(ITEM, 'c:31')).toBe(false);
   });
 
+  it('shows the chat over a wide page, as Archivos, and beside a narrow one', async () => {
+    // Arrange
+    const { revealChat, setWideShown } = await import('../state/chat.js');
+    const { S } = await import('../state.js');
+    S.chat.view = 'hidden';
+    S.chat.over = false;
+
+    // Act
+    setWideShown(true);
+    revealChat();
+    const over = { view: S.chat.view, over: S.chat.over };
+    S.chat.over = false;
+    setWideShown(false);
+    revealChat();
+
+    // Assert
+    expect(over).toEqual({ view: 'hidden', over: true });
+    expect(S.chat.view).toBe('side');
+  });
+
   it('marks the lines of the new side that are in the chat, and lights the hovered ones', async () => {
     // Arrange
     const refs = await import('@apps/dashboard/src/lib/chat/refs.js');
