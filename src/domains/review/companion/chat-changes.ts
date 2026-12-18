@@ -48,6 +48,49 @@ export async function failChatChanges(db: Db, conversation: string, by: string, 
   for (const row of rows) toldChanges(db, row.repo, row.pr);
 }
 
+// The changes of a conversation on the PR not sent yet: being made, or made and waiting (#1080).
+export async function unsentChatChanges(db: Db, conversation: string, repo: string, pr: number): Promise<string[]> {
+  const rows = await db
+    .selectFrom('pr_changes')
+    .select('id')
+    .where('conversation_id', '=', conversation)
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('status', 'in', ['pending', 'working', 'done', 'kept'])
+    .execute();
+
+  return rows.map((row) => String(row.id));
+}
+
+// Where those changes went: still waiting, sent with the PR's head that
+// was pushed, or not sent (discarded, undone, failed, or left with nothing).
+export type ChangesFate = { state: 'waiting' } | { state: 'sent'; sha: string } | { state: 'dropped' };
+
+const WAITING = new Set(['pending', 'working', 'done', 'kept']);
+
+export async function fateOfChanges(db: Db, ids: string[], repo: string, pr: number, since: string): Promise<ChangesFate> {
+  const rows = ids.length ? await db.selectFrom('pr_changes').select('status').where('id', 'in', ids).execute() : [];
+  if (rows.some((row) => WAITING.has(row.status))) return { state: 'waiting' };
+  if (!rows.some((row) => row.status === 'sent')) return { state: 'dropped' };
+
+  // The send that took them: after the answer was held. Its sha is stored
+  // after the rows go `sent`; till then, it still waits.
+  const sent = await db
+    .selectFrom('pr_change_actions')
+    .select('result')
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('action', '=', 'send')
+    .where('status', '=', 'done')
+    .where('result', 'is not', null)
+    .where('done_at', '>=', new Date(since))
+    .orderBy('done_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+
+  return sent?.result ? { state: 'sent', sha: sent.result } : { state: 'waiting' };
+}
+
 // The change being made on the PR now, and who asked for it: in the chat, or of its companion.
 export async function changeUnderWay(db: Db, repo: string, pr: number): Promise<{ by: string; chat: boolean } | null> {
   const row = await db

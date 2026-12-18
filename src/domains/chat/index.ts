@@ -8,6 +8,7 @@ export {
   CHAT_ACTION_EVENT,
   failOrphans,
   getChatAction,
+  heldActions,
   leaveCard,
   listCards,
   moveChatAction,

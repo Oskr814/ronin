@@ -6,7 +6,8 @@ import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { cardOf } from './card.js';
-import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf } from './check.js';
+import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
+import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { runChatAction } from './execute.js';
 import { allPending, repliesText } from './replies.js';
 import { checkIssuesAction, isIssuesAction, issuesCard, runWorkspaceAction } from './workspace.js';
@@ -18,6 +19,11 @@ import { checkIssuesAction, isIssuesAction, issuesCard, runWorkspaceAction } fro
 // notice and by the sweep, it happens once.
 
 const NOT_A_CHAT_ACTION = 'Esa acción no es del chat.';
+
+// tone: keep, an answer to the agent.
+const NOTHING_TO_SEND = 'Esta conversación no tiene cambios sin enviar en el pull request: la respuesta puede salir ya, sin after.';
+
+export const HELD_NOTE = 'Sale cuando se envíen los cambios, con su commit. Si se descartan, no sale.';
 
 // What `page.actions` answers: what the session may ask for now, and the
 // open threads it may resolve.
@@ -65,6 +71,9 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
   const checked = await checkChatAction(row, person);
   if (!checked.ok) return moveChatAction(db, row.id, ['asking'], 'refused', { error: checked.why });
 
+  // An answer about what this conversation changed waits for it to be sent (#1080).
+  if (checked.replies && row.input.after === 'send' && typeof row.input.commit !== 'string') return hold(db, row, checked);
+
   // Answers that all go into the person's pending review need no card: nothing goes out until they send it (#1080).
   if (of.card && !(checked.replies && allPending(checked.replies))) {
     const card = await cardOf(db, row, {
@@ -80,6 +89,25 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
 
   // At once: what has no card can be undone and publishes no text.
   return atOnce(db, row, (running) => runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) }));
+}
+
+// Held, with a card without a button that says when it goes, and the
+// changes it waits for: releaseHeld (held.ts) lets it go with the commit
+// sent, or cancels it if they were discarded.
+async function hold(db: Db, row: ChatAction, checked: Extract<Checked, { ok: true }>): Promise<ChatAction | null> {
+  const pr = checked.pr;
+  const changes = pr === undefined ? [] : await unsentChatChanges(db, row.conversationId, row.repo, pr);
+  if (pr === undefined || !changes.length) return moveChatAction(db, row.id, ['asking'], 'refused', { error: NOTHING_TO_SEND });
+
+  const card = await cardOf(db, row, {
+    repo: row.repo,
+    ref: checked.ctx.ref,
+    pr,
+    listed: checked.listed,
+    text: { label: 'Respuestas', value: repliesText(checked.replies!.replies) },
+  });
+
+  return moveChatAction(db, row.id, ['asking'], 'held', { card: { ...card, notes: [HELD_NOTE] }, result: { pr, changes } });
 }
 
 async function atOnce(db: Db, row: ChatAction, run: (running: ChatAction) => Promise<Record<string, unknown>>): Promise<ChatAction | null> {

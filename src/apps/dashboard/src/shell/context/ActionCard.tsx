@@ -43,6 +43,18 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
         </>
       );
     if (card.status === 'pending') return <span className="tot">Espera que {card.askedBy} la confirme</span>;
+    // An answer waiting for the changes to be sent (#1080): it goes then, with no click; who asked it can still stop it.
+    if (card.status === 'held')
+      return (
+        <>
+          <span className="tot">{card.outcome}</span>
+          {mine && (
+            <button type="button" className="btn-s" disabled={busy !== null} onClick={() => void answer('cancel')}>
+              Cancelar
+            </button>
+          )}
+        </>
+      );
 
     return (
       <>

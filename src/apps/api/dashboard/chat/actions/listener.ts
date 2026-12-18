@@ -5,6 +5,7 @@ import { askingSince, CHAT_ACTION_EVENT, failOrphans } from '@domains/chat/actio
 import { TAKE_TIMEOUT_MS } from '@domains/chat/actions/wait.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { isPreviewKind, notePreviewFailed } from '../preview-failed.js';
+import { releaseHeld } from './held.js';
 import { takeChatAction } from './take.js';
 
 // The API takes what the sessions of the chat ask for (#1081, 3.5): on each
@@ -19,8 +20,13 @@ const quietly = (id: string, wake?: Wake) => void takeChatAction(id, { wake }).c
 // A preview that failed says so in its item's conversation (#1082).
 const failed = (id: string) => void notePreviewFailed(id).catch((error) => log.error(`chat: no se pudo avisar la preview que falló ${id}`, error));
 
+// The answers that wait for a PR's changes (#1080): its changes moved.
+const held = (repo: string | undefined, wake?: Wake) =>
+  void releaseHeld(repo, { wake }).catch((error) => log.error('chat: no se pudieron revisar las respuestas en espera', error));
+
 async function sweep(wake?: Wake): Promise<void> {
   for (const asked of await askingSince(getDb(), TAKE_TIMEOUT_MS)) quietly(asked.id, wake);
+  held(undefined, wake);
 }
 
 export async function startChatActionListener(hub: EventHub | null, { wake }: { wake?: Wake } = {}): Promise<() => void> {
@@ -30,6 +36,7 @@ export async function startChatActionListener(hub: EventHub | null, { wake }: { 
   const stop =
     hub?.subscribe((event: LiveEvent) => {
       if (event.type === CHAT_ACTION_EVENT && event.status === 'asking' && typeof event.id === 'string') quietly(event.id, wake);
+      if (event.type === 'pr-changes' && typeof event.repo === 'string') held(event.repo, wake);
       if (event.type === 'command' && event.status === 'failed' && typeof event.id === 'string' && isPreviewKind(event.kind)) failed(event.id);
       if (event.type === 'reconnected') void sweep(wake).catch((error) => log.error('chat: no se pudieron tomar las acciones pendientes', error));
     }) ?? (() => {});

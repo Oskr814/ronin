@@ -37,7 +37,10 @@ function outcomeOf(action: ChatAction): string | undefined {
       // Some issues made, and one that wasn't (#1083).
       return typeof action.result?.failed === 'string' ? `No se pudo crear ${action.result.failed}` : 'Hecho.';
     case 'cancelled':
-      return 'Sin hacer.';
+      // A held answer whose changes were discarded says why (#1080).
+      return action.error ?? 'Sin hacer.';
+    case 'held':
+      return 'Sale cuando se envíen los cambios.';
     case 'replaced':
       return 'La reemplazó otra tarjeta.';
     case 'running':

@@ -42,7 +42,7 @@ export const CHAT_ACTIONS = {
   },
   'comment.reply': {
     summary:
-      'Responde comentarios del pull request que la persona sumó al chat, a su nombre: con su revisión pendiente, las respuestas a una conversación del código van a esa revisión; si no, queda una tarjeta Publicar que la persona confirma. Un comentario general o el texto de una review se responde con un comentario nuevo que lo cita.',
+      'Responde comentarios del pull request que la persona sumó al chat, a su nombre: con su revisión pendiente, las respuestas a una conversación del código van a esa revisión; si no, queda una tarjeta Publicar que la persona confirma. Un comentario general o el texto de una review se responde con un comentario nuevo que lo cita. Con `after: "send"`, espera a que se envíen los cambios de la conversación y sale con el commit.',
     input: z
       .object({
         replies: z
@@ -57,6 +57,12 @@ export const CHAT_ACTIONS = {
           .min(1)
           .max(20)
           .describe('Todas las respuestas juntas: un pedido nuevo reemplaza la tarjeta anterior'),
+        after: z
+          .literal('send')
+          .optional()
+          .describe(
+            'Con "send", las respuestas esperan a que se envíen los cambios sin enviar de esta conversación y salen con el commit enviado; si se descartan, no salen. Para responder lo que cambiaste en este turno.',
+          ),
       })
       .strict(),
   },

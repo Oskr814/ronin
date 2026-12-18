@@ -19,6 +19,10 @@ const ACTIONS_BIN_DIR = resolve('bin');
 // tone: keep, an answer to the agent.
 export const WAITING = 'Quedó una tarjeta para que la persona confirme. No está hecho: no digas que lo hiciste.';
 
+// tone: keep, an answer to the agent.
+export const HELD =
+  'Las respuestas esperan a que la persona envíe los cambios: salen entonces, con el commit enviado, y si los descarta no salen. No están publicadas: no digas que respondiste.';
+
 // What the turn answers: the message, who wrote it, and what the page
 // offered them when they sent it, each on its item (send.ts in the API).
 export interface ChatAsked {
@@ -74,6 +78,9 @@ function answerOf(action: ChatAction): Record<string, unknown> {
       return { status: 'done', done: true, ...(action.result ?? {}) };
     case 'pending':
       return { status: 'waiting', done: false, message: WAITING };
+    case 'held':
+      // tone: keep, an answer to the agent.
+      return { status: 'held', done: false, message: HELD };
     case 'running':
       // tone: keep, an answer to the agent.
       return { status: 'running', done: false, message: 'Sigue en curso: no se sabe todavía si se hizo.' };
@@ -142,7 +149,7 @@ function madeOf(action: ChatAction): string {
 const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = {
   done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : `se confirmó y se hizo${madeOf(a)}`),
   failed: (a) => `se confirmó, pero falló: ${a.error ?? 'sin motivo'}`,
-  cancelled: () => 'se canceló: no se hizo',
+  cancelled: (a) => (a.error ? `no se hizo: ${a.error}` : 'se canceló: no se hizo'),
   stale: (a) => `quedó sin efecto: ${a.error ?? 'ya no valía'}`,
   replaced: () => 'la reemplazó otra tarjeta',
 };

@@ -10,6 +10,8 @@ import { log } from '@platform/logger.js';
 //   asking ─┬─> refused                                not in the page's list
 //           ├─> running ─> done | failed               at once
 //           ├─> failed                                 the API didn't take it in time
+//           ├─> held ─┬─> asking                       an answer that waits for the changes
+//           │         └─> cancelled                    to be sent, with the commit (#1080)
 //           └─> pending ─┬─> running ─> done | failed  confirmed
 //                        ├─> cancelled                 Cancelar
 //                        ├─> replaced                  another one took its place
@@ -18,7 +20,7 @@ import { log } from '@platform/logger.js';
 
 export const CHAT_ACTION_EVENT = 'chat-action';
 
-export type ChatActionStatus = 'asking' | 'refused' | 'running' | 'pending' | 'done' | 'failed' | 'cancelled' | 'replaced' | 'stale';
+export type ChatActionStatus = 'asking' | 'refused' | 'running' | 'pending' | 'held' | 'done' | 'failed' | 'cancelled' | 'replaced' | 'stale';
 
 // What a card shows, in the words of the item's integration.
 export interface ChatActionCard {
@@ -62,6 +64,8 @@ export interface NewChatAction {
 }
 
 export interface ChatActionPatch {
+  // What it's asked with: a held answer goes with the commit sent.
+  input?: Record<string, unknown>;
   card?: ChatActionCard;
   headSha?: string | null;
   decidedBy?: string;
@@ -162,6 +166,7 @@ export async function getChatAction(db: Db, id: string): Promise<ChatAction | nu
 const setOf = (to: ChatActionStatus, patch: ChatActionPatch) => ({
   status: to,
   updated_at: sql<string>`now()`,
+  ...(patch.input !== undefined ? { input: JSON.stringify(patch.input) } : {}),
   ...(patch.card !== undefined ? { card: JSON.stringify(patch.card) } : {}),
   ...(patch.headSha !== undefined ? { head_sha: patch.headSha } : {}),
   ...(patch.decidedBy !== undefined ? { decided_by: patch.decidedBy } : {}),
@@ -243,6 +248,14 @@ export async function listCards(db: Db, conversationId: string): Promise<ChatAct
     .execute();
 
   return rows.map(toAction);
+}
+
+// The answers waiting for changes to be sent (#1080): of a repo, or all.
+export async function heldActions(db: Db, repo?: string): Promise<ChatAction[]> {
+  let query = db.selectFrom('chat_actions').selectAll().where('status', '=', 'held');
+  if (repo) query = query.where('repo', '=', repo);
+
+  return (await query.orderBy('created_at').execute()).map(toAction);
 }
 
 // What the API takes when it starts, or after it missed a notice: what

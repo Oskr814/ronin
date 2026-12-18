@@ -14,7 +14,7 @@ export {
   listChanges,
   pendingChanges,
 } from './companion/changes-store.js';
-export { changeUnderWay, failChatChanges, startChatChange } from './companion/chat-changes.js';
+export { changeUnderWay, failChatChanges, fateOfChanges, startChatChange, unsentChatChanges } from './companion/chat-changes.js';
 export { BUILD_COMMANDS, commitAsked, markChanges, settleChanges } from './companion/commit.js';
 export { changeReply, hookText } from './companion/prompts.js';
 export {
