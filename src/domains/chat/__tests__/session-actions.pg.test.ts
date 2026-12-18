@@ -39,7 +39,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a session's actions", () => {
     const messageN = (await addMessage(db, opened, { kind: 'person', author: 'persona', text: 'Ciérralo', status: 'taken' })).n;
     actions = await startChatActions({ conversation, repo: REPO, label: 'chat', db, wait: { takeMs: 2_000, pollMs: 20 }, fromRun: () => true });
     actions.server.bind(process.pid);
-    actions.asking({ messageN, by: 'persona', item: ITEM, offered });
+    actions.asking({ messageN, by: 'persona', offered: offered.map((action) => ({ action, item: ITEM })) });
 
     return actions;
   }

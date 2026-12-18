@@ -2,7 +2,7 @@ import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { Attachment } from '@platform/agents/conversation/attachments.js';
 import { changed } from './store-conversations.js';
-import type { ChatCard, ChatMessage, ChatMode, ChatRef, ChatStatus, Conversation, MessagePatch, NewMessage } from './types.js';
+import type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, ChatStatus, Conversation, MessagePatch, NewMessage } from './types.js';
 
 // A conversation's messages (store.ts): people's, queued for their own
 // session of ronin, its answers, and the conversation's own lines.
@@ -26,6 +26,7 @@ type MessageRow = {
   visible_to: string | null;
   created_at: Date;
   ended_at: Date | null;
+  offered?: unknown;
 };
 
 const toMessage = (row: MessageRow): ChatMessage => ({
@@ -47,6 +48,7 @@ const toMessage = (row: MessageRow): ChatMessage => ({
   visibleTo: row.visible_to,
   createdAt: row.created_at.toISOString(),
   endedAt: row.ended_at?.toISOString() ?? null,
+  offered: (row.offered ?? null) as ChatOffer[] | null,
 });
 
 const ENDED: ChatStatus[] = ['done', 'failed', 'notice'];
@@ -78,6 +80,7 @@ export async function addMessage(db: Db, conversation: Conversation, m: NewMessa
         card: m.card ? JSON.stringify(m.card) : null,
         event: m.event ? JSON.stringify(m.event) : null,
         visible_to: m.visibleTo ?? null,
+        offered: m.offered ? JSON.stringify(m.offered) : null,
         ended_at: ENDED.includes(m.status) ? new Date().toISOString() : null,
       })
       .returning('n')

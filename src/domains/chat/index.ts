@@ -37,4 +37,4 @@ export {
   unreadFor,
   workingOn,
 } from './store.js';
-export type { ChatCard, ChatMessage, ChatMode, ChatRef, Conversation, ConversationKind, HistoryEntry, ItemPlace } from './types.js';
+export type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, Conversation, ConversationKind, HistoryEntry, ItemPlace } from './types.js';

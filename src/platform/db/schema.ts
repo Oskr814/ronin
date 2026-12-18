@@ -531,6 +531,8 @@ export interface ConversationMessagesTable {
   visible_to: string | null;
   created_at: ColumnType<Date, string | undefined, never>;
   ended_at: MaybeStamp;
+  // What the page offered who wrote it (#1081): [{ action, item }].
+  offered: ColumnType<unknown, string | null | undefined, string | null>;
 }
 
 // What ronin asks for from the chat (#1081): done at once or a card.

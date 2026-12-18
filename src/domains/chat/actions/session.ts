@@ -4,6 +4,7 @@ import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
+import type { ChatOffer } from '../types.js';
 import { askChatAction, decidedSince, type ChatAction } from './store.js';
 import { waitChatAction } from './wait.js';
 
@@ -18,13 +19,12 @@ const ACTIONS_BIN_DIR = resolve('bin');
 // tone: keep, an answer to the agent.
 export const WAITING = 'Quedó una tarjeta para que la persona confirme. No está hecho: no digas que lo hiciste.';
 
-// What the turn answers: the message, who wrote it, the item it's on and
-// the ids the page offers them now.
+// What the turn answers: the message, who wrote it, and what the page
+// offered them when they sent it, each on its item (send.ts in the API).
 export interface ChatAsked {
   messageN: number | null;
   by: string;
-  item: string;
-  offered: readonly string[];
+  offered: readonly ChatOffer[];
 }
 
 export interface ChatActions {
@@ -44,6 +44,13 @@ export interface ChatActionsOptions {
   wait?: { takeMs?: number; runMs?: number; pollMs?: number };
   fromRun?: (clientPort: number, serverPort: number, root: number) => boolean;
 }
+
+// page.actions too needs an item to read: the API leaves it when there's one.
+const offers = (asked: ChatAsked, name: string) => {
+  const id: string = (CHAT_ACTION_OF as Record<string, { action: string } | null>)[name]?.action ?? name;
+
+  return asked.offered.some((o) => o.action === id);
+};
 
 // What the agent hears: done, a card waiting, or why not.
 function answerOf(action: ChatAction): Record<string, unknown> {
@@ -75,14 +82,17 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     execute: async (action) => {
       // tone: keep, an answer to the agent.
       if (!asked || !isChatAction(action.name)) throw new ActionRefused('nadie pidió nada en este turno');
-      const of = CHAT_ACTION_OF[action.name];
+      const id: string = CHAT_ACTION_OF[action.name]?.action ?? action.name;
+      const item = asked.offered.find((o) => o.action === id)?.item;
+      // tone: keep, an answer to the agent.
+      if (!item) throw new ActionRefused(`la página no ofrece "${action.name}" a quien te escribió`);
       const row = await askChatAction(db, {
         conversationId: opts.conversation,
         messageN: asked.messageN,
         repo: opts.repo,
-        item: asked.item,
+        item,
         name: action.name,
-        action: of?.action ?? action.name,
+        action: id,
         input: action.input as Record<string, unknown>,
         askedBy: asked.by,
       });
@@ -98,7 +108,7 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     asking: (next) => {
       asked = next;
       // The same array the scope has: only what the page offers who wrote it.
-      allowed.splice(0, allowed.length, ...(next ? chatActionsFor(next.offered) : []));
+      allowed.splice(0, allowed.length, ...(next ? chatActionsFor(next.offered.map((o) => o.action)).filter((name) => offers(next, name)) : []));
     },
   };
 }
