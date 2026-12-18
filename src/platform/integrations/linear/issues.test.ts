@@ -133,6 +133,27 @@ describe('LinearIssues', () => {
     expect(await issues.get(ref)).toMatchObject({ key: 'ENG-1', status: 'closed', closedReason: 'not_planned', stateName: 'Canceled' });
   });
 
+  it("reads an issue's sub-issues, the oldest first, and not_found for one that isn't there (#1124)", async () => {
+    // Arrange
+    const { sim, issues, open, ref } = setup();
+    const parent = open('Checkout en un paso');
+    const first = open('Guardar la dirección');
+    const second = open('Cobrar con un clic');
+    open('Suelto');
+    sim.editIssue(second.id, { parentId: parent.id });
+    sim.editIssue(first.id, { parentId: parent.id });
+
+    // Act
+    const children = await issues.children(parent);
+
+    // Assert
+    expect(children.map((c) => [c.key, c.title])).toEqual([
+      ['ENG-2', 'Guardar la dirección'],
+      ['ENG-3', 'Cobrar con un clic'],
+    ]);
+    await expectIntegrationError(issues.children(ref('00000000-0000-0000-0000-000000000000')), 'not_found');
+  });
+
   it("refuses a cursor that isn't its own", async () => {
     const { issues } = setup();
 

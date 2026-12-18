@@ -2,6 +2,8 @@ import { visibleRepos } from '@domains/access/visible.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { issuesOf } from '@platform/integrations/registry/issues-of.js';
+import { isTrackerKey } from '@platform/actions/catalog/chat.js';
 import { rootBranchOf } from '@apps/api/dashboard/items/actions/branches.js';
 import { filesContext, itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
@@ -21,6 +23,10 @@ export const isReadAction = (name: string) => READ_ACTIONS.has(name);
 export const NOT_SEEN = 'Ese issue o pull request no existe, o quien te escribió no lo ve en ronin.';
 // tone: keep, an answer to the agent.
 export const REPO_NOT_SEEN = 'Ese repositorio no está en ronin, o quien te escribió no lo ve.';
+// tone: keep, an answer to the agent.
+export const WORK_NOT_SEEN = 'Ese issue no está en el tracker de los workspaces que ve quien te escribió.';
+// tone: keep, an answer to the agent.
+export const NO_TRACKER = 'Los workspaces que ve quien te escribió no tienen Jira ni Linear: sus issues son de GitHub y van como #27.';
 
 const MAX_BODY = 12_000;
 const MAX_COMMENT = 2_000;
@@ -84,6 +90,46 @@ async function readItem(person: Person, id: string) {
   };
 }
 
+// An issue of a workspace's tracker by its key (#1124, `SAN-39`): in the
+// trackers of the workspaces whose repositories the person sees, the
+// conversation's first. Read with the connection's account, as the page of
+// a tracker's issue is: what limits it is which workspaces the person sees.
+async function readWork(person: Person, key: string, repo: string) {
+  const repos = (await visibleRepos(person.access)).map((r) => r.productRepo).sort((a, b) => Number(b === repo) - Number(a === repo));
+  const tried = new Set<string>();
+  for (const name of repos) {
+    const tracker = await issuesOf(name).catch(() => null);
+    if (!tracker || tracker.integration === 'github' || tried.has(tracker.connectionId)) continue;
+    tried.add(tracker.connectionId);
+
+    const work = (await tracker.issues.search(key, { first: 5 })).find((w) => w.key.toLowerCase() === key.toLowerCase());
+    if (!work) continue;
+
+    const [comments, children] = await Promise.all([tracker.issues.comments(work.ref, { last: MAX_COMMENTS }), tracker.issues.children?.(work.ref) ?? []]);
+
+    return {
+      result: {
+        item: work.key,
+        work: {
+          tracker: tracker.integration,
+          key: work.key,
+          title: work.title,
+          state: work.stateName,
+          assignee: work.assignee?.login ?? null,
+          url: work.url,
+          body: cropped(work.body, MAX_BODY),
+          comments: comments.map((c) => said({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString() })),
+          ...(children.length
+            ? { children: children.map((c) => ({ key: c.key, title: c.title, state: c.stateName, assignee: c.assignee?.login ?? null, url: c.url })) }
+            : {}),
+        },
+      },
+    };
+  }
+
+  return { why: tried.size ? WORK_NOT_SEEN : NO_TRACKER };
+}
+
 async function readDiff(person: Person, id: string, path: string | undefined) {
   const read = await filesContext(person.access, id);
   if (!read) return { why: `${NOT_SEEN} O no tiene un pull request.` };
@@ -129,7 +175,7 @@ export async function readFor(
 ): Promise<{ result: Record<string, unknown> } | { why: string }> {
   switch (row.name) {
     case 'read.item':
-      return readItem(person, itemId(row.input.item, row.repo));
+      return isTrackerKey(String(row.input.item)) ? readWork(person, String(row.input.item), row.repo) : readItem(person, itemId(row.input.item, row.repo));
     case 'read.diff':
       return readDiff(person, itemId(row.input.item, row.repo), typeof row.input.path === 'string' ? row.input.path : undefined);
     default:

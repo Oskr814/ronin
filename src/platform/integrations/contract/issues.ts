@@ -272,6 +272,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // permissions: by their key (ENG-12, #12) or their text. The last changed
   // first, up to `first`.
   search(query: string, opts?: { first?: number; project?: ProjectRef }): Promise<ExternalWork[]>;
+  // The works right under it, the oldest first (#1124): an epic's issues, a
+  // parent issue's sub-issues. What the chat reads of an epic. Where the
+  // tracker can say it.
+  children?(ref: ExternalRef): Promise<ExternalWork[]>;
   // Shows the work's change in the tracker as a link to it (Linear's
   // attachment), when the tracker doesn't see it on its own as GitHub
   // Issues does. Linking the same change again writes nothing new.

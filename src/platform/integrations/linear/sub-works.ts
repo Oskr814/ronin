@@ -1,4 +1,5 @@
 import type { ExternalRef } from '../contract/common.js';
+import { IntegrationError } from '../contract/errors.js';
 import type { ClosedReason, TaskView } from '../contract/issues.js';
 import { hasSubWorks, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
@@ -30,9 +31,7 @@ export async function reflectLinearSubWorks(
 ): Promise<SubWorkRef[]> {
   if (!hasSubWorks(tasks)) return [];
 
-  const data = await team.client.request<{ issue: { id: string; children: { nodes: LinearIssueNode[] } } | null }>('RoninChildren', CHILDREN, {
-    id: parent.id,
-  });
+  const data = await childrenOf(team.client, parent);
   const children = data.issue?.children.nodes ?? [];
   const parentId = data.issue?.id ?? parent.id;
   const identifiers = new Map<number, string>();
@@ -63,6 +62,18 @@ export async function reflectLinearSubWorks(
   for (const child of gone) await core.close(refOf(child), 'not_planned', null);
 
   return made;
+}
+
+// An issue's sub-issues, the oldest first (#1124): what the chat reads of a parent issue.
+export async function linearChildren(client: LinearClient, parent: ExternalRef): Promise<LinearIssueNode[]> {
+  const data = await childrenOf(client, parent);
+  if (!data.issue) throw new IntegrationError('not_found', `Linear: no hay un issue ${parent.id}`);
+
+  return [...data.issue.children.nodes].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+function childrenOf(client: LinearClient, parent: ExternalRef) {
+  return client.request<{ issue: { id: string; children: { nodes: LinearIssueNode[] } } | null }>('RoninChildren', CHILDREN, { id: parent.id });
 }
 
 // A sub-issue ronin made for a task: its marker's key starts with task:.

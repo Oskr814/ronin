@@ -307,6 +307,13 @@ export class JiraIssues implements IssuesIntegration {
     return this.list(`project = ${quoted(this.project)} AND text ~ ${quoted(words)} ORDER BY updated DESC`, opts.first);
   }
 
+  // An epic's issues or an issue's subtasks, in any project (#1124): JQL's `parent`.
+  async children(ref: ExternalRef): Promise<ExternalWork[]> {
+    const { key } = await this.node(ref.id);
+
+    return this.list(`parent = ${quoted(key)} ORDER BY created ASC`, 100);
+  }
+
   // A remote link per URL: linking it again updates the one there is.
   async linkChange(ref: ExternalRef, change: { url: string; title: string }): Promise<void> {
     await this.client.request('POST', `/rest/api/3/issue/${ref.id}/remotelink`, { globalId: change.url, object: { url: change.url, title: change.title } });

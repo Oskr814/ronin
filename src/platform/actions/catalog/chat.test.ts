@@ -72,12 +72,15 @@ describe("the chat's actions", () => {
   it('read an item or a file by what names it, never by a path out of the repository (#959)', async () => {
     // Act
     const item = await validateAction(chat, 'read.item', { item: ' #27 ' });
+    const key = await validateAction(chat, 'read.item', { item: 'SAN-39' });
     const other = await validateAction(chat, 'read.diff', { item: 'contoso/contoso#4', path: 'src/a.ts' });
     const file = await validateAction(chat, 'read.file', { repo: 'contoso/contoso', path: 'README.md', ref: 'main' });
     const refused = await Promise.all(
       [
         ['read.item', { item: '27' }],
         ['read.item', { item: '#27', login: 'persona' }],
+        ['read.item', { item: 'SAN 39' }],
+        ['read.diff', { item: 'SAN-39' }],
         ['read.file', { repo: 'contoso', path: 'README.md' }],
         ['read.file', { repo: 'contoso/contoso', path: '../secreto' }],
         ['read.file', { repo: 'contoso/contoso', path: '/etc/passwd' }],
@@ -86,8 +89,9 @@ describe("the chat's actions", () => {
     );
 
     // Assert
-    expect([item.input, other.input, file.input]).toEqual([
+    expect([item.input, key.input, other.input, file.input]).toEqual([
       { item: '#27' },
+      { item: 'SAN-39' },
       { item: 'contoso/contoso#4', path: 'src/a.ts' },
       { repo: 'contoso/contoso', path: 'README.md', ref: 'main' },
     ]);

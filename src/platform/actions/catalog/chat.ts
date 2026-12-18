@@ -26,6 +26,19 @@ const itemRef = z
   .regex(/^(?:[\w.-]+\/[\w.-]+)?#\d+$/, { message: 'va como #27, o dueño/nombre#27 para otro repositorio' })
   .describe('#27 en este repositorio, o dueño/nombre#27 en otro');
 
+// read.item also names an issue of the workspace's tracker by its key (#1124).
+const trackerKey = /^[A-Za-z][A-Za-z0-9_]*-\d+$/;
+
+const readRef = z
+  .string()
+  .trim()
+  .regex(/^(?:(?:[\w.-]+\/[\w.-]+)?#\d+|[A-Za-z][A-Za-z0-9_]*-\d+)$/, {
+    message: 'va como #27, dueño/nombre#27 para otro repositorio, o la clave de un issue del tracker (PROJ-12)',
+  })
+  .describe('#27 en este repositorio, dueño/nombre#27 en otro, o la clave de un issue de Jira o Linear (PROJ-12)');
+
+export const isTrackerKey = (ref: string) => trackerKey.test(ref);
+
 const repoPath = z
   .string()
   .trim()
@@ -201,8 +214,8 @@ export const CHAT_ACTIONS = {
   // Reading another item or repository (#959): what the person sees in ronin, nothing more.
   'read.item': {
     summary:
-      'Lee otro issue o pull request, de este repositorio o de otro que la persona ve en ronin: su título, estado, texto y comentarios, y de un pull request sus ramas, reviews, conversaciones del código y archivos. Solo lee. Se hace en el momento.',
-    input: z.object({ item: itemRef }).strict(),
+      'Lee otro issue o pull request, de este repositorio o de otro que la persona ve en ronin: su título, estado, texto y comentarios, y de un pull request sus ramas, reviews, conversaciones del código y archivos. Con una clave (PROJ-12), un issue de Jira o Linear del workspace: su título, estado, asignado, descripción y comentarios, y sus hijos (los de un epic, los sub-issues). Solo lee. Se hace en el momento.',
+    input: z.object({ item: readRef }).strict(),
   },
   'read.diff': {
     summary:
