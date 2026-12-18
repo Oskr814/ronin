@@ -2,7 +2,7 @@ import { claudeModel } from './model-name.js';
 import { relative } from 'node:path';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
-import { textStep } from '@platform/agents/live-steps.js';
+import { failedStep, ranStep, textStep } from '@platform/agents/live-steps.js';
 import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '@platform/claude/claude-usage.js';
 import { claudeEnv, eventLimit, LOGIN_LOST_PATTERN, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
 
@@ -55,7 +55,7 @@ export function stepLine(name: string, input: Record<string, unknown>, cwd: stri
     case 'Skill':
       return 'Leyó la skill de la sesión';
     case 'Bash':
-      return String(input.command ?? '').includes('app.exec') ? 'Corrió un comando en la preview' : 'Corrió un comando';
+      return ranStep(String(input.command ?? ''));
     default:
       return null;
   }
@@ -95,6 +95,25 @@ export function removedPaths(command: string): string[] {
   }
 
   return paths;
+}
+
+// The steps of a tool result's commands that failed (#1124): the command,
+// by its call in `commands`, and the last line of what it said. Each call
+// leaves `commands` once its result comes.
+export function failedCommandSteps(content: unknown, commands: Map<string, string>): string[] {
+  if (!Array.isArray(content)) return [];
+
+  return content.flatMap((c: any) => {
+    const id = c?.type === 'tool_result' ? String(c.tool_use_id ?? '') : '';
+    const command = commands.get(id);
+    if (command === undefined) return [];
+    commands.delete(id);
+    if (!c.is_error) return [];
+
+    const text = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((p: any) => String(p?.text ?? '')).join('\n') : '';
+
+    return [failedStep(command, text)];
+  });
 }
 
 // Its command line: stream-json both ways, the plugin's skills, the tools
@@ -196,6 +215,8 @@ export class LiveClaude implements LiveAgent {
   private quotaWrites: Promise<void>[] = [];
   private limitHint: LimitHint = {};
   private limit: LimitHint | null = null;
+  // The commands it runs, by their tool call: a failed one says which (#1124).
+  private commands = new Map<string, string>();
 
   constructor(private readonly opts: LiveClaudeOptions) {
     this.agentSession = opts.resume ?? null;
@@ -355,6 +376,8 @@ export class LiveClaude implements LiveAgent {
         this.turn.told = 0;
         this.turn.hooks.onHeard?.();
       }
+      const failed = failedCommandSteps(event.message?.content, this.commands);
+      for (const step of failed) this.turn.onStep(step);
     } else if (event.type === 'assistant') {
       // A subagent's message isn't the session's context.
       const context = event.parent_tool_use_id ? null : contextOf(event.message?.usage);
@@ -370,6 +393,7 @@ export class LiveClaude implements LiveAgent {
           if (said) this.turn.onStep(said);
         }
         if (block.type !== 'tool_use') continue;
+        if (block.name === 'Bash' && block.id) this.commands.set(String(block.id), String(block.input?.command ?? ''));
         const line = stepLine(block.name, block.input ?? {}, this.opts.cwd);
         if (line) this.turn.onStep(line);
         for (const edited of editedPaths(block.name, block.input ?? {}, this.opts.cwd)) this.turn.onEdit(edited);

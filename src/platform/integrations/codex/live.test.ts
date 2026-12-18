@@ -6,7 +6,7 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 
 useTestDb(['quotas']);
 
-const { allowedCommand, commandDecision, commandStep, innerCommand, LiveCodex, patchPaths, toolStep } = await import('./live.js');
+const { allowedCommand, commandDecision, commandEndStep, commandStep, innerCommand, LiveCodex, patchPaths, toolStep } = await import('./live.js');
 const { quotaFor } = await import('@platform/quotas/quotas.js');
 const { codexQuotaKey } = await import('./quota.js');
 const { codexCallsIn, codexRpcIn, installFakeCodex, scriptCodex } = await import('./simulator/fake-codex.js');
@@ -319,6 +319,30 @@ describe("what Codex's live agent may run", () => {
     expect(commandStep({ command: "ronin-act app.exec --service db --command 'psql'", commandActions: [{ type: 'unknown' }] }, '/w')).toBe(
       'Corrió un comando en la preview',
     );
+    expect(commandStep({ command: "/bin/bash -lc 'ronin-git log --oneline -5'", commandActions: [{ type: 'unknown' }] }, '/w')).toBe(
+      'Corrió «ronin-git log --oneline -5»',
+    );
+  });
+
+  it('says a command that failed with the last line it wrote, and one it was not let run (#1124)', () => {
+    // Arrange
+    const command = "/bin/bash -lc 'ronin-act read.item --item SAN-39'";
+
+    // Act
+    const steps = [
+      commandEndStep({ command, status: 'failed', exitCode: 127, aggregatedOutput: '/bin/bash: line 1: ronin-act: command not found\n' }),
+      commandEndStep({ command, status: 'failed', exitCode: 2, aggregatedOutput: '' }),
+      commandEndStep({ command: "/bin/bash -lc 'npm i'", status: 'declined' }),
+      commandEndStep({ command, status: 'completed', exitCode: 0, aggregatedOutput: 'ok' }),
+    ];
+
+    // Assert
+    expect(steps).toEqual([
+      'Falló «ronin-act read.item --item SAN-39»: /bin/bash: line 1: ronin-act: command not found',
+      'Falló «ronin-act read.item --item SAN-39»: código de salida 2',
+      'No se permitió «npm i»',
+      null,
+    ]);
   });
 
   it('says the tools it calls on its own in the words the chat shows', () => {
