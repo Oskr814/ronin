@@ -4,7 +4,7 @@ import { Today } from '../pages/today/Today.js';
 import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
 import { IntegrationsNotice } from './IntegrationsNotice.js';
-import { back, closeTab, docOf, togglePin, itemById, queryClient, S, select, viewOf } from './state.js';
+import { back, closeTab, togglePin, itemById, queryClient, S, select } from './state.js';
 
 // The center: the page the address says, under the tabs of the items open
 // (on Hoy and an item's page; an item opens over the tab shown unless it's
@@ -95,14 +95,9 @@ export function route(): Route {
   // Mounted again on each visit: the page reads what to show, and reads it again.
   if (!item && S.page === 'ajustes') return { page: 'settings', props: {}, key: `settings-${S.aj.visits}`, title: 'Ajustes', wide: true };
   if (!item) return { page: 'today', props: {}, title: 'Hoy', tabs: true, wide: false };
-  // Reviewing findings or a diff takes the room of the right column.
-  return {
-    page: 'item',
-    props: { id: item.id },
-    title: item.title,
-    tabs: true,
-    wide: viewOf(item) === 'ficha' && ['fichas', 'files'].includes(docOf(item) ?? ''),
-  };
+  // Findings and a diff leave the chat beside them, as the other pages
+  // (their file tree starts hidden, and the chat hides with `.`).
+  return { page: 'item', props: { id: item.id }, title: item.title, tabs: true, wide: false };
 }
 
 function Tabs() {
