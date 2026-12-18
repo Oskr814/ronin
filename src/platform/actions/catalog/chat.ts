@@ -66,6 +66,17 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  // The box under the conversation (#959), with ronin's words.
+  'comment.post': {
+    summary:
+      'Pide dejar un comentario general en el issue o el pull request de la página, con el texto que redactas, a nombre de la persona, como el cuadro Comentar. Queda una tarjeta Publicar con el texto entero que la persona confirma.',
+    input: z
+      .object({
+        body: text.describe('El comentario, en Markdown: sale a nombre de la persona'),
+        on: z.enum(['issue', 'pr']).describe('Dónde: "issue" o "pr". Si la persona dice «en este issue» o está en la página del issue, "issue"'),
+      })
+      .strict(),
+  },
   'preview.up': {
     summary:
       'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba: así se ajustan los datos de la preview. Se hace en el momento.',
@@ -191,6 +202,7 @@ export const CHAT_ACTION_OF = {
   'thread.resolve': { action: 'resolve-thread', card: false },
   // A card unless all go to the person's pending review (chat/actions/take.ts).
   'comment.reply': { action: 'reply-comment', card: true },
+  'comment.post': { action: 'comment', card: true },
   'preview.up': { action: 'preview', card: false },
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },

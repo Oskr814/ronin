@@ -57,6 +57,8 @@ const acts = vi.hoisted(() => ({
   decideFor: vi.fn(async () => ({ url: 'https://example.test/pr/27' })),
   filesActionFor: vi.fn(async () => ({ ok: true })),
   itemActionFor: vi.fn(async () => ({ ok: true })),
+  commentFor: vi.fn(async () => ({ url: 'https://example.test/pr/27#comment-1' })),
+  commentOn: vi.fn((on: unknown) => (on === 'issue' ? 'issue' : 'pr')),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
 // Detener el spec (#1086): what its button at the head runs.
@@ -78,6 +80,7 @@ const LABELS: Record<string, string> = {
   'preview-stop': 'Bajar la preview',
   assign: 'Delegar a ronin',
   'spec-stop': 'Detener el spec',
+  comment: 'Comentar',
 };
 const listed = (id: string, over: Partial<ActionView> = {}) => ({
   id,
@@ -298,6 +301,39 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
       undefined,
     );
     expect((await getChatAction(db!, card.id))?.decidedBy).toBe('persona');
+  });
+
+  it('leaves a comment as a Publicar card with its text whole, and posts it as the person once confirmed (#959)', async () => {
+    // Arrange
+    offer('comment');
+    const body = 'Probé el carrito vacío en el teléfono y funciona.';
+    const card = await asked('comment.post', { body });
+
+    // Act
+    const confirmed = await click(card.id, 'confirm');
+
+    // Assert
+    expect(card).toMatchObject({ status: 'pending' });
+    expect(card.card).toEqual({
+      title: 'Comentar en el pull request #27',
+      button: 'Publicar',
+      text: { label: 'Comentario', value: body },
+      notes: ['Ayuda de comment.'],
+    });
+    expect(confirmed.body).toMatchObject({ status: 'done', url: 'https://example.test/pr/27#comment-1' });
+    expect(acts.commentFor).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ session: { login: 'persona', token: 't' } }), ITEM, undefined, body);
+  });
+
+  it('refuses a comment on an issue the page doesn’t have (#959)', async () => {
+    // Arrange
+    offer('comment');
+
+    // Act
+    const row = await asked('comment.post', { body: 'Hola', on: 'issue' });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: 'Esta página no tiene un issue.' });
+    expect(acts.commentFor).not.toHaveBeenCalled();
   });
 
   it('stops the issue’s spec once who asked confirms it, as Detener does (#1086)', async () => {

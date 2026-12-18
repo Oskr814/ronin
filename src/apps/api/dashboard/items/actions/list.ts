@@ -65,6 +65,7 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   // A spec going on, at the head of its issue (#1086).
   'spec-pr': 'head',
   'spec-stop': 'head',
+  comment: 'composer',
 };
 
 // Which ones the chat does only after the person confirms them on a card
@@ -79,6 +80,8 @@ const CONFIRM: Record<ActionId, boolean> = {
   'resolve-thread': false,
   // Into the person's pending review at once; without one, a card (chat/actions/take.ts).
   'reply-comment': true,
+  // It goes out as the person, in their words: a card with the text whole.
+  comment: true,
   preview: false,
   'preview-stop': false,
   'resolve-conflicts': true,
@@ -110,9 +113,21 @@ const CONFIRM: Record<ActionId, boolean> = {
 export function listActions(ctx: ListContext): ActionView[] {
   if (!ctx.person.can) return [];
 
-  const listed = [...withSpec(baseActions(ctx), ctx.ref, ctx.gh), ...decideActions(ctx.detail?.pr, ctx.person, ctx.exploration, ctx.merge)];
+  const listed = [
+    ...withSpec(baseActions(ctx), ctx.ref, ctx.gh),
+    ...decideActions(ctx.detail?.pr, ctx.person, ctx.exploration, ctx.merge),
+    ...commentAction(ctx.detail),
+  ];
 
   return listed.map((a) => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
+}
+
+// Comentar, the box under the conversation of the item's issue or PR
+// (Doc.tsx): there's one for each of them the page shows.
+function commentAction(detail: ItemDetail | undefined): ListedAction[] {
+  if (!detail?.issue && !detail?.pr) return [];
+
+  return [{ id: 'comment', label: 'Comentar', command: 'comentar', help: 'El comentario sale a tu nombre.', preview: '' }];
 }
 
 // The issue as its spec is named (#772): a GitHub issue's number, or a work's key in lowercase.

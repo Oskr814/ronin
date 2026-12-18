@@ -3,11 +3,10 @@ import { z } from 'zod';
 import { body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
-import { recordIssueAnswers, runComment } from '../actions.js';
+import { recordIssueAnswers } from '../actions.js';
 import type { Wake } from '../types.js';
-import { addDetailComment, expireDetails } from '../detail.js';
 import { itemContext } from '../service.js';
-import { itemActionFor } from '../service/acts.js';
+import { commentFor, itemActionFor } from '../service/acts.js';
 import { MAX_BODY, NO_ITEM } from './shared.js';
 
 // What's asked of an item: one of its actions, the answers to its issue's
@@ -64,10 +63,8 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
           if (!ctx) return c.json(NO_ITEM, 404);
           const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
           if (refused) return refused;
-          const { url, comment, number } = await runComment(ctx.entry, ctx.detail, c.env.session, on, text);
-          // In the conversation right away; the read that follows confirms it.
-          addDetailComment(ctx.entry.productRepo, number, comment);
-          expireDetails(ctx.entry.productRepo, number);
+          const { url } = await commentFor({ session: c.env.session, access: c.env.access }, c.req.param('id'), on, text);
+
           return c.json({ url }, 200);
         },
       )

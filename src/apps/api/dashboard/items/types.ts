@@ -44,13 +44,16 @@ export type ActionId =
   | 'merge'
   | 'close-pr'
   | 'resolve-thread'
-  | 'reply-comment';
+  | 'reply-comment'
+  // The box under the issue's or PR's conversation (#959): a comment as the person.
+  | 'comment';
 
 export interface ActionView {
   id: ActionId;
   label: string;
-  // Where the page draws it: next to the title, in its Acciones menu, or on each thread.
-  place: 'head' | 'menu' | 'thread';
+  // Where the page draws it: next to the title, in its Acciones menu, on
+  // each thread, or the box under the conversation (Comentar).
+  place: 'head' | 'menu' | 'thread' | 'composer';
   // Asked in the chat, it waits for the person to confirm it on a card (#1081).
   confirm: boolean;
   // How it's written on GitHub, to recognize it.

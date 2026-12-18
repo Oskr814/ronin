@@ -7,7 +7,7 @@ import { PERM_REFUSAL } from '@domains/access/visible.js';
 import type { Access, Session } from '@domains/access/types.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/service.js';
-import type { Person } from '@apps/api/dashboard/items/service/acts.js';
+import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 import { repliesOf, type Replies } from './replies.js';
 
@@ -48,6 +48,8 @@ export type Checked =
       app?: string;
       // Answering comments: each one, and where its answer goes.
       replies?: Replies;
+      // A comment (#959): on the issue or the PR, and its number.
+      comment?: { on: 'issue' | 'pr'; number: number };
     }
   | { ok: false; why: string };
 
@@ -77,6 +79,9 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
   const replies = row.action === 'reply-comment' ? await repliesOf(person, row) : undefined;
   if (replies && 'why' in replies) return { ok: false, why: replies.why };
 
+  const comment = row.action === 'comment' ? commentTarget(row.input.on, ctx) : undefined;
+  if (comment && 'why' in comment) return { ok: false, why: comment.why };
+
   // Unnamed, the one the page would pick, or the only one there is.
   const app = typeof row.input.app === 'string' ? row.input.app : (listed.app ?? (listed.apps?.length === 1 ? listed.apps[0] : undefined));
   if (listed.apps && (!app || !listed.apps.includes(app))) return { ok: false, why: `Falta la aplicación: una de ${listed.apps.join(', ')}.` };
@@ -90,7 +95,16 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
     ctx,
     ...(app ? { app } : {}),
     ...(replies ? { replies } : {}),
+    ...(comment ? { comment } : {}),
   };
+}
+
+// Where a comment goes, as the box under that conversation would leave it.
+function commentTarget(on: unknown, ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>): { on: 'issue' | 'pr'; number: number } | { why: string } {
+  const where = commentOn(on, ctx.ref);
+  const doc = where === 'issue' ? ctx.detail.issue : ctx.detail.pr;
+
+  return doc ? { on: where, number: doc.number } : { why: where === 'issue' ? 'Esta página no tiene un issue.' : 'Esta página no tiene un pull request.' };
 }
 
 // What a failure says on the card and to ronin: the reason, when it's one
