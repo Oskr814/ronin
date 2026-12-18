@@ -1,9 +1,7 @@
 import type { Db } from '@platform/db/db.js';
 import { agentEffortFor, agentModelFor } from '@platform/config/config.js';
-import { EFFORTS, MODELS } from '@platform/config/settings.js';
-import { agentModelsOf } from '@platform/agents/agent-models.js';
 import { ACCEPTED, MAX_BYTES, MAX_FILES } from '@platform/agents/conversation/attachments.js';
-import { agentModelName, repoAccount, repoAgent } from '@platform/agents/repo-agent.js';
+import { repoAgent } from '@platform/agents/repo-agent.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL } from '@domains/access/visible.js';
@@ -15,6 +13,7 @@ import { listCards, type ChatAction } from '@domains/chat/actions/store.js';
 import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
 import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
+import { chatModelName, modelsOf } from './models.js';
 import { previewFailureOf } from './preview-failed.js';
 import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
 
@@ -63,15 +62,6 @@ function shown(conversation: string, m: ChatMessage): ChatMessageView {
   };
 }
 
-export async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']> {
-  const { kind, account } = repoAccount(entry);
-  const list = (await agentModelsOf(kind, account))?.models ?? [];
-  if (list.length) return list.map((m) => ({ id: m.value, label: m.name, efforts: m.efforts, ...(m.older ? { older: true } : {}) }));
-
-  // An account never read: ronin's names, which are Claude's.
-  return kind === 'claude' ? MODELS.map((m) => ({ id: m, label: m, efforts: EFFORTS })) : [];
-}
-
 export function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): ChatOptions['change'] {
   if (!canWrite) return { allowed: false, reason: PERM_REFUSAL.acciones };
   // In the open branch's workshop, as the PR's companion changes it.
@@ -93,7 +83,7 @@ export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<
   const { conversation, entry } = viewed;
   const [session, working] = conversation ? await Promise.all([getSession(db, conversation.id, login), workingOn(db, conversation.id, login)]) : [null, null];
   // The workspace's model may be a size (large): by the agent's name, as `options.models` and its process say it.
-  const defaults = async () => ({ model: agentModelName(agentModelFor('chat'), entry), effort: agentEffortFor('chat') });
+  const defaults = async () => ({ model: await chatModelName(agentModelFor('chat'), entry), effort: agentEffortFor('chat') });
   const own = await (entry ? withActiveRepo(entry, defaults) : defaults());
   const measured = session && session.contextUsed !== null && session.contextWindow !== null;
 

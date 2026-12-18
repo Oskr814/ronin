@@ -5,7 +5,7 @@
 
 export { accountsView } from './claude-accounts.js';
 export { useClaudeAgent, useCodexAgent, useGithubIssues, useJiraIssues, useLinearIssues } from './connections.js';
-export { readModelsOnConnect } from './agent-models.js';
+export { readModelsOnConnect, readModelsOnce } from './agent-models.js';
 export { editRepo } from './repos.js';
 export { workspaceRef, workspaceRefs } from './manage.js';
 export { settingsRoutes } from './routes.js';

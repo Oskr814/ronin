@@ -20,7 +20,7 @@ vi.mock('@platform/workers/worker-launch.js', () => ({
 }));
 
 const { seedWorkspace } = await import('@domains/workspaces/testing.js');
-const { agentModelsView, askAgentModels, MODELS_WORKER } = await import('../agent-models.js');
+const { agentModelsView, askAgentModels, ASK_AGAIN_MS, MODELS_WORKER, readModelsOnce } = await import('../agent-models.js');
 const { workspaceAgentSettings } = await import('../manage.js');
 const { setTask } = await import('../settings.js');
 const { agentModelsOf, readAgentModels, recordAgentModels } = await import('@platform/agents/agent-models.js');
@@ -57,6 +57,56 @@ describe('askAgentModels', () => {
     expect(agent).toBe(404);
     expect(account).toBe(404);
     expect(workers.launched).toEqual([]);
+  });
+});
+
+describe('readModelsOnce', () => {
+  const request = (account: string) => ({ integration: 'codex' as const, account, dir: `/data/codex/${account}` });
+  const at = (ms: number) => NOW.getTime() + ms;
+  const answered = (account: string, ms: number, error: string | null) => ({
+    integration: 'codex',
+    account,
+    models: [],
+    measuredAt: null,
+    triedAt: new Date(at(ms)).toISOString(),
+    error,
+    small: null,
+  });
+
+  it('asks an account once while it has no answer, and again a while later', () => {
+    // Act
+    const first = readModelsOnce(request('trabajo'), null, at(0));
+    const again = readModelsOnce(request('trabajo'), null, at(60_000));
+    const later = readModelsOnce(request('trabajo'), null, at(ASK_AGAIN_MS));
+
+    // Assert
+    expect([first, again, later]).toEqual([true, false, true]);
+    expect(workers.launched).toEqual([
+      [MODELS_WORKER, request('trabajo')],
+      [MODELS_WORKER, request('trabajo')],
+    ]);
+  });
+
+  it('after an error, waits a while from the answer, also in a process that never asked', () => {
+    // Arrange
+    const failed = answered('personal', 0, 'codex no respondió');
+
+    // Act
+    const soon = readModelsOnce(request('personal'), failed, at(ASK_AGAIN_MS - 1));
+    const later = readModelsOnce(request('personal'), failed, at(ASK_AGAIN_MS));
+
+    // Assert
+    expect([soon, later]).toEqual([false, true]);
+    expect(workers.launched).toEqual([[MODELS_WORKER, request('personal')]]);
+  });
+
+  it('asks each account on its own', () => {
+    // Act
+    readModelsOnce(request('uno'), null, at(0));
+    readModelsOnce(request('dos'), null, at(0));
+
+    // Assert
+    expect(workers.launched.map(([, r]) => (r as { account: string }).account)).toEqual(['uno', 'dos']);
   });
 });
 

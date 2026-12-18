@@ -3,7 +3,15 @@ import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { loadRepos } from '@platform/config/repos.js';
-import { agentModelsOf, anyChoices, codexLevelChoices, listAgentModels, modelChoices, type ModelChoices } from '@platform/agents/agent-models.js';
+import {
+  agentModelsOf,
+  anyChoices,
+  codexLevelChoices,
+  listAgentModels,
+  modelChoices,
+  type AgentModelsView,
+  type ModelChoices,
+} from '@platform/agents/agent-models.js';
 import { listWorkspaces } from './workspaces.js';
 import { SettingsError } from '@platform/config/settings-store.js';
 
@@ -54,6 +62,27 @@ export function launchModelsRead(request: ModelsRequest): void {
   } catch (error) {
     log.error(`modelos ${request.account}: no se pudieron pedir`, error);
   }
+}
+
+// A while after an ask or an answer: before it, an account isn't asked again.
+export const ASK_AGAIN_MS = 10 * 60_000;
+
+// When each account was last asked by readModelsOnce, in this process.
+const askedAt = new Map<string, number>();
+
+// An account whose list is wanted and isn't there (the chat's, #959): asked
+// once, not on every read. Asked again only ASK_AGAIN_MS after the last
+// ask, or after the last answer, if it came with no list or an error.
+// Whether it asked. Never throws.
+export function readModelsOnce(request: ModelsRequest, known: AgentModelsView | null, now = Date.now()): boolean {
+  const key = `${request.integration}:${request.account}`;
+  const last = Math.max(askedAt.get(key) ?? -Infinity, known ? Date.parse(known.triedAt) : -Infinity);
+  if (now - last < ASK_AGAIN_MS) return false;
+
+  askedAt.set(key, now);
+  launchModelsRead(request);
+
+  return true;
 }
 
 // An account just connected: its models, without anyone asking. Never throws.
