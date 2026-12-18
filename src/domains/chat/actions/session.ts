@@ -1,0 +1,123 @@
+import { resolve } from 'node:path';
+import { CHAT_ACTION_OF, chatActionsFor, isChatAction } from '@platform/actions/catalog/chat.js';
+import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
+import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
+import { getDb, type Db } from '@platform/db/db.js';
+import { log } from '@platform/logger.js';
+import { askChatAction, decidedSince, type ChatAction } from './store.js';
+import { waitChatAction } from './wait.js';
+
+// What a session of the chat asks for with `ronin-act` (#1081, 3.8): each
+// call is a row in `chat_actions`, for the API to check against the page's
+// list of who wrote the message and do or leave as a card. The session
+// never does it itself, and never confirms a card: only the person does,
+// from the page. Its server lives as long as the session.
+
+const ACTIONS_BIN_DIR = resolve('bin');
+
+// tone: keep, an answer to the agent.
+export const WAITING = 'Quedó una tarjeta para que la persona confirme. No está hecho: no digas que lo hiciste.';
+
+// What the turn answers: the message, who wrote it, the item it's on and
+// the ids the page offers them now.
+export interface ChatAsked {
+  messageN: number | null;
+  by: string;
+  item: string;
+  offered: readonly string[];
+}
+
+export interface ChatActions {
+  server: ActionsServer;
+  // The agent's environment, to reach it with `ronin-act`.
+  env: Record<string, string>;
+  // At the start of each turn: what it answers, or null for nothing to ask.
+  asking: (asked: ChatAsked | null) => void;
+}
+
+export interface ChatActionsOptions {
+  conversation: string;
+  repo: string;
+  label: string;
+  db?: Db;
+  // The waits of wait.ts, shorter in the tests.
+  wait?: { takeMs?: number; runMs?: number; pollMs?: number };
+  fromRun?: (clientPort: number, serverPort: number, root: number) => boolean;
+}
+
+// What the agent hears: done, a card waiting, or why not.
+function answerOf(action: ChatAction): Record<string, unknown> {
+  switch (action.status) {
+    case 'done':
+      return { status: 'done', done: true, ...(action.result ?? {}) };
+    case 'pending':
+      return { status: 'waiting', done: false, message: WAITING };
+    case 'running':
+      // tone: keep, an answer to the agent.
+      return { status: 'running', done: false, message: 'Sigue en curso: no se sabe todavía si se hizo.' };
+    default:
+      // tone: keep, an answer to the agent.
+      throw new ActionRefused(action.error ?? 'no se hizo');
+  }
+}
+
+export async function startChatActions(opts: ChatActionsOptions): Promise<ChatActions> {
+  const db = opts.db ?? getDb();
+  const allowed: ActionName[] = [];
+  let asked: ChatAsked | null = null;
+
+  const server = await startActionsServer({
+    scope: { threads: [], triggers: [], allowed, chat: true },
+    label: opts.label,
+    // tone: keep, an answer to the agent.
+    checkout: () => Promise.reject(new ActionRefused('sin git: solo lo que ofrece la página')),
+    ...(opts.fromRun ? { fromRun: opts.fromRun } : {}),
+    execute: async (action) => {
+      // tone: keep, an answer to the agent.
+      if (!asked || !isChatAction(action.name)) throw new ActionRefused('nadie pidió nada en este turno');
+      const of = CHAT_ACTION_OF[action.name];
+      const row = await askChatAction(db, {
+        conversationId: opts.conversation,
+        messageN: asked.messageN,
+        repo: opts.repo,
+        item: asked.item,
+        name: action.name,
+        action: of?.action ?? action.name,
+        input: action.input as Record<string, unknown>,
+        askedBy: asked.by,
+      });
+      log.info(`[${opts.label}] pidió ${action.name} para ${asked.by} (${row.id})`);
+
+      return answerOf(await waitChatAction(db, row.id, opts.wait));
+    },
+  });
+
+  return {
+    server,
+    env: { PATH: `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}`, RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token },
+    asking: (next) => {
+      asked = next;
+      // The same array the scope has: only what the page offers who wrote it.
+      allowed.splice(0, allowed.length, ...(next ? chatActionsFor(next.offered) : []));
+    },
+  };
+}
+
+const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = {
+  done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : 'se confirmó y se hizo'),
+  failed: (a) => `se confirmó, pero falló: ${a.error ?? 'sin motivo'}`,
+  cancelled: () => 'se canceló: no se hizo',
+  stale: (a) => `quedó sin efecto: ${a.error ?? 'ya no valía'}`,
+  replaced: () => 'la reemplazó otra tarjeta',
+};
+
+// What the session hears on its next turn (#1081, 3.3): how the cards of
+// the conversation ended since `since`. A click doesn't spend a turn.
+export async function chatActionNews(db: Db, conversation: string, since: string): Promise<string[]> {
+  return (await decidedSince(db, conversation, since)).flatMap((action) => {
+    const ended = ENDED[action.status];
+
+    // tone: keep, a line for the agent.
+    return ended ? [`La tarjeta «${action.card?.title ?? action.name}» ${ended(action)}.`] : [];
+  });
+}

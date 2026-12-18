@@ -66,7 +66,7 @@ export type ChatActionName = keyof typeof CHAT_ACTIONS;
 
 // The id of each one in the item's list (items/types.ts's ActionId), and
 // whether it leaves a card; `page.actions` only reads it.
-export const CHAT_ACTION_OF: Record<ChatActionName, { action: string; card: boolean } | null> = {
+export const CHAT_ACTION_OF = {
   'pr.approve': { action: 'approve', card: true },
   'pr.request-changes': { action: 'request-changes', card: true },
   'pr.merge': { action: 'merge', card: true },
@@ -77,7 +77,10 @@ export const CHAT_ACTION_OF: Record<ChatActionName, { action: string; card: bool
   'work.delegate': { action: 'assign', card: true },
   'spec.approve': { action: 'approve-spec', card: true },
   'page.actions': null,
-};
+} as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
+
+// The page's ids the chat may ask for: items/types.ts's ActionId must have each (chat-subset.test.ts).
+export type ChatActionId = NonNullable<(typeof CHAT_ACTION_OF)[ChatActionName]>['action'];
 
 export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
 

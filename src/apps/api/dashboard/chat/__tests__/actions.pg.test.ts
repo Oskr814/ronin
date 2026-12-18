@@ -1,0 +1,436 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import type { Db } from '@platform/db/db.js';
+import { DomainError } from '@platform/errors.js';
+import { CHAT_ACTION_OF, type ChatActionName } from '@platform/actions/catalog/chat.js';
+import type { Access } from '@domains/access/types.js';
+import { addMessage, openConversation } from '@domains/chat/store.js';
+import { askChatAction, getChatAction, moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+import type { ActionView } from '@apps/api/dashboard/items/types.js';
+
+// What the API does with what a session of the chat asks for (#1081), on a
+// real database: what the page doesn't offer is refused, what has no card is
+// done at once, and a card waits for who asked for it, checked again on the click.
+
+const REPO = 'northwind/shoppingcart';
+const ITEM = `${REPO}#27`;
+const HEAD = 'a'.repeat(40);
+let db: Db | null = null;
+
+vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/db/db.js')>()), getDb: () => db }));
+vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('@platform/config/repos.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/config/repos.js')>()),
+  loadRepos: async () => [{ productRepo: 'northwind/shoppingcart' }],
+}));
+
+// The page as each test leaves it: what it offers, its head, its threads, and who has the permission.
+const page = vi.hoisted(() => ({
+  actions: [] as object[],
+  why: 'La página no lo ofrece ahora.',
+  head: '',
+  threads: [] as Array<{ id: string; isResolved: boolean }>,
+  acting: new Set<string>(),
+}));
+const accessOf = vi.hoisted(() => (login: string, acciones?: boolean): Access => ({
+  admin: false,
+  repos: [
+    { repo: 'northwind/shoppingcart', role: 'todo', perms: { notas: true, aprobar: true, acciones: acciones ?? page.acting.has(login), desplegar: false } },
+  ],
+}));
+vi.mock('@domains/access/team.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/access/team.js')>()),
+  teamAccess: async ({ login }: { login: string }) => accessOf(login),
+}));
+vi.mock('@apps/api/dashboard/items/service.js', () => {
+  const entry = { productRepo: 'northwind/shoppingcart' };
+  const mine = (id: string) => id === 'northwind/shoppingcart#27';
+
+  return {
+    itemContext: async (_: Access, id: string) =>
+      mine(id) ? { entry, ref: { kind: 'pr', number: 27, issue: 12 }, gh: undefined, detail: { pr: { number: 27 } } } : null,
+    filesContext: async (_: Access, id: string) => (mine(id) ? { entry, prNumber: 27, files: { headSha: page.head, threads: page.threads } } : null),
+    offeredTo: async () => ({ actions: page.actions, why: () => page.why }),
+  };
+});
+const acts = vi.hoisted(() => ({
+  decideFor: vi.fn(async () => ({ url: 'https://example.test/pr/27' })),
+  filesActionFor: vi.fn(async () => ({ ok: true })),
+  itemActionFor: vi.fn(async () => ({ ok: true })),
+}));
+vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
+
+const { takeChatAction } = await import('../actions/take.js');
+const { chatRoutes } = await import('../routes.js');
+const { ORPHAN, startChatActionListener } = await import('../actions/listener.js');
+
+const LABELS: Record<string, string> = {
+  approve: 'Aprobar',
+  'approve-spec': 'Aprobar el spec',
+  'request-changes': 'Pedir cambios',
+  merge: 'Mergear',
+  'close-pr': 'Cerrar',
+  'resolve-thread': 'Resolver conversación',
+  preview: 'Levantar una preview',
+  'preview-stop': 'Bajar la preview',
+  assign: 'Delegar a ronin',
+};
+const listed = (id: string, over: Partial<ActionView> = {}) => ({
+  id,
+  label: LABELS[id],
+  place: 'head',
+  confirm: true,
+  command: id,
+  help: `Ayuda de ${id}.`,
+  ...over,
+});
+
+const CARDS: Array<[ChatActionName, Record<string, unknown>]> = [
+  ['pr.approve', {}],
+  ['pr.request-changes', { body: 'Falta el caso de un carrito vacío' }],
+  ['pr.merge', {}],
+  ['pr.close', { reason: 'Se resuelve con otro enfoque' }],
+  ['work.delegate', { text: 'Empieza por el cupón' }],
+  ['spec.approve', {}],
+];
+const ON_COMMIT = new Set(['approve', 'approve-spec', 'request-changes', 'merge']);
+
+describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () => {
+  let drop: () => Promise<void>;
+  let n = 0;
+  let conversation = '';
+  let message = 0;
+
+  beforeAll(async () => {
+    const made = await testDb();
+    db = made.db;
+    drop = made.drop;
+  });
+
+  afterAll(async () => {
+    await drop();
+  });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    Object.assign(page, { actions: [], head: HEAD, threads: [], acting: new Set(['persona', 'otra']) });
+    n++;
+    const opened = await openConversation(db!, REPO, { item: `${REPO}#${1000 + n}`, kind: 'change', related: [] });
+    conversation = opened.id;
+    message = (await addMessage(db!, opened, { kind: 'person', author: 'persona', text: 'Hazlo', status: 'taken' })).n;
+  });
+
+  // What the session leaves, taken as the API takes it.
+  async function asked(name: ChatActionName, input: Record<string, unknown> = {}, by = 'persona'): Promise<ChatAction> {
+    const action = CHAT_ACTION_OF[name]?.action ?? name;
+    const row = await askChatAction(db!, { conversationId: conversation, messageN: message, repo: REPO, item: ITEM, name, action, input, askedBy: by });
+    await takeChatAction(row.id);
+
+    return (await getChatAction(db!, row.id))!;
+  }
+
+  const offer = (...ids: string[]) => (page.actions = ids.map((id) => listed(id)));
+
+  async function click(id: string, what: 'confirm' | 'cancel' | 'retry', login = 'persona', access: Access = accessOf(login)) {
+    const res = await chatRoutes().request(`/actions/${id}/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
+      session: { login, token: 't' },
+      access,
+    } as never);
+
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  it.each(CARDS)('leaves %s as a card for who asked, with the page’s button, and does nothing yet', async (name, input) => {
+    // Arrange
+    const action = CHAT_ACTION_OF[name]!.action;
+    offer(action);
+
+    // Act
+    const row = await asked(name, input);
+
+    // Assert
+    expect(row).toMatchObject({ status: 'pending', headSha: ON_COMMIT.has(action) ? HEAD : null });
+    expect(row.card).toMatchObject({ button: LABELS[action], notes: expect.arrayContaining([`Ayuda de ${action}.`]) });
+    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('says on the card, in the words of the integration, what goes out in the person’s name and that the issue stays open', async () => {
+    // Arrange
+    offer('close-pr');
+
+    // Act
+    const row = await asked('pr.close', { reason: 'Se resuelve con otro enfoque' });
+
+    // Assert
+    expect(row.card).toEqual({
+      title: 'Cerrar el pull request #27',
+      button: 'Cerrar',
+      text: { label: 'Motivo', value: 'Se resuelve con otro enfoque' },
+      notes: ['Ayuda de close-pr.', 'El issue #12 sigue abierto.'],
+    });
+  });
+
+  it.each(Object.keys(CHAT_ACTION_OF).filter((name) => name !== 'page.actions') as ChatActionName[])(
+    'refuses %s with the reason when the page doesn’t offer it',
+    async (name) => {
+      // Act: the page offers nothing (beforeEach).
+      const row = await asked(name, name === 'thread.resolve' ? { thread: 'T1' } : {});
+
+      // Assert
+      expect(row).toMatchObject({ status: 'refused', error: 'La página no lo ofrece ahora.', card: null });
+      expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+    },
+  );
+
+  it('refuses what who asked can’t do in the repo any more', async () => {
+    // Arrange
+    offer('approve');
+    page.acting.delete('persona');
+
+    // Act
+    const row = await asked('pr.approve');
+
+    // Assert
+    expect(row.status).toBe('refused');
+    expect(row.error).toMatch(/^No tienes permiso/);
+  });
+
+  it('resolves at once an open thread of the PR, as the person, and refuses any other', async () => {
+    // Arrange
+    offer('resolve-thread');
+    page.threads = [
+      { id: 'T1', isResolved: false },
+      { id: 'T2', isResolved: true },
+    ];
+
+    // Act
+    const open = await asked('thread.resolve', { thread: 'T1' });
+    const resolved = await asked('thread.resolve', { thread: 'T2' });
+    const foreign = await asked('thread.resolve', { thread: 'T9' });
+
+    // Assert
+    expect(open).toMatchObject({ status: 'done', card: null, decidedBy: 'persona' });
+    expect(acts.filesActionFor).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ session: { login: 'persona', token: '' } }),
+      ITEM,
+      { action: 'resolve', threadId: 'T1', resolved: true },
+      undefined,
+    );
+    expect([resolved.error, foreign.error]).toEqual(['Esa conversación ya está resuelta.', 'Esa conversación no es de este pull request.']);
+  });
+
+  it('brings a preview up or down at once, on the app the page would pick', async () => {
+    // Arrange
+    page.actions = [listed('preview', { apps: ['web', 'admin'], app: 'web' }), listed('preview-stop', { apps: ['web', 'admin'], app: 'web' })];
+
+    // Act
+    const up = await asked('preview.up', { app: 'admin' });
+    const down = await asked('preview.down');
+    const unknown = await asked('preview.up', { app: 'tienda' });
+
+    // Assert
+    expect([up.status, down.status, unknown.status]).toEqual(['done', 'done', 'refused']);
+    expect(acts.itemActionFor.mock.calls.map((call) => (call as unknown[])[2])).toEqual([
+      { action: 'preview', app: 'admin' },
+      { action: 'preview-stop', app: 'web' },
+    ]);
+  });
+
+  it('says what the page offers and the threads to resolve, for page.actions', async () => {
+    // Arrange
+    offer('approve', 'resolve-thread', 'auto-merge-on');
+    page.threads = [{ id: 'T1', isResolved: false, path: 'src/cart.ts', line: 4, comments: [{ author: 'otra', body: '¿Y si está vacío?' }] } as never];
+
+    // Act
+    const row = await asked('page.actions');
+
+    // Assert
+    expect(row.status).toBe('done');
+    expect(row.result).toEqual({
+      actions: [
+        { name: 'pr.approve', label: 'Aprobar', help: 'Ayuda de approve.', card: true },
+        { name: 'thread.resolve', label: 'Resolver conversación', help: 'Ayuda de resolve-thread.', card: false },
+      ],
+      threads: [{ thread: 'T1', path: 'src/cart.ts', line: 4, author: 'otra', text: '¿Y si está vacío?' }],
+    });
+  });
+
+  it('does a card confirmed by who asked, as them, and the page shows it done', async () => {
+    // Arrange
+    offer('close-pr');
+    const card = await asked('pr.close', { reason: 'Otro enfoque' });
+
+    // Act
+    const confirmed = await click(card.id, 'confirm');
+
+    // Assert
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body).toMatchObject({
+      id: card.id,
+      status: 'done',
+      outcome: 'Hecho.',
+      url: 'https://example.test/pr/27',
+      canConfirm: false,
+      after: message,
+    });
+    expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ session: { login: 'persona', token: 't' } }),
+      ITEM,
+      { decision: 'close', closeIssue: false, text: 'Otro enfoque' },
+      undefined,
+    );
+    expect((await getChatAction(db!, card.id))?.decidedBy).toBe('persona');
+  });
+
+  it('lets only who asked confirm or cancel it', async () => {
+    // Arrange
+    offer('merge');
+    const card = await asked('pr.merge');
+
+    // Act
+    const confirmed = await click(card.id, 'confirm', 'otra');
+    const cancelled = await click(card.id, 'cancel', 'otra');
+
+    // Assert
+    expect([confirmed.status, cancelled.status]).toEqual([403, 403]);
+    expect((await getChatAction(db!, card.id))?.status).toBe('pending');
+    expect(acts.decideFor).not.toHaveBeenCalled();
+  });
+
+  it('leaves a cancelled card undone, and a second click finds it so', async () => {
+    // Arrange
+    offer('approve');
+    const card = await asked('pr.approve');
+
+    // Act
+    const cancelled = await click(card.id, 'cancel');
+    const late = await click(card.id, 'confirm');
+
+    // Assert
+    expect(cancelled.body).toMatchObject({ status: 'cancelled', outcome: 'Sin hacer.' });
+    expect(late).toMatchObject({ status: 409, body: { status: 'cancelled', error: 'Esa tarjeta ya no espera una respuesta.' } });
+    expect(acts.decideFor).not.toHaveBeenCalled();
+  });
+
+  it.each(['pr.approve', 'pr.request-changes', 'pr.merge', 'spec.approve'] as ChatActionName[])(
+    'leaves %s stale when new commits came after it was asked',
+    async (name) => {
+      // Arrange
+      offer(CHAT_ACTION_OF[name]!.action);
+      const card = await asked(name, name === 'pr.request-changes' ? { body: 'Falta un test' } : {});
+      page.head = 'b'.repeat(40);
+
+      // Act
+      const confirmed = await click(card.id, 'confirm');
+
+      // Assert
+      expect(confirmed).toMatchObject({ status: 409, body: { status: 'stale', error: 'Llegaron commits nuevos desde que se pidió: no se hizo nada.' } });
+      expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+    },
+  );
+
+  it('does a close or a delegation on a newer commit: they don’t depend on it', async () => {
+    // Arrange
+    offer('close-pr', 'assign');
+    const close = await asked('pr.close');
+    const delegate = await asked('work.delegate', { text: 'Empieza por el cupón' });
+    page.head = 'b'.repeat(40);
+
+    // Act
+    const closed = await click(close.id, 'confirm');
+    const delegated = await click(delegate.id, 'confirm');
+
+    // Assert
+    expect([closed.body.status, delegated.body.status]).toEqual(['done', 'done']);
+    expect(acts.itemActionFor).toHaveBeenCalledWith(expect.anything(), ITEM, { action: 'assign', text: 'Empieza por el cupón' }, undefined);
+  });
+
+  it('leaves it stale when the permission went between the card and the click, or the page stopped offering it', async () => {
+    // Arrange
+    offer('approve', 'close-pr');
+    const approve = await asked('pr.approve');
+    const close = await asked('pr.close');
+
+    // Act
+    const withoutPermission = await click(approve.id, 'confirm', 'persona', accessOf('persona', false));
+    page.actions = [];
+    const notOffered = await click(close.id, 'confirm');
+
+    // Assert
+    expect(withoutPermission.status).toBe(409);
+    expect(withoutPermission.body).toMatchObject({ status: 'stale', error: expect.stringMatching(/^No tienes permiso/) });
+    expect(notOffered).toMatchObject({ status: 409, body: { status: 'stale', error: 'La página no lo ofrece ahora.' } });
+    expect(acts.decideFor).not.toHaveBeenCalled();
+  });
+
+  it('says why GitHub refused it, and trying again leaves a new card to confirm', async () => {
+    // Arrange
+    offer('request-changes');
+    const card = await asked('pr.request-changes', { body: 'Falta un test' });
+    acts.filesActionFor.mockRejectedValueOnce(new DomainError('GitHub no respondió: vuelve a intentarlo.', { status: 502 }));
+
+    // Act
+    const failed = await click(card.id, 'confirm');
+    const again = await click(card.id, 'retry');
+
+    // Assert
+    expect(failed).toMatchObject({ status: 200, body: { status: 'failed', outcome: 'GitHub no respondió: vuelve a intentarlo.' } });
+    expect(acts.filesActionFor).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      ITEM,
+      { action: 'submit', event: 'REQUEST_CHANGES', text: 'Falta un test', commitId: HEAD },
+      undefined,
+    );
+    expect(again).toMatchObject({ status: 200, body: { status: 'pending', canConfirm: true, text: { label: 'Qué hay que cambiar', value: 'Falta un test' } } });
+    expect(again.body.id).not.toBe(card.id);
+  });
+
+  it('runs a card once when it is confirmed twice', async () => {
+    // Arrange
+    offer('merge');
+    const card = await asked('pr.merge');
+
+    // Act
+    const [first, second] = await Promise.all([click(card.id, 'confirm'), click(card.id, 'confirm')]);
+
+    // Assert
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), ITEM, { decision: 'merge', headSha: HEAD }, undefined);
+  });
+
+  it('fails on starting what it left running, and takes what is still asking', async () => {
+    // Arrange
+    offer('approve');
+    const left = await askChatAction(db!, {
+      conversationId: conversation,
+      messageN: message,
+      repo: REPO,
+      item: ITEM,
+      name: 'pr.approve',
+      action: 'approve',
+      input: {},
+      askedBy: 'persona',
+    });
+    await moveChatAction(db!, left.id, ['asking'], 'running');
+    const waiting = await askChatAction(db!, {
+      conversationId: conversation,
+      messageN: message,
+      repo: REPO,
+      item: ITEM,
+      name: 'pr.close',
+      action: 'close-pr',
+      input: {},
+      askedBy: 'persona',
+    });
+    offer('approve', 'close-pr');
+
+    // Act
+    const stop = await startChatActionListener(null);
+
+    // Assert
+    expect(await getChatAction(db!, left.id)).toMatchObject({ status: 'failed', error: ORPHAN });
+    await vi.waitFor(async () => expect((await getChatAction(db!, waiting.id))?.status).toBe('pending'));
+    expect(acts.decideFor).not.toHaveBeenCalled();
+    stop();
+  });
+});

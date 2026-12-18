@@ -1,0 +1,68 @@
+import type { ChatAction, ChatActionStatus } from '@domains/chat/actions/store.js';
+import type { ActionId } from '@apps/api/dashboard/items/types.js';
+
+// A card of the chat (#1081, 3.7), as whoever looks sees it: the page draws
+// it among the messages, after the one that asked for it.
+
+export interface ChatActionView {
+  id: string;
+  action: ActionId;
+  status: Exclude<ChatActionStatus, 'asking'>;
+  // «Aprobar el pull request #27», in the words of the item's integration.
+  title: string;
+  // The page's own label.
+  button: string;
+  // What it publishes on the person's behalf, whole.
+  text?: { label: string; value: string };
+  notes: string[];
+  // How it ended: «Hecho», «Sin hacer», or why it failed.
+  outcome?: string;
+  url?: string;
+  askedBy: string;
+  // Only who asked for it confirms it, while it waits.
+  canConfirm: boolean;
+  // Where it goes among the messages: when, and after which one.
+  at: string;
+  after: number | null;
+}
+
+function outcomeOf(action: ChatAction): string | undefined {
+  switch (action.status) {
+    case 'done':
+      return action.result?.from === 'page' && action.decidedBy ? `Lo hizo ${action.decidedBy} desde la página.` : 'Hecho.';
+    case 'cancelled':
+      return 'Sin hacer.';
+    case 'replaced':
+      return 'La reemplazó otra tarjeta.';
+    case 'running':
+      return 'En curso…';
+    case 'failed':
+    case 'stale':
+    case 'refused':
+      return action.error ?? 'No se pudo hacer.';
+    default:
+      return undefined;
+  }
+}
+
+export function chatActionView(action: ChatAction, login: string): ChatActionView {
+  const card = action.card ?? { title: action.name, button: action.name, notes: [] };
+  const outcome = outcomeOf(action);
+  const url = typeof action.result?.url === 'string' && action.result.url ? action.result.url : undefined;
+
+  return {
+    id: action.id,
+    action: action.action as ActionId,
+    status: action.status === 'asking' ? 'running' : action.status,
+    title: card.title,
+    button: card.button,
+    ...(card.text ? { text: card.text } : {}),
+    notes: card.notes,
+    ...(outcome ? { outcome } : {}),
+    ...(url ? { url } : {}),
+    askedBy: action.askedBy,
+    canConfirm: action.status === 'pending' && action.askedBy === login,
+    at: action.createdAt,
+    after: action.messageN,
+  };
+}
