@@ -1,7 +1,7 @@
 import type { Message } from '@ui/components/conversation/types.js';
 import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
 
-export type { ChatRef, CommentRef } from '@domains/chat/types.js';
+export type { ChatRef, CommentRef, PreviewElement, PreviewRef } from '@domains/chat/types.js';
 import type { ChatActionView } from './actions/view.js';
 
 export type { ChatActionView };

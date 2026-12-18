@@ -42,4 +42,17 @@ export {
   updateMessage,
   workingOn,
 } from './store.js';
-export type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, CommentRef, Conversation, ConversationKind, HistoryEntry, ItemPlace } from './types.js';
+export type {
+  ChatCard,
+  ChatMessage,
+  ChatMode,
+  ChatOffer,
+  ChatRef,
+  CommentRef,
+  Conversation,
+  ConversationKind,
+  HistoryEntry,
+  ItemPlace,
+  PreviewElement,
+  PreviewRef,
+} from './types.js';

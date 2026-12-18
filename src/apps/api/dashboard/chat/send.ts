@@ -69,6 +69,23 @@ const commentRef = z
   .strict()
   .refine((r) => r.said.reduce((n, c) => n + c.body.length, 0) <= MAX_SAID * 2);
 
+// Where in the preview it was written (#1084): the app's page, and what it pointed at.
+const previewRef = z.strictObject({
+  kind: z.literal('preview'),
+  page: z
+    .string()
+    .max(500)
+    .regex(/^\/(?!\/)\S*$/),
+  element: z
+    .strictObject({
+      label: line(300),
+      selector: line(500).optional(),
+      component: line(300).optional(),
+      file: line(500).optional(),
+    })
+    .optional(),
+});
+
 const fieldsOf = z.object({
   clientId: z
     .string('Falta el identificador del mensaje.')
@@ -108,10 +125,10 @@ function refsOf(raw: string | undefined): ChatRef[] {
     list = null;
   }
   const refs = z
-    .array(z.union([lineRef, commentRef]))
+    .array(z.union([lineRef, commentRef, previewRef]))
     .max(20)
     .safeParse(list);
-  if (!refs.success) throw new DomainError('No se entienden las referencias del mensaje.');
+  if (!refs.success || refs.data.filter((r) => r.kind === 'preview').length > 1) throw new DomainError('No se entienden las referencias del mensaje.');
 
   return refs.data;
 }

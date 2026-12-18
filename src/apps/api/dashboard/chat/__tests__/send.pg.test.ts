@@ -217,6 +217,25 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
     expect(rows.map((r) => r.page_url)).toEqual(['/northwind/shoppingcart/pull/51', null, null]);
   });
 
+  it("keeps where in the preview it was written (#1084), one page at most and never another site's", async () => {
+    // Arrange
+    const preview = {
+      kind: 'preview',
+      page: '/pedidos?estado=abierto',
+      element: { label: '<button> «Guardar»', selector: 'form > button', file: 'src/Form.tsx:12' },
+    };
+
+    // Act
+    const kept = await send({ item: item(12), refs: JSON.stringify([preview]) });
+    const two = await send({ item: item(12), refs: JSON.stringify([preview, { kind: 'preview', page: '/' }]) });
+    const host = await send({ item: item(12), refs: JSON.stringify([{ kind: 'preview', page: '//pedidos.example.com/x' }]) });
+    const extra = await send({ item: item(12), refs: JSON.stringify([{ ...preview, element: { ...preview.element, html: '<b>' } }]) });
+
+    // Assert
+    expect([kept.status, two.status, host.status, extra.status]).toEqual([201, 400, 400, 400]);
+    expect((await read(12)).messages[0]!.refs).toEqual([preview]);
+  });
+
   it('opens an attachment for who sees the conversation, until it is deleted', async () => {
     // Arrange
     const { conversation } = (await (await send({ item: item(12), text: '' }, [new File(['hola'], 'notas.md')])).json()) as { conversation: string };

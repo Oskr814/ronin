@@ -203,6 +203,24 @@ describe('a comment of the page, to the chat', () => {
     expect(S.chat.view).toBe('side');
   });
 
+  it('names what a message from the preview points at, or its page (#1084)', async () => {
+    // Arrange
+    const refs = await import('@apps/dashboard/src/lib/chat/refs.js');
+    const element: ChatRef = {
+      kind: 'preview',
+      page: '/pedidos',
+      element: { label: '<button> «Guardar» · Form.tsx', component: 'Form', file: 'src/Form.tsx:12' },
+    };
+
+    // Act
+    const labels = [refs.refLabel(element), refs.refLabel({ kind: 'preview', page: '/pedidos' })];
+
+    // Assert
+    expect(labels).toEqual(['<button> «Guardar» · Form.tsx', 'Preview · /pedidos']);
+    expect(refs.refTitle(element)).toBe('En la preview, /pedidos\nForm · src/Form.tsx:12');
+    expect(refs.chatMark(ITEM, '/pedidos')).toBe('|');
+  });
+
   it('marks the lines of the new side that are in the chat, and lights the hovered ones', async () => {
     // Arrange
     const refs = await import('@apps/dashboard/src/lib/chat/refs.js');
