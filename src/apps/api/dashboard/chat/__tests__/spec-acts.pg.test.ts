@@ -103,7 +103,7 @@ class ActingAgent implements SpecAgent {
     this.asked.push(text);
     await this.answers.shift()?.();
 
-    return { ok: true, reply: 'Listo.\n<!-- ronin:turn {"suggestions": [], "changed": []} -->', costUsd: 0, durationMs: 1, interrupted: false };
+    return { ok: true, reply: 'Listo.\n<!-- ronin:turn {"suggestions": [], "changed": []} -->', durationMs: 1, interrupted: false };
   }
 }
 

@@ -98,7 +98,7 @@ describe('a Codex run that goes well', () => {
     const result = await agentFor().run({ runId: 'run-1', prompt: 'hazlo', onStep: (s) => steps.push(s), onStats: (s) => stats.push(s) }, { path: worktree });
 
     // Assert
-    expect(result).toMatchObject({ status: 'succeeded', output: '{"ok":true}', transcriptRef: 'thread-7', costUsd: null });
+    expect(result).toMatchObject({ status: 'succeeded', output: '{"ok":true}', transcriptRef: 'thread-7' });
     expect(steps).toEqual([
       { kind: 'text', text: 'Reviso el cambio.' },
       { kind: 'tool', name: 'Bash', summary: '$ bash -lc "pnpm test"' },

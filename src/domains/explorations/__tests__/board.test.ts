@@ -165,7 +165,7 @@ describe('explorationList', () => {
 
 describe('buildExplorationRuns', () => {
   const agent = (runId: string, label: string, startedAt: string, fields: Record<string, unknown> = {}) =>
-    run({ runId, taskType: label.includes('→') ? 'explore-function' : 'explore-inventory', label, startedAt, endedAt: startedAt, costUsd: 0.5, ...fields });
+    run({ runId, taskType: label.includes('→') ? 'explore-function' : 'explore-inventory', label, startedAt, endedAt: startedAt, ...fields });
   const record = (fields: Record<string, unknown>) =>
     ({
       id: '20261019T070000-backoffice',
@@ -178,8 +178,8 @@ describe('buildExplorationRuns', () => {
       ...fields,
     }) as any;
 
-  it('gives each recorded run the agents that ran during it, with their cost', () => {
-    const agents = [agent('a1', 'app backoffice', '2026-10-19T07:01:00Z'), agent('a2', 'app backoffice → surtir', '2026-10-19T07:10:00Z', { costUsd: 1.25 })];
+  it('gives each recorded run the agents that ran during it', () => {
+    const agents = [agent('a1', 'app backoffice', '2026-10-19T07:01:00Z'), agent('a2', 'app backoffice → surtir', '2026-10-19T07:10:00Z')];
     const [corrida] = buildExplorationRuns(
       [
         record({
@@ -193,7 +193,7 @@ describe('buildExplorationRuns', () => {
       agents,
       false,
     );
-    expect(corrida).toMatchObject({ id: '20261019T070000-backoffice', trigger: { kind: 'noche' }, state: 'ok', seed: 7, prNumber: 919, costUsd: 1.75 });
+    expect(corrida).toMatchObject({ id: '20261019T070000-backoffice', trigger: { kind: 'noche' }, state: 'ok', seed: 7, prNumber: 919 });
     expect(corrida.agents.map((a) => [a.runId, a.fn])).toEqual([
       ['a1', undefined],
       ['a2', 'surtir'],
@@ -224,7 +224,6 @@ describe('buildExplorationRuns', () => {
     expect(corridas[1]).toMatchObject({
       trigger: { kind: 'desconocido' },
       error: 'se cayó',
-      costUsd: 1.5,
       functions: [
         { id: 'pedidos', status: 'explorada' },
         { id: 'clientes', status: 'fallo' },

@@ -13,7 +13,6 @@ import { FakeAgent, fakeOps, newSession } from './conversation-helpers.js';
 const answered = (reply: string, more: Partial<TurnResult> = {}): TurnResult => ({
   ok: true,
   reply,
-  costUsd: 0.1,
   durationMs: 500,
   interrupted: false,
   ...more,

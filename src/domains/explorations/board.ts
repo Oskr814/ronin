@@ -197,7 +197,7 @@ export async function explorationList(
 
 // ---------- Corridas (#155, 2/4)
 // Each exploration run of an app: the worker's record (run-log.ts), with the
-// agent runs it was made of (their cost and transcripts). Runs from before
+// agent runs it was made of (their transcripts). Runs from before
 // those records existed are put together from the agent runs alone, with
 // less to say: no trigger, seed or findings.
 
@@ -208,7 +208,6 @@ export interface ExplorationRunAgent {
   state: RunSummary['state'];
   startedAt: string;
   durationMs?: number;
-  costUsd?: number;
 }
 
 export interface ExplorationRun {
@@ -227,7 +226,6 @@ export interface ExplorationRun {
   deferred?: number;
   focus?: ExplorationRunRecord['focus'];
   unfocused?: string;
-  costUsd: number;
   agents: ExplorationRunAgent[];
   // Put together from the agent runs: no record of its own.
   legacy?: boolean;
@@ -246,10 +244,8 @@ const agentOf = (run: RunSummary): ExplorationRunAgent => {
     startedAt: run.startedAt,
     ...(fn ? { fn } : {}),
     ...(run.durationMs !== undefined ? { durationMs: run.durationMs } : {}),
-    ...(run.costUsd !== undefined ? { costUsd: run.costUsd } : {}),
   };
 };
-const cost = (agents: ExplorationRunAgent[]) => agents.reduce((sum, a) => sum + (a.costUsd ?? 0), 0);
 
 // `busy`: whether the repo's exploration lock is held — a record still
 // `running` without it was cut (the worker died before closing it).
@@ -282,7 +278,6 @@ export function buildExplorationRuns(records: ExplorationRunRecord[], agentRuns:
       ...(rec.deferred ? { deferred: rec.deferred } : {}),
       ...(rec.focus ? { focus: rec.focus } : {}),
       ...(rec.unfocused ? { unfocused: rec.unfocused } : {}),
-      costUsd: cost(agents),
       agents,
     };
   });
@@ -307,7 +302,6 @@ export function buildExplorationRuns(records: ExplorationRunRecord[], agentRuns:
       state: group.some((r) => r.state === 'running') ? 'running' : failed ? 'error' : 'ok',
       ...(failed?.error ? { error: failed.error.split('\n')[0].slice(0, 300) } : {}),
       functions: [...new Set(agents.flatMap((a) => (a.fn ? [a.fn] : [])))].map((id) => ({ id, status: fnState(id) })),
-      costUsd: cost(agents),
       agents,
       legacy: true,
     });

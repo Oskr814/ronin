@@ -66,7 +66,6 @@ export async function liveView(db: Db, session: SpecSession, prototype: SpecProt
     proto: { n: prototype.n, issue: session.issueKey, version: prototype.version },
     notices: [],
     files: [],
-    costUsd: 0,
     heldBy: null,
   };
 }

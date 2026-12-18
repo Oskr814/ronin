@@ -28,7 +28,7 @@ export type { AgentChoice, ChatAgent, ChatInit, TurnOutcome };
 
 // How far back a new context reads.
 const HISTORY = 60;
-const NOT_ASKED: TurnResult = { ok: false, reply: '', costUsd: null, durationMs: 0, interrupted: true };
+const NOT_ASKED: TurnResult = { ok: false, reply: '', durationMs: 0, interrupted: true };
 
 export class ChatConversation extends ChatSessionState {
   private readonly inbox: Inbox<ChatMessage>;
@@ -262,10 +262,7 @@ export class ChatConversation extends ChatSessionState {
 
   private async prompt(taken: ChatMessage[]): Promise<string> {
     const fresh = this.agent.starting;
-    if (fresh) {
-      this.key = newKey();
-      this.processCost = 0;
-    }
+    if (fresh) this.key = newKey();
     const [messages, moved, said, intro, news, blocked, spec] = await Promise.all([
       this.handed(taken),
       this.init.ops.refresh().catch((error: unknown) => {

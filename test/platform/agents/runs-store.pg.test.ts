@@ -33,7 +33,6 @@ describe('the runs index', () => {
     const now = new Date();
     const record = RunRecord.start(context, now);
     record.step({ kind: 'tool', name: 'Bash', summary: '$ pnpm test' });
-    record.result({ costUsd: 0.25 });
     await record.end('error', new Error('falló'), new Date(now.getTime() + 60_000));
     const [{ summary }] = await listRunsDb(db, [record.path.split('/').at(-2)!]);
     expect(summary).toMatchObject({
@@ -43,7 +42,6 @@ describe('the runs index', () => {
       sliceTitle: 'Validar stock',
       state: 'error',
       error: 'falló',
-      costUsd: 0.25,
       durationMs: 60_000,
       steps: 1,
       lastStep: '$ pnpm test',

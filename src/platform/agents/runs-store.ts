@@ -47,7 +47,6 @@ export interface RunEnd {
   endedAt: string;
   durationMs: number;
   outcome: RunOutcome;
-  costUsd?: number;
   error?: string;
   steps: number;
   lastStep?: string;
@@ -60,7 +59,6 @@ export async function runEnded(db: Db, runId: string, end: RunEnd): Promise<void
       ended_at: end.endedAt,
       duration_ms: end.durationMs,
       outcome: end.outcome,
-      cost_usd: orNull(end.costUsd),
       error: orNull(end.error),
       steps: end.steps,
       last_step: orNull(end.lastStep),
@@ -103,7 +101,6 @@ export async function putRun(db: Db, run: RunSummary, pid?: number): Promise<voi
       endedAt: run.endedAt,
       durationMs: run.durationMs ?? 0,
       outcome: run.state as RunOutcome,
-      costUsd: run.costUsd,
       error: run.error,
       steps: run.steps,
       lastStep: run.lastStep,
@@ -147,7 +144,6 @@ function toSummary(row: Selectable<RunsTable>): RunSummary {
     worktree: row.worktree,
     startedAt: row.started_at.toISOString(),
     ...(row.ended_at ? { endedAt: row.ended_at.toISOString(), durationMs: row.duration_ms ?? 0 } : {}),
-    ...opt('costUsd', row.cost_usd),
     ...opt('error', row.error),
     state: (row.outcome as RunOutcome | null) ?? 'running',
     steps: row.steps,

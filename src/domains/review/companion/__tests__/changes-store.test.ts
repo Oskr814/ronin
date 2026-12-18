@@ -27,7 +27,7 @@ const { closeChangesOfClosed, keepWantedChanges } = await import('../launch.js')
 const { somethingWaits } = await import('../store.js');
 
 const AT = { repo: 'northwind/shoppingcart', pr: 12, headSha: 'aaa111', path: null, from: null, to: null, quote: '', request: 'El botón en naranja' };
-const DONE = { status: 'done' as const, reply: 'Cambié el color.', subject: 'Botón naranja', commitSha: 'bbb222', files: ['app.css'], costUsd: 0.02 };
+const DONE = { status: 'done' as const, reply: 'Cambié el color.', subject: 'Botón naranja', commitSha: 'bbb222', files: ['app.css'] };
 
 describe.skipIf(!TEST_DATABASE_URL)("the changes asked of a PR's companion", () => {
   let db: Db;

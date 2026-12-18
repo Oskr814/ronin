@@ -40,7 +40,6 @@ type SessionRow = {
   pid: number | null;
   files: unknown;
   requests: number;
-  cost_usd: number;
   agent_ms: number;
   commit_sha: string | null;
   error: string | null;
@@ -71,7 +70,6 @@ function toSession(row: SessionRow): LiveSession {
     pid: row.pid,
     files: (row.files ?? []) as LiveFile[],
     requests: row.requests,
-    costUsd: Number(row.cost_usd),
     agentMs: row.agent_ms,
     commitSha: row.commit_sha,
     error: row.error,
@@ -218,7 +216,6 @@ export interface SessionPatch {
   pid?: number | null;
   files?: LiveFile[];
   requests?: number;
-  costUsd?: number;
   agentMs?: number;
   commitSha?: string;
   error?: string | null;
@@ -242,7 +239,6 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.pid !== undefined) set.pid = patch.pid;
   if (patch.files) set.files = JSON.stringify(patch.files);
   if (patch.requests !== undefined) set.requests = patch.requests;
-  if (patch.costUsd !== undefined) set.cost_usd = patch.costUsd;
   if (patch.agentMs !== undefined) set.agent_ms = patch.agentMs;
   if (patch.commitSha) set.commit_sha = patch.commitSha;
   if (patch.error !== undefined) set.error = patch.error;

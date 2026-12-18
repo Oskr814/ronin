@@ -56,7 +56,7 @@ describe('RunRecord', () => {
     record.step({ kind: 'text', text: 'Arranco la slice 2' });
     record.step({ kind: 'tool', name: 'Bash', summary: '$ pnpm test' });
     record.step({ kind: 'tool_error', text: '1 test falla' });
-    record.result({ sessionId: 's1', costUsd: 0.42, outputTokens: 900 });
+    record.result({ sessionId: 's1', outputTokens: 900 });
     await record.end('ok', undefined, new Date('2026-10-16T01:06:00Z'));
 
     const [, text, tool, toolError, end] = lines(record);
@@ -70,7 +70,6 @@ describe('RunRecord', () => {
       durationMs: 6 * 60_000,
       outcome: 'ok',
       sessionId: 's1',
-      costUsd: 0.42,
       outputTokens: 900,
     });
   });

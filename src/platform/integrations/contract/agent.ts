@@ -22,7 +22,6 @@ export type AgentStep = { kind: 'text'; text: string } | { kind: 'tool'; name: s
 // A run's totals, as the agent tells them while it runs.
 export interface AgentStats {
   sessionId?: string;
-  costUsd?: number;
   numTurns?: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -109,7 +108,6 @@ export interface AgentResult {
   error?: string;
   // Where the transcript is, for the dashboard; null if it has none.
   transcriptRef: string | null;
-  costUsd: number | null;
   durationMs: number;
 }
 
@@ -153,8 +151,6 @@ export interface LiveAgentOptions {
 export interface TurnResult {
   ok: boolean;
   reply: string;
-  // The session's cost so far, when the agent says it.
-  costUsd: number | null;
   durationMs: number;
   interrupted: boolean;
   // What it wrote in the turn before its reply, between steps (#931).

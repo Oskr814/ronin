@@ -56,7 +56,6 @@ export type RunStep = { kind: 'text'; text: string } | { kind: 'tool'; name: str
 // From the run's final `result` event.
 export interface RunResult {
   sessionId?: string;
-  costUsd?: number;
   numTurns?: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -97,7 +96,6 @@ export interface RunSummary {
   startedAt: string;
   endedAt?: string;
   durationMs?: number;
-  costUsd?: number;
   error?: string;
   state: RunState;
   steps: number;
@@ -165,10 +163,6 @@ export class RunRecord implements RunSink {
     this.stats = { ...this.stats, ...result };
   }
 
-  get costUsd(): number | undefined {
-    return this.stats.costUsd;
-  }
-
   async end(outcome: RunOutcome, error?: unknown, now = new Date()): Promise<void> {
     const message = error instanceof Error ? error.message : error === undefined ? undefined : String(error);
     const end = {
@@ -180,7 +174,7 @@ export class RunRecord implements RunSink {
     this.write({ type: 'run_end', ...end, ...this.stats });
     await this.indexed;
     await Promise.resolve()
-      .then(() => runEnded(getDb(), this.runId, { ...end, costUsd: this.stats.costUsd, steps: this.steps, lastStep: this.lastStep }))
+      .then(() => runEnded(getDb(), this.runId, { ...end, steps: this.steps, lastStep: this.lastStep }))
       .catch((e) => log.error(`no se pudo indexar el final de la corrida ${this.runId}`, e));
   }
 

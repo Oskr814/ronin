@@ -11,7 +11,7 @@ import type { ChatMessage, ChatMode } from './types.js';
 
 // What a person's session of ronin (conversation.ts) keeps while its
 // process runs, and the small steps its turns share: what the agent knows,
-// what it cost, and how a turn's messages end. Apart only to keep each file
+// how long it took, and how a turn's messages end. Apart only to keep each file
 // of a size to read.
 
 export abstract class ChatSessionState {
@@ -29,10 +29,7 @@ export abstract class ChatSessionState {
   // Up to which message the agent knows, and up to which the turn under way tells it.
   protected toldN: number;
   protected telling: number;
-  protected costUsd: number;
   protected agentMs: number;
-  // What the agent's process said it had cost: each new one counts from zero.
-  protected processCost = 0;
   protected key = newKey();
   // Since when the cards' news are told: its session's last turn.
   protected newsSince: string;
@@ -52,7 +49,6 @@ export abstract class ChatSessionState {
     this.knows = init.resume !== null;
     this.toldN = session.toldN;
     this.telling = session.toldN;
-    this.costUsd = session.costUsd;
     this.agentMs = session.agentMs;
     this.newsSince = session.activeAt;
     this.specSince = session.activeAt;
@@ -143,16 +139,12 @@ export abstract class ChatSessionState {
       this.heard = true;
       this.toldN = Math.max(this.toldN, this.telling);
     }
-    if (result.costUsd !== null) {
-      this.costUsd += Math.max(0, result.costUsd - this.processCost);
-      this.processCost = result.costUsd;
-    }
+
     this.agentMs += result.durationMs;
     await updateSession(db, conversation, this.login, {
       ...(heard && this.agent.sessionId ? { ...place, agentSession: this.agent.sessionId, toldN: this.toldN } : {}),
       // How full its context is, for the ring: without the window the agent doesn't say it.
       ...(result.context ? { contextUsed: result.context.used, contextWindow: result.context.window } : {}),
-      costUsd: this.costUsd,
       agentMs: this.agentMs,
       active: true,
     });

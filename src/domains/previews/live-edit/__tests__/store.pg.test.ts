@@ -45,7 +45,6 @@ describe.skipIf(!TEST_DATABASE_URL)('live sessions in the database', () => {
       status: 'open',
       baseSha: 'a41c9e2',
       files: [{ path: 'app.css', status: 'modified', additions: 1, deletions: 1, patch: '@@', requests: [1] }],
-      costUsd: 0.05,
     });
     await addRequest(db, s.id, { n: 1, text: 'Más aire', pick: { label: '<div>' } });
     await updateRequest(db, s.id, 1, { status: 'done', steps: ['Editó app.css'], reply: 'Listo.' });

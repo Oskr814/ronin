@@ -11,7 +11,7 @@ import { answered, newConversation, says, serving, type Turn } from './helpers.j
 const ANA = 'ana-dev';
 const LUIS = 'luis-qa';
 const STOPPED = answered('', { ok: false, interrupted: true });
-const NO_ANSWER = answered('no arrancó', { ok: false, costUsd: null });
+const NO_ANSWER = answered('no arrancó', { ok: false });
 
 describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
   let db: Db;
@@ -54,7 +54,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
       ['ronin', 'done'],
     ]);
     expect(messages[2]).toMatchObject({ text: 'Porque vence antes.', replyTo: 2, sessionLogin: ANA, steps: ['Leyó src/cart.ts'] });
-    expect(await getSession(db, conversation.id, ANA)).toMatchObject({ agentSession: 'session-1', agent: 'claude', checkout: '/trabajo/rama', costUsd: 0.1 });
+    expect(await getSession(db, conversation.id, ANA)).toMatchObject({ agentSession: 'session-1', agent: 'claude', checkout: '/trabajo/rama' });
   });
 
   it('goes on with the session of the process before, without telling it everything again', async () => {
@@ -384,27 +384,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
       'failed',
       'No se pudo responder: el agente no arrancó. Vuelve a escribir el mensaje para intentarlo de nuevo.',
     ]);
-  });
-
-  it("adds up what each of the agent's processes cost, which count from zero", async () => {
-    // Arrange
-    const conversation = await newConversation(db);
-    const cost =
-      (costUsd: number): Turn =>
-      async () =>
-        answered('Va.', { costUsd });
-    const { chat, agents } = await serving(db, conversation, ANA, [cost(1), cost(3), cost(2)]);
-
-    // Act
-    for (const text of ['Una', 'Dos', 'Tres']) {
-      // The third, in another process of the agent.
-      if (text === 'Tres') agents[0]!.starting = true;
-      await says(db, conversation, ANA, text);
-      await chat.turn();
-    }
-
-    // Assert
-    expect((await getSession(db, conversation.id, ANA))!.costUsd).toBeCloseTo(5);
   });
 
   it('tells each turn that its work is blocked, and answers all the same when that can not be read (#1085)', async () => {

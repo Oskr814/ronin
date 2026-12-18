@@ -192,8 +192,6 @@ export class CodexAgent implements AgentIntegration {
       output: outcome.output,
       ...(outcome.kind === 'succeeded' ? {} : { error: outcome.message }),
       transcriptRef: stats.sessionId ?? null,
-      // codex doesn't say what a run costs.
-      costUsd: null,
       durationMs,
     };
   }

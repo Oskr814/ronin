@@ -139,7 +139,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     });
     const now = (await getSession(db, session.id))!;
     expect(now.files).toEqual([expect.objectContaining({ path: `${DIR}/spec.md`, changedIn: 3 })]);
-    expect(now).toMatchObject({ agentSession: 'agent-session-1', costUsd: 0.25, agentMs: 1000 });
+    expect(now).toMatchObject({ agentSession: 'agent-session-1', agentMs: 1000 });
   });
 
   it('throws away what the agent writes outside the spec folder, and tells it with the next turn', async () => {

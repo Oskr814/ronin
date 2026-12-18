@@ -27,7 +27,6 @@ type SessionRow = {
   agent_session: string | null;
   files: unknown;
   pr_number: number | null;
-  cost_usd: number;
   agent_ms: number;
   error: string | null;
   stopped_by: string | null;
@@ -63,7 +62,6 @@ function toSession(row: SessionRow): SpecSession {
     prState: row.pr_state as PrState | null,
     prRequestedBy: row.pr_requested_by,
     headSha: row.head_sha,
-    costUsd: Number(row.cost_usd),
     agentMs: row.agent_ms,
     error: row.error,
     stoppedBy: row.stopped_by,
@@ -169,7 +167,6 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.prState !== undefined) set.pr_state = patch.prState;
   if (patch.prRequestedBy !== undefined) set.pr_requested_by = patch.prRequestedBy;
   if (patch.headSha) set.head_sha = patch.headSha;
-  if (patch.costUsd !== undefined) set.cost_usd = patch.costUsd;
   if (patch.agentMs !== undefined) set.agent_ms = patch.agentMs;
   if (patch.error !== undefined) set.error = patch.error;
   if (patch.stoppedBy) set.stopped_by = patch.stoppedBy;

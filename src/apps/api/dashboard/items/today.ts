@@ -28,7 +28,6 @@ export interface DayTotals {
   usageLimit: number;
   medianMs: number | null;
   p90Ms: number | null;
-  costUsd: number;
 }
 
 export interface Today {
@@ -36,9 +35,9 @@ export interface Today {
   to: string;
   timeline: TimelineRun[];
   today: DayTotals;
-  yesterday: Pick<DayTotals, 'runs' | 'ok' | 'finished' | 'costUsd'>;
+  yesterday: Pick<DayTotals, 'runs' | 'ok' | 'finished'>;
   // The last WEEK_DAYS days, oldest first, today last.
-  week: Array<{ day: string } & Pick<DayTotals, 'runs' | 'ok' | 'finished' | 'medianMs' | 'costUsd'>>;
+  week: Array<{ day: string } & Pick<DayTotals, 'runs' | 'ok' | 'finished' | 'medianMs'>>;
 }
 
 const FAILED: RunState[] = ['error', 'timeout', 'cut'];
@@ -59,7 +58,6 @@ export function dayTotals(runs: RunSummary[]): DayTotals {
     usageLimit: finished.filter((run) => run.state === 'usage_limit').length,
     medianMs: percentile(durations, 50),
     p90Ms: percentile(durations, 90),
-    costUsd: runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0),
   };
 }
 
@@ -87,10 +85,10 @@ export function today(runs: RunSummary[], now = new Date()): Today {
       }))
       .sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
     today: dayTotals(startedOn(day)),
-    yesterday: { runs: yesterday.runs, ok: yesterday.ok, finished: yesterday.finished, costUsd: yesterday.costUsd },
+    yesterday: { runs: yesterday.runs, ok: yesterday.ok, finished: yesterday.finished },
     week: Array.from({ length: WEEK_DAYS }, (_, i) => localDay(new Date(now.getTime() - (WEEK_DAYS - 1 - i) * 24 * 60 * 60 * 1000))).map((d) => {
       const totals = dayTotals(startedOn(d));
-      return { day: d, runs: totals.runs, ok: totals.ok, finished: totals.finished, medianMs: totals.medianMs, costUsd: totals.costUsd };
+      return { day: d, runs: totals.runs, ok: totals.ok, finished: totals.finished, medianMs: totals.medianMs };
     }),
   };
 }

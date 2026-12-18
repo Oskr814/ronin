@@ -41,7 +41,7 @@ export interface ChangeDeps {
   branch: string;
   reading: Reading;
   // A turn of the agent, able to edit: each file it writes, to onEdit.
-  ask(text: string, onEdit: (path: string) => void): Promise<{ ok: boolean; reply: string; cost: number | null }>;
+  ask(text: string, onEdit: (path: string) => void): Promise<{ ok: boolean; reply: string }>;
   filesAt(sha: string): Promise<ChangedFile[]>;
 }
 
@@ -83,7 +83,7 @@ export function changeHandlers(deps: ChangeDeps) {
 
         const { text, subject } = changeReply(result.reply);
         const body = `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`;
-        const committed = await commitAsked(checkout, {
+        const made = await commitAsked(checkout, {
           edited,
           subject,
           body,
@@ -91,14 +91,12 @@ export function changeHandlers(deps: ChangeDeps) {
           label: `compañero ${repo}#${pr}`,
           fix: (output) => deps.ask(hookText(output), (path) => edited.add(path)),
         });
-        const { made } = committed;
-        const cost = result.cost === null && committed.cost === null ? null : (result.cost ?? 0) + (committed.cost ?? 0);
         if (!made) {
-          await finishChange(db, c.id, { status: 'nothing', reply: text, costUsd: cost });
+          await finishChange(db, c.id, { status: 'nothing', reply: text });
           return;
         }
 
-        await finishChange(db, c.id, { status: 'done', reply: text, subject, commitSha: made.sha, files: made.files, costUsd: cost });
+        await finishChange(db, c.id, { status: 'done', reply: text, subject, commitSha: made.sha, files: made.files });
         log.info(`compañero ${repo}#${pr}: cambio ${made.sha.slice(0, 7)} de ${c.askedBy} (${made.files.length} archivos), sin subir`);
       } catch (error) {
         log.error(`compañero ${repo}#${pr}: el cambio de ${c.askedBy} falló`, error);

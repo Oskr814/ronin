@@ -103,21 +103,21 @@ describeAgentContract('claude', async () => {
 });
 
 describe('a run that goes well', () => {
-  it('answers with the result, its cost and its session, and streams its steps and totals', async () => {
+  it('answers with the result and its session, and streams its steps and totals', async () => {
     scriptRun(worktree, { stdout: succeeding('session-7') });
     const steps: unknown[] = [];
     const stats: unknown[] = [];
 
     const result = await agentFor().run({ runId: 'run-1', prompt: 'do it', onStep: (s) => steps.push(s), onStats: (s) => stats.push(s) }, { path: worktree });
 
-    expect(result).toMatchObject({ status: 'succeeded', output: '{"ok":true}', transcriptRef: 'session-7', costUsd: 0.12 });
+    expect(result).toMatchObject({ status: 'succeeded', output: '{"ok":true}', transcriptRef: 'session-7' });
     expect(result).not.toHaveProperty('error');
     expect(steps).toEqual([
       { kind: 'text', text: 'Reviewing the change.' },
       { kind: 'tool', name: 'Bash', summary: '$ pnpm test' },
     ]);
     expect(stats).toContainEqual({ sessionId: 'session-7' });
-    expect(stats).toContainEqual(expect.objectContaining({ costUsd: 0.12, inputTokens: 1200, numTurns: 3 }));
+    expect(stats).toContainEqual(expect.objectContaining({ inputTokens: 1200, numTurns: 3 }));
   });
 
   it("keeps the account's usage, and quota() says how full its fullest window is", async () => {
