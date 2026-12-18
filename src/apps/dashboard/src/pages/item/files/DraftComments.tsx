@@ -65,8 +65,8 @@ export interface MenuAt {
 
 export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
   const shell = useShell();
-  // On a PR, what's asked of ronin about some lines goes to the chat (#959): no «Pregunta» there.
-  const kinds: CommentKind[] = useContext(AskContext) ? ['comment', 'change'] : ['comment', 'change', 'ask'];
+  // On a PR, what's asked of ronin about some lines goes to the chat (#959): no «Pregunta» nor «Pedir un cambio» there.
+  const kinds: CommentKind[] = useContext(AskContext) ? ['comment'] : ['comment', 'change', 'ask'];
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -143,27 +143,10 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
   );
 }
 
-// What the API takes: MAX_CHANGE_REQUEST in domains/review.
-const MAX_CHANGE = 2000;
-
 export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
   const [text, setText] = useState(c.text);
-  // On a PR, a change goes right away to its companion (#898, part 6): ronin
-  // makes it in the PR's workshop, not pushed until it's sent.
-  const asking = useContext(AskContext);
-  const now = c.kind === 'change' && asking ? asking : null;
-  const [sending, setSending] = useState(false);
   const save = () => {
-    if (!text.trim() || sending) return;
-    if (!now) return updateComment(item, c.id, { text: text.trim(), editing: false });
-
-    setSending(true);
-    const to = c.at.line ?? null;
-    const from = c.at.mode === 'code' ? (c.at.from ?? to) : to;
-    void now.change({ path: c.file, from, to, quote: c.quote }, text.trim()).then((sent) => {
-      setSending(false);
-      if (sent) removeComment(item, c.id);
-    });
+    if (text.trim()) updateComment(item, c.id, { text: text.trim(), editing: false });
   };
   const head = (
     <div className="top">
@@ -196,7 +179,6 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
           <textarea
             autoFocus
             value={text}
-            maxLength={now ? MAX_CHANGE : undefined}
             aria-label={KIND_LABEL[c.kind]}
             placeholder={KIND_HINT[c.kind]}
             onChange={(e) => setText(e.target.value)}
@@ -209,16 +191,12 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
             }}
           />
           <div className="row">
-            <span className="m">
-              {now
-                ? 'ronin lo hace en el taller y la preview lo muestra; nada se sube hasta que lo envíes'
-                : 'Queda pendiente hasta que lo envíes con los demás'}
-            </span>
+            <span className="m">Queda pendiente hasta que lo envíes con los demás</span>
             <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
               Cancelar
             </button>
-            <button type="button" className="btn-s primary" disabled={!text.trim() || sending} onClick={save}>
-              {now ? (sending ? 'Pidiendo…' : 'Pedir el cambio') : c.text ? 'Guardar' : 'Agregar comentario'}
+            <button type="button" className="btn-s primary" disabled={!text.trim()} onClick={save}>
+              {c.text ? 'Guardar' : 'Agregar comentario'}
             </button>
           </div>
         </>

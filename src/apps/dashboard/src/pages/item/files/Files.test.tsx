@@ -298,35 +298,7 @@ describe('Archivos', () => {
     expect(shell.toast).toHaveBeenCalled();
   });
 
-  // #898, part 6: a change goes to the companion too, made in the workshop and not pushed.
-  it('asks the companion for a change on the lines selected in Código, right away', async () => {
-    // Arrange
-    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
-    const shell = show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
-    await screen.findByText('0 / 2 vistos');
-    const line = document.querySelector('.fcard tr[data-k="n3"] td.c')!;
-    const range = document.createRange();
-    range.selectNodeContents(line);
-    range.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
-
-    // Act
-    fireEvent.mouseUp(line);
-    fireEvent.click(screen.getByRole('button', { name: 'Pedir un cambio' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pedir un cambio' }), { target: { value: 'Que c sea 5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pedir el cambio' }));
-
-    // Assert
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([
-      '/api/items/acme%2Ftienda%2350/changes',
-      { headSha: 'def5678', path: 'web/src/Lista.tsx', from: 3, to: 3, quote: expect.stringContaining('const c = 4;'), request: 'Que c sea 5' },
-    ]);
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining('ronin hace el cambio en el taller')));
-  });
-
-  it('asks ronin about the lines selected in Código in the chat, with the lines as a chip, and offers no Pregunta apart (#959)', async () => {
+  it('asks ronin about the lines selected in Código in the chat, with the lines as a chip, and offers no Pregunta nor Pedir un cambio apart (#959)', async () => {
     // Arrange
     const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
@@ -349,7 +321,7 @@ describe('Archivos', () => {
 
     // Assert
     expect(offered).not.toContain('Pregunta');
-    expect(offered).toContain('Pedir un cambio');
+    expect(offered).not.toContain('Pedir un cambio');
     expect(chatRefs('acme/tienda#50')).toEqual([{ kind: 'code', path: 'web/src/Lista.tsx', from: 2, to: 3, sha: 'def5678' }]);
     expect(posted).toEqual([]);
   });

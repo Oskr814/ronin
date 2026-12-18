@@ -28,26 +28,6 @@ export function usePrChanges(key: string, shown: boolean) {
   });
 }
 
-export interface ChangeAt {
-  headSha: string;
-  path?: string | null;
-  from?: number | null;
-  to?: number | null;
-  quote?: string;
-  // The change ronin offered in that question's thread: the server takes it from there.
-  questionId?: string;
-}
-
-// Asks for a change: it shows at once, waiting for ronin.
-export function useAskChange(key: string) {
-  const qc = useQueryClient();
-
-  return async (at: ChangeAt, request: string): Promise<void> => {
-    await ok(client.api.items[':id'].changes.$post({ param: itemParam(key), json: { ...at, request } }));
-    await qc.invalidateQueries({ queryKey: prChangesKey(key) });
-  };
-}
-
 // Sending says how (#1028); bring, drop and redo are for the ones ronin kept apart.
 export type ChangeAction = { action: 'send'; how: SendHow } | { action: 'discard' | 'undo' | 'bring' | 'drop' | 'redo' };
 
