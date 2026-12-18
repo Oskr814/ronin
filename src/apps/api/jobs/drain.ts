@@ -65,15 +65,33 @@ export function busyProcesses(procDir = '/proc', self = process.pid): number[] {
   return busy;
 }
 
+// What a process is, to say what the drain waits for: its command line,
+// with the paths of ronin's scripts short and its request cut.
+export function processName(procDir: string, pid: number): string {
+  try {
+    const line = readFileSync(join(procDir, String(pid), 'cmdline'), 'utf8')
+      .split('\0')
+      .filter(Boolean)
+      .join(' ');
+    const short = line.replace(/\S*\/(dist|src)\//g, '').replace(/\.(js|ts)\b/g, '');
+
+    return `${pid} ${short.length > MAX_NAME ? `${short.slice(0, MAX_NAME)}…` : short}`;
+  } catch {
+    return String(pid);
+  }
+}
+
+const MAX_NAME = 120;
+
 // Resolves once nothing of the container is left running, saying every
-// `reportEveryMs` how many still are. Whatever Docker's grace period
+// `reportEveryMs` which processes still are. Whatever Docker's grace period
 // (stop_grace_period) doesn't leave room for is cut, as before.
 export async function drain(
-  report: (busy: number) => void,
-  { pollMs = 5000, reportEveryMs = 60_000, busy = () => busyProcesses().length } = {},
+  report: (busy: string[]) => void,
+  { pollMs = 5000, reportEveryMs = 60_000, busy = (): string[] => busyProcesses().map((pid) => processName('/proc', pid)) } = {},
 ): Promise<void> {
   let reported = 0;
-  for (let left = busy(); left > 0; left = busy()) {
+  for (let left = busy(); left.length > 0; left = busy()) {
     if (Date.now() - reported >= reportEveryMs) {
       report(left);
       reported = Date.now();
