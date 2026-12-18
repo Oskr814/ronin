@@ -97,7 +97,9 @@ export function duration(ms: number): string {
   const m = Math.round(ms / MIN);
   return m < 1 ? `${Math.round(ms / 1000)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
-export const money = (usd: number) => (usd < 0.01 ? 'menos de US$0,01' : `US$${usd.toFixed(2).replace('.', ',')}`);
+// How long a run took, in a list of runs: or that it's going on, or nothing to say.
+export const runTook = (run: { state: string; durationMs?: number }) =>
+  run.durationMs !== undefined ? duration(run.durationMs) : run.state === 'running' ? 'en curso' : '—';
 export function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(s / 60);
@@ -130,7 +132,6 @@ export interface RunLike {
   prNumber?: number;
   startedAt: string;
   durationMs?: number;
-  costUsd?: number;
   lastStep?: string;
 }
 
@@ -138,13 +139,7 @@ export interface RunLike {
 export function RunCard({ run, onOpen }: { run: RunLike; onOpen: (runId: string) => void }) {
   const common = useCommonWords();
   const live = run.state === 'running';
-  const facts = [
-    run.durationMs !== undefined ? duration(run.durationMs) : null,
-    run.costUsd !== undefined ? money(run.costUsd) : null,
-    RUN_STATE[run.state]?.[2],
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const facts = [run.durationMs !== undefined ? duration(run.durationMs) : null, RUN_STATE[run.state]?.[2]].filter(Boolean).join(' · ');
   return (
     <div className="pd-run">
       <RunDot state={run.state} still />
@@ -200,10 +195,8 @@ export function Steps({ lines }: { lines: RunLine[] }) {
   );
 }
 
-export function Ending({ summary }: { summary: { state: string; durationMs?: number; costUsd?: number; error?: string } }) {
-  const extra = [summary.durationMs !== undefined ? duration(summary.durationMs) : null, summary.costUsd !== undefined ? money(summary.costUsd) : null]
-    .filter(Boolean)
-    .join(', ');
+export function Ending({ summary }: { summary: { state: string; durationMs?: number; error?: string } }) {
+  const extra = summary.durationMs !== undefined ? duration(summary.durationMs) : '';
   switch (summary.state) {
     case 'ok':
       return (
@@ -241,7 +234,7 @@ export function Ending({ summary }: { summary: { state: string; durationMs?: num
 }
 
 // What the agent did, step by step, and how it ended.
-export function Transcript({ run }: { run: { lines: RunLine[]; summary: { state: string; durationMs?: number; costUsd?: number; error?: string } } }) {
+export function Transcript({ run }: { run: { lines: RunLine[]; summary: { state: string; durationMs?: number; error?: string } } }) {
   return (
     <div className="tx pd-tx">
       <Steps lines={run.lines} />

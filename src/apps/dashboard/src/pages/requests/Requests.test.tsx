@@ -80,13 +80,11 @@ const DETAIL = {
       startedAt: at(120),
       endedAt: at(110),
       durationMs: 600_000,
-      costUsd: 0.5,
       state: 'ok',
       steps: 3,
       lastStep: 'listo',
     },
   ],
-  costUsd: 0.5,
 };
 const PATCH = 'diff --git a/src/carrito.ts b/src/carrito.ts\n@@ -1 +1 @@\n-  return d / n;\n+  return n ? d / n : 0;';
 

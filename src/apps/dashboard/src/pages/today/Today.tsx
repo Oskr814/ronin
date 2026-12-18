@@ -3,7 +3,7 @@ import { Fragment, useEffect, type ReactNode } from 'react';
 import { ApiError, client, ok, type Snapshot, type Today as TodayData } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useRepoColor, useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import { hhmm, pct, repoShort, Sparkline } from '@apps/dashboard/src/lib/format.js';
-import { duration, money, RUN_STATE, runTitle } from '@apps/dashboard/src/lib/runs.js';
+import { duration, RUN_STATE, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { hideTip, tip } from '@apps/dashboard/src/lib/tip.js';
 import { AttentionCard } from './Attention.js';
 import { Breakdown, CycleCard } from './Cycle.js';
@@ -91,17 +91,9 @@ function Tiles({ t }: { t: TodayData }) {
       {series.length > 1 && <Sparkline values={series} />}
     </div>
   );
-  const cost = [
-    t.yesterday.costUsd !== undefined ? (
-      <>
-        ayer <b>{t.yesterday.costUsd ? money(t.yesterday.costUsd) : 'US$0'}</b>
-      </>
-    ) : null,
-    d.failed ? `${d.failed} con error` : null,
-    d.usageLimit ? `${d.usageLimit} sin cuota` : null,
-  ].filter(Boolean);
+  const problems = [d.failed ? `${d.failed} con error` : null, d.usageLimit ? `${d.usageLimit} sin cuota` : null].filter(Boolean).join(', ');
   return (
-    <div className="tiles">
+    <div className="tiles td-tiles">
       {tile(
         'Corridas hoy',
         d.runs,
@@ -115,7 +107,7 @@ function Tiles({ t }: { t: TodayData }) {
         d.finished ? pct(d.ok / d.finished) : '—',
         d.finished ? (
           <>
-            <b>{d.ok}</b> de {d.finished} terminadas
+            <b>{d.ok}</b> de {d.finished} terminadas{problems ? `, ${problems}` : ''}
           </>
         ) : (
           'ninguna terminada todavía'
@@ -133,19 +125,6 @@ function Tiles({ t }: { t: TodayData }) {
           ' '
         ),
         week.map((w) => w.medianMs),
-      )}
-      {tile(
-        'Costo hoy',
-        d.costUsd ? money(d.costUsd) : 'US$0',
-        cost.length
-          ? cost.map((part, i) => (
-              <Fragment key={i}>
-                {i ? ', ' : ''}
-                {part}
-              </Fragment>
-            ))
-          : 'sin errores',
-        week.map((w) => w.costUsd),
       )}
     </div>
   );

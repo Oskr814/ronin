@@ -5970,6 +5970,9 @@ table.fdiff td.asked {
   background: var(--panel);
   overflow: hidden;
 }
+.td-tiles {
+  grid-template-columns: repeat(3, 1fr);
+}
 .tile {
   padding: var(--s-3) var(--s-4);
   border-left: 1px solid var(--rule);
@@ -6258,6 +6261,9 @@ button.brow:hover {
   }
   .tile:nth-child(n + 3) {
     border-top: 1px solid var(--rule);
+  }
+  .td-tiles .tile:last-child {
+    grid-column: 1 / -1;
   }
   .brow {
     grid-template-columns: 110px minmax(0, 1fr) 24px;
@@ -8191,7 +8197,7 @@ button.brow:hover {
 .pd-card .kv a {
   color: var(--ink);
 }
-.pd-costs,
+.pd-runs,
 .pd-mails {
   font:
     12px 'JetBrains Mono',
@@ -8201,7 +8207,7 @@ button.brow:hover {
   display: grid;
   gap: var(--s-1);
 }
-.pd-costs div,
+.pd-runs div,
 .pd-mails div {
   display: flex;
   justify-content: space-between;
@@ -8213,7 +8219,7 @@ button.brow:hover {
 .pd-mails .tm {
   color: var(--faint);
 }
-.pd-costs .tot {
+.pd-runs .tot {
   border-top: 1px solid var(--rule);
   padding-top: var(--s-1);
   color: var(--ink);

@@ -49,7 +49,6 @@ const ended: ItemRun = {
   state: 'ok',
   steps: 3,
   durationMs: 600_000,
-  costUsd: 1.5,
 } as ItemRun;
 
 describe("the chips of the head's state", () => {
@@ -134,10 +133,9 @@ describe("the chips of the head's state", () => {
       Modelo: 'opus, high',
       Cuenta: 'cuenta-a',
       Duró: '10 min',
-      Costo: 'US$1,50',
       Worktree: '/w/r1',
     });
-    expect(container.querySelector('.hist .htot')?.textContent).toBe('2 corridas · 20 min · US$3,00');
+    expect(container.querySelector('.hist .htot')?.textContent).toBe('2 corridas · 20 min');
   });
 });
 

@@ -26,7 +26,6 @@ const session = {
     { path: 'web/src/Telefono.tsx', status: 'added', additions: 2, deletions: 0, requests: [2] },
   ],
   requests: 2,
-  costUsd: 0.09,
   agentMs: 43_000,
   startedAt: iso(18),
   activeAt: iso(2),

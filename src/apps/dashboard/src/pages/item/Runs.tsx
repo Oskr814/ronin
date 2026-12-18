@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
-import { duration, money, RUN_STATE, RunDot, Since } from '@apps/dashboard/src/lib/runs.js';
+import { duration, RUN_STATE, RunDot, Since } from '@apps/dashboard/src/lib/runs.js';
 import { short } from '@ui/time.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { type Entry, entryRun, runEntries, runsOf, runNames } from './model.js';
@@ -83,7 +83,6 @@ export function Activity({ v }: { v: ItemView }) {
       label,
       `hace ${short(Date.now() - Date.parse(latest.endedAt ?? latest.startedAt))}`,
       latest.durationMs !== undefined ? duration(latest.durationMs) : null,
-      latest.costUsd !== undefined ? money(latest.costUsd) : null,
     ]
       .filter(Boolean)
       .join(' · ');

@@ -55,8 +55,8 @@ describe('Hoy, in React', () => {
     expect(container.querySelector('.lead')?.textContent).toBe(
       'Miércoles, 21 de octubre · 1 agente trabajando, 1 issue espera una respuesta, 5 pull requests esperan tu review o tu merge.',
     );
-    expect([...container.querySelectorAll('.tile .v')].map((e) => e.textContent)).toEqual(['11', '80%', '16 min', 'US$4,25']);
-    expect(container.querySelectorAll('.tile')[3].querySelector('.d')?.textContent).toBe('ayer US$3,90, 3 con error, 1 sin cuota');
+    expect([...container.querySelectorAll('.tile .v')].map((e) => e.textContent)).toEqual(['11', '80%', '16 min']);
+    expect(container.querySelectorAll('.tile')[1].querySelector('.d')?.textContent).toBe('8 de 10 terminadas, 3 con error, 1 sin cuota');
     // Four of ronin's five PRs, the one that waits longest first.
     expect(container.querySelectorAll('.att .arow')).toHaveLength(1 + 4 + 1 + 2);
     expect(container.querySelectorAll('.att .arow')[1].querySelector('.t')?.textContent).toBe('Cambio número 54 que espera una review');

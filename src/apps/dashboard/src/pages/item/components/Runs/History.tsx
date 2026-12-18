@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
 import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
-import { duration, money, RunDot, Skeleton, typeName } from '@apps/dashboard/src/lib/runs.js';
+import { duration, RunDot, Skeleton, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { type Entry, entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
@@ -82,7 +82,6 @@ export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
           : [
               hhmm(run.startedAt),
               run.durationMs !== undefined ? duration(run.durationMs) : null,
-              run.costUsd !== undefined ? money(run.costUsd) : null,
               run.model,
             ]
               .filter(Boolean)

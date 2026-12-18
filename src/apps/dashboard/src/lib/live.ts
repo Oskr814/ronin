@@ -35,7 +35,6 @@ export interface LiveSession {
   headRef: string | null;
   files: LiveFile[];
   requests: number;
-  costUsd: number;
   agentMs: number;
   startedAt: string;
   activeAt: string;

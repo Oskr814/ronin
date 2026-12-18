@@ -120,14 +120,12 @@ export function entryRun(runs: ItemRun[], entry: Entry): ItemRun {
   if (steps.length === 1) return steps[0];
   const failed = steps.find((run) => FAILED.includes(run.state));
   const state = steps.some((run) => run.state === 'running') ? 'running' : (failed?.state ?? steps[0].state);
-  const sum = (key: 'durationMs' | 'costUsd') =>
-    steps.some((run) => run[key] !== undefined) ? steps.reduce((total, run) => total + (run[key] ?? 0), 0) : undefined;
+  const took = steps.some((run) => run.durationMs !== undefined) ? steps.reduce((total, run) => total + (run.durationMs ?? 0), 0) : undefined;
   return {
     ...steps[0],
     state,
     startedAt: steps.at(-1)!.startedAt,
-    durationMs: sum('durationMs'),
-    costUsd: sum('costUsd'),
+    durationMs: took,
     ...(failed?.error ? { error: failed.error } : {}),
   };
 }

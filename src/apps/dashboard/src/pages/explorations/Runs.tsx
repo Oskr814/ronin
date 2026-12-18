@@ -4,7 +4,7 @@ import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
-import { Dot, duration, money, RunDot, Since, Skeleton, Transcript, typeName } from '@apps/dashboard/src/lib/runs.js';
+import { Dot, duration, RunDot, Since, Skeleton, Transcript, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { at, RUNS_EVERY_MS } from './model.js';
 
@@ -55,10 +55,7 @@ function RunItem({ c, w, open, onOpen }: { c: ExplorationRun; w: Words; open: st
         <b>{when(c.startedAt)}</b>
         <span className="tag">{trigger(c.trigger, w)}</span>
         <span className="m">{said}</span>
-        <span className="st">
-          {took}
-          {c.costUsd ? ` · ${money(c.costUsd)}` : ''}
-        </span>
+        <span className="st">{took}</span>
       </div>
       {c.functions.length > 0 && (
         <div className="xr-fns">
