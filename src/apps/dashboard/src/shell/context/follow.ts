@@ -1,5 +1,26 @@
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+
 // The chat's column scrolls by itself (#1078), not the page (#doc): what
 // SpecThread does with #doc, here with the column's own scroller.
+
+// The earlier messages come in above: what was being read stays where it
+// was (#1121). `keep` before asking for them; `first`, the first one shown,
+// changes when they came.
+export function useKeepPlace(scroller: RefObject<HTMLElement | null>, first: unknown): () => void {
+  const below = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (below.current === null || !el) return;
+
+    el.scrollTop = el.scrollHeight - below.current;
+    below.current = null;
+  }, [first, scroller]);
+
+  return useCallback(() => {
+    const el = scroller.current;
+    below.current = el ? el.scrollHeight - el.scrollTop : null;
+  }, [scroller]);
+}
 
 // How far the conversation's last message goes past what's in view, above the box.
 export function pastEnd(scroller: HTMLElement, chat: HTMLElement): number {

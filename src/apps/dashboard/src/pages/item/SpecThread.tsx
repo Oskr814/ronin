@@ -31,17 +31,21 @@ export function SpecMessages({
   item,
   spec,
   below,
+  beforeEarlier,
 }: {
   item: SnapshotItem;
   spec: SpecShown;
   // What goes after a message: the chat's cards ronin asked for in that answer (#1086).
   below?: (n: number) => ReactNode;
+  // Before the earlier ones come in above: where the column keeps what was being read (#1121).
+  beforeEarlier?: () => void;
 }) {
   const w = useWords()(item.repo);
   const [loading, setLoading] = useState(false);
   const { session, messages } = spec;
   const prototypes = spec.prototypes ?? [];
   const earlier = async () => {
+    beforeEarlier?.();
     setLoading(true);
     await showEarlier(item.id).finally(() => setLoading(false));
   };
