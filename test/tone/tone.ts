@@ -108,7 +108,9 @@ const VOSEO_EXTRA = new Set(['vos', 'acá', 'fijate', 'acordate', 'andá', 'dale
 // in a shell script, `<!-- tone: keep -->` in a page.
 const KEEP = /(\/\/|#|<!--)\s*tone: keep\b/;
 
-const ABBREVIATIONS = /^(repo|repos|app|apps|admin|admins|config|configs|docs|info|PR|PRs)$/;
+// Also at the start of a label: «Repos» (#959). Not «App» nor «Docs»,
+// which are names too (GitHub App, Google Docs).
+const ABBREVIATIONS = /^(repo|repos|app|apps|admin|admins|config|configs|docs|info|PR|PRs|Repo|Repos|Config|Configs|Info)$/;
 
 // A string that reads as Spanish prose.
 // «no» and «a» are English too: not enough by themselves.
@@ -172,8 +174,11 @@ function scanCode(file: string, text: string): Finding[] {
   const check = (node: ts.Node, value: string) => {
     // In the dashboard and the portal, every string with a space is for a
     // person, also a short label without a common word («Presentar PR»);
-    // a class name isn't.
-    if (!/\s/.test(value.trim()) || (!ui && !SPANISH.test(value)) || inClassName(node)) return;
+    // a class name isn't. Their JSX text is always for a person, also a
+    // single word (a column's «PRs», #959): a string without a space may be
+    // a key, the text between tags never is.
+    const shown = ui && ts.isJsxText(node);
+    if ((!shown && !/\s/.test(value.trim())) || (!ui && !SPANISH.test(value)) || inClassName(node)) return;
     // Written for an agent, not a person, and marked so by hand.
     const at = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
     if (KEEP.test(lines[at - 1] ?? '') || KEEP.test(lines[at] ?? '')) return;
