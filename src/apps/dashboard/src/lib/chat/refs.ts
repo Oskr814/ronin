@@ -1,7 +1,7 @@
 import { changed } from '@apps/dashboard/src/shell/state.js';
 import { revealChat } from '@apps/dashboard/src/shell/state/chat.js';
 import type { ChatRef, CommentRef } from '@apps/api/dashboard/chat/types.js';
-import { previewLabel, previewTitle } from '@ui/components/conversation/preview-ref.js';
+import { refLabel, refTitle } from '@ui/components/conversation/ref-label.js';
 
 // What the person adds to the chat from the page (#1080): a comment with a
 // click, lines by selecting them. Per item, until the message goes; a chip
@@ -20,27 +20,8 @@ export function refKey(r: ChatRef): string {
   return `l:${r.path}:${r.from}-${r.to}`;
 }
 
-const base = (path: string) => path.split('/').at(-1) ?? path;
-const lines = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
-const WHERE: Record<CommentRef['source'], string> = { thread: '', comment: 'comentario general', review: 'review' };
-
-// «ana-qa · cart.ts:12», «ana-qa · comentario general», «cart.ts:10–12».
-export function refLabel(r: ChatRef): string {
-  if (r.kind === 'code') return `${base(r.path)}:${lines(r.from, r.to)}`;
-  if (r.kind === 'preview') return previewLabel(r);
-
-  const where = r.path ? `${base(r.path)}${r.line ? `:${r.line}` : ''}` : WHERE[r.source] || 'comentario';
-
-  return `${r.author || 'alguien'} · ${where}`;
-}
-
-// What its chip shows on hover: the comment's text, or where the lines are.
-export function refTitle(r: ChatRef): string {
-  if (r.kind === 'comment') return r.said.at(-1)?.body ?? '';
-  if (r.kind === 'preview') return previewTitle(r);
-
-  return `${r.path}:${lines(r.from, r.to)}`;
-}
+// Its chip's label and what it shows on hover, as the preview's chat says them too (#1084).
+export { refLabel, refTitle };
 
 export const chatRefs = (item: string | null): ChatRef[] => (item ? (added.get(item) ?? []) : []);
 

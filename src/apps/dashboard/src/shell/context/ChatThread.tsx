@@ -6,6 +6,7 @@ import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
 import { chatKey, markRead, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
 import { interleave } from '@apps/dashboard/src/lib/chat/cards.js';
+import { asMessage, waitNote } from '@ui/components/conversation/entries.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { Conversation } from '@ui/components/conversation/Conversation.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
@@ -103,7 +104,7 @@ export function ChatThread({
       return preview && view.id ? <PreviewFailed preview={preview} item={item} conversation={view.id} n={Number(m.id)} /> : null;
     },
     working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
-    note: (m) => NOTES[m.status] ?? null,
+    note: waitNote,
   };
 
   return (
@@ -124,14 +125,6 @@ export function ChatThread({
       )}
     </Conversation>
   );
-}
-
-// Where a person's message is while ronin answers.
-const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'ronin lo está leyendo' };
-
-// Someone else's message goes on the left with their name; the person's own, on the right.
-export function asMessage(m: ChatMessageView, me: string): Message {
-  return { ...m, team: !m.fromAgent && m.login !== null && m.login !== me };
 }
 
 // «#14», «!14», «ENG-12»: the item as its integration names it.

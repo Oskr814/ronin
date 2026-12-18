@@ -16,7 +16,7 @@
   const frame = document.createElement('iframe');
   frame.id = '__ronin-live';
   frame.src = api ? `/__ronin/chat?api=${encodeURIComponent(api)}&v=${encodeURIComponent(version || '')}` : '/__ronin/chat';
-  frame.title = 'ronin · cambios en la preview';
+  frame.title = api ? 'ronin · cambios en el prototipo' : 'ronin · chat de la preview';
   frame.setAttribute('allow', 'clipboard-write');
   // Minimized until the chat says otherwise; hidden (Alt+Shift+R) stays hidden in the tab's pages.
   const HIDDEN = '__ronin-live-hidden';

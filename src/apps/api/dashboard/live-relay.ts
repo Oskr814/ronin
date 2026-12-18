@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
+import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { DomainError } from '@platform/errors.js';
 import { body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
@@ -42,12 +43,18 @@ export const PREVIEW_CARDS = new Set(['preview', 'preview-stop']);
 // What the preview's chat shows beyond the dashboard's.
 export interface LivePart {
   item: string;
+  // Who looks: their messages go on the right.
+  me: string;
   // Who looks may change the app from here (Cambiar).
   edits: boolean;
   // Why not, when they could write: someone else has changes not sent.
   held: string | null;
   // The changes not sent and whose they are.
   unsent: { count: number; by: string | null };
+  // The cards confirmed from the preview (PREVIEW_CARDS); the rest, in the dashboard.
+  cards: string[];
+  // The PR in the dashboard: its cards, its Archivos. Null without the dashboard's address.
+  dashboard: string | null;
 }
 
 export type LiveChatView = ChatView & { live: LivePart };
@@ -70,9 +77,12 @@ async function livePart(db: Db, live: LiveSession, login: string, view: ChatView
 
   return {
     item: itemOf(live),
+    me: login,
     edits: view.canWrite && view.options.change.allowed && held === null,
     held,
     unsent: { count: pending.length, by: pending[0]?.askedBy ?? null },
+    cards: [...PREVIEW_CARDS],
+    dashboard: config.dashboard?.url ? `${config.dashboard.url.replace(/\/$/, '')}/${live.repo}/pull/${live.prNumber}` : null,
   };
 }
 

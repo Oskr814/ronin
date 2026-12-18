@@ -4,10 +4,17 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "paths": {
+      "@apps/*": ["../../apps/*"],
+      "@domains/*": ["../../domains/*"],
+      "@platform/*": ["../../platform/*"],
+      "@ui/*": ["../../ui/*"]
+    }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "../../ui", "vite.config.ts"]
 }

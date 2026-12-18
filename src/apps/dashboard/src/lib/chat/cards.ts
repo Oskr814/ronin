@@ -1,7 +1,7 @@
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { queryClient, S } from '@apps/dashboard/src/shell/state.js';
 import { loadDetail } from '@apps/dashboard/src/shell/state/reading.js';
-import type { ChatActionView, ChatBlockView, ChatMessageView, ChatView } from '@apps/api/dashboard/chat/types.js';
+import type { ChatActionView, ChatView } from '@apps/api/dashboard/chat/types.js';
 import { chatKey } from './api.js';
 
 // ronin's cards in the chat (#1081): what it asked for from the page, which
@@ -42,38 +42,6 @@ export async function answerCard(item: string | null, id: string, answer: CardAn
   throw new ApiError(out?.error ?? 'No se pudo. Vuelve a intentarlo.', response.status, out as Record<string, unknown> | null);
 }
 
-// The messages and the cards in one list: each card after the answer to the
-// message that asked for it (or that message, while there's none), and by
-// when, the one whose message isn't shown.
-// The block of its work (#1085), where it blocked: before the first message after it, or last.
-export type ThreadEntry = { kind: 'message'; m: ChatMessageView } | { kind: 'card'; card: ChatActionView } | { kind: 'block'; block: ChatBlockView };
-
-export function interleave(messages: ChatMessageView[], cards: ChatActionView[] = [], block: ChatBlockView | null = null): ThreadEntry[] {
-  const entries = withCards(messages, cards);
-  if (!block) return entries;
-
-  const at = block.at;
-  const next = at === null ? -1 : entries.findIndex((e) => e.kind === 'message' && e.m.at > at);
-  const entry = { kind: 'block' as const, block };
-
-  return next < 0 ? [...entries, entry] : [...entries.slice(0, next), entry, ...entries.slice(next)];
-}
-
-function withCards(messages: ChatMessageView[], cards: ChatActionView[]): ThreadEntry[] {
-  const after = new Map<number, ChatActionView[]>();
-  const loose: ChatActionView[] = [];
-  for (const card of [...cards].sort((a, b) => a.at.localeCompare(b.at))) {
-    const anchor = card.after === null ? undefined : messages.findLast((m) => m.n === card.after || m.replyTo === card.after);
-    if (anchor) after.set(anchor.n, [...(after.get(anchor.n) ?? []), card]);
-    else loose.push(card);
-  }
-
-  const entries: ThreadEntry[] = [];
-  for (const m of messages) {
-    while (loose.length && loose[0]!.at < m.at) entries.push({ kind: 'card', card: loose.shift()! });
-    entries.push({ kind: 'message', m });
-    for (const card of after.get(m.n) ?? []) entries.push({ kind: 'card', card });
-  }
-
-  return [...entries, ...loose.map((card) => ({ kind: 'card' as const, card }))];
-}
+// The messages, the cards and the block in one list, as the preview's chat
+// draws them too (#1084).
+export { interleave } from '@ui/components/conversation/entries.js';

@@ -89,7 +89,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the preview's chat, through its process", (
     expect(answer.status).toBe(201);
     expect(view.messages).toHaveLength(1);
     expect(view.messages[0]).toMatchObject({ login: 'ana-dev', mode: 'change', refs: [preview] });
-    expect(view.live).toEqual({ item: `${REPO}#51`, edits: true, held: null, unsent: { count: 0, by: null } });
+    expect(view.live).toMatchObject({ item: `${REPO}#51`, edits: true, held: null, unsent: { count: 0, by: null }, cards: ['preview', 'preview-stop'] });
     const items = await db!.selectFrom('conversation_items').select(['item', 'conversation_id']).where('conversation_id', '=', view.id!).execute();
     expect(items.map((i) => i.item).sort()).toEqual([`${REPO}#12`, `${REPO}#51`]);
   });
