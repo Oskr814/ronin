@@ -46,7 +46,7 @@ Con la preview arriba, levantarla de cero se hace desde el menú **Acciones** o 
 
 **Si no levanta,** ronin lo dice en el chat de la ficha, sin tarjeta: qué falló, en rojo, y por qué; debajo, **El log de la preview · N líneas**, plegado como los pasos de una respuesta, que al abrirlo muestra el final; y **Volver a intentar**, que la pide otra vez y queda como **Reintentada**. El mensaje queda en la conversación.
 
-![El panel de la preview de un pull request: la URL, cuánto le queda, los usuarios de prueba y los datos preparados](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
+![El chip de la preview abierto en el encabezado: la URL, cuánto le queda, los usuarios de prueba, los datos preparados, Bajar y Abrir](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
 
 **Los datos base.** La primera preview que prepara datos con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
 
