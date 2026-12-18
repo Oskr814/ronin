@@ -8,7 +8,8 @@ import { chooseSession, openConversation, startConversation } from '@domains/cha
 import type { Conversation } from '@domains/chat/types.js';
 import { MISSING } from './send.js';
 import type { ChatOptions, ChatSessionChosen } from './types.js';
-import { changeOf, modelsOf, sessionOf, type Viewed } from './view.js';
+import { modelsOf } from './models.js';
+import { changeOf, sessionOf, type Viewed } from './view.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 
 // What the person chooses for their own session of a conversation (#1078):
