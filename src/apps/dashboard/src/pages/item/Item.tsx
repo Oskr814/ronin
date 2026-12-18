@@ -17,6 +17,7 @@ import { PreviewChip } from './components/Head/PreviewChip.js';
 import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
 import { menuActions } from './components/Actions/menu.js';
+import { specHeadActions } from '@apps/dashboard/src/lib/item.js';
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
 // and its tabs (the issue, the PR, Archivos, Corridas; an exploration PR's
@@ -262,6 +263,21 @@ export function Item({ id }: { id: string }) {
   const actions = menuActions(v.detail?.data?.actions, hosted, v.doc);
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
+  // A spec going on (#1086): Abrir el pull request and Detener, next to Acciones.
+  const specHead = can ? specHeadActions(v.detail?.data) : [];
+  const headEl =
+    specHead.length > 0 ? (
+      <>
+        {specHead.map((a) => (
+          <button key={a.id} className={`btn-s${a.id === 'spec-pr' ? ' primary' : ''}`} data-action={a.id} title={a.help} onClick={() => pick(a)}>
+            {a.label}
+          </button>
+        ))}
+        {menuEl}
+      </>
+    ) : (
+      menuEl
+    );
   const unblock = can ? actions?.find((a) => a.id === 'unblock') : undefined;
   const resume = can ? actions?.find((a) => a.id === 'resume-work') : undefined;
   const retry = can ? actions?.find((a) => a.id === 'retry-writes') : undefined;
@@ -271,7 +287,7 @@ export function Item({ id }: { id: string }) {
     <>
       <Head
         v={v}
-        actions={menuEl}
+        actions={headEl}
         decide={decide}
         review={review}
         explore={(action) => setFasked({ action })}

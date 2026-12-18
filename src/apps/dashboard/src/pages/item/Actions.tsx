@@ -169,15 +169,16 @@ export function ActionDialog({
       reopen({ ...asked, retry: { text, app, error } });
     }
   };
-  // A spec's conversation (#772): asked for, it shows in the Issue tab at
-  // once, with ronin reading; stopped, it says so there.
+  // A spec's conversation (#772): asked for, it shows in the issue's chat at
+  // once, with ronin reading, and its draft in the Spec tab (#1086);
+  // stopped, the chat says so.
   const toSpec = async (opens: 'spec' | 'spec-stop' | 'spec-pr') => {
     close();
-    showDoc(asked.item, 'issue');
+    if (opens === 'spec') showDoc(asked.item, 'spec');
     try {
       if (opens === 'spec') {
         await startSpec(asked.item, { ...(action.apps ? { app } : {}), ...(text.trim() ? { text: text.trim() } : {}) });
-        shell.toast('Listo: ronin lee el issue y el código, y te responde aquí.');
+        shell.toast('Listo: ronin lee el issue y el código, y te responde en el chat.');
         // An issue of the tracker the model didn't have: it leaves that list.
         void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
       } else {
@@ -185,7 +186,7 @@ export function ActionDialog({
         if (!id) throw new Error('el spec ya no está en curso');
         if (opens === 'spec-pr') {
           await requestSpecPr(id);
-          shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en la pestaña Issue.`);
+          shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en el chat.`);
         } else {
           await stopSpec(id);
           shell.toast('Listo: detuviste el spec.');

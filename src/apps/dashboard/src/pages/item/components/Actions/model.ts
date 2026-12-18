@@ -54,7 +54,7 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
   // Delegating and closing comment only when there's something to say; on a
   // work of another tracker (no number), never.
   return action.opens === 'spec'
-    ? `Conversas con ronin aquí, en la pestaña Issue, como ${me}: no se escribe nada en ${tracker}`
+    ? `Conversas con ronin en el chat del issue, como ${me}, y el borrador crece en la pestaña Spec: no se escribe nada en ${tracker}`
     : action.opens === 'spec-stop'
       ? `Lo detienes como ${me}: la conversación queda en el issue`
       : action.opens === 'spec-pr'

@@ -7,8 +7,7 @@ import { seen } from '../viewed.js';
 import { checkChatAction, failureOf } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
-import { checkWorkspaceAction, runWorkspaceAction } from './workspace.js';
-import { isWorkspaceItem } from '@platform/actions/catalog/chat.js';
+import { checkIssuesAction, isIssuesAction, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
 
 // What the person does on a card (#1081, 3.3): confirm it, cancel it, or
@@ -55,8 +54,7 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   if (row.status !== 'pending') return answered(row, login, NOT_PENDING);
 
   // Again, as for the page's buttons: the permission, the list, and the commit it was asked on.
-  const workspace = isWorkspaceItem(row.item);
-  const checked = workspace ? await checkWorkspaceAction(row, person, db) : await checkChatAction(row, person);
+  const checked = isIssuesAction(row) ? await checkIssuesAction(row, person, db) : await checkChatAction(row, person);
   const why = !checked.ok ? checked.why : checked.headSha !== row.headSha ? MOVED : null;
   if (why) {
     const stale = await moveChatAction(db, id, ['pending'], 'stale', { decidedBy: login, error: why });

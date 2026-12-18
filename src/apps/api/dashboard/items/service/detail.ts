@@ -1,6 +1,6 @@
 import { config } from '@platform/config/config.js';
 import type { Access } from '@domains/access/types.js';
-import { getDb } from '@platform/db/db.js';
+import { getDb, type Db } from '@platform/db/db.js';
 import { listRequests } from '@domains/portal/requests.js';
 import { requestBehind } from '@domains/portal/close-note.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
@@ -9,6 +9,8 @@ import { log } from '@platform/logger.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { ActionError, askReasonForRequest, listActions } from '../actions.js';
 import { refusalOf, type ActionPerson, type DecideId } from '../actions/decide.js';
+import { specIssueOf } from '../actions/list.js';
+import { lastSessionOf } from '@domains/spec/store.js';
 import { refIssue } from '../detail.js';
 import { personOf } from '../files.js';
 import type { ActionView, ItemRef } from '../types.js';
@@ -118,7 +120,19 @@ export async function detail(access: Access, id: string, login: string) {
     // Each one with where the page draws it: the head, the menu or a thread (#1081).
     actions: await actionsOf(ctx, { login, access }),
     pedido: await requestOf(ctx.entry.productRepo, ctx.ref),
+    spec: await specOf(getDb(), ctx.entry.productRepo, ctx.ref),
   };
+}
+
+// Its spec (#1086), going on or ended: the page opens on its draft, also once
+// it's approved and the issue is an epic. Null for one that never had one.
+export async function specOf(db: Db, repo: string, ref: ItemRef): Promise<{ id: string; status: string; outcome: string | null } | null> {
+  const issue = specIssueOf(ref);
+  if (issue === null) return null;
+
+  const session = await lastSessionOf(db, repo, issue);
+
+  return session ? { id: session.id, status: session.status, outcome: session.outcome ?? null } : null;
 }
 
 // A work's pull requests linked by hand (#945, #956), each with what

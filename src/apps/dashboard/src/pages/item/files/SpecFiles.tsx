@@ -6,7 +6,7 @@ import { DraftFiles } from './LiveFiles.js';
 // Archivos of an issue whose spec is being talked over (#772), before its
 // pull request: the draft ronin writes in its own checkout, read only,
 // with what the last answer changed marked. One talks to ronin in the
-// Issue tab, not here.
+// column's chat (#1086), not here.
 export function SpecFiles({ item }: { item: SnapshotItem }) {
   const w = useWords()(item.repo);
   const conversation = useSpec(item.id).data;
@@ -37,7 +37,7 @@ export function SpecFiles({ item }: { item: SnapshotItem }) {
             <span>
               <b>Borrador:</b> lo que ronin escribió en su copia de trabajo, en la rama <span className="mono">{session.branch}</span>, todavía sin{' '}
               {w.change.one}. Se actualiza con cada respuesta. Comenta una parte (selecciona el texto, o un número de línea en Código) y envía los comentarios
-              juntos: ronin los responde en la pestaña Issue.
+              juntos: ronin los responde en el chat.
             </span>
           </div>
         )
