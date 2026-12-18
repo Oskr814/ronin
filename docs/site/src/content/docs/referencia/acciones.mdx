@@ -15,7 +15,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Investigar (spike)** | No hay | Igual que *Delegar*, en un repositorio con `ronin.app.json`. Se elige la aplicación. |
 | **Pedir un spec** | No hay | Igual que *Investigar*. Abre una conversación con ronin en el chat del issue, mientras escribe el spec, que crece en la pestaña Spec. Se elige la aplicación y, si quieres, por dónde empezar. Ver [La conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec). |
 | **Convertir en spec** | No hay | Un issue delegado que ronin dejó bloqueado antes de abrir un pull request (por ejemplo, porque le falta información), en un repositorio con `ronin.app.json`. En vez de responder, abre la conversación del spec como *Pedir un spec*. El issue sigue bloqueado mientras tanto; al aprobar el spec, su plan reemplaza al arreglo directo y ronin lo retoma en slices. |
-| **Detener el spec** | No hay | Un issue con un spec en curso, en lugar de *Pedir un spec*, *Convertir en spec*, *Delegar a ronin* y *Destrabar*. Borra el borrador; la conversación queda en el issue. |
+| **Detener el spec** | No hay | Un issue con un spec en curso, antes de su pull request, en lugar de *Pedir un spec*, *Convertir en spec*, *Delegar a ronin* y *Destrabar*. Va en el encabezado del issue, no en el menú. Borra el borrador; la conversación queda en el chat del issue. |
 | **Prototipar** | No hay | Igual que *Investigar*. Levanta la aplicación, aplica un cambio borrador y deja en el issue las capturas del antes y el después, con el diff. No abre rama ni pull request. |
 | **Explorar** | No hay | Igual que *Investigar*. Usa la aplicación con lo que pide el issue como foco y deja fichas en el pull request de exploración, sin tocar el código. Ver [Explorar lo que pide un issue](/ronin/guias/explorar-una-app/#explorar-lo-que-pide-un-issue). |
 | **Destrabar** | Que ronin lo retome, con tu respuesta si hace falta | Un issue bloqueado, en cualquier pestaña y en la franja del bloqueo. La respuesta es opcional. Destacada. |
@@ -37,7 +37,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 
 En un issue, las acciones de pull request van al pull request de su slice que avanza («Resolver conflictos en #849»).
 
-El menú no repite lo que la ficha ya tiene en otro lugar. **Aprobar**, **Pedir cambios**, **Mergear** y **Cerrar** van en el encabezado ([Decidir un pull request](/ronin/guias/decidir-un-pr/#las-decisiones)), y **Resolver conversación**, en cada conversación de Archivos. Salen de la misma lista que el menú: cada botón aparece solo cuando esa lista lo ofrece, y el chat con ronin ofrece lo mismo.
+El menú no repite lo que la ficha ya tiene en otro lugar. **Aprobar**, **Pedir cambios**, **Mergear** y **Cerrar** van en el encabezado ([Decidir un pull request](/ronin/guias/decidir-un-pr/#las-decisiones)), y **Resolver conversación**, en cada conversación de Archivos. Con un spec en curso, **Abrir el pull request** y **Detener el spec** también van en el encabezado del issue, y con su pull request abierto, **Aprobar el spec**. Salen de la misma lista que el menú: cada botón aparece solo cuando esa lista lo ofrece, y el chat con ronin ofrece lo mismo.
 
 ### Desde el chat
 

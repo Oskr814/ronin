@@ -9,14 +9,13 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { issueOfItem } from '@apps/api/dashboard/items/service.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { AttachmentRefused, keepAttachments } from '@domains/spec/attachments.js';
-import { interruptAnswer, stop, wake } from '@domains/spec/lifecycle.js';
-import { announce } from '@domains/spec/milestones.js';
-import { withProductRepo } from '@platform/workers/run.js';
+import { interruptAnswer, wake } from '@domains/spec/lifecycle.js';
 import { getSession, lastSessionOf, listMessages, requestPr, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
 import { limited, readForm } from './form.js';
 import { askSpec, MAX_SPEC_TEXT as MAX_TEXT } from './spec/ask.js';
+import { stopSpecSession } from './spec/stop.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
@@ -205,10 +204,7 @@ export function specRoutes() {
         const { db, session } = got;
         const refused = refusal(c, c.env.access, session.repo, 'acciones');
         if (refused) return refused;
-        if (session.status === 'closed') return c.json({ ok: true }, 200);
-        await stop(db, session, c.env.session.login);
-        void withProductRepo(session.repo, () => announce(db, session, { kind: 'stopped', by: c.env.session.login })).catch(() => {});
-        log.info(`tablero: ${c.env.session.login} detuvo el spec de ${session.issueKey}`);
+        await stopSpecSession(db, { login: c.env.session.login, access: c.env.access }, session);
 
         return c.json({ ok: true }, 200);
       })

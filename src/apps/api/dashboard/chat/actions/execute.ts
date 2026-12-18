@@ -1,6 +1,7 @@
 import { getDb } from '@platform/db/db.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { askSpec } from '@apps/api/dashboard/spec/ask.js';
+import { stopSpecOf } from '@apps/api/dashboard/spec/stop.js';
 import { decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { runReplies } from './replies.js';
@@ -49,6 +50,9 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
     // Convertir en spec (#1075): as the page's button asks for it, its conversation in the issue.
     case 'spec':
       return specFor(person, item, str(input.text), appOf);
+    // Detener (#1086): as its button at the head of the issue.
+    case 'spec-stop':
+      return stopSpecOf(getDb(), { login: person.session.login, access: person.access }, item).then(() => ({}));
     default:
       throw new Error(`chat: no se sabe hacer "${row.action}"`);
   }

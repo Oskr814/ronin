@@ -109,7 +109,11 @@ export type ItemAction = NonNullable<ItemDetail['actions']>[number];
 // What the page's head offers on its PR (#1081): the item's list, the one
 // the chat reads, with what it draws there (approving, asking for changes,
 // merging, closing).
-export const headActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head');
+// A spec's own, at the head of its issue while it goes on (#1086): Abrir el
+// pull request and Detener. They ask, as the menu does; they decide no PR.
+export const SPEC_HEAD: ReadonlySet<string> = new Set(['spec-pr', 'spec-stop']);
+export const headActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head' && !SPEC_HEAD.has(a.id));
+export const specHeadActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head' && SPEC_HEAD.has(a.id));
 
 // A draft, which the list doesn't decide: its page keeps the review panel
 // (#111), on a PR's page and on its issue's. An exploration PR has its own

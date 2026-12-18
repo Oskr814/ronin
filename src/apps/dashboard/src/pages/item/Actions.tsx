@@ -169,15 +169,16 @@ export function ActionDialog({
       reopen({ ...asked, retry: { text, app, error } });
     }
   };
-  // A spec's conversation (#772): asked for, it shows in the Issue tab at
-  // once, with ronin reading; stopped, it says so there.
+  // A spec's conversation (#772): asked for, it shows in the issue's chat at
+  // once, with ronin reading, and its draft in the Spec tab (#1086);
+  // stopped, the chat says so.
   const toSpec = async (opens: 'spec' | 'spec-stop' | 'spec-pr') => {
     close();
-    showDoc(asked.item, 'issue');
+    if (opens === 'spec') showDoc(asked.item, 'spec');
     try {
       if (opens === 'spec') {
         await startSpec(asked.item, { ...(action.apps ? { app } : {}), ...(text.trim() ? { text: text.trim() } : {}) });
-        shell.toast('Listo: ronin lee el issue y el código, y te responde aquí.');
+        shell.toast('Listo: ronin lee el issue y el código, y te responde en el chat.');
         // An issue of the tracker the model didn't have: it leaves that list.
         void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
       } else {

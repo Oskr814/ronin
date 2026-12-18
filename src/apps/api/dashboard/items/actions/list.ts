@@ -62,6 +62,9 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   'close-pr': 'head',
   'resolve-thread': 'thread',
   'reply-comment': 'thread',
+  // A spec going on, at the head of its issue (#1086).
+  'spec-pr': 'head',
+  'spec-stop': 'head',
 };
 
 // Which ones the chat does only after the person confirms them on a card

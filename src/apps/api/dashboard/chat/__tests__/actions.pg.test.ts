@@ -59,6 +59,9 @@ const acts = vi.hoisted(() => ({
   itemActionFor: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
+// Detener el spec (#1086): what its button at the head runs.
+const stops = vi.hoisted(() => ({ stopSpecOf: vi.fn(async () => {}) }));
+vi.mock('@apps/api/dashboard/spec/stop.js', () => stops);
 
 const { takeChatAction } = await import('../actions/take.js');
 const { chatRoutes } = await import('../routes.js');
@@ -74,6 +77,7 @@ const LABELS: Record<string, string> = {
   preview: 'Levantar una preview',
   'preview-stop': 'Bajar la preview',
   assign: 'Delegar a ronin',
+  'spec-stop': 'Detener el spec',
 };
 const listed = (id: string, over: Partial<ActionView> = {}) => ({
   id,
@@ -92,6 +96,7 @@ const CARDS: Array<[ChatActionName, Record<string, unknown>]> = [
   ['pr.close', { reason: 'Se resuelve con otro enfoque' }],
   ['work.delegate', { text: 'Empieza por el cupón' }],
   ['spec.approve', {}],
+  ['spec.stop', {}],
 ];
 const ON_COMMIT = new Set(['approve', 'approve-spec', 'request-changes', 'merge']);
 
@@ -292,6 +297,20 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
       undefined,
     );
     expect((await getChatAction(db!, card.id))?.decidedBy).toBe('persona');
+  });
+
+  it('stops the issue’s spec once who asked confirms it, as Detener does (#1086)', async () => {
+    // Arrange
+    offer('spec-stop');
+    const card = await asked('spec.stop');
+
+    // Act
+    const confirmed = await click(card.id, 'confirm');
+
+    // Assert
+    expect(card.card?.title).toBe('Detener el spec del issue #12');
+    expect(confirmed.body).toMatchObject({ status: 'done' });
+    expect(stops.stopSpecOf).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), ITEM);
   });
 
   it('lets only who asked confirm or cancel it', async () => {

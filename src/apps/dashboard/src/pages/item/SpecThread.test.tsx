@@ -165,12 +165,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = []) {
+function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = [], actions: unknown[] = []) {
   servedMessages = messages;
   const shown = itemRead({
     doc,
     item: { spec: { id: 'sp1', working: false }, pr: undefined },
-    detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined } as never),
+    detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined, actions } as never),
   });
 
   const spec = { session: { ...session, ...over }, messages, prototypes, earlier: 0 };
@@ -450,14 +450,37 @@ describe("a spec's draft and its pull request", () => {
     expect(container.querySelector('.doctab .c.drf')?.textContent).toBe('borrador');
   });
 
-  it('asks for the pull request from next to the box, once there is a draft', async () => {
+  it('asks for the pull request and stops it from the head of the issue, as the list offers them (#1086)', async () => {
     // Arrange
-    show(answered, { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] });
+    const head = (id: string, label: string) => ({
+      id,
+      label,
+      command: label.toLowerCase(),
+      help: `Ayuda de ${id}.`,
+      preview: '',
+      opens: id,
+      place: 'head',
+      confirm: true,
+    });
+    const { container } = show(
+      answered,
+      { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] },
+      'issue',
+      [],
+      [head('spec-pr', 'Abrir el pull request'), head('spec-stop', 'Detener el spec')],
+    );
+    const buttons = [...container.querySelectorAll('.head [data-action]')].map((b) => [b.textContent, b.className]);
 
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir el pull request' }));
+    fireEvent.click(within(container.querySelector('.head') as HTMLElement).getByRole('button', { name: 'Abrir el pull request' }));
+    fireEvent.click(document.getElementById('dlg-yes')!);
 
     // Assert
+    expect(buttons).toEqual([
+      ['Abrir el pull request', 'btn-s primary'],
+      ['Detener el spec', 'btn-s'],
+    ]);
+    expect(container.querySelector('.chat-composer .btn-s')).toBeNull();
     await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/pr']));
   });
 
