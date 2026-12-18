@@ -60,7 +60,13 @@ En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te m
 
 ## Un spec
 
-Un spec se pide desde un issue, con **Pedir un spec**: ronin lo escribe conversando contigo y abre su pull request (ver [La conversación del spec](#la-conversación-del-spec)).
+Un spec se pide desde un issue, con **Pedir un spec**: ronin lo escribe conversando contigo y abre su pull request (ver [La conversación del spec](#la-conversación-del-spec)). También empieza en otros lugares, y siempre en el chat de su issue:
+
+- **El + del repositorio**, eligiendo *Pedir su spec*: la **Instrucción** es tu primer mensaje de la conversación. Si lo abres sobre un issue o un pull request del mismo repositorio, la descripción empieza con «Sale de #27».
+- **El chat de *Hoy***: con un pedido vago, ronin te hace unas preguntas y propone el issue en una tarjeta. Al crearlo empieza su spec, y la tarjeta deja **Seguir en #N →**.
+- **El chat de un issue o un pull request**: «hazle un spec a…» propone la misma tarjeta, con «Sale de #27» en la descripción. El spec sigue en el issue nuevo; ese chat sigue siendo el de su ficha.
+
+ronin propone el issue solo cuando puede escribir «Lo que se busca»: si no, primero te pregunta.
 
 Un spec que escribes tú en tu propio pull request todavía no se le puede pasar: asignárselo a `ronin-agent` en GitHub ya no lo hace ([#970](https://github.com/Oskr814/ronin/issues/970)). Los que estaban asignados cuando se actualizó ronin siguen como antes: cuando esté listo, márcalo **ready for review**, y en el próximo tick ronin mergea el spec, arma el plan en un issue de tracking y abre un pull request por slice.
 

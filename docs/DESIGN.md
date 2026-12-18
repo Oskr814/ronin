@@ -1115,7 +1115,9 @@ Antes de #93, ronin comentaba _"**<login>** pidió `/x` desde el tablero"_ y lan
 
 #### 15.11.1 Nuevo issue (#100, `apps/api/dashboard/items/new-issue.ts`)
 
-Cada repo de la barra lateral tiene un botón **+** que abre _Nuevo issue_: título y descripción (markdown, con vista previa) y qué hacer después.
+Cada repo de la barra lateral tiene un botón **+** que abre _Nuevo issue_: título y descripción (markdown, con vista previa) y qué hacer después. Abierto sobre un issue o un PR del mismo repo, la descripción empieza con «Sale de #27.» (`comesFrom` en `shell/state/overlays.ts`, #1086).
+
+- **Desde el chat de un ítem (#1086):** como el **+** está en cada página, el chat de un ítem ofrece `issues.create` (`new-issue`) a quien tiene `acciones` en su repo (`offeredFor`). Es la tarjeta del chat del workspace (`issuesCard`), en el repo del ítem, y el servidor antepone «Sale de» con el ítem del chat (`checkItemIssue` en `chat/actions/workspace.ts`). Con `spec: true`, al crearlo empieza su spec y la tarjeta deja **Seguir en #N →**; el chat sigue siendo el del ítem. ronin lo propone solo cuando puede escribir «Lo que se busca».
 
 - **Cómo se crea:** en GitHub, a nombre de quien entró y con su cuenta de «Mis cuentas» (`createAs` del contrato de issues, como las acciones de 15.11). No pasa por Linear: con la sincronización bidireccional aparece allá solo, y el botón sigue andando si se deja Linear.
 - **Después de crearlo**, una de cuatro:

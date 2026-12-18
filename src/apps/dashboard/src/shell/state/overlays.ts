@@ -1,6 +1,6 @@
 import { S, changed } from './store.js';
 import { Unauthorized, api, showLogin } from './api.js';
-import { trackerOfRepo, wordsOfRepo } from './items.js';
+import { itemById, trackerOfRepo, wordsOfRepo } from './items.js';
 import { select } from './navigation.js';
 import { refresh } from './reading.js';
 
@@ -34,13 +34,27 @@ const dialogKey = () =>
     ? crypto.randomUUID()
     : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
+// Opened over an issue or a pull request of the same repo (#1086): its
+// description starts saying where it comes from, which ronin takes as
+// context and the person can delete.
+function comesFrom(repo: string): string {
+  const open = itemById(S.sel);
+  if (!open || open.repo !== repo || (open.kind !== 'issue' && open.kind !== 'pr')) return '';
+
+  const w = wordsOfRepo(repo);
+  const own = open.number ?? open.key;
+  const ref = own === undefined ? null : open.kind === 'pr' ? w.change.ref(own) : w.issue.ref(own);
+
+  return ref ? `Sale de ${ref}.\n\n` : '';
+}
+
 // `prefill`: what a review thread in Archivos starts it with (#458).
 export function openNewIssue(repo: string, prefill: { title?: string; body?: string } = {}) {
   const apps = (S.snap?.apps as Record<string, string[]> | undefined)?.[repo] ?? [];
   S.newIssue = {
     repo,
     title: prefill.title ?? '',
-    body: prefill.body ?? '',
+    body: prefill.body ?? comesFrom(repo),
     after: 'none',
     app: apps[0] ?? '',
     instruction: '',
@@ -96,7 +110,7 @@ export async function sendNewIssue() {
     }
     const synced = (n.projectId || n.cycleId) && !created.key;
     toast(
-      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : n.after === 'spec' ? (specError ? `, pero no se pudo pedir el spec: ${specError}` : ' y pediste su spec: ronin te responde en el issue') : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
+      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : n.after === 'spec' ? (specError ? `, pero no se pudo pedir el spec: ${specError}` : ' y pediste su spec: ronin te responde en el chat del issue') : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
       created.url,
     );
     await refresh();

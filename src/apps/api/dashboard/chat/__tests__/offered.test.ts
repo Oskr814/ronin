@@ -48,7 +48,22 @@ describe('what the page offers in the chat', () => {
       { action: 'preview', item: `${REPO}#51` },
       { action: 'assign', item: `${REPO}#12` },
       { action: 'page.actions', item: `${REPO}#51` },
+      { action: 'new-issue', item: `${REPO}#51` },
     ]);
+  });
+
+  it('offers a new issue, as the «+» of the repo does, only to who has acciones there (#1086)', async () => {
+    // Arrange
+    const reader = {
+      login: 'ana-dev',
+      access: { admin: false, repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: false, acciones: false, desplegar: false } }] } as Access,
+    };
+
+    // Act
+    const offered = await offeredFor(reader, conversation([`${REPO}#51`]));
+
+    // Assert
+    expect(offered?.map((o) => o.action)).not.toContain('new-issue');
   });
 
   it('offers nothing in a conversation of the workspace', async () => {

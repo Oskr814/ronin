@@ -1,6 +1,7 @@
 import { CHAT_ACTION_OF, CHAT_ACTION_NAMES } from '@platform/actions/catalog/chat.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
+import { can } from '@domains/access/team.js';
 import { workspaceOffered } from './workspace.js';
 import type { ChatOffer, Conversation } from '@domains/chat/types.js';
 import { actionsOf, itemContext } from '@apps/api/dashboard/items/service.js';
@@ -21,6 +22,7 @@ const isPr = (ctx: Ctx) => ctx.ref.kind === 'pr';
 const idOf = (ctx: Ctx) => (ctx.ref.kind === 'work' ? ctx.ref.id : `${ctx.entry.productRepo}#${ctx.ref.number}`);
 
 const PAGE_ACTIONS = 'page.actions';
+const NEW_ISSUE = 'new-issue';
 
 // The conversation's items, and the PR an issue's page shows.
 async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
@@ -55,6 +57,8 @@ export async function offeredFor(who: Viewer, conversation: Conversation, items:
     }
     // Reading the page: the PR's, when there's one.
     if (ctxs[0]) offered.set(PAGE_ACTIONS, idOf(ctxs[0]));
+    // A new issue (#1086), as the «+» of the repo offers it on every page: it says it comes from here.
+    if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
 
     return [...offered].map(([action, item]) => ({ action, item }));
   } catch (error) {

@@ -1,4 +1,4 @@
-import { CHAT_ACTION_OF, chatActionsFor, isChatAction, isWorkspaceItem } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, chatActionsFor, isChatAction } from '@platform/actions/catalog/chat.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
 import { getChatAction, leaveCard, moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
@@ -9,7 +9,7 @@ import { cardOf } from './card.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf } from './check.js';
 import { runChatAction } from './execute.js';
 import { allPending, repliesText } from './replies.js';
-import { checkWorkspaceAction, issuesCard, runWorkspaceAction } from './workspace.js';
+import { checkIssuesAction, isIssuesAction, issuesCard, runWorkspaceAction } from './workspace.js';
 
 // What the API does with what a session of the chat asked for (#1081, 3.3):
 // it checks it for who wrote the message, refuses what the page doesn't
@@ -53,9 +53,9 @@ async function take(db: Db, row: ChatAction, wake?: Wake): Promise<ChatAction | 
 
   const of = isChatAction(row.name) ? CHAT_ACTION_OF[row.name] : null;
   if (!of || of.action !== row.action) return moveChatAction(db, row.id, ['asking'], 'refused', { error: NOT_A_CHAT_ACTION });
-  // The workspace's (#1083): Hoy's list, not an item's.
-  if (isWorkspaceItem(row.item)) {
-    const checked = await checkWorkspaceAction(row, person, db);
+  // The workspace's (#1083): Hoy's list, not an item's; and a new issue from an item's chat (#1086).
+  if (isIssuesAction(row)) {
+    const checked = await checkIssuesAction(row, person, db);
     if (!checked.ok) return moveChatAction(db, row.id, ['asking'], 'refused', { error: checked.why });
     if (of.card) return leaveCard(db, row.id, await issuesCard(db, checked), null);
 

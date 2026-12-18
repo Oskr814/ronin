@@ -57,8 +57,13 @@ const blocked = (repo: string, number: number) => ({
   status: 'blocked',
   block: { reason: 'Falta saber el redondeo.', url: '', at: '2026-12-17T10:00:00Z' },
 });
+// An item's page, for the issue asked from its chat (#1086): pull request #27 of the shop.
+const pages = vi.hoisted(() => ({
+  itemContext: async (_access: unknown, id: string) =>
+    id === 'northwind/shoppingcart#27' ? { entry: { productRepo: 'northwind/shoppingcart' }, ref: { kind: 'pr', number: 27 } } : null,
+}));
 vi.mock('@apps/api/dashboard/items/service.js', () => ({
-  itemContext: async () => null,
+  itemContext: pages.itemContext,
   filesContext: async () => null,
   offeredTo: async () => ({ actions: [], why: () => 'No.' }),
   snapshot: async () => ({
@@ -114,13 +119,13 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     message = (await addMessage(db!, opened, { kind: 'person', author: 'persona', text: 'Ábrelos', status: 'taken' })).n;
   });
 
-  async function asked(name: ChatActionName, input: Record<string, unknown> = {}): Promise<ChatAction> {
+  async function asked(name: ChatActionName, input: Record<string, unknown> = {}, on: { item?: string; repo?: string } = {}): Promise<ChatAction> {
     const action = CHAT_ACTION_OF[name]!.action;
     const row = await askChatAction(db!, {
       conversationId: conversation,
       messageN: message,
-      repo: SHOP,
-      item: workspaceItem(workspace),
+      repo: on.repo ?? SHOP,
+      item: on.item ?? workspaceItem(workspace),
       name,
       action,
       input,
@@ -222,6 +227,47 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       outcome: 'No se pudo crear «Retiro en tienda»: GitHub no responde.',
       links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }],
     });
+  });
+
+  it("proposes from an item's chat the same card, saying where it comes from, and links the new issue (#1086)", async () => {
+    // Arrange
+    const row = await asked(
+      'issues.create',
+      { issues: [issue('Puntos por compra', { spec: true, start: 'Un punto por cada compra.' })] },
+      { item: `${SHOP}#27` },
+    );
+
+    // Act
+    const confirmed = await confirm(row.id);
+
+    // Assert
+    expect(row.card).toMatchObject({
+      title: 'Crear el issue',
+      notes: ['Se crean a tu nombre.', 'Al crear «Puntos por compra», ronin empieza su spec en web.'],
+    });
+    expect(row.card?.text?.value).toBe('**Puntos por compra**\n\nSale de #27.\n\nContexto de puntos por compra.');
+    expect(confirmed.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
+    expect(made.createIssueFor.mock.calls.map(([, entry, raw]) => [entry.productRepo, raw])).toEqual([
+      [SHOP, { title: 'Puntos por compra', body: 'Sale de #27.\n\nContexto de puntos por compra.', after: 'spec', app: 'web' }],
+    ]);
+    expect(spec.askSpec).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), {
+      item: `${SHOP}#41`,
+      text: 'Un punto por cada compra.',
+      app: 'web',
+    });
+  });
+
+  it("refuses it from an item's chat where the person has no acciones, or in another repo", async () => {
+    // Act
+    const unseen = await asked('issues.create', { issues: [issue('Puntos')] }, { item: `${ADMIN}#3`, repo: ADMIN });
+    const elsewhere = await asked('issues.create', { issues: [issue('Puntos', { repo: OTHER })] }, { item: `${SHOP}#27` });
+    const none = await asked('issues.create', { issues: [] }, { item: `${SHOP}#27` });
+
+    // Assert
+    expect(unseen.status).toBe('refused');
+    expect(unseen.error).toMatch(/permiso/i);
+    expect(none).toMatchObject({ status: 'refused', error: 'Falta el issue que se crea.' });
+    expect(elsewhere).toMatchObject({ status: 'refused', error: `En ${OTHER} no se crean issues desde aquí: uno de ${SHOP}.` });
   });
 
   it('reads what needs someone at once, only of the workspace’s repos', async () => {

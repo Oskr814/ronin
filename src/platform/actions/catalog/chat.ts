@@ -128,6 +128,8 @@ export const CHAT_ACTIONS = {
     input: z.object({}).strict(),
   },
   // The workspace's chat (#1083): Hoy's page offers these, not an item's.
+  // Nuevo issue is also the «+» of every page: an item's chat asks for it
+  // in its repo, and it says where it comes from (#1086).
   'issues.create': {
     summary:
       'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Con spec, al crearlo ronin empieza su spec.',
@@ -145,7 +147,13 @@ export const CHAT_ACTIONS = {
                   .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
                   .describe('El título del issue'),
                 body: text.describe('La descripción, en Markdown: sale a nombre de la persona'),
-                repo: z.string().trim().min(1).max(200).optional().describe('owner/repo: obligatorio si el workspace tiene más de un repositorio'),
+                repo: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(200)
+                  .optional()
+                  .describe('owner/repo: obligatorio si el workspace tiene más de un repositorio; en el chat de un ítem, el suyo'),
                 spec: z.boolean().optional().describe('true: al crearlo, ronin empieza su spec'),
                 app: app.optional(),
                 start: text.optional().describe('Con spec: su primer mensaje, lo que salió de la entrevista, a nombre de la persona'),

@@ -82,7 +82,12 @@ describe("the workspace's intro (#1083)", () => {
     expect(workspace).not.toContain('bloqueado');
     expect(workspace).not.toContain('work.answer');
     expect(item).toContain('work.answer');
-    expect(item).not.toContain('issues.create');
+    expect(item).not.toContain('today.attention');
+    // A spec of something new, from an item's chat (#1086): its own issue, only with «Lo que se busca».
+    expect(item).toContain('«hazle un spec a…»');
+    expect(item).toContain('`issues.create`');
+    expect(workspace).toContain('«Lo que se busca»');
+    expect(item).toContain('«Lo que se busca»');
   });
 });
 
