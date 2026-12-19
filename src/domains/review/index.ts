@@ -23,6 +23,7 @@ export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
 export { ownPrGeneralComments } from './general.js';
 export { runInternalReview } from './internal.js';
+export { getFinding, listFindings, reanchor, reopenFinding, resolveFinding } from './findings/store.js';
 export { latestPresentation, requestPresentation } from './present/store.js';
 export { presentOwnPr } from './present/own.js';
 export type { Category, Finding, FindingKind, Presentation, PresentationRow, PresentedFile, Suggested } from './present/types.js';

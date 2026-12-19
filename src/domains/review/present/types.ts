@@ -1,3 +1,5 @@
+import type { FindingKind } from '../findings/types.js';
+
 // The types of a PR's presentation (#479, light since #898 part 3): what
 // more than one file of the domain uses, or other domains and the tablero.
 
@@ -5,9 +7,8 @@
 export const CATEGORIES = ['data', 'logic', 'api', 'ui', 'config', 'tests', 'docs', 'other'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-// What a finding is: something someone reviewing should look at.
-export const FINDING_KINDS = ['risk', 'decision', 'alternative', 'parameter', 'untested'] as const;
-export type FindingKind = (typeof FINDING_KINDS)[number];
+// What a finding is: something someone reviewing should look at (#1149: anchored, in ../findings).
+export { FINDING_KINDS, type FindingKind } from '../findings/types.js';
 
 export interface PresentedFile {
   path: string;
@@ -27,6 +28,8 @@ export interface Finding {
   from?: number;
   to?: number;
   old?: boolean;
+  // The exact piece of its first line it's about, as written there; none, the whole line.
+  snippet?: string;
   kind: FindingKind;
   title: string;
   text: string;

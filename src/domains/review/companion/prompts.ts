@@ -49,6 +49,7 @@ export function presentText(o: { headSha: string; cloneAt: string | null; files:
       : 'Lo escribió otra persona: es tu lectura del cambio, sin atribuirle intenciones al autor que el código o la descripción no digan.',
     `Sus ${o.files.length} archivos, todos:\n\`\`\`\n${clip(o.files.map((f) => `${f.path} (${f.status}, +${f.additions} −${f.deletions})`).join('\n'), MAX_FILES)}\n\`\`\``,
     `El diff, con el número de cada línea antes y después (puede venir recortado: lee del clon lo que falte):\n\`\`\`\n${clip(o.diff, MAX_DIFF)}\n\`\`\``,
+    'Hasta 8 hallazgos, de lo más grave a lo más leve (`bug`, `risk`, `behavior`, `decision`, `assumption`, `shortcut`), cada uno sobre sus líneas del diff, con el trozo exacto de la primera en `snippet` y una frase corta.',
     `Responde solo con el objeto JSON de la skill, sin nada antes ni después. No cambies archivos.${stale}`,
   ].join('\n\n');
 }

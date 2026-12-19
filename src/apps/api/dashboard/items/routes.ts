@@ -23,6 +23,7 @@ import { decisionRoutes } from './routes/decision.js';
 import { itemExplorationRoutes } from './routes/exploration.js';
 import { filesRoutes } from './routes/files.js';
 import { presentationRoutes } from './routes/presentation.js';
+import { findingsRoutes } from './routes/findings.js';
 import { companionRoutes } from './routes/companion.js';
 import { commitsRoutes } from './routes/commits.js';
 import { MAX_BODY, NO_ITEM } from './routes/shared.js';
@@ -139,6 +140,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       })
       .route('/', filesRoutes({ wake }))
       .route('/', presentationRoutes())
+      .route('/', findingsRoutes())
       .route('/', companionRoutes())
       .route('/', commitsRoutes())
       .route('/', itemExplorationRoutes({ wake }))

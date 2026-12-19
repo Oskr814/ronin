@@ -28,6 +28,8 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { BEAT_MS } from './launch.js';
+import { lineTextIn } from '../findings/anchor.js';
+import { saveFindings } from '../findings/store.js';
 import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
 import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
@@ -209,8 +211,18 @@ async function main(): Promise<void> {
           }
           if (made.dropped.length) log.info(`compañero ${repo}#${pr}: la presentación dejó fuera ${made.dropped.join('; ')}`);
 
-          await finishPresentation(db, key, { data: made, source: p.source === 'run' && resumed ? 'run' : 'reading' });
+          const source = p.source === 'run' && resumed ? 'run' : 'reading';
+          await finishPresentation(db, key, { data: made, source });
           log.info(`compañero ${repo}#${pr}: presentó ${p.headSha.slice(0, 7)} (${made.findings.length} hallazgos)`);
+
+          // Anchored on their lines (#1149): what was already found is kept, not found again.
+          const saved = await saveFindings(db, { repo, pr, headSha: p.headSha, origin: source, findings: made.findings, lineText: lineTextIn(prFiles) }).catch(
+            (error: unknown) => log.error(`compañero ${repo}#${pr}: no se pudieron guardar los hallazgos`, error),
+          );
+          if (saved)
+            log.info(
+              `compañero ${repo}#${pr}: hallazgos ${saved.added} nuevos, ${saved.updated} al día, ${saved.kept} ya resueltos, ${saved.skipped} sin líneas`,
+            );
         } catch (error) {
           log.error(`compañero ${repo}#${pr}: no pudo presentar`, error);
           await finishPresentation(db, key, { error: (error as Error).message.split('\n')[0].slice(0, 300) });

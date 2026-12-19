@@ -63,9 +63,56 @@ describe('the light presentation', () => {
     expect(p.findings).toEqual([
       { path: 'src/orders.ts', from: 2, to: 3, kind: 'risk', title: 'El límite', text: 'Puede pasarse.' },
       { path: 'src/orders.ts', kind: 'decision', title: 'Lejos', text: 'No está en el diff.' },
-      { path: 'src/orders.ts', from: 2, to: 2, old: true, kind: 'alternative', title: 'Lo de antes', text: 'Se descartó.' },
+      { path: 'src/orders.ts', from: 2, to: 2, old: true, kind: 'decision', title: 'Lo de antes', text: 'Se descartó.' },
     ]);
     expect(p.dropped).toHaveLength(2);
+  });
+
+  it('keeps the piece of the line a finding is about only if it is written there', () => {
+    const reply = JSON.stringify({
+      findings: [
+        { path: 'src/orders.ts', from: 2, kind: 'bug', snippet: ' b = 3 ', title: 'El valor', text: 'Cambia el total.' },
+        { path: 'src/orders.ts', from: 3, kind: 'bug', snippet: 'c = 40', title: 'Otro valor', text: 'No está así.' },
+        { path: 'src/orders.ts', from: 1, old: true, kind: 'shortcut', snippet: 'a = 1', title: 'Lo de antes', text: 'Sigue.' },
+      ],
+    });
+
+    const p = parseLight(reply, FILES);
+
+    expect(p.findings.map((f) => [f.title, f.snippet])).toEqual([
+      ['El valor', 'b = 3'],
+      ['Otro valor', undefined],
+      ['Lo de antes', 'a = 1'],
+    ]);
+    expect(p.dropped).toEqual(['hallazgo "Otro valor": su fragmento no está en la línea 3, queda la línea entera']);
+  });
+
+  it('keeps the eight gravest, in the agent’s order within a kind, and leaves out what the code covers', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ path: 'src/orders.ts', from: 2, kind: 'shortcut', title: `Atajo ${i}`, text: 'Rápido.' }));
+    const reply = JSON.stringify({
+      findings: [
+        ...many,
+        { path: 'src/orders.ts', from: 3, kind: 'decision', title: 'Decisión', text: 'Se eligió.' },
+        { path: 'src/orders.ts', from: 4, kind: 'bug', title: 'Error', text: 'Falla.' },
+        { path: 'src/orders.ts', from: 5, kind: 'covered', title: 'Cubierto', text: 'Ya está.' },
+        { path: 'src/orders.ts', from: 5, kind: 'untested', title: 'Sin probar', text: 'Nadie lo probó.' },
+      ],
+    });
+
+    const p = parseLight(reply, FILES);
+
+    expect(p.findings.map((f) => `${f.kind}: ${f.title}`)).toEqual([
+      'bug: Error',
+      'risk: Sin probar',
+      'decision: Decisión',
+      'shortcut: Atajo 0',
+      'shortcut: Atajo 1',
+      'shortcut: Atajo 2',
+      'shortcut: Atajo 3',
+      'shortcut: Atajo 4',
+    ]);
+    expect(p.dropped).toContain('hallazgo "Cubierto": «abordado» no es un hallazgo');
+    expect(p.dropped.filter((d) => d.includes('pasa del tope de 8'))).toHaveLength(4);
   });
 
   it('keeps the suggested questions on a file of the PR, up to five', () => {

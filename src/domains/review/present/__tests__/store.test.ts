@@ -83,4 +83,17 @@ describe.skipIf(!TEST_DATABASE_URL)('a PR’s presentations', () => {
     expect(claimed).toBeNull();
     expect(again).toMatchObject({ existing: false, row: { status: 'pending', requestedBy: 'beto-dev' } });
   });
+
+  it('reads the findings saved before #1149 with the new kinds', async () => {
+    await requestPresentation(db, { ...HEAD, by: 'ana-dev', source: 'run' });
+    const old = ['alternative', 'parameter', 'untested', 'risk'].map((kind) => ({ path: 'src/a.ts', kind, title: kind, text: 'x' }));
+    await db
+      .updateTable('pr_presentations')
+      .set({ status: 'ready', data: JSON.stringify({ ...DATA, findings: old }) })
+      .execute();
+
+    const read = await latestPresentation(db, HEAD.repo, HEAD.pr, HEAD.headSha);
+
+    expect(read?.data?.findings.map((f) => f.kind)).toEqual(['decision', 'decision', 'risk', 'risk']);
+  });
 });

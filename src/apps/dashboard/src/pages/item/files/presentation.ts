@@ -59,11 +59,13 @@ export const CATEGORY_NAME: Record<Category, string> = {
 };
 
 export const KIND_NAME: Record<FindingKind, string> = {
+  bug: 'Posible error',
   risk: 'Riesgo',
+  behavior: 'Cambio de comportamiento',
   decision: 'Decisión',
-  alternative: 'Descartado',
-  parameter: 'Parámetro',
-  untested: 'Sin probar',
+  assumption: 'Supuesto',
+  shortcut: 'Atajo',
+  covered: 'Abordado',
 };
 
 // The files that aren't trivial, by category, in order; and the trivial ones apart.

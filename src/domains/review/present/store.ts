@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
+import { kindOf } from '../findings/types.js';
 import type { Presentation, PresentationRow, PresentationStatus, PresentationSource } from './types.js';
 
 // A PR's presentation (#479), one per head it was made at: asked from
@@ -25,6 +26,15 @@ type Row = {
   finished_at: Date | null;
 };
 
+// One saved before #1149 has the old kinds: read as the new ones.
+function dataOf(data: unknown): Presentation | null {
+  if (!data) return null;
+
+  const p = data as Presentation;
+
+  return { ...p, findings: (p.findings ?? []).map((f) => ({ ...f, kind: kindOf(f.kind) ?? 'risk' })) };
+}
+
 function toPresentation(row: Row, now = Date.now()): PresentationRow {
   const open = row.status === 'pending' || row.status === 'running';
   const died = open && now - row.requested_at.getTime() > STALE_MS;
@@ -34,7 +44,7 @@ function toPresentation(row: Row, now = Date.now()): PresentationRow {
     headSha: row.head_sha,
     status: died ? 'failed' : (row.status as PresentationStatus),
     source: row.source as PresentationSource | null,
-    data: (row.data ?? null) as Presentation | null,
+    data: dataOf(row.data),
     error: died ? 'la corrida se cortó sin terminar' : row.error,
     requestedBy: row.requested_by,
     requestedAt: row.requested_at.toISOString(),

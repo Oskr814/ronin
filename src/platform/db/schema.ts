@@ -622,6 +622,31 @@ export interface PrPresentationsTable {
   finished_at: MaybeStamp;
 }
 
+// A finding anchored to a PR's code (domains/review/findings, #1149): its
+// lines, the text of the first one, and whether it's still open.
+export interface PrFindingsTable {
+  id: Generated<string>;
+  repo: string;
+  pr: number;
+  path: string;
+  side: ColumnType<string, string | undefined, string>;
+  line_from: number;
+  line_to: number;
+  snippet: string | null;
+  line_text: string;
+  kind: string;
+  title: string;
+  text: string;
+  status: ColumnType<string, string | undefined, string>;
+  origin: string;
+  seen_sha: string;
+  fixed_sha: string | null;
+  resolved_by: string | null;
+  resolved_at: MaybeStamp;
+  created_at: Stamp;
+  updated_at: Stamp;
+}
+
 // What's asked about lines selected in a PR's Archivos (#898), answered by
 // its companion (domains/review/companion).
 export interface PrQuestionsTable {
@@ -1150,6 +1175,7 @@ export interface Database {
   spec_prototypes: SpecPrototypesTable;
   spec_prototype_asks: SpecPrototypeAsksTable;
   pr_presentations: PrPresentationsTable;
+  pr_findings: PrFindingsTable;
   pr_questions: PrQuestionsTable;
   pr_companions: PrCompanionsTable;
   pr_changes: PrChangesTable;
