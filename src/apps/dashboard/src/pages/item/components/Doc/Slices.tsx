@@ -1,16 +1,17 @@
 import { type SnapshotItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { shortKey } from '@apps/dashboard/src/lib/projects.js';
-import { type Slice, SliceMark, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { groupSlices, type Slice, SliceMark, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { openSliceOf } from '@apps/dashboard/src/shell/state.js';
 import { CHECK_STATE, prUrl, sliceState } from '@apps/dashboard/src/pages/item/components/Item/model.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
 
 // An issue's slices, under its body (#1002): how many are merged, then one
 // row per slice with its icon, its issue in the tracker, how it stands and
-// its PR. Nothing for an issue without slices.
+// its PR. Nothing for an issue without slices, or with
+// a single one: it's the issue itself.
 export function Slices({ item }: { item: SnapshotItem }) {
   const w = useWords()(item.repo);
-  const slices = item.slices ?? [];
+  const slices = groupSlices(item);
   if (!slices.length) return null;
   const merged = slices.filter((s) => s.status === 'merged').length;
   const working = workingSlice(item);

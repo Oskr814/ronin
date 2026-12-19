@@ -1,6 +1,6 @@
 import type { ExternalRef } from '../contract/common.js';
 import type { ClosedReason, TaskView } from '../contract/issues.js';
-import { hasSubWorks, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
+import { hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
 import type { JiraClient } from './client.js';
 import { quoted, searchIssues } from './search.js';
@@ -14,7 +14,8 @@ import { PROPERTY, type JiraIssueNode } from './types.js';
 // follow the task, with the issues it needs and its change. Merged, it
 // closes as done, and the epic ronin made closes with the last one; an
 // issue of a task that's gone closes as discarded. One a person closed
-// stays closed. A project without an epic type shows nothing.
+// stays closed. A project without an epic type shows nothing, and a single
+// task neither: it's the work's issue itself, without an epic.
 
 export interface JiraSubWorksCore {
   readonly connectionId: string;
@@ -40,8 +41,11 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
 
   const parent = await core.client.request<ParentNode>('GET', `/rest/api/3/issue/${encodeURIComponent(ref.id)}?fields=summary,issuetype,parent`);
   const own = parent.fields.issuetype?.hierarchyLevel !== 1;
-  const epic = own ? await epicOf(core, parent, epicType) : parent.key;
-  const children = await issuesOf(core, `parent = ${quoted(epic)} ORDER BY created ASC`);
+  const found = own ? await madeEpic(core, parent, epicType) : parent.key;
+  const children = found ? await issuesOf(core, `parent = ${quoted(found)} ORDER BY created ASC`) : [];
+  if (staysWhole(tasks, children.some(isTaskChild))) return [];
+
+  const epic = found ?? (await makeEpic(core, parent, epicType));
   const keys = new Map<number, string>();
   const made: SubWorkRef[] = [];
   const refOf = (id: string): ExternalRef => ({ connectionId: core.connectionId, kind: 'work', id });
@@ -61,23 +65,30 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
   }
 
   const wanted = new Set(tasks.map(subWorkKey));
-  for (const gone of children.filter((c) => c.properties?.ronin?.key?.startsWith('task:') && !wanted.has(c.properties.ronin.key)))
-    await core.close(refOf(gone.id), 'not_planned', null);
+  for (const gone of children.filter((c) => isTaskChild(c) && !wanted.has(c.properties!.ronin!.key!))) await core.close(refOf(gone.id), 'not_planned', null);
   if (own && tasks.every((t) => t.state === 'merged')) await core.close(refOf(epic), 'completed', null);
 
   return made;
 }
 
-// The epic ronin made for the work, found by its key, or made now; the
-// work's issue goes in it unless it's in another epic.
-async function epicOf(core: JiraSubWorksCore, work: ParentNode, epicType: string): Promise<string> {
-  const key = `epic:${work.id}`;
-  const mine = await issuesOf(core, `project = ${quoted(core.project)} AND issuetype = ${quoted(epicType)} AND reporter = currentUser() ORDER BY created DESC`);
-  const found = mine.find((n) => n.properties?.ronin?.key === key);
-  if (found) return found.key;
+// An issue ronin made for a task.
+function isTaskChild(n: JiraIssueNode): boolean {
+  return n.properties?.ronin?.key?.startsWith('task:') ?? false;
+}
 
+const epicKey = (work: ParentNode) => `epic:${work.id}`;
+
+// The epic ronin made for the work, found by its key.
+async function madeEpic(core: JiraSubWorksCore, work: ParentNode, epicType: string): Promise<string | undefined> {
+  const mine = await issuesOf(core, `project = ${quoted(core.project)} AND issuetype = ${quoted(epicType)} AND reporter = currentUser() ORDER BY created DESC`);
+
+  return mine.find((n) => n.properties?.ronin?.key === epicKey(work))?.key;
+}
+
+// The epic made now; the work's issue goes in it unless it's in another.
+async function makeEpic(core: JiraSubWorksCore, work: ParentNode, epicType: string): Promise<string> {
   // tone: keep, «slices» is how ronin names them everywhere.
-  const epic = await create(core, work.fields.summary, `Las slices de ${work.key}.`, key, { issuetype: { id: epicType } });
+  const epic = await create(core, work.fields.summary, `Las slices de ${work.key}.`, epicKey(work), { issuetype: { id: epicType } });
   if (!work.fields.parent) await core.client.request('PUT', `/rest/api/3/issue/${work.id}`, { fields: { parent: { key: epic.key } } });
 
   return epic.key;

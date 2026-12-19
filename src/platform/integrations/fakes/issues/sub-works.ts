@@ -1,13 +1,21 @@
 import type { TaskView } from '@platform/integrations/contract/issues.js';
-import { subWorkKey, type SubWorkRef } from '@platform/integrations/contract/sub-works.js';
+import { staysWhole, subWorkKey, type SubWorkRef } from '@platform/integrations/contract/sub-works.js';
 import type { FakeIssues } from '../issues.js';
 import type { StoredWork } from './types.js';
 
 // A work's tasks as its child works (#1002), in the fake tracker: what
 // GitHub's sub-issues are. Each is made once by its task's key; its title
 // and detail follow the task, merged it closes as done, and a child of a
-// task that's gone closes as not planned.
+// task that's gone closes as not planned. A single task has none.
 export async function reflectSubWorks(fake: FakeIssues, parent: StoredWork, tasks: TaskView[]): Promise<SubWorkRef[]> {
+  if (
+    staysWhole(
+      tasks,
+      fake.childrenOf(parent).some((c) => c.createdWith),
+    )
+  )
+    return [];
+
   const made = new Map<number, string>();
   const refs: SubWorkRef[] = [];
 

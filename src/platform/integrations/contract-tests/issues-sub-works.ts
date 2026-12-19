@@ -53,6 +53,19 @@ export function describeSubWorks(h: () => IssuesHarness): void {
     expect(again).toEqual(made);
   });
 
+  it('con una sola tarea no hace ningún hijo ni cambia la descripción', async (ctx) => {
+    const issues = h().integration;
+    if (!issues.capabilities.subWorks) return ctx.skip();
+    const ref = await h().world.createWork({ title: 'De una sola slice' });
+    const before = await issues.get(ref);
+
+    const made = await issues.reflectTasks!(ref, [task(1, 'La tabla')]);
+
+    expect(made).toEqual([]);
+    expect(await h().world.subWorks!(ref)).toEqual([]);
+    expect((await issues.get(ref)).body).toBe(before.body);
+  });
+
   it('cierra el hijo de una tarea mergeada como hecho, y el de una que ya no está, sin hacerlo', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();

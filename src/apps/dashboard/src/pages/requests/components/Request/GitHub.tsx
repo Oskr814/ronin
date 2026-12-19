@@ -4,6 +4,7 @@ import { RunDot } from '@apps/dashboard/src/lib/runs.js';
 import { Body, Comments, conversation, workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
 import { Avatar, checksChip, Chips, GhPill } from '@apps/dashboard/src/pages/item/model.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
+import { slicesFact } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import type { Detail } from '@apps/dashboard/src/pages/requests/model.js';
 
 // The request's issue and its PR (#158), read as on their page, without
@@ -79,7 +80,8 @@ export function GitHub({ d, show, setShow }: { d: Detail; show: 'issue' | 'pr'; 
   else if (isPr && pr?.reviewDecision === 'CHANGES_REQUESTED') chips.push(['warn', 'cambios pedidos']);
   const facts: string[] = [];
   const item = v.item;
-  if (!isPr && item.slices?.length) facts.push(`${item.slices.filter((sl) => sl.status === 'merged').length} de ${item.slices.length} slices mergeadas`);
+  const merged = isPr ? null : slicesFact(item);
+  if (merged) facts.push(merged);
   if (isPr && doc.headRefName) facts.push(`${doc.headRefName} → ${doc.baseRefName}`);
   return (
     <div>

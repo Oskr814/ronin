@@ -532,6 +532,20 @@ describe('the shell, in React', () => {
     expect([...container.querySelectorAll('.tab .l')].map((t) => t.textContent).at(-1)).toBe('#4');
   });
 
+  it("shows an issue with a single slice as any other, marked on its PR's page", async () => {
+    const slices = [{ index: 0, title: 'El menú no cierra', prNumber: 5, status: 'open' }];
+    snap = { ...SNAP, items: ITEMS.map((item) => (item.id === 'acme/web#3' ? { ...item, slices } : item)) };
+
+    const { container } = await open('/acme/web/pull/5');
+
+    const row = container.querySelector('.item[data-id="acme/web#3"]')!;
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(row.querySelector('.ring-c')).toBeNull();
+    expect(row.textContent).not.toContain('slice');
+    expect(row.closest('.pgroup')).toBeNull();
+    expect(container.querySelector('.kid')).toBeNull();
+  });
+
   it('opens a slice planned with its detail on its issue, with whose it is, what it needs and the arrows (#1002)', async () => {
     const issue = (n: number) => ({ id: `acme/web#${n}`, key: `acme/web#${n}`, url: `https://github.com/acme/web/issues/${n}` });
     const slices = [

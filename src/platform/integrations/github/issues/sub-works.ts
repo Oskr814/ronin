@@ -1,6 +1,6 @@
 import type { IdempotencyKey } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, NewWork, TaskView } from '@platform/integrations/contract/issues.js';
-import { subWorkKey, type SubWorkRef } from '@platform/integrations/contract/sub-works.js';
+import { staysWhole, subWorkKey, type SubWorkRef } from '@platform/integrations/contract/sub-works.js';
 import type { GithubClient } from '../client.js';
 import { keptMarker, markerOf, type Repo, type RestIssue } from '../shared.js';
 
@@ -8,7 +8,8 @@ import { keptMarker, markerOf, type Repo, type RestIssue } from '../shared.js';
 // its task's key (the hidden marker in its description), its title and
 // detail following the task, with the sub-issues it needs and its pull
 // request. Merged, it closes as done; a sub-issue of a task that's gone
-// closes as not planned. One a person closed stays closed.
+// closes as not planned. One a person closed stays closed. A single task
+// has none: it's the issue itself.
 
 export interface SubWorksCore {
   readonly client: GithubClient;
@@ -26,6 +27,8 @@ export async function reflectSubIssues(
 ): Promise<SubWorkRef[]> {
   const path = `/repos/${repo.fullName}/issues`;
   const children = await core.client.paginate<RestIssue>(`${path}/${parent}/sub_issues`);
+  if (staysWhole(tasks, children.some(taskMarker))) return [];
+
   const numbers = new Map<number, number>();
   const made: SubWorkRef[] = [];
 

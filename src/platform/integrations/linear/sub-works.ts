@@ -1,7 +1,7 @@
 import type { ExternalRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ClosedReason, TaskView } from '../contract/issues.js';
-import { hasSubWorks, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
+import { hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 import { ISSUE_FIELDS, Q, type LinearIssueNode } from './queries.js';
@@ -11,7 +11,7 @@ import { ISSUE_FIELDS, Q, type LinearIssueNode } from './queries.js';
 // the issue as its parent, in the team; its title and detail follow the
 // task, with the sub-issues it needs and its change. Merged, it closes as
 // done; a sub-issue of a task that's gone closes as canceled. One a person
-// closed stays closed.
+// closed stays closed. A single task has none: it's the issue itself.
 
 export interface LinearSubWorksCore {
   readonly connectionId: string;
@@ -33,6 +33,8 @@ export async function reflectLinearSubWorks(
 
   const data = await childrenOf(team.client, parent);
   const children = data.issue?.children.nodes ?? [];
+  if (staysWhole(tasks, children.some(isTaskChild))) return [];
+
   const parentId = data.issue?.id ?? parent.id;
   const identifiers = new Map<number, string>();
   const made: SubWorkRef[] = [];

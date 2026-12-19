@@ -8,7 +8,7 @@ import { DecideBar, DecidedNote, type Decide } from './Decide.js';
 import { Chips, entryRun, GhPill, itemRef, runEntries, runNames, runsOf, type ItemPage } from './model.js';
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
-import { sliceOfPage, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { sliceOfPage, slicesFact, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { ChecksChip } from './components/Item/ChecksChip.js';
 import { SliceChips } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
@@ -212,7 +212,8 @@ export function Head({
   // It didn't block the PR (#491): it's said here, and Acciones asks for it again.
   if (d?.internalReviewFailed) reviewed.push(['warn', `${ofPr}la review interna no corrió`]);
   const facts: string[] = [];
-  if (item.slices?.length) facts.push(`${item.slices.filter((s) => s.status === 'merged').length} de ${item.slices.length} slices mergeadas`);
+  const merged = slicesFact(item);
+  if (merged) facts.push(merged);
   if (item.note && item.status !== 'running' && !item.paused) facts.push(item.note);
   if (item.kind === 'pr' && prDoc?.headRefName) facts.push(`${prDoc.headRefName} → ${prDoc.baseRefName}`);
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);

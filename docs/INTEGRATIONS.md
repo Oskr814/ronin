@@ -220,7 +220,7 @@ Hoy la cuenta `ronin-agent` junta tres cosas, y ronin se reconoce a sí mismo po
 | Título, descripción, asignación a personas, prioridad | Integración de issues | ronin lo lee; si lo cambia, lo escribe ahí |
 | Que un trabajo se delega a ronin, y su responsable | **ronin** | Se delega desde ronin (o se propone desde la integración, §12); la integración de issues lo refleja con el estado y pone al responsable como asignado |
 | Estado del trabajo | **ronin** | La integración de issues lo refleja moviendo el suyo, con un mapeo configurable por equipo (en curso → *In Progress*, en revisión → *In Review*, hecho → *Done*). En JIRA el mapeo es a transiciones, que dependen del estado actual y del tipo de issue y pueden pedir campos (la resolución): si no hay camino, se vuelve un bloqueo con su motivo |
-| Tareas | **ronin** | El tracker las muestra como puede: subtareas, o el checklist de la descripción en GitHub Issues. Una edición a mano del checklist se pisa en el reflejo siguiente |
+| Tareas | **ronin** | El tracker las muestra como puede: subtareas, o el checklist de la descripción en GitHub Issues, si son dos o más. Una edición a mano del checklist se pisa en el reflejo siguiente |
 | Estado, checks y revisiones de un cambio | Integración de código | ronin lo lee. Una review que pide cambios en un PR de ronin se atiende sola: es estado del PR, no una orden |
 | Aprobar | Integración de código (una review) | El tablero aprueba a nombre de la persona, como hoy |
 | Órdenes, corridas, bloqueos, pedidos | **ronin** | — |

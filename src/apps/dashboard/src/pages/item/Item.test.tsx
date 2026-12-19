@@ -1183,6 +1183,20 @@ describe('an item’s page', () => {
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
 
+  it("doesn't say which slice it is on the PR of an issue's only one", () => {
+    const shown = itemRead({
+      item: { id: 'acme/tienda#43', number: 43, kind: 'pr', title: 'Columnas', pr: undefined },
+      detail: detail({ ref: { kind: 'pr', number: 43, issue: 41 } as ItemDetail['ref'] }),
+    });
+    const spec = item({ slices: [{ index: 0, title: 'Columnas', prNumber: 43, status: 'open' }] as SnapshotItem['slices'] });
+    const snapshot = { ...shown.snap, items: [...shown.snap.items, spec] } as typeof shown.snap;
+    snap = snapshot;
+
+    const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: snapshot, data: shown.data });
+
+    expect(container.querySelector('.head .state')?.textContent).not.toContain('slice');
+  });
+
   it("says on a slice's PR that ronin implements the next one, and opens its issue", () => {
     const shown = itemRead({
       item: { id: 'acme/tienda#43', number: 43, kind: 'pr', title: 'Columnas', pr: undefined },

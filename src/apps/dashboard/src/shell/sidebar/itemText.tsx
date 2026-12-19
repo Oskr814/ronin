@@ -4,6 +4,7 @@ import { clock, runKind } from '@apps/dashboard/src/lib/runs.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { short } from '@ui/time.js';
 import type { Item } from '../state.js';
+import { groupSlices } from './SliceMark.js';
 
 // What a sidebar row says of its item: its reference, its age, its last
 // word and the line under its title.
@@ -45,8 +46,8 @@ export function itemSub(item: Item, w: Words): ReactNode[] {
         {item.pr.author && item.pr.author !== 'ronin-agent' ? ` de ${item.pr.author}` : ''}
       </span>,
     );
-  if (item.slices?.length)
-    parts.push(`${item.slices.filter((s) => s.status === 'merged').length} de ${item.slices.length} ${item.slices.length === 1 ? 'slice' : 'slices'}`);
+  const slices = groupSlices(item);
+  if (slices.length) parts.push(`${slices.filter((s) => s.status === 'merged').length} de ${slices.length} slices`);
   else if (item.kind === 'pr' && item.pr?.author && item.pr.author !== 'ronin-agent') parts.push(`de ${item.pr.author}`);
   else if (item.kind !== 'other' && !item.pr && item.lastRun) parts.push(runKind(item.lastRun));
   return parts.filter(Boolean).flatMap((part, i) => (i ? [', ', <Fragment key={i}>{part}</Fragment>] : [<Fragment key={i}>{part}</Fragment>]));
