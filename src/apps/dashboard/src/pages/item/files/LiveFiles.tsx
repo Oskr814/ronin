@@ -123,7 +123,7 @@ export interface DraftFile {
   tagTitle?: string;
   // Changed by the last answer: marked.
   recent?: boolean;
-  // The whole file, when it's Markdown: it's shown rendered (#772).
+  // The whole file, when it's Markdown: «Vista» renders it (#772).
   content?: string;
 }
 
@@ -276,7 +276,7 @@ export function DraftFiles({
             const name = parts.pop();
             const fold = folded[f.path] ?? false;
             const body = pr.patch ? diffRows(ctx, pr, []) : null;
-            const rendered = f.content !== undefined && isMarkdown(f.path) && (modes.get(f.path) ?? 'view') === 'view';
+            const rendered = f.content !== undefined && isMarkdown(f.path) && (modes.get(f.path) ?? 'code') === 'view';
             return (
               <section key={f.path} className={`fcard${fold ? ' folded' : ''}${f.recent ? ' recent' : ''}`} id={fileAnchor(f.path)} data-file={f.path}>
                 <header>
@@ -303,7 +303,7 @@ export function DraftFiles({
                     </span>
                   )}
                   {f.content !== undefined && isMarkdown(f.path) && !fold && (
-                    <MdToggle mode={modes.get(f.path) ?? 'view'} set={(mode) => setModes(new Map(modes).set(f.path, mode))} />
+                    <MdToggle mode={modes.get(f.path) ?? 'code'} set={(mode) => setModes(new Map(modes).set(f.path, mode))} />
                   )}
                   <span className="addel">
                     <span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span>

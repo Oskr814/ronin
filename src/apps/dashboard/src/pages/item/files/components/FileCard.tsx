@@ -87,7 +87,7 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
   const name = parts.pop();
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
   const c = ctx.comp;
-  // A Markdown file, rendered unless asked for its code (#772).
+  // A Markdown file: its diff, rendered when asked for its «Vista» (#772).
   const markdown = isMarkdown(file.path) && file.status !== 'removed';
   const [mode, setMode] = useMdMode(`${ctx.item.id}|${file.path}`);
   // What's selected in Código gets the draft's menu (#796): on a line of the new side its diff shows.

@@ -618,6 +618,8 @@ describe("comments on a spec's draft (#772)", () => {
       snap: shown.snap,
       data: [...shown.data, [specKey(shown.id), { session: { ...session, prNumber: 212, prState: 'open' }, messages: answered }]],
     });
+    // A Markdown shows its diff first: «Vista» renders it.
+    fireEvent.click(await screen.findByRole('button', { name: 'Vista' }));
     const p = await waitFor(() => {
       const el = container.querySelector('.fcard .md-file p');
       expect(el).not.toBeNull();

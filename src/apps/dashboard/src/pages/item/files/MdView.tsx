@@ -9,9 +9,8 @@ import { CommentCard, CommentMenu, type MenuAt } from './DraftComments.js';
 import { diffLines, lineOfQuote, startComment, useDraftComments, whereInView } from '@apps/dashboard/src/lib/draft-comments.js';
 
 // A Markdown file in Archivos, rendered (#772): its text as the page shows
-// it, Mermaid diagrams drawn, as GitHub's rich diff does. Unlike GitHub,
-// rendered by default: a spec is read, not diffed. «Código» goes back to
-// the diff, per file, while the page is open.
+// it, Mermaid diagrams drawn, as GitHub's rich diff does. Like GitHub, the
+// diff shows first: «Vista» renders it, per file, while the page is open.
 
 export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 
@@ -25,7 +24,7 @@ const subscribe = (fn: () => void) => {
 
 // How the file shows: `key` is the item's and the file's.
 export function useMdMode(key: string): [Mode, (mode: Mode) => void] {
-  const mode = useSyncExternalStore(subscribe, () => modes.get(key) ?? 'view');
+  const mode = useSyncExternalStore(subscribe, () => modes.get(key) ?? 'code');
 
   return [
     mode,
