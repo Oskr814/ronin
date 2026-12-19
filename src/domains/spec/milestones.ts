@@ -10,12 +10,15 @@ import type { SpecSession } from './store.js';
 // stays in ronin. Asked for: In Progress, ronin assigned, and a comment
 // with the link to the conversation. Its pull request open: In Review, with
 // the decisions. Stopped: back to how it was, unassigned, said so; a
-// delegated issue that was becoming a spec stays ronin's, blocked. The
+// delegated issue that was becoming a spec stays ronin's, blocked; stopped
+// because its issue closes (`closing`), it says only that. The
 // merge and the slices go as they always did. In the active repo; a
 // failure is logged, never the conversation's.
 
 export type Milestone =
-  { kind: 'started'; by: string } | { kind: 'pr'; number: number; url: string; decisions: string } | { kind: 'stopped'; by: string; delegated?: boolean };
+  | { kind: 'started'; by: string }
+  | { kind: 'pr'; number: number; url: string; decisions: string }
+  | { kind: 'stopped'; by: string; delegated?: boolean; closing?: boolean };
 
 export async function workTargetOf(db: Db, session: Pick<SpecSession, 'workId' | 'issueNumber'>): Promise<WorkTarget | null> {
   if (!session.workId) return null;
@@ -58,6 +61,8 @@ export function milestoneComment(session: Pick<SpecSession, 'item'>, m: Mileston
       `El spec está en el pull request [#${m.number}](${m.url}), como draft. Aprobarlo arranca las slices.`,
       ...(m.decisions ? [`Decisiones:\n\n${m.decisions}`] : []),
     ].join('\n\n');
+
+  if (m.closing) return `${m.by} detuvo el spec para cerrar el issue.`;
 
   return m.delegated
     ? `${m.by} detuvo el spec: el issue sigue delegado a ronin, bloqueado hasta que se responda lo que preguntó.`

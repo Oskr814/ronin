@@ -263,13 +263,13 @@ export function Item({ id }: { id: string }) {
   const actions = menuActions(v.detail?.data?.actions, hosted, v.doc);
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
-  // A spec going on (#1086): Abrir el pull request and Detener, next to Acciones.
+  // A spec going on (#1086): opening its pull request, next to Acciones.
   const specHead = can ? specHeadActions(v.detail?.data) : [];
   const headEl =
     specHead.length > 0 ? (
       <>
         {specHead.map((a) => (
-          <button key={a.id} className={`btn-s${a.id === 'spec-pr' ? ' primary' : ''}`} data-action={a.id} title={a.help} onClick={() => pick(a)}>
+          <button key={a.id} className="btn-s primary" data-action={a.id} title={a.help} onClick={() => pick(a)}>
             {a.label}
           </button>
         ))}

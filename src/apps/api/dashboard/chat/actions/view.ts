@@ -33,6 +33,16 @@ export interface ChatActionView {
   spec?: { session: string; after: number };
 }
 
+// What the page no longer has: a card of it still kept in `chat_actions`
+// with something to press shows closed, and says what does it now.
+const RETIRED: Record<string, string> = { 'spec-stop': 'Ya no existe: el spec se detiene al cerrar su issue, desde Acciones.' };
+
+function closedIfRetired(row: ChatAction): ChatAction {
+  const why = RETIRED[row.action];
+
+  return why && (row.status === 'pending' || row.status === 'failed') ? { ...row, status: 'cancelled', error: why } : row;
+}
+
 function outcomeOf(action: ChatAction): string | undefined {
   switch (action.status) {
     case 'done':
@@ -65,7 +75,8 @@ function linksOf(created: unknown): Array<{ id: string; label: string }> {
   );
 }
 
-export function chatActionView(action: ChatAction, login: string): ChatActionView {
+export function chatActionView(row: ChatAction, login: string): ChatActionView {
+  const action = closedIfRetired(row);
   const card = action.card ?? { title: action.name, button: action.name, notes: [] };
   const outcome = outcomeOf(action);
   const url = typeof action.result?.url === 'string' && action.result.url ? action.result.url : undefined;

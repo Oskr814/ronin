@@ -162,7 +162,7 @@ async function decideBig(seen: PortalRequest, input: DevDecisionInput): Promise<
   return closed;
 }
 
-// Its issue's spec, if one is going on: stopped, as «Detener el spec» does.
+// Its issue's spec, if one is going on: stopped, since its issue closed.
 async function stopSpecOf(r: PortalRequest, by: string): Promise<void> {
   const db = getDb();
   const issue = r.issue ? String(r.issue.number) : r.work ? branchIdOf(r.work.key) : null;

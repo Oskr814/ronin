@@ -167,6 +167,13 @@ export async function markPrReady(number: number): Promise<void> {
   await repo.code.updateChange(repo.change(number), { draft: false });
 }
 
+// Closed without merging; one already closed stays so.
+export async function closePr(number: number): Promise<void> {
+  const repo = await activeCode();
+
+  await repo.code.closeChange(repo.change(number), null);
+}
+
 export type RoninStatusState = ChangeStatus['state'];
 
 // ronin's own status on the head (ronin/review by default): what it's doing

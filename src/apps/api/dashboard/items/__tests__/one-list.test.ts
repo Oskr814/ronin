@@ -29,6 +29,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({
 const close = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
 vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ close }) }));
 
+vi.mock('@apps/api/dashboard/spec/stop.js', () => ({ stopSpecOf: async () => {} }));
+
 const { runAction } = await import('../actions.js');
 const { actionsOf } = await import('../service/detail.js');
 

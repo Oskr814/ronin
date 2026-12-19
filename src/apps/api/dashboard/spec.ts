@@ -16,7 +16,6 @@ import { isAskMark, listAsks } from '@domains/spec/prototype-asks.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
 import { limited, readForm } from './form.js';
 import { askSpec, MAX_SPEC_TEXT as MAX_TEXT } from './spec/ask.js';
-import { stopSpecSession } from './spec/stop.js';
 import { specOffered } from './spec/offered.js';
 import { askMessages } from './spec/thread.js';
 
@@ -30,7 +29,6 @@ import { askMessages } from './spec/thread.js';
 //   GET  /api/spec/<id>/attachments/<n>/<i>  a file attached to a message
 //   POST /api/spec/<id>/pr       asks for its pull request: the process checks the spec first
 //   POST /api/spec/<id>/interrupt  stops the answer under way; the spec goes on (#931)
-//   POST /api/spec/<id>/stop     stops it
 //   GET  /api/spec/<id>/prototypes/<n>/patch  a prototype's draft change (#801)
 //   GET  /api/spec/<id>/prototypes/<n>/html   a prototype's page, its last version (#931)
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
@@ -212,16 +210,6 @@ export function specRoutes() {
         if (session.status === 'closed' || !working) return c.json({ error: 'ronin no está respondiendo' }, 409);
         interruptAnswer(db, session, c.env.session.login);
         log.info(`tablero: ${c.env.session.login} detuvo la respuesta del spec de ${session.issueKey}`);
-
-        return c.json({ ok: true }, 200);
-      })
-      .post('/:id/stop', async (c) => {
-        const got = await seen(c);
-        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-        const { db, session } = got;
-        const refused = refusal(c, c.env.access, session.repo, 'acciones');
-        if (refused) return refused;
-        await stopSpecSession(db, { login: c.env.session.login, access: c.env.access }, session);
 
         return c.json({ ok: true }, 200);
       })

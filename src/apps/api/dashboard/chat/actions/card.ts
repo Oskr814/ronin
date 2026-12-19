@@ -21,12 +21,10 @@ const VERBS: Record<string, string> = {
   // A blocked work taken up again without an answer (#1085).
   unblock: 'Retomar',
   'rerun-checks': 'Relanzar los checks fallidos de',
-  // An issue's spec going on (#1086).
-  'spec-stop': 'Detener el spec de',
 };
 
 // The ones done to the issue, not to its change.
-const ON_ISSUE = new Set(['assign', 'unblock', 'spec', 'spec-stop']);
+const ON_ISSUE = new Set(['assign', 'unblock', 'spec']);
 
 // The ones whose label already says all: it names what they act on.
 const WHOLE = new Set(['retry-writes']);

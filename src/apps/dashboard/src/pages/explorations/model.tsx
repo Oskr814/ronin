@@ -91,17 +91,19 @@ export function XplHead({ r, buttons, pill, compact }: { r: Row; buttons?: React
       </div>
       <div className="row">
         <h1>{r.app}</h1>
-        {buttons}
-        {session.can(r.repo, 'acciones') && (
-          <button
-            className={`act-btn${compact ? ' hide-m' : ''}`}
-            disabled={Boolean(why)}
-            title={why ?? undefined}
-            onClick={() => shell.exploreNow(r.repo, r.app)}
-          >
-            Explorar ahora
-          </button>
-        )}
+        <div className="hbtns">
+          {buttons}
+          {session.can(r.repo, 'acciones') && (
+            <button
+              className={`act-btn${compact ? ' hide-m' : ''}`}
+              disabled={Boolean(why)}
+              title={why ?? undefined}
+              onClick={() => shell.exploreNow(r.repo, r.app)}
+            >
+              Explorar ahora
+            </button>
+          )}
+        </div>
       </div>
       <div className="state">
         {pill}

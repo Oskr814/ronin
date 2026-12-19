@@ -4,6 +4,7 @@ import { SourceSwitch } from '../LiveFiles.js';
 import type { PrFile } from '../diff.js';
 import type { PrFiles } from '../model.js';
 import { prefs, saveDiffMode } from '../prefs.js';
+import { measureToolbar } from '../toolbarHeight.js';
 import type { Present } from '../usePresent.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
 import { PresentButton } from './PresentButton.js';
@@ -83,7 +84,7 @@ export function Toolbar({
   };
 
   return (
-    <div className="ftool">
+    <div className="ftool" ref={measureToolbar}>
       <TreeButton tree={tree} setTree={setTree} />
       <CommitPicker item={item.id} repo={item.repo} />
       <SourceSwitch item={item} prCount={files.length} />

@@ -61,12 +61,10 @@ const acts = vi.hoisted(() => ({
   commentOn: vi.fn((on: unknown) => (on === 'issue' ? 'issue' : 'pr')),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
-// Detener el spec (#1086): what its button at the head runs.
-const stops = vi.hoisted(() => ({ stopSpecOf: vi.fn(async () => {}) }));
-vi.mock('@apps/api/dashboard/spec/stop.js', () => stops);
 
 const { takeChatAction } = await import('../actions/take.js');
 const { chatRoutes } = await import('../routes.js');
+const { chatActionView } = await import('../actions/view.js');
 const { ORPHAN, startChatActionListener } = await import('../actions/listener.js');
 
 const LABELS: Record<string, string> = {
@@ -79,7 +77,6 @@ const LABELS: Record<string, string> = {
   preview: 'Levantar una preview',
   'preview-stop': 'Bajar la preview',
   assign: 'Delegar a ronin',
-  'spec-stop': 'Detener el spec',
   comment: 'Comentar',
 };
 const listed = (id: string, over: Partial<ActionView> = {}) => ({
@@ -99,7 +96,6 @@ const CARDS: Array<[ChatActionName, Record<string, unknown>]> = [
   ['pr.close', { reason: 'Se resuelve con otro enfoque' }],
   ['work.delegate', { text: 'Empieza por el cupón' }],
   ['spec.approve', {}],
-  ['spec.stop', {}],
 ];
 const ON_COMMIT = new Set(['approve', 'approve-spec', 'request-changes', 'merge']);
 
@@ -336,18 +332,35 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     expect(acts.commentFor).not.toHaveBeenCalled();
   });
 
-  it('stops the issue’s spec once who asked confirms it, as Detener does (#1086)', async () => {
+  it('shows closed a card kept from before of an action the page no longer has, and does nothing when it is confirmed', async () => {
     // Arrange
-    offer('spec-stop');
-    const card = await asked('spec.stop');
+    const old = async (status: 'pending' | 'failed') => {
+      const row = await askChatAction(db!, {
+        conversationId: conversation,
+        messageN: message,
+        repo: REPO,
+        item: ITEM,
+        name: 'spec.stop',
+        action: 'spec-stop',
+        input: {},
+        askedBy: 'persona',
+      });
+      await moveChatAction(db!, row.id, ['asking'], status, { card: { title: 'Detener el spec del issue #12', button: 'Detener el spec', notes: [] } });
+
+      return (await getChatAction(db!, row.id))!;
+    };
+    const waiting = await old('pending');
+    const failed = await old('failed');
 
     // Act
-    const confirmed = await click(card.id, 'confirm');
+    const views = [waiting, failed].map((row) => chatActionView(row, 'persona'));
+    const confirmed = await click(waiting.id, 'confirm');
 
     // Assert
-    expect(card.card?.title).toBe('Detener el spec del issue #12');
-    expect(confirmed.body).toMatchObject({ status: 'done' });
-    expect(stops.stopSpecOf).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), ITEM);
+    const closed = { status: 'cancelled', canConfirm: false, outcome: 'Ya no existe: el spec se detiene al cerrar su issue, desde Acciones.' };
+    expect(views).toEqual([expect.objectContaining(closed), expect.objectContaining(closed)]);
+    expect(confirmed).toMatchObject({ status: 409, body: { status: 'stale' } });
+    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
   });
 
   it('lets only who asked confirm or cancel it', async () => {

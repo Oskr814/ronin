@@ -64,8 +64,8 @@ export interface ConversationInit {
   change?: { one: string };
   // What was said in the issue's chat after `since` (talk.ts); all of it, with null.
   talk?: (since: string | null) => Promise<string | null>;
-  // What the agent may ask for with `ronin-act` (#1086): Aprobar el spec and
-  // Detener, as the chat's session does, and how its cards ended.
+  // What the agent may ask for with `ronin-act` (#1086): Aprobar el spec,
+  // as the chat's session does, and how its cards ended.
   actions?: { asking(asked: ChatAsked | null): void; news(conversation: string, since: string): Promise<string[]> };
 }
 

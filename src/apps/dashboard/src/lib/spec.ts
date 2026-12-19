@@ -90,10 +90,6 @@ export async function interruptSpec(id: string): Promise<void> {
   await post(`/api/spec/${encodeURIComponent(id)}/interrupt`, '{}');
 }
 
-export async function stopSpec(id: string): Promise<void> {
-  await ok(client.api.spec[':id'].stop.$post({ param: { id } }));
-}
-
 // Why these files can't go, before sending: the same rules as the API's.
 export function attachRefusal(files: File[]): string | null {
   if (files.length > MAX_FILES) return `Se adjuntan hasta ${MAX_FILES} archivos por mensaje.`;
