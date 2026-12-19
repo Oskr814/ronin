@@ -22,7 +22,6 @@ import { contents, contentState, dropOldContents, useShowMore } from './useShowM
 import { useFilesApi } from './useFilesApi.js';
 import { useThreadActions } from './useThreadActions.js';
 import { useComposer } from './useComposer.js';
-import { usePresent } from './usePresent.js';
 import { useFileNav } from './useFileNav.js';
 import { useCardCalls } from './useCardCalls.js';
 import { FileCard } from './components/FileCard.js';
@@ -103,8 +102,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   // The list opens by itself while there are changes to send or discard: it took the place of their panel.
   const [roninList, setRoninList] = useViewState<boolean | null>(`files:${key}:rn`, null);
   const roninOpen = roninAsked.length > 0 && (roninList ?? changesShown(changes));
-  // Asking ronin to present the PR (#898, part 3): what it leaves are the findings (#1149).
-  const present = usePresent(key, data, api.failed);
   const all = useMemo(() => inFolderOrder(data?.files ?? []), [data]);
   // «Con ronin» (#960): only the files something was asked about, in the tree and the diffs.
   const files = onlyRonin && roninOn.size ? all.filter((f) => roninOn.has(f.path)) : all;
@@ -265,13 +262,10 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             tree={tree}
             setTree={setTree}
             findings={fx.total}
-            present={present}
-            presentAfterReview={Boolean(v.detail?.data?.internalReviewPending)}
             ronin={roninAsked.length}
             roninOpen={roninOpen}
             toggleRonin={() => setRoninList(!roninOpen)}
             seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
-            canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             arrived={arrived}
             redraw={redraw}
@@ -300,7 +294,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
         {!isMobile() && (
           <Rail findings={fx.all} threads={openThreads(data.threads)} go={fx.goFinding} goThread={(t) => go(t.path, undefined, `[data-thread="${t.id}"]`)} />
         )}
-        <FindingPopover ref={fx.pop} findings={fx.all} order={fx.order} canResolve={canAsk} step={fx.step} toggle={fx.toggle} />
+        <FindingPopover
+          ref={fx.pop}
+          findings={fx.all}
+          order={fx.order}
+          canResolve={canAsk}
+          step={fx.step}
+          toggle={fx.toggle}
+          {...(canAsk ? { chat: fx.chat } : {})}
+        />
       </div>
     </AskContext.Provider>
   );

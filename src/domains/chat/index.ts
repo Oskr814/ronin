@@ -57,6 +57,7 @@ export type {
   ChatOffer,
   ChatRef,
   CommentRef,
+  FindingRef,
   Conversation,
   ConversationKind,
   HistoryEntry,

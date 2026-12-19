@@ -119,6 +119,16 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  // Findings on the code (#1149, part 3): no button, only the chat asks for them.
+  'pr.analyze': {
+    summary:
+      'Pide a ronin analizar el pull request: lee el diff y deja hasta 8 hallazgos subrayados en sus líneas, en Archivos. Con `focus`, en qué fijarse sobre todo, con las palabras de la persona. Se pide en el momento y tarda unos minutos: al terminar, ronin dice en esta conversación cuántos dejó. Responde en una línea que empezó, sin adelantar hallazgos.',
+    input: z
+      .object({
+        focus: z.string().trim().min(1).max(300).optional().describe('En qué fijarse sobre todo, si la persona lo dijo («las validaciones de fechas»)'),
+      })
+      .strict(),
+  },
   'preview.up': {
     summary:
       'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba. Se hace en el momento.',
@@ -298,6 +308,8 @@ export const CHAT_ACTION_OF = {
   // A card unless all go to the person's pending review (chat/actions/take.ts).
   'comment.reply': { action: 'reply-comment', card: true },
   'comment.post': { action: 'comment', card: true },
+  // Offered to the chat only (apps/api/dashboard/chat/offered.ts): no button of the page (#1149).
+  'pr.analyze': { action: 'analyze', card: false },
   'preview.up': { action: 'preview', card: false },
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },

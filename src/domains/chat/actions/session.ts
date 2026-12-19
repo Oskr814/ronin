@@ -82,6 +82,8 @@ const DONE_STEPS: Record<string, string> = {
   'resolve-thread': 'Resolvió una conversación del código',
   // Without a card: into the person's pending review (#1080).
   'reply-comment': 'Sumó las respuestas a tu revisión pendiente',
+  // Its findings come later: ronin says how many when the analysis ends (#1149).
+  analyze: 'Pidió el análisis del pull request',
   preview: 'Levantó la preview',
   'preview-stop': 'Bajó la preview',
   // With the person's answer (#1085): a card, without one, ends on its click.

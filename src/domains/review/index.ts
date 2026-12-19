@@ -24,7 +24,7 @@ export { findPrsNeedingReview } from './external.js';
 export { ownPrGeneralComments } from './general.js';
 export { runInternalReview } from './internal.js';
 export { getFinding, listFindings, reanchor, reopenFinding, resolveFinding } from './findings/store.js';
-export { latestPresentation, requestPresentation } from './present/store.js';
+export { lastAskedInChat, latestPresentation, requestPresentation, tellChatToo } from './present/store.js';
 export { presentOwnPr } from './present/own.js';
 export type { PresentationRow } from './present/types.js';
 export type { FindingKind, StoredFinding } from './findings/types.js';

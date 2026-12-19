@@ -14,6 +14,7 @@ import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/
 import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
 import { chatModelName, modelsOf } from './models.js';
+import { findingsLeftOfMessage } from './analysis-note.js';
 import { previewFailureOf } from './preview-failed.js';
 import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
 
@@ -37,6 +38,7 @@ export interface Viewed {
 
 function shown(conversation: string, m: ChatMessage): ChatMessageView {
   const preview = previewFailureOf(m);
+  const findings = findingsLeftOfMessage(m);
 
   return {
     id: String(m.n),
@@ -59,6 +61,7 @@ function shown(conversation: string, m: ChatMessage): ChatMessageView {
     ...(m.refs.length ? { refs: m.refs } : {}),
     ...(m.card ? { card: m.card } : {}),
     ...(preview ? { preview } : {}),
+    ...(findings ? { findings } : {}),
   };
 }
 

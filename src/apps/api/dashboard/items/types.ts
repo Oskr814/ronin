@@ -45,7 +45,9 @@ export type ActionId =
   | 'resolve-thread'
   | 'reply-comment'
   // The box under the issue's or PR's conversation (#959): a comment as the person.
-  | 'comment';
+  | 'comment'
+  // Findings on a PR's code (#1149, part 3): only the chat asks for them, no button.
+  | 'analyze';
 
 export interface ActionView {
   id: ActionId;

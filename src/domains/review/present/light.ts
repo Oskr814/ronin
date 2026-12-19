@@ -130,7 +130,16 @@ export function parseLight(reply: string, files: ChangedFile[]): Presentation {
     const { snippet, wrong } = lines ? snippetOn(file, lines.from, old, x.snippet) : { wrong: false };
     if (wrong && lines) dropped.push(`hallazgo "${title}": su fragmento no está en la línea ${lines.from}, queda la línea entera`);
 
-    findings.push({ path, ...(lines ? { ...lines, ...(old ? { old: true } : {}) } : {}), ...(snippet ? { snippet } : {}), kind, title, text: body });
+    findings.push({
+      path,
+      ...(lines ? { ...lines, ...(old ? { old: true } : {}) } : {}),
+      ...(snippet ? { snippet } : {}),
+      kind,
+      title,
+      text: body,
+      // About what the person asked to look at (#1149, part 3).
+      ...(x.focus === true ? { focus: true } : {}),
+    });
   }
 
   // The gravest first, in the agent's order within a kind; the rest past the cap go.

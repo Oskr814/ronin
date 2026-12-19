@@ -1,10 +1,12 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { addChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
 import { useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { fileAnchor, type PrFile } from '../diff.js';
 import { toolbarHeight } from '../toolbarHeight.js';
 import { byFile, inDiffOrder, isPending, pendingByFile, useFindings, useFindingToggle, type Finding } from './model.js';
 import type { PopHandle } from './Popover.js';
 import { stepFinding } from './step.js';
+import { findingRef, takeFindingJump } from './chat.js';
 
 // What Archivos does with a PR's findings (#1149, part 2): read them, each
 // file's, how many are still to resolve, going from one to the next (n/p),
@@ -48,13 +50,23 @@ export function useFindingsView({ key, files, on, go, failed }: Args) {
     const f = order.find((x) => x.id === s.id);
     if (f) goFinding(f);
   };
+  // Agregar al chat (part 3): a chip in the chat's box, with the diff around it.
+  const chat = (f: Finding) => addChatRef(key, findingRef(f, files));
+
+  // A chip of the chat asked to go to one: once the findings are read. No deps: it looks on every render, and takes it once.
+  useEffect(() => {
+    const id = takeFindingJump(key, read ? all.map((f) => f.id) : null);
+    const f = id ? all.find((x) => x.id === id) : undefined;
+    if (f) goFinding(f);
+  });
+
   const toggle = (f: Finding, resolve: boolean) => {
     toggleOne(f, resolve, me).catch((e: unknown) => {
       if (!failed(e)) shell.toast(`No se pudo ${resolve ? 'resolver' : 'volver a abrir'} el hallazgo: ${(e as Error).message}`);
     });
   };
 
-  return { all, order, perFile, pending, total, pop, step, toggle, goFinding, close: () => pop.current?.close() ?? false };
+  return { all, order, perFile, pending, total, pop, step, toggle, chat, goFinding, close: () => pop.current?.close() ?? false };
 }
 
 // The first finding of the order at or under the top of the view; one whose

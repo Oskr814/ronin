@@ -3,6 +3,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { itemParam } from '@apps/dashboard/src/pages/item/model.js';
 import type { PrFile } from '../diff.js';
 import type { FindingKind, StoredFinding } from '@domains/review/findings/types.js';
+import { FINDING_NAMES } from '@ui/components/conversation/ref-label.js';
 
 // A PR's findings in Archivos (#1149, part 2): read from the API, placed on
 // the head's diff, each underlined on its piece of code; resolved or opened
@@ -47,16 +48,8 @@ export function useFindingToggle(key: string) {
   };
 }
 
-// What each kind is called, and the order of gravity (the API's FINDING_KINDS).
-export const KIND_NAME: Record<FindingKind, string> = {
-  bug: 'posible error',
-  risk: 'riesgo',
-  behavior: 'cambio de comportamiento',
-  decision: 'decisión',
-  assumption: 'supuesto',
-  shortcut: 'atajo',
-  covered: 'abordado',
-};
+// What each kind is called, as the chat's chips say it too, and the order of gravity (the API's FINDING_KINDS).
+export const KIND_NAME = FINDING_NAMES as Record<FindingKind, string>;
 const GRAVITY: FindingKind[] = ['bug', 'risk', 'behavior', 'decision', 'assumption', 'shortcut', 'covered'];
 
 // Still to look at: open, or stale (its line changed). A «covered» mark is never pending.
