@@ -1,19 +1,21 @@
 import { resolve } from 'node:path';
-import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction, PREVIEW_EXEC } from '@platform/actions/catalog/chat.js';
 import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ChatOffer } from '../types.js';
 import { noteGap, type NewGap } from './gaps.js';
+import type { PreviewExec } from './preview.js';
 import { askChatAction, decidedSince, type ChatAction, type ChatActionSpec } from './store.js';
 import { waitChatAction } from './wait.js';
 
 // What a session of the chat asks for with `ronin-act` (#1081, 3.8): each
 // call is a row in `chat_actions`, for the API to check against the page's
 // list of who wrote the message and do or leave as a card. The session
-// never does it itself, and never confirms a card: only the person does,
-// from the page. Its server lives as long as the session.
+// never does it itself, but for a command in the item's preview
+// (preview.ts), and never confirms a card: only the person does, from the
+// page. Its server lives as long as the session.
 
 const ACTIONS_BIN_DIR = resolve('bin');
 
@@ -70,6 +72,9 @@ export interface ChatActionsOptions {
   onDone?: (step: string) => void;
   // Read when a gap is kept: the chat's model may change between turns.
   by?: ChatBy;
+  // Runs `app.exec` on the item's preview (preview.ts), in its repo's
+  // context. Only an item's chat has it: without it, it's never allowed.
+  execInPreview?: (asked: PreviewExec) => Promise<{ exitCode: number; output: string }>;
 }
 
 // What has no card is a step of the answer: what it did.
@@ -147,11 +152,22 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     checkout: () => Promise.reject(new ActionRefused('sin git: solo lo que ofrece la página')),
     ...(opts.fromRun ? { fromRun: opts.fromRun } : {}),
     onNotAllowed: async (name) => {
+      // Not something ronin can't do: its preview isn't up.
+      if (name === PREVIEW_EXEC && opts.execInPreview) return;
       if (rejected.has(name)) return;
       rejected.add(name);
       await keepGap({ asked: null, why: 'rejected', would: null, action: name });
     },
     execute: async (action) => {
+      // Allowed only in a turn whose person the page offered it (asking).
+      const preview = asked?.offered.find((o) => o.action === PREVIEW_EXEC)?.item;
+      if (action.name === PREVIEW_EXEC && asked && preview && opts.execInPreview) {
+        const done = await opts.execInPreview({ item: preview, by: asked.by, input: action.input });
+        log.info(`[${opts.label}] corrió un comando en la preview de ${preview}, a pedido de ${asked.by} (código ${done.exitCode})`);
+
+        return { ...done };
+      }
+
       // tone: keep, an answer to the agent.
       if (!asked || !isChatAction(action.name)) throw new ActionRefused('nadie pidió nada en este turno');
       if (action.name === GAP_NOTE) {
@@ -196,7 +212,8 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       rejected = new Set();
       // The same array the scope has: only what the page offers who wrote it, and noting what ronin can't do.
       const offered = next ? chatActionsFor(next.offered.map((o) => o.action)).filter((name) => offers(next, name)) : [];
-      allowed.splice(0, allowed.length, ...offered, ...(next ? [GAP_NOTE] : []));
+      const onPreview: ActionName[] = next && opts.execInPreview && offers(next, PREVIEW_EXEC) ? [PREVIEW_EXEC] : [];
+      allowed.splice(0, allowed.length, ...offered, ...onPreview, ...(next ? [GAP_NOTE] : []));
     },
   };
 }

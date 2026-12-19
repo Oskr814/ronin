@@ -1,4 +1,4 @@
-import { CHAT_ACTION_OF, CHAT_ACTION_NAMES } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, PREVIEW_EXEC } from '@platform/actions/catalog/chat.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
@@ -50,6 +50,11 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
   if (ctxs[0]) for (const name of READ_ACTIONS) offered.set(name, idOf(ctxs[0]));
   // A new issue (#1086), as the «+» of the repo offers it on every page: it says it comes from here.
   if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
+  // The data of the preview the page shows, while it's up, to who may act
+  // there: the session runs it (domains/chat/actions/preview.ts).
+  for (const { entry, detail } of ctxs)
+    if (detail.preview && !detail.preview.paused && !offered.has(PREVIEW_EXEC) && can(who.access, entry.productRepo, 'acciones'))
+      offered.set(PREVIEW_EXEC, `${entry.productRepo}#${detail.preview.prNumber}`);
 
   return [...offered].map(([action, item]) => ({ action, item }));
 }

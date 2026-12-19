@@ -246,6 +246,8 @@ export interface ItemDetail {
 
 export interface PreviewDetail {
   prNumber: number;
+  // Its app stopped, with its data kept; without it, it's up.
+  paused?: boolean;
   users: PreviewUser[];
   data?: PreviewData;
   // What followed /preview: what was asked to be prepared.

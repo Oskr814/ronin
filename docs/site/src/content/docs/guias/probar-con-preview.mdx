@@ -56,6 +56,15 @@ Con la preview arriba, levantarla de cero se hace desde el menú **Acciones** o 
 - **Lo que escriben:** se basa en la cabeza del pull request. Lo que el pull request cambió queda *a verificar* para los demás mientras no se mergee. Al mergearse, la rama base tiene los mismos archivos y la entrada vale para todos.
 - **Por defecto:** viene apagada en las previews.
 
+## Cambiar los datos de la preview
+
+Con la preview arriba, pídele a ronin en el chat de la ficha, o en el de la preview, lo que hace falta en sus datos: «prende el flag de cupones», «deja vencido el último pedido», «¿qué rol tiene este usuario?». Lo hace en el momento, sin levantarla otra vez y sin una tarjeta que confirmar, en **Preguntar** y en **Cambiar**. La respuesta dice qué cambió, y entre sus pasos queda *Corrió un comando en la preview*.
+
+- **Quién:** cualquier persona con permiso de acciones en el repositorio, aunque la preview la haya levantado otra.
+- **Solo en la preview:** cambia su base, no el código. No es un commit, y se pierde si la preview se levanta de cero. Para que quede, pide ese dato al levantarla: ronin lo prepara junto con los demás.
+- **Con la preview pausada o sin levantar,** primero se levanta. Una pausada vuelve con los datos que tenía.
+- **Un flag que es una variable de entorno** no está en los datos y no se prende así.
+
 ## Pedir cambios en la preview
 
 Para iterar sobre algo visual (un margen, un color, un orden) mirando la aplicación. Toda preview arriba trae el chat de ronin: la URL del chip de la preview la abre con el chat flotando sobre la aplicación, sin nada más que abrir. Es la misma conversación del issue y su pull request que ves en el tablero ([el chat](/ronin/empezar/el-tablero/#a-la-derecha-el-chat-con-ronin)): lo que se escribe en uno aparece en el otro, con las mismas respuestas y las mismas tarjetas.
@@ -77,10 +86,10 @@ Lo que conviene saber:
 - **El chat empieza minimizado,** como el sello de ronin en una esquina: se abre con un clic y se minimiza con su botón. Abierto o minimizado, y de qué lado, se mantiene al pasar de una página a otra en la misma pestaña.
 - **Para ocultar el chat entero,** con el sello, y volver a mostrarlo: <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>R</kbd> (<kbd>Option</kbd> <kbd>Shift</kbd> <kbd>R</kbd> en Mac). Sirve para ver la página limpia o sacar una captura. Oculto sigue en las demás páginas de la pestaña hasta que lo vuelves a mostrar.
 - **Si el issue tiene un spec,** su conversación se ve también aquí, en su lugar, con los cambios que se pidieron en sus prototipos. Lo que se escribe desde la preview va al chat del issue, no al spec: cambia la aplicación. Se ven los últimos 60 mensajes; los anteriores están en el tablero.
-- **También se le puede preguntar,** en **Preguntar**: cómo funciona algo o por qué se ve así. Contesta desde el código, sin cambiar nada.
+- **También se le puede preguntar,** en **Preguntar**: cómo funciona algo o por qué se ve así. Contesta desde el código, sin cambiarlo.
 - **La respuesta aparece mientras ronin escribe,** cada dos segundos, con el paso en curso debajo. En el tablero se ve letra por letra.
 - **Las tarjetas:** desde la preview se confirman las de la preview, como bajarla. Las demás (aprobar, mergear, responder un comentario) dicen **Se confirma en el tablero ↗**: la página de la preview corre el código del pull request.
-- **También ajusta los datos de la preview:** que un registro cambie de estado o que un usuario tenga otro rol. ronin lo cambia en la base de la preview, no en el código: no es un commit, y se pierde si la preview se levanta de cero.
+- **También ajusta los datos de la preview,** en cualquiera de los dos modos ([Cambiar los datos de la preview](#cambiar-los-datos-de-la-preview)).
 - **También abre issues:** «crea un issue para…» en el chat abre uno en el tracker del repositorio, con la página y la conversación, como se cuenta en [Pedirle un issue](/ronin/guias/revisar-un-pr/#preguntar-sobre-unas-líneas).
 - **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en el panel de la preview, y en la lista **ronin · N** de Archivos, y se envían o se descartan desde ahí.
 - **La preview es de quien la levantó:** solo esa persona pide cambios desde el chat de la preview, en **Cambiar**. Si otra persona la vuelve a levantar, pasa a ser de ella. Las demás personas que pueden escribir en el repositorio (el permiso de acciones) leen la conversación y preguntan, en **Preguntar**, y la caja dice de quién es la preview; quien no tiene ese permiso ve el chat en solo lectura. Desde el chat del tablero, **Cambiar** sigue como siempre. Quien abre la URL a mano, sin pasar por el tablero, ve la preview como siempre, sin el chat. Como en el tablero, una persona a la vez tiene cambios sin enviar en un pull request: si es otra, el chat lo dice y solo deja preguntar.
