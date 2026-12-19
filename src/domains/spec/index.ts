@@ -5,7 +5,7 @@
 
 export { AttachmentRefused, keepAttachments, refusalOf } from './attachments.js';
 export { launchPrototypeWorker } from './issue-prototype.js';
-export { interruptAnswer, start, stop, sweepSpecs, wake } from './lifecycle.js';
+export { interruptAnswer, start, stop, stopToClose, sweepSpecs, wake } from './lifecycle.js';
 export { announce, conversationUrl } from './milestones.js';
 export { addAsk, listAsks } from './prototype-asks.js';
 export type { AskPick, PrototypeAsk } from './prototype-asks.js';

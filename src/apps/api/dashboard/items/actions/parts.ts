@@ -1,4 +1,4 @@
-import type { ActionDraft, ItemDetail } from '../types.js';
+import type { ActionDraft, ItemDetail, RepoGithub } from '../types.js';
 
 // The actions that several kinds of item share: the writes that didn't go
 // out, Destrabar, closing a work, and an issue nobody delegated yet.
@@ -91,10 +91,29 @@ export function pausedUnblock<T extends ActionDraft>(action: T, paused: unknown)
   return paused ? { ...action, primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' } : action;
 }
 
+export type OpenSpec = NonNullable<RepoGithub['specs']>[number];
+
+// What closing the issue does to what it has open: its spec stops, with its
+// pull request (spec/stop.ts); any other pull request stays.
+export function closingNote(pr: number | undefined, spec: OpenSpec | undefined): string {
+  const specPr = spec?.prNumber ?? undefined;
+  const closes = specPr !== undefined ? `cierra su pull request #${specPr} sin mergearlo` : 'borra el borrador';
+  const stops = spec ? ` También detiene el spec en curso: ${closes}, y la conversación queda en el issue.` : '';
+  const stays = pr !== undefined && pr !== specPr ? ` El pull request #${pr} queda abierto: para cerrarlo también, usa Cerrar en el pull request.` : '';
+
+  return stops + stays;
+}
+
 // Closing one of ronin's works (B5c): done, once it started, or discarded.
 // `target`, the issue's number where the dashboard comments the reason.
-export function closeWorkActions(work: { status: string }, target: number | undefined, tracker: string, pr: number | undefined): Array<ActionDraft> {
-  const prs = pr !== undefined ? ` El pull request #${pr} queda abierto: para cerrarlo también, usa Cerrar en el pull request.` : '';
+export function closeWorkActions(
+  work: { status: string },
+  target: number | undefined,
+  tracker: string,
+  pr: number | undefined,
+  spec: OpenSpec | undefined,
+): Array<ActionDraft> {
+  const open = closingNote(pr, spec);
   const why =
     target !== undefined
       ? {
@@ -114,7 +133,7 @@ export function closeWorkActions(work: { status: string }, target: number | unde
             label: 'Marcar como hecho',
             command: 'hecho',
             ...(target !== undefined ? { target } : {}),
-            help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como completado.${prs}`,
+            help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como completado.${open}`,
             ...why,
           },
         ]
@@ -124,7 +143,7 @@ export function closeWorkActions(work: { status: string }, target: number | unde
       label: 'Descartar',
       command: 'descartar',
       ...(target !== undefined ? { target } : {}),
-      help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como no planeado.${prs}`,
+      help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como no planeado.${open}`,
       ...why,
     },
   ];

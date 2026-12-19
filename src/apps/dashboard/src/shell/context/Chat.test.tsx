@@ -506,21 +506,21 @@ describe("ronin's cards in the chat (#1081)", () => {
         activeAt: AT,
         endedAt: null,
       },
-      messages: [said(1, 'ana-dev', 'Detén el spec, lo retomamos la semana que viene'), said(2, 'ronin', 'Dejé la tarjeta para detenerlo.')],
+      messages: [said(1, 'ana-dev', 'Está bien así: apruébalo'), said(2, 'ronin', 'Dejé la tarjeta para aprobarlo.')],
       prototypes: [],
       earlier: 0,
     };
     // The issue had no conversation of the chat yet: the spec's first card opens it.
     await open('/northwind/shoppingcart/issues/14');
-    await screen.findByText('Dejé la tarjeta para detenerlo.');
+    await screen.findByText('Dejé la tarjeta para aprobarlo.');
     const live = sources.find((s) => s.url === '/api/events')!;
     chat = chatView({
       id: 'c5',
       actions: [
         card('k1', {
-          action: 'spec-stop',
-          title: 'Detener el spec del issue #14',
-          button: 'Detener el spec',
+          action: 'approve-spec',
+          title: 'Aprobar el spec del pull request #27',
+          button: 'Aprobar el spec',
           text: undefined,
           notes: [],
           after: null,
@@ -542,8 +542,8 @@ describe("ronin's cards in the chat (#1081)", () => {
 
       return cardOf('k1')!;
     });
-    expect(k1.previousElementSibling?.textContent).toContain('Dejé la tarjeta para detenerlo.');
-    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Detener el spec']);
+    expect(k1.previousElementSibling?.textContent).toContain('Dejé la tarjeta para aprobarlo.');
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Aprobar el spec']);
   });
 
   it("shows a pending card after the answer, whole, with Cancelar and the page's button for who asked", async () => {

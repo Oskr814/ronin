@@ -62,8 +62,8 @@ export interface ConversationInit {
   quotaWait: () => Promise<string | null>;
   // What the code integration calls a change (#611).
   change?: { one: string };
-  // What the agent may ask for with `ronin-act` (#1086): Aprobar el spec and
-  // Detener, as the chat's session does, and how its cards ended.
+  // What the agent may ask for with `ronin-act` (#1086): Aprobar el spec,
+  // as the chat's session does, and how its cards ended.
   actions?: { asking(asked: ChatAsked | null): void; news(conversation: string, since: string): Promise<string[]> };
 }
 

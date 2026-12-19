@@ -32,6 +32,7 @@ describe("a spec's milestones in the tracker", () => {
     });
     const stopped = milestoneComment(session, { kind: 'stopped', by: 'luis-qa' });
     const delegated = milestoneComment(session, { kind: 'stopped', by: 'luis-qa', delegated: true });
+    const closing = milestoneComment(session, { kind: 'stopped', by: 'luis-qa', closing: true });
 
     // Assert
     expect(started).toBe(
@@ -42,5 +43,6 @@ describe("a spec's milestones in the tracker", () => {
     );
     expect(stopped).toBe('luis-qa detuvo el spec: el issue vuelve a quedar sin tomar.');
     expect(delegated).toBe('luis-qa detuvo el spec: el issue sigue delegado a ronin, bloqueado hasta que se responda lo que preguntó.');
+    expect(closing).toBe('luis-qa detuvo el spec para cerrar el issue.');
   });
 });

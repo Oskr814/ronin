@@ -55,7 +55,7 @@ y la key en `.env` (*Linear → Settings → Security & access → Personal API 
 - **Hoy** suma el ciclo actual: cuántos issues están hechos, en review, bloqueados o sin empezar, el avance día por día, el desglose por proyecto y quién tiene lo que falta.
 - **Si no alcanzan los lugares** para agentes, ronin toma primero los issues del ciclo actual.
 - **Nuevo issue** deja elegir el proyecto y el ciclo. ronin se los pone apenas la sincronización lo crea en Linear.
-- **Un spec** se implementa en el mismo issue de donde salió, así que conserva su proyecto y su ciclo. Mientras se conversa, el issue está en un estado iniciado y asignado a ronin, con un comentario que enlaza la conversación; con su pull request abierto, en el de «review», con las decisiones; detenido, vuelve a como estaba.
+- **Un spec** se implementa en el mismo issue de donde salió, así que conserva su proyecto y su ciclo. Mientras se conversa, el issue está en un estado iniciado y asignado a ronin, con un comentario que enlaza la conversación; con su pull request abierto, en el de «review», con las decisiones; detenido, al cerrar el issue desde el tablero, lo dice en un comentario.
 - **Las reuniones** pueden proponer proyectos nuevos. Ver [Planificar desde una reunión](/ronin/guias/reuniones/).
 - Opcional: los issues que abre la exploración van a un proyecto fijo por aplicación, con `"explorationProject": { "backoffice": "<proyecto>" }` dentro de `linear`.
 

@@ -76,8 +76,8 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
   const home = homeDirFor(row.id);
   // Root's, and only crossed by the rest (711): its user reaches its own directories in it.
   await mkdir(home, { recursive: true, mode: 0o711 });
-  // Aprobar el spec and Detener, asked with `ronin-act` as the chat does
-  // (#1086): the API checks them and leaves a card for who wrote.
+  // Aprobar el spec, asked with `ronin-act` as the chat does (#1086): the
+  // API checks it and leaves a card for who wrote.
   const acting = await startChatActions({ repo: request.repo, label: `spec ${row.issueKey}` });
   try {
     await converse(db, row, checkout, base, home, acting);

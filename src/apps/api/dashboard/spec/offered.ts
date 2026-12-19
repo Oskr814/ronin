@@ -6,11 +6,11 @@ import { itemOffered } from '@apps/api/dashboard/chat/offered.js';
 import { itemViewed, type Viewer } from '@apps/api/dashboard/chat/viewed.js';
 
 // What the spec's session may ask for on behalf of who writes in it
-// (#1086): Aprobar el spec and Detener, when the page offers them to that
-// person, as the chat reads it (chat/offered.ts). With the issue's
-// conversation, where the card goes: opened only when there's one to leave.
+// (#1086): Aprobar el spec, when the page offers it to that person, as the
+// chat reads it (chat/offered.ts). With the issue's conversation, where the
+// card goes: opened only when there's one to leave.
 
-const SPEC_ACTIONS = new Set(['approve-spec', 'spec-stop']);
+const SPEC_ACTIONS = new Set(['approve-spec']);
 
 export async function specOffered(db: Db, who: Viewer, item: string): Promise<SpecOffered | null> {
   try {
