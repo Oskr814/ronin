@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { claimPresentation, failPresentations, finishPresentation, latestPresentation, requestPresentation } from '../store.js';
+import { claimPresentation, failPresentations, finishPresentation, lastAskedInChat, latestPresentation, requestPresentation, tellChatToo } from '../store.js';
 import type { Presentation } from '../types.js';
 
 const DATA: Presentation = { summary: ['Pagina los pedidos.'], files: [], findings: [], questions: [], dropped: [] };
@@ -51,6 +51,36 @@ describe.skipIf(!TEST_DATABASE_URL)('a PR’s presentations', () => {
     expect(third).toBeNull();
   });
 
+  it('keeps what an analysis asked in the chat looks at and where it was asked, also when made again (#1149)', async () => {
+    // Arrange
+    await requestPresentation(db, { ...HEAD, by: 'ronin', source: 'run' });
+    await claimPresentation(db, HEAD.repo, HEAD.pr);
+    await finishPresentation(db, HEAD, { data: DATA, source: 'run' });
+    const own = await lastAskedInChat(db, HEAD.repo, HEAD.pr);
+
+    // Act
+    const asked = await requestPresentation(db, { ...HEAD, by: 'ana-dev', source: 'reading', again: true, focus: 'los cupones', askedIn: 'conv-1' });
+    const plain = await requestPresentation(db, { ...HEAD, headSha: 'bbb222', by: 'ana-dev', source: 'reading' });
+
+    // Assert
+    expect(own).toBeNull();
+    expect(asked.row).toMatchObject({ focus: 'los cupones', askedIn: 'conv-1' });
+    expect(plain.row).toMatchObject({ focus: null, askedIn: null });
+    expect(await lastAskedInChat(db, HEAD.repo, HEAD.pr)).toMatchObject({ headSha: 'aaa111', askedIn: 'conv-1' });
+  });
+
+  it('tells the chat about one already being made, if no chat asked for it (#1149)', async () => {
+    // Arrange
+    await requestPresentation(db, { ...HEAD, by: 'ronin', source: 'run' });
+
+    // Act
+    await tellChatToo(db, HEAD, 'conv-1');
+    await tellChatToo(db, HEAD, 'conv-2');
+
+    // Assert
+    expect(await lastAskedInChat(db, HEAD.repo, HEAD.pr)).toMatchObject({ askedIn: 'conv-1', focus: null, status: 'pending' });
+  });
+
   it('fails what waits when the companion can’t go on', async () => {
     await requestPresentation(db, { ...HEAD, by: 'ana-dev', source: 'reading' });
 
@@ -82,5 +112,18 @@ describe.skipIf(!TEST_DATABASE_URL)('a PR’s presentations', () => {
 
     expect(claimed).toBeNull();
     expect(again).toMatchObject({ existing: false, row: { status: 'pending', requestedBy: 'beto-dev' } });
+  });
+
+  it('reads the findings saved before #1149 with the new kinds', async () => {
+    await requestPresentation(db, { ...HEAD, by: 'ana-dev', source: 'run' });
+    const old = ['alternative', 'parameter', 'untested', 'risk'].map((kind) => ({ path: 'src/a.ts', kind, title: kind, text: 'x' }));
+    await db
+      .updateTable('pr_presentations')
+      .set({ status: 'ready', data: JSON.stringify({ ...DATA, findings: old }) })
+      .execute();
+
+    const read = await latestPresentation(db, HEAD.repo, HEAD.pr, HEAD.headSha);
+
+    expect(read?.data?.findings.map((f) => f.kind)).toEqual(['decision', 'decision', 'risk', 'risk']);
   });
 });

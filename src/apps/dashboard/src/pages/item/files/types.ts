@@ -5,6 +5,7 @@ import type { PrFiles } from './model.js';
 import type { PrQuestion } from './companion.js';
 import type { PrChange } from './changes.js';
 import type { RoninEntry } from './ronin.js';
+import type { Finding } from './findings/model.js';
 
 // A comment being written: where, and what.
 export interface Composing {
@@ -53,6 +54,8 @@ export interface FilesCtx {
   roninAsked?: RoninEntry[];
   // The lines of the file that were asked about: a card's own.
   marked?: Set<number>;
+  // The PR's findings by file (#1149): each underlined on its piece of code.
+  findings?: Map<string, Finding[]>;
   data: PrFiles;
   ronin: string | undefined;
   review: PendingReview | null;

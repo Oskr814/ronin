@@ -183,6 +183,12 @@ export function Item({ id }: { id: string }) {
         else filesKeys.current?.move(event.key === 'j' ? 1 : -1);
         return taken();
       }
+      // n and p go to the next finding still to resolve, or the one before (#1149); ]p and [p stay the shell's.
+      if (!typing && !asked && !decide.p && !review.p && !menu && inFiles && (event.key === 'n' || event.key === 'p') && !seq.current.key) {
+        event.preventDefault();
+        filesKeys.current?.finding(event.key === 'n' ? 1 : -1);
+        return taken();
+      }
       const composing = Boolean(inFiles && filesKeys.current?.composing());
       // A and X decide (#195), when the list offers it; Enter confirms an approval or a merge.
       const deciding = !typing && !asked && !review.p && v.heads.length > 0;
@@ -218,6 +224,8 @@ export function Item({ id }: { id: string }) {
         review.close();
         return taken();
       }
+      // A finding's card in Archivos closes (#1149).
+      if (inFiles && filesKeys.current?.closeFinding()) return taken();
       // A comment being written in Archivos closes, unless it's being sent.
       if (composing) {
         filesKeys.current?.closeComposer();

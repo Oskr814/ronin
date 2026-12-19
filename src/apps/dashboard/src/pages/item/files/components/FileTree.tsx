@@ -3,6 +3,7 @@ import { FILE_STATUS, type DiffThread, type pendingOf, type PrFile } from '../di
 import { byFolder } from '../folders.js';
 import { MidName } from './MidName.js';
 import type { PrChange } from '../changes.js';
+import { unresolved, type FindingKind } from '../findings/model.js';
 
 const TALK = (
   <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
@@ -22,6 +23,8 @@ interface Props {
   tree: boolean;
   setTree(on: boolean): void;
   go(path: string): void;
+  // Each file's findings still to resolve (#1149), and the gravest one's kind.
+  findings?: Map<string, { n: number; kind: FindingKind }>;
   // What was asked of ronin on each file (#960), and whether only those are shown.
   ronin: Map<string, number>;
   onlyRonin: boolean;
@@ -44,6 +47,7 @@ export function FileTree({
   tree,
   setTree,
   go,
+  findings,
   ronin,
   onlyRonin,
   setOnlyRonin,
@@ -68,6 +72,7 @@ export function FileTree({
         const pd = pendingIn(f.path);
         const rn = ronin.get(f.path) ?? 0;
         const ahead = unsent?.get(f.path) ?? [];
+        const fx = findings?.get(f.path);
 
         return (
           <button
@@ -95,6 +100,11 @@ export function FileTree({
                   }}
                 >
                   ↑{ahead.length}
+                </span>
+              )}
+              {fx && (
+                <span className={`fxc fxk-${fx.kind}`} title={unresolved(fx.n)}>
+                  {fx.n}
                 </span>
               )}
               {rn > 0 && (

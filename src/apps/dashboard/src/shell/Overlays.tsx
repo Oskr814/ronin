@@ -102,6 +102,7 @@ const keysHelp = (w: Words): Array<[string, Array<[string, string]>]> => [
     [
       ['\\', 'Mostrar u ocultar los archivos'],
       ['v', 'Marcar el archivo como visto'],
+      ['n / p', 'El siguiente hallazgo sin resolver / el anterior'],
       ['r', `Revisión, en ${w.change.many} de personas`],
       ['← →', 'Presentando: la parte anterior o la siguiente'],
       ['Esc', 'Salir de la presentación'],

@@ -15,6 +15,7 @@ let lit: string | null = null;
 
 export function refKey(r: ShownRef): string {
   if (r.kind === 'comment') return `c:${r.id}`;
+  if (r.kind === 'finding') return `f:${r.id}`;
   if (r.kind === 'preview') return `p:${r.page}:${r.element?.selector ?? r.element?.label ?? ''}`;
   if (r.kind === 'prototype') return `t:${r.n}:${r.element?.label ?? ''}`;
 

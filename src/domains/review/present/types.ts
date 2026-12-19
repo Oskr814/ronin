@@ -1,3 +1,5 @@
+import type { FindingKind } from '../findings/types.js';
+
 // The types of a PR's presentation (#479, light since #898 part 3): what
 // more than one file of the domain uses, or other domains and the tablero.
 
@@ -5,9 +7,8 @@
 export const CATEGORIES = ['data', 'logic', 'api', 'ui', 'config', 'tests', 'docs', 'other'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-// What a finding is: something someone reviewing should look at.
-export const FINDING_KINDS = ['risk', 'decision', 'alternative', 'parameter', 'untested'] as const;
-export type FindingKind = (typeof FINDING_KINDS)[number];
+// What a finding is: something someone reviewing should look at (#1149: anchored, in ../findings).
+export { FINDING_KINDS, type FindingKind } from '../findings/types.js';
 
 export interface PresentedFile {
   path: string;
@@ -27,9 +28,13 @@ export interface Finding {
   from?: number;
   to?: number;
   old?: boolean;
+  // The exact piece of its first line it's about, as written there; none, the whole line.
+  snippet?: string;
   kind: FindingKind;
   title: string;
   text: string;
+  // About what the person asked to look at above all (#1149, part 3), as the agent says.
+  focus?: boolean;
 }
 
 // A question someone reviewing could ask, and where: asked from the
@@ -49,6 +54,10 @@ export interface Presentation {
   questions: Suggested[];
   // What was dropped and why, for the log.
   dropped: string[];
+  // The findings it left open on the code (#1149, part 3), by their ids,
+  // gravest first; and those about what the person asked to look at.
+  left?: string[];
+  onFocus?: string[];
 }
 
 export type PresentationStatus = 'pending' | 'running' | 'ready' | 'failed';
@@ -67,4 +76,7 @@ export interface PresentationRow {
   requestedBy: string;
   requestedAt: string;
   finishedAt: string | null;
+  // Asked for in the chat (#1149, part 3): what to look at above all, and the conversation it was asked in.
+  focus: string | null;
+  askedIn: string | null;
 }

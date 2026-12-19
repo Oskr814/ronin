@@ -15,6 +15,7 @@ import { ChangeThread } from './ChangeThread.js';
 import { MidName } from './MidName.js';
 import { askedLines } from '../ronin.js';
 import { filesCaps } from '../model.js';
+import { unresolved } from '../findings/model.js';
 
 const TALK = (
   <svg width="13" height="13" viewBox="0 0 11 11" aria-hidden="true">
@@ -35,6 +36,8 @@ interface CardProps {
   content: string;
   // What of the chat is on it (#1080): its lines and comments are marked.
   chat: string;
+  // Its findings still to resolve (#1149): folded, it says so.
+  pending: number;
   calls: CardCalls;
 }
 
@@ -53,6 +56,8 @@ export const FileCard = memo(FileCardView, (prev, next) => {
     prev.eager === next.eager &&
     prev.content === next.content &&
     prev.chat === next.chat &&
+    prev.pending === next.pending &&
+    p.findings?.get(path) === n.findings?.get(path) &&
     p.item === n.item &&
     p.data.threads === n.data.threads &&
     p.data.headSha === n.data.headSha &&
@@ -79,7 +84,7 @@ function sameComposer(a: Composing | null, b: Composing | null, path: string): b
   return !here(a) && !here(b);
 }
 
-function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardProps) {
+function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls }: CardProps) {
   const toggle = () => calls.toggle(file);
   const setViewed = (on: boolean) => calls.setViewed(file.path, on);
   const [card, near] = useNear(eager || folded);
@@ -207,10 +212,16 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, calls }: CardP
       <section className="fcard folded" id={fileAnchor(file.path)} data-file={file.path} style={sized(HEADER_PX)}>
         {header}
         {comp && <div className="ftop-threads">{comp}</div>}
-        {big && (
+        {pending > 0 ? (
           <button className="fbig" onClick={toggle}>
-            Diff grande ({file.additions + file.deletions} líneas): abrirlo
+            {unresolved(pending)} en este archivo: abrirlo
           </button>
+        ) : (
+          big && (
+            <button className="fbig" onClick={toggle}>
+              Diff grande ({file.additions + file.deletions} líneas): abrirlo
+            </button>
+          )
         )}
       </section>
     );

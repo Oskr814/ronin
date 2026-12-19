@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useKnownItem, useSession, useSnapshot, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
+import { useKnownItem, useSession, useShell, useSnapshot, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
-import { chatKey, markRead, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { chatKey, markRead, sayInChat, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import type { ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
 import { interleave } from '@apps/dashboard/src/lib/chat/cards.js';
@@ -20,6 +20,8 @@ import { ChatBox } from './ChatBox.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd, useKeepPlace } from './follow.js';
+import { byFinding } from './finding-blocks.js';
+import { Analyzing, AnalyzeSeed, FindingBlock, FindingsLeft, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
@@ -43,6 +45,7 @@ export function ChatThread({
   spec?: SpecShown | null;
 }) {
   const me = useSession().me;
+  const shell = useShell();
   const known = useKnownItem(item ?? '');
   const words = useWords();
   const repos = useSnapshot().repos;
@@ -64,6 +67,12 @@ export function ChatThread({
   const keepSpec = useKeepPlace(scroller, spec?.messages[0]?.n);
   // While the spec goes on, the box writes to it.
   const box = known && specGoesOn(spec) ? <SpecComposer item={known} spec={spec} /> : <ChatBox item={item} view={view} />;
+  // A PR's findings (#1149): the talk about each one in its block, and Analizar while there's none.
+  const fx = useChatFindings(item, known?.kind === 'pr', view);
+  const analyze = (text: string) => {
+    if (item) sayInChat(item, me, view.session.mode, text).catch((e: unknown) => shell.toast(`No se pudo enviar: ${(e as Error).message}`));
+  };
+  const seed = fx.seed ? <AnalyzeSeed w={words(repo)} onAsk={analyze} /> : null;
   // Blocked, ronin starts it saying so (#1085).
   if (!started && view.blocked)
     return (
@@ -76,7 +85,7 @@ export function ChatThread({
       <Conversation
         className="ctx-conv"
         label="Mensajes con ronin"
-        start={{ title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?' }}
+        start={{ title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?', ...(seed ? { suggestions: seed } : {}) }}
         composer={box}
       />
     );
@@ -89,6 +98,8 @@ export function ChatThread({
   const refs = new Map(messages.map((m) => [m.id, m.refs ?? []]));
   // A preview that didn't come up (#1082): its log and Volver a intentar under it.
   const failed = new Map(messages.flatMap((m) => (m.preview ? [[m.id, m.preview] as const] : [])));
+  // An analysis asked here ended (#1149): how many findings it left, a chip to each.
+  const findingsOf = new Map(messages.flatMap((m) => (m.findings ? [[m.id, m.findings] as const] : [])));
   const parts: ThreadParts = {
     when,
     above: (m) => <RefChips refs={refs.get(m.id) ?? []} item={item} />,
@@ -96,7 +107,10 @@ export function ChatThread({
       const preview = failed.get(m.id);
       if (preview) return <FailedText text={m.text} preview={preview} />;
 
-      return m.text ? <Md text={m.text} repo={repo} /> : null;
+      const text = m.text ? <Md text={m.text} repo={repo} /> : null;
+      const left = findingsOf.get(m.id);
+
+      return left ? <FindingsLeft data={left} item={item} text={text} /> : text;
     },
     below: (m) => {
       const preview = failed.get(m.id);
@@ -119,6 +133,27 @@ export function ChatThread({
     cards
       .filter((card) => ofSpec(card) && card.spec?.after === n)
       .map((card) => <ActionCard key={`card-${card.id}`} card={card} item={item} me={me} repo={repo} />);
+  // The block being talked about last starts open, unless it's resolved.
+  const lastN = messages.at(-1)?.n;
+  const drawAll = (entries: typeof listed) =>
+    byFinding(entries).map((g) => {
+      if (g.kind === 'entry') return draw(g.entry);
+
+      const now = fx.findings.get(g.finding.id);
+      const talking = g.entries.some((e) => e.kind === 'message' && e.m.n === lastN);
+
+      return (
+        <FindingBlock
+          key={`fx-${g.finding.id}`}
+          item={item}
+          finding={g.finding}
+          now={now}
+          open={talking && now?.status !== 'resolved' && now?.status !== 'fixed'}
+        >
+          {g.entries.map(draw)}
+        </FindingBlock>
+      );
+    });
   const draw = (entry: (typeof listed)[number]) =>
     entry.kind === 'message' ? (
       <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
@@ -135,7 +170,7 @@ export function ChatThread({
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
       )}
-      {(placed?.before ?? listed).map(draw)}
+      {drawAll(placed?.before ?? listed)}
       {placed && (
         <SpecMessages
           item={known!}
@@ -145,7 +180,9 @@ export function ChatThread({
           beforeEarlier={keepSpec}
         />
       )}
-      {placed?.after.map(draw)}
+      {placed && drawAll(placed.after)}
+      {fx.analyzing && <Analyzing row={fx.analyzing} />}
+      {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}
     </Conversation>
   );
 }

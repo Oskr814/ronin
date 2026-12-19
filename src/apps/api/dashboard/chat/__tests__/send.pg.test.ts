@@ -236,6 +236,57 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
     expect((await read(12)).messages[0]!.refs).toEqual([preview]);
   });
 
+  it('keeps a finding of the PR as ronin found it, with the diff the page showed, and refuses one that is not there (#1149)', async () => {
+    // Arrange
+    const [found] = await db!
+      .insertInto('pr_findings')
+      .values({
+        repo: REPO,
+        pr: 51,
+        path: 'src/cart/coupon.ts',
+        side: 'new',
+        line_from: 3,
+        line_to: 3,
+        snippet: 'total - discount',
+        line_text: '  return total - discount;',
+        kind: 'bug',
+        title: 'Puede quedar negativo',
+        text: 'Un cupón mayor que el total deja el pedido en negativo.',
+        origin: 'reading',
+        found_sha: 'abc1234',
+        seen_sha: 'abc1234',
+      })
+      .returning('id')
+      .execute();
+    const id = found!.id;
+    // What the page sends: what it showed of it, which the API reads again.
+    const sentRef = { kind: 'finding', id, pr: 51, path: 'src/otro.ts', finding: 'shortcut', title: 'Otro', around: '+  return total - discount;' };
+
+    // Act
+    const kept = await send({ item: item(51), refs: JSON.stringify([sentRef]) });
+    const gone = await send({ item: item(51), refs: JSON.stringify([{ ...sentRef, id: '0b7c1f9e-2d4a-4c1e-9f3a-5e6d7c8b9a01' }]) });
+
+    // Assert
+    expect([kept.status, gone.status]).toEqual([201, 409]);
+    expect((await read(51)).messages.at(-1)!.refs).toEqual([
+      {
+        kind: 'finding',
+        id,
+        pr: 51,
+        path: 'src/cart/coupon.ts',
+        side: 'new',
+        from: 3,
+        to: 3,
+        finding: 'bug',
+        title: 'Puede quedar negativo',
+        text: 'Un cupón mayor que el total deja el pedido en negativo.',
+        snippet: 'total - discount',
+        sha: 'abc1234',
+        around: '+  return total - discount;',
+      },
+    ]);
+  });
+
   it('opens an attachment for who sees the conversation, until it is deleted', async () => {
     // Arrange
     const { conversation } = (await (await send({ item: item(12), text: '' }, [new File(['hola'], 'notas.md')])).json()) as { conversation: string };

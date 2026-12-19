@@ -1,15 +1,12 @@
 import { Hono } from 'hono';
-import { sameIdentity } from '@platform/integrations/contract/common.js';
-import { codeOf } from '@platform/integrations/registry/code-of.js';
-import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
-import { ensureCompanion, keepCompanion } from '@domains/review/companion/launch.js';
-import { stampCompanion } from '@domains/review/companion/store.js';
-import { latestPresentation, requestPresentation } from '@domains/review/present/store.js';
+import { keepCompanion } from '@domains/review/companion/launch.js';
+import { latestPresentation } from '@domains/review/present/store.js';
 import { filesContext } from '../service.js';
+import { askAnalysis } from '../service/analysis.js';
 import { MAX_BODY, NO_PR } from './shared.js';
 
 // A PR's presentation (#479), light since #898 part 3: made by the PR's
@@ -39,23 +36,7 @@ export function presentationRoutes() {
         if (refused) return refused;
         if (!ctx.files.headSha) return c.json({ error: `GitHub no respondió: ${ctx.files.error ?? 'sin la cabeza del pull request'}` }, 502);
 
-        const db = getDb();
-        const repo = ctx.entry.productRepo;
-        // ronin's PR, the one the connection's account opened, is told from the session that wrote it.
-        const code = await codeOf(repo);
-        const { row, existing } = await requestPresentation(db, {
-          repo,
-          pr: ctx.prNumber,
-          headSha: ctx.files.headSha,
-          by: c.env.session.login,
-          source: sameIdentity(ctx.files.authorRef ?? null, code.code.actor.identity) ? 'run' : 'reading',
-          again: given.again === true,
-        });
-        if (!existing) {
-          await stampCompanion(db, repo, ctx.prNumber, 'watched_at');
-          await ensureCompanion(db, { repo, pr: ctx.prNumber });
-          log.info(`tablero: ${c.env.session.login} pidió presentar ${repo}#${ctx.prNumber} (${ctx.files.headSha.slice(0, 7)})`);
-        }
+        const { row } = await askAnalysis(getDb(), ctx, { by: c.env.session.login, again: given.again === true });
 
         return c.json({ presentation: row }, 200);
       })

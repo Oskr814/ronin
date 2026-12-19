@@ -28,6 +28,8 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { BEAT_MS } from './launch.js';
+import { lineTextIn } from '../findings/anchor.js';
+import { saveFindings } from '../findings/store.js';
 import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
 import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
@@ -52,6 +54,14 @@ const TOUCH_MS = 5 * 60_000;
 const BUSY_MS = 30_000;
 
 const lockName = (pr: number) => `companion-${pr}`;
+
+// The findings an analysis left open, by their ids, and those about what the person asked to look at (#1149, part 3).
+function leftBy(findings: Array<{ focus?: boolean }>, ids: Array<string | null>): { left: string[]; onFocus: string[] } {
+  const left = [...new Set(ids.filter((id): id is string => id !== null))];
+  const onFocus = [...new Set(ids.filter((id, i): id is string => id !== null && findings[i]?.focus === true))];
+
+  return { left, onFocus };
+}
 
 async function cloneHead(reading: Reading): Promise<string | null> {
   return host()
@@ -193,11 +203,11 @@ async function main(): Promise<void> {
         try {
           const at = await cloneAt(p.headSha);
           const prFiles = await filesAt(p.headSha);
-          if (files?.headSha !== p.headSha) throw new Error('llegó un commit nuevo mientras se armaba: vuelve a presentarlo');
+          if (files?.headSha !== p.headSha) throw new Error('llegó un commit nuevo mientras se analizaba: vuelve a pedir el análisis');
 
           const resumed = Boolean(reading.resume);
           // Its own diff, numbered: the opening goes without one.
-          let result = await say(presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed }), []);
+          let result = await say(presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed, focus: p.focus }), []);
           let made;
           try {
             if (!result.ok) throw new Error(result.reply.split('\n')[0] || 'el agente no respondió');
@@ -209,7 +219,18 @@ async function main(): Promise<void> {
           }
           if (made.dropped.length) log.info(`compañero ${repo}#${pr}: la presentación dejó fuera ${made.dropped.join('; ')}`);
 
-          await finishPresentation(db, key, { data: made, source: p.source === 'run' && resumed ? 'run' : 'reading' });
+          const source = p.source === 'run' && resumed ? 'run' : 'reading';
+          // Anchored on their lines (#1149): what was already found is kept, not found again. Saved
+          // before it's done, so what ronin says in the chat when it ends counts them (part 3).
+          const saved = await saveFindings(db, { repo, pr, headSha: p.headSha, origin: source, findings: made.findings, lineText: lineTextIn(prFiles) }).catch(
+            (error: unknown) => log.error(`compañero ${repo}#${pr}: no se pudieron guardar los hallazgos`, error),
+          );
+          if (saved)
+            log.info(
+              `compañero ${repo}#${pr}: hallazgos ${saved.added} nuevos, ${saved.updated} al día, ${saved.kept} ya resueltos, ${saved.skipped} sin líneas`,
+            );
+
+          await finishPresentation(db, key, { data: { ...made, ...(saved ? leftBy(made.findings, saved.ids) : {}) }, source });
           log.info(`compañero ${repo}#${pr}: presentó ${p.headSha.slice(0, 7)} (${made.findings.length} hallazgos)`);
         } catch (error) {
           log.error(`compañero ${repo}#${pr}: no pudo presentar`, error);

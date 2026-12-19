@@ -11,7 +11,7 @@ import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { CommentsBar, PrCommentsBar } from './DraftComments.js';
 import type { Review } from '../Review.js';
 import { BIG_DIFF_LINES, pendingOf, type PrFile } from './diff.js';
-import { filesCaps, filesKey, reloadFiles, type FilesRead } from './model.js';
+import { filesCaps, filesKey, reloadFiles, type FilesRead, type PrFiles } from './model.js';
 import { useArrived, useVisit } from './heads.js';
 import { chooseCommit, rangeCommits, takeCameFrom, useCommits } from './commits.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
@@ -22,7 +22,6 @@ import { contents, contentState, dropOldContents, useShowMore } from './useShowM
 import { useFilesApi } from './useFilesApi.js';
 import { useThreadActions } from './useThreadActions.js';
 import { useComposer } from './useComposer.js';
-import { usePresent } from './usePresent.js';
 import { useFileNav } from './useFileNav.js';
 import { useCardCalls } from './useCardCalls.js';
 import { FileCard } from './components/FileCard.js';
@@ -30,25 +29,28 @@ import { FileTree } from './components/FileTree.js';
 import { ReviewButton } from './components/ReviewButton.js';
 import { Toolbar } from './components/Toolbar.js';
 import { useTree } from './components/TreeButton.js';
-import { PresentationCard } from './components/PresentationCard.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, usePrQuestions, useWatch } from './companion.js';
-import { suggestedToChat } from './suggested.js';
 import { unsentByFile, usePrChanges } from './changes.js';
 import { changesShown } from './components/ChangeActions.js';
 import { RoninList } from './components/RoninList.js';
 import { changeThread, roninByFile, roninEntries, type RoninEntry } from './ronin.js';
+import { useFindingsView } from './findings/useFindingsView.js';
+import { FindingPopover } from './findings/Popover.js';
+import { Rail } from './findings/Rail.js';
 
 // A PR's Archivos (#111): the files on the left, hidden until asked for
 // (#1077), and their diffs on the right, each review thread under the line it's on. Commenting, replying,
 // resolving and "Viewed" are done as whoever is logged in, as in GitHub's
 // "Files changed" (POST /files/actions).
 
-// What the page's keys do in Archivos (j/k, v), and whether a comment is
-// being written (Escape closes it).
+// What the page's keys do in Archivos (j/k, v, n/p), and whether a comment is
+// being written (Escape closes it, or the finding's card open).
 export interface FilesKeys {
   move(step: 1 | -1): void;
   viewed(): void;
+  finding(step: 1 | -1): void;
+  closeFinding(): boolean;
   composing(): boolean;
   closeComposer(): void;
 }
@@ -100,13 +102,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   // The list opens by itself while there are changes to send or discard: it took the place of their panel.
   const [roninList, setRoninList] = useViewState<boolean | null>(`files:${key}:rn`, null);
   const roninOpen = roninAsked.length > 0 && (roninList ?? changesShown(changes));
-  // ronin's presentation of the PR (#898, part 3), above the diffs.
-  const present = usePresent(key, data, api.failed);
-  const isFolded = (file: PrFile) => fold[file.path] ?? (viewed.has(file.path) || file.additions + file.deletions > BIG_DIFF_LINES);
-  const { latest, calls } = useCardCalls();
-  const all = inFolderOrder(data?.files ?? []);
+  const all = useMemo(() => inFolderOrder(data?.files ?? []), [data]);
   // «Con ronin» (#960): only the files something was asked about, in the tree and the diffs.
   const files = onlyRonin && roninOn.size ? all.filter((f) => roninOn.has(f.path)) : all;
+  // The findings on the code (#1149): a big diff with some still to resolve starts open.
+  const fxGo = (path: string, comment?: string, thread?: string) => nav.go(path, comment, thread);
+  const fx = useFindingsView({ key, files: all, on: Boolean(data?.headSha), go: fxGo, failed: api.failed });
+  const isFolded = (file: PrFile) =>
+    fold[file.path] ?? (viewed.has(file.path) || (file.additions + file.deletions > BIG_DIFF_LINES && !fx.pending.has(file.path)));
+  const { latest, calls } = useCardCalls();
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;
   const composer = useComposer({ key, repo: v.item.repo, w, read, comp, setComp, api, files: all });
@@ -143,6 +147,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
       if (!files.length || !at || !caps.viewed) return;
       markViewed(at, !viewed.has(at));
     },
+    // n/p: the next finding still to resolve, or the one before, its card pinned.
+    finding: fx.step,
+    closeFinding: fx.close,
     composing: () => Boolean(comp),
     closeComposer() {
       if (comp && !comp.sending) setComp(null);
@@ -219,10 +226,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     ...(asked?.length ? { asked } : {}),
     ...(changes?.changes?.length ? { changes: changes.changes } : {}),
     ...(roninAsked.length ? { roninAsked } : {}),
+    ...(fx.all.length ? { findings: fx.perFile } : {}),
   };
   const canAsk = canDo(v.item.repo, 'acciones');
-  // A suggested question goes to the chat's box, with its lines, for the person to send it (#959).
-  const askSuggested = (q: { path: string; from?: number; to?: number; question: string }) => suggestedToChat(key, data.headSha, q);
   // From the list of what was asked of ronin, to its thread, lit up.
   const jump = (e: RoninEntry) => e.path && go(e.path, undefined, e.thread);
 
@@ -240,6 +246,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           tree={tree}
           setTree={setTree}
           go={go}
+          findings={fx.pending}
           ronin={roninOn}
           onlyRonin={onlyRonin}
           setOnlyRonin={setOnlyRonin}
@@ -254,30 +261,15 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             shown={files.length}
             tree={tree}
             setTree={setTree}
-            present={present}
-            presentAfterReview={Boolean(v.detail?.data?.internalReviewPending)}
+            findings={fx.total}
             ronin={roninAsked.length}
             roninOpen={roninOpen}
             toggleRonin={() => setRoninList(!roninOpen)}
             seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
-            canAsk={canAsk}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             arrived={arrived}
             redraw={redraw}
           />
-          {present.shown && (
-            <PresentationCard
-              repo={v.item.repo}
-              row={present.ready!}
-              stale={present.stale}
-              canPresent={canAsk}
-              canAsk={canAsk}
-              go={go}
-              ask={askSuggested}
-              redo={() => void present.ask(true)}
-              close={() => present.setOpen(false)}
-            />
-          )}
           {roninOpen && <RoninList item={key} repo={v.item.repo} entries={roninAsked} order={all.map((f) => f.path)} can={companionOn} jump={jump} />}
           <div className="fcards">
             {files.map((f) => (
@@ -289,6 +281,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
                 seen={viewed.has(f.path)}
                 explicit={fold[f.path] !== undefined}
                 eager={f.path === shown || f.path === comp?.path}
+                pending={fx.pending.get(f.path)?.n ?? 0}
                 content={contentState(contents.get(`${key}|${f.path}`))}
                 chat={chatMark(v.item.id, f.path)}
                 calls={calls}
@@ -298,7 +291,23 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
           {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>
+        {!isMobile() && (
+          <Rail findings={fx.all} threads={openThreads(data.threads)} go={fx.goFinding} goThread={(t) => go(t.path, undefined, `[data-thread="${t.id}"]`)} />
+        )}
+        <FindingPopover
+          ref={fx.pop}
+          findings={fx.all}
+          order={fx.order}
+          canResolve={canAsk}
+          step={fx.step}
+          toggle={fx.toggle}
+          {...(canAsk ? { chat: fx.chat } : {})}
+        />
       </div>
     </AskContext.Provider>
   );
 }
+
+// GitHub's conversations still open on a line: short gray stripes on the rail.
+const openThreads = (threads: PrFiles['threads']) =>
+  threads.filter((t) => !t.isResolved && !t.isOutdated && t.subject === 'line').map((t) => ({ id: t.id, path: t.path, line: t.line }));

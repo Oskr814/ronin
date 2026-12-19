@@ -1,15 +1,17 @@
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { isCode, rowsOf } from './diff.js';
-import { CATEGORIES, FINDING_KINDS, type Category, type Finding, type Presentation, type PresentedFile, type Suggested } from './types.js';
+import { gravity, kindOf } from '../findings/types.js';
+import { CATEGORIES, type Category, type Finding, type Presentation, type PresentedFile, type Suggested } from './types.js';
 
 // What the companion answers when asked to present its PR (#898, part 3),
 // checked against the diff before anyone sees it. Lenient: a file the PR
 // doesn't change, or a finding's lines that aren't in the diff, are
 // dropped and said; nothing else is required. Which files are trivial is
-// the diff's, not the agent's.
+// the diff's, not the agent's. The findings (#1149) go from the gravest,
+// up to LIMITS.findings, each with the piece of its line it's about.
 
-export const LIMITS = { summary: 3, findings: 12, questions: 5 };
-const MAX = { summary: 1200, fileSummary: 400, title: 120, text: 1200, question: 300 };
+export const LIMITS = { summary: 3, findings: 8, questions: 5 };
+const MAX = { summary: 1200, fileSummary: 400, title: 120, text: 1200, question: 300, snippet: 300 };
 
 // Fewer changed lines with code than this, and a file is trivial.
 export const TRIVIAL_LINES = 4;
@@ -53,6 +55,17 @@ function linesIn(file: ChangedFile, from: unknown, to: unknown, old: boolean): {
   for (let n = a; n <= b; n++) if (!on.has(n)) return null;
 
   return { from: a, to: b };
+}
+
+// The piece of the line a finding is about, as written on it: else none, and the whole line.
+function snippetOn(file: ChangedFile, line: number, old: boolean, value: unknown): { snippet?: string; wrong: boolean } {
+  if (value === undefined || value === null || value === '') return { wrong: false };
+
+  const snippet = typeof value === 'string' ? value.trim() : '';
+  const row = rowsOf(file.patch).find((r) => (old ? r.o : r.n) === line);
+  if (!snippet || snippet.length > MAX.snippet || !row?.text.includes(snippet)) return { wrong: true };
+
+  return { snippet, wrong: false };
 }
 
 export function parseLight(reply: string, files: ChangedFile[]): Presentation {
@@ -99,19 +112,42 @@ export function parseLight(reply: string, files: ChangedFile[]): Presentation {
     const file = byPath.get(path);
     const title = text(x.title, MAX.title);
     const body = text(x.text, MAX.text);
-    const kind = FINDING_KINDS.find((k) => k === x.kind);
+    const kind = kindOf(x.kind);
     if (!file || !title || !body || !kind) {
       dropped.push(`hallazgo "${title || '(sin título)'}": ${!file ? 'su archivo no está en el pull request' : 'le falta el título, el texto o el tipo'}`);
+      continue;
+    }
+    // What the code covers is marked in the answer to a question, not here.
+    if (kind === 'covered') {
+      dropped.push(`hallazgo "${title}": «abordado» no es un hallazgo`);
       continue;
     }
 
     const old = x.old === true;
     const lines = x.from === undefined ? null : linesIn(file, x.from, x.to, old);
     if (x.from !== undefined && !lines) dropped.push(`hallazgo "${title}": sus líneas no están en el diff, queda en el archivo`);
-    if (findings.length >= LIMITS.findings) continue;
 
-    findings.push({ path, ...(lines ? { ...lines, ...(old ? { old: true } : {}) } : {}), kind, title, text: body });
+    const { snippet, wrong } = lines ? snippetOn(file, lines.from, old, x.snippet) : { wrong: false };
+    if (wrong && lines) dropped.push(`hallazgo "${title}": su fragmento no está en la línea ${lines.from}, queda la línea entera`);
+
+    findings.push({
+      path,
+      ...(lines ? { ...lines, ...(old ? { old: true } : {}) } : {}),
+      ...(snippet ? { snippet } : {}),
+      kind,
+      title,
+      text: body,
+      // About what the person asked to look at (#1149, part 3).
+      ...(x.focus === true ? { focus: true } : {}),
+    });
   }
+
+  // The gravest first, in the agent's order within a kind; the rest past the cap go.
+  const ranked = findings
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => gravity(a.f.kind) - gravity(b.f.kind) || a.i - b.i)
+    .map((s) => s.f);
+  for (const f of ranked.slice(LIMITS.findings)) dropped.push(`hallazgo "${f.title}": pasa del tope de ${LIMITS.findings}`);
 
   const questions: Suggested[] = [];
   for (const x of list(r.questions)) {
@@ -124,5 +160,5 @@ export function parseLight(reply: string, files: ChangedFile[]): Presentation {
     if (questions.length < LIMITS.questions) questions.push({ question, path, ...(lines ?? {}) });
   }
 
-  return { summary, files: sorted.map((s) => s.f), findings, questions, dropped };
+  return { summary, files: sorted.map((s) => s.f), findings: ranked.slice(0, LIMITS.findings), questions, dropped };
 }

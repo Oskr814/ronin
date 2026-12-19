@@ -5,9 +5,7 @@ import type { PrFile } from '../diff.js';
 import type { PrFiles } from '../model.js';
 import { prefs, saveDiffMode } from '../prefs.js';
 import { measureToolbar } from '../toolbarHeight.js';
-import type { Present } from '../usePresent.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
-import { PresentButton } from './PresentButton.js';
 import { CommitPicker } from './CommitPicker.js';
 import { TreeButton } from './TreeButton.js';
 import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
@@ -20,16 +18,14 @@ interface Props {
   shown: number;
   tree: boolean;
   setTree(on: boolean): void;
-  present: Present;
-  // ronin's PR whose internal review is still to come: its presentation comes after it (#917).
-  presentAfterReview: boolean;
+  // The PR's findings still to resolve (#1149): a badge on the tree's button.
+  findings: number;
   // What was asked of ronin in the PR (#960), and whether its list is open.
   ronin: number;
   roninOpen: boolean;
   toggleRonin(): void;
   // How many files were marked viewed; null where the integration doesn't keep it (#970).
   seen: number | null;
-  canAsk: boolean;
   // What the person's review carries, or how to start one.
   review: ReactNode;
   // Commits that arrived while the page is shown (#955): what they are, and how to show them.
@@ -55,26 +51,9 @@ const RELOAD = (
 );
 
 // Above the diffs: the tree's button, which commits (#946), where the files come from,
-// unified or side by side, the presentation, what was asked of ronin, the count, the review,
+// unified or side by side, what was asked of ronin, the count, the review,
 // how many files were viewed, and Recargar when commits arrived.
-export function Toolbar({
-  item,
-  data,
-  files,
-  shown,
-  tree,
-  setTree,
-  present,
-  presentAfterReview,
-  ronin,
-  roninOpen,
-  toggleRonin,
-  seen,
-  canAsk,
-  review,
-  arrived,
-  redraw,
-}: Props) {
+export function Toolbar({ item, data, files, shown, tree, setTree, findings, ronin, roninOpen, toggleRonin, seen, review, arrived, redraw }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? githubWebUrl(`${item.repo}/pull/${data.pr}`) : null;
@@ -85,7 +64,7 @@ export function Toolbar({
 
   return (
     <div className="ftool" ref={measureToolbar}>
-      <TreeButton tree={tree} setTree={setTree} />
+      <TreeButton tree={tree} setTree={setTree} findings={findings} />
       <CommitPicker item={item.id} repo={item.repo} />
       <SourceSwitch item={item} prCount={files.length} />
       <span className="seg">
@@ -96,15 +75,6 @@ export function Toolbar({
           Lado a lado
         </button>
       </span>
-      <PresentButton
-        row={present.row}
-        open={present.shown}
-        canAsk={canAsk}
-        asking={present.asking}
-        afterReview={presentAfterReview}
-        ask={() => void present.ask()}
-        toggle={() => present.setOpen(!present.shown)}
-      />
       {ronin > 0 && (
         <button type="button" className="btn-s rn-btn" aria-pressed={roninOpen} title="Lo que se le preguntó o pidió a ronin" onClick={toggleRonin}>
           ronin · {ronin}
