@@ -120,6 +120,19 @@ describe('runAgentTask — spike', () => {
   });
 });
 
+describe('runAgentTask — spike without an app', () => {
+  it('has the agent find the area from the issue', async () => {
+    const { prompt } = await buildTask({
+      type: 'spike' as const,
+      issueNumber: 571,
+      trigger: [{ id: 7, kind: 'command' as const, body: '@ronin /spike cómo se calcula el total', reactionsEyes: 0, authorLogin: 'someone' }],
+    });
+
+    expect(prompt).toContain('no nombra un área');
+    expect(prompt).not.toContain('APP_START');
+  });
+});
+
 describe('buildTask — resolve-conflicts', () => {
   it('lists the conflicted files and the head before the rebase, and leaves the push to the supervisor', async () => {
     const { prompt } = await buildTask({

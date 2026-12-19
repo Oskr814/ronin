@@ -149,8 +149,8 @@ export function closeWorkActions(
   ];
 }
 
-// The app a spec is about, to choose one. None while the repo has no
-// manifest: a spec only reads the repo, and goes without.
+// The app a spec or a spike is about, to choose one. None while the repo
+// has no manifest: they only read the repo, and go without.
 export const appChoice = (apps: string[]): { apps?: string[] } => (apps.length ? { apps } : {});
 
 // An issue of another tracker that ronin doesn't have yet (#699), as a

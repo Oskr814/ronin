@@ -7,7 +7,8 @@ import type { ExternalRef } from '../integrations/contract/common.js';
 
 export interface SpikeCandidate {
   issueNumber: number;
-  appName: string;
+  // None in a repo whose apps ronin doesn't know yet.
+  appName?: string;
   instruction?: string;
   trigger: Comment[];
 }

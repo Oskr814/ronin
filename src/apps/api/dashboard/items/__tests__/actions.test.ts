@@ -172,7 +172,7 @@ describe('listActions', () => {
     expect(actions[4]).toMatchObject({ apps: APPS, text: { required: false }, preview: '@ronin-agent /explore {app} …' });
   });
 
-  it('offers a spec, without an app to choose, while the repo has no manifest', () => {
+  it('offers a spike and a spec, without an app to choose, while the repo has no manifest', () => {
     // Arrange
     const undelegated = gh({
       issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
@@ -184,8 +184,9 @@ describe('listActions', () => {
     const blocked = listActions({ kind: 'issue', number: 844 }, gh(), undefined, 'Oskr814', []);
 
     // Assert
-    expect(ids(issue)).toEqual(['assign', 'spec', 'close-issue']);
-    expect(issue[1]).toMatchObject({ opens: 'spec', command: 'pedir un spec' });
+    expect(ids(issue)).toEqual(['assign', 'spike', 'spec', 'close-issue']);
+    expect(issue[1].apps).toBeUndefined();
+    expect(issue[2]).toMatchObject({ opens: 'spec', command: 'pedir un spec' });
     expect(ids(work)).toContain('spec');
     expect(ids(work)).not.toContain('explore');
     for (const list of [issue, work, blocked]) expect(list.find((a) => a.id === 'spec')?.apps).toBeUndefined();
@@ -241,8 +242,8 @@ describe('listActions', () => {
     expect(opening).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
   });
 
-  it("offers delegating and a spec in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
-    expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'spec', 'close-issue']);
+  it("offers delegating, a spike and a spec in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
+    expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'spike', 'spec', 'close-issue']);
     expect(ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '' }] }), undefined, 'Oskr814', APPS))).toEqual([
       'unblock',
       'spec',

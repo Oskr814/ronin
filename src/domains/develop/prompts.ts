@@ -10,7 +10,7 @@ import { spikeBranch } from '@domains/model/stack.js';
 // PR starts; platform/agents/agent-task.ts runs it.
 
 export type CommandTask =
-  | { type: 'spike'; issueNumber: number; appName: string; instruction?: string; trigger: Comment[] }
+  | { type: 'spike'; issueNumber: number; appName?: string; instruction?: string; trigger: Comment[] }
   | {
       type: 'resolve-conflicts';
       prNumber: number;
@@ -54,7 +54,9 @@ async function buildCommandTask(task: CommandTask): Promise<PreparedTask> {
         },
         prompt: [
           `Usa la skill ronin:spike. Eres ronin, en el issue #${task.issueNumber} de ${repoUrl()}. Una persona pidió un spike para sumar contexto antes de decidir si te lo asigna para trabajarlo.`,
-          `El área o la app donde mirar, según el comando: ${fence('APP', task.appName)}`,
+          task.appName
+            ? `El área o la app donde mirar, según el comando: ${fence('APP', task.appName)}`
+            : 'El comando no nombra un área ni una app: ubícala por lo que pide el issue y la estructura del repositorio.',
           `Los comentarios que lo pidieron:\n${triggerList}`,
         ].join('\n\n'),
       };

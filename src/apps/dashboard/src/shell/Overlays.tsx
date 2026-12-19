@@ -267,18 +267,15 @@ export function NewIssue() {
           <TrackerFields n={n} />
           <fieldset className="ni-after">
             <legend>Después de crearlo</legend>
-            {afterOptions(w, S.snap?.install?.takes === 'delegated', tracker).map(([id, label, help]) => {
-              const off = id === 'spike' && !apps.length;
-              return (
-                <label key={id} className="check">
-                  <input type="radio" name="ni-after" value={id} disabled={off} checked={n.after === id} onChange={() => set({ after: id })} />
-                  <span>
-                    {label}
-                    <small>{off ? 'Ni el repositorio ni ronin tienen un ronin.app.json: no hay aplicaciones para pedirlo.' : help}</small>
-                  </span>
-                </label>
-              );
-            })}
+            {afterOptions(w, S.snap?.install?.takes === 'delegated', tracker).map(([id, label, help]) => (
+              <label key={id} className="check">
+                <input type="radio" name="ni-after" value={id} checked={n.after === id} onChange={() => set({ after: id })} />
+                <span>
+                  {label}
+                  <small>{help}</small>
+                </span>
+              </label>
+            ))}
           </fieldset>
           <div className="ni-cmd" id="ni-cmd" hidden={!command}>
             {apps.length > 0 && (
