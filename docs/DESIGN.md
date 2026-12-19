@@ -125,7 +125,7 @@ Con el PR de un spec de ronin abierto, lo que se le pide desde el tablero (las r
 
 ### 2.1 Template del issue de tracking
 
-El body sale de [`templates/tracking-issue.md`](../templates/tracking-issue.md): un link al spec, la sección `## Slices` y una sección de bloqueo que solo se llena cuando aplica. El checklist de slices (una línea por slice, con el PR asociado apenas se abre) lo escribe ronin desde las tareas del modelo, por el outbox (#501, B3): es su reflejo, y una edición a mano se pisa en el siguiente.
+El body sale de [`templates/tracking-issue.md`](../templates/tracking-issue.md): un link al spec, la sección `## Slices` y una sección de bloqueo que solo se llena cuando aplica. El checklist de slices (una línea por slice, con el PR asociado apenas se abre) lo escribe ronin desde las tareas del modelo, por el outbox (#501, B3): es su reflejo, y una edición a mano se pisa en el siguiente. Una sola slice es el issue mismo: no se agrega a la descripción, y solo se sigue actualizando donde ya estaba.
 
 El estado en sí **no se infiere parseando el body** — vive en el modelo de ronin, en su base. Desde #970 ronin **no usa los labels de GitHub**: no los lee, no los pone y no los saca, ni en issues ni en PRs. En GitHub, ronin solo cierra un issue (`GithubIssues.reflectState`), y nunca reabre uno cerrado: si una persona lo cierra, el trabajo termina. Lo que decían los `ronin:*` vive así:
 

@@ -52,7 +52,8 @@ export function parseSlices(body: string): Slice[] {
 // The description with this checklist: in place of the lines it already
 // has (from the first to the last, what's between them too), else under
 // its `## Slices` heading, else in a section of its own at the end. The
-// rest of the description, a person's, stays as it is.
+// rest of the description, a person's, stays as it is. A single slice is the
+// issue itself: it isn't added, only followed where it already was.
 export function withChecklist(body: string, lines: ChecklistLine[]): string {
   const rendered = lines.map(renderLine);
   const all = body.split('\n');
@@ -63,7 +64,7 @@ export function withChecklist(body: string, lines: ChecklistLine[]): string {
     return [...all.slice(0, first), ...rendered, ...all.slice(last + 1)].join('\n');
   }
 
-  if (rendered.length === 0) return body;
+  if (rendered.length < 2) return body;
 
   const heading = all.findIndex((l) => /^##\s+Slices\s*$/.test(l));
   if (heading !== -1) return [...all.slice(0, heading + 1), '', ...rendered, ...all.slice(heading + 1)].join('\n');

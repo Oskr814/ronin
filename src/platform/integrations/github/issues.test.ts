@@ -467,12 +467,14 @@ describe('GithubIssues', () => {
       const s = await setup();
       const ref = s.open('Pedido de una persona');
       s.sim.edit(s.sim.item(REPO, numberOf(ref)), { body: 'El reporte en CSV.\n' });
-      await s.issues.reflectTasks(ref, tasks.slice(2));
+      await s.issues.reflectTasks(ref, tasks.slice(1));
       const writes = s.writes();
 
-      await s.issues.reflectTasks(ref, tasks.slice(2));
+      await s.issues.reflectTasks(ref, tasks.slice(1));
 
-      expect(s.sim.item(REPO, numberOf(ref)).body).toBe('El reporte en CSV.\n\n## Slices\n\n- [ ] Slice 3: El correo — PR: _pending_\n');
+      expect(s.sim.item(REPO, numberOf(ref)).body).toBe(
+        `El reporte en CSV.\n\n## Slices\n\n- [ ] Slice 2: La pantalla — PR: ${OTHER}#7\n- [ ] Slice 3: El correo — PR: _pending_\n`,
+      );
       expect(writes()).toEqual([]);
     });
 
@@ -481,9 +483,25 @@ describe('GithubIssues', () => {
       const ref = s.open('Sin slices todavía');
       s.sim.edit(s.sim.item(REPO, numberOf(ref)), { body: '## Spec\n\n- [a](x)\n\n## Slices\n\n<!-- el plan -->' });
 
-      await s.issues.reflectTasks(ref, tasks.slice(0, 1));
+      await s.issues.reflectTasks(ref, [tasks[0]!, tasks[2]!]);
 
-      expect(s.sim.item(REPO, numberOf(ref)).body).toBe('## Spec\n\n- [a](x)\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n\n<!-- el plan -->');
+      expect(s.sim.item(REPO, numberOf(ref)).body).toBe(
+        '## Spec\n\n- [a](x)\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n- [ ] Slice 3: El correo — PR: _pending_\n\n<!-- el plan -->',
+      );
+    });
+
+    it("leaves a single slice's description alone, and follows the line it already had", async () => {
+      const s = await setup();
+      const fresh = s.open('Asignado directamente');
+      s.sim.edit(s.sim.item(REPO, numberOf(fresh)), { body: 'El reporte en CSV.\n' });
+      const old = s.open('De antes');
+      s.sim.edit(s.sim.item(REPO, numberOf(old)), { body: 'El reporte en CSV.\n\n## Slices\n\n- [ ] Slice 1: La tabla — PR: _pending_\n' });
+
+      await s.issues.reflectTasks(fresh, tasks.slice(0, 1));
+      await s.issues.reflectTasks(old, tasks.slice(0, 1));
+
+      expect(s.sim.item(REPO, numberOf(fresh)).body).toBe('El reporte en CSV.\n');
+      expect(s.sim.item(REPO, numberOf(old)).body).toBe('El reporte en CSV.\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n');
     });
   });
 
