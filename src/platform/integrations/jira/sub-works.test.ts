@@ -60,7 +60,7 @@ describe('JiraIssues: the slices in an epic (#1002)', () => {
     const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
     sim.issues.get(work.id)!.parent = 'APP-99';
 
-    await issues.reflectTasks(ref(work.id), [task(1)]);
+    await issues.reflectTasks(ref(work.id), [task(1), task(2)]);
 
     expect(work.parent).toBe('APP-99');
     expect(epics()).toHaveLength(1);
@@ -71,10 +71,10 @@ describe('JiraIssues: the slices in an epic (#1002)', () => {
     const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
     work.type = '1';
 
-    await issues.reflectTasks(ref(work.id), [task(1)]);
+    await issues.reflectTasks(ref(work.id), [task(1), task(2)]);
 
     expect(epics().map((e) => e.id)).toEqual([work.id]);
-    expect(childrenOf(work.key).map((c) => c.summary)).toEqual(['La slice 1']);
+    expect(childrenOf(work.key).map((c) => c.summary)).toEqual(['La slice 1', 'La slice 2']);
   });
 
   it('closes the epic it made with the last slice merged', async () => {
@@ -86,6 +86,30 @@ describe('JiraIssues: the slices in an epic (#1002)', () => {
 
     expect((await issues.get(ref(epics()[0]!.id))).status).toBe('closed');
     expect((await issues.get(ref(work.id))).status).toBe('open');
+  });
+
+  it('makes no epic for a single slice, and makes it once the plan has another', async () => {
+    const { sim, issues, ref, epics } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
+    const before = sim.issues.size;
+
+    await issues.reflectTasks(ref(work.id), [task(1)]);
+    const alone = sim.issues.size;
+    await issues.reflectTasks(ref(work.id), [task(1), task(2)]);
+
+    expect(alone).toBe(before);
+    expect(work.parent).toBe(epics()[0]!.key);
+    expect(epics()).toHaveLength(1);
+  });
+
+  it('closes the epic of a plan cut down to one slice when it merges', async () => {
+    const { sim, issues, ref, epics } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
+    await issues.reflectTasks(ref(work.id), [task(1), task(2)]);
+
+    await issues.reflectTasks(ref(work.id), [task(1, 'merged')]);
+
+    expect((await issues.get(ref(epics()[0]!.id))).status).toBe('closed');
   });
 
   it('makes nothing for slices without their detail', async () => {

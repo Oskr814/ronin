@@ -22,6 +22,8 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
    - **GitHub Issues y Linear:** un sub-issue del issue.
    - **JIRA:** un issue dentro de un épico. Si el issue del trabajo es un épico, van en él; si no, ronin crea un épico con su título y pone el issue dentro, salvo que ya esté en otro. El épico que creó ronin se cierra con la última slice. En un proyecto sin tipo épico, las slices se ven solo en el tablero.
 
+   Un plan que queda en **una sola slice** no crea nada en el tracker, ni un sub-issue ni un épico: el trabajo es el issue mismo, y así se ve también en el tablero. Si después el plan suma otra, ronin crea las de todas. Los que ya estaban creados se siguen actualizando y se cierran igual.
+
    El plan es el que manda: si antes del spec ronin intentó el arreglo directo y no llegó a abrir un pull request, esa tarea se descarta. Si lo abrió, se queda como está y las slices van después. Ninguna slice arranca hasta que el plan las deja, y si termina o se corta sin dejarlas, el trabajo [se bloquea](/ronin/referencia/bloqueos/).
 
    Lo de cada slice lo escribe ronin: si cambias su título o su descripción a mano, ronin los vuelve a escribir en el siguiente cambio de una slice. Si el plan cambia, la de una slice que ya no está se cierra sin hacerse.
@@ -38,7 +40,7 @@ Un spec es para un cambio grande. ronin lo trocea en **slices**: unidades chicas
 
 Si una persona **cierra el issue a mano** antes de terminar, ronin no lo vuelve a abrir, aunque acabe de crearlo, y da su trabajo por terminado en el siguiente tick, salvo que le quede un pull request abierto: en ese caso espera a ese pull request. Si después se reabre, ronin no lo retoma solo: para eso hay que volver a delegarlo desde el tablero.
 
-Un **issue asignado directamente** sigue el mismo camino con una sola slice: el issue es su propio issue de tracking.
+Un **issue asignado directamente** sigue el mismo camino con una sola slice: el issue es su propio issue de tracking, y el tablero lo muestra como un issue, sin slices.
 
 ## El nombre de la rama
 

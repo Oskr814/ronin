@@ -230,6 +230,18 @@ describe("an issue's slices", () => {
     expect(container.querySelector('.page')?.textContent).not.toContain('Slice 1: Columnas');
   });
 
+  it("aren't there when it's a single one, nor its checklist in the body", () => {
+    // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
+    const single = 'Hace falta una pestaña.\n\n## Slices\n\n- [ ] Slice 1: Columnas — PR: #5\n';
+
+    const { container } = show({ item: { slices: slices.slice(0, 1) } as ItemRead['item'], detail: detail({ issue: doc({ body: single }) }), doc: 'issue' });
+
+    expect(container.querySelector('.orch')).toBeNull();
+    expect(container.textContent).not.toContain('slices mergeadas');
+    expect(container.querySelector('.page')?.textContent).toContain('Hace falta una pestaña.');
+    expect(container.querySelector('.page')?.textContent).not.toContain('Slice 1: Columnas');
+  });
+
   it("aren't there on an issue without them", () => {
     const { container } = show({ doc: 'issue' });
 

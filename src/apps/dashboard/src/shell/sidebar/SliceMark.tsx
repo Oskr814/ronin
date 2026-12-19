@@ -5,6 +5,22 @@ import type { Item } from '../state.js';
 
 export type Slice = NonNullable<Item['slices']>[number];
 
+// An issue's slices where it shows as a group: two or more. A single one is
+// the issue itself, whose row, page and PR already say how it stands.
+export function groupSlices(issue: Pick<Item, 'slices'>): Slice[] {
+  const slices = issue.slices ?? [];
+
+  return slices.length > 1 ? slices : [];
+}
+
+// «1 de 4 slices mergeadas», null for an issue that isn't a group.
+export function slicesFact(issue: Pick<Item, 'slices'>): string | null {
+  const slices = groupSlices(issue);
+  if (!slices.length) return null;
+
+  return `${slices.filter((s) => s.status === 'merged').length} de ${slices.length} slices mergeadas`;
+}
+
 // The slice ronin works on now: the one of its issue's run going on. The
 // run hangs on the issue, and the slice it implements has no PR yet: without
 // this it'd read as pending while «Corriendo ahora» counts it.

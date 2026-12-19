@@ -9,7 +9,7 @@ import { ProjectIcon } from '@apps/dashboard/src/lib/projects.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
 import { type Item, openSliceOf, projectColor, S, select } from '../state.js';
 import { itemAge, itemLast, itemSub } from './itemText.js';
-import { isSlicePage, SliceMark, workingSlice } from './SliceMark.js';
+import { groupSlices, isSlicePage, SliceMark, workingSlice } from './SliceMark.js';
 
 const EXPLORE_ICON = (
   <svg className="pin-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -23,7 +23,7 @@ const EXPLORE_ICON = (
 // group says so.
 export function ItemMark({ item }: { item: Item }) {
   if (item.pinned) return EXPLORE_ICON;
-  if (item.slices?.length && item.status !== 'blocked') return <ProjectIcon label="Issue con slices" />;
+  if (groupSlices(item).length && item.status !== 'blocked') return <ProjectIcon label="Issue con slices" />;
 
   return <RunDot state={item.status} still={S.sel === item.id} />;
 }
@@ -66,19 +66,21 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
   const pedido = pedidoOf(item);
   const last = itemLast(item);
   // A slice's page (its issue's, its PR's) keeps its issue's slices in sight.
-  const slices = item.slices ?? [];
+  const slices = groupSlices(item);
   const showSlices =
     slices.length > 0 &&
     (S.sel === item.id || slices.some((slice) => isSlicePage(item, slice, S.sel)) || item.status === 'running' || item.status === 'blocked' || hit);
   const working = workingSlice(item);
   const merged = slices.filter((s) => s.status === 'merged').length;
-  // An issue with slices is a group, like a tracker's project (#954): its
+  // Its only slice has no row of its own: its PR's page marks the issue's.
+  const current = S.sel === item.id || (!slices.length && (item.slices ?? []).some((slice) => isSlicePage(item, slice, S.sel)));
+  // An issue with several slices is a group, like a tracker's project (#954): its
   // icon, how many are merged, and its slices in its box.
   const row = (
     <button
       className={`item ${item.pinned ? 'pinned' : ''}${flash ? ' flash' : ''}`}
       data-id={item.id}
-      aria-current={S.sel === item.id}
+      aria-current={current}
       title={item.pinned ? `${capital(w.change.one)} de exploración: sus fichas se revisan aquí` : undefined}
       onClick={() => void select(item.id)}
     >

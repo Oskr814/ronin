@@ -435,15 +435,31 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
   });
 
   it('keeps the child work of each task it gets back, by its task, with its key', async () => {
-    const task = (
-      await db.insertInto('tasks').values({ work_id: work, position: 1, title: 'La tabla', state: 'pending' }).returning('id').executeTakeFirstOrThrow()
-    ).id;
+    const tasks = await db
+      .insertInto('tasks')
+      .values([
+        { work_id: work, position: 1, title: 'La tabla', state: 'pending' },
+        { work_id: work, position: 2, title: 'La pantalla', state: 'pending' },
+      ])
+      .returning(['id', 'position', 'title'])
+      .execute();
     await enqueueWrite(
       db,
       {
         connectionId: appConn,
         operation: 'issues.reflectTasks',
-        payload: { ref: issue, tasks: [{ position: 1, title: 'La tabla', state: 'pending', change: null, key: task, body: 'Lo que hace', dependsOn: [] }] },
+        payload: {
+          ref: issue,
+          tasks: tasks.map((t) => ({
+            position: t.position,
+            title: t.title,
+            state: 'pending' as const,
+            change: null,
+            key: t.id,
+            body: 'Lo que hace',
+            dependsOn: [],
+          })),
+        },
         key: 'tasks-children',
         onBehalfOf: null,
         concerns: { type: 'work', id: work },
@@ -453,11 +469,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
 
     const summary = await dispatch();
 
-    const child = issues.world.subWorks(issue)[0]!;
+    const children = issues.world.subWorks(issue);
     expect(summary.sent).toBe(1);
-    expect(await db.selectFrom('external_refs').select(['entity_id', 'kind', 'external_id', 'key']).where('entity_type', '=', 'task').execute()).toEqual([
-      { entity_id: task, kind: 'work', external_id: child.ref.id, key: child.key },
-    ]);
+    expect(
+      await db.selectFrom('external_refs').select(['entity_id', 'kind', 'external_id', 'key']).where('entity_type', '=', 'task').orderBy('id').execute(),
+    ).toEqual(tasks.map((t, i) => ({ entity_id: t.id, kind: 'work', external_id: children[i]!.ref.id, key: children[i]!.key })));
   });
 
   it('fails an operation the connection does not support without calling it, as a block', async () => {
