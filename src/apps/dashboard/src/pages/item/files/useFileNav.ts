@@ -5,6 +5,7 @@ import { keepView } from '@apps/dashboard/src/lib/view-state.js';
 import { fileAnchor, type PrFile } from './diff.js';
 import { takeJump, type PrFiles } from './model.js';
 import { scrollToStay } from './scrollToStay.js';
+import { toolbarHeight } from './toolbarHeight.js';
 
 interface Args {
   key: string;
@@ -118,7 +119,8 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     takeView(at);
   };
   const followView = (diffs: HTMLElement) => {
-    const top = diffs.getBoundingClientRect().top + 48;
+    // Right under the toolbar, with a pixel for the rounding of the scroll.
+    const top = diffs.getBoundingClientRect().top + toolbarHeight(diffs) + 1;
     let at: string | null = null;
     for (const card of diffs.querySelectorAll<HTMLElement>('.fcard')) if (card.getBoundingClientRect().top <= top) at = card.dataset.file ?? null;
     if (!at || at === inView.current) return;

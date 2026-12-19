@@ -505,7 +505,8 @@ describe("a spec's draft and its pull request", () => {
       [],
       [head('spec-pr', 'Abrir el pull request')],
     );
-    const buttons = [...container.querySelectorAll('.head [data-action]')].map((b) => [b.textContent, b.className]);
+    // Together in .hbtns, so they drop below the title all at once when it has no room.
+    const buttons = [...container.querySelectorAll('.head .hbtns [data-action]')].map((b) => [b.textContent, b.className]);
 
     // Act
     fireEvent.click(within(container.querySelector('.head') as HTMLElement).getByRole('button', { name: 'Abrir el pull request' }));
