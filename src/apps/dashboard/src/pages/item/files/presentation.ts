@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import type { Category, Finding, FindingKind, PresentedFile, Presentation, PresentationRow, Suggested } from '@domains/review/present/types.js';
+import type { PresentationRow } from '@domains/review/present/types.js';
 import { itemParam } from '../model.js';
 
-// A PR presented by ronin (#479), light since #898 part 3: the summary, the
-// files by category with the trivial ones folded, the findings and the
-// questions to ask its companion, above the diffs of Archivos.
+// A PR presented by ronin (#479), light since #898 part 3: asked for from
+// Archivos, and read while it's made. What it leaves are the findings on the
+// code (#1149, findings/): the presentation itself isn't shown.
 
-export type { Finding, PresentedFile, Presentation, PresentationRow, Suggested };
+export type { PresentationRow };
 
 export const presentationKey = (key: string) => ['item-presentation', key];
 
@@ -44,48 +44,4 @@ export function useAskPresentation(key: string) {
 
     return presentation;
   };
-}
-
-// The names the tablero gives each category, in the presentation's order.
-export const CATEGORY_NAME: Record<Category, string> = {
-  data: 'Datos y tipos',
-  logic: 'Lógica',
-  api: 'API',
-  ui: 'Interfaz',
-  config: 'Configuración',
-  tests: 'Tests',
-  docs: 'Documentación',
-  other: 'Lo demás',
-};
-
-export const KIND_NAME: Record<FindingKind, string> = {
-  bug: 'Posible error',
-  risk: 'Riesgo',
-  behavior: 'Cambio de comportamiento',
-  decision: 'Decisión',
-  assumption: 'Supuesto',
-  shortcut: 'Atajo',
-  covered: 'Abordado',
-};
-
-// The files that aren't trivial, by category, in order; and the trivial ones apart.
-export function grouped(files: PresentedFile[]): { groups: Array<{ category: Category; files: PresentedFile[] }>; trivial: PresentedFile[] } {
-  const groups: Array<{ category: Category; files: PresentedFile[] }> = [];
-  for (const f of files) {
-    if (f.trivial) continue;
-
-    const last = groups.at(-1);
-    if (last?.category === f.category) last.files.push(f);
-    else groups.push({ category: f.category, files: [f] });
-  }
-
-  return { groups, trivial: files.filter((f) => f.trivial) };
-}
-
-// Where some lines are, as the presentation says it: `orders.ts:12–14`.
-export function whereOf(at: { path: string; from?: number; to?: number; old?: boolean }): string {
-  const name = at.path.split('/').pop() ?? at.path;
-  if (at.from === undefined) return name;
-
-  return `${name}:${at.from}${at.to !== undefined && at.to !== at.from ? `–${at.to}` : ''}${at.old ? ' (antes)' : ''}`;
 }

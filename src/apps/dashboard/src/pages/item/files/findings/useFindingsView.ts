@@ -1,0 +1,73 @@
+import { useMemo, useRef } from 'react';
+import { useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { fileAnchor, type PrFile } from '../diff.js';
+import { toolbarHeight } from '../toolbarHeight.js';
+import { byFile, inDiffOrder, isPending, pendingByFile, useFindings, useFindingToggle, type Finding } from './model.js';
+import type { PopHandle } from './Popover.js';
+import { stepFinding } from './step.js';
+
+// What Archivos does with a PR's findings (#1149, part 2): read them, each
+// file's, how many are still to resolve, going from one to the next (n/p),
+// and resolving them.
+
+interface Args {
+  key: string;
+  // The files as Archivos shows them: the order n and p go in.
+  files: PrFile[];
+  on: boolean;
+  // Going to a file, landing on a node of it (useFileNav's `go`).
+  go(path: string, comment?: string, thread?: string): void;
+  failed(e: unknown): boolean;
+}
+
+export function useFindingsView({ key, files, on, go, failed }: Args) {
+  const shell = useShell();
+  const me = useSession().me;
+  const read = useFindings(key, on).data;
+  const toggleOne = useFindingToggle(key);
+  const pop = useRef<PopHandle | null>(null);
+  // The one gone to last: n and p go on from it.
+  const cur = useRef<string | null>(null);
+  const all = useMemo(() => read?.findings ?? [], [read]);
+  const order = useMemo(() => inDiffOrder(all, files), [all, files]);
+  const perFile = useMemo(() => byFile(all), [all]);
+  const pending = useMemo(() => pendingByFile(perFile), [perFile]);
+  const total = order.filter(isPending).length;
+
+  const goFinding = (f: Finding) => {
+    cur.current = f.id;
+    go(f.path, undefined, `#fx-${f.id}`);
+    pop.current?.pin(f.id);
+  };
+  const step = (dir: 1 | -1) => {
+    const at = pop.current?.current() ?? cur.current;
+    const s = stepFinding(order, at && order.some((f) => f.id === at) ? at : null, dir, firstBelow(order));
+    if (s.note) shell.toast(s.note);
+    if (!('id' in s)) return;
+
+    const f = order.find((x) => x.id === s.id);
+    if (f) goFinding(f);
+  };
+  const toggle = (f: Finding, resolve: boolean) => {
+    toggleOne(f, resolve, me).catch((e: unknown) => {
+      if (!failed(e)) shell.toast(`No se pudo ${resolve ? 'resolver' : 'volver a abrir'} el hallazgo: ${(e as Error).message}`);
+    });
+  };
+
+  return { all, order, perFile, pending, total, pop, step, toggle, goFinding, close: () => pop.current?.close() ?? false };
+}
+
+// The first finding of the order at or under the top of the view; one whose
+// underline isn't drawn goes by its file's card. -1 if all are above it.
+function firstBelow(order: Finding[]): number {
+  const list = document.getElementById('fdiffs');
+  if (!list) return 0;
+
+  const top = list.getBoundingClientRect().top + toolbarHeight(list);
+
+  return order.findIndex((f) => {
+    const node = document.getElementById(`fx-${f.id}`) ?? document.getElementById(fileAnchor(f.path));
+
+    return (node?.getBoundingClientRect().top ?? 0) >= top;
+  });
+}

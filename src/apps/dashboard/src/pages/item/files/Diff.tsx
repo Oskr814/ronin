@@ -4,6 +4,7 @@ import { highlightLines } from './syntax.js';
 import { hunksOf, MORE_LINES, type Line, type PrFile, type SeenThread, type Side } from './diff.js';
 import type { ComposerT, FilesCtx } from './types.js';
 import { FileThread } from './components/FileThread.js';
+import { escapeHtml, findingsOn, markHtml, marksOf } from './findings/mark.js';
 
 export type { Composing, FilesCtx } from './types.js';
 
@@ -103,8 +104,13 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
   const c = ctx.comp;
   // Its code in colors (#657), when its language is one of syntax.ts's.
   const colors = useMemo(() => highlightLines(file.path, linesOf(rows)), [file.path, rows]);
-  const code = (l: Line) => {
+  // The findings on it (#1149), underlined on their piece of code, over the colors.
+  const found = ctx.findings?.get(file.path);
+  const code = (l: Line, cell: Side | 'both' = 'both') => {
     const html = colors.get(l.t === 'del' ? `o${l.o}` : `n${l.n}`);
+    const marks = marksOf(l.text, findingsOn(found, l, cell));
+    if (marks.length) return <span className="hl" dangerouslySetInnerHTML={{ __html: markHtml(html ?? escapeHtml(l.text), marks) }} />;
+
     return html === undefined ? l.text : <span className="hl" dangerouslySetInnerHTML={{ __html: html }} />;
   };
   const content = ctx.contents.get(`${ctx.item.id}|${file.path}`);
@@ -171,7 +177,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
         {num(`${l.t}${on}`, side, n, hunk, l.text)}
         <td className={`c ${l.t}${on}`}>
           <span className="m">{MARK[l.t]}</span>
-          {code(l)}
+          {code(l, side)}
         </td>
       </>
     );

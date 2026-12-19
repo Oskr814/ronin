@@ -20,6 +20,8 @@ interface Props {
   shown: number;
   tree: boolean;
   setTree(on: boolean): void;
+  // The PR's findings still to resolve (#1149): a badge on the tree's button.
+  findings: number;
   present: Present;
   // ronin's PR whose internal review is still to come: its presentation comes after it (#917).
   presentAfterReview: boolean;
@@ -55,7 +57,7 @@ const RELOAD = (
 );
 
 // Above the diffs: the tree's button, which commits (#946), where the files come from,
-// unified or side by side, the presentation, what was asked of ronin, the count, the review,
+// unified or side by side, asking ronin to present it, what was asked of ronin, the count, the review,
 // how many files were viewed, and Recargar when commits arrived.
 export function Toolbar({
   item,
@@ -64,6 +66,7 @@ export function Toolbar({
   shown,
   tree,
   setTree,
+  findings,
   present,
   presentAfterReview,
   ronin,
@@ -85,7 +88,7 @@ export function Toolbar({
 
   return (
     <div className="ftool" ref={measureToolbar}>
-      <TreeButton tree={tree} setTree={setTree} />
+      <TreeButton tree={tree} setTree={setTree} findings={findings} />
       <CommitPicker item={item.id} repo={item.repo} />
       <SourceSwitch item={item} prCount={files.length} />
       <span className="seg">
@@ -98,12 +101,11 @@ export function Toolbar({
       </span>
       <PresentButton
         row={present.row}
-        open={present.shown}
+        stale={present.stale}
         canAsk={canAsk}
         asking={present.asking}
         afterReview={presentAfterReview}
-        ask={() => void present.ask()}
-        toggle={() => present.setOpen(!present.shown)}
+        ask={(again) => void present.ask(again)}
       />
       {ronin > 0 && (
         <button type="button" className="btn-s rn-btn" aria-pressed={roninOpen} title="Lo que se le preguntó o pidió a ronin" onClick={toggleRonin}>

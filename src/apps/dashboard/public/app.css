@@ -5354,31 +5354,10 @@ table.fdiff td.asked {
     sans-serif;
   color: var(--ok);
 }
-/* ronin presents its PR (#479, light since #898 part 3): a card above the
-   diffs with the summary, the files by category, the findings and the
-   questions for its companion. Each kind of finding has its color. */
-.k-decision {
-  --k: var(--run);
-}
-.k-alternative {
-  --k: var(--repo-2);
-}
-.k-parameter {
-  --k: var(--repo-1);
-}
-.k-risk {
-  --k: var(--crit);
-}
-.k-untested {
-  --k: var(--warn);
-}
+/* Asking ronin to present its PR (#479): the toolbar's button and how it's going. */
 .ftool .tour-btn {
   padding: var(--s-1) var(--s-3);
   font-size: 12.5px;
-}
-.ftool .tour-btn.on {
-  border-color: var(--run);
-  color: var(--ink);
 }
 .ftool .tour-making {
   display: inline-flex;
@@ -5394,153 +5373,317 @@ table.fdiff td.asked {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tour-qwait {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  margin: var(--s-2) 0 0;
-  font-size: 12.5px;
+
+/* The findings on a PR's code (#1149, part 2): each piece of code underlined
+   with a wavy line of its kind's color, as an editor's warnings; its card
+   over it; the bar on the right as the diffs' scroll, with a stripe for each. */
+:root {
+  --risk: color-mix(in srgb, var(--crit) 55%, var(--warn));
+  --risk-bg: color-mix(in srgb, var(--crit-bg) 55%, var(--warn-bg));
 }
-.tour-qwait .dot.live {
-  margin-top: 0;
+.fxk-bug {
+  --k: var(--crit);
 }
-.pres {
-  margin: var(--s-3) var(--s-4) 0;
-  padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--run);
-  border-radius: 8px;
+.fxk-risk {
+  --k: var(--risk);
+}
+.fxk-behavior {
+  --k: var(--warn);
+}
+.fxk-decision {
+  --k: var(--run);
+}
+.fxk-assumption {
+  --k: var(--lin);
+}
+.fxk-shortcut {
+  --k: var(--muted);
+}
+.fxk-covered {
+  --k: var(--ok);
+}
+/* Without a change of cursor: it's code, still to select. */
+.fx {
+  text-decoration: underline wavy var(--k);
+  text-decoration-thickness: 1.2px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+  border-radius: 2px;
+  outline: none;
+}
+.fx.fxk-bug {
+  text-decoration-thickness: 1.6px;
+}
+.fx.fxk-covered {
+  text-decoration-thickness: 1px;
+}
+.fx:hover,
+.fx.cur,
+.fx:focus-visible {
+  background: color-mix(in srgb, var(--k) 16%, transparent);
+}
+.fx.done {
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, var(--k) 40%, transparent);
+}
+.fx.done:not(:hover):not(.cur) {
+  background: none;
+}
+/* Its line changed: faint until it's looked at again. */
+.fx.stale {
+  --k: var(--faint);
+  text-decoration-style: dotted;
+  text-decoration-color: var(--muted);
+}
+
+/* Its card: the kind, where, what; ‹ n/N › and ✓ on the top right. */
+.fxpop {
+  position: fixed;
+  z-index: 55;
+  width: max-content;
+  min-width: 380px;
+  max-width: 460px;
+  box-sizing: border-box;
+  padding-bottom: var(--s-1);
   background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   font-size: 13px;
   line-height: 1.5;
-}
-.pres > header {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  flex-wrap: wrap;
-}
-.pres > header h2 {
-  margin: 0;
-  font-size: 14px;
-}
-.pres > header .seal {
-  font-size: 11px;
-}
-.pres-src {
-  font-size: 11.5px;
-  color: var(--ink-2, inherit);
-  opacity: 0.85;
-}
-.pres-x {
-  margin-left: auto;
-}
-.pres-stale {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  flex-wrap: wrap;
-  margin: var(--s-2) 0 0;
-  color: var(--warn);
-}
-.pres-sum .md p {
-  margin: var(--s-2) 0 0;
-}
-.pres h3 {
-  margin: var(--s-3) 0 var(--s-1);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-.pres ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.pres-group li {
-  display: grid;
-  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
-  gap: var(--s-1) var(--s-3);
-  padding: var(--s-1) 0;
-  border-top: 1px solid var(--rule);
-}
-.pres-group li:first-child {
-  border-top: 0;
-}
-.pres-group li .md p {
-  margin: 0;
-}
-.pres-file,
-.pres-where {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--s-2);
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
-.pres-file bdi {
+.fxpop.pinned {
+  border-color: color-mix(in srgb, var(--k, var(--muted)) 55%, var(--rule));
+}
+.fxpop .fxp-head {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding: var(--s-2) var(--s-3) 0;
+  padding-right: calc(var(--s-7) * 3);
+}
+.fxpop .fxchip {
+  font-size: 11px;
+  padding: 0 var(--s-2);
+  background: color-mix(in srgb, var(--k) 16%, transparent);
+  color: var(--k);
+}
+/* The path, cut from its start if it doesn't fit: the file's name is what's read. */
+.fxpop .fxp-loc {
+  margin-top: var(--s-1);
+  padding: 0 var(--s-3);
+  font:
+    11.5px 'JetBrains Mono',
+    monospace;
+  color: var(--faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  direction: rtl;
+  text-align: left;
 }
-.pres-file:hover bdi,
-.pres-where:hover {
-  text-decoration: underline;
+.fxpop .fxp-text {
+  padding: var(--s-1) var(--s-3) var(--s-2);
 }
-.pres-where {
+.fxpop .fxp-text b {
+  font-weight: 600;
+}
+.fxpop .fxp-text code {
   font-size: 12px;
-  opacity: 0.8;
 }
-.pres-fold {
-  margin-top: var(--s-3);
+.fxpop .fxp-note {
+  margin: 0 var(--s-3) var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: 6px;
+  font-size: 12.5px;
 }
-.pres-fold > summary {
-  cursor: pointer;
-  font-weight: 600;
+.fxpop .fxp-note.stale {
+  background: var(--warn-bg);
+  color: var(--warn);
 }
-.pres-fold > ul {
-  margin-top: var(--s-1);
+.fxpop .fxp-note.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
 }
-.pres-findings li {
-  margin-top: var(--s-2);
-  padding-left: var(--s-3);
-  border-left: 3px solid var(--k, var(--rule));
-}
-.pres-findings li .md p {
-  margin: var(--s-1) 0 0;
-}
-.pres-fhead {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
-  flex-wrap: wrap;
-}
-.pres-kind {
-  color: var(--k);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-.pres-qs li {
+.fxpop .fxp-acts {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  padding: var(--s-1) 0;
-}
-.pres-q {
-  flex: 1;
-  min-width: 0;
-}
-.pres-hint {
-  margin: var(--s-3) 0 0;
   font-size: 12px;
+  color: var(--muted);
+}
+.fxpop .fxp-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.fxpop .fxp-pos {
+  min-width: 28px;
+  font:
+    11.5px 'JetBrains Mono',
+    monospace;
+  color: var(--muted);
+  text-align: center;
+}
+.fxpop .fxp-ic {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.fxpop .fxp-nav .fxp-ic {
+  border-color: transparent;
+}
+.fxpop .fxp-ic svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.fxpop .fxp-ic:hover {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+.fxpop .fxp-rev:hover,
+.fxpop .fxp-rev.on {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--rule));
+}
+/* Its tooltip, above it. */
+.fxpop .fxp-ic::after {
+  position: absolute;
+  bottom: calc(100% + var(--s-1));
+  right: 0;
+  z-index: 30;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 6px;
+  background: var(--ink-2);
+  color: var(--bg);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.fxpop .fxp-ic[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+}
+@media (hover: hover) {
+  .fxpop .fxp-ic[data-tip]:hover::after {
+    content: attr(data-tip);
+  }
+}
+
+/* In the tree: each file's still to resolve, in its gravest kind's color; on the tree's button, all of them. */
+.ffile .fxc {
+  min-width: 16px;
+  padding: 0 var(--s-1);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k) 18%, transparent);
+  color: var(--k);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+.ftool .tree-tg .fx-n {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--s-1);
+  border-radius: 999px;
+  background: var(--hanko);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* The bar on the right is the diffs' scroll: their own goes. */
+.doc.files {
+  position: relative;
+}
+.doc.files:has(> .fxrail) > .fdiffs {
+  scrollbar-width: none;
+  padding-right: var(--s-4);
+}
+.doc.files:has(> .fxrail) > .fdiffs::-webkit-scrollbar {
+  display: none;
+}
+.fxrail {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  top: 48px;
+  width: 14px;
+  z-index: 4;
+  border-left: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  user-select: none;
+  touch-action: none;
+}
+.fxrail .thumb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 35%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ink) 35%, transparent);
+}
+/* Easier to take than it looks. */
+.fxrail .thumb::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  bottom: -8px;
+}
+.fxrail:hover .thumb,
+.fxrail.drag .thumb {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.fxrail button {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 3px;
+  margin-top: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: var(--k, var(--muted));
+  cursor: pointer;
+}
+.fxrail button.off {
+  opacity: 0.35;
+}
+.fxrail button.talk {
+  left: 9px;
+  right: 1px;
+  background: var(--muted);
+  opacity: 0.7;
+}
+.fxrail button.lit,
+.fxrail button:hover {
+  left: 0;
+  right: 0;
+  opacity: 1;
 }
 @media (max-width: 1180px) {
   .shell {

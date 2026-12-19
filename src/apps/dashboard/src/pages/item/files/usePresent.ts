@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import type { PrFiles } from './model.js';
 import { making, useAskPresentation, usePresentation, type PresentationRow } from './presentation.js';
 
-// The presentation in Archivos (#898, part 3): whether it's shown, asking
-// for it, and a word when one asked here is done.
+// Asking ronin to present the PR in Archivos (#898, part 3), and a word when
+// one asked here is done. What it leaves are the findings on the code (#1149):
+// the presentation itself isn't shown.
 export function usePresent(key: string, data: PrFiles | undefined, failed: (e: unknown) => boolean) {
   const shell = useShell();
-  const [open, setOpen] = useViewState(`files:${key}:pres`, true);
   const [asking, setAsking] = useState(false);
   const pq = usePresentation(key, true);
   const askPresentation = useAskPresentation(key);
@@ -20,7 +19,6 @@ export function usePresent(key: string, data: PrFiles | undefined, failed: (e: u
     try {
       const got = await askPresentation(again);
       if (!making(got)) setAsking(false);
-      setOpen(true);
     } catch (e) {
       setAsking(false);
       if (!failed(e)) shell.toast(`No se pudo pedir la presentación: ${(e as Error).message}`);
@@ -40,7 +38,7 @@ export function usePresent(key: string, data: PrFiles | undefined, failed: (e: u
     wasMaking.current = now;
   });
 
-  return { row, ready, shown: Boolean(ready && open), open, setOpen, stale, asking, ask };
+  return { row, ready, stale, asking, ask };
 }
 
 export type Present = ReturnType<typeof usePresent>;

@@ -34,6 +34,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
   return (
     <details
       className={`dthread${t.mine ? ' mine' : ''}`}
+      data-thread={t.id}
       open={open || replying || Boolean(t.pending)}
       onToggle={(e) => {
         // A thread's default is open unless resolved; what's kept is the change from it.

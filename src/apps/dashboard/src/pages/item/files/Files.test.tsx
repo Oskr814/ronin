@@ -7,7 +7,7 @@ import { S } from '@apps/dashboard/src/shell/state.js';
 import { wordsOf } from '@apps/dashboard/src/lib/words.js';
 import { threadIssue } from './model.js';
 import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
-import { chatDraft, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
+import { keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
 import { detail, doc, itemRead } from '../test-view.js';
 
 // Archivos of a person's PR, on what the shell read of it, and a server that answers with invented files: what's sent when
@@ -625,35 +625,6 @@ describe('Archivos', () => {
     expect(posted[0]).toEqual([FILES, expect.objectContaining({ action: 'submit', event: 'COMMENT', commitId: 'def5678' })]);
   });
 
-  it('shows the presentation above the diffs: the files by category, the trivial ones and the findings folded (#898)', async () => {
-    // Arrange
-    presentation = PRESENTED;
-    show(person());
-    const card = await waitFor(() => {
-      const found = document.querySelector('.pres');
-      expect(found).toBeTruthy();
-
-      return found!;
-    });
-
-    // Act
-    const text = card.textContent;
-    const folded = [...card.querySelectorAll('details')].map((d) => [d.querySelector('summary')!.textContent, d.open]);
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar la presentación' }));
-    await waitFor(() => expect(document.querySelector('.pres')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Presentación' }));
-
-    // Assert
-    expect(text).toContain('Ordena la lista por fecha.');
-    expect(text).toContain('Interfaz');
-    expect(text).toContain('una lectura de ronin');
-    expect(folded).toEqual([
-      ['Cambios menores 1 · imports o menos de 4 líneas', false],
-      ['Lo que merece atención 1', false],
-    ]);
-    await waitFor(() => expect(document.querySelector('.pres')).toBeTruthy());
-  });
-
   it('asks ronin to present it, and says it is being made (#479)', async () => {
     // Arrange
     show(person());
@@ -664,6 +635,19 @@ describe('Archivos', () => {
     // Assert
     await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: false }]]));
     expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
+  });
+
+  it('shows nothing of a presentation of the head shown: what it left are the findings (#1149)', async () => {
+    // Arrange
+    presentation = PRESENTED;
+    show(person());
+
+    // Act
+    await screen.findByText('0 / 2 vistos');
+
+    // Assert
+    expect(screen.queryByRole('button', { name: /presentar|Presentación/i })).toBeNull();
+    expect(document.querySelector('.pres')).toBeNull();
   });
 
   it('says a presentation is of an earlier version, and offers to make it again (#479)', async () => {
@@ -677,23 +661,6 @@ describe('Archivos', () => {
     // Assert
     await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: true }]]));
     expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
-  });
-
-  it("puts a suggested question in the chat's box with its lines as a chip, without sending it (#959)", async () => {
-    // Arrange
-    presentation = PRESENTED;
-    keepDraft('acme/tienda#50', 'Antes:');
-    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
-    show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
-    await waitFor(() => expect(document.querySelector('.pres')).toBeTruthy());
-
-    // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Preguntar' }));
-
-    // Assert
-    expect(chatDraft('acme/tienda#50')).toBe('Antes:\n\n¿Por qué 4?');
-    expect(chatRefs('acme/tienda#50')).toEqual([{ kind: 'code', path: 'web/src/Lista.tsx', from: 3, to: 3, sha: 'def5678' }]);
-    expect(posted).toEqual([]);
   });
 
   // What was asked of the companion before the chat took the questions (#959): read only.
