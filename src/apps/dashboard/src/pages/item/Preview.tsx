@@ -9,18 +9,16 @@ import { capital } from '@apps/dashboard/src/lib/words.js';
 import { Live } from '@apps/dashboard/src/shell/Live.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { clock, Dot } from '@apps/dashboard/src/lib/runs.js';
-import { isPreviewRun, PREVIEW_COMMANDS } from '@apps/dashboard/src/lib/item.js';
-import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
+import { PREVIEW_COMMANDS } from '@apps/dashboard/src/lib/item.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
-import { commandName } from './Commands.js';
 import { Timings } from './components/Preview/Timings.js';
-import { entryRun, FAILED, runEntries, runNames, runsOf, type Action } from './model.js';
+import { runsOf, type Action } from './model.js';
 
 // An item's preview (#518), in the panel of its head's chip since #1082:
-// the preview of its PR, up or the last one, with who to log in as, what
-// was prepared to try the PR and what happened to it. Its runs stay in the
-// history; here, each opens its transcript.
+// the preview of its PR, up or the last one, with who to log in as and what
+// was prepared to try the PR. Of its runs, the last one's transcript: live
+// while it comes up, to see how it goes; the rest stay in Corridas.
 
 const GOING = ['queued', 'running'];
 
@@ -40,6 +38,10 @@ const PAUSED_BY = { ttl: 'se cumplió su tiempo', limit: 'otra preview necesitab
 const pausedWhen = (at: string) => {
   const ago = short(Date.now() - Date.parse(at));
   return ago === 'recién' ? 'Pausada recién' : `Pausada hace ${ago}`;
+};
+const askedWhen = (at: string) => {
+  const ago = short(Date.now() - Date.parse(at));
+  return ago === 'recién' ? 'pedida recién' : `pedida hace ${ago}`;
 };
 
 export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => void }) {
@@ -69,6 +71,9 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const href = live ? enterUrl(live.id) : up?.url;
   // What ronin last said, when it failed: the error, and the log's tail.
   const failed = !up && last?.status === 'failed' ? (last.messages.at(-1)?.text ?? last.error) : null;
+  // The last one asked: on its way, how long it's been and its run live; failed, its transcript.
+  const going = last && GOING.includes(last.status) ? last : undefined;
+  const runIndex = last?.runId && (going || failed) ? runsOf(v).findIndex((run) => run.runId === last.runId) : -1;
 
   const head = (
     <div className="pvt-l1">
@@ -84,8 +89,16 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
         <span className="what">Preview de {w.change.ref(prNumber)}</span>
       ) : null}
       {up?.startedAt && <span className="when">levantada hace {short(Date.now() - Date.parse(up.startedAt))}</span>}
+      {!up && going && <span className="when">{askedWhen(going.createdAt)}</span>}
     </div>
   );
+  const transcript =
+    runIndex >= 0 ? (
+      <button className="link pvt-run" onClick={() => showRun(item.id, runIndex, 'tx')}>
+        {going ? 'Ver en vivo →' : 'Ver transcripción →'}
+      </button>
+    ) : null;
+
   return (
     <div className="pvt">
       <div className="pvt-card">
@@ -98,6 +111,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                 return <div dangerouslySetInnerHTML={{ __html: markdown.html(lead.text, item.repo) }} />;
               })()}
             </div>
+            {transcript}
           </div>
         ) : (
           <div className="pvt-top">
@@ -136,6 +150,16 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                 {pausedWhen(paused.paused.at)}: {PAUSED_BY[paused.paused.by]}. Sus datos se guardan, y vuelve en el último commit {w.change.of}.
               </p>
             )}
+            {going && !up && (
+              <p className="pvt-note">
+                {going.status === 'queued'
+                  ? 'En cola: ronin la toma en un momento.'
+                  : going.kind === 'preview-stop'
+                    ? 'ronin la está bajando.'
+                    : 'ronin está levantando la aplicación; la URL aparece aquí cuando responda.'}{' '}
+                {transcript}
+              </p>
+            )}
             {!up && !paused && !GOING.includes(last?.status ?? '') && (
               <p className="pvt-note">
                 {capital(w.change.the)} no tiene una preview arriba.
@@ -159,7 +183,6 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       {(up || paused) && <Timings timings={d?.preview?.timings} />}
-      <Story v={v} asked={asked} />
     </div>
   );
 }
@@ -192,47 +215,37 @@ function Copy({ text, label }: { text: string; label: string }) {
 
 type PreviewDetail = NonNullable<NonNullable<ItemView['detail']['data']>['preview']>;
 
-// Who to log in as: the password hidden until it's asked for.
+// Who to log in as: the password hidden until it's asked for. A list, not
+// a table: in the chip's panel each role takes its line, with its user and
+// password side by side under it.
 function Users({ users }: { users: PreviewDetail['users'] | undefined }) {
   const [shown, setShown] = useState(false);
   if (!users?.length) return null;
+
   return (
     <section>
-      <h2>Usuarios de prueba</h2>
+      <h2 className="pvt-h">
+        Usuarios de prueba
+        <button className="link" onClick={() => setShown(!shown)}>
+          {shown ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
+        </button>
+      </h2>
       <div className="pvt-card">
-        <table className="pvt-users">
-          <thead>
-            <tr>
-              <th>Rol</th>
-              <th>Usuario</th>
-              <th>
-                Contraseña{' '}
-                <button className="link" onClick={() => setShown(!shown)}>
-                  {shown ? 'ocultar' : 'mostrar'}
-                </button>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.username}>
-                <td>{u.role}</td>
-                <td>
-                  <span className="cell">
-                    <span className="mono">{u.username}</span>
-                    <Copy text={u.username} label={`Copiar el usuario de ${u.role}`} />
-                  </span>
-                </td>
-                <td>
-                  <span className="cell">
-                    <span className={`mono${shown ? '' : ' masked'}`}>{shown ? u.password : '••••••••'}</span>
-                    <Copy text={u.password} label={`Copiar la contraseña de ${u.role}`} />
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="pvt-users">
+          {users.map((u) => (
+            <li key={u.username}>
+              <span className="role">{u.role}</span>
+              <span className="cell">
+                <span className="mono">{u.username}</span>
+                <Copy text={u.username} label={`Copiar el usuario de ${u.role}`} />
+              </span>
+              <span className="cell">
+                <span className={`mono${shown ? '' : ' masked'}`}>{shown ? u.password : '••••••••'}</span>
+                <Copy text={u.password} label={`Copiar la contraseña de ${u.role}`} />
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -316,71 +329,6 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
           {ask}
           {body}
         </div>
-      </div>
-    </section>
-  );
-}
-
-// What happened to the PR's preview, newest first: what was asked of it and
-// its runs, each opening its transcript.
-function Story({ v, asked }: { v: ItemView; asked: ItemCommand[] }) {
-  const { item } = v;
-  const runs = runsOf(v);
-  const entries = runEntries(runs).filter((entry) => isPreviewRun(runs[entry.idx[0]]));
-  const linked = new Set(asked.flatMap((c) => (c.runId ? [c.runId] : [])));
-  const at = (iso: string) => {
-    const days = Math.floor((Date.now() - Date.parse(iso)) / DAY_MS);
-    return days < 1 ? `hace ${short(Date.now() - Date.parse(iso))}` : `${dayMonth(iso)} ${hhmm(iso)}`;
-  };
-  const rows = [
-    ...asked.map((c) => {
-      const index = c.runId ? runs.findIndex((run) => run.runId === c.runId) : -1;
-      const state = c.status === 'done' ? 'ok' : c.status === 'failed' ? 'error' : c.status === 'running' ? 'running' : 'open';
-      const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'ronin, por un push' : c.requestedBy;
-      return {
-        key: c.id,
-        when: c.createdAt,
-        state,
-        title: commandName(c),
-        sub: [`pedido por ${by}`, typeof c.args.text === 'string' && c.args.text ? `«${c.args.text}»` : null].filter(Boolean).join(' · '),
-        index,
-      };
-    }),
-    ...entries
-      .filter((entry) => !entry.idx.some((i) => linked.has(runs[i].runId)))
-      .map((entry) => {
-        const run = entryRun(runs, entry);
-        return {
-          key: run.runId,
-          when: run.startedAt,
-          state: run.state,
-          title: runNames.entryName(item, runs, entry),
-          sub: FAILED.includes(run.state) && run.error ? run.error : '',
-          index: entry.idx[0],
-        };
-      }),
-  ].sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
-  if (!rows.length) return null;
-  return (
-    <section>
-      <h2>Historia de esta preview</h2>
-      <div className="pvt-card">
-        <ol className="pvt-tl">
-          {rows.map((r) => (
-            <li key={r.key}>
-              {/* What's going on spins on the card above, not here too (#519). */}
-              <Dot cls={r.state === 'running' ? 'run' : r.state === 'open' ? 'pending' : FAILED.includes(r.state) ? 'crit' : 'ok'} />
-              <span className="t">{r.title}</span>
-              <span className="w">{r.state === 'running' ? 'en curso' : at(r.when)}</span>
-              {r.sub && <span className="d">{r.sub}</span>}
-              {r.index >= 0 && (
-                <button className="link" onClick={() => showRun(item.id, r.index, 'tx')}>
-                  {r.state === 'running' ? 'Ver en vivo →' : 'Ver transcripción →'}
-                </button>
-              )}
-            </li>
-          ))}
-        </ol>
       </div>
     </section>
   );

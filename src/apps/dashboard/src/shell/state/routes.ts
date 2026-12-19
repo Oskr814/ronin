@@ -15,6 +15,7 @@ import {
   select,
 } from './navigation.js';
 import { loadDetail, loadRuns, refresh } from './reading.js';
+import { itemById } from './items.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
 import { chatChanged, chatTextArrived } from '@apps/dashboard/src/lib/chat/events.js';
 
@@ -148,6 +149,14 @@ function reloadItem(id: string) {
   void queryClient.invalidateQueries({ queryKey: ['item-files', id] });
 }
 
+// Whether the item open is of the repo: by its id (owner/repo#n) or, for
+// another tracker's work (workspace/DEV-12), by the repo it's in.
+function openIn(repo: string | undefined): boolean {
+  if (!S.sel || !repo) return false;
+
+  return S.sel.startsWith(`${repo}#`) || itemById(S.sel)?.repo === repo;
+}
+
 function listenLive() {
   if (live || typeof EventSource === 'undefined') return;
   const stream = new EventSource('/api/events');
@@ -160,24 +169,24 @@ function listenLive() {
   };
   stream.addEventListener('command', (event) => {
     const command = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; status?: string };
-    if (S.sel && command.repo && S.sel.startsWith(`${command.repo}#`)) void loadRuns(S.sel);
+    if (openIn(command.repo)) void loadRuns(S.sel!);
     // On an exploration PR: what was asked on its findings, and their state.
     if (S.sel && S.sel === `${command.repo}#${(command as { number?: number }).number}`)
       void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
     // One that ended: what it left (the conflicts it solved), on the item open too (#641).
     if (command.status === 'done' || command.status === 'failed') {
       void refresh();
-      if (S.sel && command.repo && S.sel.startsWith(`${command.repo}#`)) reloadItem(S.sel);
+      if (openIn(command.repo)) reloadItem(S.sel!);
     }
   });
   // Something changed on GitHub that the probe saw, without webhooks (#641):
   // the item open, if it's of that repo. The sidebar, on its next read.
   stream.addEventListener('github', (event) => {
     const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
-    if (S.sel && change.repo && S.sel.startsWith(`${change.repo}#`)) {
-      reloadItem(S.sel);
+    if (openIn(change.repo)) {
+      reloadItem(S.sel!);
       // Blocked or taken up again (#1085): ronin says so in its chat, or stops saying it.
-      void queryClient.invalidateQueries({ queryKey: ['chat', S.sel] });
+      void queryClient.invalidateQueries({ queryKey: ['chat', S.sel!] });
     }
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
