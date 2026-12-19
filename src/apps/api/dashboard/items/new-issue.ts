@@ -1,4 +1,3 @@
-import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
@@ -102,17 +101,12 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
 
   const instruction = typeof raw.instruction === 'string' ? raw.instruction.trim().replace(/\s+/g, ' ') : '';
   const rest = instruction ? { instruction } : {};
-  // A spec only reads the repo: while there's no manifest (ronin writes the
-  // first one with the first preview), it goes without an app.
-  if (after === 'spec' && !apps.length) return { title, body, after, ...rest };
+  // Both only read the repo: while there's no manifest (ronin writes the
+  // first one with the first preview), they go without an app.
+  if (!apps.length) return { title, body, after, ...rest };
 
   const app = typeof raw.app === 'string' ? raw.app : '';
-  if (!apps.includes(app))
-    throw new NewIssueError(
-      apps.length
-        ? `/${after} necesita una de las aplicaciones del repositorio: ${apps.join(', ')}.`
-        : `Ni el repositorio ni ronin tienen un ${APP_MANIFEST_FILE}: no hay aplicaciones para /${after}.`,
-    );
+  if (!apps.includes(app)) throw new NewIssueError(`/${after} necesita una de las aplicaciones del repositorio: ${apps.join(', ')}.`);
 
   return { title, body, after, app, ...rest };
 }
@@ -139,7 +133,7 @@ export async function createFromDashboard(
       repo: entry.productRepo,
       number: created.number,
       kind: 'spike',
-      args: { app: issue.app, ...(issue.instruction ? { text: issue.instruction } : {}) },
+      args: { ...(issue.app ? { app: issue.app } : {}), ...(issue.instruction ? { text: issue.instruction } : {}) },
       requestedBy: session.login,
       dedupeKey: `spike:${entry.productRepo}#${created.number}`,
     });

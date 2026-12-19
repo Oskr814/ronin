@@ -64,8 +64,11 @@ export async function findIssueCommands(only?: number[]): Promise<IssueCommandCa
       const of = (kind: string) => commands.filter((c) => kindOf(c) === kind);
       // The first one's arguments: the common case is exactly one.
       const [spike, explore, spec, prototype] = [of('spike'), of('explore'), of('spec'), of('prototype')];
-      const parsedSpike = spike[0] ? parseCommand(spike[0].body, 'spike') : null;
-      if (parsedSpike) found.spikes.push({ issueNumber: number, ...parsedSpike, trigger: spike });
+      // A spike only reads the code: its app is optional.
+      if (spike[0]) {
+        const { app, text } = spike[0];
+        found.spikes.push({ issueNumber: number, ...(app ? { appName: app } : {}), ...(text ? { instruction: text } : {}), trigger: spike });
+      }
       const parsedExplore = explore[0] ? parseExplore(explore[0].body) : null;
       if (parsedExplore) found.explores.push({ issueNumber: number, ...parsedExplore, trigger: explore });
       const parsedSpec = spec[0] ? parseCommand(spec[0].body, 'spec') : null;

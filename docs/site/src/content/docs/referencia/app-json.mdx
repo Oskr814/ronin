@@ -5,7 +5,7 @@ description: "El manifiesto que dice cómo levantar cada aplicación, para previ
 
 import { Aside } from '@astrojs/starlight/components';
 
-El manifiesto de aplicaciones dice cómo levantar cada aplicación de un repositorio en un worktree aislado. Lo necesitan las [previews](/ronin/guias/probar-con-preview/), los prototipos, los spikes (para elegir la aplicación), la [exploración](/ronin/guias/explorar-una-app/) y el portal. También dice cómo [preparar el entorno del agente](#preparar-el-entorno-del-agente) cuando el repositorio no es de Node.
+El manifiesto de aplicaciones dice cómo levantar cada aplicación de un repositorio en un worktree aislado. Lo necesitan las [previews](/ronin/guias/probar-con-preview/), los prototipos, la [exploración](/ronin/guias/explorar-una-app/) y el portal. Los spikes y los specs lo usan solo para elegir la aplicación, y se piden igual sin él. También dice cómo [preparar el entorno del agente](#preparar-el-entorno-del-agente) cuando el repositorio no es de Node.
 
 **Lo guarda ronin, no el repositorio.** Es información que le sirve a ronin, no al equipo: su agente lo escribe y lo arregla cuando una preview no levanta ([abajo](#lo-mantiene-ronin)), y queda en ronin con sus versiones. Un `ronin.app.json` en la raíz del repositorio es solo el punto de partida, mientras ronin no guarda uno. Sus comandos corren en el runner con la misma confianza que el `CLAUDE.md` del repositorio.
 

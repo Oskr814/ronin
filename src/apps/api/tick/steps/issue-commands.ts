@@ -35,7 +35,7 @@ export async function processSpikeCandidate(candidate: SpikeCandidate): Promise<
       commandTask({
         type: 'spike',
         issueNumber: candidate.issueNumber,
-        appName: candidate.appName,
+        ...(candidate.appName ? { appName: candidate.appName } : {}),
         instruction: candidate.instruction,
         trigger: candidate.trigger,
       }),

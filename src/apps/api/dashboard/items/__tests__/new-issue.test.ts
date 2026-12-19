@@ -43,7 +43,6 @@ describe('parseNewIssue', () => {
     expect(() => parseNewIssue({ title: ' ' }, [])).toThrow(NewIssueError);
     expect(() => parseNewIssue({ title: 'x', after: 'merge' }, [])).toThrow('No sé qué hacer');
     expect(() => parseNewIssue({ title: 'x', after: 'spike', app: 'otra' }, ['backoffice'])).toThrow('backoffice');
-    expect(() => parseNewIssue({ title: 'x', after: 'spike' }, [])).toThrow('no hay aplicaciones');
     expect(() => parseNewIssue({ title: 'x', after: 'spec' }, ['backoffice'])).toThrow('backoffice');
     expect(parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice', instruction: ' mirá\n el checkout ' }, ['backoffice'])).toMatchObject({
       app: 'backoffice',
@@ -53,12 +52,14 @@ describe('parseNewIssue', () => {
 });
 
 describe('parseNewIssue in a repo with no manifest yet', () => {
-  it('keeps a /spec without an app, whatever app it names', () => {
+  it('keeps a /spec or a /spike without an app, whatever app it names', () => {
     const unnamed = parseNewIssue({ title: 'x', after: 'spec', instruction: 'por entregas' }, []);
     const named = parseNewIssue({ title: 'x', after: 'spec', app: 'inventada' }, []);
+    const spike = parseNewIssue({ title: 'x', after: 'spike', instruction: 'cómo se calcula' }, []);
 
     expect(unnamed).toEqual({ title: 'x', body: '', after: 'spec', instruction: 'por entregas' });
     expect(named).toEqual({ title: 'x', body: '', after: 'spec' });
+    expect(spike).toEqual({ title: 'x', body: '', after: 'spike', instruction: 'cómo se calcula' });
   });
 });
 
@@ -154,6 +155,16 @@ describe('createFromDashboard', () => {
       expect.objectContaining({ repo: 'acme/product', number: 950, kind: 'spike', args: { app: 'backoffice', text: 'con permisos' }, requestedBy: 'Oskr814' }),
     );
     expect(wake).toHaveBeenCalledWith('acme/product', ['issue-950'], ['issue-commands']);
+  });
+});
+
+describe('createFromDashboard without an app', () => {
+  it('asks ronin for the spike with only its instruction', async () => {
+    const spike = { title: 't', body: '', after: 'spike' as const, instruction: 'cómo se calcula' };
+
+    await createFromDashboard(ENTRY, SESSION, spike, async () => {});
+
+    expect(createCommand).toHaveBeenCalledWith({ name: 'db' }, expect.objectContaining({ kind: 'spike', args: { text: 'cómo se calcula' } }));
   });
 });
 

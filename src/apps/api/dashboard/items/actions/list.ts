@@ -365,17 +365,15 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
         },
       },
     ];
-    if (apps.length) {
-      before.push({
-        id: 'spike',
-        label: 'Investigar (spike)',
-        command: '/spike',
-        target: ref.number,
-        apps,
-        help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un pull request.',
-        text: { required: false, label: 'Qué investigar (opcional)', placeholder: 'Por ejemplo: de dónde sale el total del checkout' },
-      });
-    }
+    before.push({
+      id: 'spike',
+      label: 'Investigar (spike)',
+      command: '/spike',
+      target: ref.number,
+      ...appChoice(apps),
+      help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un pull request.',
+      text: { required: false, label: 'Qué investigar (opcional)', placeholder: 'Por ejemplo: de dónde sale el total del checkout' },
+    });
     before.push({
       id: 'spec',
       label: 'Pedir un spec',

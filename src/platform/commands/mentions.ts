@@ -98,13 +98,22 @@ export async function tableroConversation(repo: string, numbers: number[], excep
 // command it would be on GitHub, so the flows that read those parse it.
 export const TABLERO_ISSUE_KINDS = ['spike', 'spec', 'explore', 'prototype'];
 
-export const asIssueCommand = (c: Command, login: string): Comment => ({
+// With its arguments as they were asked: without an app, the body alone
+// can't tell the instruction's first word from one.
+export interface IssueCommand extends Comment {
+  app?: string;
+  text?: string;
+}
+
+export const asIssueCommand = (c: Command, login: string): IssueCommand => ({
   ...asMention(c),
+  ...(typeof c.args.app === 'string' && c.args.app ? { app: c.args.app } : {}),
+  ...(typeof c.args.text === 'string' && c.args.text ? { text: c.args.text } : {}),
   body: `@${login} /${c.kind}${typeof c.args.app === 'string' ? ` ${c.args.app}` : ''}${typeof c.args.text === 'string' && c.args.text ? ` ${c.args.text}` : ''}`,
 });
 
 // The ones waiting on an issue, as its comments with the command.
-export async function tableroIssueCommands(repo: string, issueNumber: number, login: string): Promise<Comment[]> {
+export async function tableroIssueCommands(repo: string, issueNumber: number, login: string): Promise<IssueCommand[]> {
   const db = getDb();
   return (await waitingCommands(db, repo, issueNumber, TABLERO_ISSUE_KINDS)).map((c) => asIssueCommand(c, login));
 }

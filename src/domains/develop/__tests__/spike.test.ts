@@ -47,13 +47,17 @@ describe('findIssuesNeedingSpike', () => {
     expect(openUnmanagedIssues).not.toHaveBeenCalled();
   });
 
-  it('skips one without an app', async () => {
-    unmanaged.mockReturnValue([500]);
+  it("takes one without an app, and doesn't read its instruction as one", async () => {
+    unmanaged.mockReturnValue([500, 501]);
     await ask(500, 'spike');
+    await ask(501, 'spike', { text: 'cómo se calcula el total' });
 
     const result = await findIssuesNeedingSpike();
 
-    expect(result).toEqual([]);
+    expect(result.map((c) => [c.issueNumber, c.appName, c.instruction])).toEqual([
+      [500, undefined, undefined],
+      [501, undefined, 'cómo se calcula el total'],
+    ]);
   });
 
   it('never takes an issue ronin already manages, nor one of another repo', async () => {
