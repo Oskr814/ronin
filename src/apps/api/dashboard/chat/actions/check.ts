@@ -82,8 +82,10 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
   const comment = row.action === 'comment' ? commentTarget(row.input.on, ctx) : undefined;
   if (comment && 'why' in comment) return { ok: false, why: comment.why };
 
-  // Unnamed, the one the page would pick, or the only one there is.
-  const app = typeof row.input.app === 'string' ? row.input.app : (listed.app ?? (listed.apps?.length === 1 ? listed.apps[0] : undefined));
+  // Unnamed, the one the page would pick, or the only one there is. A spec
+  // in a repo with no manifest yet has none to name.
+  const named = row.action === 'spec' && !listed.apps ? undefined : row.input.app;
+  const app = typeof named === 'string' ? named : (listed.app ?? (listed.apps?.length === 1 ? listed.apps[0] : undefined));
   if (listed.apps && (!app || !listed.apps.includes(app))) return { ok: false, why: `Falta la aplicación: una de ${listed.apps.join(', ')}.` };
 
   return {

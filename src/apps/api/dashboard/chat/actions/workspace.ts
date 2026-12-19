@@ -55,9 +55,10 @@ async function planned(asked: AskedIssue, entries: RepoEntry[], may: string[]): 
   const entry = entries.find((e) => e.productRepo === repo);
   if (!entry || !may.includes(repo)) return `En ${repo} no se crean issues desde aquí: uno de ${may.join(', ')}.`;
 
-  // As Nuevo issue checks it, with its apps for a spec.
+  // As Nuevo issue checks it, with its apps for a spec. A repo with no
+  // manifest yet has none, and its spec goes without one.
   const apps = asked.spec ? await repoApps(entry) : [];
-  const app = asked.app ?? (apps.length === 1 ? apps[0] : undefined);
+  const app = apps.length ? (asked.app ?? (apps.length === 1 ? apps[0] : undefined)) : undefined;
   try {
     parseNewIssue({ title: asked.title, body: asked.body, after: asked.spec ? 'spec' : 'none', app }, apps, {
       personal: install().takes === 'delegated',

@@ -6,6 +6,7 @@ import { install } from '@platform/config/reach.js';
 import type { ActionDraft, ActionId, ActionView, IssueView, ItemDetail, ItemRef, ListedAction, RepoGithub } from '../types.js';
 import { decideActions, type ActionPerson } from './decide.js';
 import {
+  appChoice,
   closeWorkActions,
   closingNote,
   linkActions,
@@ -217,7 +218,7 @@ function blockedSpec(target: number | undefined, apps: string[]): ActionDraft {
     label: 'Convertir en spec',
     command: '/spec',
     ...(target !== undefined ? { target } : {}),
-    apps,
+    ...appChoice(apps),
     help: '',
   };
 }
@@ -332,7 +333,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
     if (work.undelegated && ref.pr === undefined) actions.push(...pendingActions([], tracker, apps));
     actions.push(...link(work));
     actions.unshift(...stuckActions(detail, ref.pr, ''));
-    if (apps.length && specInsteadOfFix(work, ref.pr)) actions.unshift(blockedSpec(undefined, apps));
+    if (specInsteadOfFix(work, ref.pr)) actions.unshift(blockedSpec(undefined, apps));
     if (work.status === 'blocked')
       actions.unshift(
         pausedUnblock({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' }, work.paused),
@@ -374,15 +375,17 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
         help: 'Investiga en solo lectura y agrega una sección de contexto al issue. No lo toma ni abre un pull request.',
         text: { required: false, label: 'Qué investigar (opcional)', placeholder: 'Por ejemplo: de dónde sale el total del checkout' },
       });
-      before.push({
-        id: 'spec',
-        label: 'Pedir un spec',
-        command: '/spec',
-        target: ref.number,
-        apps,
-        help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un pull request draft con el spec. Lo implementa cuando marcas el pull request ready for review.',
-        text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
-      });
+    }
+    before.push({
+      id: 'spec',
+      label: 'Pedir un spec',
+      command: '/spec',
+      target: ref.number,
+      ...appChoice(apps),
+      help: 'Lo convierte en un spec: investiga, pregunta en el issue lo que falte y abre un pull request draft con el spec. Lo implementa cuando marcas el pull request ready for review.',
+      text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
+    });
+    if (apps.length) {
       before.push({
         id: 'prototype',
         label: 'Prototipar',
@@ -411,7 +414,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
   // Writes about it that didn't go out (#501, §7): nothing after them goes
   // until a person decides.
   actions.unshift(...stuckActions(detail, ref.number, ' a GitHub'));
-  if (issue && ref.kind === 'issue' && apps.length && specInsteadOfFix(issue, prNumber)) actions.unshift(blockedSpec(ref.number, apps));
+  if (issue && ref.kind === 'issue' && specInsteadOfFix(issue, prNumber)) actions.unshift(blockedSpec(ref.number, apps));
   if (issue?.status === 'blocked') actions.unshift(pausedUnblock(unblockAction(ref.number), issue.paused));
   const pause = issue ? pauseActions(issue, ref.number) : [];
   if (issue?.paused) actions.unshift(...pause);

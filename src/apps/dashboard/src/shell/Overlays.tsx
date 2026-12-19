@@ -268,7 +268,7 @@ export function NewIssue() {
           <fieldset className="ni-after">
             <legend>Después de crearlo</legend>
             {afterOptions(w, S.snap?.install?.takes === 'delegated', tracker).map(([id, label, help]) => {
-              const off = (id === 'spike' || id === 'spec') && !apps.length;
+              const off = id === 'spike' && !apps.length;
               return (
                 <label key={id} className="check">
                   <input type="radio" name="ni-after" value={id} disabled={off} checked={n.after === id} onChange={() => set({ after: id })} />
@@ -281,14 +281,16 @@ export function NewIssue() {
             })}
           </fieldset>
           <div className="ni-cmd" id="ni-cmd" hidden={!command}>
-            <label className="field">
-              <span>Aplicación</span>
-              <select id="ni-app" value={n.app} onChange={(e) => set({ app: e.target.value })}>
-                {apps.map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
-              </select>
-            </label>
+            {apps.length > 0 && (
+              <label className="field">
+                <span>Aplicación</span>
+                <select id="ni-app" value={n.app} onChange={(e) => set({ app: e.target.value })}>
+                  {apps.map((a) => (
+                    <option key={a}>{a}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field">
               <span>Instrucción (opcional)</span>
               <input
@@ -304,7 +306,7 @@ export function NewIssue() {
               <div className="lbl">Comentas en el issue como {S.snap?.me ?? ''}</div>
               <code id="ni-line">
                 {command
-                  ? `@${S.snap?.ronin ?? 'ronin'} /${n.after} ${n.app}${n.instruction.trim() ? ` ${n.instruction.trim().replace(/\s+/g, ' ')}` : ''}`
+                  ? `@${S.snap?.ronin ?? 'ronin'} /${n.after}${n.app ? ` ${n.app}` : ''}${n.instruction.trim() ? ` ${n.instruction.trim().replace(/\s+/g, ' ')}` : ''}`
                   : ''}
               </code>
             </div>
@@ -316,7 +318,12 @@ export function NewIssue() {
             <button className="btn-s" id="ni-no" onClick={closeNewIssue}>
               Cancelar
             </button>
-            <button className="btn-s primary" id="ni-yes" disabled={n.sending || !n.title.trim() || (command && !n.app)} onClick={() => void sendNewIssue()}>
+            <button
+              className="btn-s primary"
+              id="ni-yes"
+              disabled={n.sending || !n.title.trim() || (command && apps.length > 0 && !n.app)}
+              onClick={() => void sendNewIssue()}
+            >
               {n.sending ? 'Creando…' : n.after === 'assign' ? 'Crear y delegar a ronin' : command ? `Crear y pedir /${n.after}` : 'Crear issue'}
             </button>
           </div>

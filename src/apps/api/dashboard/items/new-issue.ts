@@ -99,6 +99,13 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
   if (body.length > BODY_MAX) throw new NewIssueError('La descripción es demasiado larga.');
   if (!['none', 'assign', 'spike', 'spec'].includes(after)) throw new NewIssueError('No sé qué hacer después de crearlo.');
   if (after !== 'spike' && after !== 'spec') return { title, body, after };
+
+  const instruction = typeof raw.instruction === 'string' ? raw.instruction.trim().replace(/\s+/g, ' ') : '';
+  const rest = instruction ? { instruction } : {};
+  // A spec only reads the repo: while there's no manifest (ronin writes the
+  // first one with the first preview), it goes without an app.
+  if (after === 'spec' && !apps.length) return { title, body, after, ...rest };
+
   const app = typeof raw.app === 'string' ? raw.app : '';
   if (!apps.includes(app))
     throw new NewIssueError(
@@ -106,8 +113,8 @@ function parseNew(raw: Record<string, unknown>, apps: string[]): NewIssue {
         ? `/${after} necesita una de las aplicaciones del repositorio: ${apps.join(', ')}.`
         : `Ni el repositorio ni ronin tienen un ${APP_MANIFEST_FILE}: no hay aplicaciones para /${after}.`,
     );
-  const instruction = typeof raw.instruction === 'string' ? raw.instruction.trim().replace(/\s+/g, ' ') : '';
-  return { title, body, after, app, ...(instruction ? { instruction } : {}) };
+
+  return { title, body, after, app, ...rest };
 }
 
 // `delegate`: what hands the new issue to ronin, in the model (B5c, #838).

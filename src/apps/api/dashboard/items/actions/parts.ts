@@ -149,6 +149,10 @@ export function closeWorkActions(
   ];
 }
 
+// The app a spec is about, to choose one. None while the repo has no
+// manifest: a spec only reads the repo, and goes without.
+export const appChoice = (apps: string[]): { apps?: string[] } => (apps.length ? { apps } : {});
+
 // An issue of another tracker that ronin doesn't have yet (#699), as a
 // GitHub issue nobody took: delegated, or a spec or an exploration asked,
 // in the model and without a comment. `repos`: its workspace's, where it'd
@@ -164,25 +168,23 @@ export function pendingActions(repos: string[], tracker: string, apps: string[])
       help: `Lo toma enseguida: lee el issue con sus últimos comentarios de ${tracker} y, si no queda claro qué hacer, pregunta ahí antes de tocar código. Si queda claro, abre un pull request.`,
     },
   ];
+  actions.push({
+    id: 'spec',
+    label: 'Pedir un spec',
+    command: '/spec',
+    ...appChoice(apps),
+    help: `Lo convierte en un spec: investiga, pregunta en ${tracker} lo que falte y abre un pull request con el spec. Lo implementa cuando apruebas el pull request.`,
+    text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
+  });
   if (apps.length) {
-    actions.push(
-      {
-        id: 'spec',
-        label: 'Pedir un spec',
-        command: '/spec',
-        apps,
-        help: `Lo convierte en un spec: investiga, pregunta en ${tracker} lo que falte y abre un pull request con el spec. Lo implementa cuando apruebas el pull request.`,
-        text: { required: false, label: 'Qué tener en cuenta (opcional)', placeholder: 'Por ejemplo: que se pueda hacer en varias entregas' },
-      },
-      {
-        id: 'explore',
-        label: 'Explorar',
-        command: '/explore',
-        apps,
-        help: 'Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el pull request de exploración. No lo toma ni cambia el código.',
-        text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
-      },
-    );
+    actions.push({
+      id: 'explore',
+      label: 'Explorar',
+      command: '/explore',
+      apps,
+      help: 'Usa la aplicación como cada rol con lo que pide el issue como foco, y deja fichas con el antes y el después en el pull request de exploración. No lo toma ni cambia el código.',
+      text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
+    });
   }
   return actions;
 }
