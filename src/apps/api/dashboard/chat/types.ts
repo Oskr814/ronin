@@ -1,3 +1,4 @@
+import type { AnswerMark } from '@domains/review/findings/answers.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import type { PrototypeRefShown } from '@ui/components/conversation/ref-label.js';
 import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
@@ -60,6 +61,9 @@ export interface ChatMessageView extends Message {
   preview?: ChatPreviewFailure;
   // An analysis asked here ended (#1149): how many findings it left, a chip to each.
   findings?: ChatFindingsLeft;
+  // The answer to a question that marked the code (#1149, part 5): a chip to each mark, and
+  // the person's message it answers, which names the answer in Archivos.
+  marks?: { answerTo: number; marks: AnswerMark[] };
 }
 
 // A finding as a chip of the chat goes to it: where it is.

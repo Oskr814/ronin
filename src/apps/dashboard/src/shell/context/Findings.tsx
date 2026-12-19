@@ -5,6 +5,8 @@ import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { showFinding } from '@apps/dashboard/src/pages/item/files/findings/chat.js';
 import { isDone, useFindings, type Finding } from '@apps/dashboard/src/pages/item/files/findings/model.js';
 import { making, usePresentation, type PresentationRow } from '@apps/dashboard/src/pages/item/files/presentation.js';
+import { activeAnswer, isAnswer, lookAtAnswer, useChosenAnswer } from '@apps/dashboard/src/pages/item/files/findings/answers.js';
+import type { AnswerMark } from '@domains/review/findings/answers.js';
 import { FINDING_NAMES, type FindingRefShown } from '@ui/components/conversation/ref-label.js';
 import { Working } from '@ui/components/conversation/Working.js';
 import { FindingIcon } from './RefChips.js';
@@ -33,7 +35,10 @@ export function useChatFindings(item: string | null, isPr: boolean, view: ChatVi
   // Commits after the last analysis, while nothing is asked or being made (part 4).
   const unanalyzed = isPr && view.canWrite && !waiting && !(row && making(row)) ? (presented?.unanalyzed ?? null) : null;
 
-  return { findings, seed, analyzing, unanalyzed };
+  // The answer whose marks Archivos shows (part 5): the chosen one, else the last.
+  const answer = activeAnswer(read?.answers ?? [], useChosenAnswer(item ?? ''));
+
+  return { findings, seed, analyzing, unanalyzed, answer };
 }
 
 // «1 commit nuevo sin analizar · a1b2c3d» with Analizar lo nuevo; a click sends the message.
@@ -108,7 +113,7 @@ export function FindingBlock({
 }
 
 // A chip that goes to a finding in Archivos.
-function GoChip({ item, place, label, kind }: { item: string; place: FindingPlace; label?: string; kind?: string }) {
+function GoChip({ item, place, label, kind, before }: { item: string; place: FindingPlace; label?: string; kind?: string; before?: () => void }) {
   const where = `${base(place.path)}:${place.line}`;
 
   return (
@@ -116,7 +121,10 @@ function GoChip({ item, place, label, kind }: { item: string; place: FindingPlac
       type="button"
       className={`ref finding hz-go${kind ? ` fxk-${kind}` : ''}`}
       title={`${place.path}:${place.line}`}
-      onClick={() => showFinding(item, place.id)}
+      onClick={() => {
+        before?.();
+        showFinding(item, place.id);
+      }}
     >
       <FindingIcon />
       <span>{label ? `${label} · ${where}` : where}</span>
@@ -196,5 +204,40 @@ export function AnalyzeSeed({ w, onAsk }: { w: Words; onAsk(text: string): void 
     >
       Analizar {este} {w.change.one}
     </button>
+  );
+}
+
+// An answer that marked the code (part 5): a chip to each mark under it.
+// The one whose marks Archivos shows has a thin green line; a click on
+// another, or on one of its chips, lights its marks again.
+export function AnswerMarks({
+  item,
+  conversation,
+  answerTo,
+  marks,
+  active,
+  text,
+}: {
+  item: string | null;
+  conversation: string | null;
+  answerTo: number;
+  marks: AnswerMark[];
+  active: { conversation: string; n: number } | null;
+  text: ReactNode;
+}) {
+  if (!item || !conversation) return text;
+
+  const look = () => lookAtAnswer(item, { conversation, n: answerTo });
+  const on = isAnswer(active, conversation, answerTo);
+
+  return (
+    <div className={`hz-answer${on ? ' on' : ''}`} onClick={look} title={on ? undefined : 'Ver sus marcas en el diff'}>
+      {text}
+      <p className="hz-marks">
+        {marks.map((m) => (
+          <GoChip key={m.id} item={item} place={m} kind={m.kind} before={look} />
+        ))}
+      </p>
+    </div>
   );
 }

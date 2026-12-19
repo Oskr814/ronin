@@ -4,6 +4,7 @@ import { getDb } from '@platform/db/db.js';
 import { onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { refusal } from '@domains/access/visible.js';
+import { answersOf } from '@domains/review/findings/answers.js';
 import { getFinding, listFindings, reanchor, reopenFinding, resolveFinding } from '@domains/review/findings/store.js';
 import { filesContext } from '../service.js';
 import { NO_PR } from './shared.js';
@@ -27,7 +28,10 @@ export function findingsRoutes() {
         const headSha = ctx.files.headSha || null;
         if (headSha && !ctx.files.error) await reanchor(db, { repo, pr: ctx.prNumber, headSha, files: ctx.files.files });
 
-        return c.json({ headSha, findings: await listFindings(db, repo, ctx.prNumber) }, 200);
+        // The answers of the chat that marked it (part 5), the last one first: the page shows the marks of one.
+        const [findings, answers] = await Promise.all([listFindings(db, repo, ctx.prNumber), answersOf(db, repo, ctx.prNumber)]);
+
+        return c.json({ headSha, findings, answers }, 200);
       })
       // As JSON, like every write: a form from another site can't send it.
       .post('/:id/files/findings/:fid/:what{resolve|reopen}', onlyJson, async (c) => {

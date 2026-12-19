@@ -24,7 +24,7 @@ ronin marca en el diff lo que merece atención, como los avisos de un editor: el
 ![Un hallazgo subrayado en el diff, con su tarjeta abierta: el tipo, la ruta y la línea, la frase, y arriba a la derecha 3/8 y Resolver](../../../assets/capturas/hallazgos.png)
 
 - **De dónde salen:** en un pull request de otra persona, se piden en el chat: **Analizar este pull request**, o escribiéndolo, con un énfasis si quieres ([Los hallazgos en el chat](#los-hallazgos-en-el-chat)). Lo lee el compañero del pull request y deja hasta ocho hallazgos, primero lo más grave. No se analiza solo, para no gastar cuota en pull requests que nadie va a revisar. En un pull request de ronin no hace falta pedirlo: los deja la sesión que escribió el código al terminar su review interna, que corre con los checks en verde. Pedirlo necesita el permiso de *acciones* en el repositorio; verlo, no.
-- **Los tipos:** *posible error* (rojo, con el subrayado más grueso), *riesgo* (naranja), *cambio de comportamiento* (ámbar), *decisión* (azul), *supuesto* (violeta) y *atajo* (gris). El cursor no cambia sobre el subrayado: el código se sigue seleccionando como siempre. Sin un trozo exacto, se subraya la línea entera.
+- **Los tipos:** *posible error* (rojo, con el subrayado más grueso), *riesgo* (naranja), *cambio de comportamiento* (ámbar), *decisión* (azul), *supuesto* (violeta) y *atajo* (gris). Las respuestas a una pregunta también marcan en verde lo *abordado* ([Preguntas que dejan marcas](#preguntas-que-dejan-marcas)). El cursor no cambia sobre el subrayado: el código se sigue seleccionando como siempre. Sin un trozo exacto, se subraya la línea entera.
 - **La tarjeta** dice el tipo, la ruta y la línea (recortada desde el principio si no cabe) y la frase del hallazgo. Arriba a la derecha, `‹ 3/8 ›` pasa al anterior o al siguiente sin resolver, el globo (**Agregar al chat**) lo suma a la caja del chat, y ✓ lo resuelve (**Resolver**) o lo vuelve a abrir (**Volver a abrir**). Un clic en el resto de la tarjeta no hace nada. Un hallazgo resuelto queda con un subrayado punteado y tenue, y su tarjeta dice quién lo resolvió. Resolver uno necesita el permiso de *acciones*.
 - **`n` y `p`** van al siguiente o al anterior sin resolver, en el orden del diff, sin recorrer el scroll, y dejan la tarjeta abierta. Si no hay uno actual, empiezan desde lo que se ve. Al pasar del último al primero, se avisa. `Esc` cierra la tarjeta.
 - **El botón de la lista de archivos** lleva un número con los hallazgos sin resolver, porque la lista empieza oculta. En la lista, cada archivo muestra los suyos.
@@ -42,6 +42,19 @@ ronin marca en el diff lo que merece atención, como los avisos de un editor: el
 - **Agregar al chat,** el globo de la tarjeta de un hallazgo, lo pone como un chip en la caja: «coupon.ts:3 · posible error». Le preguntas a ronin con su contexto: el tipo, la frase, la ruta y las líneas, el trozo subrayado y unas líneas del diff alrededor. Un clic en el chip lleva al hallazgo en el diff, con su tarjeta abierta; la **×** lo quita.
 - **La conversación sobre un hallazgo** queda en un bloque plegable del chat: el tipo, la ruta y la línea, si sigue sin resolver o está resuelto, y **Ver en el diff**. El último del que se habló queda abierto.
 - **Hablar de un hallazgo no lo resuelve:** lo resuelves tú con ✓.
+
+### Preguntas que dejan marcas
+
+Una pregunta en el chat sobre el código («¿quién puede aplicar un cupón?», o un caso hipotético: «¿qué pasa si dos personas aplican el mismo cupón a la vez?») recibe una respuesta corta, y las líneas que la sostienen quedan marcadas en el diff, con un chip por línea debajo de la respuesta.
+
+![Una respuesta del chat con sus chips por línea y una línea verde a la izquierda; en el diff, las líneas abordadas subrayadas en verde y la tarjeta de una de ellas con 1/2](../../../assets/capturas/marcas.png)
+
+- **Abordado:** lo que el código cubre se marca en verde, con un subrayado fino (la comprobación del permiso en el controlador, la regla en el servicio). No es un hallazgo: no cuenta como pendiente, no se resuelve y `n` y `p` lo saltan. En su tarjeta, `‹ 1/3 ›` recorre las marcas de esa respuesta.
+- **Un hueco** que descubre la respuesta es un hallazgo de los demás tipos, y se acumula con los otros hasta que lo resuelves. Si ese hallazgo ya está en esa línea, la respuesta lo señala en lugar de repetirlo.
+- **Las marcas verdes son solo las de la respuesta activa,** la última, con una línea verde fina a la izquierda. Al hacer otra pregunta, las de antes se apagan, pero no se borran: un clic en una respuesta anterior, o en uno de sus chips, las vuelve a encender.
+- **Una marca verde que agregaste al chat** queda siempre a la vista.
+- **Si nada del diff responde la pregunta,** la respuesta lo dice y no deja marcas.
+- Marcar necesita el permiso de *acciones* en el repositorio, como analizar.
 
 ## Comentar
 

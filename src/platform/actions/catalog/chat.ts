@@ -133,6 +133,32 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  // Questions that mark the code (#1149, part 5): what holds up the answer, underlined in Archivos.
+  'pr.mark': {
+    summary:
+      'Al responder una pregunta sobre el código del pull request («¿quién puede aplicar un cupón?», un caso hipotético), marca en el diff de Archivos las líneas que sostienen tu respuesta: `covered` (abordado) donde el código cubre lo preguntado, o un hallazgo (`bug`, `risk`, `behavior`, `decision`, `assumption`, `shortcut`) si la respuesta descubre un hueco. Cada marca sobre líneas del diff, con los números de después, el trozo exacto de la primera en `snippet` y una frase. Hasta 8. Un hallazgo que ya está en esa línea no se repite: la marca lo señala. Si nada del diff responde la pregunta, no marques nada y dilo. Las marcas aparecen como enlaces bajo tu respuesta: no repitas la lista de líneas.',
+    input: z
+      .object({
+        marks: z
+          .array(
+            z
+              .object({
+                path: z.string().min(1).max(500).describe('La ruta exacta, como en el diff'),
+                from: z.number().int().positive().describe('La primera línea, con el número de después'),
+                to: z.number().int().positive().optional(),
+                old: z.boolean().optional().describe('Sobre una línea borrada: los números de antes'),
+                snippet: z.string().max(300).optional().describe('El trozo exacto de la línea `from` del que habla; sin él, la línea entera'),
+                kind: z.enum(['covered', 'bug', 'risk', 'behavior', 'decision', 'assumption', 'shortcut']),
+                title: z.string().min(1).max(120),
+                text: z.string().min(1).max(600),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(8),
+      })
+      .strict(),
+  },
   'preview.up': {
     summary:
       'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba. Se hace en el momento.',
@@ -314,6 +340,7 @@ export const CHAT_ACTION_OF = {
   'comment.post': { action: 'comment', card: true },
   // Offered to the chat only (apps/api/dashboard/chat/offered.ts): no button of the page (#1149).
   'pr.analyze': { action: 'analyze', card: false },
+  'pr.mark': { action: 'mark', card: false },
   'preview.up': { action: 'preview', card: false },
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },

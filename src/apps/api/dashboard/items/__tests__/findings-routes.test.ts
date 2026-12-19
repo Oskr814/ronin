@@ -18,6 +18,8 @@ const store = vi.hoisted(() => ({
   reopenFinding: vi.fn(),
 }));
 vi.mock('@domains/review/findings/store.js', () => store);
+const ANSWER = { conversation: 'c1', n: 2, ids: [ID] };
+vi.mock('@domains/review/findings/answers.js', () => ({ answersOf: vi.fn(async () => [ANSWER]) }));
 
 const { findingsRoutes } = await import('../routes/findings.js');
 
@@ -47,7 +49,7 @@ describe("a PR's findings from the tablero", () => {
     const res = await findingsRoutes().request(at('/files/findings'), { method: 'GET' }, ADMIN);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ headSha: 'bbb222', findings: [FOUND] });
+    expect(await res.json()).toEqual({ headSha: 'bbb222', findings: [FOUND], answers: [ANSWER] });
     expect(store.reanchor).toHaveBeenCalledWith({}, { repo: 'northwind/shoppingcart', pr: 27, headSha: 'bbb222', files: FILES });
   });
 
