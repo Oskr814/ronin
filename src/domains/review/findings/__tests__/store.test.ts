@@ -28,7 +28,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
 
     const found = await listFindings(db, PR.repo, PR.pr);
 
-    expect(saved).toEqual({ added: 1, updated: 0, kept: 0, skipped: 1 });
+    expect(saved).toEqual({ added: 1, updated: 0, kept: 0, skipped: 1, ids: [found[0]!.id, null] });
     expect(found).toMatchObject([
       {
         path: 'src/cart.ts',
@@ -65,7 +65,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
     const same = await save(db, [BUG]);
     const other = await save(db, [BUG], changed, 'bbb222');
 
-    expect(same).toMatchObject({ added: 0, kept: 1 });
+    expect(same).toMatchObject({ added: 0, kept: 1, ids: [null] });
     expect(other).toMatchObject({ added: 1, kept: 0 });
     expect((await listFindings(db, PR.repo, PR.pr)).map((f) => [f.status, f.lineText])).toEqual([
       ['resolved', 'if (cupon) aplicar();'],

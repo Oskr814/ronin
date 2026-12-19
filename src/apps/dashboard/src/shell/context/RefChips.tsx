@@ -1,7 +1,9 @@
 import { dropChatRef, lightRef, refKey, refLabel, refTitle, type ShownRef } from '@apps/dashboard/src/lib/chat/refs.js';
+import { showFinding } from '@apps/dashboard/src/pages/item/files/findings/chat.js';
 
-// What a message points at (#1080), a chip each: a comment, or lines of a
-// file. In the box, each can be taken out; hovering one lights it on the page.
+// What a message points at (#1080), a chip each: a comment, lines of a
+// file, or a finding (#1149), whose chip goes to it in Archivos. In the
+// box, each can be taken out; hovering one lights it on the page.
 export function RefChips({ refs, item, removable = false }: { refs: ShownRef[]; item: string | null; removable?: boolean }) {
   if (!refs.length) return null;
 
@@ -14,15 +16,29 @@ export function RefChips({ refs, item, removable = false }: { refs: ShownRef[]; 
         return (
           <span
             key={key}
-            className={`ref ${r.kind}`}
+            className={`ref ${r.kind}${r.kind === 'finding' ? ` fxk-${r.finding}` : ''}`}
             title={refTitle(r)}
             onMouseEnter={() => lightRef(key)}
             onMouseLeave={() => lightRef(null)}
             onFocus={() => lightRef(key)}
             onBlur={() => lightRef(null)}
           >
-            {r.kind === 'code' ? <CodeIcon /> : r.kind === 'preview' || r.kind === 'prototype' ? <PreviewIcon /> : <CommentIcon />}
-            <span>{label}</span>
+            {r.kind === 'code' ? (
+              <CodeIcon />
+            ) : r.kind === 'finding' ? (
+              <FindingIcon />
+            ) : r.kind === 'preview' || r.kind === 'prototype' ? (
+              <PreviewIcon />
+            ) : (
+              <CommentIcon />
+            )}
+            {r.kind === 'finding' && item ? (
+              <button type="button" className="ref-go" onClick={() => showFinding(item, r.id)}>
+                {label}
+              </button>
+            ) : (
+              <span>{label}</span>
+            )}
             {removable && (
               <button
                 type="button"
@@ -45,6 +61,13 @@ export function RefChips({ refs, item, removable = false }: { refs: ShownRef[]; 
 const CodeIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4" />
+  </svg>
+);
+
+// A finding's underline, as Archivos draws it.
+export const FindingIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M2 11.5c1.5-2 3-2 4 0s2.5 2 4 0 3-2 4 0" />
   </svg>
 );
 

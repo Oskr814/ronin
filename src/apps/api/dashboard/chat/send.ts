@@ -12,6 +12,7 @@ import { addMessage, dropConversation, hasQueued, nameConversation, openConversa
 import { skillPlace, skillsFor, type SkillPlace } from '@domains/chat/skills.js';
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import type { Form } from '../form.js';
+import { findingRef, withFindings } from './finding-refs.js';
 import { offeredFor } from './offered.js';
 import type { ChatOptions } from './types.js';
 import { changeOf } from './view.js';
@@ -125,12 +126,12 @@ function refsOf(raw: string | undefined): ChatRef[] {
     list = null;
   }
   const refs = z
-    .array(z.union([lineRef, commentRef, previewRef]))
+    .array(z.union([lineRef, commentRef, previewRef, findingRef]))
     .max(20)
     .safeParse(list);
   if (!refs.success || refs.data.filter((r) => r.kind === 'preview').length > 1) throw new DomainError('No se entienden las referencias del mensaje.');
 
-  return refs.data;
+  return refs.data as ChatRef[];
 }
 
 const pageOf = (raw: string | undefined): string | null => (raw && /^\/(?!\/)\S*$/.test(raw) ? raw.slice(0, 500) : null);
@@ -230,6 +231,8 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
     if (before) return before;
   }
 
+  // A finding added to it (#1149), as it's kept: before anything is made.
+  const refs = await withFindings(db, target.repo, sent.refs);
   const { conversation, made } = await target.open();
   let kept: Attachment[] = [];
   let written: { n: number; repeated: boolean };
@@ -245,7 +248,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
       mode: sent.mode,
       ...(sent.skill ? { skill: sent.skill } : {}),
       attachments: kept,
-      refs: sent.refs,
+      refs,
       ...(sent.pageUrl ? { pageUrl: sent.pageUrl } : {}),
       ...(offered ? { offered } : {}),
     });

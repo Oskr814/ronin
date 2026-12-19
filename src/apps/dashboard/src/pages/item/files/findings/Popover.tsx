@@ -22,6 +22,8 @@ interface Props {
   canResolve: boolean;
   step(dir: 1 | -1): void;
   toggle(f: Finding, resolve: boolean): void;
+  // Agregar al chat (part 3): none for who can't write in it.
+  chat?: (f: Finding) => void;
 }
 
 const SHOW_MS = 180;
@@ -37,6 +39,12 @@ const NEXT = (
     <path d="M6 3.5 10.5 8 6 12.5" />
   </svg>
 );
+// The chat's balloon.
+const CHAT = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 5h16v11H9l-5 4z" />
+  </svg>
+);
 const CHECK = (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 8.5 6.5 12 13 4.5" />
@@ -48,7 +56,7 @@ const inline = (text: string): ReactNode[] => text.split(/`([^`]+)`/).map((part,
 
 const markOf = (id: string) => document.getElementById(`fx-${id}`);
 
-export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopover({ findings, order, canResolve, step, toggle }, ref) {
+export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopover({ findings, order, canResolve, step, toggle, chat }, ref) {
   const [shown, setShown] = useState<{ id: string; pinned: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const timers = useRef({ show: 0, hide: 0 });
@@ -244,6 +252,20 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
               {NEXT}
             </button>
           </span>
+        )}
+        {chat && (
+          <button
+            type="button"
+            className="fxp-ic fxp-chat"
+            aria-label="Agregar al chat"
+            data-tip="Agregar al chat"
+            onClick={() => {
+              hide(true);
+              chat(finding);
+            }}
+          >
+            {CHAT}
+          </button>
         )}
         {!mark && canResolve && (
           <button

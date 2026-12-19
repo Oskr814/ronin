@@ -36,7 +36,15 @@ export function opening(o: Opening): string {
 // and the diff numbered, for the lines of its findings and questions.
 const MAX_FILES = 20_000;
 
-export function presentText(o: { headSha: string; cloneAt: string | null; files: ChangedFile[]; diff: string; resumed: boolean }): string {
+// `focus`: what the person asked to look at above all, in the chat (#1149, part 3).
+export function presentText(o: {
+  headSha: string;
+  cloneAt: string | null;
+  files: ChangedFile[];
+  diff: string;
+  resumed: boolean;
+  focus?: string | null;
+}): string {
   const stale =
     o.cloneAt && !o.cloneAt.startsWith(o.headSha) && !o.headSha.startsWith(o.cloneAt)
       ? `\n\nOjo: el clon está en ${o.cloneAt.slice(0, 7)}, no en ${o.headSha.slice(0, 7)}: el diff de abajo es el que cuenta.`
@@ -50,8 +58,13 @@ export function presentText(o: { headSha: string; cloneAt: string | null; files:
     `Sus ${o.files.length} archivos, todos:\n\`\`\`\n${clip(o.files.map((f) => `${f.path} (${f.status}, +${f.additions} −${f.deletions})`).join('\n'), MAX_FILES)}\n\`\`\``,
     `El diff, con el número de cada línea antes y después (puede venir recortado: lee del clon lo que falte):\n\`\`\`\n${clip(o.diff, MAX_DIFF)}\n\`\`\``,
     'Hasta 8 hallazgos, de lo más grave a lo más leve (`bug`, `risk`, `behavior`, `decision`, `assumption`, `shortcut`), cada uno sobre sus líneas del diff, con el trozo exacto de la primera en `snippet` y una frase corta.',
+    o.focus
+      ? `La persona pidió fijarse sobre todo en: ${o.focus.replace(/\s+/g, ' ').trim()}. Busca primero ahí, sin dejar fuera algo grave de otra parte, y marca con \`"focus": true\` los hallazgos que tienen que ver con eso. Si nada de eso merece un hallazgo, no lo inventes.`
+      : '',
     `Responde solo con el objeto JSON de la skill, sin nada antes ni después. No cambies archivos.${stale}`,
-  ].join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 // A change asked of the companion (#898, part 6): this time it edits the

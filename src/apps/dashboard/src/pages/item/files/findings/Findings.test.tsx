@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '@apps/dashboard/src/pages/item/Item.js';
 import { detail, doc, itemRead } from '@apps/dashboard/src/pages/item/test-view.js';
+import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
+import { showFinding } from './chat.js';
 import { finding } from './test-findings.js';
 import type { Finding } from './model.js';
 
@@ -73,6 +75,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetShell();
+  setChatRefs(ID, []);
   vi.unstubAllGlobals();
 });
 
@@ -154,6 +157,47 @@ describe('the findings in Archivos (#1149)', () => {
     expect(screen.getByText('Resuelto por carla-dev.')).toBeTruthy();
     expect(card.querySelector('[aria-label="Volver a abrir"]')).toBeTruthy();
     await waitFor(() => expect(posted).toEqual(['f1/resolve']));
+  });
+
+  it('adds it to the chat from its card, with the lines of the diff around it, without resolving it', async () => {
+    // Arrange
+    show();
+    fireEvent.focusIn(await mark('f1'));
+    const card = await screen.findByRole('dialog', { name: 'Hallazgo, posible error' });
+    const order = [...card.querySelectorAll('.fxp-acts button')].map((b) => b.getAttribute('aria-label'));
+
+    // Act
+    fireEvent.click(card.querySelector('[aria-label="Agregar al chat"]')!);
+
+    // Assert
+    expect(order).toEqual(['Hallazgo anterior', 'Hallazgo siguiente', 'Agregar al chat', 'Resolver']);
+    expect(chatRefs(ID)).toEqual([
+      expect.objectContaining({
+        kind: 'finding',
+        id: 'f1',
+        pr: 7,
+        path: 'src/cart/coupon.ts',
+        from: 3,
+        finding: 'bug',
+        snippet: 'total - discount',
+        around: ' export function apply(total, discount) {\n-  return total;\n+  if (!discount) return total;\n+  return total - discount;\n }',
+      }),
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posted).toEqual([]);
+  });
+
+  it('goes to a finding a chip of the chat points at, its card pinned', async () => {
+    // Arrange
+    show();
+    await mark('f1');
+
+    // Act
+    act(() => showFinding(ID, 'f2'));
+
+    // Assert
+    const card = await screen.findByRole('dialog', { name: 'Hallazgo, riesgo' });
+    expect(card.classList.contains('pinned')).toBe(true);
   });
 
   it('goes with n and p through those still to resolve, its card pinned, and closes it with Escape', async () => {

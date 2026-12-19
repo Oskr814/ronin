@@ -9,7 +9,7 @@ import type { Conversation } from '@domains/chat/types.js';
 const REPO = 'northwind/shoppingcart';
 
 // The preview of PR 51, as its page and its issue's show it.
-const page = vi.hoisted(() => ({ detail: {} as { preview?: { prNumber: number; paused?: boolean; users: [] } } }));
+const page = vi.hoisted(() => ({ detail: {} as { preview?: { prNumber: number; paused?: boolean; users: [] }; pr?: { state: string } } }));
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@apps/api/dashboard/items/service.js', () => ({
@@ -107,6 +107,24 @@ describe('what the page offers in the chat', () => {
     expect(offered?.map((o) => o.action)).not.toContain('new-issue');
     // Reading needs no permission but seeing the repository (#959).
     expect(offered?.map((o) => o.action)).toContain('read.item');
+  });
+
+  it('offers analyzing an open PR, with no button of the page, only to who has acciones (#1149)', async () => {
+    // Arrange
+    const names = async (viewer: Parameters<typeof offeredFor>[0]) => await offeredFor(viewer, conversation([`${REPO}#12`]));
+    page.detail = { pr: { state: 'OPEN' } };
+
+    // Act
+    const open = await names(who);
+    const reader = await names({ login: 'ana-dev', access: READER });
+    page.detail = { pr: { state: 'MERGED' } };
+    const merged = await names(who);
+    page.detail = {};
+
+    // Assert
+    expect(open).toContainEqual({ action: 'analyze', item: `${REPO}#51` });
+    expect(reader?.map((o) => o.action)).not.toContain('analyze');
+    expect(merged?.map((o) => o.action)).not.toContain('analyze');
   });
 
   it('offers nothing in a conversation of the workspace', async () => {

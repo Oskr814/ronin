@@ -625,42 +625,18 @@ describe('Archivos', () => {
     expect(posted[0]).toEqual([FILES, expect.objectContaining({ action: 'submit', event: 'COMMENT', commitId: 'def5678' })]);
   });
 
-  it('asks ronin to present it, and says it is being made (#479)', async () => {
+  it('has no button to analyze it, with or without a presentation: it is asked in the chat (#1149)', async () => {
     // Arrange
-    show(person());
-
-    // Act
-    fireEvent.click(await screen.findByRole('button', { name: 'Presentar' }));
-
-    // Assert
-    await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: false }]]));
-    expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
-  });
-
-  it('shows nothing of a presentation of the head shown: what it left are the findings (#1149)', async () => {
-    // Arrange
-    presentation = PRESENTED;
+    presentation = { ...PRESENTED, headSha: 'abc1234' };
     show(person());
 
     // Act
     await screen.findByText('0 / 2 vistos');
 
     // Assert
-    expect(screen.queryByRole('button', { name: /presentar|Presentación/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /presentar|analizar/i })).toBeNull();
+    expect(screen.queryByText(/Presentación/)).toBeNull();
     expect(document.querySelector('.pres')).toBeNull();
-  });
-
-  it('says a presentation is of an earlier version, and offers to make it again (#479)', async () => {
-    // Arrange
-    presentation = { ...PRESENTED, headSha: 'abc1234' };
-    show(person());
-
-    // Act
-    fireEvent.click(await screen.findByRole('button', { name: 'Volver a presentar' }));
-
-    // Assert
-    await waitFor(() => expect(posted).toEqual([['/api/items/acme%2Ftienda%2350/files/presentation', { again: true }]]));
-    expect(await screen.findByText('Presentación pedida…')).toBeTruthy();
   });
 
   // What was asked of the companion before the chat took the questions (#959): read only.

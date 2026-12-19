@@ -174,3 +174,19 @@ export function pendingMessage(clientId: string, me: string, text: string, files
     ...(files.length ? { files: files.map((f) => ({ name: f.name, size: f.size })) } : {}),
   };
 }
+
+// A message the page writes for the person with one click (Analizar este
+// pull request, #1149): shown at once, as the box sends one.
+export async function sayInChat(item: string, me: string, mode: 'ask' | 'change', text: string): Promise<void> {
+  const clientId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const k = chatKey(item);
+  queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: [...c.messages, pendingMessage(clientId, me, text, [])] } : c));
+  try {
+    await sendChat({ clientId, text, files: [], item, conversation: null, mode });
+  } catch (e) {
+    queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
+    throw e;
+  } finally {
+    void queryClient.invalidateQueries({ queryKey: k });
+  }
+}

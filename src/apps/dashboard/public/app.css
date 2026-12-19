@@ -5354,26 +5354,6 @@ table.fdiff td.asked {
     sans-serif;
   color: var(--ok);
 }
-/* Asking ronin to present its PR (#479): the toolbar's button and how it's going. */
-.ftool .tour-btn {
-  padding: var(--s-1) var(--s-3);
-  font-size: 12.5px;
-}
-.ftool .tour-making {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-.ftool .tour-making .dot.live {
-  margin-top: 0;
-}
-.ftool .tour-fail {
-  max-width: 340px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* The findings on a PR's code (#1149, part 2): each piece of code underlined
    with a wavy line of its kind's color, as an editor's warnings; its card
    over it; the bar on the right as the diffs' scroll, with a stripe for each. */
@@ -5581,6 +5561,128 @@ table.fdiff td.asked {
   .fxpop .fxp-ic[data-tip]:hover::after {
     content: attr(data-tip);
   }
+}
+
+/* The findings in the chat (#1149, part 3): a finding's chip, which goes to
+   it in Archivos; the talk about one in a block that folds to its head; the
+   suggestion to analyze the PR, at the foot while there's no finding. */
+.ref.finding {
+  border-color: color-mix(in srgb, var(--k, var(--run)) 45%, var(--rule));
+}
+.ref.finding svg {
+  color: var(--k, var(--run));
+}
+.ref .ref-go {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref .ref-go:hover {
+  text-decoration: underline;
+}
+.ref.hz-go {
+  vertical-align: middle;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.chat .md .ref.hz-go + .ref.hz-go {
+  margin-left: var(--s-1);
+}
+.hzblock {
+  --k: var(--faint);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--k);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.hzblock > summary {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  cursor: pointer;
+  list-style: none;
+  font-size: 12.5px;
+}
+.hzblock > summary::-webkit-details-marker {
+  display: none;
+}
+.hzblock > summary::before {
+  content: '▸';
+  color: var(--faint);
+  font-size: 10px;
+  transition: transform 0.15s;
+}
+.hzblock[open] > summary::before {
+  transform: rotate(90deg);
+}
+.hzblock > summary .fxchip {
+  font-size: 11px;
+  padding: 0 var(--s-2);
+  background: color-mix(in srgb, var(--k) 16%, transparent);
+  color: var(--k);
+}
+.hzblock > summary .loc {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font:
+    11.5px 'JetBrains Mono',
+    monospace;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hzblock > summary .st {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hzblock > summary .st.ok {
+  color: var(--ok);
+}
+.hzblock > summary .link {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+/* Without a state, Ver en el diff goes to the right. */
+.hzblock > summary .loc + .link {
+  margin-left: auto;
+}
+.hzblock:not([open]) > summary .link {
+  display: none;
+}
+.hzblock[open] > summary {
+  border-bottom: 1px solid var(--rule);
+}
+.hzblock > .chat {
+  min-width: 0;
+  padding: var(--s-3) var(--s-3) var(--s-2);
+}
+.hzblock .msg {
+  min-width: 0;
+}
+.hz-seeds {
+  margin-top: auto;
+  justify-content: center;
+}
+.hz-seeds .btn-s {
+  padding: var(--s-1) var(--s-3);
+  color: var(--ink-2);
+  font-size: 12.5px;
 }
 
 /* In the tree: each file's still to resolve, in its gravest kind's color; on the tree's button, all of them. */

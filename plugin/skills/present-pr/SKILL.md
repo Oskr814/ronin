@@ -50,6 +50,7 @@ Responde solo con un objeto JSON, sin texto antes ni después:
 - `"files"` lleva todos los archivos del diff.
 - `"from"` y `"to"` son números de después, de líneas que están en el diff. Todo hallazgo va sobre sus líneas: uno sin ellas no se puede subrayar.
 - `"findings"` va de lo más grave a lo más leve, hasta ocho.
+- Si el mensaje dice en qué pidió fijarse la persona, busca primero ahí y agrega `"focus": true` a cada hallazgo que tiene que ver con eso. Lo grave de otra parte también va. Si nada de lo pedido merece un hallazgo, no lo inventes: ronin le dice a la persona cuántos tienen que ver con lo que pidió.
 
 ## Responder una pregunta
 

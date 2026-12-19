@@ -1,11 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import type { PresentationRow } from '@domains/review/present/types.js';
 import { itemParam } from '../model.js';
 
-// A PR presented by ronin (#479), light since #898 part 3: asked for from
-// Archivos, and read while it's made. What it leaves are the findings on the
-// code (#1149, findings/): the presentation itself isn't shown.
+// A PR presented by ronin (#479), light since #898 part 3: its analysis,
+// asked for in the chat (#1149, part 3), read while it's made. What it
+// leaves are the findings on the code (findings/): the presentation itself
+// isn't shown, only whether it's being made.
 
 export type { PresentationRow };
 
@@ -31,17 +32,3 @@ export function usePresentation(key: string, shown: boolean) {
 }
 
 export const making = (p: PresentationRow | null | undefined) => p?.status === 'pending' || p?.status === 'running';
-
-// Asks for the head's; `again`: made over, even if there's one.
-export function useAskPresentation(key: string) {
-  const qc = useQueryClient();
-
-  return async (again = false) => {
-    const { presentation } = (await ok(client.api.items[':id'].files.presentation.$post({ param: itemParam(key), json: { again } }))) as {
-      presentation: PresentationRow;
-    };
-    qc.setQueryData<PresentationRead>(presentationKey(key), (old) => old && { ...old, presentation });
-
-    return presentation;
-  };
-}

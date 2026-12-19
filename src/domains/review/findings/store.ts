@@ -85,6 +85,8 @@ export interface Saved {
   kept: number;
   // Not on lines of the diff: nothing to anchor them to.
   skipped: number;
+  // Each one's id, in the order given: null for one skipped or already resolved (#1149, part 3).
+  ids: Array<string | null>;
 }
 
 const OPEN: FindingStatus[] = ['open', 'stale'];
@@ -95,7 +97,7 @@ export async function saveFindings(
   db: Db,
   a: { repo: string; pr: number; headSha: string; origin: FindingOrigin; findings: NewFinding[]; lineText: LineText },
 ): Promise<Saved> {
-  const saved: Saved = { added: 0, updated: 0, kept: 0, skipped: 0 };
+  const saved: Saved = { added: 0, updated: 0, kept: 0, skipped: 0, ids: [] };
 
   await db.transaction().execute(async (tx) => {
     // One analysis of the PR at a time: two at once would add the same finding twice.
@@ -107,6 +109,7 @@ export async function saveFindings(
       const lineText = f.from === undefined ? null : a.lineText(f.path, side, f.from);
       if (f.from === undefined || lineText === null) {
         saved.skipped++;
+        saved.ids.push(null);
         continue;
       }
 
@@ -114,6 +117,7 @@ export async function saveFindings(
       const same = known.find((k) => k.path === f.path && k.side === side && k.kind === f.kind && k.line_text === lineText && k.snippet === snippet);
       if (same && !OPEN.includes(same.status as FindingStatus)) {
         saved.kept++;
+        saved.ids.push(null);
         continue;
       }
 
@@ -128,6 +132,7 @@ export async function saveFindings(
           .executeTakeFirstOrThrow();
         known.splice(known.indexOf(same), 1, row);
         saved.updated++;
+        saved.ids.push(row.id);
         continue;
       }
 
@@ -138,6 +143,7 @@ export async function saveFindings(
         .executeTakeFirstOrThrow();
       known.push(row);
       saved.added++;
+      saved.ids.push(row.id);
     }
   });
 
