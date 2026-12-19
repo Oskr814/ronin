@@ -108,7 +108,8 @@ export function FindingsLeft({ data, item, text }: { data: ChatFindingsLeft; ite
   return (
     <div className="md">
       <p>
-        Dejé {many(data.count, 'hallazgo', 'hallazgos')} en el diff {data.first && <GoChip item={item} place={data.first} label="el primero" />}
+        {data.count === 1 ? 'Queda' : 'Quedan'} {many(data.count, 'hallazgo', 'hallazgos')} en el diff{' '}
+        {data.first && <GoChip item={item} place={data.first} label="el primero" />}
       </p>
       {data.bugs.length > 0 && (
         <p>

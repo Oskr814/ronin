@@ -193,16 +193,16 @@ describe('an analysis asked in the chat', () => {
     const left = { count: 3, first, bugs: [first], focus: 'los cupones', onFocus: 2 };
     chat = chatOf({
       id: 'c1',
-      messages: [message({ id: '4', n: 4, author: 'ronin', login: null, fromAgent: true, text: 'Dejé 3 hallazgos en el diff.', findings: left })],
+      messages: [message({ id: '4', n: 4, author: 'ronin', login: null, fromAgent: true, text: 'Quedan 3 hallazgos en el diff.', findings: left })],
     });
 
     // Act
     await open();
-    const said = (await screen.findByText(/Dejé 3 hallazgos en el diff/)).closest('.md') as HTMLElement;
+    const said = (await screen.findByText(/Quedan 3 hallazgos en el diff/)).closest('.md') as HTMLElement;
 
     // Assert
     expect([...said.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-      'Dejé 3 hallazgos en el diff el primero · coupon.ts:3',
+      'Quedan 3 hallazgos en el diff el primero · coupon.ts:3',
       'Primero, un posible error: coupon.ts:3',
       '2 tienen que ver con los cupones.',
     ]);

@@ -25,14 +25,14 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 // What it says, as text: the page draws it with chips (FindingsLeft).
 export function findingsLeftText(d: ChatFindingsLeft): string {
   if (d.error) return `No se pudo analizar el pull request: ${d.error}`;
-  if (!d.count) return d.focus ? `No encontré nada que merezca un hallazgo, tampoco sobre ${d.focus}.` : 'No encontré nada que merezca un hallazgo.';
+  if (!d.count) return d.focus ? `No hay nada que merezca un hallazgo, tampoco sobre ${d.focus}.` : 'No hay nada que merezca un hallazgo.';
 
   const where = (p: FindingPlace) => `${base(p.path)}:${p.line}`;
   const bugs = d.bugs.length
     ? ` Primero, ${d.bugs.length === 1 ? 'un posible error' : `${d.bugs.length} posibles errores`}: ${d.bugs.map(where).join(', ')}.`
     : '';
 
-  return `Dejé ${many(d.count, 'hallazgo', 'hallazgos')} en el diff.${bugs}${focusLine(d)}`;
+  return `${d.count === 1 ? 'Queda' : 'Quedan'} ${many(d.count, 'hallazgo', 'hallazgos')} en el diff.${bugs}${focusLine(d)}`;
 }
 
 export function focusLine(d: Pick<ChatFindingsLeft, 'focus' | 'onFocus'>): string {
