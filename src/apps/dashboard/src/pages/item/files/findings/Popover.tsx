@@ -19,6 +19,9 @@ interface Props {
   findings: Finding[];
   // The findings in the diff's order: what ‹ n/N › counts.
   order: Finding[];
+  // The marks of the answer looked at (#1149, part 5): what ‹ n/N › counts on one of them.
+  marks?: Finding[];
+  stepMark?: (dir: 1 | -1) => void;
   canResolve: boolean;
   step(dir: 1 | -1): void;
   toggle(f: Finding, resolve: boolean): void;
@@ -56,7 +59,10 @@ const inline = (text: string): ReactNode[] => text.split(/`([^`]+)`/).map((part,
 
 const markOf = (id: string) => document.getElementById(`fx-${id}`);
 
-export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopover({ findings, order, canResolve, step, toggle, chat }, ref) {
+export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopover(
+  { findings, order, marks = [], stepMark, canResolve, step, toggle, chat },
+  ref,
+) {
   const [shown, setShown] = useState<{ id: string; pinned: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const timers = useRef({ show: 0, hide: 0 });
@@ -202,7 +208,9 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
   const done = isDone(finding);
   const mark = finding.kind === 'covered';
   const label = done ? 'Volver a abrir' : 'Resolver';
-  const pos = positionOf(order, finding.id);
+  const pos = mark ? positionOf(marks, finding.id) : positionOf(order, finding.id);
+  const go = mark ? (dir: 1 | -1) => stepMark?.(dir) : step;
+  const what = mark ? 'Marca' : 'Hallazgo';
 
   return createPortal(
     <div
@@ -242,13 +250,13 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
         </div>
       )}
       <div className="fxp-acts">
-        {!mark && pos && (
+        {pos && (!mark || marks.length > 1) && (
           <span className="fxp-nav">
-            <button type="button" className="fxp-ic" aria-label="Hallazgo anterior" onClick={() => step(-1)}>
+            <button type="button" className="fxp-ic" aria-label={`${what} anterior`} onClick={() => go(-1)}>
               {PREV}
             </button>
             <span className="fxp-pos">{pos}</span>
-            <button type="button" className="fxp-ic" aria-label="Hallazgo siguiente" onClick={() => step(1)}>
+            <button type="button" className="fxp-ic" aria-label={`${what} siguiente`} onClick={() => go(1)}>
               {NEXT}
             </button>
           </span>

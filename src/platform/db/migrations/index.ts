@@ -93,6 +93,7 @@ import * as m0091 from './0091_chat_gaps.js';
 import * as m0092 from './0092_pr_findings.js';
 import * as m0093 from './0093_presentation_focus.js';
 import * as m0094 from './0094_presentation_since.js';
+import * as m0095 from './0095_finding_answers.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -193,4 +194,5 @@ export const migrations: Record<string, Migration> = {
   '0092_pr_findings': m0092,
   '0093_presentation_focus': m0093,
   '0094_presentation_since': m0094,
+  '0095_finding_answers': m0095,
 };

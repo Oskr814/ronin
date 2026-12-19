@@ -651,6 +651,17 @@ export interface PrFindingsTable {
   resolved_at: MaybeStamp;
   created_at: Stamp;
   updated_at: Stamp;
+  // Added to the chat or talked about (#1149, part 5): a «covered» mark stays shown.
+  talked: ColumnType<boolean, boolean | undefined, boolean>;
+}
+
+// The answers of the chat that marked a PR's code (#1149, part 5, domains/review/findings/answers.ts).
+export interface PrFindingAnswersTable {
+  finding_id: string;
+  conversation_id: string;
+  // The person's message n the answer answers.
+  answer_to: number;
+  created_at: Stamp;
 }
 
 // What's asked about lines selected in a PR's Archivos (#898), answered by
@@ -1182,6 +1193,7 @@ export interface Database {
   spec_prototype_asks: SpecPrototypeAsksTable;
   pr_presentations: PrPresentationsTable;
   pr_findings: PrFindingsTable;
+  pr_finding_answers: PrFindingAnswersTable;
   pr_questions: PrQuestionsTable;
   pr_companions: PrCompanionsTable;
   pr_changes: PrChangesTable;

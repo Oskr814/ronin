@@ -36,6 +36,7 @@ const COLUMNS = [
   'resolved_at',
   'created_at',
   'updated_at',
+  'talked',
 ] as const;
 
 function toFinding(row: Row): StoredFinding {
@@ -61,6 +62,7 @@ function toFinding(row: Row): StoredFinding {
     resolvedAt: row.resolved_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
+    talked: row.talked,
   };
 }
 

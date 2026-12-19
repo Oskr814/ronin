@@ -25,6 +25,7 @@ const idOf = (ctx: Ctx) => (ctx.ref.kind === 'work' ? ctx.ref.id : `${ctx.entry.
 const PAGE_ACTIONS = 'page.actions';
 const NEW_ISSUE = 'new-issue';
 const ANALYZE = 'analyze';
+const MARK = 'mark';
 
 // The conversation's items, and the PR an issue's page shows.
 async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
@@ -53,7 +54,11 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
   if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
   // Findings on an open PR's code (#1149, part 3): no button of the page, only the chat asks for them.
   const open = ctxs.find((ctx) => ctx.detail.pr?.state === 'OPEN');
-  if (open && can(who.access, open.entry.productRepo, 'acciones')) offered.set(ANALYZE, idOf(open));
+  if (open && can(who.access, open.entry.productRepo, 'acciones')) {
+    offered.set(ANALYZE, idOf(open));
+    // What holds up an answer, marked on its code (part 5).
+    offered.set(MARK, idOf(open));
+  }
   // The data of the preview the page shows, while it's up, to who may act
   // there: the session runs it (domains/chat/actions/preview.ts).
   for (const { entry, detail } of ctxs)

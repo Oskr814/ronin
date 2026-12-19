@@ -68,7 +68,8 @@ function snippetOn(file: ChangedFile, line: number, old: boolean, value: unknown
   return { snippet, wrong: false };
 }
 
-export function parseLight(reply: string, files: ChangedFile[]): Presentation {
+// `covered`: the answer to a question (#1149, part 5) may mark what the code covers.
+export function parseLight(reply: string, files: ChangedFile[], opts: { covered?: boolean } = {}): Presentation {
   const parsed = jsonOf(reply);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('el resultado no es un objeto JSON');
 
@@ -118,7 +119,7 @@ export function parseLight(reply: string, files: ChangedFile[]): Presentation {
       continue;
     }
     // What the code covers is marked in the answer to a question, not here.
-    if (kind === 'covered') {
+    if (kind === 'covered' && !opts.covered) {
       dropped.push(`hallazgo "${title}": «abordado» no es un hallazgo`);
       continue;
     }
