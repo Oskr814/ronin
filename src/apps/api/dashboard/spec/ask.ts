@@ -20,7 +20,6 @@ import { addMessage } from '@domains/spec/store-messages.js';
 import { specDirFor } from '@domains/spec/turn.js';
 import { issueOfItem } from '@apps/api/dashboard/items/service.js';
 import { forgetOpen, trackerIssue } from '@apps/api/dashboard/items/tracker.js';
-import { specOffered } from './offered.js';
 
 // Asking for an issue's spec (#772): from its page (POST /api/spec), and
 // from a card of the chat that a blocked issue becomes one (#1085), as the
@@ -86,9 +85,7 @@ export async function askSpec(db: Db, who: { login: string; access: Access }, as
     throw error;
   }
   try {
-    // What ronin may ask for on their behalf in its first answer (#1086): the spec is there to stop.
-    const offered = await specOffered(db, who, session.item);
-    await addMessage(db, session, { author: login, text, status: 'queued', attachments: await keepAttachments(session.id, files), offered });
+    await addMessage(db, session, { author: login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
   } catch (error) {
     if (error instanceof AttachmentRefused) throw new DomainError(error.message);
     throw error;

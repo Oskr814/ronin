@@ -9,6 +9,7 @@ import { issueResource } from '@platform/locks/locks.js';
 import { stuckScope } from '../detail.js';
 import { closeIssueAs, commentOnIssueAs } from '../issue-writes.js';
 import type { ActionView, ItemDetail, ItemRef, Wake } from '../types.js';
+import { stopSpecOf } from '@apps/api/dashboard/spec/stop.js';
 import { askRonin } from './ask.js';
 import { checkBase } from './branches.js';
 import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
@@ -102,6 +103,7 @@ export async function runAction(
       await withActiveRepo(entry, () => unblockIssue(ref.tracker, session.login, ref.key));
       log.info(`tablero: ${session.login} destrabó ${ref.id}`);
     } else if (action.id === 'finish-work' || action.id === 'discard-work') {
+      await stopSpecOf(entry, ref, session.login);
       await withActiveRepo(entry, () => closeWork(ref.tracker, action.id === 'finish-work' ? 'done' : 'discarded', session.login, ref.key));
       log.info(`tablero: ${session.login} cerró ${ref.id} (${action.id})`);
     } else throw new ActionError('Esa acción no está disponible para este ítem ahora.');
@@ -120,6 +122,7 @@ export async function runAction(
     return {};
   }
   if (action.id === 'finish-work' || action.id === 'discard-work') {
+    await stopSpecOf(entry, ref, session.login);
     // The reason first, so it's on the issue when it closes.
     const posted = text ? await post(session.login, entry.productRepo, target, text, on) : undefined;
     await withActiveRepo(entry, () => closeWork(target, action.id === 'finish-work' ? 'done' : 'discarded', session.login, `#${target}`));
@@ -136,6 +139,7 @@ export async function runAction(
     return { url, runs };
   }
   if (action.id === 'close-issue') {
+    await stopSpecOf(entry, ref, session.login);
     // The reason first, so it's on the issue when it closes.
     if (text) await post(session.login, entry.productRepo, target, text, on);
     const closed = await close(session.login, entry.productRepo, target);

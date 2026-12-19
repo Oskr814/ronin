@@ -35,6 +35,8 @@ const { fakeRepoCode, fakeRepoIssues, issueNumbered, openPr } = await import('./
 const code = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/code-of.js').RepoCode }));
 const PERSON = vi.hoisted(() => ({ id: 'u-oskr', login: 'oskr814' }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo, personIdentity: async () => PERSON }));
+// The spec an issue has going on when it closes: actions-spec.test.ts.
+vi.mock('@apps/api/dashboard/spec/stop.js', () => ({ stopSpecOf: async () => {} }));
 // And on an issue, by the issues contract.
 const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
@@ -179,7 +181,7 @@ describe('listActions', () => {
     expect(spec).not.toHaveProperty('direct');
   });
 
-  it('offers to stop a spec under way instead of asking for another or delegating, before closing', () => {
+  it('offers closing an issue with a spec under way, not asking for another, delegating or stopping it', () => {
     // Arrange
     const talking = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
@@ -195,13 +197,12 @@ describe('listActions', () => {
     const work = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
 
     // Assert
-    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-pr', 'spec-stop', 'close-issue']);
+    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-pr', 'close-issue']);
     expect(issue.find((a) => a.id === 'spec-pr')).toMatchObject({ opens: 'spec-pr', label: 'Abrir el pull request' });
-    expect(issue.find((a) => a.id === 'spec-stop')).toMatchObject({ opens: 'spec-stop', label: 'Detener el spec' });
-    expect(ids(work)).toEqual(['explore', 'spec-stop', 'discard-work']);
+    expect(ids(work)).toEqual(['explore', 'discard-work']);
   });
 
-  it("offers neither opening nor stopping a spec whose pull request is open: it's like any issue with its pull request", () => {
+  it('does not offer opening the pull request of a spec that has it open or asked for', () => {
     // Arrange
     const withPr = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
@@ -218,7 +219,7 @@ describe('listActions', () => {
 
     // Assert
     expect(open).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
-    expect(opening).toEqual(['spike', 'prototype', 'explore', 'spec-stop', 'close-issue']);
+    expect(opening).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
   });
 
   it("offers only delegating in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
@@ -290,7 +291,7 @@ describe('listActions', () => {
     expect(work[1]).toMatchObject({ label: 'Convertir en spec', opens: 'spec', apps: APPS, text: { required: false } });
     expect(work[1].help).toContain('sigue bloqueado');
     expect(ids(issue).slice(0, 2)).toEqual(['unblock', 'spec']);
-    expect(ids(during)).toEqual(['pause-work', 'spec-stop', 'finish-work', 'discard-work']);
+    expect(ids(during)).toEqual(['pause-work', 'finish-work', 'discard-work']);
     expect(ids(withPr)).not.toContain('spec');
     expect(ids(listActions(WORK_REF, fixing, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS))).not.toContain('spec');
   });

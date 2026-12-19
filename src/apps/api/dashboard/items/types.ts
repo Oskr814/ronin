@@ -32,7 +32,6 @@ export type ActionId =
   | 'retry-writes'
   | 'discard-writes'
   | 'live-edit'
-  | 'spec-stop'
   | 'spec-pr'
   | 'link-pr'
   | 'replace-pr'
@@ -86,9 +85,9 @@ export interface ActionView {
   preview: string;
   // Asked straight to ronin, without a comment on GitHub (#446).
   direct?: boolean;
-  // Opens a page instead of asking ronin anything: a spec's conversation
-  // (#772), asked for (POST /api/spec) or stopped.
-  opens?: 'spec' | 'spec-stop' | 'spec-pr';
+  // Asked by a route of its own (#772): a spec's conversation (POST
+  // /api/spec), or its pull request.
+  opens?: 'spec' | 'spec-pr';
 }
 
 // An action before the list says where it goes and whether the chat asks

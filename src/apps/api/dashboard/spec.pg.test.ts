@@ -228,22 +228,4 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     const read = (await (await call(`/${id}`, { method: 'GET' })).json()) as { session: Record<string, unknown> };
     expect(read.session).toMatchObject({ prState: 'requested', prRequestedBy: 'luis-qa', status: 'starting' });
   });
-
-  it('stop a spec: closed, and a worker takes its things down', async () => {
-    // Arrange
-    const started = (await (await call('/', json({ item: `${REPO}#45` }))).json()) as { session: { id: string } };
-    const id = started.session.id;
-    launched.length = 0;
-
-    // Act
-    const res = await call(`/${id}/stop`, { method: 'POST' }, 'luis-qa');
-    const after = await call(`/${id}/messages`, json({ text: 'Hola' }));
-
-    // Assert
-    expect(res.status).toBe(200);
-    const read = (await (await call(`/${id}`, { method: 'GET' })).json()) as { session: Record<string, unknown> };
-    expect(read.session).toMatchObject({ status: 'closed', outcome: 'stopped', stoppedBy: 'luis-qa' });
-    expect(launched).toEqual([{ name: 'domains/spec/worker', request: { repo: REPO, session: id } }]);
-    expect(after.status).toBe(409);
-  });
 });

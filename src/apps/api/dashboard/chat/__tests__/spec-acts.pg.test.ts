@@ -10,8 +10,8 @@ import { createSession, listMessages, type SpecSession } from '@domains/spec/sto
 import { fakeOps, newSession } from '@domains/spec/__tests__/conversation-helpers.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
-// Aprobar el spec and Detener asked for in the spec's conversation while it
-// goes on (#1086), end to end with a fake agent and a real database: the
+// Aprobar el spec asked for in the spec's conversation while it goes on
+// (#1086),end to end with a fake agent and a real database: the
 // person writes in the spec, the agent asks with `ronin-act`, hears
 // `waiting`, the API leaves the card in the issue's conversation, the
 // person confirms it as the button does, and the next answer knows it.
@@ -42,17 +42,17 @@ vi.mock('@domains/access/team.js', async (importOriginal) => ({
 }));
 vi.mock('@apps/api/dashboard/items/service.js', () => {
   const entry = { productRepo: 'northwind/shoppingcart' };
-  const LABELS: Record<string, string> = { 'approve-spec': 'Aprobar el spec', 'spec-stop': 'Detener el spec' };
+  const LABELS: Record<string, string> = { 'approve-spec': 'Aprobar el spec' };
   const refOf = (id: string) =>
     id === 'northwind/shoppingcart#12'
       ? { kind: 'issue', number: 12, pr: 27 }
       : id === 'northwind/shoppingcart#27'
         ? { kind: 'pr', number: 27, issue: 12 }
         : null;
-  // Aprobar el spec is the PR's; Detener, the issue's.
+  // Aprobar el spec is the PR's.
   const listed = (ref: { kind: string }, login: string): ActionView[] =>
     [...page.offers]
-      .filter((id) => page.acting.has(login) && (id === 'approve-spec') === (ref.kind === 'pr'))
+      .filter(() => page.acting.has(login) && ref.kind === 'pr')
       .map((id) => ({ id, label: LABELS[id], help: `Ayuda de ${id}.`, place: 'head', confirm: true, command: id }) as unknown as ActionView);
   const context = (id: string) => {
     const ref = refOf(id);
@@ -77,11 +77,6 @@ const acts = vi.hoisted(() => ({
   itemActionFor: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
-const stops = vi.hoisted(() => ({ stopSpecOf: vi.fn(async () => {}) }));
-vi.mock('@apps/api/dashboard/spec/stop.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@apps/api/dashboard/spec/stop.js')>()),
-  ...stops,
-}));
 // The spec's process isn't started: the test drives its conversation.
 vi.mock('@domains/spec/lifecycle.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/spec/lifecycle.js')>()),
@@ -107,7 +102,7 @@ class ActingAgent implements SpecAgent {
   }
 }
 
-describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec and Detener from the spec’s conversation (#1086)', () => {
+describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversation (#1086)', () => {
   let drop: () => Promise<void>;
   let acting: ChatActions | null = null;
   let session: SpecSession;
@@ -124,7 +119,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec and Detener from the spec�
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    page.offers = new Set(['approve-spec', 'spec-stop']);
+    page.offers = new Set(['approve-spec']);
     page.acting = new Set([ANA, 'otra']);
     session = await createSession(db!, newSession({ item: ISSUE, issue: String(Date.now()), issueNumber: 12, issueKey: ISSUE }));
     acting = await startChatActions({ repo: REPO, label: 'spec', db: db!, wait: { takeMs: 3_000, pollMs: 20 }, fromRun: () => true });
@@ -237,25 +232,6 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec and Detener from the spec�
     expect(agent.asked[1]).toContain('La tarjeta «Aprobar el spec del pull request #27» se confirmó y se hizo.');
   });
 
-  it('leaves Detener as a card, and confirming it stops the spec as the button does', async () => {
-    // Arrange
-    const heard: Array<Record<string, unknown>> = [];
-    const conversation = conversationOf(new ActingAgent([asking('spec.stop', heard)]));
-    await write('Mejor detenlo, lo vemos el mes que viene');
-
-    // Act
-    await conversation.turn();
-    const [card] = await cardsOf();
-    const confirmed = await click(card!.id, 'confirm');
-
-    // Assert
-    expect(heard[0]).toMatchObject({ status: 'waiting' });
-    expect(card).toMatchObject({ item: ISSUE, action: 'spec-stop', status: 'pending' });
-    expect(card!.card?.title).toBe('Detener el spec del issue #12');
-    expect(confirmed.body).toMatchObject({ status: 'done' });
-    expect(stops.stopSpecOf).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: ANA }), ISSUE);
-  });
-
   it('refuses it when who wrote has no permission any more, and leaves no card', async () => {
     // Arrange
     const heard: Array<Record<string, unknown>> = [];
@@ -274,7 +250,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec and Detener from the spec�
 
   it('can’t ask for what the page doesn’t offer who wrote, and who has no permission can’t write', async () => {
     // Arrange
-    page.offers = new Set(['spec-stop']);
+    page.offers = new Set();
     const heard: Array<Record<string, unknown>> = [];
     const conversation = conversationOf(new ActingAgent([asking('spec.approve', heard)]));
     await write('Apruébalo');

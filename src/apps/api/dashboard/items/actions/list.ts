@@ -5,7 +5,17 @@ import { getDb } from '@platform/db/db.js';
 import { install } from '@platform/config/reach.js';
 import type { ActionDraft, ActionId, ActionView, IssueView, ItemDetail, ItemRef, ListedAction, RepoGithub } from '../types.js';
 import { decideActions, type ActionPerson } from './decide.js';
-import { closeWorkActions, linkActions, pauseActions, pausedUnblock, pendingActions, stuckActions, unblockAction } from './parts.js';
+import {
+  closeWorkActions,
+  closingNote,
+  linkActions,
+  pauseActions,
+  pausedUnblock,
+  pendingActions,
+  stuckActions,
+  unblockAction,
+  type OpenSpec,
+} from './parts.js';
 import { actionComment } from './view.js';
 import { sliceOfIssue } from '../detail.js';
 
@@ -64,7 +74,6 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   'reply-comment': 'thread',
   // A spec going on, at the head of its issue (#1086).
   'spec-pr': 'head',
-  'spec-stop': 'head',
   comment: 'composer',
 };
 
@@ -103,7 +112,6 @@ const CONFIRM: Record<ActionId, boolean> = {
   'retry-writes': true,
   'discard-writes': true,
   'live-edit': true,
-  'spec-stop': true,
   'spec-pr': true,
   'link-pr': true,
   'replace-pr': true,
@@ -137,12 +145,18 @@ export function specIssueOf(ref: ItemRef): string | null {
   return ref.kind === 'work' ? branchIdOf(ref.key) : null;
 }
 
-// «Pedir un spec» opens its conversation in the issue (#772), and while
-// one is going on the issue offers to stop it instead: neither asking for
-// another nor delegating it.
-function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefined): ListedAction[] {
+// The item's spec going on, if it has one.
+function openSpecOf(ref: ItemRef, gh: RepoGithub | undefined): OpenSpec | undefined {
   const issue = specIssueOf(ref);
-  const open = issue !== null ? gh?.specs?.find((s) => s.issue === issue) : undefined;
+
+  return issue !== null ? gh?.specs?.find((s) => s.issue === issue) : undefined;
+}
+
+// «Pedir un spec» opens its conversation in the issue (#772), and while
+// one is going on the issue offers neither asking for another nor
+// delegating it. Closing the issue stops it (spec/stop.ts).
+function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefined): ListedAction[] {
+  const open = openSpecOf(ref, gh);
   const delegated = actions.some((a) => a.id === 'unblock');
   if (!open)
     return actions.map((a) => {
@@ -182,19 +196,9 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
           },
         ]
       : [];
-  const stop: ListedAction = {
-    id: 'spec-stop',
-    label: 'Detener el spec',
-    command: 'detener el spec',
-    opens: 'spec-stop',
-    help: `Borra el borrador y el issue ${delegated ? 'sigue delegado a ronin, bloqueado como estaba' : 'vuelve a quedar sin tomar'}. La conversación que pidió ${open.requestedBy} queda en el issue.`,
-    preview: '',
-  };
   const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
 
-  const added = open.prNumber === null ? [...pr, stop] : [];
-
-  return closing < 0 ? [...kept, ...added] : [...kept.slice(0, closing), ...added, ...kept.slice(closing)];
+  return closing < 0 ? [...kept, ...pr] : [...kept.slice(0, closing), ...pr, ...kept.slice(closing)];
 }
 
 const CLOSES_ITEM: ReadonlySet<ActionId> = new Set(['close-issue', 'finish-work', 'discard-work']);
@@ -336,7 +340,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
     const pause = pauseActions(work, undefined);
     if (work.paused) actions.unshift(...pause);
     else actions.push(...pause);
-    actions.push(...closeWorkActions(work, undefined, tracker, ref.pr));
+    actions.push(...closeWorkActions(work, undefined, tracker, ref.pr, openSpecOf(ref, gh)));
     return finished(actions);
   }
   const issue = ref.kind === 'issue' ? gh?.issues.find((i) => i.number === ref.number) : undefined;
@@ -413,17 +417,14 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
   if (issue?.paused) actions.unshift(...pause);
   else actions.push(...pause);
   // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
-  if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber));
+  if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber, openSpecOf(ref, gh)));
   else if (open) {
     actions.push({
       id: 'close-issue',
       label: 'Cerrar el issue',
       command: 'close',
       target: ref.number,
-      help:
-        prNumber !== undefined
-          ? `Lo cierra como no planeado. El pull request #${prNumber} queda abierto: para cerrarlo también, usa Cerrar en el pull request.`
-          : 'Lo cierra como no planeado. ronin deja de trabajarlo.',
+      help: `Lo cierra como no planeado.${closingNote(prNumber, openSpecOf(ref, gh)) || ' ronin deja de trabajarlo.'}`,
       text: {
         required: false,
         label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo',

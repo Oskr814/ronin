@@ -142,11 +142,6 @@ export const CHAT_ACTIONS = {
     summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus slices. Queda una tarjeta que la persona confirma.',
     input: z.object({}).strict(),
   },
-  // The issue's spec going on, before its pull request (#1086), as Detener at its head.
-  'spec.stop': {
-    summary: 'Pide detener el spec del issue: se borra el borrador y la conversación queda en el chat. Queda una tarjeta que la persona confirma.',
-    input: z.object({}).strict(),
-  },
   // A blocked work (#1085): what the page offers to take it up again.
   'work.answer': {
     summary:
@@ -279,7 +274,6 @@ export const CHAT_ACTION_OF = {
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },
   'spec.approve': { action: 'approve-spec', card: true },
-  'spec.stop': { action: 'spec-stop', card: true },
   // Destrabar twice (#1085): with the person's answer at once, as the
   // questions' box does; without one, to try again, on a card.
   'work.answer': { action: 'unblock', card: false },

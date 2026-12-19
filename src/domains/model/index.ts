@@ -80,6 +80,7 @@ export { modelWrites } from './writes.js';
 export {
   activeCode,
   checksOfChange,
+  closePr,
   commentOnPr,
   decisionWithoutRule,
   failedChecksOf,

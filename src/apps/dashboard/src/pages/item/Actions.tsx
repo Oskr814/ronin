@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
-import { requestSpecPr, specKey, startSpec, stopSpec, type SpecConversation } from '@apps/dashboard/src/lib/spec.js';
+import { requestSpecPr, specKey, startSpec, type SpecConversation } from '@apps/dashboard/src/lib/spec.js';
 import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
@@ -99,7 +99,7 @@ export function ActionDialog({
       ...(LINKS.has(action.id) && old !== null ? { old } : {}),
       ...(assigning && base && base.name !== base.root ? { base: base.name } : {}),
     };
-    if (action.opens === 'spec' || action.opens === 'spec-stop' || action.opens === 'spec-pr') return toSpec(action.opens);
+    if (action.opens) return toSpec(action.opens);
     if (action.direct) return askRonin(body);
     if (action.target === undefined || PAUSES.has(action.id)) return toModel(body);
     const shown = clickTimer('accion');
@@ -170,9 +170,8 @@ export function ActionDialog({
     }
   };
   // A spec's conversation (#772): asked for, it shows in the issue's chat at
-  // once, with ronin reading, and its draft in the Spec tab (#1086);
-  // stopped, the chat says so.
-  const toSpec = async (opens: 'spec' | 'spec-stop' | 'spec-pr') => {
+  // once, with ronin reading, and its draft in the Spec tab (#1086).
+  const toSpec = async (opens: 'spec' | 'spec-pr') => {
     close();
     if (opens === 'spec') showDoc(asked.item, 'spec');
     try {
@@ -184,13 +183,8 @@ export function ActionDialog({
       } else {
         const id = queryClient.getQueryData<SpecConversation>(specKey(asked.item))?.session?.id;
         if (!id) throw new Error('el spec ya no está en curso');
-        if (opens === 'spec-pr') {
-          await requestSpecPr(id);
-          shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en el chat.`);
-        } else {
-          await stopSpec(id);
-          shell.toast('Listo: detuviste el spec.');
-        }
+        await requestSpecPr(id);
+        shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en el chat.`);
       }
       void queryClient.invalidateQueries({ queryKey: specKey(asked.item) });
       void reread(asked.item);

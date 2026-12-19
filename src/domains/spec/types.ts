@@ -52,7 +52,7 @@ export interface SpecMessage {
 }
 
 // What a person may have ronin ask for from the spec (#1086): Aprobar el
-// spec and Detener, each on its item, and the issue's conversation where
+// spec, on its pull request, and the issue's conversation where
 // the card goes. The API reads it when they write; the session can't.
 export interface SpecOffered {
   conversation: string;
