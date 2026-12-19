@@ -20,7 +20,8 @@ const base = (path: string) => path.split('/').at(-1) ?? path;
 export function useChatFindings(item: string | null, isPr: boolean, view: ChatView) {
   const on = Boolean(item) && (isPr || view.messages.some((m) => m.refs?.some((r) => r.kind === 'finding')));
   const read = useFindings(item ?? '', on).data;
-  const row: PresentationRow | null = usePresentation(item ?? '', Boolean(item) && isPr).data?.presentation ?? null;
+  const presented = usePresentation(item ?? '', Boolean(item) && isPr).data;
+  const row: PresentationRow | null = presented?.presentation ?? null;
   const findings = new Map((read?.findings ?? []).map((f) => [f.id, f]));
   // What the person sent and ronin didn't answer yet: Analizar may be on its way.
   const waiting = view.session.working !== null || view.messages.some((m) => !m.fromAgent && m.status !== 'done' && m.status !== 'failed');
@@ -29,7 +30,31 @@ export function useChatFindings(item: string | null, isPr: boolean, view: ChatVi
   // Asked in this chat and still being made: ronin's work, at its end.
   const analyzing = row && making(row) && row.askedIn !== null && row.askedIn === view.id ? row : null;
 
-  return { findings, seed, analyzing };
+  // Commits after the last analysis, while nothing is asked or being made (part 4).
+  const unanalyzed = isPr && view.canWrite && !waiting && !(row && making(row)) ? (presented?.unanalyzed ?? null) : null;
+
+  return { findings, seed, analyzing, unanalyzed };
+}
+
+// «1 commit nuevo sin analizar · a1b2c3d» with Analizar lo nuevo; a click sends the message.
+export function NewCommits({ unanalyzed, onAsk }: { unanalyzed: { commits: number; head: string }; onAsk(text: string): void }) {
+  const n = unanalyzed.commits;
+
+  return (
+    <div className="hz-cline">
+      <span>
+        {n === 1 ? '1 commit nuevo sin analizar' : `${n} commits nuevos sin analizar`} · <span className="mono">{unanalyzed.head.slice(0, 7)}</span>
+      </span>
+      <button
+        type="button"
+        className="link"
+        title="ronin lee solo el diff nuevo, cierra lo que se arregló y agrega lo nuevo"
+        onClick={() => onAsk('Analiza lo nuevo.')}
+      >
+        Analizar lo nuevo
+      </button>
+    </div>
+  );
 }
 
 // «Sin resolver», «Resuelto», «Desactualizado»: the finding as it is now.
@@ -101,15 +126,30 @@ function GoChip({ item, place, label, kind }: { item: string; place: FindingPlac
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
+// Of the new commits only (part 4): «Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo.», as the API says it (analysis-note.ts).
+function newLine(d: ChatFindingsLeft): string {
+  const commits = d.commits ?? 0;
+  const head = `${commits === 1 ? 'Se analizó' : 'Se analizaron'} ${many(commits, 'commit', 'commits')}`;
+  const parts = [
+    d.fixed ? many(d.fixed, 'resuelto', 'resueltos') : '',
+    d.still ? `${d.still} ${d.still === 1 ? 'sigue' : 'siguen'}` : '',
+    d.count ? many(d.count, 'nuevo', 'nuevos') : '',
+  ].filter(Boolean);
+
+  return parts.length ? `${head}: ${parts.join(', ')}.` : `${head}: sin cambios en los hallazgos.`;
+}
+
 // What ronin says when an analysis asked here ends: how many it left, a chip to the first, the possible errors first.
 export function FindingsLeft({ data, item, text }: { data: ChatFindingsLeft; item: string | null; text: ReactNode }) {
-  if (data.error || !data.count || !item) return text;
+  const followed = data.commits !== undefined;
+  if (data.error || !item || (!data.count && !followed)) return text;
+
+  const first = data.first && <GoChip item={item} place={data.first} label={followed ? 'el primero nuevo' : 'el primero'} />;
 
   return (
     <div className="md">
       <p>
-        {data.count === 1 ? 'Queda' : 'Quedan'} {many(data.count, 'hallazgo', 'hallazgos')} en el diff{' '}
-        {data.first && <GoChip item={item} place={data.first} label="el primero" />}
+        {followed ? newLine(data) : `${data.count === 1 ? 'Queda' : 'Quedan'} ${many(data.count, 'hallazgo', 'hallazgos')} en el diff`} {first}
       </p>
       {data.bugs.length > 0 && (
         <p>

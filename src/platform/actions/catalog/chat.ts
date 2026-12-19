@@ -122,10 +122,14 @@ export const CHAT_ACTIONS = {
   // Findings on the code (#1149, part 3): no button, only the chat asks for them.
   'pr.analyze': {
     summary:
-      'Pide a ronin analizar el pull request: lee el diff y deja hasta 8 hallazgos subrayados en sus líneas, en Archivos. Con `focus`, en qué fijarse sobre todo, con las palabras de la persona. Se pide en el momento y tarda unos minutos: al terminar, ronin dice en esta conversación cuántos dejó. Responde en una línea que empezó, sin adelantar hallazgos.',
+      'Pide a ronin analizar el pull request: lee el diff y deja hasta 8 hallazgos subrayados en sus líneas, en Archivos. Con `focus`, en qué fijarse sobre todo, con las palabras de la persona. Con `new`, solo lo que llegó después del último análisis. Se pide en el momento y tarda unos minutos: al terminar, ronin dice en esta conversación cuántos dejó. Responde en una línea que empezó, sin adelantar hallazgos.',
     input: z
       .object({
         focus: z.string().trim().min(1).max(300).optional().describe('En qué fijarse sobre todo, si la persona lo dijo («las validaciones de fechas»)'),
+        new: z
+          .boolean()
+          .optional()
+          .describe('Solo los commits que llegaron después del último análisis («analiza lo nuevo»): cierra los hallazgos que arreglaron y agrega los nuevos'),
       })
       .strict(),
   },

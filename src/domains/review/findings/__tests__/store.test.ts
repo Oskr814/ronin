@@ -3,7 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { lineTextIn } from '../anchor.js';
-import { listFindings, reanchor, reopenFinding, resolveFinding, saveFindings, type NewFinding } from '../store.js';
+import { followUp, listFindings, reanchor, reopenFinding, resolveFinding, saveFindings, type NewFinding } from '../store.js';
 
 const PR = { repo: 'northwind/shoppingcart', pr: 27 };
 const file = (patch: string): ChangedFile[] => [{ path: 'src/cart.ts', status: 'modified', additions: 1, deletions: 0, patch } as ChangedFile];
@@ -120,5 +120,35 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
       ['El total', 'stale', 1, 'aaa111', 'ccc333'],
       ['El cupón', 'open', 3, 'aaa111', 'ddd444'],
     ]);
+  });
+
+  it('follows a renamed file to its new path', async () => {
+    await save(db, [BUG]);
+    const renamed = [{ ...FIRST[0]!, path: 'src/checkout/cart.ts', previousPath: 'src/cart.ts', status: 'renamed' } as ChangedFile];
+
+    await reanchor(db, { ...PR, headSha: 'bbb222', files: renamed });
+
+    expect(await listFindings(db, PR.repo, PR.pr)).toMatchObject([{ path: 'src/checkout/cart.ts', lineFrom: 3, status: 'open' }]);
+  });
+
+  it('closes the ones a commit fixed and says again or places again the ones that hold, never a resolved one', async () => {
+    const TOTAL: NewFinding = { ...BUG, from: 1, to: 1, snippet: undefined, kind: 'risk', title: 'El total' };
+    const ITEMS: NewFinding = { ...BUG, from: 2, to: 2, snippet: undefined, kind: 'decision', title: 'Los ítems' };
+    const { ids } = await save(db, [BUG, TOTAL, ITEMS]);
+    const [bug, total, items] = ids as string[];
+    await resolveFinding(db, { ...PR, id: items!, by: 'ana-dev' });
+
+    const done = await followUp(db, {
+      ...PR,
+      headSha: 'bbb222',
+      said: { fixed: [bug!, items!], still: [{ id: total!, from: 2, text: 'Empieza en cero.' }, { id: bug! }] },
+      lineText: lineTextIn(FIRST),
+    });
+
+    expect(done).toEqual({ fixed: [bug], still: [total] });
+    const now = new Map((await listFindings(db, PR.repo, PR.pr)).map((f) => [f.title, f]));
+    expect(now.get('El cupón')).toMatchObject({ status: 'fixed', fixedSha: 'bbb222' });
+    expect(now.get('El total')).toMatchObject({ status: 'open', lineFrom: 2, lineText: 'const items = [];', text: 'Empieza en cero.', seenSha: 'bbb222' });
+    expect(now.get('Los ítems')).toMatchObject({ status: 'resolved', fixedSha: null });
   });
 });

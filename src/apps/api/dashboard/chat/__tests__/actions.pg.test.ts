@@ -269,7 +269,13 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     // Assert
     expect(done).toMatchObject({ status: 'done', result: { message: expect.stringContaining('Empezó el análisis') } });
     expect(analysis.askAnalysis).toHaveBeenCalledTimes(1);
-    expect((analysis.askAnalysis.mock.calls[0] as unknown[])[2]).toEqual({ by: 'persona', again: true, focus: 'los cupones', askedIn: conversation });
+    expect((analysis.askAnalysis.mock.calls[0] as unknown[])[2]).toEqual({
+      by: 'persona',
+      again: true,
+      focus: 'los cupones',
+      askedIn: conversation,
+      onlyNew: false,
+    });
     expect(refused).toMatchObject({ status: 'refused', error: expect.stringContaining('permiso') });
   });
 

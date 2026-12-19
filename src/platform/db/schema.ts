@@ -623,6 +623,8 @@ export interface PrPresentationsTable {
   // Asked for in the chat (#1149, part 3): what to look at above all, and the conversation it was asked in.
   focus: string | null;
   asked_in: string | null;
+  // An analysis of the new commits only (#1149, part 4): the head the one before read.
+  since: string | null;
 }
 
 // A finding anchored to a PR's code (domains/review/findings, #1149): its

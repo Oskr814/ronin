@@ -5675,6 +5675,23 @@ table.fdiff td.asked {
 .hzblock .msg {
   min-width: 0;
 }
+/* New commits after the last analysis (#1149, part 4): Analizar lo nuevo. */
+.hz-cline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  color: var(--run);
+  font-size: 12.5px;
+}
+.hz-cline .link {
+  flex: none;
+  color: var(--run);
+  font-weight: 500;
+}
 .hz-seeds {
   margin-top: auto;
   justify-content: center;

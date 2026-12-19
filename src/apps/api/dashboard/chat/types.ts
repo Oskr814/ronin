@@ -79,6 +79,11 @@ export interface ChatFindingsLeft {
   // What the person asked to look at above all, and how many are about it.
   focus?: string;
   onFocus?: number;
+  // Of the new commits only (part 4): how many it read, and of the findings
+  // that were there, how many a commit fixed and how many still hold.
+  commits?: number;
+  fixed?: number;
+  still?: number;
   // It couldn't: why.
   error?: string;
 }

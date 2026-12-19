@@ -34,6 +34,7 @@ import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
 import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
 import type { PresentationRow } from '../present/types.js';
+import { analyzeNew, leftBy } from './follow-up.js';
 import { opening, presentText } from './prompts.js';
 import { companionAges, requeue, stampCompanion } from './store.js';
 import type { CompanionRequest } from './types.js';
@@ -54,14 +55,6 @@ const TOUCH_MS = 5 * 60_000;
 const BUSY_MS = 30_000;
 
 const lockName = (pr: number) => `companion-${pr}`;
-
-// The findings an analysis left open, by their ids, and those about what the person asked to look at (#1149, part 3).
-function leftBy(findings: Array<{ focus?: boolean }>, ids: Array<string | null>): { left: string[]; onFocus: string[] } {
-  const left = [...new Set(ids.filter((id): id is string => id !== null))];
-  const onFocus = [...new Set(ids.filter((id, i): id is string => id !== null && findings[i]?.focus === true))];
-
-  return { left, onFocus };
-}
 
 async function cloneHead(reading: Reading): Promise<string | null> {
   return host()
@@ -206,6 +199,33 @@ async function main(): Promise<void> {
           if (files?.headSha !== p.headSha) throw new Error('llegó un commit nuevo mientras se analizaba: vuelve a pedir el análisis');
 
           const resumed = Boolean(reading.resume);
+          const source = p.source === 'run' && resumed ? 'run' : 'reading';
+          // Only the commits after the last analysis (part 4), if that one's head is still in the PR.
+          const since = p.since;
+          const followed = since
+            ? await analyzeNew(
+                {
+                  db,
+                  repo,
+                  pr,
+                  prFiles,
+                  cloneAt: at,
+                  resumed,
+                  origin: source,
+                  commits: () => code.code.changeCommits(change),
+                  compare: (from, to) => code.code.compareFiles(code.project, from, to),
+                  say: (text) => say(text, []),
+                },
+                { ...p, since },
+              )
+            : null;
+          if (followed) {
+            await finishPresentation(db, key, { data: followed, source });
+            log.info(`compañero ${repo}#${pr}: analizó lo nuevo hasta ${p.headSha.slice(0, 7)}`);
+
+            return;
+          }
+
           // Its own diff, numbered: the opening goes without one.
           let result = await say(presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed, focus: p.focus }), []);
           let made;
@@ -219,7 +239,6 @@ async function main(): Promise<void> {
           }
           if (made.dropped.length) log.info(`compañero ${repo}#${pr}: la presentación dejó fuera ${made.dropped.join('; ')}`);
 
-          const source = p.source === 'run' && resumed ? 'run' : 'reading';
           // Anchored on their lines (#1149): what was already found is kept, not found again. Saved
           // before it's done, so what ronin says in the chat when it ends counts them (part 3).
           const saved = await saveFindings(db, { repo, pr, headSha: p.headSha, origin: source, findings: made.findings, lineText: lineTextIn(prFiles) }).catch(

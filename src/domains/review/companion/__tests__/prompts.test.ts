@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
-import { changeReply, changeText, hookText, opening, presentText } from '../prompts.js';
+import { changeReply, changeText, followUpText, hookText, opening, presentText } from '../prompts.js';
 import type { StoredChange } from '../changes-store.js';
 
 const FILE = { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3 +3 @@\n-const x = 30;\n+const x = 40;' } as never;
@@ -53,6 +53,52 @@ describe('asking the companion to present its PR', () => {
     expect(asked).toContain('"focus": true');
     expect(plain).not.toMatch(/fijarse sobre todo/);
     expect(plain).not.toContain('\n\n\n');
+  });
+});
+
+describe('asking the companion to analyze only the new commits (#1149, part 4)', () => {
+  it('brings the findings already there, with their ids, and only the diff of the new commits', () => {
+    // Arrange
+    const known = [
+      {
+        id: 'f1',
+        kind: 'bug',
+        status: 'open',
+        path: 'src/cart.ts',
+        lineFrom: 3,
+        lineText: '  if (cupon) aplicar();',
+        title: 'El cupón',
+        text: 'No se valida.',
+      },
+      {
+        id: 'f2',
+        kind: 'risk',
+        status: 'resolved',
+        path: 'src/cart.ts',
+        lineFrom: 9,
+        lineText: 'return total;',
+        title: 'El total',
+        text: 'Puede ser negativo.',
+      },
+    ];
+
+    // Act
+    const text = followUpText({
+      headSha: 'bbb2222999',
+      since: 'aaa1111999',
+      commits: 2,
+      cloneAt: 'bbb2222999',
+      diff: '+3 if (cupon && valido)',
+      known,
+      resumed: false,
+    });
+
+    // Assert
+    expect(text).toContain('desde el último análisis (aaa1111) llegaron 2 commits, hasta bbb2222');
+    expect(text).toContain('- id `f1` · bug · abierto · src/cart.ts:3 `if (cupon) aplicar();`\n  El cupón: No se valida.');
+    expect(text).toContain('resuelto por una persona');
+    expect(text).toContain('+3 if (cupon && valido)');
+    expect(text).not.toMatch(/Ojo: el clon/);
   });
 });
 

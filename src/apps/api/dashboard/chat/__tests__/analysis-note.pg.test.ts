@@ -67,6 +67,25 @@ describe('what ronin says when an analysis ends, in words', () => {
       'No se pudo analizar el pull request: el agente no respondió',
     ]);
   });
+
+  it('says what an analysis of the new commits did to the findings (#1149, part 4)', () => {
+    // Arrange
+    const first = { id: 'x', path: 'src/cart/coupon.ts', line: 3 };
+
+    // Act
+    const said = [
+      findingsLeftText({ count: 1, first, bugs: [first], commits: 1, fixed: 1, still: 1 }),
+      findingsLeftText({ count: 0, bugs: [], commits: 2, fixed: 2, still: 0 }),
+      findingsLeftText({ count: 0, bugs: [], commits: 1, fixed: 0, still: 0 }),
+    ];
+
+    // Assert
+    expect(said).toEqual([
+      'Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo. Primero, un posible error: coupon.ts:3.',
+      'Se analizaron 2 commits: 2 resueltos.',
+      'Se analizó 1 commit: sin cambios en los hallazgos.',
+    ]);
+  });
 });
 
 describe.skipIf(!TEST_DATABASE_URL)('what ronin says when an analysis asked in the chat ends', () => {

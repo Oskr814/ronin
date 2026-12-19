@@ -52,6 +52,7 @@ const message = (over: object) => ({ author: 'ana-dev', login: 'ana-dev', fromAg
 let chat: Record<string, unknown>;
 let findings: Finding[] | null;
 let presentation: unknown;
+let unanalyzed: unknown;
 const posts: FormData[] = [];
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -85,6 +86,7 @@ beforeEach(() => {
   chat = chatOf();
   findings = [];
   presentation = null;
+  unanalyzed = null;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal(
@@ -99,7 +101,7 @@ beforeEach(() => {
       if (path === '/api/snapshot') return json(SNAP);
       if (path === '/api/chat') return json(chat);
       if (path.endsWith('/files/findings')) return json(findings ? { headSha: 'a'.repeat(40), findings } : {});
-      if (path.endsWith('/files/presentation')) return json({ headSha: 'a'.repeat(40), presentation });
+      if (path.endsWith('/files/presentation')) return json({ headSha: 'a'.repeat(40), presentation, unanalyzed });
 
       return json({});
     }),
@@ -260,5 +262,43 @@ describe('Analizar este pull request', () => {
     // Assert
     expect(withFindings).toBeNull();
     expect(analyzed).toBeNull();
+  });
+});
+
+describe('Analizar lo nuevo (#1149, part 4)', () => {
+  it('says how many commits came after the last analysis, and sends the message with a click', async () => {
+    // Arrange
+    findings = [BUG];
+    presentation = { status: 'ready', askedIn: null, requestedAt: at, headSha: 'a'.repeat(40), source: 'reading' };
+    unanalyzed = { commits: 2, head: 'b1c2d3e4f5'.padEnd(40, '0') };
+    await open();
+    const line = (await screen.findByText(/2 commits nuevos sin analizar/)).closest('.hz-cline') as HTMLElement;
+
+    // Act
+    fireEvent.click(within(line).getByRole('button', { name: 'Analizar lo nuevo' }));
+
+    // Assert
+    expect(line.textContent).toContain('2 commits nuevos sin analizar · b1c2d3e');
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.get('text')).toBe('Analiza lo nuevo.');
+  });
+
+  it('ends with what it did to the findings that were there, and a chip to the first new one', async () => {
+    // Arrange
+    const first = { id: UUID, path: 'src/cart/coupon.ts', line: 3 };
+    const left = { count: 1, first, bugs: [], commits: 1, fixed: 2, still: 1 };
+    chat = chatOf({
+      id: 'c1',
+      messages: [message({ id: '4', n: 4, author: 'ronin', login: null, fromAgent: true, text: 'Se analizó 1 commit.', findings: left })],
+    });
+
+    // Act
+    await open();
+    const said = (await screen.findByText(/Se analizó 1 commit/)).closest('.md') as HTMLElement;
+
+    // Assert
+    expect([...said.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Se analizó 1 commit: 2 resueltos, 1 sigue, 1 nuevo. el primero nuevo · coupon.ts:3',
+    ]);
   });
 });

@@ -21,7 +21,7 @@ import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd, useKeepPlace } from './follow.js';
 import { byFinding } from './finding-blocks.js';
-import { Analyzing, AnalyzeSeed, FindingBlock, FindingsLeft, useChatFindings } from './Findings.js';
+import { Analyzing, AnalyzeSeed, FindingBlock, FindingsLeft, NewCommits, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
@@ -73,6 +73,7 @@ export function ChatThread({
     if (item) sayInChat(item, me, view.session.mode, text).catch((e: unknown) => shell.toast(`No se pudo enviar: ${(e as Error).message}`));
   };
   const seed = fx.seed ? <AnalyzeSeed w={words(repo)} onAsk={analyze} /> : null;
+  const newCommits = fx.unanalyzed ? <NewCommits unanalyzed={fx.unanalyzed} onAsk={analyze} /> : null;
   // Blocked, ronin starts it saying so (#1085).
   if (!started && view.blocked)
     return (
@@ -85,7 +86,10 @@ export function ChatThread({
       <Conversation
         className="ctx-conv"
         label="Mensajes con ronin"
-        start={{ title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?', ...(seed ? { suggestions: seed } : {}) }}
+        start={{
+          title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?',
+          ...(seed || newCommits ? { suggestions: seed ?? newCommits } : {}),
+        }}
         composer={box}
       />
     );
@@ -182,6 +186,7 @@ export function ChatThread({
       )}
       {placed && drawAll(placed.after)}
       {fx.analyzing && <Analyzing row={fx.analyzing} />}
+      {newCommits}
       {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}
     </Conversation>
   );

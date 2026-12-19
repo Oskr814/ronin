@@ -38,18 +38,30 @@ export interface Anchor {
   lineText: string;
 }
 
+// A line with fewer letters or digits than this (`}`, `return;`, `</div>`)
+// says little on its own: more than one like it, and which is which can't
+// be told.
+const WEAK = 4;
+
+const weak = (text: string) => (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < WEAK;
+
 // Where the anchor's line is now in a file's rows: the line with the same
-// text, the nearest to where it was if more than one, keeping its height.
-// Null: its line changed or left the diff.
+// text, keeping its height. At its same number first (nothing above it
+// moved); else the nearest to where it was, unless the line is weak and
+// there's more than one: then it isn't guessed. Null: its line changed,
+// left the diff, or can't be told apart.
 export function place(anchor: Anchor, rows: Row[]): { lineFrom: number; lineTo: number } | null {
-  let best: number | null = null;
+  const at = (lineFrom: number) => ({ lineFrom, lineTo: lineFrom + (anchor.lineTo - anchor.lineFrom) });
+  const same: number[] = [];
   for (const row of rows) {
     const n = anchor.side === 'old' ? row.o : row.n;
-    if (n === undefined || row.text !== anchor.lineText) continue;
-    if (best === null || Math.abs(n - anchor.lineFrom) < Math.abs(best - anchor.lineFrom)) best = n;
+    if (n !== undefined && row.text === anchor.lineText) same.push(n);
   }
 
-  if (best === null) return null;
+  if (same.includes(anchor.lineFrom)) return at(anchor.lineFrom);
+  if (!same.length || (same.length > 1 && weak(anchor.lineText))) return null;
 
-  return { lineFrom: best, lineTo: best + (anchor.lineTo - anchor.lineFrom) };
+  const best = same.reduce((a, b) => (Math.abs(b - anchor.lineFrom) < Math.abs(a - anchor.lineFrom) ? b : a));
+
+  return at(best);
 }
