@@ -10,7 +10,8 @@ import { ChipMenu } from '../Item/ChipMenu.js';
 
 // The preview in the head (#1082), where its tab was: a chip that says how
 // it is, its name opening the app once it's up, and ▾ with what the tab
-// showed (the URL, who to log in as, the data, its story) and Bajar.
+// showed (the URL, who to log in as, the data) and Bajar. On its way up or
+// down, the chip spins.
 
 const GOING = ['queued', 'running'];
 const PANEL = { className: 'pvpop', width: 480 };
@@ -49,7 +50,7 @@ export function PreviewChip({ v, pick }: { v: ItemView; pick: (action: Action) =
   const stop = session.can(item.repo, 'acciones') ? v.detail.data?.actions?.find((a) => a.id === 'preview-stop') : undefined;
 
   return (
-    <ChipMenu id={CHIP_ID} cls={cls} label={label} name="La preview" href={href} panel={PANEL}>
+    <ChipMenu id={CHIP_ID} cls={cls} label={label} name="La preview" href={href} live={cls === 'run'} panel={PANEL}>
       <Preview v={v} pick={pick} />
       {(stop || href) && (
         <div className="acts">

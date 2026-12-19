@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { usePopup } from '@apps/dashboard/src/lib/popup.js';
+import { Dot } from '@apps/dashboard/src/lib/runs.js';
 
 // As wide as the stylesheet's .menu: with less room to its right, it opens to the left.
 const MENU_WIDTH = 340;
@@ -7,6 +8,7 @@ const MENU_WIDTH = 340;
 // A chip of the head's state with its detail in a dropdown. With `href`,
 // the chip is the link and ▾ opens the detail; without it, the whole chip
 // does. `name` says what the dropdown has.
+// `live`: something is under way, and the chip spins (the preview coming up).
 // `panel`: the dropdown's own class, and its width when it's wider than a menu (the preview's, #1082).
 export function ChipMenu({
   id,
@@ -14,6 +16,7 @@ export function ChipMenu({
   label,
   name,
   href,
+  live,
   panel,
   children,
 }: {
@@ -22,6 +25,7 @@ export function ChipMenu({
   label: string;
   name: string;
   href?: string;
+  live?: boolean;
   panel?: { className: string; width: number };
   children: ReactNode;
 }) {
@@ -37,6 +41,7 @@ export function ChipMenu({
     <span className="chip-m" id={id} ref={ref}>
       {href ? (
         <span className={`chip ${cls}`}>
+          {live && <Dot cls="live" />}
           <a href={href} target="_blank" rel="noopener">
             {label} ↗
           </a>
@@ -46,6 +51,7 @@ export function ChipMenu({
         </span>
       ) : (
         <button className={`chip ${cls} goped`} aria-haspopup="dialog" aria-expanded={open} title={name} onClick={onToggle}>
+          {live && <Dot cls="live" />}
           {label} ▾
         </button>
       )}

@@ -413,6 +413,7 @@ describe('an item’s page', () => {
     expect(document.getElementById('layer')).toBeNull();
     // Its chip says it's on its way: the runs' chip doesn't too (#519, #1082).
     await waitFor(() => expect(container.querySelector('#pvchip .chip')?.textContent).toBe('levantando la preview… ▾'));
+    expect(container.querySelector('#pvchip .chip .dot.live')).not.toBeNull();
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.ev.pending')).toBeNull();
     expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en Corridas.');
@@ -422,7 +423,10 @@ describe('an item’s page', () => {
     expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
     expect(screen.queryByRole('button', { name: 'Levantar la preview…' })).toBeNull();
     expect(container.querySelector('.head .run-l')).toBeNull();
-    expect(container.querySelector('.pvt-tl')?.textContent).toContain('Preview de tienda en #42');
+    expect(container.querySelector('.pvt-top')?.textContent).toContain('pedida ');
+    expect(container.querySelector('.pvt-note')?.textContent).toContain('En cola');
+    // Its story isn't there: the runs are in Corridas.
+    expect(container.querySelector('.pvt-tl')).toBeNull();
   });
 
   it('says how many files the PR changes before reading them, and in the head whether the preview is up (#656, #1082)', () => {
@@ -1071,11 +1075,57 @@ describe('an item’s page', () => {
 
       expect(container.querySelector('.pvt .chip')?.textContent).toBe('lista');
       expect(container.querySelector('.pvt a.url')?.getAttribute('href')).toBe(up.url);
-      expect(container.querySelector('.pvt-users td .masked')?.textContent).toBe('••••••••');
-      fireEvent.click(screen.getByRole('button', { name: 'mostrar' }));
-      expect(container.querySelector('.pvt-users tbody tr')?.textContent).toContain('clave-de-prueba');
+      expect(container.querySelector('.pvt-users li .role')?.textContent).toBe('Administrador');
+      expect(container.querySelector('.pvt-users li .masked')?.textContent).toBe('••••••••');
+      fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseñas' }));
+      expect(container.querySelector('.pvt-users li')?.textContent).toContain('clave-de-prueba');
       expect(container.querySelector('.pvt-data')?.textContent).toContain('«con un pedido vencido»');
       expect([...container.querySelectorAll('.pvt-data li')].map((li) => li.textContent)).toEqual(['Un pedido de cada estado', 'Pedidos en otra zona horaria']);
+    });
+
+    it('says how it comes up, with its run live, while ronin brings it up', () => {
+      vi.stubGlobal(
+        'EventSource',
+        class {
+          close() {}
+          addEventListener() {}
+        },
+      );
+      const run = {
+        runId: 'r9',
+        repo: 'acme/tienda',
+        taskType: 'preview',
+        group: 'preview:acme/tienda#42',
+        label: '',
+        account: 'a',
+        worktree: '/w',
+        startedAt: new Date(NOW).toISOString(),
+        state: 'running' as const,
+        steps: 1,
+      };
+      const going = {
+        id: '9',
+        repo: 'acme/tienda',
+        number: 42,
+        kind: 'preview',
+        args: {},
+        requestedBy: 'ana-dev',
+        status: 'running',
+        messages: [],
+        runId: 'r9',
+        error: null,
+        createdAt: new Date(NOW).toISOString(),
+        startedAt: new Date(NOW).toISOString(),
+        finishedAt: null,
+      };
+      const shown = itemRead({ detail: detail({ actions }), runs: [run], run: { runId: 'r9', summary: run, lines: [] } });
+      const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [going]]] });
+
+      openPreview(container);
+
+      expect(container.querySelector('#pvchip .chip .dot.live')).not.toBeNull();
+      expect(container.querySelector('.pvt-note')?.textContent).toContain('ronin está levantando la aplicación');
+      expect(screen.getByRole('button', { name: 'Ver en vivo →' })).toBeTruthy();
     });
 
     it('says what ronin answered when it could not bring it up, and offers it again', () => {

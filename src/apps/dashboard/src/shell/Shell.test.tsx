@@ -765,6 +765,44 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
+  it('reads another tracker’s open item again on the events of the repo it’s in', async () => {
+    // Arrange
+    const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        on: Record<string, (e: { data: string }) => void> = {};
+        onerror: (() => void) | null = null;
+        constructor(public url: string) {
+          sources.push(this);
+        }
+        addEventListener(type: string, fn: (e: { data: string }) => void) {
+          this.on[type] = fn;
+        }
+        close() {}
+      },
+    );
+    snap = { ...SNAP, items: [...ITEMS, { ...ITEMS[0], id: 'contoso/DEV-12', key: 'DEV-12', repo: 'acme/tienda' }] };
+    await open('/contoso/issues/DEV-12');
+    const live = sources.find((s) => s.url === '/api/events')!;
+    const reads = (path: string) => vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === path).length;
+    const runs = () => reads('/api/items/contoso%2FDEV-12');
+    const details = () => reads('/api/items/contoso%2FDEV-12/detail');
+    await waitFor(() => expect([runs() > 0, details() > 0]).toEqual([true, true]));
+    const before = { runs: runs(), details: details() };
+
+    // Act: first another repo's, then its own.
+    act(() => live.on.command({ data: JSON.stringify({ type: 'command', repo: 'acme/web', number: 3, status: 'queued' }) }));
+    act(() => live.on.github({ data: JSON.stringify({ type: 'github', repo: 'acme/web', numbers: [3] }) }));
+    const unrelated = { runs: runs(), details: details() };
+    act(() => live.on.command({ data: JSON.stringify({ type: 'command', repo: 'acme/tienda', number: 42, status: 'queued' }) }));
+    act(() => live.on.github({ data: JSON.stringify({ type: 'github', repo: 'acme/tienda', numbers: [42] }) }));
+
+    // Assert
+    expect(unrelated).toEqual(before);
+    await waitFor(() => expect({ runs: runs(), details: details() }).toEqual({ runs: before.runs + 1, details: before.details + 1 }));
+  });
+
   it('reads the open item’s page again when a command of its repo ended, or the probe saw it change (#641)', async () => {
     const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
     vi.stubGlobal(
