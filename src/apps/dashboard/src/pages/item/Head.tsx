@@ -294,18 +294,19 @@ export function Head({
             </>
           )}
         </h1>
-        {general}
-        {decides ? (
-          <div className="hbtns">
-            {changesButton}
-            <DecideBar v={v} decide={decide} />
-            {actions}
-          </div>
-        ) : (
-          reviewButton
-        )}
-        {!decides && actions}
-        {finish}
+        <div className="hbtns">
+          {general}
+          {decides ? (
+            <>
+              {changesButton}
+              <DecideBar v={v} decide={decide} />
+            </>
+          ) : (
+            reviewButton
+          )}
+          {actions}
+          {finish}
+        </div>
       </div>
       <div className="state">
         <GhPill item={item} d={d} />

@@ -10,6 +10,7 @@ import { startComment, useDraftComments, whereInView, type DraftComment } from '
 import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
 import type { PrFiles } from './model.js';
 import { scrollToStay } from './scrollToStay.js';
+import { measureToolbar } from './toolbarHeight.js';
 import { TreeButton, useTree } from './components/TreeButton.js';
 
 // Archivos while the PR's preview has a live edit session (#752): the same
@@ -250,7 +251,7 @@ export function DraftFiles({
         </div>
       </div>
       <div className="fdiffs" id="fdiffs">
-        <div className="ftool">
+        <div className="ftool" ref={measureToolbar}>
           <TreeButton tree={tree} setTree={setTree} />
           {tool}
           <span className="seg">
