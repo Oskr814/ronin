@@ -12,7 +12,21 @@ import type { Presentation, PresentationRow, PresentationStatus, PresentationSou
 // Longer than the companion takes: one still pending or running after this, it went.
 export const STALE_MS = 20 * 60 * 1000;
 
-const COLUMNS = ['repo', 'pr', 'head_sha', 'status', 'source', 'data', 'error', 'requested_by', 'requested_at', 'finished_at', 'focus', 'asked_in'] as const;
+const COLUMNS = [
+  'repo',
+  'pr',
+  'head_sha',
+  'status',
+  'source',
+  'data',
+  'error',
+  'requested_by',
+  'requested_at',
+  'finished_at',
+  'focus',
+  'asked_in',
+  'since',
+] as const;
 type Row = {
   repo: string;
   pr: number;
@@ -26,6 +40,7 @@ type Row = {
   finished_at: Date | null;
   focus: string | null;
   asked_in: string | null;
+  since: string | null;
 };
 
 // One saved before #1149 has the old kinds: read as the new ones.
@@ -53,6 +68,7 @@ function toPresentation(row: Row, now = Date.now()): PresentationRow {
     finishedAt: row.finished_at?.toISOString() ?? null,
     focus: row.focus,
     askedIn: row.asked_in,
+    since: row.since,
   };
 }
 
@@ -69,15 +85,16 @@ const at = (db: Db, k: Key) => db.updateTable('pr_presentations').where('repo', 
 // `source`: 'run' on ronin's PR, which the workshop's session wrote; the
 // companion says 'reading' if it has no such session. Asked in the chat
 // (#1149, part 3): `askedIn`, its conversation, and `focus`, what to look at.
+// `since` (part 4): the head of the analysis before, to read only what came after.
 export async function requestPresentation(
   db: Db,
-  k: Key & { by: string; source: PresentationSource; again?: boolean; focus?: string | null; askedIn?: string | null },
+  k: Key & { by: string; source: PresentationSource; again?: boolean; focus?: string | null; askedIn?: string | null; since?: string | null },
 ): Promise<{ row: PresentationRow; existing: boolean }> {
   const current = await getPresentation(db, k);
   const busy = current && (current.status === 'pending' || current.status === 'running');
   if (current && (busy || (current.status === 'ready' && !k.again))) return { row: current, existing: true };
 
-  const asked = { focus: k.focus ?? null, asked_in: k.askedIn ?? null };
+  const asked = { focus: k.focus ?? null, asked_in: k.askedIn ?? null, since: k.since ?? null };
   const row = await db
     .insertInto('pr_presentations')
     .values({ ...asked, repo: k.repo, pr: k.pr, head_sha: k.headSha, status: 'pending', source: k.source, requested_by: k.by })
@@ -200,4 +217,20 @@ export async function lastAskedInChat(db: Db, repo: string, pr: number): Promise
 // internal review ended): the chat hears how it went too, if nobody's did.
 export async function tellChatToo(db: Db, k: Key, askedIn: string): Promise<void> {
   await at(db, k).set({ asked_in: askedIn }).where('asked_in', 'is', null).where('status', 'in', ['pending', 'running']).execute();
+}
+
+// The head the PR's last analysis read, if it was made (#1149, part 4): what
+// came after it is what an analysis of the new commits reads.
+export async function lastAnalyzed(db: Db, repo: string, pr: number): Promise<string | null> {
+  const row = await db
+    .selectFrom('pr_presentations')
+    .select('head_sha')
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('status', '=', 'ready')
+    .orderBy('finished_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+
+  return row?.head_sha ?? null;
 }

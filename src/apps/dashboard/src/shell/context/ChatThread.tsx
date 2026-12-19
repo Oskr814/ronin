@@ -21,7 +21,7 @@ import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd, useKeepPlace } from './follow.js';
 import { byFinding } from './finding-blocks.js';
-import { Analyzing, AnalyzeSeed, FindingBlock, FindingsLeft, useChatFindings } from './Findings.js';
+import { AnalyzeSeed, Analyzing, AnswerMarks, FindingBlock, FindingsLeft, NewCommits, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
@@ -73,6 +73,7 @@ export function ChatThread({
     if (item) sayInChat(item, me, view.session.mode, text).catch((e: unknown) => shell.toast(`No se pudo enviar: ${(e as Error).message}`));
   };
   const seed = fx.seed ? <AnalyzeSeed w={words(repo)} onAsk={analyze} /> : null;
+  const newCommits = fx.unanalyzed ? <NewCommits unanalyzed={fx.unanalyzed} onAsk={analyze} /> : null;
   // Blocked, ronin starts it saying so (#1085).
   if (!started && view.blocked)
     return (
@@ -85,7 +86,10 @@ export function ChatThread({
       <Conversation
         className="ctx-conv"
         label="Mensajes con ronin"
-        start={{ title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?', ...(seed ? { suggestions: seed } : {}) }}
+        start={{
+          title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?',
+          ...(seed || newCommits ? { suggestions: seed ?? newCommits } : {}),
+        }}
         composer={box}
       />
     );
@@ -100,6 +104,7 @@ export function ChatThread({
   const failed = new Map(messages.flatMap((m) => (m.preview ? [[m.id, m.preview] as const] : [])));
   // An analysis asked here ended (#1149): how many findings it left, a chip to each.
   const findingsOf = new Map(messages.flatMap((m) => (m.findings ? [[m.id, m.findings] as const] : [])));
+  const marksOf = new Map(messages.flatMap((m) => (m.marks ? [[m.id, m.marks] as const] : [])));
   const parts: ThreadParts = {
     when,
     above: (m) => <RefChips refs={refs.get(m.id) ?? []} item={item} />,
@@ -109,8 +114,11 @@ export function ChatThread({
 
       const text = m.text ? <Md text={m.text} repo={repo} /> : null;
       const left = findingsOf.get(m.id);
+      if (left) return <FindingsLeft data={left} item={item} text={text} />;
+      // An answer that marked the code (#1149, part 5).
+      const marked = marksOf.get(m.id);
 
-      return left ? <FindingsLeft data={left} item={item} text={text} /> : text;
+      return marked ? <AnswerMarks item={item} conversation={view.id} answerTo={marked.answerTo} marks={marked.marks} active={fx.answer} text={text} /> : text;
     },
     below: (m) => {
       const preview = failed.get(m.id);
@@ -182,6 +190,7 @@ export function ChatThread({
       )}
       {placed && drawAll(placed.after)}
       {fx.analyzing && <Analyzing row={fx.analyzing} />}
+      {newCommits}
       {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}
     </Conversation>
   );

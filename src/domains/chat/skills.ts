@@ -16,7 +16,6 @@ export type SkillPlace = 'change' | 'issue' | 'workspace';
 const SKILLS: Record<SkillPlace, ChatSkill[]> = {
   change: [
     { name: 'review-pr', description: 'Revisar el cambio', changes: false },
-    { name: 'present-pr', description: 'Presentar el cambio y cómo probarlo', changes: false },
     { name: 'fix-findings', description: 'Corregir lo que encontró la review', changes: true },
     { name: 'fix-ci', description: 'Arreglar los checks que fallan', changes: true },
   ],

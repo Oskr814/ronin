@@ -298,6 +298,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           ref={fx.pop}
           findings={fx.all}
           order={fx.order}
+          marks={fx.marks}
+          stepMark={fx.stepMark}
           canResolve={canAsk}
           step={fx.step}
           toggle={fx.toggle}

@@ -51,7 +51,9 @@ const message = (over: object) => ({ author: 'ana-dev', login: 'ana-dev', fromAg
 
 let chat: Record<string, unknown>;
 let findings: Finding[] | null;
+let answers: unknown[];
 let presentation: unknown;
+let unanalyzed: unknown;
 const posts: FormData[] = [];
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -84,7 +86,9 @@ beforeEach(() => {
   posts.length = 0;
   chat = chatOf();
   findings = [];
+  answers = [];
   presentation = null;
+  unanalyzed = null;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal(
@@ -98,8 +102,8 @@ beforeEach(() => {
       }
       if (path === '/api/snapshot') return json(SNAP);
       if (path === '/api/chat') return json(chat);
-      if (path.endsWith('/files/findings')) return json(findings ? { headSha: 'a'.repeat(40), findings } : {});
-      if (path.endsWith('/files/presentation')) return json({ headSha: 'a'.repeat(40), presentation });
+      if (path.endsWith('/files/findings')) return json(findings ? { headSha: 'a'.repeat(40), findings, answers } : {});
+      if (path.endsWith('/files/presentation')) return json({ headSha: 'a'.repeat(40), presentation, unanalyzed });
 
       return json({});
     }),
@@ -260,5 +264,81 @@ describe('Analizar este pull request', () => {
     // Assert
     expect(withFindings).toBeNull();
     expect(analyzed).toBeNull();
+  });
+});
+
+describe('Analizar lo nuevo (#1149, part 4)', () => {
+  it('says how many commits came after the last analysis, and sends the message with a click', async () => {
+    // Arrange
+    findings = [BUG];
+    presentation = { status: 'ready', askedIn: null, requestedAt: at, headSha: 'a'.repeat(40), source: 'reading' };
+    unanalyzed = { commits: 2, head: 'b1c2d3e4f5'.padEnd(40, '0') };
+    await open();
+    const line = (await screen.findByText(/2 commits nuevos sin analizar/)).closest('.hz-cline') as HTMLElement;
+
+    // Act
+    fireEvent.click(within(line).getByRole('button', { name: 'Analizar lo nuevo' }));
+
+    // Assert
+    expect(line.textContent).toContain('2 commits nuevos sin analizar · b1c2d3e');
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.get('text')).toBe('Analiza lo nuevo.');
+  });
+
+  it('ends with what it did to the findings that were there, and a chip to the first new one', async () => {
+    // Arrange
+    const first = { id: UUID, path: 'src/cart/coupon.ts', line: 3 };
+    const left = { count: 1, first, bugs: [], commits: 1, fixed: 2, still: 1 };
+    chat = chatOf({
+      id: 'c1',
+      messages: [message({ id: '4', n: 4, author: 'ronin', login: null, fromAgent: true, text: 'Se analizó 1 commit.', findings: left })],
+    });
+
+    // Act
+    await open();
+    const said = (await screen.findByText(/Se analizó 1 commit/)).closest('.md') as HTMLElement;
+
+    // Assert
+    expect([...said.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Se analizó 1 commit: 2 resueltos, 1 sigue, 1 nuevo. el primero nuevo · coupon.ts:3',
+    ]);
+  });
+});
+
+describe('an answer that marked the code (#1149, part 5)', () => {
+  it('has a chip to each mark, a green line while it is the one looked at, and becomes it with a click', async () => {
+    // Arrange
+    const roles = { id: 'f2', path: 'src/coupons/controller.ts', line: 4, kind: 'covered' };
+    const service = { id: 'f3', path: 'src/coupons/service.ts', line: 12, kind: 'covered' };
+    findings = [finding({ id: 'f2', kind: 'covered' }), finding({ id: 'f3', kind: 'covered' })];
+    answers = [
+      { conversation: 'c1', n: 3, ids: ['f3'] },
+      { conversation: 'c1', n: 1, ids: ['f2'] },
+    ];
+    const ronin = (n: number, text: string, replyTo: number, marks: object[]) =>
+      message({ id: String(n), n, author: 'ronin', login: null, fromAgent: true, text, replyTo, marks: { answerTo: replyTo, marks } });
+    chat = chatOf({
+      id: 'c1',
+      messages: [
+        message({ id: '1', n: 1, text: '¿Quién puede aplicar un cupón?' }),
+        ronin(2, 'Solo cajeros y administradores.', 1, [roles]),
+        message({ id: '3', n: 3, text: '¿Y si el cupón venció?' }),
+        ronin(4, 'Se rechaza en el servicio.', 3, [service]),
+      ],
+    });
+    await open();
+    await settle();
+    const first = (await screen.findByText('Solo cajeros y administradores.')).closest('.hz-answer') as HTMLElement;
+    const last = screen.getByText('Se rechaza en el servicio.').closest('.hz-answer') as HTMLElement;
+    const before = [first.classList.contains('on'), last.classList.contains('on')];
+
+    // Act
+    fireEvent.click(first);
+
+    // Assert
+    expect(before).toEqual([false, true]);
+    expect(within(first).getByRole('button').textContent).toBe('controller.ts:4');
+    await waitFor(() => expect(first.classList.contains('on')).toBe(true));
+    expect(last.classList.contains('on')).toBe(false);
   });
 });

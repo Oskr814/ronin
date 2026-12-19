@@ -15,6 +15,7 @@ import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
 import { chatModelName, modelsOf } from './models.js';
 import { findingsLeftOfMessage } from './analysis-note.js';
+import { marksOfConversation, type AnswerMark } from '@domains/review/findings/answers.js';
 import { previewFailureOf } from './preview-failed.js';
 import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
 
@@ -111,17 +112,34 @@ function cardsAmong(cards: ChatAction[], messages: ChatMessage[], more: boolean,
     .map((card) => chatActionView(card, login));
 }
 
+// The marks an answer left on the code (#1149, part 5), under ronin's last message answering that question.
+function withMarks(messages: ChatMessageView[], marked: Map<number, AnswerMark[]>): ChatMessageView[] {
+  if (!marked.size) return messages;
+
+  const last = new Map<number, string>();
+  for (const m of messages) if (m.fromAgent && m.replyTo !== null && marked.has(m.replyTo)) last.set(m.replyTo, m.id);
+
+  return messages.map((m) =>
+    m.replyTo !== null && last.get(m.replyTo) === m.id ? { ...m, marks: { answerTo: m.replyTo, marks: marked.get(m.replyTo)! } } : m,
+  );
+}
+
 // What's said in a conversation, as `login` sees it: a page of its messages, and the cards among them.
 export type Talk = Pick<ChatView, 'messages' | 'actions' | 'more'>;
 
 export async function talkOf(db: Db, conversation: Conversation | null, login: string, before?: number): Promise<Talk> {
   if (!conversation) return { messages: [], actions: [], more: false };
 
-  const [{ messages, more }, cards] = await Promise.all([listMessages(db, conversation.id, login, { before }), listCards(db, conversation.id)]);
+  const [{ messages, more }, cards, marked] = await Promise.all([
+    listMessages(db, conversation.id, login, { before }),
+    listCards(db, conversation.id),
+    marksOfConversation(db, conversation.id),
+  ]);
+  const said = messages.filter((m) => !isCommand(m)).map((m) => shown(conversation.id, m));
 
   return {
     // What they asked of their session isn't a message: its line says it.
-    messages: messages.filter((m) => !isCommand(m)).map((m) => shown(conversation.id, m)),
+    messages: withMarks(said, marked),
     actions: cardsAmong(cards, messages, more, before, login),
     more,
   };

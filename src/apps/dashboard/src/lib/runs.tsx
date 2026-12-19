@@ -76,7 +76,7 @@ const TYPE: Record<string, string> = {
   'spec-prototype': 'Prototipo del spec',
   'portal-reproduce': 'Reproducción del portal',
   'meeting-read': 'Lectura de reunión',
-  'present-pr': 'Presentar el cambio',
+  'present-pr': 'Analizar el cambio',
   'present-answer': 'Pregunta de la presentación',
   'pr-question': 'Pregunta sobre las líneas',
   'live-edit': 'Edición en vivo',
