@@ -26,9 +26,10 @@ vi.mock('@platform/config/reach.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/config/reach.js')>()),
   install: () => ({ takes: 'assigned' }),
 }));
+const manifest = vi.hoisted(() => ({ repoApps: vi.fn(async () => ['web']) }));
 vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
-  repoApps: async () => ['web'],
+  repoApps: manifest.repoApps,
 }));
 vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/model/tracker-work.js')>()),
@@ -217,6 +218,21 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       text: 'Cada zona con su tarifa, editable.',
       app: 'web',
     });
+  });
+
+  it('starts a spec without an app in a repo with no manifest yet', async () => {
+    // Arrange
+    manifest.repoApps.mockResolvedValue([]);
+    const row = await asked('issues.create', { issues: [{ ...issue('Tarifas por zona'), spec: true, app: 'inventada' }] });
+
+    // Act
+    const confirmed = await confirm(row.id);
+    manifest.repoApps.mockResolvedValue(['web']);
+
+    // Assert
+    expect(confirmed.body).toMatchObject({ status: 'done' });
+    expect(made.createIssueFor.mock.calls[0]![2]).not.toHaveProperty('app');
+    expect(spec.askSpec).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), { item: `${SHOP}#41`, app: null });
   });
 
   it('fails keeping the ones made when one fails, and says which', async () => {

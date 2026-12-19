@@ -65,7 +65,7 @@ describe('pausing a work: its actions', () => {
   it('keeps Destrabar on a paused and blocked one, after Reanudar and not as the main action', () => {
     const actions = listActions(WORK_REF, gh({ paused: PAUSE, status: 'blocked' }), detail, 'persona');
 
-    expect(ids(actions)).toEqual(['resume-work', 'unblock', 'finish-work', 'discard-work']);
+    expect(ids(actions)).toEqual(['resume-work', 'unblock', 'spec', 'finish-work', 'discard-work']);
     expect(actions[0].help).toBe('Vuelve al tick, pero sigue bloqueado hasta Destrabar.');
     expect(actions[1]).toMatchObject({ primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' });
   });

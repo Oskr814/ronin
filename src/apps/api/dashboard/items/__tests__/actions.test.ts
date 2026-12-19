@@ -172,6 +172,25 @@ describe('listActions', () => {
     expect(actions[4]).toMatchObject({ apps: APPS, text: { required: false }, preview: '@ronin-agent /explore {app} …' });
   });
 
+  it('offers a spec, without an app to choose, while the repo has no manifest', () => {
+    // Arrange
+    const undelegated = gh({
+      issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
+    });
+
+    // Act
+    const issue = listActions(NEW_REF, unmanaged(), undefined, 'Oskr814', []);
+    const work = listActions(WORK_REF, undelegated, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', []);
+    const blocked = listActions({ kind: 'issue', number: 844 }, gh(), undefined, 'Oskr814', []);
+
+    // Assert
+    expect(ids(issue)).toEqual(['assign', 'spec', 'close-issue']);
+    expect(issue[1]).toMatchObject({ opens: 'spec', command: 'pedir un spec' });
+    expect(ids(work)).toContain('spec');
+    expect(ids(work)).not.toContain('explore');
+    for (const list of [issue, work, blocked]) expect(list.find((a) => a.id === 'spec')?.apps).toBeUndefined();
+  });
+
   it('opens the conversation of a spec from «Pedir un spec», where to start as its text', () => {
     // Act
     const spec = listActions(NEW_REF, unmanaged(), undefined, 'Oskr814', APPS).find((a) => a.id === 'spec');
@@ -222,8 +241,8 @@ describe('listActions', () => {
     expect(opening).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
   });
 
-  it("offers only delegating in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
-    expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'close-issue']);
+  it("offers delegating and a spec in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
+    expect(ids(listActions(NEW_REF, unmanaged(), undefined, 'Oskr814'))).toEqual(['assign', 'spec', 'close-issue']);
     expect(ids(listActions({ kind: 'issue', number: 844 }, gh({ openIssues: [{ number: 844, title: '', url: '' }] }), undefined, 'Oskr814', APPS))).toEqual([
       'unblock',
       'spec',
@@ -264,11 +283,11 @@ describe('listActions', () => {
 
     const actions = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814');
 
-    expect(ids(actions)).toEqual(['unblock', 'pause-work', 'finish-work', 'discard-work']);
+    expect(ids(actions)).toEqual(['unblock', 'spec', 'pause-work', 'finish-work', 'discard-work']);
     for (const action of actions) expect(action).not.toHaveProperty('target');
-    for (const action of actions.filter((a) => a.id !== 'pause-work')) expect(action).not.toHaveProperty('text');
+    for (const action of actions.filter((a) => a.id !== 'pause-work' && a.id !== 'spec')) expect(action).not.toHaveProperty('text');
     expect(actions[0].direct).toBeUndefined();
-    expect(actions[3].help).toContain('Linear lo muestra cerrado como no planeado');
+    expect(actions[4].help).toContain('Linear lo muestra cerrado como no planeado');
   });
 
   it('offers a delegated issue blocked before any pull request to become a spec instead, and no unblocking while it goes on', () => {
@@ -328,10 +347,10 @@ describe('listActions on an issue of another tracker not yet delegated', () => {
     expect(actions[0].help).toContain('comentarios de Linear');
   });
 
-  it('lets the repo be chosen when the workspace has several, and only delegating without apps', () => {
+  it('lets the repo be chosen when the workspace has several, and only delegating or a spec without apps', () => {
     const actions = listActions(pending(['acme/product', 'acme/web']), gh(), undefined, 'oskr814', []);
 
-    expect(ids(actions)).toEqual(['assign']);
+    expect(ids(actions)).toEqual(['assign', 'spec']);
     expect(actions[0].repos).toEqual(['acme/product', 'acme/web']);
   });
 });

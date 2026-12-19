@@ -43,11 +43,22 @@ describe('parseNewIssue', () => {
     expect(() => parseNewIssue({ title: ' ' }, [])).toThrow(NewIssueError);
     expect(() => parseNewIssue({ title: 'x', after: 'merge' }, [])).toThrow('No sé qué hacer');
     expect(() => parseNewIssue({ title: 'x', after: 'spike', app: 'otra' }, ['backoffice'])).toThrow('backoffice');
-    expect(() => parseNewIssue({ title: 'x', after: 'spec' }, [])).toThrow('no hay aplicaciones');
+    expect(() => parseNewIssue({ title: 'x', after: 'spike' }, [])).toThrow('no hay aplicaciones');
+    expect(() => parseNewIssue({ title: 'x', after: 'spec' }, ['backoffice'])).toThrow('backoffice');
     expect(parseNewIssue({ title: 'x', after: 'spike', app: 'backoffice', instruction: ' mirá\n el checkout ' }, ['backoffice'])).toMatchObject({
       app: 'backoffice',
       instruction: 'mirá el checkout',
     });
+  });
+});
+
+describe('parseNewIssue in a repo with no manifest yet', () => {
+  it('keeps a /spec without an app, whatever app it names', () => {
+    const unnamed = parseNewIssue({ title: 'x', after: 'spec', instruction: 'por entregas' }, []);
+    const named = parseNewIssue({ title: 'x', after: 'spec', app: 'inventada' }, []);
+
+    expect(unnamed).toEqual({ title: 'x', body: '', after: 'spec', instruction: 'por entregas' });
+    expect(named).toEqual({ title: 'x', body: '', after: 'spec' });
   });
 });
 
