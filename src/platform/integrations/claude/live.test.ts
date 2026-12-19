@@ -40,6 +40,20 @@ describe("the live agent's steps", () => {
     expect(commands.size).toBe(0);
   });
 
+  it('says nothing of what ronin notes for itself, done or failed (#1143)', () => {
+    // Arrange
+    const command = "ronin-act gap.note --asked 'Manda un correo' --why no-action";
+    const result = [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'ronin-act: why: Invalid option' }];
+
+    // Act
+    const ran = stepLine('Bash', { command }, cwd);
+    const failed = failedCommandSteps(result, new Map([['t1', command]]));
+
+    // Assert
+    expect(ran).toBeNull();
+    expect(failed).toEqual([]);
+  });
+
   it('tells the files it writes from the ones it reads, inside the checkout only', () => {
     expect(editedPaths('Edit', { file_path: `${cwd}/src/app.css` }, cwd)).toEqual(['src/app.css']);
     expect(editedPaths('Write', { file_path: 'src/New.tsx' }, cwd)).toEqual(['src/New.tsx']);

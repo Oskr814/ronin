@@ -2,7 +2,16 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { log } from '../logger.js';
-import { ActionRefused, describeActions, validateAction, type ActionInput, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
+import {
+  ActionNotAllowed,
+  ActionRefused,
+  describeActions,
+  validateAction,
+  type ActionInput,
+  type CheckoutState,
+  type RunScope,
+  type ValidAction,
+} from './catalog.js';
 import type { ActionResult } from './executors.js';
 import { connectionFromRun } from './peer.js';
 
@@ -38,6 +47,8 @@ export interface ActionsServerOptions {
   checkout: () => Promise<CheckoutState>;
   execute: (action: ValidAction) => Promise<ActionResult>;
   label: string;
+  // An action asked for that doesn't exist or isn't the run's, by its name (#1143).
+  onNotAllowed?: (name: string) => Promise<void>;
   // Whether a connection comes from the run: peer.ts's, replaceable in tests.
   fromRun?: (clientPort: number, serverPort: number, root: number) => boolean;
 }
@@ -85,6 +96,7 @@ export async function startActionsServer(opts: ActionsServerOptions): Promise<Ac
       const refused = error instanceof ActionRefused;
       call.outcome = refused ? 'refused' : 'error';
       call.error = (error as Error).message;
+      if (error instanceof ActionNotAllowed) await opts.onNotAllowed?.(name);
       if (refused) log.info(`[${opts.label}] acción ${name} rechazada: ${call.error}`);
       else log.error(`[${opts.label}] acción ${name} falló`, error);
       return refused

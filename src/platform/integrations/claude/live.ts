@@ -119,7 +119,7 @@ export function failedCommandSteps(content: unknown, commands: Map<string, strin
 
     const text = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((p: any) => String(p?.text ?? '')).join('\n') : '';
 
-    return [failedStep(command, text)];
+    return failedStep(command, text) ?? [];
   });
 }
 

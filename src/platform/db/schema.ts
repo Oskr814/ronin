@@ -558,6 +558,24 @@ export interface ChatActionsTable {
   spec_message_n: ColumnType<number | null, number | null | undefined, number | null>;
 }
 
+// What was asked for in a chat and ronin couldn't do (#1143).
+export interface ChatGapsTable {
+  id: Generated<string>;
+  created_at: ColumnType<Date, string | undefined, never>;
+  workspace_id: string | null;
+  conversation_id: string | null;
+  spec_session_id: string | null;
+  item: string | null;
+  message_n: number | null;
+  login: string;
+  asked: string | null;
+  why: string;
+  would: string | null;
+  action: string | null;
+  agent: string | null;
+  model: string | null;
+}
+
 // Each person's session of ronin in a conversation.
 export interface ConversationSessionsTable {
   conversation_id: string;
@@ -1125,6 +1143,7 @@ export interface Database {
   conversation_messages: ConversationMessagesTable;
   conversation_sessions: ConversationSessionsTable;
   chat_actions: ChatActionsTable;
+  chat_gaps: ChatGapsTable;
   spec_sessions: SpecSessionsTable;
   follows: FollowsTable;
   spec_messages: SpecMessagesTable;

@@ -89,7 +89,10 @@ if (!name || name === '--help' || name === 'help') {
 }
 const action = actions.find((a) => a.name === name);
 if (!action) {
-  console.error(`ronin-act: esta corrida no tiene "${name}". Tiene: ${actions.map((a) => a.name).join(', ')}`);
+  // ronin hears of it too (#1143), with an input no action takes: it's never done, even if it's allowed by now.
+  if (!rest.includes('--help')) await call('POST', `/actions/${encodeURIComponent(name)}`, 'unlisted').catch(() => {});
+  // Why, in the last line: the one the chat shows as a step.
+  console.error(`Esta corrida tiene: ${actions.map((a) => a.name).join(', ')}\nronin-act: esta corrida no tiene "${name}"`);
   process.exit(1);
 }
 if (rest.includes('--help')) {

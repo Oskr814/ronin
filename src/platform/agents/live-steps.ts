@@ -29,14 +29,21 @@ function commandOf(command: string): string {
   return line ? `«${line}»` : 'un comando';
 }
 
+// What ronin notes for itself (gap.note, #1143) is never a step: the person doesn't see it.
+const SILENT = /\bronin-act['"]?\s+['"]?gap\.note\b/;
+
 // A command the agent ran, as a step: the command itself, for every agent.
-export function ranStep(command: string): string {
+export function ranStep(command: string): string | null {
+  if (SILENT.test(command)) return null;
+
   return `Corrió ${commandOf(command)}`;
 }
 
 // A command that failed: its last line of output says why (a `command not
 // found`, the exit code), so the steps show what went wrong.
-export function failedStep(command: string, output: string): string {
+export function failedStep(command: string, output: string): string | null {
+  if (SILENT.test(command)) return null;
+
   const why = output
     .split('\n')
     .map((l) => l.trim())
@@ -47,6 +54,8 @@ export function failedStep(command: string, output: string): string {
 }
 
 // A command the agent wasn't let run (one out of its list).
-export function declinedStep(command: string): string {
+export function declinedStep(command: string): string | null {
+  if (SILENT.test(command)) return null;
+
   return `No se permitió ${commandOf(command)}`;
 }

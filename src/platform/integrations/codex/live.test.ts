@@ -345,6 +345,21 @@ describe("what Codex's live agent may run", () => {
     ]);
   });
 
+  it('says nothing of what ronin notes for itself, done, failed or declined (#1143)', () => {
+    // Arrange
+    const command = `/bin/bash -lc "ronin-act gap.note --asked 'Manda un correo' --why no-action"`;
+
+    // Act
+    const steps = [
+      commandStep({ command, commandActions: [{ type: 'unknown' }] }, '/w'),
+      commandEndStep({ command, status: 'failed', exitCode: 1, aggregatedOutput: 'ronin-act: why: Invalid option' }),
+      commandEndStep({ command, status: 'declined' }),
+    ];
+
+    // Assert
+    expect(steps).toEqual([null, null, null]);
+  });
+
   it('says the tools it calls on its own in the words the chat shows', () => {
     expect(toolStep({ type: 'webSearch', query: 'zod v4' })).toBe('Buscó en internet «zod v4»');
     expect(toolStep({ type: 'mcpToolCall', server: 'docs', tool: 'search' })).toBe('Usó search de docs');

@@ -25,7 +25,7 @@ import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
 import { aboutOf } from './about.js';
 import { specTalk } from './spec.js';
 import { changeOps } from './change-ops.js';
-import { CHAT_COMMANDS, chatActionNews, startChatActions } from './actions/session.js';
+import { CHAT_COMMANDS, chatActionNews, startChatActions, type ChatBy } from './actions/session.js';
 import { waitPlace } from './capacity.js';
 import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
 import { CHAT_CONTROL, CHAT_EVENT } from './constants.js';
@@ -157,17 +157,27 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
   // What the agent may ask for with `ronin-act` (#1081): the API checks it
   // and does it, or leaves a card for whoever wrote the message.
   const repo = activeRepo().productRepo;
-  const acting = await startChatActions({ conversation: conversation.id, repo, label: `chat ${conversation.id}`, onDone: (step) => told.current?.step(step) });
+  const by: ChatBy = { agent: place.agent, model: null };
+  const acting = await startChatActions({
+    conversation: conversation.id,
+    repo,
+    label: `chat ${conversation.id}`,
+    onDone: (step) => told.current?.step(step),
+    by,
+  });
   const chat = new ChatConversation({
     db,
     conversation,
     session,
-    agent: (resume, choice) =>
-      new TurnAgent(
+    agent: (resume, choice) => {
+      // The last chosen, for what it couldn't do (#1143).
+      by.model = (choice.model ?? agentModelFor('chat')) || null;
+
+      return new TurnAgent(
         {
           cwd: checkout.dir,
           user: checkout.user,
-          model: (choice.model ?? agentModelFor('chat')) || undefined,
+          model: by.model ?? undefined,
           effort: (choice.effort ?? agentEffortFor('chat')) || undefined,
           pluginDir: PLUGIN_DIR,
           label: `chat ${conversation.id}`,
@@ -186,7 +196,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
         resume,
         undefined,
         { idleMs: IDLE_MS },
-      ),
+      );
+    },
     resume: kept ? session.agentSession : null,
     place,
     ops: {
