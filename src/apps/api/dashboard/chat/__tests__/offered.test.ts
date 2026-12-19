@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Access } from '@domains/access/types.js';
 import type { Conversation } from '@domains/chat/types.js';
 
@@ -8,12 +8,16 @@ import type { Conversation } from '@domains/chat/types.js';
 
 const REPO = 'northwind/shoppingcart';
 
+// The preview of PR 51, as its page and its issue's show it.
+const page = vi.hoisted(() => ({ detail: {} as { preview?: { prNumber: number; paused?: boolean; users: [] } } }));
+
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@apps/api/dashboard/items/service.js', () => ({
   // Issue 12, whose page shows its PR 51.
   itemContext: async (_: Access, id: string) => {
-    if (id === 'northwind/shoppingcart#12') return { entry: { productRepo: 'northwind/shoppingcart' }, ref: { kind: 'issue', number: 12, pr: 51 } };
-    if (id === 'northwind/shoppingcart#51') return { entry: { productRepo: 'northwind/shoppingcart' }, ref: { kind: 'pr', number: 51, issue: 12 } };
+    const { detail } = page;
+    if (id === 'northwind/shoppingcart#12') return { entry: { productRepo: 'northwind/shoppingcart' }, ref: { kind: 'issue', number: 12, pr: 51 }, detail };
+    if (id === 'northwind/shoppingcart#51') return { entry: { productRepo: 'northwind/shoppingcart' }, ref: { kind: 'pr', number: 51, issue: 12 }, detail };
 
     return null;
   },
@@ -34,6 +38,43 @@ const conversation = (items: string[], kind: Conversation['kind'] = 'item'): Con
   items,
   createdAt: '',
   activeAt: '',
+});
+
+const READER = { admin: false, repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: false, acciones: false, desplegar: false } }] } as Access;
+
+describe("the data of the item's preview", () => {
+  afterEach(() => {
+    page.detail = {};
+  });
+
+  it('is offered while it is up, on its PR, from the issue and from the PR', async () => {
+    // Arrange
+    page.detail = { preview: { prNumber: 51, users: [] } };
+
+    // Act
+    const both = await Promise.all([12, 51].map((n) => offeredFor(who, conversation([`${REPO}#${n}`]))));
+
+    // Assert
+    for (const offered of both) expect(offered).toContainEqual({ action: 'app.exec', item: `${REPO}#51` });
+  });
+
+  it('is not offered without a preview, with a paused one, nor to who has no acciones', async () => {
+    // Arrange
+    const names = async (viewer: Parameters<typeof offeredFor>[0]) => (await offeredFor(viewer, conversation([`${REPO}#12`])))?.map((o) => o.action);
+
+    // Act
+    const none = await names(who);
+    page.detail = { preview: { prNumber: 51, paused: true, users: [] } };
+    const paused = await names(who);
+    page.detail = { preview: { prNumber: 51, users: [] } };
+    const reader = await names({ login: 'ana-dev', access: READER });
+
+    // Assert
+    for (const offered of [none, paused, reader]) {
+      expect(offered).toContain('read.item');
+      expect(offered).not.toContain('app.exec');
+    }
+  });
 });
 
 describe('what the page offers in the chat', () => {
@@ -57,10 +98,7 @@ describe('what the page offers in the chat', () => {
 
   it('offers a new issue, as the «+» of the repo does, only to who has acciones there (#1086)', async () => {
     // Arrange
-    const reader = {
-      login: 'ana-dev',
-      access: { admin: false, repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: false, acciones: false, desplegar: false } }] } as Access,
-    };
+    const reader = { login: 'ana-dev', access: READER };
 
     // Act
     const offered = await offeredFor(reader, conversation([`${REPO}#51`]));

@@ -113,6 +113,26 @@ describe('reading beyond its folder (#959)', () => {
   });
 });
 
+describe("the data of the item's preview", () => {
+  it("says, only in an item's chat, when to change them, that they are lost, and to bring the preview up first", () => {
+    // Arrange
+    const of = (acts: boolean, workspace = false) =>
+      introOf({ repo: 'northwind/shoppingcart', branch: null, base: 'main', about: { items: [], change: null }, acts, workspace });
+
+    // Act
+    const [item, workspace, alone] = [of(true), of(true, true), of(false)];
+
+    // Assert
+    expect(item).toContain('prender un feature flag');
+    expect(item).toContain('nunca contra otra cosa que la preview');
+    expect(item).toContain('se pierde si la preview se levanta de cero');
+    expect(item).toContain('En Preguntar es lo único que escribes');
+    expect(item).toContain('Si `ronin-act` no lista `app.exec`, la preview no está arriba: di que primero se levanta');
+    expect(workspace).not.toContain('app.exec');
+    expect(alone).not.toContain('app.exec');
+  });
+});
+
 describe('what ronin cannot do (#1143)', () => {
   it("is noted in an item's chat and in the workspace's, and not where it has no ronin-act", () => {
     // Arrange
@@ -125,7 +145,7 @@ describe('what ronin cannot do (#1143)', () => {
     // Assert
     for (const intro of [item, workspace]) {
       expect(intro).toContain('anótalo antes con `ronin-act gap.note`, una vez por pedido; no lo menciones');
-      expect(intro).toContain('No anotes lo que se puede en otro modo del chat');
+      expect(intro).toContain('No anotes lo que se puede en otro modo del chat o con la preview arriba');
     }
     expect(alone).not.toContain('gap.note');
   });

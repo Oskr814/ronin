@@ -10,4 +10,5 @@ export { getSession, issueToken, keptOf, listRequests, openSessions, relayedBy, 
 export type { LiveSession } from './live-edit/types.js';
 export { startLocalPublisher } from './local-publisher.js';
 export { launchPreviewUpdates, launchPreviewWorker, listPreviewStates, readPreviewOf, sweepPreviews } from './preview.js';
+export { execInPreview } from './preview/exec.js';
 export type { PreviewData, PreviewTimings, PreviewUser } from './types.js';

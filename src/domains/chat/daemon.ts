@@ -25,6 +25,7 @@ import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
 import { aboutOf } from './about.js';
 import { specTalk } from './spec.js';
 import { changeOps } from './change-ops.js';
+import { execOnItem, type PreviewExec } from './actions/preview.js';
 import { CHAT_COMMANDS, chatActionNews, startChatActions, type ChatBy } from './actions/session.js';
 import { waitPlace } from './capacity.js';
 import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
@@ -156,7 +157,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
 
   // What the agent may ask for with `ronin-act` (#1081): the API checks it
   // and does it, or leaves a card for whoever wrote the message.
-  const repo = activeRepo().productRepo;
+  const entry = activeRepo();
+  const repo = entry.productRepo;
   const by: ChatBy = { agent: place.agent, model: null };
   const acting = await startChatActions({
     conversation: conversation.id,
@@ -164,6 +166,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     label: `chat ${conversation.id}`,
     onDone: (step) => told.current?.step(step),
     by,
+    // The data of the item's preview, in both modes: the workspace's chat has no item.
+    ...(conversation.kind === 'item' ? { execInPreview: (asked: PreviewExec) => execOnItem(entry, asked) } : {}),
   });
   const chat = new ChatConversation({
     db,

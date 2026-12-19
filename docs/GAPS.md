@@ -15,7 +15,7 @@ Las filas llevan las palabras de las personas y los nombres de repositorios priv
 
 Los tres primeros los anota el agente, con lo pedido en `asked` y, a veces, lo que le haría falta en `would`. `rejected` se guarda solo y no tiene `asked`: el mensaje de la persona se lee con la segunda consulta. Un mismo pedido puede dejar dos filas, la acción rechazada y lo que anotó el agente.
 
-Las tarjetas que la persona cancela o que fallan no están aquí: quedan en `chat_actions`.
+Las tarjetas que la persona cancela o que fallan no están aquí: quedan en `chat_actions`. Tampoco lo que se pide sobre los datos de una preview (`app.exec`) cuando no está arriba: se puede hacer al levantarla.
 
 ## Agrupados, en un rango de fechas
 

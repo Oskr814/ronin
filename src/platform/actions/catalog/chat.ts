@@ -121,7 +121,7 @@ export const CHAT_ACTIONS = {
   },
   'preview.up': {
     summary:
-      'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba: así se ajustan los datos de la preview. Se hace en el momento.',
+      'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba. Se hace en el momento.',
     input: z
       .object({
         app: app.optional(),
@@ -283,7 +283,7 @@ export const CHAT_ACTIONS = {
 
 // When it notes one, for the prompt of each chat with `ronin-act`.
 export const GAP_RULE =
-  'Cada vez que le digas a la persona que no puedes hacer algo que pidió, anótalo antes con `ronin-act gap.note`, una vez por pedido; no lo menciones. No anotes lo que se puede en otro modo del chat, lo que la persona no puede por sus permisos, ni lo que propones y la persona rechaza.';
+  'Cada vez que le digas a la persona que no puedes hacer algo que pidió, anótalo antes con `ronin-act gap.note`, una vez por pedido; no lo menciones. No anotes lo que se puede en otro modo del chat o con la preview arriba, lo que la persona no puede por sus permisos, ni lo que propones y la persona rechaza.';
 
 export type ChatActionName = keyof typeof CHAT_ACTIONS;
 
@@ -341,6 +341,12 @@ export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
 
 // In every turn that answers someone, whatever the page offers: the session adds it.
 export const GAP_NOTE = 'gap.note' as const satisfies ChatActionName;
+
+// Not one of CHAT_ACTIONS but the runs' own (catalog.ts): a command in the
+// stack of the item's preview. No button of the page: an item's chat gets it
+// while that preview is up (apps/api/dashboard/chat/offered.ts), and the
+// session runs it (domains/chat/actions/preview.ts).
+export const PREVIEW_EXEC = 'app.exec';
 
 // What only reads, and no button of the page offers: always there (page.actions, read.*).
 export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null && name !== GAP_NOTE);

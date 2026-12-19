@@ -169,6 +169,7 @@ async function previewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub 
     if (!state) return null;
     return {
       prNumber,
+      ...(state.status === 'paused' ? { paused: true } : {}),
       users: state.users ?? [],
       ...(state.data ? { data: state.data } : {}),
       ...(state.args ? { args: state.args } : {}),
