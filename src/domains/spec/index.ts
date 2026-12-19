@@ -7,7 +7,7 @@ export { AttachmentRefused, keepAttachments, refusalOf } from './attachments.js'
 export { launchPrototypeWorker } from './issue-prototype.js';
 export { interruptAnswer, start, stop, stopToClose, sweepSpecs, wake } from './lifecycle.js';
 export { announce, conversationUrl } from './milestones.js';
-export { addAsk, listAsks } from './prototype-asks.js';
+export { addAsk, isAskMark, listAsks } from './prototype-asks.js';
 export type { AskPick, PrototypeAsk } from './prototype-asks.js';
 export { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 export { extractTitle, fetchOriginMain, readSpecFile } from './spec-content.js';
@@ -17,5 +17,6 @@ export type { SpecPr } from './start.js';
 export { addMessage } from './store-messages.js';
 export { SPEC_EVENT, SpecTaken, createSession, getSession, lastSessionOf, listMessages, openSessionOf, requestPr, sessionsWithPr, specViews } from './store.js';
 export type { SpecMessage, SpecSession } from './store.js';
+export { conversationOf } from './talk.js';
 export { specDirFor } from './turn.js';
 export type { SpecOffered, SpecPrototype, SpecView } from './types.js';

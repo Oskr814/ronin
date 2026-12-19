@@ -1,8 +1,8 @@
-import { dropChatRef, lightRef, refKey, refLabel, refTitle, type ChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
+import { dropChatRef, lightRef, refKey, refLabel, refTitle, type ShownRef } from '@apps/dashboard/src/lib/chat/refs.js';
 
 // What a message points at (#1080), a chip each: a comment, or lines of a
 // file. In the box, each can be taken out; hovering one lights it on the page.
-export function RefChips({ refs, item, removable = false }: { refs: ChatRef[]; item: string | null; removable?: boolean }) {
+export function RefChips({ refs, item, removable = false }: { refs: ShownRef[]; item: string | null; removable?: boolean }) {
   if (!refs.length) return null;
 
   return (
@@ -21,7 +21,7 @@ export function RefChips({ refs, item, removable = false }: { refs: ChatRef[]; i
             onFocus={() => lightRef(key)}
             onBlur={() => lightRef(null)}
           >
-            {r.kind === 'code' ? <CodeIcon /> : r.kind === 'preview' ? <PreviewIcon /> : <CommentIcon />}
+            {r.kind === 'code' ? <CodeIcon /> : r.kind === 'preview' || r.kind === 'prototype' ? <PreviewIcon /> : <CommentIcon />}
             <span>{label}</span>
             {removable && (
               <button
@@ -48,7 +48,7 @@ const CodeIcon = () => (
   </svg>
 );
 
-// The preview's pointer (#1084), as the preview's chat draws it.
+// The preview's pointer (#1084), as the preview's chat draws it; a prototype's too.
 const PreviewIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 2.5 12.5 7 8.3 8.3 7 12.5z" />

@@ -12,10 +12,12 @@ import { AttachmentRefused, keepAttachments } from '@domains/spec/attachments.js
 import { interruptAnswer, wake } from '@domains/spec/lifecycle.js';
 import { getSession, lastSessionOf, listMessages, requestPr, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
 import { addMessage } from '@domains/spec/store-messages.js';
+import { isAskMark, listAsks } from '@domains/spec/prototype-asks.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
 import { limited, readForm } from './form.js';
 import { askSpec, MAX_SPEC_TEXT as MAX_TEXT } from './spec/ask.js';
 import { specOffered } from './spec/offered.js';
+import { askMessages } from './spec/thread.js';
 
 // The dashboard's side of a spec's conversation (#772), under /api/spec:
 //   POST /api/spec               { item, app?, text?, files? } asks for the
@@ -45,10 +47,14 @@ const shownMessage = ({ offered: _offered, ...m }: SpecMessage) => ({ ...m, atta
 // The issue's page reads the last few at first; the rest, when asked for.
 export const LAST_SHOWN = 6;
 
-// With its prototypes (#801), the ones from the first message shown on: the
-// page puts each in the conversation by when it was asked for.
+const NONE = { session: null, messages: [], prototypes: [], asks: [], earlier: 0 };
+
+// With its prototypes (#801) and the changes asked live to them (#931), the
+// ones from the first message shown on: the page puts each in the
+// conversation by when it was asked for.
 async function conversation(db: Db, session: SpecSession, last?: number) {
-  const [all, prototypes] = await Promise.all([listMessages(db, session.id), listPrototypes(db, session.id)]);
+  const [messages, prototypes, asks] = await Promise.all([listMessages(db, session.id), listPrototypes(db, session.id), listAsks(db, session.id)]);
+  const all = messages.filter((m) => !isAskMark(m));
   const earlier = last === undefined ? 0 : Math.max(0, all.length - last);
   const since = earlier ? (all[earlier]?.createdAt ?? '') : '';
 
@@ -56,6 +62,7 @@ async function conversation(db: Db, session: SpecSession, last?: number) {
     session: shown(session),
     messages: all.slice(earlier).map(shownMessage),
     prototypes: prototypes.filter((p) => p.createdAt >= since).map(viewOf),
+    asks: asks.filter((a) => a.createdAt >= since).flatMap(askMessages),
     earlier,
   };
 }
@@ -85,13 +92,13 @@ export function specRoutes() {
       .get('/', async (c) => {
         const db = getDb();
         const found = await issueOfItem(c.env.access, c.req.query('item') ?? '');
-        if (!found) return c.json({ session: null, messages: [], prototypes: [], earlier: 0 }, 200);
+        if (!found) return c.json(NONE, 200);
         const ref = found.ref;
         const issue = ref.kind === 'issue' ? String(ref.number) : branchIdOf(ref.kind === 'work' ? ref.key : '');
         const session = await lastSessionOf(db, found.entry.productRepo, issue);
         const last = c.req.query('all') === '1' ? undefined : LAST_SHOWN;
 
-        return c.json(session ? await conversation(db, session, last) : { session: null, messages: [], prototypes: [], earlier: 0 }, 200);
+        return c.json(session ? await conversation(db, session, last) : NONE, 200);
       })
       .get('/:id', async (c) => {
         const got = await seen(c);

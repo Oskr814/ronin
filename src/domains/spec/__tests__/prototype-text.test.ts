@@ -32,5 +32,15 @@ describe('prototypeText', () => {
     // Assert
     expect(text).toContain('Cambia el prototipo 1');
     expect(text).not.toContain('el layout');
+    expect(text).not.toContain('CONVERSACION');
+  });
+
+  it('gives what was said in the conversation apart from what is asked for', () => {
+    // Act
+    const text = prototypeText({ ...ASK, version: 2, talk: 'ana-dev:\nEl total va arriba' });
+
+    // Assert
+    expect(text).toContain('<<<CONVERSACION\nana-dev:\nEl total va arriba\nCONVERSACION>>>');
+    expect(text.indexOf('CONVERSACION>>>')).toBeLessThan(text.indexOf('<<<PEDIDO'));
   });
 });

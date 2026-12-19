@@ -21,10 +21,14 @@ export type { ChatActions, ChatAsked } from './actions/session.js';
 export { TAKE_TIMEOUT_MS } from './actions/wait.js';
 export { dropAttachments, keepAttachments } from './attachments.js';
 export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
-export { isCommand } from './constants.js';
+export { CHAT_EVENT, isCommand } from './constants.js';
 export type { ChatCommand } from './constants.js';
+// What was said in the issue's conversation, for the agents of its spec.
+export { saidIn, saidSince } from './said.js';
+export type { Said } from './said.js';
 export { skillPlace, skillsFor } from './skills.js';
 export type { SkillPlace } from './skills.js';
+export { saidInSpec, saidToPrototypes, specIssueOf } from './spec.js';
 export { stopAnswer, sweepChats, wake } from './lifecycle.js';
 export {
   addMessage,

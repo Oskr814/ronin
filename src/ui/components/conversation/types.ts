@@ -38,6 +38,8 @@ export interface Message {
   // What ronin does while it answers.
   steps?: string[];
   files?: MessageFile[];
+  // After when, or under ronin's: what the message itself says of it («Prototipo 1 · v3»).
+  note?: string;
 }
 
 // Its size as a person reads it.

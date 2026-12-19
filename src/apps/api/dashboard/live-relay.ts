@@ -9,26 +9,30 @@ import { PERM_REFUSAL } from '@domains/access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { getChatAction } from '@domains/chat/actions/store.js';
 import { stopAnswer } from '@domains/chat/lifecycle.js';
+import { specIssueOf } from '@domains/chat/spec.js';
 import { markRead } from '@domains/chat/store.js';
 import { previewOwner } from '@domains/previews/live-edit/launch.js';
 import type { LiveSession } from '@domains/previews/live-edit/types.js';
 import { ensureCompanion } from '@domains/review/companion/launch.js';
 import { askChangeAction, ChangeRefused, changeRefusal, pendingChanges } from '@domains/review/companion/changes-store.js';
+import { lastSessionOf, type SpecSession } from '@domains/spec/store.js';
 import type { Wake } from './items/types.js';
 import { limited, readForm } from './form.js';
 import { personFrom } from './chat/actions/check.js';
 import { cancelChatAction, confirmChatAction, type Answered } from './chat/actions/confirm.js';
+import type { ChatPlace } from './chat/place.js';
 import { MISSING, send } from './chat/send.js';
 import type { ChatView } from './chat/types.js';
 import { viewOf } from './chat/view.js';
 import { itemViewed, type Viewer } from './chat/viewed.js';
+import { joined } from './spec/thread.js';
 
 // The chat over a preview (#1084), from its process (live-edit/proxy.ts) on
 // behalf of who entered it: the conversation of the issue and its PR, the
 // dashboard's own, and nothing else. apps/api/http/live-relay.ts checks the
 // process's key and who it asks for; here it's the same as /api/chat, with
 // the item fixed:
-//   GET  /chat                         the conversation, and the preview's part (LivePart)
+//   GET  /chat                         the conversation, with its issue's spec in its place, and the preview's part (LivePart)
 //   POST /chat/messages                { clientId, text, mode, refs } a message, in it
 //   POST /chat/<id>/stop | read        as in /api/chat, only in its conversation
 //   POST /chat/actions/<id>/confirm | cancel  a card of the preview's (PREVIEW_CARDS); the rest, in the dashboard
@@ -101,6 +105,15 @@ async function livePart(db: Db, live: LiveSession, login: string, view: ChatView
   };
 }
 
+// The last spec of the conversation's issue, as its page shows it: what was
+// said in it is the same conversation.
+async function specOf(db: Db, repo: string, place: ChatPlace): Promise<SpecSession | null> {
+  const issue = place.kind === 'issue' ? place.item : place.related[0];
+  const name = issue !== undefined ? specIssueOf(issue, repo) : null;
+
+  return name !== null ? lastSessionOf(db, repo, name) : null;
+}
+
 const card = (c: Context<LiveRelayEnv>, { status, view, error }: Answered) => c.json({ ...view, ...(error ? { error } : {}) }, status);
 
 export function liveRelayRoutes({ wake }: { wake?: Wake } = {}) {
@@ -122,7 +135,8 @@ export function liveRelayRoutes({ wake }: { wake?: Wake } = {}) {
       if (!what) return c.json(NOT_THERE, 404);
 
       const view = await viewOf(db, what, c.env.session.login, c.env.access);
-      const shown: LiveChatView = { ...view, live: await livePart(db, c.env.live, c.env.session.login, view) };
+      const talk = await joined(db, view, await specOf(db, c.env.live.repo, what.place));
+      const shown: LiveChatView = { ...view, ...talk, live: await livePart(db, c.env.live, c.env.session.login, view) };
 
       return c.json(shown, 200);
     })

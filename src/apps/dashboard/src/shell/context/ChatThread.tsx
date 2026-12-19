@@ -20,6 +20,7 @@ import { ChatBox } from './ChatBox.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd, useKeepPlace } from './follow.js';
+import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
 // The conversation in the right column (#1078), in the conversation every
@@ -113,11 +114,19 @@ export function ChatThread({
     cards.filter((card) => !ofSpec(card)),
     view.blocked ?? null,
   );
-  const entries = withSpec && spec ? withSpecAt(listed, spec.session.startedAt, (e) => (e.kind === 'message' ? e.m.at : null)) : listed;
+  const placed = withSpec && spec ? aroundSpec(listed, spec.session) : null;
   const afterAnswer = (n: number) =>
     cards
       .filter((card) => ofSpec(card) && card.spec?.after === n)
       .map((card) => <ActionCard key={`card-${card.id}`} card={card} item={item} me={me} repo={repo} />);
+  const draw = (entry: (typeof listed)[number]) =>
+    entry.kind === 'message' ? (
+      <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
+    ) : entry.kind === 'card' ? (
+      <ActionCard key={`card-${entry.card.id}`} card={entry.card} item={item} me={me} repo={repo} />
+    ) : (
+      <BlockNotice key="blocked" block={entry.block} />
+    );
 
   return (
     <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
@@ -126,27 +135,19 @@ export function ChatThread({
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
       )}
-      {entries.map((entry) =>
-        entry.kind === 'spec' ? (
-          <SpecMessages key="spec" item={known!} spec={spec!} below={afterAnswer} beforeEarlier={keepSpec} />
-        ) : entry.kind === 'message' ? (
-          <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
-        ) : entry.kind === 'card' ? (
-          <ActionCard key={`card-${entry.card.id}`} card={entry.card} item={item} me={me} repo={repo} />
-        ) : (
-          <BlockNotice key="blocked" block={entry.block} />
-        ),
+      {(placed?.before ?? listed).map(draw)}
+      {placed && (
+        <SpecMessages
+          item={known!}
+          spec={spec!}
+          among={placed.among.map(({ at, entries }) => ({ at, node: entries.map(draw) }))}
+          below={afterAnswer}
+          beforeEarlier={keepSpec}
+        />
       )}
+      {placed?.after.map(draw)}
     </Conversation>
   );
-}
-
-// The spec's messages where it started (#1086): after what was said before it was asked for.
-function withSpecAt<E>(entries: E[], startedAt: string, sentAt: (e: E) => string | null): Array<E | { kind: 'spec' }> {
-  const at = entries.findIndex((e) => (sentAt(e) ?? '') >= startedAt);
-  const i = at < 0 ? entries.length : at;
-
-  return [...entries.slice(0, i), { kind: 'spec' }, ...entries.slice(i)];
 }
 
 // «#14», «!14», «ENG-12»: the item as its integration names it.

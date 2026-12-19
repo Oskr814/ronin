@@ -104,13 +104,14 @@ export interface SpecView {
   drafted: boolean;
 }
 
-// The checkout, as the conversation works on it (live-edit's checkout.ts
-// and branch.ts, as its user), and the pull request.
+// What the team changed live in a prototype (#931), with what ronin answered to each.
 export interface LiveAsks {
   n: number;
-  asks: string[];
+  asks: Array<{ author: string; text: string; reply: string | null }>;
 }
 
+// The checkout, as the conversation works on it (live-edit's checkout.ts
+// and branch.ts, as its user), and the pull request.
 export interface SpecOps {
   snapshot(): Promise<string>;
   changedPaths(from: string, to: string): Promise<string[]>;

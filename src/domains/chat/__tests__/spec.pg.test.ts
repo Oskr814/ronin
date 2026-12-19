@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { TEST_DATABASE_URL } from '@platform/db/testing.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import type { Db } from '@platform/db/db.js';
-import { MAX_SPEC, specTalk } from '../spec.js';
+import { MAX_SAID } from '../said.js';
+import { specTalk } from '../spec.js';
 import { newConversation } from './helpers.js';
 import type { Conversation } from '../types.js';
 
@@ -94,7 +95,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the issue's spec, for the chat's agent", ()
     // Arrange
     const conversation = await newConversation(db());
     const session = await specOf(db(), conversation);
-    const long = 'a'.repeat(MAX_SPEC - 100);
+    const long = 'a'.repeat(MAX_SAID - 100);
     await saysInSpec(db(), session, 'persona', long, '2026-12-10T09:00:00Z');
     await saysInSpec(db(), session, 'persona', 'Lo último', '2026-12-10T10:00:00Z');
     await saysInSpec(db(), session, 'persona', long, '2026-12-10T11:00:00Z');
@@ -104,6 +105,33 @@ describe.skipIf(!TEST_DATABASE_URL)("the issue's spec, for the chat's agent", ()
 
     // Assert
     expect(talk).toBe(`[…lo anterior se omite]\n\n---\n\npersona:\nLo último\n\n---\n\npersona:\n${long}`);
+  });
+
+  it('has the changes asked live to its prototypes once they ended, with what ronin answered', async () => {
+    // Arrange
+    const conversation = await newConversation(db());
+    const session = await specOf(db(), conversation);
+    await saysInSpec(db(), session, 'persona', 'Muéstrame la lista', '2026-12-10T09:00:00Z');
+    await saysInSpec(db(), session, 'persona', 'Se ve bien', '2026-12-10T11:00:00Z');
+    const ask = { session_id: session, n: 1, author: 'persona', created_at: '2026-12-10T10:00:00Z' };
+    await db()
+      .insertInto('spec_prototype_asks')
+      .values({ ...ask, text: 'El total en azul', status: 'done', reply: 'El total va en azul.', version: 2, ended_at: '2026-12-10T10:01:00Z' })
+      .execute();
+    await db()
+      .insertInto('spec_prototype_asks')
+      .values({ ...ask, text: 'Más grande', status: 'queued' })
+      .execute();
+
+    // Act
+    const talk = await specTalk(db(), conversation, '2026-12-10T10:00:30.000Z');
+
+    // Assert
+    expect(talk).toBe(
+      ['persona (en «Ajustar en vivo», prototipo 1):\nEl total en azul', 'ronin (prototipo 1, versión 2):\nEl total va en azul.', 'persona:\nSe ve bien'].join(
+        '\n\n---\n\n',
+      ),
+    );
   });
 
   it('is nothing once the spec is closed, or without one', async () => {

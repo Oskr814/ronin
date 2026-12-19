@@ -169,7 +169,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(messages = answered, over: Record<string, unknown> = {}, doc = 'issue', prototypes: unknown[] = [], actions: unknown[] = []) {
+function show(
+  messages = answered,
+  over: Record<string, unknown> = {},
+  doc = 'issue',
+  prototypes: unknown[] = [],
+  actions: unknown[] = [],
+  asks: unknown[] = [],
+) {
   servedMessages = messages;
   const shown = itemRead({
     doc,
@@ -177,7 +184,7 @@ function show(messages = answered, over: Record<string, unknown> = {}, doc = 'is
     detail: detail({ ref: { kind: 'issue', number: 41 }, pr: undefined, actions } as never),
   });
 
-  const spec = { session: { ...session, ...over }, messages, prototypes, earlier: 0 };
+  const spec = { session: { ...session, ...over }, messages, prototypes, asks, earlier: 0 };
 
   return showPage(
     <>
@@ -398,6 +405,49 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(container.querySelector('.spec-closed')?.textContent).toContain('El spec se aprobó y se mergeó');
     expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Mensaje para ronin' })).toBeTruthy();
+  });
+
+  it("shows what was asked over a prototype and over a preview among the spec's messages, where each was asked", () => {
+    // Arrange
+    const said = (id: string, at: string, over: Record<string, unknown>) => ({
+      id,
+      n: 0,
+      author: 'ana-dev',
+      login: 'ana-dev',
+      fromAgent: false,
+      at,
+      text: '',
+      status: 'done',
+      replyTo: null,
+      ...over,
+    });
+    const ronin = { author: 'ronin', login: null, fromAgent: true };
+    const asks = [
+      said('ask-1', iso(7), { text: 'El total en azul', refs: [{ kind: 'prototype', n: 1, element: { label: '‹b› «Total»' } }] }),
+      said('ask-1-answer', iso(7), { ...ronin, text: 'El total va en azul.', note: 'Prototipo 1 · v2' }),
+    ];
+    chat = chatView({
+      id: 'c1',
+      messages: [
+        said('1', iso(5), { n: 1, text: 'El botón más grande', refs: [{ kind: 'preview', page: '/pedidos' }] }),
+        said('2', iso(5), { ...ronin, n: 2, text: 'Ahora mide 44 px.', replyTo: 1 }),
+      ] as ChatView['messages'],
+    });
+    const later = [...answered, message({ n: 3, author: 'luis-qa', text: 'Se ve bien', createdAt: iso(3) })];
+
+    // Act
+    const { container } = show(later, {}, 'issue', [], [], asks);
+
+    // Assert
+    expect([...container.querySelectorAll('.ctx .msg .bubble')].map((m) => m.textContent?.trim()).slice(2)).toEqual([
+      'El total en azul',
+      'El total va en azul.',
+      'El botón más grande',
+      'Ahora mide 44 px.',
+      'Se ve bien',
+    ]);
+    expect([...container.querySelectorAll('.ctx .msg .ref')].map((r) => r.textContent)).toEqual(['Prototipo 1 · ‹b› «Total»', 'Preview · /pedidos']);
+    expect(container.querySelector('[data-n="ask-1-answer"] .who')?.textContent).toBe('Prototipo 1 · v2');
   });
 
   it('shows the card ronin asked for in the spec after the answer that asked, with its buttons for who asked', () => {

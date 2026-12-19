@@ -35,7 +35,8 @@ import { readyCheckout } from './checkout.js';
 import { opsOf } from './ops.js';
 import { SpecPrototyper } from './prototyper.js';
 import { pendingPrototypes } from './prototypes.js';
-import { addMessage, noticeAtEnd, RONIN } from './store.js';
+import { addMessage, RONIN } from './store.js';
+import { chatTalk, wholeTalk } from './talk.js';
 import { manifestIn, parseAppManifest } from '@domains/runtime/manifest.js';
 import { chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
 
@@ -133,7 +134,7 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
     ops,
     appPath: await appPathOf(checkout.dir, row.appName),
     notice: async (text) => void (await addMessage(db, row, { author: RONIN, text, status: 'notice' })),
-    mark: (text, n) => noticeAtEnd(db, row, text, n),
+    talk: async (since) => wholeTalk(db, (await getSession(db, row.id)) ?? row, since),
   });
   // What a process before this one left on its way.
   for (const p of await pendingPrototypes(db, row.id)) prototyper.request(p.n);
@@ -149,6 +150,7 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
       const waiting = await quotaWait();
       return waiting ? resumeText(waiting.resetAt) : null;
     },
+    talk: async (since) => chatTalk(db, (await getSession(db, row.id)) ?? row, since),
     actions: { asking: acting.asking, news: (conversation, since) => chatActionNews(db, conversation, since, { spec: row.id }) },
   });
   await conversation.recover();

@@ -114,22 +114,6 @@ code {
   flex: none;
   display: inline-block;
 }
-.dot.sm {
-  width: 6px;
-  height: 6px;
-}
-.dot.ok {
-  background: var(--ok);
-}
-.dot.warn {
-  background: var(--warn);
-}
-.dot.run {
-  background: var(--run);
-}
-.dot.crit {
-  background: var(--crit);
-}
 .dot.live {
   background: transparent;
   border: 2px solid var(--run);
@@ -250,98 +234,6 @@ svg.i {
   background: var(--run-bg);
   color: var(--run);
 }
-.pn > .body {
-  overflow: auto;
-  padding: var(--s-3);
-  display: grid;
-  align-content: start;
-  gap: var(--s-3);
-}
-
-.msg.me {
-  justify-self: end;
-  max-width: 88%;
-  background: var(--raise);
-  border-radius: 10px 10px 2px 10px;
-  padding: var(--s-2) 10px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.msg.me .el {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  color: var(--muted);
-  font-size: 12px;
-  margin-bottom: var(--s-1);
-  white-space: normal;
-}
-.msg.ai {
-  display: grid;
-  gap: 6px;
-}
-.msg.ai .reply {
-  overflow-wrap: anywhere;
-}
-.msg.ai .reply.off {
-  text-decoration: line-through;
-  color: var(--muted);
-}
-.now-l {
-  display: flex;
-  gap: var(--s-2);
-  align-items: center;
-  color: var(--run);
-  font-size: 12.5px;
-  min-width: 0;
-}
-.now-l span:last-child {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.steps {
-  display: grid;
-  gap: 2px;
-  color: var(--muted);
-  font-size: 12px;
-  max-height: 168px;
-  overflow: auto;
-  border-left: 1px solid var(--rule);
-  padding-left: var(--s-2);
-}
-.steps div {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  overflow-wrap: anywhere;
-}
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  color: var(--faint);
-  font-size: 12px;
-}
-.lk {
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.lk:hover {
-  color: var(--ink);
-}
-.sys {
-  font-size: 12px;
-  color: var(--muted);
-  border-left: 2px solid var(--rule);
-  padding: 2px 0 2px 10px;
-}
-.sys.e {
-  border-left-color: var(--crit);
-  color: var(--ink-2);
-}
 .hello {
   color: var(--ink-2);
   display: grid;
@@ -362,53 +254,6 @@ kbd {
   border-radius: 4px;
   padding: 0 var(--s-1);
 }
-.empty {
-  color: var(--muted);
-  text-align: center;
-  padding: 28px var(--s-2);
-}
-
-/* the composer */
-.ft {
-  border-top: 1px solid var(--rule);
-  padding: 10px;
-  display: grid;
-  gap: var(--s-2);
-}
-.att {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--run-bg);
-  border-radius: 6px;
-  padding: var(--s-1) 6px var(--s-1) var(--s-2);
-  font-size: 12px;
-  color: var(--ink-2);
-  min-width: 0;
-}
-.att span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.att .x {
-  margin-left: auto;
-  color: var(--muted);
-  padding: 0 var(--s-1);
-}
-.box {
-  display: flex;
-  gap: 6px;
-  align-items: end;
-  background: var(--bg);
-  border: 1px solid var(--rule);
-  border-radius: var(--s-2);
-  padding: 6px;
-}
-.box:focus-within {
-  border-color: var(--run);
-}
 textarea {
   flex: 1;
   resize: none;
@@ -424,80 +269,8 @@ textarea {
 textarea::placeholder {
   color: var(--faint);
 }
-.send {
-  background: var(--ink);
-  color: var(--bg);
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-.send:disabled {
-  opacity: 0.35;
-}
-.row {
-  display: flex;
-  gap: var(--s-2);
-  align-items: center;
-}
-.row .st {
-  color: var(--muted);
-  font-size: 12px;
-  flex: 1;
-  min-width: 0;
-}
-.row .st b {
-  color: var(--warn);
-  font-weight: 600;
-}
-.bt {
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-size: 12.5px;
-  background: var(--panel);
-  white-space: nowrap;
-}
-.bt:hover:not(:disabled) {
-  background: var(--hover);
-}
-.bt:disabled {
-  opacity: 0.4;
-}
-.ro {
-  color: var(--muted);
-  font-size: 12.5px;
-  display: flex;
-  gap: var(--s-2);
-  align-items: flex-start;
-}
-.err {
-  color: var(--crit);
-  font-size: 12px;
-}
 
-/* the prototype's chat, ended */
-.done {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: var(--s-2) 2px;
-}
-.done .big {
-  display: flex;
-  gap: var(--s-2);
-  align-items: center;
-  font-weight: 600;
-  font-size: 14px;
-}
-.done p {
-  margin: 0;
-  color: var(--ink-2);
-}
-
-/* A live preview's chat (#1084): the conversation's components
+/* The chat (#1084): the conversation's components
    (ui/components/conversation), with the dashboard's classes (app.css), in
    a narrow panel and with the chat's own tokens. */
 .lc .lc-body {

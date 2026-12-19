@@ -25,17 +25,25 @@ export interface CommentRefShown {
   said: Array<{ body: string }>;
 }
 
-export type RefShown = PreviewRefShown | CodeRefShown | CommentRefShown;
+// A change asked live to a prototype of the issue's spec (#931), from its page.
+export interface PrototypeRefShown {
+  kind: 'prototype';
+  n: number;
+  element?: { label: string };
+}
+
+export type RefShown = PreviewRefShown | CodeRefShown | CommentRefShown | PrototypeRefShown;
 
 const base = (path: string) => path.split('/').at(-1) ?? path;
 const lines = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
 const WHERE: Record<CommentRefShown['source'], string> = { thread: '', comment: 'comentario general', review: 'review' };
 
 // «ana-qa · cart.ts:12», «ana-qa · comentario general», «cart.ts:10–12»,
-// «‹button› «Guardar»», or «Preview · /pedidos».
+// «‹button› «Guardar»», «Preview · /pedidos», or «Prototipo 1 · ‹b› «Total»».
 export function refLabel(r: RefShown): string {
   if (r.kind === 'code') return `${base(r.path)}:${lines(r.from, r.to)}`;
   if (r.kind === 'preview') return r.element ? r.element.label : `Preview · ${r.page}`;
+  if (r.kind === 'prototype') return [`Prototipo ${r.n}`, r.element?.label].filter(Boolean).join(' · ');
 
   const where = r.path ? `${base(r.path)}${r.line ? `:${r.line}` : ''}` : WHERE[r.source] || 'comentario';
 
@@ -46,6 +54,7 @@ export function refLabel(r: RefShown): string {
 export function refTitle(r: RefShown): string {
   if (r.kind === 'comment') return r.said.at(-1)?.body ?? '';
   if (r.kind === 'code') return `${r.path}:${lines(r.from, r.to)}`;
+  if (r.kind === 'prototype') return 'Pedido en «Ajustar en vivo»';
 
   const from = [r.element?.component, r.element?.file].filter(Boolean).join(' · ');
 

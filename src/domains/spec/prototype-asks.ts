@@ -1,6 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import { SPEC_EVENT, type SpecSession } from './store.js';
+import { RONIN, SPEC_EVENT, type SpecSession } from './store.js';
 import type { LiveAsks } from './types.js';
 
 // What someone asks of a spec's prototype in «Ajustar en vivo» (#931): the
@@ -72,11 +72,17 @@ export async function addAsk(
   return toAsk(row as Row);
 }
 
-export async function listAsks(db: Db, sessionId: string, n: number): Promise<PrototypeAsk[]> {
-  const rows = await db.selectFrom('spec_prototype_asks').selectAll().where('session_id', '=', sessionId).where('n', '=', n).orderBy('id').execute();
+// Every prototype's, in the order they were asked: the conversation is one.
+export async function listAsks(db: Db, sessionId: string): Promise<PrototypeAsk[]> {
+  const rows = await db.selectFrom('spec_prototype_asks').selectAll().where('session_id', '=', sessionId).orderBy('id').execute();
 
   return rows.map((r) => toAsk(r as Row));
 }
+
+// The notice the spec's conversation kept for them before it showed each one
+// with its answer: it says the same again, so nobody sees it.
+const MARK = /^\S+ ajustó en vivo el prototipo \d+ \(v\d+\): /;
+export const isAskMark = (m: { author: string; status: string; text: string }): boolean => m.author === RONIN && m.status === 'notice' && MARK.test(m.text);
 
 // The oldest one queued, now working; or the one a process before this left working.
 export async function takeAsk(db: Db, sessionId: string): Promise<PrototypeAsk | null> {
@@ -116,10 +122,10 @@ export async function takeUntoldAsks(db: Db, sessionId: string): Promise<LiveAsk
     .where('session_id', '=', sessionId)
     .where('told', '=', false)
     .where('status', '=', 'done')
-    .returning(['n', 'text', 'id'])
+    .returning(['n', 'author', 'text', 'reply', 'id'])
     .execute();
-  const by = new Map<number, string[]>();
-  for (const r of rows.sort((a, b) => Number(a.id) - Number(b.id))) by.set(r.n, [...(by.get(r.n) ?? []), r.text]);
+  const by = new Map<number, LiveAsks['asks']>();
+  for (const { n, author, text, reply } of rows.sort((a, b) => Number(a.id) - Number(b.id))) by.set(n, [...(by.get(n) ?? []), { author, text, reply }]);
 
   return [...by].sort(([a], [b]) => a - b).map(([n, asks]) => ({ n, asks }));
 }

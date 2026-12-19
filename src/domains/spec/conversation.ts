@@ -62,6 +62,8 @@ export interface ConversationInit {
   quotaWait: () => Promise<string | null>;
   // What the code integration calls a change (#611).
   change?: { one: string };
+  // What was said in the issue's chat after `since` (talk.ts); all of it, with null.
+  talk?: (since: string | null) => Promise<string | null>;
   // What the agent may ask for with `ronin-act` (#1086): Aprobar el spec,
   // as the chat's session does, and how its cards ended.
   actions?: { asking(asked: ChatAsked | null): void; news(conversation: string, since: string): Promise<string[]> };
@@ -195,12 +197,14 @@ export class SpecConversation {
 
     return ops.exclusive(async () => {
       if (now.prState === 'open') await ops.sync();
-      const news = await this.news(taken);
+      const resumed = first && session.agentSession !== null;
+      const since = await this.since();
+      const news = await this.news(taken, since);
+      // An agent without a session to resume knows nothing of it.
+      const chat = await this.chatTalk(first && !resumed ? null : since);
       let turn = await this.answer(
         taken,
         async (files) => {
-          const resumed = first && session.agentSession !== null;
-
           const newKey = this.keyPending;
           this.keyPending = false;
 
@@ -216,6 +220,7 @@ export class SpecConversation {
             ...(now.prState === 'open' && now.prNumber ? { pr: { number: now.prNumber, change: this.change } } : {}),
             prototypes: await ops.untold(),
             live: await ops.untoldAsks(),
+            chat,
             specDir: session.specDir,
             key: this.key,
             newKey,
@@ -237,16 +242,33 @@ export class SpecConversation {
     });
   }
 
-  // How the cards this spec left ended since its last answer (#1086), in the
-  // issue's conversation the last message named.
-  private async news(taken: SpecMessage[]): Promise<string[]> {
-    const { db, session, actions } = this.init;
-    this.conversation = [...taken].reverse().find((m) => m.offered)?.offered?.conversation ?? this.conversation;
-    if (!actions || !this.conversation) return [];
-
-    // The first turn of a process: since the last answer of the one before.
+  // Since when what happened elsewhere is news: the turn before; in the first
+  // one of a process, the last answer of the process before.
+  private async since(): Promise<string> {
+    const { db, session } = this.init;
     const since = this.newsSince ?? (await listMessages(db, session.id)).filter((m) => m.author === RONIN).at(-1)?.createdAt ?? session.startedAt;
     this.newsSince = new Date().toISOString();
+
+    return since;
+  }
+
+  private async chatTalk(since: string | null): Promise<string | null> {
+    const { session, talk } = this.init;
+    if (!talk) return null;
+
+    return talk(since).catch((error: unknown) => {
+      log.error(`spec ${session.issueKey}: no se pudo leer el chat del issue`, error);
+
+      return null;
+    });
+  }
+
+  // How the cards this spec left ended since its last answer (#1086), in the
+  // issue's conversation the last message named.
+  private async news(taken: SpecMessage[], since: string): Promise<string[]> {
+    const { session, actions } = this.init;
+    this.conversation = [...taken].reverse().find((m) => m.offered)?.offered?.conversation ?? this.conversation;
+    if (!actions || !this.conversation) return [];
 
     return actions.news(this.conversation, since).catch((error: unknown) => {
       log.error(`spec ${session.issueKey}: no se pudo leer cómo terminaron sus tarjetas`, error);
