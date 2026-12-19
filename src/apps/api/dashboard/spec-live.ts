@@ -2,21 +2,26 @@ import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { randomBytes } from 'node:crypto';
 import { getDb, type Db } from '@platform/db/db.js';
-import { eventHub } from '@platform/events/bus.js';
+import { eventHub, type LiveEvent } from '@platform/events/bus.js';
 import { log } from '@platform/logger.js';
 import { sees } from '@domains/access/access.js';
 import { can } from '@domains/access/team.js';
 import { refusal } from '@domains/access/visible.js';
 import type { DashboardEnv } from '@domains/access/types.js';
+import { CHAT_ACTION_EVENT } from '@domains/chat/actions/store.js';
+import { CHAT_EVENT } from '@domains/chat/constants.js';
 import { wake } from '@domains/spec/lifecycle.js';
-import { addAsk, listAsks, type AskPick, type PrototypeAsk } from '@domains/spec/prototype-asks.js';
+import { addAsk, listAsks, type AskPick } from '@domains/spec/prototype-asks.js';
 import { getPrototype } from '@domains/spec/prototypes.js';
 import { getSession, SPEC_EVENT, type SpecSession } from '@domains/spec/store.js';
+import { conversationOf } from '@domains/spec/talk.js';
 import type { SpecPrototype } from '@domains/spec/types.js';
+import { talkOf, type Talk } from './chat/view.js';
+import { joined } from './spec/thread.js';
 
 // «Ajustar en vivo» a spec's prototype (#931), under /api/spec/<id>/prototypes/<n>/live:
 //   GET  …/live          the prototype's page, with the chat of src/apps/live over it
-//   GET  …/live/state    what the chat shows
+//   GET  …/live/state    what the chat shows: the issue's conversation, the dashboard's own
 //   GET  …/live/events   the same, every time it changes (SSE)
 //   POST …/live/ask      { text, pick? } a change: the spec's process makes it
 // The page is the prototype's HTML on the dashboard's origin: its own scripts
@@ -37,38 +42,39 @@ async function found(c: Context<DashboardEnv>): Promise<Ref | null> {
   return prototype?.html ? { db, session, prototype } : null;
 }
 
-const asked = (a: PrototypeAsk) => ({
-  n: Number(a.id),
-  text: a.text,
-  pick: a.pick,
-  status: a.status === 'queued' ? 'queued' : a.status,
-  steps: [],
-  reply: a.reply,
-  version: a.version,
-  startedAt: a.createdAt,
-  endedAt: a.endedAt,
-});
+// What the chat reads: the issue's conversation, the chat's, the spec's and
+// what was asked of its prototypes, and this prototype's.
+export interface ProtoChatView extends Talk {
+  // Who looks: their messages go on the right.
+  me: string;
+  // They may ask for changes: the spec goes on, and they may write in its repo.
+  edits: boolean;
+  // The spec ended: the prototype stays as it is.
+  closed: boolean;
+  // A change is being made, to any of the spec's prototypes: the next one waits for it.
+  working: boolean;
+  proto: { n: number; issue: string; version: number };
+}
 
-// What the chat reads: the shape of a live preview's (src/apps/live), with the prototype's.
-export async function liveView(db: Db, session: SpecSession, prototype: SpecPrototype, login: string, writes: boolean) {
-  const asks = await listAsks(db, session.id, prototype.n);
-  const working = asks.find((a) => a.status === 'working');
+async function liveView(db: Db, session: SpecSession, prototype: SpecPrototype, login: string, writes: boolean): Promise<ProtoChatView> {
+  const closed = session.status === 'closed';
+  const conversation = await conversationOf(db, session);
+  const [talk, asks] = await Promise.all([talkOf(db, conversation, login).then((t) => joined(db, t, session)), listAsks(db, session.id)]);
 
   return {
-    id: `${session.id}:${prototype.n}`,
-    kind: 'prototype',
-    owner: login,
-    role: writes && session.status !== 'closed' ? 'owner' : 'viewer',
-    status: session.status === 'closed' ? 'closed' : 'open',
-    ended: session.status === 'closed' ? { outcome: 'closed', message: 'Este spec ya terminó: el prototipo queda como está.' } : null,
-    working: working ? { n: Number(working.id), step: null, steps: 0, startedAt: working.createdAt } : null,
-    requests: asks.map(asked),
+    ...talk,
+    me: login,
+    edits: writes && !closed,
+    closed,
+    working: asks.some((a) => a.status === 'working'),
     proto: { n: prototype.n, issue: session.issueKey, version: prototype.version },
-    notices: [],
-    files: [],
-    heldBy: null,
   };
 }
+
+// What changes the conversation: the spec's side says its session; the chat's, the issue.
+const concerns = (event: LiveEvent, session: SpecSession): boolean =>
+  (event.type === SPEC_EVENT && event.session === session.id) ||
+  ((event.type === CHAT_EVENT || event.type === CHAT_ACTION_EVENT) && Array.isArray(event.items) && event.items.includes(session.item));
 
 // The prototype's HTML with the chat's loader at its end.
 function livePage(html: string, api: string, version: number, nonce: string): string {
@@ -115,7 +121,7 @@ export function specLiveRoutes(hub: () => ReturnType<typeof eventHub> = eventHub
         let wakeUp: (() => void) | null = null;
         let open = true;
         const unsubscribe = live.subscribe((event) => {
-          if (event.type !== SPEC_EVENT || event.session !== session.id) return;
+          if (!concerns(event, session)) return;
           dirty = true;
           wakeUp?.();
         });

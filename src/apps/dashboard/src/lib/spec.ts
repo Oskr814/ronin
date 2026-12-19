@@ -12,9 +12,11 @@ export type SpecSession = Read['session'];
 export type SpecMessage = Read['messages'][number];
 // A prototype asked for in the conversation (#801).
 export type SpecPrototype = Read['prototypes'][number];
+// A change asked live to a prototype (#931), or ronin's answer to it.
+export type SpecAsk = Read['asks'][number];
 // The item's conversation: none until someone asks for its spec. Its last
 // messages, and how many came before them, until someone asks for them all.
-export type SpecConversation = { session: SpecSession | null; messages: SpecMessage[]; prototypes: SpecPrototype[]; earlier: number };
+export type SpecConversation = { session: SpecSession | null; messages: SpecMessage[]; prototypes: SpecPrototype[]; asks: SpecAsk[]; earlier: number };
 
 // What can be attached: what helps to talk over a spec, and what the agent can read (the API checks it too).
 export const ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.pdf,.md,.txt,.csv,.json';

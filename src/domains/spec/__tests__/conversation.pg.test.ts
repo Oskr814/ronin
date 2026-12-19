@@ -142,6 +142,31 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(now).toMatchObject({ agentSession: 'agent-session-1', agentMs: 1000 });
   });
 
+  it("tells the agent what was said in the issue's chat: all of it the first time, then what came after its last turn", async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    const files = new Set<string>();
+    const agent = new FakeAgent([{ reply: 'Listo.' }, { reply: 'Entendido.' }], files);
+    const since: Array<string | null> = [];
+    const talk = async (from: string | null) => {
+      since.push(from);
+
+      return since.length === 1 ? 'ana-dev (desde la preview, en /pedidos):\nEl botón más grande' : null;
+    };
+    const conversation = new SpecConversation({ db, session, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null, talk });
+
+    // Act
+    await addMessage(db, session, { author: 'ana-dev', text: 'Empieza', status: 'queued' });
+    await conversation.turn();
+    await addMessage(db, session, { author: 'ana-dev', text: 'Sigue', status: 'queued' });
+    await conversation.turn();
+
+    // Assert
+    expect(since).toEqual([null, expect.any(String)]);
+    expect(agent.asked[0]).toContain('<CHAT>\nana-dev (desde la preview, en /pedidos):\nEl botón más grande\n</CHAT>');
+    expect(agent.asked[1]).not.toContain('<CHAT>');
+  });
+
   it('throws away what the agent writes outside the spec folder, and tells it with the next turn', async () => {
     // Arrange
     const session = await createSession(db, newSession());

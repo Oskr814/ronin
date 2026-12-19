@@ -102,23 +102,6 @@ export async function updateMessage(db: Db, session: Pick<SpecSession, 'id' | 'r
   changed(db, session);
 }
 
-// A notice of ronin that grows (#931): notice `n` with this text if it's still the last message, a new one otherwise. Its number.
-export async function noticeAtEnd(db: Db, session: Pick<SpecSession, 'id' | 'repo' | 'issue'>, text: string, n: number | null): Promise<number> {
-  if (n !== null) {
-    const last = await db
-      .selectFrom('spec_messages')
-      .select((e) => e.fn.max('n').as('n'))
-      .where('session_id', '=', session.id)
-      .executeTakeFirst();
-    if (Number(last?.n) === n) {
-      await updateMessage(db, session, n, { text });
-      return n;
-    }
-  }
-
-  return addMessage(db, session, { author: RONIN, text, status: 'notice' });
-}
-
 export async function listMessages(db: Db, sessionId: string): Promise<SpecMessage[]> {
   const rows = await db.selectFrom('spec_messages').selectAll().where('session_id', '=', sessionId).orderBy('n').execute();
 

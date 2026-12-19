@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Composer } from '@ui/components/conversation/Composer.js';
 import type { Pick } from '../frame.js';
 import { post, Refused, sendMessage, type LiveChatView, type Mode } from './api.js';
+import { PickButton, Picked } from './Panel.js';
 
 // The box under the preview's chat (#1084), the conversation's own
 // (ui/components/conversation/Composer.tsx): what's written goes with the
@@ -101,18 +102,7 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
         canSend={draft.trim().length > 0}
         {...(working && conversation ? { onStop: () => void act(() => post(`chat/${encodeURIComponent(conversation)}/stop`)) } : {})}
         error={error}
-        files={
-          picked && (
-            <div className="refs crefs">
-              <span className="ref preview" title={[picked.component, picked.file].filter(Boolean).join(' · ')}>
-                <span>{picked.label}</span>
-                <button type="button" aria-label={`Quitar ${picked.label}`} onClick={onUnpick}>
-                  ×
-                </button>
-              </span>
-            </div>
-          )
-        }
+        files={picked && <Picked pick={picked} onUnpick={onUnpick} />}
         pills={
           live.edits && (
             <select className="cv-pill" aria-label="Modo" value={chosen} onChange={(e) => setChosen(e.target.value as Mode)}>
@@ -121,20 +111,7 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
             </select>
           )
         }
-        actions={
-          <button
-            type="button"
-            className="cv-icon"
-            aria-pressed={picking}
-            title="Elegir un elemento de la página (E)"
-            aria-label="Elegir un elemento de la página"
-            onClick={onPick}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 4l7 17 2.5-7.5L21 11z" />
-            </svg>
-          </button>
-        }
+        actions={<PickButton picking={picking} onPick={onPick} />}
       />
     </div>
   );

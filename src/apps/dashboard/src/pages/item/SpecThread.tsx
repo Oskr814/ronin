@@ -8,6 +8,7 @@ import { ago, useNow } from '@ui/time.js';
 import type { Pair } from '@ui/components/Compare.js';
 import { Pairs } from '@apps/dashboard/src/pages/requests/components/Pairs.js';
 import { Card } from '@ui/components/conversation/Card.js';
+import { Ask } from './components/SpecThread/Ask.js';
 import { Composer } from './components/SpecThread/Composer.js';
 import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
@@ -25,16 +26,25 @@ import { PrototypePage } from './components/SpecThread/PrototypePage.js';
 
 export type SpecShown = SpecConversation & { session: SpecSession };
 
+// What goes among the spec's messages, by when: a prototype, a change asked live to one, the chat's.
+interface Inserted {
+  at: string;
+  node: ReactNode;
+}
+
 export const specGoesOn = (spec: SpecShown | null): spec is SpecShown => spec !== null && spec.session.status !== 'closed';
 
 export function SpecMessages({
   item,
   spec,
+  among = [],
   below,
   beforeEarlier,
 }: {
   item: SnapshotItem;
   spec: SpecShown;
+  // What was written in the issue's chat while the spec went on, by when.
+  among?: Inserted[];
   // What goes after a message: the chat's cards ronin asked for in that answer (#1086).
   below?: (n: number) => ReactNode;
   // Before the earlier ones come in above: where the column keeps what was being read (#1121).
@@ -43,7 +53,14 @@ export function SpecMessages({
   const w = useWords()(item.repo);
   const [loading, setLoading] = useState(false);
   const { session, messages } = spec;
-  const prototypes = spec.prototypes ?? [];
+  const inserted: Inserted[] = [
+    ...(spec.prototypes ?? []).map((p) => ({ at: p.createdAt, node: <PrototypeCard key={`p${p.n}`} p={p} session={session} /> })),
+    ...(spec.asks ?? []).map((m) => ({ at: m.at, node: <Ask key={m.id} m={m} item={item.id} repo={item.repo} /> })),
+    ...among,
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  // What goes between message `i` and the one before it; with none left, after the last.
+  const before = (i: number) =>
+    inserted.filter((x) => (i >= messages.length || x.at <= messages[i]!.createdAt) && (i === 0 || x.at > messages[i - 1]!.createdAt)).map((x) => x.node);
   const earlier = async () => {
     beforeEarlier?.();
     setLoading(true);
@@ -65,20 +82,12 @@ export function SpecMessages({
       )}
       {messages.map((m, i) => (
         <Fragment key={`s${m.n}`}>
-          {prototypes
-            .filter((p) => p.createdAt <= m.createdAt && (i === 0 || p.createdAt > messages[i - 1]!.createdAt))
-            .map((p) => (
-              <PrototypeCard key={`p${p.n}`} p={p} session={session} />
-            ))}
+          {before(i)}
           <Message m={m} session={session} item={item} last={i === lastAnswer(messages)} />
           {below?.(m.n)}
         </Fragment>
       ))}
-      {prototypes
-        .filter((p) => !messages.length || p.createdAt > messages.at(-1)!.createdAt)
-        .map((p) => (
-          <PrototypeCard key={`p${p.n}`} p={p} session={session} />
-        ))}
+      {before(messages.length)}
       <End session={session} />
     </>
   );

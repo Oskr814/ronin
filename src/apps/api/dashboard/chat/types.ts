@@ -1,4 +1,5 @@
 import type { Message } from '@ui/components/conversation/types.js';
+import type { PrototypeRefShown } from '@ui/components/conversation/ref-label.js';
 import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
 
 export type { ChatRef, CommentRef, PreviewElement, PreviewRef } from '@domains/chat/types.js';
@@ -40,8 +41,12 @@ export interface ChatBlockView {
   excerpt: string | null;
 }
 
+// What a message points at: what a person adds to theirs, or the spec's prototype they asked it on (#931).
+export type ShownRef = ChatRef | PrototypeRefShown;
+
 // A message as every conversation with ronin shows it, and what's the chat's own.
 export interface ChatMessageView extends Message {
+  // Its number in the chat; 0, one of the issue's spec or its prototypes (spec/thread.ts).
   n: number;
   // Who wrote it; null for ronin's and the conversation's own lines.
   login: string | null;
@@ -49,7 +54,7 @@ export interface ChatMessageView extends Message {
   replyTo: number | null;
   mode?: ChatMode;
   skill?: string;
-  refs?: ChatRef[];
+  refs?: ShownRef[];
   card?: ChatCard;
   // A preview that didn't come up (#1082): its log and Volver a intentar.
   preview?: ChatPreviewFailure;

@@ -44,6 +44,7 @@ vi.mock('@domains/review/companion/launch.js', async (importOriginal) => ({
 
 const { liveRelayRoutes } = await import('./live-relay.js');
 const { openConversation, addMessage } = await import('@domains/chat/store.js');
+const { createSession, addMessage: addSpecMessage } = await import('@domains/spec/store.js');
 
 const member = (acciones = true): Access => ({
   admin: false,
@@ -77,6 +78,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the preview's chat, through its process", (
     live = LIVE;
     await db!.deleteFrom('pr_changes').execute();
     await db!.deleteFrom('conversations').execute();
+    await db!.deleteFrom('spec_sessions').execute();
   });
 
   it("writes in the conversation of the issue and its PR, whatever item or conversation came, and reads it as the dashboard's", async () => {
@@ -95,6 +97,35 @@ describe.skipIf(!TEST_DATABASE_URL)("the preview's chat, through its process", (
     expect(view.live).toMatchObject({ item: `${REPO}#51`, edits: true, held: null, unsent: { count: 0, by: null }, cards: ['preview', 'preview-stop'] });
     const items = await db!.selectFrom('conversation_items').select(['item', 'conversation_id']).where('conversation_id', '=', view.id!).execute();
     expect(items.map((i) => i.item).sort()).toEqual([`${REPO}#12`, `${REPO}#51`]);
+  });
+
+  it("shows what was said in the issue's spec with the rest, and what's written here stays in the chat", async () => {
+    // Arrange
+    const session = await createSession(db!, {
+      repo: REPO,
+      issue: '12',
+      issueNumber: 12,
+      issueKey: `${REPO}#12`,
+      workId: null,
+      item: `${REPO}#12`,
+      appName: null,
+      requestedBy: 'luis-qa',
+      branch: 'ronin/12/spec',
+      specDir: 'docs/ronin/specs/2026-12-01-carrito',
+    });
+    await addSpecMessage(db!, session, { author: 'luis-qa', text: 'El botón lleva el total', status: 'done' });
+
+    // Act
+    await write({});
+    const view = await read();
+    const inSpec = await db!.selectFrom('spec_messages').select('n').where('session_id', '=', session.id).execute();
+
+    // Assert
+    expect(view.messages.map((m) => [m.login, m.text])).toEqual([
+      ['luis-qa', 'El botón lleva el total'],
+      ['ana-dev', 'Que el botón diga «Pagar»'],
+    ]);
+    expect(inSpec).toHaveLength(1);
   });
 
   it('lets only who could change the branch do it: someone else with changes not sent asks, and who has no actions reads', async () => {

@@ -20,6 +20,8 @@ import { finishAsk, takeAsk, type PrototypeAsk } from './prototype-asks.js';
 const MAX_HTML = 500_000;
 
 export interface PrototypeAgent {
+  // Whether the next turn starts its process: then it's told again what was said.
+  readonly starting?: boolean;
   ask(text: string, onStep: (line: string) => void): Promise<TurnResult>;
   stop(): Promise<void>;
 }
@@ -34,16 +36,16 @@ export interface PrototyperInit {
   // The app's folder in the repo, when the spec has an app.
   appPath: string | null;
   notice(text: string): Promise<void>;
-  // The mark of the changes asked live (#931): a new notice, or the text of notice `n`, if it's still the last message.
-  mark(text: string, n: number | null): Promise<number>;
+  // What was said in the issue's conversation after `since` (talk.ts); all of it, with null.
+  talk(since: string | null): Promise<string | null>;
 }
 
 export class SpecPrototyper {
   private queue: number[] = [];
   private running: Promise<void> | null = null;
   private warned = false;
-  // The live changes of one person to one prototype, while their mark is the last message.
-  private marking: { key: string; n: number; asks: string[] } | null = null;
+  // Until when the agent's process knows what was said: null, nothing yet.
+  private heard: string | null = null;
 
   constructor(private readonly p: PrototyperInit) {}
 
@@ -99,17 +101,6 @@ export class SpecPrototyper {
       ask,
       made.ok ? { status: 'done', reply: made.reply, version: made.version } : { status: 'failed', reply: made.reply, version: null },
     );
-    if (made.ok) await this.markAsk(ask, made.version);
-  }
-
-  // «persona ajustó en vivo el prototipo 1 (v3): …», one line for the changes in a row of the same person.
-  private async markAsk(ask: PrototypeAsk, version: number): Promise<void> {
-    const key = `${ask.author}:${ask.n}`;
-    const same = this.marking?.key === key ? this.marking : null;
-    const asks = [...(same?.asks ?? []), ask.text.split('\n')[0]!.slice(0, 120)];
-    const text = `${ask.author} ajustó en vivo el prototipo ${ask.n} (v${version}): ${asks.map((a) => `«${a}»`).join(', ')}. ronin lo lleva al spec con el próximo mensaje.`;
-    const n = await this.p.mark(text, same?.n ?? null);
-    this.marking = { key, n, asks };
   }
 
   private async make(
@@ -127,6 +118,8 @@ export class SpecPrototyper {
         await this.p.notice('La aplicación no tiene un DESIGN.md: el prototipo sigue su CSS. Con uno, sale más rápido y más parecido.');
       }
 
+      const now = new Date().toISOString();
+      const talk = await this.talk();
       const before = await ops.snapshot();
       const result = await agent.ask(
         prototypeText({
@@ -139,9 +132,11 @@ export class SpecPrototyper {
           appName: session.appName,
           design,
           appPath: this.p.appPath,
+          talk,
         }),
         () => {},
       );
+      if (result.ok) this.heard = now;
       // What it wrote outside the spec's folder goes: the spec's agent may be writing in it.
       const outside = (await ops.changedPaths(before, await ops.snapshot())).filter((path) => !path.startsWith(`${session.specDir}/`));
       if (outside.length) await ops.restore(before, outside);
@@ -162,6 +157,17 @@ export class SpecPrototyper {
 
       return { ok: false, reply: `No salió: ${why}.` };
     }
+  }
+
+  // What was said that the agent's process doesn't know. Without it, the change is made all the same.
+  private async talk(): Promise<string | null> {
+    if (this.p.agent.starting) this.heard = null;
+
+    return this.p.talk(this.heard).catch((error: unknown) => {
+      log.error(`spec ${this.p.session.issueKey}: no se pudo leer la conversación para el prototipo`, error);
+
+      return null;
+    });
   }
 
   // The app's design guide: in its folder, or at the repo's root.

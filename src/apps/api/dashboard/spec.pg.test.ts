@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
+import { addMessage as addChatMessage, openConversation } from '@domains/chat/store.js';
 import { createPrototype, savePrototypeVersion } from '@domains/spec/prototypes.js';
 import { getSession } from '@domains/spec/store.js';
 
@@ -161,12 +162,15 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     const made = await createPrototype(db!, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
     await savePrototypeVersion(db!, session, made.n, { html: '<html><body><main>La lista</main></body></html>', message: null });
     const base = `/${session.id}/prototypes/${made.n}/live`;
+    const conversation = await openConversation(db!, REPO, { item: session.item, kind: 'issue', related: [] });
+    await addChatMessage(db!, conversation, { kind: 'person', author: 'luis-qa', text: '¿Y en el celular?', status: 'done' });
 
     // Act
     const page = await live(base, { method: 'GET' });
     const refused = await live(`${base}/ask`, json({ text: 'En azul' }), 'luis-qa', member(false));
     const asked = await live(`${base}/ask`, json({ text: 'El total en azul', pick: { label: '<b> «Total»', selector: 'main > b' } }));
     const seen = (await (await live(`${base}/state`, { method: 'GET' }, 'luis-qa', member(false))).json()) as Record<string, unknown>;
+    const dashboard = (await (await call(`/?item=${encodeURIComponent(session.item)}`, { method: 'GET' })).json()) as { asks: unknown };
 
     // Assert
     const html = await page.text();
@@ -178,12 +182,17 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     );
     expect(refused.status).toBe(403);
     expect(asked.status).toBe(200);
+    // The issue's conversation, with what was asked here in it: the same in the dashboard.
+    const ask = { text: 'El total en azul', status: 'queued', refs: [{ kind: 'prototype', n: made.n, element: { label: '<b> «Total»' } }] };
     expect(seen).toMatchObject({
-      role: 'viewer',
-      status: 'open',
+      me: 'luis-qa',
+      edits: false,
+      closed: false,
+      working: false,
       proto: { n: made.n, issue: session.issueKey, version: 1 },
-      requests: [{ text: 'El total en azul', pick: { label: '<b> «Total»', selector: 'main > b' }, status: 'queued' }],
+      messages: [{ login: 'luis-qa', text: '¿Y en el celular?' }, ask],
     });
+    expect(dashboard.asks).toEqual([expect.objectContaining(ask)]);
   });
 
   it('serve a prototype in HTML isolated, its last version, and nothing for one without a page (#931)', async () => {

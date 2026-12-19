@@ -41,7 +41,7 @@ export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
 
   const ronin = m.fromAgent && !m.team;
   const mine = !m.fromAgent && !m.team;
-  const note = parts.note?.(m) ?? null;
+  const note = m.note ?? parts.note?.(m) ?? null;
   const said = m.status === 'working' ? (parts.working?.(m) ?? <Working steps={m.steps ?? []} since={m.at} />) : (parts.text(m) ?? <Empty m={m} />);
   // Who and when: a person's under their bubble, the team's above it; ronin's answer says neither.
   const who = !ronin && (

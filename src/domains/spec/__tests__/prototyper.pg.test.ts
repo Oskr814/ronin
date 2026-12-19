@@ -57,7 +57,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
     const session = await createSession(db, newSession());
     dir = await mkdtemp(join(root, 'checkout-'));
     const notices: string[] = [];
-    const marks: Array<{ text: string; n: number | null }> = [];
+    // Since when it asked what was said, each time.
+    const since: Array<string | null> = [];
     const restored: string[][] = [];
     if (opts.design) await writeFile(join(dir, 'DESIGN.md'), '# Diseño');
     const made = new SpecPrototyper({
@@ -72,13 +73,14 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
       },
       appPath: 'web',
       notice: async (text) => void notices.push(text),
-      mark: async (text, n) => {
-        marks.push({ text, n });
-        return n ?? marks.length;
+      talk: async (from) => {
+        since.push(from);
+
+        return from === null ? 'luis-qa:\nEl total va arriba' : null;
       },
     });
 
-    return { session, made, notices, restored, marks };
+    return { session, made, notices, restored, since };
   }
 
   it('writes a new one after the design guide, keeps it as its first version, and puts back what it wrote outside the spec', async () => {
@@ -161,10 +163,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
     });
   });
 
-  it('makes the changes asked live in order, each a version, marked in one line of the conversation for the spec agent', async () => {
+  it('makes the changes asked live in order, each a version, knowing what was said before, and the spec agent hears of them', async () => {
     // Arrange
     const { agent } = agentWriting([]);
-    const { session, made, marks } = await prototyper(agent, { design: true });
+    const { session, made, notices, since } = await prototyper(agent, { design: true });
     const file = `${session.specDir}/assets/prototipo-1.html`;
     const turns = agentWriting([
       { write: { [file]: '<main><b class="azul">Total</b></main>' }, reply: 'El total en azul.' },
@@ -184,15 +186,24 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
     expect(turns.asked[0]).toContain('Cambia el prototipo 1');
     expect(turns.asked[0]).toContain('El total en azul\n\nSeñaló en la página: <b> «Total» (main > b).');
     expect(await getPrototype(db, session.id, p.n)).toMatchObject({ version: 3, html: '<main><b class="azul grande">Total</b></main>' });
-    expect((await listAsks(db, session.id, p.n)).map((a) => [a.status, a.version, a.reply])).toEqual([
+    expect((await listAsks(db, session.id)).map((a) => [a.status, a.version, a.reply])).toEqual([
       ['done', 2, 'El total en azul.'],
       ['done', 3, 'Más grande.'],
     ]);
-    expect(marks).toEqual([
-      { text: 'ana-dev ajustó en vivo el prototipo 1 (v2): «El total en azul». ronin lo lleva al spec con el próximo mensaje.', n: null },
-      { text: 'ana-dev ajustó en vivo el prototipo 1 (v3): «El total en azul», «Más grande». ronin lo lleva al spec con el próximo mensaje.', n: 1 },
+    // The second one only hears what came after the first.
+    expect(turns.asked[0]).toContain('luis-qa:\nEl total va arriba');
+    expect(turns.asked[1]).not.toContain('luis-qa');
+    expect(since).toEqual([null, expect.any(String)]);
+    expect(notices).toEqual([]);
+    expect(await takeUntoldAsks(db, session.id)).toEqual([
+      {
+        n: p.n,
+        asks: [
+          { author: 'ana-dev', text: 'El total en azul', reply: 'El total en azul.' },
+          { author: 'ana-dev', text: 'Más grande', reply: 'Más grande.' },
+        ],
+      },
     ]);
-    expect(await takeUntoldAsks(db, session.id)).toEqual([{ n: p.n, asks: ['El total en azul', 'Más grande'] }]);
     expect(await takeUntoldAsks(db, session.id)).toEqual([]);
   });
 });

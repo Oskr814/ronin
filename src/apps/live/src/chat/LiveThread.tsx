@@ -8,22 +8,37 @@ import type { ChatMessageView, LiveChatView } from './api.js';
 import { LiveCard } from './LiveCard.js';
 import { Text } from './Text.js';
 
-// The conversation's messages in the preview (#1084), as the dashboard's
-// column draws them (shell/context/ChatThread.tsx): a person's in a bubble
+// The conversation's messages over a preview (#1084) or a prototype (#931),
+// as the dashboard's column draws them (shell/context/ChatThread.tsx): a person's in a bubble
 // with what it points at above it, ronin's as text with its steps folded,
 // its cards among them, and the block of its work where it blocked.
 
 const time = (at: string) => new Date(at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
 
-export function LiveThread({ view, lost, onChanged }: { view: LiveChatView; lost: boolean; onChanged: () => void }) {
+export interface LiveThreadProps {
+  talk: Pick<LiveChatView, 'messages' | 'actions' | 'more'>;
+  // Its work waits on a person (#1085).
+  blocked?: LiveChatView['blocked'];
+  me: string;
+  // The cards confirmed here, by their action; the rest, in the dashboard, at `dashboard`.
+  cards?: string[];
+  dashboard?: string | null;
+  // With nothing said yet.
+  hello: string;
+  writes: boolean;
+  lost: boolean;
+  onChanged: () => void;
+}
+
+export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = null, hello, writes, lost, onChanged }: LiveThreadProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  const last = view.messages.at(-1);
+  const last = talk.messages.at(-1);
   // At the end, it stays at the end as messages come; read higher up, it stays there.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [last?.id, last?.status, last?.steps?.length, last?.text.length, view.actions.length]);
+  }, [last?.id, last?.status, last?.steps?.length, last?.text.length, talk.actions.length]);
   // The box grows (an element pointed at, a longer text) and the messages' room shrinks: the end stays in sight.
   useEffect(() => {
     const el = scroller.current;
@@ -37,8 +52,7 @@ export function LiveThread({ view, lost, onChanged }: { view: LiveChatView; lost
     return () => keep.disconnect();
   }, []);
 
-  const live = view.live;
-  const refs = new Map(view.messages.map((m) => [m.id, (m.refs ?? []) as RefShown[]]));
+  const refs = new Map(talk.messages.map((m) => [m.id, (m.refs ?? []) as RefShown[]]));
   const parts: ThreadParts = {
     when: time,
     note: waitNote,
@@ -62,14 +76,10 @@ export function LiveThread({ view, lost, onChanged }: { view: LiveChatView; lost
         atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
     >
-      {view.messages.length === 0 && (
+      {talk.messages.length === 0 && (
         <div className="hello">
-          <p>
-            {live.edits
-              ? 'Pide un cambio y lo ves aquí en unos segundos. La conversación es la del tablero: lo que se escribe en uno se ve en el otro.'
-              : 'Todavía nadie escribió en esta conversación.'}
-          </p>
-          {view.canWrite && (
+          <p>{hello}</p>
+          {writes && (
             <p className="m">
               Para señalar algo de la página, usa el puntero o <kbd>E</kbd>. Para ocultar el chat, o volver a mostrarlo, <kbd>Alt</kbd> <kbd>Shift</kbd>{' '}
               <kbd>R</kbd>.
@@ -78,18 +88,12 @@ export function LiveThread({ view, lost, onChanged }: { view: LiveChatView; lost
         </div>
       )}
       <Thread label="Mensajes con ronin">
-        {view.more && <div className="chat-mark">Los mensajes anteriores están en el tablero</div>}
-        {interleave(view.messages, view.actions, view.blocked).map((entry) =>
+        {talk.more && <div className="chat-mark">Los mensajes anteriores están en el tablero</div>}
+        {interleave(talk.messages, talk.actions, blocked).map((entry) =>
           entry.kind === 'message' ? (
-            <MessageView key={entry.m.id} m={shown(entry.m, live.me)} parts={parts} />
+            <MessageView key={entry.m.id} m={shown(entry.m, me)} parts={parts} />
           ) : entry.kind === 'card' ? (
-            <LiveCard
-              key={`card-${entry.card.id}`}
-              card={entry.card}
-              here={live.cards.includes(entry.card.action)}
-              dashboard={live.dashboard}
-              onAnswered={onChanged}
-            />
+            <LiveCard key={`card-${entry.card.id}`} card={entry.card} here={cards.includes(entry.card.action)} dashboard={dashboard} onAnswered={onChanged} />
           ) : (
             <div key="blocked" className="chat-mark note">
               {entry.block.reason ?? 'ronin espera a una persona para seguir.'}

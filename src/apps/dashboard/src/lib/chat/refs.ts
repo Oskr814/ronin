@@ -1,21 +1,22 @@
 import { changed } from '@apps/dashboard/src/shell/state.js';
 import { revealChat } from '@apps/dashboard/src/shell/state/chat.js';
-import type { ChatRef, CommentRef } from '@apps/api/dashboard/chat/types.js';
+import type { ChatRef, CommentRef, ShownRef } from '@apps/api/dashboard/chat/types.js';
 import { refLabel, refTitle } from '@ui/components/conversation/ref-label.js';
 
 // What the person adds to the chat from the page (#1080): a comment with a
 // click, lines by selecting them. Per item, until the message goes; a chip
 // in the box each, and marked on the page. Hovering a chip lights it there.
 
-export type { ChatRef, CommentRef };
+export type { ChatRef, CommentRef, ShownRef };
 
 const MAX = 20;
 const added = new Map<string, ChatRef[]>();
 let lit: string | null = null;
 
-export function refKey(r: ChatRef): string {
+export function refKey(r: ShownRef): string {
   if (r.kind === 'comment') return `c:${r.id}`;
   if (r.kind === 'preview') return `p:${r.page}:${r.element?.selector ?? r.element?.label ?? ''}`;
+  if (r.kind === 'prototype') return `t:${r.n}:${r.element?.label ?? ''}`;
 
   return `l:${r.path}:${r.from}-${r.to}`;
 }
