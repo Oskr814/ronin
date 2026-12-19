@@ -1353,8 +1353,11 @@ select,
   color: var(--ink);
   text-decoration: underline;
 }
+/* The title keeps room: where the center is narrow (the chat beside it), the
+   buttons (.hbtns) drop below it, all together. */
 .head .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s-3);
   margin-top: var(--s-1);
@@ -1364,7 +1367,7 @@ select,
   font-size: 19px;
   font-weight: 600;
   line-height: 1.3;
-  flex: 1;
+  flex: 1 1 320px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -4578,7 +4581,8 @@ details.sec li {
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--panel);
-  scroll-margin-top: 48px;
+  /* Under the toolbar, as tall as it is now (files/toolbarHeight.ts): in a narrow center it takes two rows. */
+  scroll-margin-top: var(--ftool-h, 48px);
 }
 /* Out of view, the browser neither lays out nor paints a card (#504): a PR with hundreds of files laid out all of them on every card drawn. Its last size stands for it. */
 .fcards > .fcard {
@@ -4587,7 +4591,7 @@ details.sec li {
 }
 .fcard > header {
   position: sticky;
-  top: 41px;
+  top: var(--ftool-h, 48px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -5684,6 +5688,8 @@ table.fdiff td.asked {
     padding: var(--s-2) 0 var(--s-6);
   }
   .fcard {
+    /* The toolbar goes by: what stays on top is the page's Volver. */
+    scroll-margin-top: 48px;
     border-radius: 0;
     border-left: 0;
     border-right: 0;
@@ -9937,22 +9943,20 @@ select.aj-in {
     display: none;
   }
 }
-/* with the decisions, the title keeps room: they drop below it if they don't fit,
-   all together with Acciones and to the right, where a dialog has room to open */
-.head .row:has(.dwrap) {
-  flex-wrap: wrap;
-}
-.head .row:has(.dwrap) h1 {
-  flex: 1 1 320px;
-}
+/* the head's buttons: to the right, where a dialog has room to open */
 .hbtns {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s-2);
   align-items: center;
+  justify-content: flex-end;
   margin-left: auto;
   position: relative;
   flex: none;
   max-width: 100%;
+}
+.hbtns:empty {
+  display: none;
 }
 .hbtns .dwrap {
   position: static;
