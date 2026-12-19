@@ -58,6 +58,29 @@ export interface ChatMessageView extends Message {
   card?: ChatCard;
   // A preview that didn't come up (#1082): its log and Volver a intentar.
   preview?: ChatPreviewFailure;
+  // An analysis asked here ended (#1149): how many findings it left, a chip to each.
+  findings?: ChatFindingsLeft;
+}
+
+// A finding as a chip of the chat goes to it: where it is.
+export interface FindingPlace {
+  id: string;
+  path: string;
+  line: number;
+}
+
+// What ronin says when an analysis asked in the chat ends (#1149, part 3).
+export interface ChatFindingsLeft {
+  // The findings it left open; the first in the order it found them, the gravest.
+  count: number;
+  first?: FindingPlace;
+  // Its possible errors, said first.
+  bugs: FindingPlace[];
+  // What the person asked to look at above all, and how many are about it.
+  focus?: string;
+  onFocus?: number;
+  // It couldn't: why.
+  error?: string;
 }
 
 // What a failed preview's message keeps, and the page draws under it.

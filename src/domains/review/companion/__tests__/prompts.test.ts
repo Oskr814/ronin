@@ -39,6 +39,21 @@ describe('asking the companion to present its PR', () => {
     expect(text).not.toMatch(/el clon está/);
     expect(open).toMatch(/con el diff que viene abajo/);
   });
+
+  it('asks to look first at what the person asked for in the chat, and to mark the findings about it (#1149)', () => {
+    // Arrange
+    const base = { headSha: 'abc1234', cloneAt: 'abc1234', files: [], diff: '', resumed: false };
+
+    // Act
+    const asked = presentText({ ...base, focus: 'las validaciones\n de los cupones' });
+    const plain = presentText(base);
+
+    // Assert
+    expect(asked).toContain('La persona pidió fijarse sobre todo en: las validaciones de los cupones.');
+    expect(asked).toContain('"focus": true');
+    expect(plain).not.toMatch(/fijarse sobre todo/);
+    expect(plain).not.toContain('\n\n\n');
+  });
 });
 
 // #898, part 6: a change asked of the companion, which edits the clone this time.

@@ -32,16 +32,39 @@ export interface PrototypeRefShown {
   element?: { label: string };
 }
 
-export type RefShown = PreviewRefShown | CodeRefShown | CommentRefShown | PrototypeRefShown;
+// A finding on the PR's code (#1149, part 3), added from its card in Archivos.
+export interface FindingRefShown {
+  kind: 'finding';
+  id: string;
+  path: string;
+  from: number;
+  // Its kind: bug, risk…
+  finding: string;
+  title: string;
+}
+
+export type RefShown = PreviewRefShown | CodeRefShown | CommentRefShown | PrototypeRefShown | FindingRefShown;
+
+// What each kind of finding is called (#1149), from the gravest.
+export const FINDING_NAMES: Record<string, string> = {
+  bug: 'posible error',
+  risk: 'riesgo',
+  behavior: 'cambio de comportamiento',
+  decision: 'decisión',
+  assumption: 'supuesto',
+  shortcut: 'atajo',
+  covered: 'abordado',
+};
 
 const base = (path: string) => path.split('/').at(-1) ?? path;
 const lines = (from: number, to: number) => (from === to ? `${from}` : `${from}–${to}`);
 const WHERE: Record<CommentRefShown['source'], string> = { thread: '', comment: 'comentario general', review: 'review' };
 
 // «ana-qa · cart.ts:12», «ana-qa · comentario general», «cart.ts:10–12»,
-// «‹button› «Guardar»», «Preview · /pedidos», or «Prototipo 1 · ‹b› «Total»».
+// «coupon.ts:3 · posible error», «‹button› «Guardar»», «Preview · /pedidos», or «Prototipo 1 · ‹b› «Total»».
 export function refLabel(r: RefShown): string {
   if (r.kind === 'code') return `${base(r.path)}:${lines(r.from, r.to)}`;
+  if (r.kind === 'finding') return `${base(r.path)}:${r.from} · ${FINDING_NAMES[r.finding] ?? r.finding}`;
   if (r.kind === 'preview') return r.element ? r.element.label : `Preview · ${r.page}`;
   if (r.kind === 'prototype') return [`Prototipo ${r.n}`, r.element?.label].filter(Boolean).join(' · ');
 
@@ -54,6 +77,7 @@ export function refLabel(r: RefShown): string {
 export function refTitle(r: RefShown): string {
   if (r.kind === 'comment') return r.said.at(-1)?.body ?? '';
   if (r.kind === 'code') return `${r.path}:${lines(r.from, r.to)}`;
+  if (r.kind === 'finding') return `${r.title}\n${r.path}:${r.from}`;
   if (r.kind === 'prototype') return 'Pedido en «Ajustar en vivo»';
 
   const from = [r.element?.component, r.element?.file].filter(Boolean).join(' · ');

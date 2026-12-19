@@ -35,7 +35,30 @@ export type ChatStatus = 'queued' | 'told' | 'taken' | 'working' | 'done' | 'fai
 // What a message refers to (#1080). Lines, by where they are. A comment, by
 // its id and with what the person saw of it: ronin reads it as data, and
 // what it does with it (reply, resolve) reads the change again.
-export type ChatRef = CommentRef | PreviewRef | { kind: 'code'; path: string; from: number; to: number; sha: string };
+export type ChatRef = CommentRef | PreviewRef | FindingRef | { kind: 'code'; path: string; from: number; to: number; sha: string };
+
+// A finding on the PR's code (#1149, part 3), added from its card in
+// Archivos: what the agent needs to talk about it without going to look.
+// The API fills it from the finding kept; only `around` comes from the page.
+export interface FindingRef {
+  kind: 'finding';
+  id: string;
+  pr: number;
+  path: string;
+  side: 'new' | 'old';
+  from: number;
+  to: number;
+  // Its kind (bug, risk…): the agent reads it, the chip names it.
+  finding: string;
+  title: string;
+  text: string;
+  // The piece of its first line it's about; none, the whole line.
+  snippet?: string;
+  // The head it was last placed at.
+  sha: string;
+  // A few lines of the diff around it, as the page showed them.
+  around?: string;
+}
 
 // Written from the preview (#1084): the app's page the person was on, and the
 // element of it they pointed at. Its text is the app's: data for ronin.

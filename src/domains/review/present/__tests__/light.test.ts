@@ -115,6 +115,25 @@ describe('the light presentation', () => {
     expect(p.dropped.filter((d) => d.includes('pasa del tope de 8'))).toHaveLength(4);
   });
 
+  it('keeps which findings are about what the person asked to look at (#1149)', () => {
+    // Arrange
+    const reply = JSON.stringify({
+      findings: [
+        { path: 'src/orders.ts', from: 2, kind: 'bug', title: 'La fecha', text: 'Vence un día antes.', focus: true },
+        { path: 'src/orders.ts', from: 3, kind: 'risk', title: 'Otro', text: 'Nada que ver.', focus: 'sí' },
+      ],
+    });
+
+    // Act
+    const p = parseLight(reply, FILES);
+
+    // Assert
+    expect(p.findings.map((f) => [f.title, f.focus])).toEqual([
+      ['La fecha', true],
+      ['Otro', undefined],
+    ]);
+  });
+
   it('keeps the suggested questions on a file of the PR, up to five', () => {
     const asked = Array.from({ length: 7 }, (_, i) => ({ question: `¿Pregunta ${i}?`, path: 'src/orders.ts', from: 3, to: 4 }));
     const reply = JSON.stringify({ questions: [{ question: '¿Y este?', path: 'src/fuera.ts' }, ...asked] });

@@ -9,6 +9,7 @@ import { cardOf } from './card.js';
 import { aimDelegate, delegatedItem } from './delegate.js';
 import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
+import { isAnalyze, runAnalyze } from './analyze.js';
 import { runChatAction } from './execute.js';
 import { isReadAction, readFor } from './reads.js';
 import { allPending, repliesText } from './replies.js';
@@ -83,6 +84,15 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
     if (of.card) return leaveCard(db, row.id, await issuesCard(db, checked, madeOf(row.input.made)), null);
 
     return atOnce(db, row, () => runWorkspaceAction(person, row, checked, wake));
+  }
+
+  // Analizar este PR (#1149): no button of the page offers it.
+  if (isAnalyze(row)) {
+    const analyzed = await runAnalyze(db, row, person);
+
+    return 'why' in analyzed
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: analyzed.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: analyzed.result });
   }
 
   const checked = await checkChatAction(row, person);

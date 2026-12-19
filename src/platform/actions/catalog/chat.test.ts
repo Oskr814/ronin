@@ -45,6 +45,21 @@ describe("the chat's actions", () => {
     expect(ok).toEqual({ name: 'pr.request-changes', input: { body: 'Falta el caso de un cliente sin pedidos.' } });
   });
 
+  it('analyze a PR with what to look at, in the person’s words and nothing else (#1149)', async () => {
+    // Act
+    const plain = await validateAction(chat, 'pr.analyze', {});
+    const focused = await validateAction(chat, 'pr.analyze', { focus: '  las validaciones de fechas ' });
+    const long = await refusal(validateAction(chat, 'pr.analyze', { focus: 'a'.repeat(301) }));
+    const number = await refusal(validateAction(chat, 'pr.analyze', { number: 27 }));
+
+    // Assert
+    expect(plain).toEqual({ name: 'pr.analyze', input: {} });
+    expect(focused.input).toEqual({ focus: 'las validaciones de fechas' });
+    expect(long).toContain('focus');
+    expect(number).not.toBe('aceptada');
+    expect(CHAT_ACTION_OF['pr.analyze']).toEqual({ action: 'analyze', card: false });
+  });
+
   it('mark which held answer is about the change, only with true (#1121)', async () => {
     // Arrange
     const replies = (change: unknown) => ({ replies: [{ comment: 'review-comment:7', text: 'Listo.', change }], after: 'send' });

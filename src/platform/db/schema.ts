@@ -620,6 +620,9 @@ export interface PrPresentationsTable {
   requested_by: string;
   requested_at: Stamp;
   finished_at: MaybeStamp;
+  // Asked for in the chat (#1149, part 3): what to look at above all, and the conversation it was asked in.
+  focus: string | null;
+  asked_in: string | null;
 }
 
 // A finding anchored to a PR's code (domains/review/findings, #1149): its

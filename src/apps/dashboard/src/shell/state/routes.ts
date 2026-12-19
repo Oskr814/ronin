@@ -227,6 +227,10 @@ function listenLive() {
   stream.addEventListener('presentation', () => {
     void queryClient.invalidateQueries({ queryKey: ['item-presentation'] });
   });
+  // A PR's findings left, resolved or opened again (#1149): Archivos underlines them again.
+  stream.addEventListener('findings', () => {
+    void queryClient.invalidateQueries({ queryKey: ['item-findings'] });
+  });
   // A change asked of a PR's companion, made, sent or discarded (#898, part 6).
   stream.addEventListener('pr-changes', () => {
     void queryClient.invalidateQueries({ queryKey: ['pr-changes'] });

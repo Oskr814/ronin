@@ -61,6 +61,9 @@ const acts = vi.hoisted(() => ({
   commentOn: vi.fn((on: unknown) => (on === 'issue' ? 'issue' : 'pr')),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
+// Asking the PR's companion to analyze it (#1149): what the chat passes, and whether one was already being made.
+const analysis = vi.hoisted(() => ({ askAnalysis: vi.fn(async () => ({ existing: false, row: {} })) }));
+vi.mock('@apps/api/dashboard/items/service/analysis.js', () => analysis);
 
 const { takeChatAction } = await import('../actions/take.js');
 const { chatRoutes } = await import('../routes.js');
@@ -175,17 +178,19 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
   });
 
   // Nuevo issue isn't in the item's list but the «+» of its repo: workspace.pg.test.ts (#1086). The reads are no button: reads.pg.test.ts (#959).
-  it.each(Object.keys(CHAT_ACTION_OF).filter((name) => CHAT_ACTION_OF[name as ChatActionName] !== null && name !== 'issues.create') as ChatActionName[])(
-    'refuses %s with the reason when the page doesn’t offer it',
-    async (name) => {
-      // Act: the page offers nothing (beforeEach).
-      const row = await asked(name, name === 'thread.resolve' ? { thread: 'T1' } : {});
+  // Nor is analyzing a PR (#1149): below.
+  it.each(
+    Object.keys(CHAT_ACTION_OF).filter(
+      (name) => CHAT_ACTION_OF[name as ChatActionName] !== null && name !== 'issues.create' && name !== 'pr.analyze',
+    ) as ChatActionName[],
+  )('refuses %s with the reason when the page doesn’t offer it', async (name) => {
+    // Act: the page offers nothing (beforeEach).
+    const row = await asked(name, name === 'thread.resolve' ? { thread: 'T1' } : {});
 
-      // Assert
-      expect(row).toMatchObject({ status: 'refused', error: 'La página no lo ofrece ahora.', card: null });
-      expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
-    },
-  );
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: 'La página no lo ofrece ahora.', card: null });
+    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+  });
 
   it('refuses what who asked can’t do in the repo any more', async () => {
     // Arrange
@@ -251,6 +256,33 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     // Assert
     expect(up.status).toBe('done');
     expect((acts.itemActionFor.mock.calls[0] as unknown[])[2]).toEqual({ action: 'preview', app: 'web', text: 'Un pedido vencido y un cliente sin dirección' });
+  });
+
+  it('asks for an analysis at once, with no button of the page, saying what to look at and where it was asked (#1149)', async () => {
+    // Arrange
+    offer();
+
+    // Act
+    const done = await asked('pr.analyze', { focus: 'los cupones' });
+    const refused = await asked('pr.analyze', {}, 'nadie');
+
+    // Assert
+    expect(done).toMatchObject({ status: 'done', result: { message: expect.stringContaining('Empezó el análisis') } });
+    expect(analysis.askAnalysis).toHaveBeenCalledTimes(1);
+    expect((analysis.askAnalysis.mock.calls[0] as unknown[])[2]).toEqual({ by: 'persona', again: true, focus: 'los cupones', askedIn: conversation });
+    expect(refused).toMatchObject({ status: 'refused', error: expect.stringContaining('permiso') });
+  });
+
+  it('says so when an analysis of the PR was already being made (#1149)', async () => {
+    // Arrange
+    analysis.askAnalysis.mockResolvedValueOnce({ existing: true, row: {} });
+
+    // Act
+    const done = await asked('pr.analyze');
+
+    // Assert
+    expect(done.result).toEqual({ message: expect.stringContaining('Ya había un análisis en curso') });
+    expect((analysis.askAnalysis.mock.calls[0] as unknown[])[2]).toMatchObject({ focus: null });
   });
 
   it('says what the page offers and the threads to resolve, for page.actions', async () => {

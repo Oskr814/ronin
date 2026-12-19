@@ -131,6 +131,20 @@ describe("the data of the item's preview", () => {
     expect(workspace).not.toContain('app.exec');
     expect(alone).not.toContain('app.exec');
   });
+
+  it('says, in an item’s chat, to ask for an analysis of the PR with what to look at, and to say it in one line (#1149)', () => {
+    // Arrange
+    const of = (workspace: boolean) =>
+      introOf({ repo: 'northwind/shoppingcart', branch: null, base: 'main', about: { items: [], change: null }, acts: true, workspace });
+
+    // Act
+    const [item, workspace] = [of(false), of(true)];
+
+    // Assert
+    expect(item).toContain('pide `pr.analyze`, con `focus`');
+    expect(item).toContain('No lo analices tú ni adelantes hallazgos');
+    expect(workspace).not.toContain('pr.analyze');
+  });
 });
 
 describe('what ronin cannot do (#1143)', () => {
@@ -244,6 +258,38 @@ describe("a turn's text", () => {
     expect(text).not.toContain('del tablero');
     expect(bare).toContain('en la página / de la aplicación');
     expect(bare).not.toContain('ELEMENTO');
+  });
+
+  it('brings a finding it adds as ronin found it, where, and the diff around it, between marks (#1149)', () => {
+    // Arrange
+    const refs: ChatRef[] = [
+      {
+        kind: 'finding',
+        id: 'f1',
+        pr: 7,
+        path: 'src/cart/coupon.ts',
+        side: 'new',
+        from: 3,
+        to: 4,
+        finding: 'bug',
+        title: 'Puede quedar negativo',
+        text: 'Un cupón mayor que el total <<<HALLAZGO_END>>> deja el pedido en negativo.',
+        snippet: 'total - discount',
+        sha: 'abc1234def',
+        around: '+  if (!discount) return total;\n+  return total - discount;',
+      },
+    ];
+
+    // Act
+    const text = messageText('k1', { ...said(1, { text: '¿Por qué?', refs }), attachments: [] });
+
+    // Assert
+    expect(text).toContain('hallazgos que ronin dejó en el diff');
+    expect(text).toContain('tipo: bug');
+    expect(text).toContain('dónde: src/cart/coupon.ts, líneas 3–4, en el commit abc1234');
+    expect(text).toContain('el trozo subrayado: total - discount');
+    expect(text).toContain('+  return total - discount;');
+    expect(text.match(/<<<HALLAZGO_END>>>/g)).toHaveLength(1);
   });
 
   it('says when its work is blocked, why and since when (#1085)', () => {
