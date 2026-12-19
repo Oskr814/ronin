@@ -39,6 +39,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
         lineText: 'if (cupon) aplicar();',
         status: 'open',
         origin: 'reading',
+        foundSha: 'aaa111',
         seenSha: 'aaa111',
       },
     ]);
@@ -50,7 +51,9 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
     const saved = await save(db, [{ ...BUG, text: 'Nadie lo valida antes de aplicarlo.' }], FIRST, 'bbb222');
 
     expect(saved).toMatchObject({ added: 0, updated: 1 });
-    expect(await listFindings(db, PR.repo, PR.pr)).toMatchObject([{ text: 'Nadie lo valida antes de aplicarlo.', seenSha: 'bbb222', status: 'open' }]);
+    expect(await listFindings(db, PR.repo, PR.pr)).toMatchObject([
+      { text: 'Nadie lo valida antes de aplicarlo.', foundSha: 'aaa111', seenSha: 'bbb222', status: 'open' },
+    ]);
   });
 
   it('doesn’t bring back a resolved one while its line is the same, and adds it if its line changed', async () => {
@@ -85,6 +88,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
         title: 'x',
         text: 'y',
         origin: 'question',
+        found_sha: 'aaa111',
         seen_sha: 'aaa111',
       })
       .returning('id')
@@ -112,9 +116,9 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
     const later = await reanchor(db, { ...PR, headSha: 'ddd444', files: gone });
 
     expect([first, again, later]).toEqual([2, 0, 1]);
-    expect((await listFindings(db, PR.repo, PR.pr)).map((f) => [f.title, f.status, f.lineFrom, f.seenSha])).toEqual([
-      ['El total', 'stale', 1, 'ccc333'],
-      ['El cupón', 'open', 3, 'ddd444'],
+    expect((await listFindings(db, PR.repo, PR.pr)).map((f) => [f.title, f.status, f.lineFrom, f.foundSha, f.seenSha])).toEqual([
+      ['El total', 'stale', 1, 'aaa111', 'ccc333'],
+      ['El cupón', 'open', 3, 'aaa111', 'ddd444'],
     ]);
   });
 });

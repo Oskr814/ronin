@@ -35,6 +35,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     )
     // The workshop's run, ronin's reading, or the answer to a question.
     .addColumn('origin', 'text', (c) => c.notNull().check(sql`origin in ('run', 'reading', 'question')`))
+    // The head it was found at: never changes, unlike seen_sha.
+    .addColumn('found_sha', 'text', (c) => c.notNull())
     // The head it was last placed at: where it was seen or, stale, where its line changed.
     .addColumn('seen_sha', 'text', (c) => c.notNull())
     // The commit that resolved it, when status is fixed.

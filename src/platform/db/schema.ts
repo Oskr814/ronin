@@ -639,6 +639,7 @@ export interface PrFindingsTable {
   text: string;
   status: ColumnType<string, string | undefined, string>;
   origin: string;
+  found_sha: string;
   seen_sha: string;
   fixed_sha: string | null;
   resolved_by: string | null;

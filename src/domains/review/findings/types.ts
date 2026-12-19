@@ -51,6 +51,8 @@ export interface StoredFinding {
   status: FindingStatus;
   origin: FindingOrigin;
   // The head it was last placed at: where it was seen, or, stale, where its line changed.
+  // The head it was found at; seenSha, where it was last placed.
+  foundSha: string;
   seenSha: string;
   // The commit that resolved it ('fixed').
   fixedSha: string | null;

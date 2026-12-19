@@ -29,6 +29,7 @@ const COLUMNS = [
   'text',
   'status',
   'origin',
+  'found_sha',
   'seen_sha',
   'fixed_sha',
   'resolved_by',
@@ -53,6 +54,7 @@ function toFinding(row: Row): StoredFinding {
     text: row.text,
     status: row.status as FindingStatus,
     origin: row.origin as FindingOrigin,
+    foundSha: row.found_sha,
     seenSha: row.seen_sha,
     fixedSha: row.fixed_sha,
     resolvedBy: row.resolved_by,
@@ -131,7 +133,7 @@ export async function saveFindings(
 
       const row = await tx
         .insertInto('pr_findings')
-        .values({ repo: a.repo, pr: a.pr, path: f.path, side, snippet, line_text: lineText, kind: f.kind, origin: a.origin, ...at })
+        .values({ repo: a.repo, pr: a.pr, path: f.path, side, snippet, line_text: lineText, kind: f.kind, origin: a.origin, found_sha: a.headSha, ...at })
         .returning(COLUMNS)
         .executeTakeFirstOrThrow();
       known.push(row);
