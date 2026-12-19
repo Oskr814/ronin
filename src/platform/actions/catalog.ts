@@ -90,6 +90,9 @@ export interface RunScope {
 
 export class ActionRefused extends Error {}
 
+// An action that doesn't exist, or that this run can't use: not one given wrong.
+export class ActionNotAllowed extends ActionRefused {}
+
 const prNumberOf = (scope: RunScope): number => {
   if (scope.prNumber === undefined) throw new ActionRefused('esta corrida no tiene un PR');
   return scope.prNumber;
@@ -345,8 +348,8 @@ export type ValidAction = { [A in ActionName]: { name: A; input: ActionInput<A> 
 // Throws ActionRefused with the reason the agent gets back. Pure but for
 // `checkout`, which only git.push needs.
 export async function validateAction(scope: RunScope, name: string, raw: unknown, checkout?: () => Promise<CheckoutState>): Promise<ValidAction> {
-  if (!isActionName(name)) throw new ActionRefused(`no existe la acción "${name}"`);
-  if (!scope.allowed.includes(name) || (isChatAction(name) && !scope.chat)) throw new ActionRefused(`esta corrida no puede usar "${name}"`);
+  if (!isActionName(name)) throw new ActionNotAllowed(`no existe la acción "${name}"`);
+  if (!scope.allowed.includes(name) || (isChatAction(name) && !scope.chat)) throw new ActionNotAllowed(`esta corrida no puede usar "${name}"`);
   const parsed = ACTIONS[name].input.safeParse(raw ?? {});
   if (!parsed.success) throw new ActionRefused(parsed.error.issues.map((i) => `${i.path.join('.') || 'entrada'}: ${i.message}`).join('; '));
   const action = { name, input: parsed.data } as ValidAction;

@@ -70,12 +70,19 @@ export interface ConversationInit {
 }
 
 // What an answer asks for: on behalf of who wrote the last message, with
-// what the page offered them then; its card, after this answer (`n`).
+// what the page offered them then (nothing, if it offered none); its card,
+// after this answer (`n`).
 export function askedOf(taken: SpecMessage[], session: string, n: number): ChatAsked | null {
   const last = taken.at(-1);
-  if (!last?.offered) return null;
+  if (!last) return null;
 
-  return { messageN: null, by: last.author, offered: last.offered.actions, conversation: last.offered.conversation, spec: { session, n } };
+  return {
+    messageN: null,
+    by: last.author,
+    offered: last.offered?.actions ?? [],
+    ...(last.offered ? { conversation: last.offered.conversation } : {}),
+    spec: { session, n, asked: last.n },
+  };
 }
 
 export { CHECK_STEP, type TurnOutcome };

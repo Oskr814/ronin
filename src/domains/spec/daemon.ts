@@ -12,6 +12,7 @@
 import { mkdir } from 'node:fs/promises';
 import { config, agentEffortFor, agentModelFor } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
+import { repoAgent } from '@platform/agents/repo-agent.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { agentDirOf } from '@platform/agents/conversation/session.js';
 import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.js';
@@ -79,7 +80,11 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
   await mkdir(home, { recursive: true, mode: 0o711 });
   // Aprobar el spec, asked with `ronin-act` as the chat does (#1086): the
   // API checks it and leaves a card for who wrote.
-  const acting = await startChatActions({ repo: request.repo, label: `spec ${row.issueKey}` });
+  const acting = await startChatActions({
+    repo: request.repo,
+    label: `spec ${row.issueKey}`,
+    by: { agent: repoAgent().kind, model: agentModelFor('write-spec') || null },
+  });
   try {
     await converse(db, row, checkout, base, home, acting);
   } finally {

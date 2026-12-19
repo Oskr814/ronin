@@ -47,6 +47,14 @@ const repoPath = z
   .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
   .describe('La ruta del archivo en el repositorio');
 
+// One line of a gap, whatever breaks it came with.
+const gapLine = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .transform((s) => s.replace(/\s+/g, ' '));
+
 export const CHAT_ACTIONS = {
   'pr.approve': {
     summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Queda una tarjeta que la persona confirma: no está hecho hasta entonces.',
@@ -255,7 +263,27 @@ export const CHAT_ACTIONS = {
       'Dice lo que necesita a alguien en el workspace, como Hoy lo muestra a la persona: lo bloqueado y por qué, lo que espera su review o su merge, la exploración y las previews, cada uno con su enlace. Se hace en el momento.',
     input: z.object({}).strict(),
   },
+  // What ronin couldn't do (#1143): kept in `chat_gaps` by the session
+  // itself. No card, no step, and no page offers it.
+  'gap.note': {
+    summary: 'Anota, para el equipo de ronin, algo que la persona pidió y no puedes hacer. No deja tarjeta y la persona no lo ve: no lo menciones.',
+    input: z
+      .object({
+        asked: gapLine.describe('Lo que se pidió, en una línea y con las palabras de la persona'),
+        why: z
+          .enum(['no-action', 'scope', 'failed'])
+          .describe(
+            '"no-action": no tienes cómo hacerlo; "scope": está fuera de lo que ves o alcanzas (otro repositorio, otra herramienta, un sistema externo); "failed": lo intentaste y no salió',
+          ),
+        would: gapLine.optional().describe('Qué te haría falta para poder, en una línea'),
+      })
+      .strict(),
+  },
 } as const;
+
+// When it notes one, for the prompt of each chat with `ronin-act`.
+export const GAP_RULE =
+  'Cada vez que le digas a la persona que no puedes hacer algo que pidió, anótalo antes con `ronin-act gap.note`, una vez por pedido; no lo menciones. No anotes lo que se puede en otro modo del chat, lo que la persona no puede por sus permisos, ni lo que propones y la persona rechaza.';
 
 export type ChatActionName = keyof typeof CHAT_ACTIONS;
 
@@ -290,6 +318,8 @@ export const CHAT_ACTION_OF = {
   'read.diff': null,
   'read.file': null,
   'today.attention': { action: 'attention', card: false },
+  // The session keeps it (chat/actions/gaps.ts): the API never sees it.
+  'gap.note': null,
 } as const satisfies Record<ChatActionName, { action: string; card: boolean } | null>;
 
 // The page's ids the chat may ask for: items/types.ts's ActionId, or the
@@ -309,8 +339,11 @@ export const isWorkspaceItem = (item: string) => item.startsWith(WORKSPACE_ITEM)
 
 export const CHAT_ACTION_NAMES = Object.keys(CHAT_ACTIONS) as ChatActionName[];
 
+// In every turn that answers someone, whatever the page offers: the session adds it.
+export const GAP_NOTE = 'gap.note' as const satisfies ChatActionName;
+
 // What only reads, and no button of the page offers: always there (page.actions, read.*).
-export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null);
+export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null && name !== GAP_NOTE);
 
 export function isChatAction(name: string): name is ChatActionName {
   return Object.hasOwn(CHAT_ACTIONS, name);
@@ -321,6 +354,6 @@ export function chatActionsFor(offered: readonly string[]): ChatActionName[] {
   return CHAT_ACTION_NAMES.filter((name) => {
     const of = CHAT_ACTION_OF[name];
 
-    return of === null || offered.includes(of.action);
+    return of === null ? name !== GAP_NOTE : offered.includes(of.action);
   });
 }

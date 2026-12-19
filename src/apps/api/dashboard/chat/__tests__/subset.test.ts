@@ -28,14 +28,14 @@ function everyList(ids: string[]): string[][] {
 }
 
 describe('what the chat offers', () => {
-  it('names an action of the page for each one but the reads: the page and, with what the person sees, another item or repository (#959)', () => {
+  it('names an action of the page for each one but the reads (the page, another item or repository, #959) and noting a gap (#1143)', () => {
     // Act
     const without = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null);
 
     // Assert
     expect(everyNameIsThePages).toBe(true);
-    expect(without).toEqual(['page.actions', 'read.item', 'read.diff', 'read.file']);
-    expect(CHAT_READS).toEqual(without);
+    expect(without).toEqual(['page.actions', 'read.item', 'read.diff', 'read.file', 'gap.note']);
+    expect(CHAT_READS).toEqual(['page.actions', 'read.item', 'read.diff', 'read.file']);
   });
 
   it("is, with any list of the item's page or of Hoy, a subset of it", () => {

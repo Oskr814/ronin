@@ -113,6 +113,24 @@ describe('reading beyond its folder (#959)', () => {
   });
 });
 
+describe('what ronin cannot do (#1143)', () => {
+  it("is noted in an item's chat and in the workspace's, and not where it has no ronin-act", () => {
+    // Arrange
+    const of = (acts: boolean, workspace = false) =>
+      introOf({ repo: 'northwind/shoppingcart', branch: null, base: 'main', about: { items: [], change: null }, acts, workspace });
+
+    // Act
+    const [item, workspace, alone] = [of(true), of(true, true), of(false)];
+
+    // Assert
+    for (const intro of [item, workspace]) {
+      expect(intro).toContain('anótalo antes con `ronin-act gap.note`, una vez por pedido; no lo menciones');
+      expect(intro).toContain('No anotes lo que se puede en otro modo del chat');
+    }
+    expect(alone).not.toContain('gap.note');
+  });
+});
+
 describe("the chat's history for a new context", () => {
   it('has who said what, without the lines of the conversation, and the last of it when it is long', () => {
     // Arrange

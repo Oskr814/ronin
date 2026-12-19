@@ -1,3 +1,4 @@
+import { GAP_RULE } from '@platform/actions/catalog/chat.js';
 import { fenceBlock } from '@platform/agents/prompts.js';
 import { keyIntro, teamMessage } from '@platform/agents/conversation/team-key.js';
 import { chatSkill, skillText } from './skills.js';
@@ -79,7 +80,7 @@ export function introOf({ repo, branch, base, about, acts = false, workspace = f
     acts
       ? 'En esta conversación lees, salvo en un turno que te diga que puedes cambiar el código: no cambias archivos ni actúas en GitHub por tu cuenta. Si te piden un cambio en el código, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.'
       : 'En esta conversación solo lees: no cambias archivos, no corres comandos y no actúas en GitHub. Si te piden un cambio, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.',
-    ...(acts ? [...(workspace ? WORKSPACE_ACTS : ACTS), READS] : []),
+    ...(acts ? [...(workspace ? WORKSPACE_ACTS : ACTS), READS, GAP_RULE] : []),
     branch !== null
       ? `Tu carpeta es el código de la rama "${branch}", que sale de "${base}". Una corrida de ronin puede estar cambiándola mientras lees.`
       : `Tu carpeta es el código de la rama "${base}".`,

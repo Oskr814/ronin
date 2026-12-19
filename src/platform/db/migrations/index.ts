@@ -89,6 +89,7 @@ import * as m0087 from './0087_chat_offered.js';
 import * as m0088 from './0088_chat_action_held.js';
 import * as m0089 from './0089_spec_chat_actions.js';
 import * as m0090 from './0090_drop_cost.js';
+import * as m0091 from './0091_chat_gaps.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -185,4 +186,5 @@ export const migrations: Record<string, Migration> = {
   '0088_chat_action_held': m0088,
   '0089_spec_chat_actions': m0089,
   '0090_drop_cost': m0090,
+  '0091_chat_gaps': m0091,
 };

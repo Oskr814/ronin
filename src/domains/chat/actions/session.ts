@@ -1,10 +1,11 @@
 import { resolve } from 'node:path';
-import { CHAT_ACTION_OF, chatActionsFor, isChatAction } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction } from '@platform/actions/catalog/chat.js';
 import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ChatOffer } from '../types.js';
+import { noteGap, type NewGap } from './gaps.js';
 import { askChatAction, decidedSince, type ChatAction, type ChatActionSpec } from './store.js';
 import { waitChatAction } from './wait.js';
 
@@ -27,6 +28,9 @@ export const WAITING = 'Quedó una tarjeta para que la persona confirme. No est�
 export const HELD =
   'Las respuestas esperan a que la persona envíe los cambios: salen entonces, con el commit enviado, y si los descarta no salen. No están publicadas: no digas que respondiste.';
 
+// tone: keep, an answer to the agent.
+const NOTED = 'Anotado. No lo menciones en tu respuesta.';
+
 // What the turn answers: the message, who wrote it, and what the page
 // offered them when they sent it, each on its item (send.ts in the API).
 export interface ChatAsked {
@@ -34,9 +38,15 @@ export interface ChatAsked {
   by: string;
   offered: readonly ChatOffer[];
   // A spec's session (#1086): the issue's conversation the card goes to,
-  // and ronin's answer in the spec that asks.
+  // and ronin's answer in the spec that asks. `asked`: the person's message there.
   conversation?: string;
-  spec?: ChatActionSpec;
+  spec?: ChatActionSpec & { asked: number };
+}
+
+// Who answers, as a gap keeps it (#1143): the agent, and the model it was asked for.
+export interface ChatBy {
+  agent: string;
+  model: string | null;
 }
 
 export interface ChatActions {
@@ -58,6 +68,8 @@ export interface ChatActionsOptions {
   fromRun?: (clientPort: number, serverPort: number, root: number) => boolean;
   // What was done at once, as a step of the answer under way.
   onDone?: (step: string) => void;
+  // Read when a gap is kept: the chat's model may change between turns.
+  by?: ChatBy;
 }
 
 // What has no card is a step of the answer: what it did.
@@ -107,6 +119,26 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
   const db = opts.db ?? getDb();
   const allowed: ActionName[] = [];
   let asked: ChatAsked | null = null;
+  // What was refused in this turn: the same one tried again isn't another gap.
+  let rejected = new Set<string>();
+
+  // What was asked for and ronin couldn't do (#1143). One that can't be kept
+  // is only logged: neither the agent nor the person can do anything about it.
+  const keepGap = async (gap: Pick<NewGap, 'asked' | 'why' | 'would' | 'action'>): Promise<void> => {
+    if (!asked) return;
+    const { spec } = asked;
+
+    await noteGap(db, {
+      ...gap,
+      repo: opts.repo,
+      conversation: spec ? null : (opts.conversation ?? null),
+      spec: spec?.session ?? null,
+      messageN: spec ? spec.asked : asked.messageN,
+      login: asked.by,
+      agent: opts.by?.agent ?? null,
+      model: opts.by?.model ?? null,
+    }).catch((error: unknown) => log.error(`[${opts.label}] no se pudo guardar un pedido que ronin no pudo hacer`, error));
+  };
 
   const server = await startActionsServer({
     scope: { threads: [], triggers: [], allowed, chat: true },
@@ -114,9 +146,21 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     // tone: keep, an answer to the agent.
     checkout: () => Promise.reject(new ActionRefused('sin git: solo lo que ofrece la página')),
     ...(opts.fromRun ? { fromRun: opts.fromRun } : {}),
+    onNotAllowed: async (name) => {
+      if (rejected.has(name)) return;
+      rejected.add(name);
+      await keepGap({ asked: null, why: 'rejected', would: null, action: name });
+    },
     execute: async (action) => {
       // tone: keep, an answer to the agent.
       if (!asked || !isChatAction(action.name)) throw new ActionRefused('nadie pidió nada en este turno');
+      if (action.name === GAP_NOTE) {
+        const { asked: request, why, would } = action.input;
+        await keepGap({ asked: request, why, would: would ?? null, action: null });
+
+        return { message: NOTED };
+      }
+
       const id: string = CHAT_ACTION_OF[action.name]?.action ?? action.name;
       const item = asked.offered.find((o) => o.action === id)?.item;
       // tone: keep, an answer to the agent.
@@ -149,8 +193,10 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     env: { PATH: `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}`, RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token },
     asking: (next) => {
       asked = next;
-      // The same array the scope has: only what the page offers who wrote it.
-      allowed.splice(0, allowed.length, ...(next ? chatActionsFor(next.offered.map((o) => o.action)).filter((name) => offers(next, name)) : []));
+      rejected = new Set();
+      // The same array the scope has: only what the page offers who wrote it, and noting what ronin can't do.
+      const offered = next ? chatActionsFor(next.offered.map((o) => o.action)).filter((name) => offers(next, name)) : [];
+      allowed.splice(0, allowed.length, ...offered, ...(next ? [GAP_NOTE] : []));
     },
   };
 }
