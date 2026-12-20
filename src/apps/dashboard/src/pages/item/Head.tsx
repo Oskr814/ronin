@@ -190,8 +190,14 @@ export function Head({
       />
     );
   }
-  const pr = item.pr;
   const prDoc = d?.pr;
+  // A part's page (#1231): the list has the spec, not its parts, so its PR
+  // is read from the page's own copy.
+  const pr =
+    item.pr ??
+    (prDoc?.state === 'OPEN'
+      ? { number: prDoc.number, reviewDecision: prDoc.reviewDecision ?? '', isDraft: prDoc.isDraft === true, author: prDoc.author }
+      : undefined);
   // GitHub's title once read: the list's falls back to "Issue #N" for one closed long ago.
   const title = (item.kind === 'issue' ? (d?.issue?.title ?? d?.work?.title) : item.kind === 'pr' ? prDoc?.title : undefined) || item.title;
   const pending = v.files.pending.length;
@@ -218,6 +224,8 @@ export function Head({
   // A spec with parts (#1231): its PR is its part's, whose page tells its checks and its review. Its own says which part waits.
   const parts = item.kind === 'issue' && groupSlices(item).length > 0;
   const waiting = parts && pr ? item.slices?.find((s) => s.prNumber === pr.number) : undefined;
+  // Whether it merges on its own once ready, which the PR's tab no longer says (#1231).
+  if (prDoc?.state === 'OPEN' && prDoc.autoMerge) reviewed.push(['ok', `${ofPr}auto-merge activo`]);
   if (parts) reviewed.length = 0;
   if (waitsReview) reviewed.unshift(['warn', waiting ? `la parte ${waiting.index + 1} espera tu review` : 'espera tu review']);
   const facts: string[] = [];
@@ -291,7 +299,7 @@ export function Head({
     <div className="head">
       <div className="crumb">
         <i style={{ background: repoColor(item.repo) }} />
-        {item.repo} ·{' '}
+        <span className="crumb-r">{item.repo} ·</span>
         {spec && slice ? (
           <SliceCrumb issue={spec} slice={slice} own={item.kind === 'issue'} />
         ) : item.kind === 'pr' ? (

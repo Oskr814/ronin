@@ -177,7 +177,8 @@ Si en un ajuste le pides abrir un issue, ronin lo abre y responde con el enlace.
 Lo activa en ronin y responde qué falta. Apenas el pull request está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un pull request de una parte espera además a la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) de su último commit y a que no queden preguntas en su descripción. Desactivarlo desde el tablero lo cancela.
 
 - Un pull request apilado espera a que se mergee el de abajo.
-- Si tiene conflictos o el merge falla, ronin lo desactiva y avisa en el pull request.
+- Si tiene conflictos o el merge falla, ronin lo desactiva y avisa en el pull request. El de una parte no se desactiva por conflictos: espera a que se resuelvan (con **Resolver conflictos**) y se mergea solo.
+- La cabecera del issue o del pull request dice «auto-merge activo» mientras lo tiene, también en la página de una parte.
 - Los pull requests de sus partes nacen con el auto-merge activado, una sola vez. Si lo desactivas, no vuelve a activarlo. Los pull requests de un spec y de exploración no lo llevan: tienen su propio merge.
 - Se ve en el tablero, no en GitHub: ronin no le pone un label ([#970](https://github.com/Oskr814/ronin/issues/970)). Los pull requests que tenían `ronin:auto-merge` cuando se actualizó ronin quedaron con el auto-merge activado.
 - Se apaga por repositorio en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración) (`"autoMerge": false` en su [configuración del repositorio](/ronin/referencia/repositorio/)). Apagado, solo lo llevan los pull requests en que alguien lo activa y los de un pedido del portal.

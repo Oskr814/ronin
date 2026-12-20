@@ -40,7 +40,9 @@ export interface AutoMergeCandidate {
 //
 // Like GitHub's, it turns itself off (and tells the PR) when the PR
 // conflicts with its base or the merge itself fails; anything else that's
-// missing (the approval, CI) it just waits for.
+// missing (the approval, CI) it just waits for. A slice PR of ronin's waits
+// for its conflicts too (#1231): turned off, it stayed off after ronin
+// resolved them, approved and green, and nobody merged it.
 //
 // ronin's own slice PRs get it by default (the repo's `autoMerge` in
 // repos.json, on unless set to false): an approval is then all it takes. Spec and
@@ -74,18 +76,23 @@ export function autoMergeBlockers(
   root?: string,
 ): AutoMergeBlockers {
   const pr = candidate.status;
-  if (candidate.conflicting) return { disable: `tiene conflictos con \`${pr.baseRefName}\``, waits: [] };
+  const slice = workBranchOf(pr.headRefName) !== null;
+  // A slice of ronin's keeps it on (#1231): it waits for the conflicts to be
+  // resolved (ronin resolves them when asked) and then merges, without
+  // anyone having to turn it on again.
+  if (candidate.conflicting && !slice) return { disable: `tiene conflictos con \`${pr.baseRefName}\``, waits: [] };
   const waits: string[] = [];
+  if (candidate.conflicting) waits.push(`que se resuelvan los conflictos con \`${pr.baseRefName}\``);
   if (pr.isDraft) waits.push('que deje de ser draft');
   const below = openPrsByHead.get(pr.baseRefName);
   if (below !== undefined && below !== pr.number) waits.push(`que se mergee #${below}, que está abajo en el stack`);
-  else if (root && pr.baseRefName !== root && workBranchOf(pr.headRefName) !== null) waits.push(`que \`${pr.baseRefName}\` llegue a \`${root}\``);
+  else if (root && pr.baseRefName !== root && slice) waits.push(`que \`${pr.baseRefName}\` llegue a \`${root}\``);
   if (pr.reviewDecision === 'CHANGES_REQUESTED') waits.push('que se resuelvan los cambios pedidos y lo aprueben');
   else if (pr.reviewDecision !== 'APPROVED' && !approvedHere(ownApprovals, pr)) waits.push('una aprobación');
   if (pr.checksPending) waits.push('que terminen los checks');
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
-  if (workBranchOf(pr.headRefName) !== null) {
+  if (slice) {
     if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna de ronin');
     if (openQuestions(pr.body)) waits.push('que se respondan las preguntas de la descripción');
   }

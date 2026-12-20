@@ -166,6 +166,19 @@ describe('autoMergeBlockers', () => {
     expect(autoMergeBlockers(candidate({}, { conflicting: true }), none).disable).toBe('tiene conflictos con `main`');
   });
 
+  // #1231: off, it stayed off once ronin resolved the conflicts.
+  it("keeps it on in a slice PR of ronin's with conflicts, waiting for them", () => {
+    // Arrange
+    const slice = candidate({ number: 21, headRefName: 'ronin/5/slice-2', headRefOid: 'h' }, { conflicting: true });
+
+    // Act
+    const blockers = autoMergeBlockers(slice, none, { 21: 'h' });
+
+    // Assert
+    expect(blockers.disable).toBeUndefined();
+    expect(blockers.waits).toEqual(['que se resuelvan los conflictos con `main`']);
+  });
+
   // #194: a slice PR of ronin's waits for its internal review on the head,
   // and for the questions it left in the description.
   it("waits for the internal review of a slice PR's head", () => {

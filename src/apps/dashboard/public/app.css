@@ -1349,6 +1349,26 @@ select,
 .head .crumb .crumb-l {
   color: var(--muted);
 }
+/* One line, also on a phone (#1231): a part's crumb (its spec, «› Parte 2 de
+   3», the arrows) doesn't wrap into columns; the repo and the spec's name
+   give way, cut with «…», and the rest keeps its size. */
+.head .crumb {
+  min-width: 0;
+  white-space: nowrap;
+}
+.head .crumb > * {
+  flex: none;
+}
+.head .crumb > .crumb-r,
+.head .crumb > .crumb-l {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.head .crumb > .crumb-r {
+  flex-shrink: 3;
+}
 .head .crumb .crumb-l:hover {
   color: var(--ink);
   text-decoration: underline;
