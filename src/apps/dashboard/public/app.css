@@ -10349,9 +10349,11 @@ select.aj-in {
      the decision in one (Cerrar · Pedir cambios · Aprobar), Acciones below
      at the whole width. The wrappers don't count, only their buttons; a
      dialog they open is fixed (.drop, below), so it doesn't take a place. */
-  .hbtns {
+  /* .head: the general .hbtns rule (flex: none) comes after this block
+     and would leave the row as wide as its buttons, to the right. */
+  .head .hbtns {
+    flex: 0 0 100%;
     flex-wrap: wrap;
-    flex-basis: 100%;
   }
   .hbtns > .actions {
     display: contents;
