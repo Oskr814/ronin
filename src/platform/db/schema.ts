@@ -587,7 +587,7 @@ export interface ConversationSessionsTable {
   agent: string | null;
   agent_session: string | null;
   checkout: string | null;
-  mode: Generated<string>;
+  mode: string | null;
   model: string | null;
   effort: string | null;
   context_used: number | null;

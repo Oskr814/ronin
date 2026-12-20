@@ -159,7 +159,8 @@ export interface ChatSession {
   agent: string | null;
   agentSession: string | null;
   checkout: string | null;
-  mode: ChatMode;
+  // Null: the conversation's default (view.ts).
+  mode: ChatMode | null;
   // Null: the workspace's.
   model: string | null;
   effort: string | null;

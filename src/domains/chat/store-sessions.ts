@@ -17,7 +17,7 @@ type SessionRow = {
   agent: string | null;
   agent_session: string | null;
   checkout: string | null;
-  mode: string;
+  mode: string | null;
   model: string | null;
   effort: string | null;
   context_used: number | null;
@@ -40,7 +40,7 @@ const toSession = (row: SessionRow): ChatSession => ({
   agent: row.agent,
   agentSession: row.agent_session,
   checkout: row.checkout,
-  mode: row.mode as ChatMode,
+  mode: row.mode as ChatMode | null,
   model: row.model,
   effort: row.effort,
   contextUsed: row.context_used,
