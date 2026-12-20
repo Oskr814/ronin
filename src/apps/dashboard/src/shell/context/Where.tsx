@@ -71,16 +71,22 @@ export function Where({ item, view }: { item: string | null; view: ChatView }) {
 // from another page.
 function PartsMenu({ thread, here, repo }: { thread: ChatThreadView; here: ChatPartView; repo?: string }) {
   const shell = useShell();
-  const now = `${here.name}${here.key === 'spec' ? '' : ` de ${thread.total}`} · ${here.says}`;
+  const total = here.key === 'spec' ? '' : ` de ${thread.total}`;
+  const now = `${here.name}${total} · ${here.says}`;
 
   return (
     <Menu
       label={`La página desde la que escribes: ${now}`}
-      title="La página desde la que escribes. Ir a otra parte"
+      title={`${now}. La página desde la que escribes; púlsala para ir a otra parte`}
       button={
         <>
           <PartIcon part={here} repo={repo} />
-          <span className="t">{now}</span>
+          {/* In a narrow column its state is in the icon, and here in the title. */}
+          <span className="t">
+            {here.name}
+            <span className="tot">{total}</span>
+            <span className="says"> · {here.says}</span>
+          </span>
           <svg className="chev" viewBox="0 0 24 24" aria-hidden="true">
             <path d="m6 9 6 6 6-6" />
           </svg>

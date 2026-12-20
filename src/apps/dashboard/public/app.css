@@ -2791,6 +2791,7 @@ details.ev-box .tc {
   gap: var(--s-2);
   padding-bottom: var(--s-3);
   background: var(--bg);
+  container: chat-foot / inline-size;
 }
 .ctx-foot > .chat-composer {
   position: static;
@@ -2808,8 +2809,19 @@ details.ev-box .tc {
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.cmeta .sp {
+/* In a narrow column the page gives way, cut with an ellipsis: the model,
+   the mode and the context's ring stay whole. */
+.cmeta > * {
+  flex: none;
+}
+.cmeta > .sp {
   flex: 1;
+}
+.cmeta > .at,
+.cmeta > .at .cmeta-m {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .cmeta .cmi {
   display: inline-flex;
@@ -2858,6 +2870,23 @@ details.ev-box .tc {
 }
 .cmeta .ef {
   color: var(--muted);
+}
+/* What each menu says anyway goes first, so the part's name fits. */
+@container chat-foot (max-width: 430px) {
+  .cmeta .ef,
+  .cmeta .at .says {
+    display: none;
+  }
+}
+@container chat-foot (max-width: 340px) {
+  .cmeta .at .tot {
+    display: none;
+  }
+}
+@container chat-foot (max-width: 290px) {
+  .cmeta .at .chev {
+    display: none;
+  }
 }
 .mpill {
   display: inline-flex;
