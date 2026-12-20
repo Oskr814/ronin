@@ -253,7 +253,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           unsent={unsent}
           openCommit={(c) => chooseCommit(key, c.commitSha!, c.path ? { path: c.path, thread: changeThread(c.id) } : null)}
         />
-        <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll} onPointerDown={nav.onPointerDown}>
+        <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll} onPointerDown={nav.onPointerDown} onWheel={nav.onWheel} onTouchMove={nav.onWheel}>
           <Toolbar
             item={v.item}
             data={data}
