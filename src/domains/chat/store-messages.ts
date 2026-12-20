@@ -93,7 +93,8 @@ export async function addMessage(db: Db, conversation: Conversation, m: NewMessa
     try {
       n = (await insert()).n;
     } catch (error) {
-      if ((error as { code?: string }).code !== '23505') throw error;
+      // In a transaction nothing else runs after an error: whoever opened it tries all of it again.
+      if ((error as { code?: string }).code !== '23505' || db.isTransaction) throw error;
       const sent = m.clientId ? await sentAs(db, conversation.id, m.clientId) : null;
       if (sent !== null) return { n: sent, repeated: true };
       if (attempt >= 9) throw error;
