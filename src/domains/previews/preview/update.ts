@@ -14,6 +14,7 @@ import { servePort } from './publish.js';
 import { makeRoom } from './room.js';
 import { pausePreview, startPreview } from './start.js';
 import { patchPreview, previewManifestPath, readPreviewOf, recordTimings } from './state.js';
+import { readPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { DataTimings, PreviewData, PreviewResult, PreviewState, PreviewTimings, PreviewUpdate } from '../types.js';
 
 type Plan = { app: AppDefinition; steps: AppStep[]; sha: string } | { reason: string };
@@ -134,7 +135,7 @@ export async function updatePreview(prNumber: number, pr: PreviewChange): Promis
 
   let session: AppSession;
   try {
-    session = await appRerun(state.dir, plan.app, plan.steps);
+    session = await appRerun(state.dir, plan.app, plan.steps, (await readPreviewVars(prNumber)).vars);
   } catch (error) {
     log.error(`preview pull request #${prNumber}: no se pudieron volver a correr sus pasos`, error);
     const steps = stepTimingsOf(error);
@@ -173,19 +174,21 @@ export async function resumePreview(prNumber: number, pr: PreviewChange): Promis
   if ('reason' in plan) return rebuild(plan.reason);
 
   await makeRoom(prNumber);
+  const { vars, version } = await readPreviewVars(prNumber);
   let session: AppSession;
   try {
-    session = await appRerun(state.dir, plan.app, stepsToResume(plan.app, plan.steps));
+    session = await appRerun(state.dir, plan.app, stepsToResume(plan.app, plan.steps), vars);
   } catch (error) {
     log.error(`preview pull request #${prNumber}: no se pudo reanudar`, error);
     return rebuild(firstLine(error));
   }
   // Up before publishing: in personal mode the publisher opens the ports of
   // the previews up. If they can't be, it's paused again.
-  await patchPreview(prNumber, { status: 'up', sha: plan.sha, startedAt: new Date().toISOString(), timings: rerunTimings('resume', began, session.steps) }, [
-    'pausedAt',
-    'pausedBy',
-  ]);
+  await patchPreview(
+    prNumber,
+    { status: 'up', sha: plan.sha, varsVersion: version, startedAt: new Date().toISOString(), timings: rerunTimings('resume', began, session.steps) },
+    ['pausedAt', 'pausedBy'],
+  );
   try {
     for (const p of state.published ?? []) await servePort(p.public, p.local);
   } catch (error) {
@@ -209,4 +212,26 @@ export async function resumePreview(prNumber: number, pr: PreviewChange): Promis
   if (!config.previewPrepareData) await recordTimings(prNumber, {}, true);
 
   return { ...result, ...(state.data ? { data: state.data } : {}), ...(config.previewPrepareData ? { pendingData } : {}) };
+}
+
+// The variables of a preview up changed (#1162): its compose stack and its
+// processes start again with them, on the same ports and data. Nothing that
+// runs once (migrations, seeds) runs again. False when the app already has
+// them, and null when it isn't up: they go with it the next time.
+export async function reloadPreviewVars(prNumber: number): Promise<boolean | null> {
+  const state = await readPreviewOf(prNumber);
+  if (state?.status !== 'up') return null;
+
+  const { vars, version } = await readPreviewVars(prNumber);
+  if ((state.varsVersion ?? '') === version) return false;
+
+  const used = await host().fs.readFile(await previewManifestPath(state.dir), 'utf8');
+  const app = parseAppManifest(used).apps[state.appName];
+  if (!app) throw new Error(`el ${APP_MANIFEST_FILE} ya no define la aplicación "${state.appName}"`);
+
+  await appRerun(state.dir, app, stepsToResume(app, []), vars);
+  await patchPreview(prNumber, { varsVersion: version });
+  log.info(`preview pull request #${prNumber}: reiniciada con sus variables nuevas`);
+
+  return true;
 }

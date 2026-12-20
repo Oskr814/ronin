@@ -11,7 +11,8 @@ import { ActionRefused } from '@platform/actions/catalog.js';
 import type { RunApp, RunServices } from '@platform/actions/executors.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { APP_MANIFEST_FILE, manifestIn } from './manifest.js';
-import { appCompose, appEnv, rewriteComposeConfig } from './app.js';
+import { appCompose, appEnv, maskVars, rewriteComposeConfig, type AppVars } from './app.js';
+import { composeVars } from './app/vars.js';
 
 // The services an agent's tests need, for a run that has no Docker of its
 // own (#257, the services.* actions): ronin runs the repo's compose — the
@@ -66,7 +67,7 @@ const FROM_FILE = 'f=$1; shift; exec "$@" < "$f"';
 async function inContainer(
   args: string[],
   command: string,
-  opts: { cwd: string; checkoutDir: string; owner: AgentUser | null; stdin?: string },
+  opts: { cwd: string; checkoutDir: string; owner: AgentUser | null; stdin?: string; vars?: AppVars },
 ): Promise<{ exitCode: number; output: string }> {
   let exitCode = 0;
   let output: string;
@@ -79,7 +80,7 @@ async function inContainer(
     // docker's stderr, kept only when the command didn't run.
     const done = await host().exec('sh', ['-c', FROM_FILE, 'sh', input, 'docker', ...args, 'sh', '-c', `exec 2>&1; ${command}`], {
       cwd: opts.cwd,
-      env: appEnv(),
+      env: appEnv(composeVars(opts.vars)),
       timeout: RUN_TIMEOUT_MS,
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -87,7 +88,7 @@ async function inContainer(
   } catch (error) {
     const e = error as { code?: number | string; killed?: boolean; stdout?: string; stderr?: string };
     exitCode = typeof e.code === 'number' ? e.code : 1;
-    output = e.stdout || (e.stderr ?? '').slice(-2_000);
+    output = e.stdout || maskVars(e.stderr ?? '', opts.vars).slice(-2_000);
     if (e.killed) output += `\n(cortado a los ${RUN_TIMEOUT_MS / 60_000} minutos)`;
   } finally {
     if (inputDir) await rm(inputDir, { recursive: true, force: true });
@@ -98,14 +99,18 @@ async function inContainer(
         .exec('chown', ['-R', `${opts.owner.uid}:${opts.owner.gid}`, opts.checkoutDir])
         .catch(() => {});
   }
+  // Masked before it's cut: half a value wouldn't be recognized.
+  output = maskVars(output, opts.vars);
+
   return { exitCode, output: output.length > OUTPUT_MAX ? `…${output.slice(-OUTPUT_MAX)}` : output };
 }
 
 // The stack of the app a task brought up for its run (#257, app.exec), as
 // appUp left it in `dir`: a command in the container of one of its
 // services, or in a new one (`oneOff`, `compose run --rm`). `owner`: the
-// agent's user, when `dir` is its checkout.
-export function appStack(dir: string, owner: AgentUser | null): RunApp {
+// agent's user, when `dir` is its checkout. `vars`: the ones a person gave
+// it, read at each command; what comes back has none of their values.
+export function appStack(dir: string, owner: AgentUser | null, vars: () => Promise<AppVars> = async () => ({})): RunApp {
   return {
     async exec(service, command, oneOff, stdin) {
       const stack = await appCompose(dir);
@@ -115,6 +120,7 @@ export function appStack(dir: string, owner: AgentUser | null): RunApp {
         cwd: dir,
         checkoutDir: dir,
         owner,
+        vars: await vars(),
         ...(stdin !== undefined ? { stdin } : {}),
       });
     },

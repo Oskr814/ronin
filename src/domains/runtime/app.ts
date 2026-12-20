@@ -5,6 +5,7 @@
 // lifecycle.ts (up, rerun, attach, down), snapshot.ts (the copy of a
 // preview's data) and checkout.ts (the checkout an app runs from).
 export { appEnv, appProjectName, rewriteComposeConfig } from './app/env.js';
+export { hasVars, maskVars, filledByRonin, reservedVar, VAR_NAME, type AppVars } from './app/vars.js';
 export { APP_STATE_DIR, appStateDir, removeAppState } from './app/state.js';
 export type { AppSession, AppUpOptions, StepTiming } from './types.js';
 export { stepLabel, waitForUrl } from './app/steps.js';

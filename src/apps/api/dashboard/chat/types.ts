@@ -101,6 +101,8 @@ export interface ChatPreviewFailure {
   why: string;
   // The log's last lines, as the worker kept them.
   log: string[];
+  // The variables the app says it lacks (#1162): their fields go under the message.
+  missing?: string[];
   // Who asked for it again from the message.
   retriedBy?: string;
 }

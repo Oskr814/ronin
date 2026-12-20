@@ -18,6 +18,8 @@ export interface ChatActionView {
   notes: string[];
   // The item it's done on, when it isn't the conversation's: its title, linking to its page.
   item?: { id: string; title: string };
+  // The variables it asks for (#1162), each with a masked field.
+  fields?: string[];
   // How it ended: «Hecho», «Sin hacer», or why it failed.
   outcome?: string;
   url?: string;
@@ -91,6 +93,7 @@ export function chatActionView(row: ChatAction, login: string): ChatActionView {
     ...(card.text ? { text: card.text } : {}),
     notes: card.notes,
     ...(card.item ? { item: card.item } : {}),
+    ...(card.fields ? { fields: card.fields } : {}),
     ...(outcome ? { outcome } : {}),
     ...(url ? { url } : {}),
     ...(links.length ? { links } : {}),

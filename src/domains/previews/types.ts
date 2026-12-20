@@ -18,7 +18,10 @@ export type PreviewWorkerRequest =
       // Who asked for it (a login of ronin's): the preview is theirs (`by`).
       by?: string;
     }
-  | { repo: string; prNumber: number; action: 'update' };
+  | { repo: string; prNumber: number; action: 'update' }
+  // Its variables changed (#1162): the app starts again with them. Never
+  // the values here: the request is an argument of the process.
+  | { repo: string; prNumber: number; action: 'vars'; command?: string };
 
 // Up, or paused (#898, part 4): its app stopped with its data kept, for
 // /preview (or the tablero) to bring back at the PR's head. A preview taken
@@ -71,6 +74,8 @@ export interface PreviewState {
   // While a live session is open (#752): the port of its proxy, which the
   // preview's first public port points at instead of the app.
   liveProxy?: number;
+  // Which version of its variables the app has (domains/runtime/preview-vars.ts), when a person gave it some.
+  varsVersion?: string;
   // How long its last bring-up, resume or update took, phase by phase:
   // where its time goes.
   timings?: PreviewTimings;

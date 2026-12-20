@@ -7,6 +7,7 @@ export { runOnApp, runningApp } from './app-run.js';
 export { takeAppTurn, withAppTurn, type AppTurn } from './budget.js';
 export { parseTeamNotes } from './team-notes.js';
 export {
+  VAR_NAME,
   appDown,
   appPause,
   appRerun,
@@ -14,12 +15,16 @@ export {
   appUp,
   checkoutAgent,
   ensureAppWorktree,
+  filledByRonin,
   isAgentCheckout,
+  maskVars,
   pruneSnapshots,
   removeAppCheckout,
+  reservedVar,
   stepLabel,
   stepTimingsOf,
   stepsToResume,
+  type AppVars,
 } from './app.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
@@ -43,6 +48,17 @@ export {
   stepsToRerun,
   storedManifest,
 } from './manifest.js';
+export {
+  MAX_VARS,
+  changePreviewVars,
+  dropPreviewVars,
+  listPreviewVars,
+  previewVarsOf,
+  readPreviewVars,
+  sweepPreviewVars,
+  type PreviewVar,
+  type VarsChange,
+} from './preview-vars.js';
 export { PrototypeDeclined, distinctPairs, makePrototype } from './prototype.js';
 export { seedEntries, type TreeEntry } from './seed-files.js';
 export { ensureCleanCheckout, loginIn, mcpServer, originsOf } from './run-browser.js';

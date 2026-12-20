@@ -5,6 +5,7 @@ import { DomainError } from '@platform/errors.js';
 import { log } from '@platform/logger.js';
 import { addMessage, getMessage, openConversation, updateMessage } from '@domains/chat/store.js';
 import type { ChatMessage } from '@domains/chat/types.js';
+import { missingVarsIn } from '@domains/previews/preview.js';
 import { repoGithub } from '@apps/api/dashboard/items/github.js';
 import { itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
@@ -58,8 +59,9 @@ export async function notePreviewFailed(id: string): Promise<void> {
   const place = placeOf(command.repo, { kind: 'pr', number: command.number }, await repoGithub(entry));
   const conversation = await openConversation(db, command.repo, place);
   const { why, log: lines } = failureFrom(command.error ?? '');
+  const missing = missingVarsIn(command.error ?? '');
   const app = typeof command.args.app === 'string' ? command.args.app : undefined;
-  const data: PreviewFailure = { command: id, item: place.item, ...(app ? { app } : {}), why, log: lines };
+  const data: PreviewFailure = { command: id, item: place.item, ...(app ? { app } : {}), why, log: lines, ...(missing.length ? { missing } : {}) };
 
   await addMessage(db, conversation, {
     kind: 'ronin',

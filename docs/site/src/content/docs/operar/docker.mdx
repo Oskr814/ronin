@@ -272,7 +272,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
    ```bash
    mkdir -p /tmp/migracion/datos && cd /tmp/migracion
-   docker exec ronin-postgres pg_dump -U ronin -Fc ronin > ronin.dump
+   docker exec ronin-postgres pg_dump -U ronin -Fc --exclude-table-data=preview_vars ronin > ronin.dump
    cp -a <ronin-viejo>/{portal-data,meetings-data,deploys-data,settings-data,metrics-data,seed-catalog-data,logs,.preview-reservations} datos/
    cp -a <ronin-viejo>/.ronin-state.json* datos/ 2>/dev/null || true
    cp <checkout-del-compose>/.env env

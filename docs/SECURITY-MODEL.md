@@ -18,17 +18,17 @@ Las prioridades de los huecos siguen el roadmap ([#506](https://github.com/Oskr8
 
 ## 2. Quién está del otro lado
 
-| Actor | Qué puede hacer, por diseño |
-|---|---|
-| Una persona del equipo | Entra al tablero por la tailnet con su cuenta de GitHub y hace lo que su permiso en el repo y en el equipo le dejan |
-| Quien pide por el portal | Tiene una cuenta que crea un admin. Ve y sigue solo sus pedidos |
-| Quien escribe en un issue o un PR de un repo atendido | Su texto llega a los agentes como dato |
-| El agente | Corre una tarea en un worktree y pide a ronin lo que quiere escribir |
-| Quien comparte la tailnet | Llega a lo que la política de la tailnet le abre: el equipo, al tablero; un externo, a las previews |
-| Quien llega a la URL pública | Ve el portal y puede mandar webhooks, que se rechazan sin firma |
-| El código de un PR | Corre en las previews y en CI |
-| El dev, en modo personal | Corre ronin en su máquina, como él: entra al tablero con un enlace que imprime ronin y le delega issues |
-| Lo demás que corre en la máquina del dev, en modo personal | Llega a lo que la máquina publica en su `127.0.0.1` |
+| Actor                                                      | Qué puede hacer, por diseño                                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Una persona del equipo                                     | Entra al tablero por la tailnet con su cuenta de GitHub y hace lo que su permiso en el repo y en el equipo le dejan |
+| Quien pide por el portal                                   | Tiene una cuenta que crea un admin. Ve y sigue solo sus pedidos                                                     |
+| Quien escribe en un issue o un PR de un repo atendido      | Su texto llega a los agentes como dato                                                                              |
+| El agente                                                  | Corre una tarea en un worktree y pide a ronin lo que quiere escribir                                                |
+| Quien comparte la tailnet                                  | Llega a lo que la política de la tailnet le abre: el equipo, al tablero; un externo, a las previews                 |
+| Quien llega a la URL pública                               | Ve el portal y puede mandar webhooks, que se rechazan sin firma                                                     |
+| El código de un PR                                         | Corre en las previews y en CI                                                                                       |
+| El dev, en modo personal                                   | Corre ronin en su máquina, como él: entra al tablero con un enlace que imprime ronin y le delega issues             |
+| Lo demás que corre en la máquina del dev, en modo personal | Llega a lo que la máquina publica en su `127.0.0.1`                                                                 |
 
 ## 3. Las fronteras y lo que las cubre hoy
 
@@ -80,6 +80,7 @@ Cruzan: el equipo, los externos que prueban previews y el código de los PRs que
 - Las previews se publican en un nodo de Tailscale propio, otro host que el del tablero, así que el navegador no les manda las cookies del tablero.
 - A los externos la política de la tailnet les abre solo el rango de puertos de las previews, y solo en el nodo de las previews. Al nodo del tablero llega solo el equipo.
 - Una preview vive una hora, hay a lo sumo dos por repo y se baja al cerrar el PR.
+- Las variables que una persona le da a una preview (#1162) van selladas en la base con `RONIN_CONNECTIONS_KEY`, fuera de los respaldos, y se borran al bajarla. No pasan por el agente, ni por mensajes, comentarios o logs, y la API no las devuelve. Las lee el código del PR, que puede mostrarlas o mandarlas: no son para secretos que se usen en otro lado.
 
 ### Tablero → GitHub como la persona
 

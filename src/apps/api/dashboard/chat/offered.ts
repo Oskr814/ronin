@@ -26,6 +26,7 @@ const PAGE_ACTIONS = 'page.actions';
 const NEW_ISSUE = 'new-issue';
 const ANALYZE = 'analyze';
 const MARK = 'mark';
+const PREVIEW_VARS = 'preview-vars';
 
 // The conversation's items, and the PR an issue's page shows.
 async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
@@ -58,6 +59,8 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
     offered.set(ANALYZE, idOf(open));
     // What holds up an answer, marked on its code (part 5).
     offered.set(MARK, idOf(open));
+    // The variables its preview lacks (#1162).
+    offered.set(PREVIEW_VARS, idOf(open));
   }
   // The data of the preview the page shows, while it's up, to who may act
   // there: the session runs it (domains/chat/actions/preview.ts).

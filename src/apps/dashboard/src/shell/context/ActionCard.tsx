@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { answerCard, type CardAnswer, type ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { Card } from '@ui/components/conversation/Card.js';
+import { changeVars } from '@apps/dashboard/src/lib/preview-vars.js';
 import { useShell } from '../hooks.js';
+import { draftOf, NamedVars, type NamedValues } from '../vars/NamedVars.js';
 import { itemPath } from '../state/explorations.js';
 
 // What ronin asked for from the page in the chat (#1081): a card with what
@@ -15,6 +17,10 @@ const ENDED = new Set(['done', 'cancelled', 'replaced', 'stale', 'failed']);
 export function ActionCard({ card, item, me, repo }: { card: ChatActionView; item: string | null; me: string; repo: string }) {
   const [busy, setBusy] = useState<CardAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The variables it asks for (#1162): they go to the preview, not with the card.
+  const [values, setValues] = useState<NamedValues>({});
+  const asking = card.status === 'pending' && card.canConfirm ? card.fields : undefined;
+  const unwritten = Boolean(asking) && !asking!.some((name) => values[name]);
   const mine = card.askedBy === me;
   const shell = useShell();
 
@@ -22,6 +28,10 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
     setBusy(what);
     setError(null);
     try {
+      if (asking && what === 'confirm' && item) {
+        await changeVars(item, draftOf(asking, values));
+        setValues({});
+      }
       setError(await answerCard(item, card.id, what));
     } catch (e) {
       setError((e as Error).message);
@@ -37,7 +47,7 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
           <button type="button" className="btn-s" disabled={busy !== null} onClick={() => void answer('cancel')}>
             Cancelar
           </button>
-          <button type="button" className="btn-s primary" disabled={busy !== null} onClick={() => void answer('confirm')}>
+          <button type="button" className="btn-s primary" disabled={busy !== null || unwritten} onClick={() => void answer('confirm')}>
             {busy === 'confirm' ? `${card.button}…` : card.button}
           </button>
         </>
@@ -113,6 +123,11 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
           <b>{card.text.label}</b>
           <Md text={card.text.value} repo={repo} />
         </div>
+      )}
+      {asking ? (
+        <NamedVars names={asking} values={values} onChange={setValues} disabled={busy !== null} />
+      ) : (
+        card.fields && <p className="mono cv-fields">{card.fields.join(', ')}</p>
       )}
       {card.status === 'pending' && card.notes.length > 0 && (
         <ul className="cv-notes">

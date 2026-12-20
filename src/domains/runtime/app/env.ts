@@ -46,6 +46,8 @@ export function appProjectName(appName: string, instance?: string): string {
 export async function rewriteComposeConfig(
   resolved: any,
   freePort: () => Promise<number>,
+  // The ones a stack already up has, for a file written again for it.
+  kept: Record<string, Record<string, number>> = {},
 ): Promise<{ config: any; ports: Record<string, Record<string, number>> }> {
   const ports: Record<string, Record<string, number>> = {};
   const services: Record<string, any> = {};
@@ -54,7 +56,7 @@ export async function rewriteComposeConfig(
     if (Array.isArray(service.ports)) {
       rest.ports = [];
       for (const port of service.ports) {
-        const published = await freePort();
+        const published = kept[name]?.[String(port.target)] ?? (await freePort());
         rest.ports.push({ ...port, published: String(published), host_ip: '127.0.0.1' });
         (ports[name] ??= {})[String(port.target)] = published;
       }

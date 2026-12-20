@@ -8,6 +8,7 @@ import { openChangeHeads } from './change.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
 import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
+import { sweepPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { PreviewState } from '../types.js';
 
 // With the preview's lock, or not at all: its worker (or a live session)
@@ -50,6 +51,7 @@ export async function stopLeftoverPreviews(): Promise<void> {
 export async function sweepPreviews(now: Date = new Date()): Promise<void> {
   const previews = await listPreviewStates();
   const legacy = await legacyPreviewDirs();
+  await sweepPreviewVars(now);
   if (previews.length === 0 && legacy.length === 0) return;
 
   // What's left of previews from before the workshop goes.

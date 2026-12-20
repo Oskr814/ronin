@@ -17,12 +17,15 @@ import {
   renderPreviewStarting,
   renderPreviewUpdated,
   renderPreviewUpdateFailed,
+  renderPreviewVarsFailed,
   previewOrigin,
   readPreviewOf,
+  reloadPreviewVars,
   resumePreview,
   startPreview,
   stopPreview,
   updatePreview,
+  waitPreviewLock,
   type PreviewResult,
   type PreviewWorkerRequest,
 } from './preview.js';
@@ -86,7 +89,29 @@ async function update(): Promise<void> {
   }
 }
 
+// The app again with its variables (#1162). One that fails stays where it
+// is: giving them again, or bringing it up from scratch, is the person's.
+async function vars(): Promise<void> {
+  try {
+    const done = await reloadPreviewVars(request.prNumber);
+    await reply(
+      done === null
+        ? 'Las variables quedaron guardadas: se usan la próxima vez que se levante la preview.'
+        : done
+          ? '🔄 La preview se reinició con sus variables nuevas, en la misma URL y con los mismos datos.'
+          : 'La preview ya tenía esas variables.',
+    );
+  } catch (error) {
+    log.error(`preview pull request #${request.prNumber}: no se pudo reiniciar con sus variables`, error);
+    await reply(renderPreviewVarsFailed(error as Error), true);
+  }
+}
+
 async function run(): Promise<void> {
+  if (request.action === 'vars') {
+    await vars();
+    return;
+  }
   if (request.action === 'update') {
     await update();
     return;
@@ -151,7 +176,8 @@ async function main(): Promise<void> {
   try {
     await withCommands(command ? [command] : [], () =>
       withProductRepo(request.repo, async () => {
-        const locked = await acquirePreviewLock(request.prNumber);
+        // New variables wait for whoever has it: it may have read the ones before.
+        const locked = request.action === 'vars' ? await waitPreviewLock(request.prNumber) : await acquirePreviewLock(request.prNumber);
         if (!locked) {
           // The update that holds the lock reads the PR's head again before it
           // lets go (see update), so this commit isn't lost.

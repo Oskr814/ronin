@@ -82,6 +82,8 @@ Los comandos, el `env` y las URLs de los pasos aceptan variables:
 
 En el `env` de un `start`, toda URL `http://127.0.0.1:{{port…}}` o `http://localhost:{{port…}}` se vuelve la URL pública de ese puerto: es la que el proceso le pasa al navegador, como la API que llama una SPA. Si quien la llama es el servidor de la aplicación (una server action de Next.js, un middleware), tiene que quedar local: el runner no alcanza su propia URL de la tailnet desde adentro de su contenedor. Para eso, `http://127.0.0.1:{{local.port.api}}`.
 
+Un valor propio de una preview, como una clave de prueba, no va en el manifiesto: se define en [las variables de la preview](/ronin/guias/probar-con-preview/#variables-de-entorno). Reemplaza al valor fijo del `env` de un paso, nunca a uno con `{{…}}`.
+
 ### rerunOn
 
 Cualquier paso puede llevar `rerunOn`: globs sobre las rutas del repositorio que dicen cuándo tiene que volver a correr si la aplicación ya está arriba y el checkout pasa a otro commit. Es lo que permite que una preview [siga al pull request en el lugar](/ronin/guias/probar-con-preview/#sigue-al-pull-request-sola) con cada commit nuevo del pull request:

@@ -21,6 +21,7 @@ const NAME: Record<string, (c: ItemCommand, at: string) => string> = {
   preview: (c, at) => `Preview${typeof c.args.app === 'string' ? ` de ${c.args.app}` : ''} en ${at}`,
   'preview-stop': (c, at) => `Bajar la preview de ${at}`,
   'preview-update': (c, at) => `La preview de ${at} al último commit`,
+  'preview-vars': (c, at) => `Variables de la preview de ${at}`,
   adjust: (c, at) => `Ajuste en ${at}`,
   'resolve-conflicts': (c, at) => `Resolver los conflictos de ${at}`,
   'auto-merge-on': (c, at) => `Auto-merge en ${at}`,
