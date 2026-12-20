@@ -1,3 +1,8 @@
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
@@ -14,13 +19,19 @@ const REPO = 'northwind/shoppingcart';
 const OTHER = 'contoso/contoso';
 const HIDDEN = 'contoso/payroll';
 let db: Db | null = null;
+// The other repository's clone, as ronin keeps it: made in beforeAll.
+const clone = vi.hoisted(() => ({ path: '/no-existe' }));
 
 vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/db/db.js')>()), getDb: () => db }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 // ronin serves three repositories; the person sees two of them.
 vi.mock('@platform/config/repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/config/repos.js')>()),
-  loadRepos: async () => [{ productRepo: 'northwind/shoppingcart' }, { productRepo: 'contoso/contoso' }, { productRepo: 'contoso/payroll' }],
+  loadRepos: async () => [
+    { productRepo: 'northwind/shoppingcart' },
+    { productRepo: 'contoso/contoso', productRepoPath: clone.path },
+    { productRepo: 'contoso/payroll', productRepoPath: clone.path },
+  ],
 }));
 const reader = (repo: string): Access['repos'][number] => ({
   repo,
@@ -254,5 +265,65 @@ describe.skipIf(!TEST_DATABASE_URL)('reading another item or repository from the
     expect(hidden).toMatchObject({ status: 'refused', error: 'Ese repositorio no está en ronin, o quien te escribió no lo ve.' });
     expect(outside.status).toBe('refused');
     expect(code.fileAt).not.toHaveBeenCalled();
+  });
+
+  describe('which repositories there are, and their files (#1161)', () => {
+    let root = '';
+
+    beforeAll(async () => {
+      root = await mkdtemp(join(tmpdir(), 'ronin-reads-'));
+      const git = (...args: string[]) => promisify(execFile)('git', ['-C', root, '-c', 'user.name=x', '-c', 'user.email=x@example.com', ...args]);
+      await git('init', '-q', '-b', 'main');
+      await mkdir(join(root, 'src'));
+      await writeFile(join(root, 'README.md'), '# Contoso\n');
+      await writeFile(join(root, 'src/cupón.ts'), 'const a = 1;\nexport const applyCoupon = a;\n');
+      await git('add', '.');
+      await git('commit', '-q', '-m', 'inicio');
+      await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    });
+
+    beforeEach(() => {
+      clone.path = root;
+    });
+
+    afterAll(() => rm(root, { recursive: true, force: true }));
+
+    it('says the ones the person sees, and no other', async () => {
+      const row = await asked('read.repos', {});
+
+      expect(row).toMatchObject({ status: 'done', card: null });
+      expect(row.result).toEqual({
+        repos: [
+          { repo: REPO, base: 'main', thisConversation: true },
+          { repo: OTHER, base: 'main' },
+        ],
+      });
+    });
+
+    it('lists the files of one, or of a folder, and finds a text in them', async () => {
+      // Act
+      const all = await asked('read.files', { repo: OTHER });
+      const folder = await asked('read.files', { repo: OTHER, path: 'src' });
+      const text = await asked('read.files', { repo: OTHER, search: 'applycoupon' });
+      const flag = await asked('read.files', { repo: OTHER, search: '--open-files-in-pager=id' });
+
+      // Assert
+      expect(all.result).toEqual({ repo: OTHER, ref: 'main', total: 2, files: ['README.md', 'src/cupón.ts'] });
+      expect(folder.result).toMatchObject({ files: ['src/cupón.ts'] });
+      expect(text.result).toMatchObject({ total: 1, matches: [{ path: 'src/cupón.ts', line: 2, text: 'export const applyCoupon = a;' }] });
+      expect(flag.result).toMatchObject({ total: 0, matches: [] });
+    });
+
+    it("refuses one the person doesn't see, and says when its clone isn't ready", async () => {
+      // Act
+      const hidden = await asked('read.files', { repo: HIDDEN });
+      clone.path = '/no-existe';
+      const fresh = await asked('read.files', { repo: OTHER });
+
+      // Assert
+      expect(hidden).toMatchObject({ status: 'refused', error: 'Ese repositorio no está en ronin, o quien te escribió no lo ve.' });
+      expect(fresh.status).toBe('refused');
+      expect(fresh.error).toContain('todavía lo está preparando');
+    });
   });
 });

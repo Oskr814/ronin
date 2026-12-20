@@ -55,6 +55,11 @@ const gapLine = z
   .max(500)
   .transform((s) => s.replace(/\s+/g, ' '));
 
+const repoName = z
+  .string()
+  .regex(/^[\w.-]+\/[\w.-]+$/)
+  .describe('El repositorio, como dueño/nombre');
+
 export const CHAT_ACTIONS = {
   'pr.approve': {
     summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Queda una tarjeta que la persona confirma: no está hecho hasta entonces.',
@@ -285,16 +290,37 @@ export const CHAT_ACTIONS = {
       'Lee un archivo de otro repositorio que la persona ve en ronin, en su rama base o en `ref` (una rama, un tag o un commit). Para el de esta conversación, lee tu carpeta. Solo lee. Se hace en el momento.',
     input: z
       .object({
-        repo: z
-          .string()
-          .regex(/^[\w.-]+\/[\w.-]+$/)
-          .describe('El repositorio, como dueño/nombre'),
+        repo: repoName,
         path: repoPath,
         ref: z
           .string()
           .regex(/^[\w./-]{1,200}$/)
           .optional()
           .describe('Una rama, un tag o un commit; sin él, la rama base'),
+      })
+      .strict(),
+  },
+  // Which repositories there are, and what is in one (#1161).
+  'read.repos': {
+    summary:
+      'Dice qué repositorios ve la persona en ronin ahora, también los recién agregados: su nombre, su rama base y si es el de esta conversación. Solo lee. Se hace en el momento.',
+    input: z.object({}).strict(),
+  },
+  'read.files': {
+    summary:
+      'Lista los archivos de otro repositorio que la persona ve en ronin, en su rama base; con `path`, solo los de esa carpeta. Con `search`, busca ese texto en el contenido y dice en qué archivos y líneas está. Después, lee el que haga falta con read.file. Para el de esta conversación, busca en tu carpeta. Solo lee. Se hace en el momento.',
+    input: z
+      .object({
+        repo: repoName,
+        path: repoPath.optional().describe('Una carpeta o un archivo, para acotar'),
+        search: z
+          .string()
+          .trim()
+          .min(2)
+          .max(200)
+          .refine((s) => !/[\0\r\n]/.test(s), { message: 'va en una sola línea' })
+          .optional()
+          .describe('El texto que se busca, tal cual, sin distinguir mayúsculas'),
       })
       .strict(),
   },
@@ -360,6 +386,8 @@ export const CHAT_ACTION_OF = {
   'read.item': null,
   'read.diff': null,
   'read.file': null,
+  'read.repos': null,
+  'read.files': null,
   'today.attention': { action: 'attention', card: false },
   // The session keeps it (chat/actions/gaps.ts): the API never sees it.
   'gap.note': null,
