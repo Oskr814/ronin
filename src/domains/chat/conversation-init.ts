@@ -54,6 +54,10 @@ export interface ChatInit {
   blocked?: () => Promise<string | null>;
   // What was said in its issue's spec while it goes on (#1121), since `since` (all, with null); null when nothing.
   spec?: (since: string | null) => Promise<string | null>;
+  // In a spec's chat (#1209): the page the person writes from and what may be
+  // done there, and what was said in its other parts since `since`.
+  page?: () => Promise<string | null>;
+  parts?: (since: string | null) => Promise<string | null>;
   // The branch's workshop for the turns in Cambiar; none without an open branch.
   change?: ChangeOps;
 }

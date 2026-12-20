@@ -28,8 +28,9 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
     setBusy(what);
     setError(null);
     try {
-      if (asking && what === 'confirm' && item) {
-        await changeVars(item, draftOf(asking, values));
+      const on = card.on ?? item;
+      if (asking && what === 'confirm' && on) {
+        await changeVars(on, draftOf(asking, values));
         setValues({});
       }
       setError(await answerCard(item, card.id, what));

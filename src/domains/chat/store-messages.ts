@@ -8,7 +8,7 @@ import type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, ChatStatus, C
 // A conversation's messages (store.ts): people's, queued for their own
 // session of ronin, its answers, and the conversation's own lines.
 
-type MessageRow = {
+export type MessageRow = {
   n: number;
   kind: string;
   author: string | null;
@@ -30,7 +30,7 @@ type MessageRow = {
   offered?: unknown;
 };
 
-const toMessage = (row: MessageRow): ChatMessage => ({
+export const toMessage = (row: MessageRow): ChatMessage => ({
   n: row.n,
   kind: row.kind as ChatMessage['kind'],
   author: row.author,
@@ -93,7 +93,8 @@ export async function addMessage(db: Db, conversation: Conversation, m: NewMessa
     try {
       n = (await insert()).n;
     } catch (error) {
-      if ((error as { code?: string }).code !== '23505') throw error;
+      // In a transaction nothing else runs after an error: whoever opened it tries all of it again.
+      if ((error as { code?: string }).code !== '23505' || db.isTransaction) throw error;
       const sent = m.clientId ? await sentAs(db, conversation.id, m.clientId) : null;
       if (sent !== null) return { n: sent, repeated: true };
       if (attempt >= 9) throw error;

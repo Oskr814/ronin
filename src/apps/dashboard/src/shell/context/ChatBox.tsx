@@ -76,7 +76,15 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
     setError(null);
     keepDraft(key, '');
     queryClient.setQueryData<ChatView>(k, (c) =>
-      c ? { ...c, messages: [...c.messages, { ...pendingMessage(clientId, me, sent.text, sent.files), ...(refs.length ? { refs } : {}) }] } : c,
+      c
+        ? {
+            ...c,
+            messages: [
+              ...c.messages,
+              { ...pendingMessage(clientId, me, sent.text, sent.files), ...(refs.length ? { refs } : {}), ...(c.thread ? { part: c.thread.here } : {}) },
+            ],
+          }
+        : c,
     );
     try {
       const done = await sendChat({

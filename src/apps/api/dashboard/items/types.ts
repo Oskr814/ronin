@@ -53,7 +53,8 @@ export type ActionId =
   // The answer to a question marks the code (#1149, part 5): offered to the chat only.
   | 'mark'
   // The variables its preview lacks (#1162): the chat asks for them on a card, by name.
-  | 'preview-vars';
+  | 'preview-vars'
+  | 'part-change';
 
 export interface ActionView {
   id: ActionId;

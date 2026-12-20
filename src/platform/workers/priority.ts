@@ -45,6 +45,7 @@ const BY_KIND: Record<string, PriorityLevel> = {
   'meeting-read': 'work',
   'prototype-launch': 'work',
   update: 'background',
+  'chat-summary': 'background',
   'explore-launch': 'background',
   'exploration-pr': 'background',
 };

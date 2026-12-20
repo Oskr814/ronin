@@ -16,7 +16,7 @@ import { itemKindOf } from '../issue-doc.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
 import { pendingTrackerIssue } from '../tracker.js';
-import { closedWork } from '../works.js';
+import { closedSlice, closedWork } from '../works.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
 // An item by its dashboard id, with what GitHub and ronin have on it.
@@ -79,18 +79,13 @@ async function sliceIssueRef(access: Access, id: string) {
   return null;
 }
 
-// A work that's done or discarded: its page still opens from a link (its
+// A work that's done or discarded, or a slice's issue of one: its page still opens from a link (its
 // portal request's, the person's followed ones), with its last PR.
 async function closedWorkRef(access: Access, id: string) {
   const db = getDb();
   const repos = await visibleRepos(access);
-  const work = db
-    ? await closedWork(
-        db,
-        id,
-        repos.map((r) => r.productRepo),
-      )
-    : null;
+  const seen = repos.map((r) => r.productRepo);
+  const work = (await closedWork(db, id, seen)) ?? (await closedSlice(db, id, seen));
   const entry = work && repos.find((r) => r.productRepo === work.repo);
   if (!work || !entry) return null;
 
