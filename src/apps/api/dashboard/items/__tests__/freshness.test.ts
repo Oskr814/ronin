@@ -5,6 +5,7 @@ const expired: string[] = [];
 const waits = (opts?: { wait?: boolean }) => (opts?.wait ? ' (waits)' : '');
 vi.mock('../github.js', () => ({
   expireGithub: (repo: string, opts?: { wait?: boolean }) => expired.push(`repo ${repo}${waits(opts)}`),
+  mergedOnGithub: (repo: string, numbers: number[]) => expired.push(`merged ${repo}#${numbers.join(',')}`),
   forgetGithub: (repo: string) => expired.push(`forgot ${repo}`),
 }));
 vi.mock('../service/snapshot.js', () => ({ forgetReadiness: () => expired.push('readiness') }));
@@ -40,6 +41,15 @@ describe('what a webhook changes on the dashboard', () => {
     expired.length = 0;
     applyGithubChange(githubChangeOf('pull_request_review', { repository, pull_request: { number: 12 } }, TRACKED)!);
     expect(expired).toEqual(['repo acme/tienda', 'page acme/tienda#12', 'files acme/tienda#12', 'exploration acme/tienda#12', 'mine acme/tienda#12']);
+  });
+
+  it('one merged: out of the open ones at once, before it is read again (#1171)', () => {
+    expired.length = 0;
+
+    applyGithubChange(githubChangeOf('pull_request', { repository, pull_request: { number: 12, merged: true } }, TRACKED)!);
+    applyLiveEvent({ type: 'github', repo: 'acme/tienda', numbers: [13], merged: true });
+
+    expect(expired.filter((e) => /^(merged|repo)/.test(e))).toEqual(['merged acme/tienda#12', 'repo acme/tienda', 'merged acme/tienda#13', 'repo acme/tienda']);
   });
 
   it('a check suite: the sidebar, for each of its PRs', () => {

@@ -7,6 +7,9 @@ import { takeJump, type PrFiles } from './model.js';
 import { scrollToStay } from './scrollToStay.js';
 import { toolbarHeight } from './toolbarHeight.js';
 
+// How far the list scrolls from a file chosen before the one at the top is marked.
+const LEAVES_PX = 120;
+
 interface Args {
   key: string;
   data: PrFiles | undefined;
@@ -28,6 +31,11 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
   // The file in view as the list scrolls (#504): marked in the tree on the
   // page itself, not by drawing everything again on every file that goes by.
   const inView = useRef<string | null>(null);
+  // The one the person chose (#1165): in the tree, with a click or a
+  // selection. It stays marked though another is at the top, as the list
+  // settles or the page moves it, until they scroll away from it or it's out of view. `top`:
+  // where it was on screen when they began to; null while they haven't.
+  const chosen = useRef<{ path: string; top: number | null } | null>(null);
   const scrollFrame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
   const markInView = (path: string | null) => {
@@ -36,6 +44,7 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
   // `thread`: a thread of the file to land on (#960), opened even if the file was viewed.
   const go = (path: string, comment?: string, thread?: string) => {
     inView.current = path;
+    chosen.current = { path, top: null };
     setCur(path);
     // On a phone the tree covers the diffs: choosing a file closes it.
     if (isMobile()) setTree(false);
@@ -114,11 +123,35 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
   // if the list didn't scroll it to the top: it's the one being read.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const at = (e.target as HTMLElement).closest<HTMLElement>('.fcard')?.dataset.file;
-    if (!at || at === inView.current) return;
+    // Not a file: its scrollbar, or what goes over the list.
+    if (!at) {
+      chosen.current = null;
+      return;
+    }
 
-    takeView(at);
+    chosen.current = { path: at, top: null };
+    if (at !== inView.current) takeView(at);
+  };
+  // The person scrolls the list: from here on, how far the chosen one goes counts.
+  const onWheel = () => {
+    const card = chosen.current?.top === null ? document.getElementById(fileAnchor(chosen.current.path)) : null;
+    if (card) chosen.current!.top = card.getBoundingClientRect().top;
+  };
+  const staysChosen = (diffs: HTMLElement): boolean => {
+    const card = chosen.current && document.getElementById(fileAnchor(chosen.current.path));
+    if (!card) return false;
+
+    const { top, bottom } = card.getBoundingClientRect();
+    const view = diffs.getBoundingClientRect();
+    const seen = bottom > view.top + toolbarHeight(diffs) && top < view.bottom;
+    const from = chosen.current!.top;
+
+    return seen && (from === null || Math.abs(top - from) < LEAVES_PX);
   };
   const followView = (diffs: HTMLElement) => {
+    if (staysChosen(diffs)) return;
+
+    chosen.current = null;
     // Right under the toolbar, with a pixel for the rounding of the scroll.
     const top = diffs.getBoundingClientRect().top + toolbarHeight(diffs) + 1;
     let at: string | null = null;
@@ -128,5 +161,5 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     takeView(at);
   };
 
-  return { go, foldInPlace, markInView, shown, now, onScroll, onPointerDown };
+  return { go, foldInPlace, markInView, shown, now, onScroll, onPointerDown, onWheel };
 }

@@ -95,8 +95,8 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
         status: 'in-progress',
         tracker: { connectionId: github, kind: 'work', id: `${REPO}#12`, url: 'https://github.com/contoso/contoso/issues/12' },
         slices: [
-          { index: 0, title: 'Tarea 1', checked: true, prNumber: 20 },
-          { index: 1, title: 'Tarea 2', checked: false, prNumber: 21 },
+          { index: 0, title: 'Tarea 1', checked: true, prNumber: 20, change: { state: 'merged', draft: false } },
+          { index: 1, title: 'Tarea 2', checked: false, prNumber: 21, change: { state: 'open', draft: false } },
           { index: 2, title: 'Tarea 3', checked: false, prNumber: null },
         ],
       },

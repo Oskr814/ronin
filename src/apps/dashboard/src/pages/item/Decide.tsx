@@ -9,7 +9,7 @@ import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
 // Deciding a PR (#195): its page asks what's decided, not how to review it:
 // approve it, merge it or close it. Always in the header, so on every tab,
-// and a key away (A, X). Which ones, and what each says, is the item's list
+// and a key away (A, X); merging, from the Acciones menu (#1170). Which ones, and what each says, is the item's list
 // (#1081), the one the chat reads too. A change is asked of the PR's
 // companion, in its workshop (Archivos, the preview's chat). A draft keeps
 // the review panel.
@@ -18,7 +18,7 @@ export type DecideKind = 'approve' | 'close' | 'merge';
 
 // The list's action behind each kind.
 const LISTED: Record<DecideKind, string[]> = { approve: ['approve', 'approve-spec'], close: ['close-pr'], merge: ['merge'] };
-export const headAction = (v: ItemPage, kind: DecideKind) => v.heads.find((a) => LISTED[kind].includes(a.id));
+export const decideAction = (v: ItemPage, kind: DecideKind) => v.detail?.data?.actions?.find((a) => LISTED[kind].includes(a.id));
 
 export interface Deciding {
   kind: DecideKind;
@@ -45,7 +45,7 @@ export function useDecide(v: ItemPage | null) {
   const [p, setP] = useState<Deciding | null>(null);
   const [focusText, setFocusText] = useState(0);
   const open = (kind: DecideKind) => {
-    if (!v || deciding(v.item.id) || !headAction(v, kind)) return;
+    if (!v || deciding(v.item.id) || !decideAction(v, kind)) return;
     // Closing a spec usually drops that spec, not what its issue asks for.
     const spec = Boolean(v.detail?.data?.pr && isSpecPr(v.detail.data.pr));
     const next = p?.kind === kind ? null : { kind, text: '', closeIssue: !spec, sending: false, error: null };
@@ -136,11 +136,10 @@ const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', close: 'C
 // What the toast says when it isn't done.
 const NOT_DONE: Record<DecideKind, string> = { approve: 'No se aprobó', close: 'No se cerró', merge: 'No se mergeó' };
 
-// The kinds in the order they're drawn, each with its look and its key.
-const BAR: Array<[DecideKind, string, string | null]> = [
+// The head's kinds in the order they're drawn, each with its look and its key.
+const BAR: Array<[DecideKind, string, string]> = [
   ['close', 'gh dbtn danger', 'X'],
   ['approve', 'act-btn dbtn ok', 'A'],
-  ['merge', 'btn-s primary dbtn', null],
 ];
 
 // The head's decisions the list offers, each with its label and its help.
@@ -152,7 +151,7 @@ export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {
   return (
     <div className="actions dwrap">
       {BAR.map(([kind, cls, key]) => {
-        const action = headAction(v, kind);
+        const action = decideAction(v, kind);
         if (!action) return null;
 
         return (
@@ -162,19 +161,13 @@ export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {
             disabled={held}
             aria-haspopup="dialog"
             aria-expanded={p?.kind === kind}
-            title={key ? `${action.help} (${key})` : action.help}
+            title={`${action.help} (${key})`}
             onClick={(e) => {
               e.stopPropagation();
               decide.open(kind);
             }}
           >
-            {action.label}
-            {key && (
-              <>
-                {' '}
-                <kbd>{key}</kbd>
-              </>
-            )}
+            {action.label} <kbd>{key}</kbd>
           </button>
         );
       })}
@@ -239,7 +232,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           )}
         </div>
         {err}
-        {footer('↵', 'primary', headAction(v, 'merge')?.label ?? 'Mergear', !sha)}
+        {footer('↵', 'primary', decideAction(v, 'merge')?.label ?? 'Mergear', !sha)}
       </div>
     );
   }

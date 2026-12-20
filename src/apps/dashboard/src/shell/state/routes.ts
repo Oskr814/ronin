@@ -180,9 +180,11 @@ function listenLive() {
     }
   });
   // Something changed on GitHub that the probe saw, without webhooks (#641):
-  // the item open, if it's of that repo. The sidebar, on its next read.
+  // the item open, if it's of that repo. The sidebar, on its next read, or
+  // now if ronin merged something (#1171).
   stream.addEventListener('github', (event) => {
-    const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
+    const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; merged?: boolean };
+    if (change.merged) void refresh();
     if (openIn(change.repo)) {
       reloadItem(S.sel!);
       // Blocked or taken up again (#1085): ronin says so in its chat, or stops saying it.

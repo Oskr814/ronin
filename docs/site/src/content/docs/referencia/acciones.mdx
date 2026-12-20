@@ -31,12 +31,13 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Pedir la review interna** | No hay | Un pull request de ronin cuya review interna no corrió en el último commit. Destacada. ronin la corre en cuanto retoma el issue. |
 | **Levantar, levantar de cero o reanudar la preview** | No hay | Un pull request abierto. Lleva un texto opcional. *Levantar de cero*, con la preview arriba, la vuelve a levantar con una base y datos nuevos. *Reanudar*, sobre una pausada, la trae con sus datos en el último commit; con otro texto, la levanta de cero. Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que está arriba o pausada, o la única que cambia el pull request. |
 | **Bajar la preview** | No hay | Hay una preview arriba o pausada. Se borran sus datos. |
+| **Mergear** | *Merge pull request* | Un pull request abierto que está listo: aprobado y con los checks en verde. Se confirma antes, con el commit que tienes en pantalla. Ver [Decidir un pull request](/ronin/guias/decidir-un-pr/#las-decisiones). |
 | **Activar o desactivar el auto-merge** | No hay | Según si el pull request lo tiene activado. |
 | **Cerrar el issue** | *Close as not planned* en GitHub | Un issue abierto que ronin no gestiona. Va al final. Lleva un motivo opcional. Detiene su spec, si hay uno en curso. |
 
 En un issue, las acciones de pull request van al pull request de su slice que avanza («Resolver conflictos en #849»).
 
-El menú no repite lo que la ficha ya tiene en otro lugar. **Aprobar**, **Pedir cambios**, **Mergear** y **Cerrar** van en el encabezado ([Decidir un pull request](/ronin/guias/decidir-un-pr/#las-decisiones)), y **Resolver conversación**, en cada conversación de Archivos. Con un spec en curso, **Abrir el pull request** también va en el encabezado del issue, y con su pull request abierto, **Aprobar el spec**. Salen de la misma lista que el menú: cada botón aparece solo cuando esa lista lo ofrece, y el chat con ronin ofrece lo mismo.
+El menú no repite lo que la ficha ya tiene en otro lugar. **Aprobar**, **Pedir cambios** y **Cerrar** van en el encabezado ([Decidir un pull request](/ronin/guias/decidir-un-pr/#las-decisiones)), y **Resolver conversación**, en cada conversación de Archivos. Con un spec en curso, **Abrir el pull request** también va en el encabezado del issue, y con su pull request abierto, **Aprobar el spec**. Salen de la misma lista que el menú: cada botón aparece solo cuando esa lista lo ofrece, y el chat con ronin ofrece lo mismo.
 
 ### Desde el chat
 

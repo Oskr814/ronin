@@ -2,7 +2,7 @@ import { expireExploration } from '@domains/explorations/review.js';
 import { expireDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
 import { expireCommits } from './commits.js';
-import { expireGithub, forgetGithub } from './github.js';
+import { expireGithub, forgetGithub, mergedOnGithub } from './github.js';
 import { forgetReadiness } from './service/snapshot.js';
 import type { LiveEvent } from '@platform/events/bus.js';
 import { onChange } from '@platform/events/changes.js';
@@ -24,12 +24,14 @@ export interface GithubChange {
   page: boolean;
   files: boolean;
   reviews: boolean;
+  // Its pull requests were merged.
+  merged?: boolean;
 }
 
 interface Payload {
   repository?: { full_name?: string };
   issue?: { number?: number };
-  pull_request?: { number?: number };
+  pull_request?: { number?: number; merged?: boolean };
   check_suite?: { pull_requests?: Array<{ number?: number }> };
 }
 
@@ -50,10 +52,13 @@ export function githubChangeOf(eventName: string, payload: Payload, trackedRepos
   const numbers = [payload.issue?.number, payload.pull_request?.number, ...(payload.check_suite?.pull_requests ?? []).map((pr) => pr.number)].filter(
     (n): n is number => typeof n === 'number',
   );
-  return { repo, numbers: [...new Set(numbers)], ...changes };
+  const merged = eventName === 'pull_request' && payload.pull_request?.merged === true;
+
+  return { repo, numbers: [...new Set(numbers)], ...changes, ...(merged ? { merged } : {}) };
 }
 
 export function applyGithubChange(change: GithubChange): void {
+  if (change.merged) mergedOnGithub(change.repo, change.numbers);
   if (change.sidebar) expireGithub(change.repo);
   for (const n of change.numbers) {
     if (change.page) expireDetails(change.repo, n);
@@ -89,6 +94,7 @@ export function expireItem(repo: string, numbers: number[], { files = true } = {
 //   the runner is another process in a team's.
 // - `github`: what the probe of a repo saw change, without webhooks
 //   (personal mode, #503): as a webhook, with the numbers it could tell.
+//   `merged`: ronin just merged them.
 // - `pr-changes`: the companion's changes, a push when they're sent.
 //
 // The page reads again on the same event (shell/state.ts, listenLive); the
@@ -108,6 +114,7 @@ export function applyLiveEvent(event: LiveEvent): void {
 
   const listed = event.type === 'github' ? event.numbers : [event.number];
   const numbers = (Array.isArray(listed) ? listed : []).filter((n): n is number => typeof n === 'number');
+  if (event.type === 'github' && event.merged === true) mergedOnGithub(repo, numbers);
   expireGithub(repo);
   expireItem(repo, numbers);
   for (const n of numbers) expireExploration(repo, n, { wait: true });

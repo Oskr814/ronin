@@ -5,7 +5,7 @@ import type { BlockRecord } from '@platform/state/local-state.js';
 import type { WorkPause } from '@domains/model/types.js';
 import { itemKey, workRunKey, type RunState, type RunSummary } from '@platform/agents/runs.js';
 import type { IssueView } from './github.js';
-import type { PreviewView, RepoGithub } from './types.js';
+import type { PreviewView, RepoGithub, WorkSlice } from './types.js';
 
 // The dashboard's sidebar (#65, #100): every open issue of each repo, put
 // together from GitHub (the issues, ronin's slices, the open PRs and the
@@ -161,6 +161,20 @@ function runStatus(runs: RunSummary[]): RunState {
   return runs.some((run) => run.state === 'running') ? 'running' : runs[0].state;
 }
 
+// How a slice stands. Merged on the host before the model noted it (its tick
+// comes later): merged, not closed. One the host's last read doesn't know,
+// as a pull request just opened, stands as the model says (#1169).
+function sliceStatus(slice: WorkSlice, gh: RepoGithub): SliceView['status'] {
+  if (slice.checked) return 'merged';
+  if (slice.prNumber === null) return 'pending';
+  if (gh.prs.some((pr) => pr.number === slice.prNumber)) return 'open';
+
+  const closed = gh.closed?.[slice.prNumber];
+  if (closed) return closed === 'merged' ? 'merged' : 'closed';
+
+  return slice.change?.state ?? 'closed';
+}
+
 // `runs`: newest first (listRuns). `github`: one per repo, or missing for a
 // repo GitHub couldn't be read for — its runs still show.
 export function buildItems(repos: string[], runs: RunSummary[], github: Array<RepoGithub | undefined>): Item[] {
@@ -197,21 +211,15 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const itemRuns = keys.flatMap((key) => runsByKey.get(key) ?? []).sort(newestFirst);
       const slices: SliceView[] = (own?.slices ?? []).map((slice) => {
         const open = slice.prNumber !== null ? prs.get(slice.prNumber) : undefined;
+        const status = sliceStatus(slice, gh);
+        const draft = open ? open.isDraft : status === 'open' && slice.change?.draft;
         return {
           index: slice.index,
           title: slice.title,
           prNumber: slice.prNumber,
-          // Merged on GitHub before the model noted it (its tick comes later): merged, not closed.
-          status: slice.checked
-            ? 'merged'
-            : open
-              ? 'open'
-              : slice.prNumber !== null
-                ? gh.closed?.[slice.prNumber] === 'merged'
-                  ? 'merged'
-                  : 'closed'
-                : 'pending',
-          ...(open ? { checks: checksOf(open), reviewDecision: open.reviewDecision, ...(open.isDraft ? { draft: true } : {}) } : {}),
+          status,
+          ...(open ? { checks: checksOf(open), reviewDecision: open.reviewDecision } : {}),
+          ...(draft ? { draft: true } : {}),
           ...(slice.dependsOn ? { dependsOn: slice.dependsOn } : {}),
           ...(slice.issue ? { issue: { id: slice.issue.id, key: slice.issue.key, url: slice.issue.url } } : {}),
         };

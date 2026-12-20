@@ -69,10 +69,10 @@ beforeEach(() => {
 });
 
 describe('merging, in the list', () => {
-  it('is offered when ready, in the header and with a confirmation in the chat', async () => {
+  it('is offered when ready, in the menu and with a confirmation in the chat', async () => {
     const action = await merging();
 
-    expect(action).toMatchObject({ label: 'Mergear', place: 'head', confirm: true, target: 27 });
+    expect(action).toMatchObject({ label: 'Mergear', place: 'menu', confirm: true, target: 27 });
   });
 
   it('is not while something is missing', async () => {
