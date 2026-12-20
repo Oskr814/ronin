@@ -7,6 +7,8 @@ const askedOfPart = vi.fn();
 const ran: AgentTask[] = [];
 vi.mock('@domains/chat/parts-talk.js', () => ({ askedOfPart: (...args: unknown[]) => askedOfPart(...args) }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
+// A part starts once what the one before left is out (#1220): nothing kept here.
+vi.mock('./publish.js', () => ({ publishWork: async () => true }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 vi.mock('@platform/agents/agent-task.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/agents/agent-task.js')>()),
