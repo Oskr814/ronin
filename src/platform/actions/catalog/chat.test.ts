@@ -93,7 +93,18 @@ describe("the chat's actions", () => {
     const offered = chatActionsFor(['approve', 'close-pr', 'rerun-checks']);
 
     // Assert
-    expect(offered).toEqual(['pr.approve', 'pr.close', 'checks.rerun', 'page.actions', 'read.item', 'read.diff', 'read.file', 'read.repos', 'read.files']);
+    expect(offered).toEqual([
+      'pr.approve',
+      'pr.close',
+      'checks.rerun',
+      'page.actions',
+      'read.item',
+      'read.diff',
+      'read.checks',
+      'read.file',
+      'read.repos',
+      'read.files',
+    ]);
     expect(Object.keys(CHAT_ACTION_OF)).toEqual(CHAT_ACTION_NAMES);
   });
 
