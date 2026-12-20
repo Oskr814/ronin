@@ -20,7 +20,7 @@ import { ChatBox } from './ChatBox.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
 import { atEnd, followEnd, useKeepPlace } from './follow.js';
-import { AnalyzeSeed, Analyzing, AnswerMarks, findingState, FindingsLeft, NewCommits, useChatFindings } from './Findings.js';
+import { AnalyzeSeed, Analyzing, AnswerMarks, findingState, FindingsLeft, NewCommits, ReviewFirst, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
@@ -73,6 +73,8 @@ export function ChatThread({
   };
   const seed = fx.seed ? <AnalyzeSeed w={words(repo)} onAsk={analyze} /> : null;
   const newCommits = fx.unanalyzed ? <NewCommits unanalyzed={fx.unanalyzed} onAsk={analyze} /> : null;
+  // What's coming on ronin's own PR: its review, or the analysis it asked for itself (#1220).
+  const coming = fx.reviewing ? <ReviewFirst /> : fx.analyzing ? <Analyzing row={fx.analyzing} /> : null;
   // Blocked, ronin starts it saying so (#1085).
   if (!started && view.blocked)
     return (
@@ -87,7 +89,7 @@ export function ChatThread({
         label="Mensajes con ronin"
         start={{
           title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?',
-          ...(seed || newCommits ? { suggestions: seed ?? newCommits } : {}),
+          ...(coming || seed || newCommits ? { suggestions: coming ?? seed ?? newCommits } : {}),
         }}
         composer={box}
       />
@@ -167,7 +169,7 @@ export function ChatThread({
         />
       )}
       {placed && placed.after.map(draw)}
-      {fx.analyzing && <Analyzing row={fx.analyzing} />}
+      {coming}
       {newCommits}
       {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}
     </Conversation>

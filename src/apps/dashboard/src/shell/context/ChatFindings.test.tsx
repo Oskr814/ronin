@@ -54,6 +54,7 @@ let findings: Finding[] | null;
 let answers: unknown[];
 let presentation: unknown;
 let unanalyzed: unknown;
+let detail: Record<string, unknown>;
 const posts: FormData[] = [];
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -89,6 +90,7 @@ beforeEach(() => {
   answers = [];
   presentation = null;
   unanalyzed = null;
+  detail = {};
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal(
@@ -103,6 +105,7 @@ beforeEach(() => {
       if (path === '/api/snapshot') return json(SNAP);
       if (path === '/api/chat') return json(chat);
       if (path.endsWith('/files/findings')) return json(findings ? { headSha: 'a'.repeat(40), findings, answers } : {});
+      if (path.endsWith('/detail')) return json(detail);
       if (path.endsWith('/files/presentation')) return json({ headSha: 'a'.repeat(40), presentation, unanalyzed });
 
       return json({});
@@ -228,6 +231,34 @@ describe('an analysis asked in the chat', () => {
       ),
     );
     expect(screen.queryByRole('button', { name: 'Analizar este pull request' })).toBeNull();
+  });
+});
+
+describe("the analysis of ronin's own PR (#1220)", () => {
+  it('shows as ronin working while it is made, though nobody asked for it in a chat', async () => {
+    // Arrange
+    presentation = { status: 'running', askedIn: null, requestedAt: new Date().toISOString(), headSha: 'a'.repeat(40) };
+
+    // Act
+    await open();
+
+    // Assert
+    await waitFor(() => expect(document.querySelector('.hz-working .sw-now')).not.toBeNull());
+    expect(screen.queryByRole('button', { name: 'Analizar este pull request' })).toBeNull();
+  });
+
+  it('says its findings come when ronin ends reviewing its code, without offering Analizar', async () => {
+    // Arrange
+    detail = { internalReviewPending: true };
+    unanalyzed = { commits: 1, head: 'b'.repeat(40) };
+
+    // Act
+    await open();
+
+    // Assert
+    await waitFor(() => expect(screen.queryByText('ronin está revisando su código. Los hallazgos llegan cuando termine.')).not.toBeNull());
+    expect(screen.queryByRole('button', { name: 'Analizar este pull request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Analizar lo nuevo' })).toBeNull();
   });
 });
 
