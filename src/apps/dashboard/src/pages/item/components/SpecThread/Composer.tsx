@@ -3,6 +3,8 @@ import { type SnapshotItem, useSession, useShell, useWords } from '@apps/dashboa
 import { ACCEPT, attachRefusal, interruptSpec, MAX_FILES, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { Composer as Chat } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
+import { AskPill } from './AskPill.js';
+import type { SpecQuestion } from './questions.js';
 import { send } from './send.js';
 
 // What was being written, per issue, while the person is elsewhere.
@@ -20,12 +22,15 @@ export function Composer({
   answering,
   working,
   held,
+  questions = [],
 }: {
   item: SnapshotItem;
   session: SpecSession;
   answering: boolean;
   working: boolean;
   held: boolean;
+  // ronin's open questions: out of sight, a pill over the box leads to them (#1219).
+  questions?: SpecQuestion[];
 }) {
   const me = useSession();
   const w = useWords()(item.repo);
@@ -80,6 +85,7 @@ export function Composer({
             : 'Escríbele a ronin sobre el spec'
       }
       label="Mensaje para ronin sobre el spec"
+      above={<AskPill questions={questions} />}
       disabled={held}
       canSend={!empty}
       onFiles={attach}

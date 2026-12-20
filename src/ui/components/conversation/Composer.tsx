@@ -38,6 +38,8 @@ export interface ComposerProps {
   hint?: ReactNode;
   // Buttons before the round one.
   actions?: ReactNode;
+  // Floating over the box, taking no room: what the conversation waits for (#1219).
+  above?: ReactNode;
   maxLength?: number;
   id?: string;
   // Before the box's own keys: a key it handles (preventDefault) goes no further.
@@ -89,6 +91,7 @@ export function Composer(p: ComposerProps) {
         p.onFiles([...e.dataTransfer.files]);
       }}
     >
+      {p.above}
       <textarea
         ref={box}
         rows={1}
