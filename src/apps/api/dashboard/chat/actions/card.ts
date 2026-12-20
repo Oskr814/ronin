@@ -21,10 +21,35 @@ const VERBS: Record<string, string> = {
   // A blocked work taken up again without an answer (#1085).
   unblock: 'Retomar',
   'rerun-checks': 'Relanzar los checks fallidos de',
+  // The rest of the page's buttons (#1146, 1).
+  'resolve-conflicts': 'Resolver los conflictos de',
+  'auto-merge-on': 'Activar el auto-merge de',
+  'auto-merge-off': 'Desactivar el auto-merge de',
+  'internal-review': 'Pedir la review interna de',
+  'pause-work': 'Pausar',
+  'resume-work': 'Reanudar',
+  'finish-work': 'Marcar como hecho',
+  'discard-work': 'Descartar',
+  'close-issue': 'Cerrar',
+  spike: 'Investigar',
+  prototype: 'Prototipar',
+  explore: 'Explorar con el foco en',
 };
 
 // The ones done to the issue, not to its change.
-const ON_ISSUE = new Set(['assign', 'unblock', 'spec']);
+const ON_ISSUE = new Set([
+  'assign',
+  'unblock',
+  'spec',
+  'pause-work',
+  'resume-work',
+  'finish-work',
+  'discard-work',
+  'close-issue',
+  'spike',
+  'prototype',
+  'explore',
+]);
 
 // The ones whose label already says all: it names what they act on.
 const WHOLE = new Set(['retry-writes']);
@@ -35,10 +60,24 @@ const TEXTS: Record<string, { field: string; label: string }> = {
   assign: { field: 'text', label: 'Contexto' },
   spec: { field: 'text', label: 'Por dónde empezar' },
   comment: { field: 'body', label: 'Comentario' },
+  'pause-work': { field: 'reason', label: 'Motivo' },
+  'finish-work': { field: 'reason', label: 'Motivo' },
+  'discard-work': { field: 'reason', label: 'Motivo' },
+  'close-issue': { field: 'reason', label: 'Motivo' },
+  spike: { field: 'text', label: 'Qué investigar' },
+  prototype: { field: 'text', label: 'Qué mostrar' },
+  explore: { field: 'text', label: 'En qué fijarse' },
 };
 
 // What the button says when it isn't the page's: a comment is published as is (#959).
-const BUTTONS: Record<string, string> = { comment: 'Publicar' };
+// The PR's, without « en #27»: the title already names it.
+const BUTTONS: Record<string, string> = {
+  comment: 'Publicar',
+  'resolve-conflicts': 'Resolver conflictos',
+  'auto-merge-on': 'Activar el auto-merge',
+  'auto-merge-off': 'Desactivar el auto-merge',
+  'internal-review': 'Pedir la review interna',
+};
 
 // Convertir en spec a blocked issue (#1075), or Pedir un spec of one nobody took.
 const verbOf = (action: string, label: string) => (action === 'spec' ? `${label} de` : (VERBS[action] ?? label));
@@ -47,7 +86,11 @@ const verbOf = (action: string, label: string) => (action === 'spec' ? `${label}
 const named = (term: Term, n: number | string | undefined) =>
   `${term.article} ${term.one}${n === undefined ? '' : typeof n === 'string' ? ` ${n}` : ` ${term.prefix}${n}`}`;
 
-const sentence = (words: string) => words.replace(/\bde el\b/g, 'del').replace(/^./, (c) => c.toUpperCase());
+const sentence = (words: string) =>
+  words
+    .replace(/\bde el\b/g, 'del')
+    .replace(/\ba el\b/g, 'al')
+    .replace(/^./, (c) => c.toUpperCase());
 
 export interface CardOf {
   repo: string;
@@ -74,13 +117,19 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   if (row.action === 'close-pr' && refIssue(ref) !== undefined)
     notes.push(sentence(`${named(words.issue, refIssue(ref))} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));
 
+  // Vincular (#1146, 1): which pull request, to which issue.
+  const linked = row.action === 'link-pr' ? listed.prs?.find((p) => p.number === row.input.pr) : undefined;
+  if (linked) notes.unshift(linked.title);
+
   return {
-    title: WHOLE.has(row.action)
-      ? listed.label
-      : // «Convertir el issue #9 en spec», not «Convertir en spec el issue #9».
-        row.action === 'spec' && listed.label === 'Convertir en spec'
-        ? sentence(`Convertir ${object} en spec`)
-        : sentence(`${verbOf(row.action, listed.label)} ${object}`),
+    title: linked
+      ? sentence(`Vincular ${named(words.change, linked.number)} a ${named(words.issue, issue)}`)
+      : WHOLE.has(row.action)
+        ? listed.label
+        : // «Convertir el issue #9 en spec», not «Convertir en spec el issue #9».
+          row.action === 'spec' && listed.label === 'Convertir en spec'
+          ? sentence(`Convertir ${object} en spec`)
+          : sentence(`${verbOf(row.action, listed.label)} ${object}`),
     button: BUTTONS[row.action] ?? listed.label,
     ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
     notes: notes.filter(Boolean),

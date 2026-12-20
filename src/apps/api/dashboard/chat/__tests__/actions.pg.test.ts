@@ -321,7 +321,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
 
   it('says what the page offers and the threads to resolve, for page.actions', async () => {
     // Arrange
-    offer('approve', 'resolve-thread', 'auto-merge-on');
+    offer('approve', 'resolve-thread', 'live-edit');
     page.threads = [{ id: 'T1', isResolved: false, path: 'src/cart.ts', line: 4, comments: [{ author: 'otra', body: '¿Y si está vacío?' }] } as never];
 
     // Act

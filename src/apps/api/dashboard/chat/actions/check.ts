@@ -25,6 +25,8 @@ export const NO_PERMISSION = sentence(PERM_REFUSAL.acciones);
 
 export const GONE = 'Esa página ya no está, o ya no la ves.';
 
+export const NO_REASON = 'Aquí no lleva un motivo: se hace sin él.';
+
 export const NO_ANSWER = 'Aquí Destrabar no lleva una respuesta: va como comentario en el issue de su tracker. Después se puede pedir volver a intentar.';
 
 // Who wrote the message, as the team has them now: the session's process
@@ -75,6 +77,12 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
 
   // An answer goes where the page takes one (#1085): a work of another tracker's Destrabar takes none.
   if (typeof row.input.answer === 'string' && !listed.text) return { ok: false, why: NO_ANSWER };
+  // A reason too (#1146, 1): closing a work of another tracker takes none.
+  if (typeof row.input.reason === 'string' && row.input.reason && !listed.text && row.action !== 'close-pr') return { ok: false, why: NO_REASON };
+
+  // One of the repo's open pull requests the page offers to link (#945).
+  if (row.action === 'link-pr' && !listed.prs?.some((p) => p.number === row.input.pr))
+    return { ok: false, why: 'Ese pull request no se puede vincular aquí: tiene que ser uno abierto del repositorio que no sea de otro issue.' };
 
   const replies = row.action === 'reply-comment' ? await repliesOf(person, row) : undefined;
   if (replies && 'why' in replies) return { ok: false, why: replies.why };

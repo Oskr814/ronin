@@ -48,7 +48,24 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return itemActionFor(person, item, { action: 'unblock', ...(str(input.answer) ? { text: input.answer } : {}) }, wake);
     case 'retry-writes':
     case 'rerun-checks':
+    // The rest of the page's buttons (#1146, 1), as each one sends it.
+    case 'resolve-conflicts':
+    case 'auto-merge-on':
+    case 'auto-merge-off':
+    case 'internal-review':
+    case 'resume-work':
       return itemActionFor(person, item, { action: row.action }, wake);
+    case 'pause-work':
+    case 'finish-work':
+    case 'discard-work':
+    case 'close-issue':
+      return itemActionFor(person, item, { action: row.action, ...(str(input.reason) ? { text: input.reason } : {}) }, wake);
+    case 'spike':
+    case 'prototype':
+    case 'explore':
+      return itemActionFor(person, item, { action: row.action, ...(appOf ? { app: appOf } : {}), ...(str(input.text) ? { text: input.text } : {}) }, wake);
+    case 'link-pr':
+      return itemActionFor(person, item, { action: 'link-pr', pr: Number(input.pr) }, wake);
     // Convertir en spec (#1075): as the page's button asks for it, its conversation in the issue.
     case 'spec':
       return specFor(person, item, str(input.text), appOf);
