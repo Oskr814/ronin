@@ -496,6 +496,16 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(location.pathname).toBe('/acme/tienda/issues/1'));
   });
 
+  it('shows the chat beside a pull request, as on the other pages (#1207)', async () => {
+    // Act
+    const { container } = await open('/acme/web/pull/5');
+    await waitFor(() => expect(page()).toBe('item'));
+
+    // Assert
+    expect(container.querySelector('#shell')?.className).not.toContain('chat-hidden');
+    expect(container.querySelector('.chat-open')).toBeNull();
+  });
+
   it('opens an item over the tab shown, unless it is pinned', async () => {
     const { container } = await open('/');
     const tabs = () => [...container.querySelectorAll('.tab .l')].map((t) => t.textContent);

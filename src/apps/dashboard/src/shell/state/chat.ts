@@ -4,10 +4,7 @@ import { changed, S, type ChatLayout } from './store.js';
 // whole center, or hidden with a button on the edge to show it. Its view
 // and its width are remembered per browser, like the rail. Where it has no
 // room of its own (a window of 1180 px or less, a page that takes the
-// column), it starts hidden and, shown, goes over the page. On a pull
-// request it starts hidden too, so leaving the workspace's chat for a PR
-// doesn't look like it was emptied: opened there, it shows beside that PR
-// from then on, and hiding it there leaves the other pages as they were.
+// column), it starts hidden and, shown, goes over the page.
 
 const CHAT_KEY = 'ronin-chat';
 export const CHAT_MIN_W = 300;
@@ -39,23 +36,10 @@ const narrow = () => typeof matchMedia === 'function' && Boolean(matchMedia('(ma
 // Where it has no room of its own: it goes over the page.
 export const chatOverlays = (wide: boolean) => narrow() || wide;
 
-// The page shown where the chat starts hidden (Route.quiet), as the shell
-// last drew it, and the one where the person opened it.
-let quietShown: string | null = null;
-let openedOn: string | null = null;
-
-export function setQuietShown(page: string | null) {
-  quietShown = page;
-}
-
-// Hidden on a quiet page the person didn't open it on.
-const shut = () => quietShown !== null && openedOn !== quietShown;
-
 export function chatShown(wide: boolean): boolean {
   if (S.chat.view === 'full') return true;
-  if (chatOverlays(wide)) return S.chat.over;
 
-  return S.chat.view === 'side' && !shut();
+  return chatOverlays(wide) ? S.chat.over : S.chat.view === 'side';
 }
 
 // The shell's class for it.
@@ -63,13 +47,12 @@ export function chatClass(wide: boolean): string {
   if (S.chat.view === 'full') return ' chat-full';
   if (chatOverlays(wide)) return S.chat.over ? ' chat-over' : ' chat-hidden';
 
-  return S.chat.view === 'hidden' || shut() ? ' chat-hidden' : '';
+  return S.chat.view === 'hidden' ? ' chat-hidden' : '';
 }
 
 export function showChat(wide: boolean) {
   if (chatOverlays(wide)) S.chat.over = true;
   else S.chat.view = 'side';
-  openedOn = quietShown;
   save();
   changed();
   // To write at once.
@@ -77,9 +60,7 @@ export function showChat(wide: boolean) {
 }
 
 export function hideChat(wide: boolean) {
-  // On a quiet page, only there: elsewhere it stays as it was.
-  if (quietShown !== null && S.chat.view !== 'full' && !chatOverlays(wide)) openedOn = null;
-  else if (S.chat.view === 'full' || !chatOverlays(wide)) S.chat.view = 'hidden';
+  if (S.chat.view === 'full' || !chatOverlays(wide)) S.chat.view = 'hidden';
   S.chat.over = false;
   save();
   changed();
