@@ -127,6 +127,26 @@ describe.skipIf(!TEST_DATABASE_URL)("the person's choice for their session of th
     expect(ask.status).toBe(200);
   });
 
+  it('starts in Cambiar where there is an open branch and the person may act, until they choose Preguntar (#1160)', async () => {
+    // Arrange
+    const modeOf = async (n: number, login: string, access?: Access) => {
+      const res = await call(`/?item=${encodeURIComponent(item(n))}`, undefined, login, access);
+
+      return ((await res.json()) as ChatView).session.mode;
+    };
+
+    // Act
+    const before = [await modeOf(51, 'leo-dev'), await modeOf(12, 'leo-dev'), await modeOf(13, 'leo-dev'), await modeOf(51, 'eva-lectura', member(false))];
+    await choose({ item: item(51), model: 'haiku' }, 'leo-dev');
+    const otherChoice = await modeOf(51, 'leo-dev');
+    await choose({ item: item(51), mode: 'ask' }, 'leo-dev');
+    const after = await modeOf(51, 'leo-dev');
+
+    // Assert
+    expect(before).toEqual(['change', 'change', 'ask', 'ask']);
+    expect([otherChoice, after]).toEqual(['change', 'ask']);
+  });
+
   it("lets only who has the repo's actions choose, and keeps a person's own conversation to them", async () => {
     // Act
     const reader = await choose({ item: item(12), model: 'haiku' }, 'eva-lectura', member(false));
