@@ -4,18 +4,20 @@ import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { isTrackerKey } from '@platform/actions/catalog/chat.js';
+import { filesIn } from './repo-files.js';
 import { rootBranchOf } from '@apps/api/dashboard/items/actions/branches.js';
 import { filesContext, itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Discussion } from '@apps/api/dashboard/items/types.js';
 
 // What a session of the chat reads beyond its folder (#959, `read.*`):
-// another issue or PR and its diff, or a file of another repository. The
+// another issue or PR and its diff, which repositories there are, and the
+// files of another one. The
 // API reads it with the access of who wrote the message (personOf), through
 // the same reads as the page: an item or a repository they don't see in
 // ronin is one that isn't there. Nothing here writes.
 
-export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.file']);
+export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.file', 'read.repos', 'read.files']);
 
 export const isReadAction = (name: string) => READ_ACTIONS.has(name);
 
@@ -150,8 +152,27 @@ async function readDiff(person: Person, id: string, path: string | undefined) {
   };
 }
 
+const repoSeen = async (person: Person, given: unknown) =>
+  (await visibleRepos(person.access)).find((r) => r.productRepo.toLowerCase() === String(given).toLowerCase());
+
+// The ones the person sees, read now: one added a moment ago is there (#1161).
+async function readRepos(person: Person, repo: string) {
+  const repos = await visibleRepos(person.access);
+
+  return {
+    result: { repos: repos.map((r) => ({ repo: r.productRepo, base: rootBranchOf(r), ...(r.productRepo === repo ? { thisConversation: true } : {}) })) },
+  };
+}
+
+async function readFiles(person: Person, input: Record<string, unknown>) {
+  const entry = await repoSeen(person, input.repo);
+  if (!entry) return { why: REPO_NOT_SEEN };
+
+  return filesIn(entry, { path: input.path as string | undefined, search: input.search as string | undefined });
+}
+
 async function readFile(person: Person, input: Record<string, unknown>) {
-  const entry = (await visibleRepos(person.access)).find((r) => r.productRepo.toLowerCase() === String(input.repo).toLowerCase());
+  const entry = await repoSeen(person, input.repo);
   if (!entry) return { why: REPO_NOT_SEEN };
 
   const path = String(input.path);
@@ -178,6 +199,10 @@ export async function readFor(
       return isTrackerKey(String(row.input.item)) ? readWork(person, String(row.input.item), row.repo) : readItem(person, itemId(row.input.item, row.repo));
     case 'read.diff':
       return readDiff(person, itemId(row.input.item, row.repo), typeof row.input.path === 'string' ? row.input.path : undefined);
+    case 'read.repos':
+      return readRepos(person, row.repo);
+    case 'read.files':
+      return readFiles(person, row.input);
     default:
       return readFile(person, row.input);
   }

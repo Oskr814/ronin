@@ -93,7 +93,7 @@ describe("the chat's actions", () => {
     const offered = chatActionsFor(['approve', 'close-pr', 'rerun-checks']);
 
     // Assert
-    expect(offered).toEqual(['pr.approve', 'pr.close', 'checks.rerun', 'page.actions', 'read.item', 'read.diff', 'read.file']);
+    expect(offered).toEqual(['pr.approve', 'pr.close', 'checks.rerun', 'page.actions', 'read.item', 'read.diff', 'read.file', 'read.repos', 'read.files']);
     expect(Object.keys(CHAT_ACTION_OF)).toEqual(CHAT_ACTION_NAMES);
   });
 
@@ -127,6 +127,8 @@ describe("the chat's actions", () => {
         ['read.file', { repo: 'contoso/contoso', path: '../secreto' }],
         ['read.file', { repo: 'contoso/contoso', path: '/etc/passwd' }],
         ['read.file', { repo: 'contoso/contoso', path: 'a', ref: 'main; rm' }],
+        ['read.files', { repo: 'contoso/contoso', path: '../secreto' }],
+        ['read.files', { repo: 'contoso/contoso', search: 'a\nb' }],
       ].map(([name, input]) => refusal(validateAction(chat, name as 'read.item', input))),
     );
 
