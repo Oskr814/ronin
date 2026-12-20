@@ -1,11 +1,12 @@
 import { when } from '@apps/dashboard/src/lib/format.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
-import { onCommit, Row } from '@apps/dashboard/src/pages/settings/parts.js';
+import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 import { WorkspaceRepos } from '@apps/dashboard/src/pages/settings/WorkspaceRepos.js';
 import { Chip } from './Chip.js';
 import { Missing } from './Missing.js';
 import { useGithub } from './useGithub.js';
+import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 
 export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
   const { words, busy, chooseGithub, stopIssues, removeCode, setToken, appForm, setAppForm, createApp, test } = useGithub(x);
@@ -191,19 +192,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
             <Row
               label="Conectar con un token"
               desc="Un PAT fine-grained de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar."
-              ctl={
-                <input
-                  className="aj-in mono"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  data-intcodetoken
-                  placeholder="github_pat_…"
-                  aria-label="Token de GitHub"
-                  disabled={!x.key}
-                  ref={onCommit((el) => void setToken(el))}
-                />
-              }
+              ctl={<TokenField label="Token de GitHub" placeholder="github_pat_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
             />
           )}
         </div>

@@ -9560,6 +9560,16 @@ select.aj-in {
   margin: var(--s-3) 0 var(--s-4);
   align-self: flex-start;
 }
+/* A token to paste, and its button (TokenField.tsx). */
+.aj-token {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.aj-token .aj-in {
+  min-width: 0;
+}
 /* A workspace's Acceso (#713): a row per person, opened to their repos. */
 .aj-acc .aj-in {
   width: auto;
