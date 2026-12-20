@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 // What the agent does is in its skill (#257); the prompt carries the run.
-const skill = readFileSync('plugin/skills/preview-data/SKILL.md', 'utf8');
+const skill = readFileSync('plugin/skills/prepare-data/SKILL.md', 'utf8');
 
 vi.mock('@platform/config/config.js', () => ({
   config: {
@@ -98,7 +98,7 @@ describe('runAgentTask — prepare-preview-data', () => {
 
   it('gives the PR, the request and the running stack, fencing what people wrote', async () => {
     const { prompt } = await buildTask(task);
-    expect(prompt).toMatch(/^Usa la skill ronin:preview-data, para preparar los datos\./);
+    expect(prompt).toMatch(/^Usa la skill ronin:prepare-data, para preparar los datos\./);
     expect(prompt).toContain('<<<PR_START>>>\n# fix: mostrar todos los catálogos\n\n## Cómo se verificó');
     expect(prompt).toContain('<<<REQUEST_START>>>\nque algunos estén vencidos\n<<<REQUEST_END>>>');
     expect(prompt).toContain('git diff abc123..HEAD');
@@ -135,6 +135,19 @@ describe('runAgentTask — prepare-preview-data', () => {
     expect(skill).toMatch(/\*\*Un solo script SQL,\*\* escrito en tu carpeta y corrido con `--stdin-file`, en una transacción/);
     expect(skill).toMatch(/\*\*La API, solo si el SQL no puede dejarlo coherente:\*\*/);
     expect(skill).toMatch(/como tu último mensaje, y nada después/);
+  });
+
+  // #1072: a guest made in a tenant the app never opens isn't data to try
+  // the PR with, nor a reason to say it couldn't be prepared.
+  it('prepares the data where the app sees it, following its fixed configuration', () => {
+    expect(skill).toMatch(/\*\*Donde la app los ve\.\*\*.*tenant, un usuario o una URL fijos/);
+    expect(skill).toMatch(/adáptate a ella/);
+    expect(skill).toMatch(/«noPreparado» .* lo que de verdad no está en la preview/);
+  });
+
+  it('tries every user, link or token against the API before handing it over', () => {
+    expect(skill).toMatch(/\*\*Comprueba lo que entregas\.\*\*.*cada usuario, enlace o token/);
+    expect(skill).toMatch(/Si no pasa, .* no va en «preparado»/);
   });
 
   it('forbids touching code, the stack or GitHub', () => {
@@ -241,7 +254,7 @@ describe('runAgentTask — preview-seed-catalog', () => {
 
     expect(checkout).toEqual({ kind: 'dir', dir: '/tmp/worktrees/preview-pr-818' });
     expect(actions?.allowed).toEqual(['app.exec']);
-    expect(prompt).toMatch(/^Usa la skill ronin:preview-data, para el catálogo del seed base\./);
+    expect(prompt).toMatch(/^Usa la skill ronin:prepare-data, para el catálogo del seed base\./);
     expect(skill).toMatch(/no crees, cambies ni borres datos/);
     expect(prompt).toContain('Admin: admin@x.com / password');
     expect(prompt).toContain(`el YAML del catálogo: ${task.outputPath}`);
@@ -265,7 +278,7 @@ describe('runAgentTask — preview-data-delta', () => {
     expect(sealed).toEqual({ outputDir: '/tmp/delta' });
     expect(prompt).toContain('git diff old123..HEAD');
     expect(prompt).toContain('- un cliente sin email');
-    expect(prompt).toMatch(/^Usa la skill ronin:preview-data, para decidir si hay que completar los datos\./);
+    expect(prompt).toMatch(/^Usa la skill ronin:prepare-data, para decidir si hay que completar los datos\./);
     expect(skill).toContain('{"completar": true | false');
     expect(skill).toMatch(/tiene un bloque «Cómo probar»,\*\* es lo que hay que probar ahora/);
     expect(prompt).not.toContain('REQUEST_START');
