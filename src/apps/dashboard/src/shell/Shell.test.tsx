@@ -571,8 +571,10 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/12'));
     expect(location.search).toBe('?tab=issue');
 
+    // Whose it is in the crumb (#1231); the part it needed is merged, so it no longer says it.
     const chips = [...container.querySelectorAll('.head .goped')].map((c) => c.textContent);
-    expect(chips).toEqual(['parte 2 de 3 de #3', 'depende de la parte 1']);
+    expect(container.querySelector('.head .crumb')!.textContent).toContain('› Parte 2 de 3');
+    expect(chips).not.toContain('depende de la parte 1');
     expect(kid('Endpoint').getAttribute('aria-current')).toBe('true');
     fireEvent.click(container.querySelector('.slice-nav [aria-label="Parte siguiente"]')!);
     await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/13'));

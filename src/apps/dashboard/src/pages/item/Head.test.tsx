@@ -215,6 +215,57 @@ describe('the notices under the head', () => {
     expect(login[0]).toContain('Corre claude login.');
   });
 
+  it("says who it waits for, not «esperando a alguien», and its PR's number once, on its tab (#1231)", () => {
+    // Arrange
+    const waiting = { status: 'waiting' as const, note: 'esperando review en #42' };
+
+    // Act
+    const { container } = show({ item: waiting });
+    const shown = chips(container);
+    const said = container.querySelector('.head .state')!.textContent;
+
+    // Assert
+    expect(shown).toContain('espera tu review');
+    expect(shown).not.toContain('esperando a alguien');
+    expect(said).not.toContain('esperando review en #42');
+  });
+
+  it("says which part of a spec waits for a review, and leaves that part's checks and preview to its page (#1231)", () => {
+    // Arrange
+    const slices = [
+      { index: 0, title: 'Modelo', prNumber: 40, status: 'merged' },
+      { index: 1, title: 'Endpoint', prNumber: 42, status: 'open' },
+    ];
+    const spec = {
+      status: 'waiting' as const,
+      note: 'esperando review en #42',
+      slices,
+      pr: { ...itemRead().snap.items[0]!.pr!, checks: [{ name: 'ci', state: 'SUCCESS' }] },
+    };
+
+    // Act
+    const { container } = show({ item: spec as never });
+    const shown = chips(container);
+
+    // Assert
+    expect(shown).toContain('la parte 2 espera tu review');
+    expect(shown.some((c) => c?.includes('checks'))).toBe(false);
+    expect(container.querySelector('#pvchip')).toBeNull();
+  });
+
+  it('has no chip of its own while waiting for something else: its note or its notice says it (#1231)', () => {
+    // Arrange
+    const conflicts = { status: 'waiting' as const, note: 'conflictos en #42' };
+
+    // Act
+    const { container } = show({ item: conflicts });
+
+    // Assert
+    expect(chips(container)).not.toContain('esperando a alguien');
+    expect(chips(container)).not.toContain('espera tu review');
+    expect(container.querySelector('.head .state')!.textContent).toContain('conflictos en #42');
+  });
+
   it('is not there when nothing holds the item', () => {
     const { container } = show();
 
@@ -261,6 +312,20 @@ describe("an issue's slices", () => {
   // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
   const body =
     'Hace falta una pestaña.\n\n## Partes\n\n- [x] Parte 1: Columnas — PR: #5\n- [ ] Parte 2: Endpoint — PR: #6\n- [ ] Parte 3: Pestaña — PR: _pending_\n';
+
+  it("say on the part's row that its preview is up, the spec's page having no chip for it (#1231)", () => {
+    // Arrange
+    const preview = { prNumber: 6, appName: 'tienda', url: 'https://tienda-6.example.com', sha: 'abc' };
+
+    // Act
+    const { container } = show({ item: { slices, preview } as unknown as ItemRead['item'], detail: detail({ issue: doc({ body }) }), doc: 'issue' });
+    const row = container.querySelectorAll('.sl-list li small')[1]!;
+
+    // Assert
+    expect(row.textContent).toContain('preview lista ↗');
+    expect(row.querySelector('a')!.getAttribute('href')).toBe('https://tienda-6.example.com');
+    expect(container.querySelector('#pvchip')).toBeNull();
+  });
 
   it("are listed under its body with their state and number, instead of the body's checklist", () => {
     const { container } = show({ item: { slices } as ItemRead['item'], detail: detail({ issue: doc({ body }) }), doc: 'issue' });

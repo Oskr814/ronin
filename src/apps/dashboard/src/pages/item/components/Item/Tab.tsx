@@ -9,6 +9,7 @@ import type { FilesKeys } from '@apps/dashboard/src/pages/item/files/Files.js';
 import { LiveFiles, useFilesSource } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
 import type { FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
 import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
+import { Slices } from '@apps/dashboard/src/pages/item/components/Doc/Slices.js';
 import { SpecDraft } from '@apps/dashboard/src/pages/item/SpecDraft.js';
 import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js';
 import { useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
@@ -68,7 +69,7 @@ export function Tab({
       <Skeleton kind="list" />
     </div>
   );
-  if (cur === 'spec') body = <SpecDraft item={v.item} />;
+  if (cur === 'spec') body = <SpecDraft item={v.item} parts={<Slices item={v.item} />} />;
   else if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
   else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
   else if (cur === 'files' && commit && commits.data) body = <CommitFiles item={v.item} view={commits.data} refName={commit} />;

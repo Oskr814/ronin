@@ -1231,9 +1231,12 @@ describe('an item’s page', () => {
     snap = snapshot;
     const shell = testShell();
     const { container } = showPage(<Item id={shown.id} />, { shell, snap: snapshot, data: shown.data });
-    const chip = container.querySelector('.head .goped')!;
-    expect(chip.textContent).toBe('parte 1 de 2 de #41');
-    fireEvent.click(chip);
+    // In the crumb (#1231): its spec, which opens it, and which part it is.
+    const crumb = container.querySelector('.head .crumb')!;
+    const up = crumb.querySelector('.crumb-l')!;
+    expect(up.textContent).toBe(spec.title);
+    expect(crumb.textContent).toContain('› Parte 1 de 2');
+    fireEvent.click(up);
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
 
