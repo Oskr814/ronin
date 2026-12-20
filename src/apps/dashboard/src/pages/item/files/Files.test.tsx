@@ -905,6 +905,40 @@ describe('Archivos, with the files far from the view', () => {
     expect(current()).toBe('Lista.tsx');
   });
 
+  it('keeps the file clicked marked as the list settles, until the person scrolls away from it (#1165)', async () => {
+    // Arrange
+    show(person());
+    await screen.findByText('0 / 2 vistos');
+    const current = () => document.querySelector('.ffile[aria-current="true"] .nm')?.textContent;
+    const list = document.getElementById('fdiffs')!;
+    const place = (el: Element, top: number, height: number) => vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 800, height));
+    const [first, second] = [...document.querySelectorAll<HTMLElement>('.fcard')];
+    // The first one is at the top; the second, under it.
+    const layout = (moved: number) => {
+      place(list, 0, 800);
+      place(first!, -200 - moved, 500);
+      place(second!, 310 - moved, 500);
+    };
+    const scrolled = async (moved: number) => {
+      layout(moved);
+      fireEvent.scroll(list);
+      await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+
+      return current();
+    };
+    layout(0);
+
+    // Act
+    fireEvent.pointerDown(second!);
+    const settled = await scrolled(4);
+    fireEvent.wheel(list);
+    const nudged = await scrolled(30);
+    const away = await scrolled(-140);
+
+    // Assert
+    expect([settled, nudged, away]).toEqual(['orden.ts', 'orden.ts', 'Lista.tsx']);
+  });
+
   it('draws a file gone to from the tree at once, without waiting for the view', async () => {
     show(person());
     await screen.findByText('0 / 2 vistos');
