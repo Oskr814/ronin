@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { body, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
-import { MAX_VARS } from '@domains/previews/preview.js';
+import { MAX_VARS } from '@domains/runtime/preview-vars.js';
 import { changePreviewVarsFor, previewVarsFor } from '../service/preview-vars.js';
 
 // The variables of the item's preview (#1162). Their values come in here

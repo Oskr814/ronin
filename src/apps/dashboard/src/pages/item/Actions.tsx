@@ -102,7 +102,8 @@ export function ActionDialog({
       ...(assigning && base && base.name !== base.root ? { base: base.name } : {}),
     };
     if (action.opens) return toSpec(action.opens);
-    const unsaved = await vars.save();
+    // Awaited only with some written: the dialog closes as it's sent.
+    const unsaved = vars.written ? await vars.save() : null;
     if (unsaved) {
       sent.current = false;
       return setError(unsaved);

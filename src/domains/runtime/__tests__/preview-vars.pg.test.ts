@@ -18,7 +18,7 @@ vi.mock('@platform/logger.js', () => ({
   log: { info: (text: string) => void said.push(text), error: (text: string, error?: unknown) => void said.push(`${text} ${String(error ?? '')}`) },
 }));
 
-const { changePreviewVars, dropPreviewVars, listPreviewVars, readPreviewVars, sweepPreviewVars } = await import('../preview/vars.js');
+const { changePreviewVars, dropPreviewVars, listPreviewVars, readPreviewVars, sweepPreviewVars } = await import('../preview-vars.js');
 
 const set = (...pairs: Array<[string, string]>) => ({ set: pairs.map(([name, value]) => ({ name, value })), remove: [] });
 

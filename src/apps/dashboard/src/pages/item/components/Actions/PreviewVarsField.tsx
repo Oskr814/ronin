@@ -20,8 +20,6 @@ export function useVarsDraft(item: string) {
   const [draft, setDraft] = useState<VarsDraft>(NO_DRAFT);
 
   const save = async (): Promise<string | null> => {
-    if (!hasDraft(draft)) return null;
-
     const problem = draftProblem(draft);
     if (problem) return problem;
 
@@ -34,5 +32,5 @@ export function useVarsDraft(item: string) {
     }
   };
 
-  return { draft, setDraft, save };
+  return { draft, setDraft, written: hasDraft(draft), save };
 }

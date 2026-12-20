@@ -6,7 +6,7 @@ import { seal, unseal } from '@platform/crypto/sealed.js';
 import { getDb } from '@platform/db/db.js';
 import { DomainError } from '@platform/errors.js';
 import { log } from '@platform/logger.js';
-import { reservedVar, VAR_NAME, type AppVars } from '@domains/runtime/app.js';
+import { reservedVar, VAR_NAME, type AppVars } from './app.js';
 
 // The variables a person gives a PR's preview (#1162). A value comes from
 // their browser to the API and is kept sealed, to bring the preview back

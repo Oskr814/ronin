@@ -18,7 +18,7 @@ import { config } from '@platform/config/config.js';
 import { dataPlan, type DataScript } from './script.js';
 import { markPrepared, patchPreview } from './state.js';
 import { measure } from './timings.js';
-import { previewVarsOf } from './vars.js';
+import { previewVarsOf } from '@domains/runtime/preview-vars.js';
 import type { DataTimings, PreviewData } from '../types.js';
 
 // What preview-data-delta answers: whether the new commits need more data.

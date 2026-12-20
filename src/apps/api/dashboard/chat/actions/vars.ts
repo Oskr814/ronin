@@ -1,7 +1,7 @@
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { can } from '@domains/access/team.js';
 import type { ChatAction, ChatActionCard } from '@domains/chat/actions/store.js';
-import { listPreviewVars } from '@domains/previews/preview.js';
+import { listPreviewVars } from '@domains/runtime/preview-vars.js';
 import { reservedVar } from '@domains/runtime/app.js';
 import { itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';

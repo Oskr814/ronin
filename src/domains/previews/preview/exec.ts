@@ -5,7 +5,7 @@ import { can, teamAccess } from '@domains/access/team.js';
 import { checkoutAgent } from '@domains/runtime/app.js';
 import { appStack } from '@domains/runtime/services.js';
 import { readPreviewOf } from './state.js';
-import { previewVarsOf } from './vars.js';
+import { previewVarsOf } from '@domains/runtime/preview-vars.js';
 
 // A command in a service of the stack of a PR's preview, as someone asks
 // for it in the chat (`app.exec`): to read or change its data. Whether the

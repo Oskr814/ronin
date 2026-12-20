@@ -9,7 +9,7 @@ import type { Db } from '@platform/db/db.js';
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 let db: Db | null = null;
 vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<object>()), getDb: () => db }));
-const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewPrepareData: false, previewMaxPerWorkspace: 2, appsMaxUp: 4 };
+const config = { githubLogin: 'ronin-agent', previewReservationsDir: '/nonexistent', previewPrepareData: false, previewMaxPerWorkspace: 2, appsMaxUp: 4, connectionsKey: 'clave-de-prueba' };
 vi.mock('@platform/config/config.js', () => ({ config }));
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (...args: unknown[]) => runAgentTask(...args) }));
@@ -34,8 +34,9 @@ vi.mock('../preview/checkout.js', () => ({
   },
 }));
 
-const { parseDataDecision, planInPlaceUpdate, renderPreviewUpdated, resumePreview, updatePreview } = await import('../preview.js');
+const { parseDataDecision, planInPlaceUpdate, reloadPreviewVars, renderPreviewUpdated, resumePreview, updatePreview } = await import('../preview.js');
 const { readPreviewOf, writePreview } = await import('../preview/state.js');
+const { changePreviewVars } = await import('@domains/runtime/preview-vars.js');
 
 const manifest = (steps: object[]) =>
   JSON.stringify(
@@ -420,5 +421,22 @@ describe('renderPreviewUpdated', () => {
 
     expect(body).toContain('no siguió al commit nuevo (`aaaaaaa` → `bbbbbbb`) porque cambió el ronin.app.json');
     expect(body).toContain('levantar de cero desde Acciones');
+  });
+});
+
+describe('reloadPreviewVars (#1162)', () => {
+  it('starts its processes again with the new variables, once, without its seeds', async () => {
+    // Arrange
+    await changePreviewVars(7, { set: [{ name: 'API_TOKEN', value: 'valor-reconocible' }], remove: [] }, 'ana-dev');
+
+    // Act
+    const reloaded = await reloadPreviewVars(7);
+    const again = await reloadPreviewVars(7);
+
+    // Assert
+    expect([reloaded, again]).toEqual([true, false]);
+    expect(appRerun).toHaveBeenCalledTimes(1);
+    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [web], { API_TOKEN: 'valor-reconocible' });
+    expect(JSON.stringify(await stateOf())).not.toContain('valor-reconocible');
   });
 });

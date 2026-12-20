@@ -7,7 +7,7 @@ import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { log } from '@platform/logger.js';
 import { delegateRepoIssue } from '@domains/model/tracker-work.js';
-import { previewVarsOf } from '@domains/previews/preview.js';
+import { previewVarsOf } from '@domains/runtime/preview-vars.js';
 import { appStack } from '@domains/runtime/services.js';
 
 // What the companion may do with `ronin-act` (#898, #1047): open an issue

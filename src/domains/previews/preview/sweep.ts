@@ -8,7 +8,7 @@ import { openChangeHeads } from './change.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
 import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
-import { sweepPreviewVars } from './vars.js';
+import { sweepPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { PreviewState } from '../types.js';
 
 // With the preview's lock, or not at all: its worker (or a live session)

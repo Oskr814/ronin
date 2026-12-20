@@ -14,7 +14,7 @@ vi.mock('@platform/agents/workshop.js', () => ({
 }));
 const config = { previewPortRange: '20000-20009', previewPrepareData: false };
 vi.mock('@platform/config/config.js', () => ({ config }));
-vi.mock('@platform/host/host.js', () => ({ host: () => ({ fs: { exists: async () => false, rm: vi.fn(), writeFile: vi.fn() } }) }));
+vi.mock('@platform/host/host.js', () => ({ host: () => ({ fs: { exists: async () => false, readdir: async () => [], rm: vi.fn(), writeFile: vi.fn() } }) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@domains/runtime/app.js', () => ({
   appDown: vi.fn(),
@@ -60,7 +60,7 @@ vi.mock('../preview/publish.js', () => ({
   servePort: vi.fn(),
   unservePort: vi.fn(),
 }));
-vi.mock('../preview/vars.js', () => ({ dropPreviewVars: vi.fn(), readPreviewVars: async () => ({ vars: {}, version: '' }) }));
+vi.mock('@domains/runtime/preview-vars.js', () => ({ dropPreviewVars: vi.fn(), readPreviewVars: async () => ({ vars: {}, version: '' }) }));
 vi.mock('../preview/replies.js', () => ({ untouchedAppNote: () => '' }));
 vi.mock('../preview/state.js', () => ({
   deletePreview: vi.fn(),

@@ -37,6 +37,7 @@ beforeEach(() => {
         if (url.endsWith('/files/mine')) return json({ viewed: [], review: null });
         if (url.endsWith('/files')) return json({ pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] });
         if (url.endsWith('/detail')) return json(detail());
+        if (url.endsWith('/preview-vars')) return json({ vars: [], suggested: ['API_TOKEN'], up: false });
         if (url === '/api/snapshot') return json(snap);
         // What Delegar a ronin offers as its base (#1040).
         if (url.includes('/branches'))
@@ -373,6 +374,25 @@ describe('an item’s page', () => {
     // On the PR it went to.
     await waitFor(() => expect(tab()).toBe('Pull request #42'));
     expect(document.getElementById('layer')).toBeNull();
+  });
+
+  it('gives the preview the variables written in its dialog, before asking for it (#1162)', async () => {
+    // Arrange
+    const direct = actions.map((one) => ({ ...one, direct: true }));
+    show({ detail: { ...person, actions: direct }, doc: 'pr' });
+    fireEvent.keyDown(document, { key: 'm' });
+    fireEvent.keyDown(document, { key: '1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'API_TOKEN' }));
+
+    // Act
+    fireEvent.change(screen.getByLabelText('Valor de API_TOKEN'), { target: { value: 'valor-reconocible' } });
+    fireEvent.click(document.getElementById('dlg-yes')!);
+
+    // Assert
+    await waitFor(() => expect(posted.length).toBe(2));
+    expect(posted[0]![0]).toMatch(/\/preview-vars$/);
+    expect(posted[0]![1]).toEqual({ set: [{ name: 'API_TOKEN', value: 'valor-reconocible' }], remove: [], restart: false });
+    expect(posted[1]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
   });
 
   it('asks a preview straight to ronin (#446): its chip at once, nothing in the conversation', async () => {

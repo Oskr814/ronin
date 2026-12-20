@@ -66,7 +66,7 @@ export function PreviewFailed({ preview, item, conversation, n }: { preview: Cha
       )}
       {missing.length > 0 && (
         <div className="pvvars">
-          <p>Para volver a intentar, se pueden definir aquí las variables que faltan. {VARS_HELP}</p>
+          <p className="vars-help">Para volver a intentar, se pueden definir aquí las variables que faltan. {VARS_HELP}</p>
           <NamedVars names={missing} values={values} onChange={setValues} disabled={busy} />
         </div>
       )}

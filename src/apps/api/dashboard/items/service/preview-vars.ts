@@ -6,15 +6,8 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL } from '@domains/access/visible.js';
-import {
-  changePreviewVars,
-  launchPreviewWorker,
-  listPreviewVars,
-  previewWorkerBusy,
-  readPreviewOf,
-  type PreviewVar,
-  type VarsChange,
-} from '@domains/previews/preview.js';
+import { launchPreviewWorker, previewWorkerBusy, readPreviewOf } from '@domains/previews/preview.js';
+import { changePreviewVars, listPreviewVars, type PreviewVar, type VarsChange } from '@domains/runtime/preview-vars.js';
 import { filledByRonin, reservedVar, VAR_NAME } from '@domains/runtime/app.js';
 import { parseAppManifest, storedManifest } from '@domains/runtime/manifest.js';
 import { rootBranchOf } from '../actions/branches.js';

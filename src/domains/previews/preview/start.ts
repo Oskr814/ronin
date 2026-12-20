@@ -18,7 +18,7 @@ import { AppUpFailure, agentForManifest, failureLogs, upWithRepair } from './rep
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
 import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, recordTimings, reservations, writePreview } from './state.js';
-import { dropPreviewVars, readPreviewVars } from './vars.js';
+import { dropPreviewVars, readPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { DataTimings, PreviewResult, PreviewState } from '../types.js';
 
 // What the app printed, which may have the values of its variables (#1162):
@@ -28,6 +28,7 @@ async function dropLogs(dir: string): Promise<void> {
   const names = await host()
     .fs.readdir(stateDir)
     .catch(() => [] as string[]);
+
   for (const name of names) if (name.endsWith('.log')) await host().fs.rm(join(stateDir, name), { force: true });
 }
 

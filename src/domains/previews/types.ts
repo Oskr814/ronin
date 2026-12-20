@@ -74,7 +74,7 @@ export interface PreviewState {
   // While a live session is open (#752): the port of its proxy, which the
   // preview's first public port points at instead of the app.
   liveProxy?: number;
-  // Which version of its variables the app has (preview/vars.ts), when a person gave it some.
+  // Which version of its variables the app has (domains/runtime/preview-vars.ts), when a person gave it some.
   varsVersion?: string;
   // How long its last bring-up, resume or update took, phase by phase:
   // where its time goes.

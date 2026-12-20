@@ -32,7 +32,6 @@ export { chooseManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders 
 export { parseDataDecision, parsePreviewData } from './preview/data.js';
 export { pausePreview, startPreview, stopPreview } from './preview/start.js';
 export { planInPlaceUpdate, reloadPreviewVars, resumePreview, updatePreview } from './preview/update.js';
-export { changePreviewVars, listPreviewVars, MAX_VALUE, MAX_VARS, previewVarsOf, type PreviewVar, type VarsChange } from './preview/vars.js';
 export type { PreviewUpdate } from './types.js';
 export { launchPreviewUpdates, stopLeftoverPreviews, sweepPreviews } from './preview/sweep.js';
 export {

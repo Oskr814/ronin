@@ -767,7 +767,7 @@ export interface PrPreviewsTable {
 }
 
 // The variables a person gave a PR's preview (#1162), each value sealed
-// (domains/previews/preview/vars.ts). scripts/backup.sh leaves its rows out.
+// (domains/runtime/preview-vars.ts). scripts/backup.sh leaves its rows out.
 export interface PreviewVarsTable {
   repo: string;
   pr: number;

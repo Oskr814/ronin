@@ -14,7 +14,7 @@ import { servePort } from './publish.js';
 import { makeRoom } from './room.js';
 import { pausePreview, startPreview } from './start.js';
 import { patchPreview, previewManifestPath, readPreviewOf, recordTimings } from './state.js';
-import { readPreviewVars } from './vars.js';
+import { readPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { DataTimings, PreviewData, PreviewResult, PreviewState, PreviewTimings, PreviewUpdate } from '../types.js';
 
 type Plan = { app: AppDefinition; steps: AppStep[]; sha: string } | { reason: string };

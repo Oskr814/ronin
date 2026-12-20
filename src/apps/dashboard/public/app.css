@@ -11578,7 +11578,7 @@ select.aj-in {
   border-radius: 6px;
   color: var(--ink);
   font-size: inherit;
-  padding: var(--s-1) var(--s-2);
+  padding: 6px var(--s-2);
 }
 .vars .going .var-name {
   text-decoration: line-through;
@@ -11595,8 +11595,12 @@ select.aj-in {
   gap: var(--s-2);
   font-size: 12px;
 }
+.vars .tot,
+.vars-add .tot,
 .vars-help {
   margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 .pvt-vars {
   padding: var(--s-3) var(--s-4);
