@@ -80,7 +80,7 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
     if (!change.allowed) throw new DomainError(change.reason ?? 'Aquí ronin solo responde.', { status: 409 });
   }
 
-  const [models, now] = await Promise.all([modelsOf(entry), sessionOf(db, place.viewed, who.login)]);
+  const [models, now] = await Promise.all([modelsOf(entry), sessionOf(db, place.viewed, who.login, true)]);
   const model = asked.model ?? now.model;
   const chosen = models.find((m) => m.id === model);
   if (asked.model !== undefined && !chosen) throw new DomainError('Ese modelo no está disponible.');
@@ -94,5 +94,5 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
     ...(effort !== undefined && effort !== now.effort ? { effort } : {}),
   });
 
-  return { conversation: conversation.id, session: await sessionOf(db, { ...place.viewed, conversation }, who.login) };
+  return { conversation: conversation.id, session: await sessionOf(db, { ...place.viewed, conversation }, who.login, true) };
 }

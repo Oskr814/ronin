@@ -206,7 +206,7 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
 
       // Assert
       expect(await getSession(db, c.id, 'ana-dev')).toMatchObject({ mode: 'change', model: null, waiting: { text: 'Espera a que termine la corrida' } });
-      expect(await getSession(db, c.id, 'luis-qa')).toMatchObject({ mode: 'ask', model: null, waiting: null, status: 'idle' });
+      expect(await getSession(db, c.id, 'luis-qa')).toMatchObject({ mode: null, model: null, waiting: null, status: 'idle' });
     });
 
     it('starts one process, also when two ask at once', async () => {

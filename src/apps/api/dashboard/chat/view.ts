@@ -83,7 +83,7 @@ export function contextOptions({ kind, entry }: Viewed, canWrite: boolean): Chat
   return { compact: canWrite && Boolean(repoAgent(entry).compacts), clear: canWrite && kind === 'item' };
 }
 
-export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<ChatSessionView> {
+export async function sessionOf(db: Db, viewed: Viewed, login: string, canWrite: boolean): Promise<ChatSessionView> {
   const { conversation, entry } = viewed;
   const [session, working] = conversation ? await Promise.all([getSession(db, conversation.id, login), workingOn(db, conversation.id, login)]) : [null, null];
   // The workspace's model may be a size (large): by the agent's name, as `options.models` and its process say it.
@@ -92,8 +92,9 @@ export async function sessionOf(db: Db, viewed: Viewed, login: string): Promise<
   const measured = session && session.contextUsed !== null && session.contextWindow !== null;
 
   return {
-    // Without a branch any more there's nothing to change, whatever they chose.
-    mode: viewed.branch === null ? 'ask' : (session?.mode ?? 'ask'),
+    // Cambiar unless they chose Preguntar (#1160). Where ronin can't change
+    // the branch, or there's none any more, whatever they chose.
+    mode: changeOf(viewed, canWrite).allowed ? (session?.mode ?? 'change') : 'ask',
     model: session?.model ?? own.model,
     effort: session?.effort ?? own.effort,
     context: measured ? { used: session.contextUsed!, window: session.contextWindow! } : null,
@@ -152,7 +153,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
   const [talk, unread, session, models, blocked] = await Promise.all([
     talkOf(db, conversation, login, before),
     conversation ? unreadFor(db, conversation.id, login) : false,
-    sessionOf(db, viewed, login),
+    sessionOf(db, viewed, login, canWrite),
     modelsOf(entry),
     viewed.kind === 'item' ? blockedOf(access, entry?.productRepo ?? null, items) : null,
   ]);
