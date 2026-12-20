@@ -32,9 +32,7 @@ import { useTree } from './components/TreeButton.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, usePrQuestions, useWatch } from './companion.js';
 import { unsentByFile, usePrChanges } from './changes.js';
-import { changesShown } from './components/ChangeActions.js';
-import { RoninList } from './components/RoninList.js';
-import { changeThread, roninByFile, roninEntries, type RoninEntry } from './ronin.js';
+import { changeThread, roninByFile, roninEntries } from './ronin.js';
 import { useFindingsView } from './findings/useFindingsView.js';
 import { FindingPopover } from './findings/Popover.js';
 import { Rail } from './findings/Rail.js';
@@ -100,8 +98,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const unsent = useMemo(() => unsentByFile(changes), [changes]);
   const [onlyRonin, setOnlyRonin] = useViewState(`files:${key}:ronin`, false);
   // The list opens by itself while there are changes to send or discard: it took the place of their panel.
-  const [roninList, setRoninList] = useViewState<boolean | null>(`files:${key}:rn`, null);
-  const roninOpen = roninAsked.length > 0 && (roninList ?? changesShown(changes));
   const all = useMemo(() => inFolderOrder(data?.files ?? []), [data]);
   // «Con ronin» (#960): only the files something was asked about, in the tree and the diffs.
   const files = onlyRonin && roninOn.size ? all.filter((f) => roninOn.has(f.path)) : all;
@@ -230,7 +226,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
   const canAsk = canDo(v.item.repo, 'acciones');
   // From the list of what was asked of ronin, to its thread, lit up.
-  const jump = (e: RoninEntry) => e.path && go(e.path, undefined, e.thread);
 
   return (
     <AskContext.Provider value={Boolean(notesOn && data.headSha)}>
@@ -262,15 +257,11 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             tree={tree}
             setTree={setTree}
             findings={fx.total}
-            ronin={roninAsked.length}
-            roninOpen={roninOpen}
-            toggleRonin={() => setRoninList(!roninOpen)}
             seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             arrived={arrived}
             redraw={redraw}
           />
-          {roninOpen && <RoninList item={key} repo={v.item.repo} entries={roninAsked} order={all.map((f) => f.path)} can={companionOn} jump={jump} />}
           <div className="fcards">
             {files.map((f) => (
               <FileCard

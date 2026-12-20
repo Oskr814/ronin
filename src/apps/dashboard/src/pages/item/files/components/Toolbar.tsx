@@ -20,10 +20,6 @@ interface Props {
   setTree(on: boolean): void;
   // The PR's findings still to resolve (#1149): a badge on the tree's button.
   findings: number;
-  // What was asked of ronin in the PR (#960), and whether its list is open.
-  ronin: number;
-  roninOpen: boolean;
-  toggleRonin(): void;
   // How many files were marked viewed; null where the integration doesn't keep it (#970).
   seen: number | null;
   // What the person's review carries, or how to start one.
@@ -51,9 +47,9 @@ const RELOAD = (
 );
 
 // Above the diffs: the tree's button, which commits (#946), where the files come from,
-// unified or side by side, what was asked of ronin, the count, the review,
+// unified or side by side, the count, the review,
 // how many files were viewed, and Recargar when commits arrived.
-export function Toolbar({ item, data, files, shown, tree, setTree, findings, ronin, roninOpen, toggleRonin, seen, review, arrived, redraw }: Props) {
+export function Toolbar({ item, data, files, shown, tree, setTree, findings, seen, review, arrived, redraw }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? githubWebUrl(`${item.repo}/pull/${data.pr}`) : null;
@@ -75,11 +71,6 @@ export function Toolbar({ item, data, files, shown, tree, setTree, findings, ron
           Lado a lado
         </button>
       </span>
-      {ronin > 0 && (
-        <button type="button" className="btn-s rn-btn" aria-pressed={roninOpen} title="Lo que se le preguntó o pidió a ronin" onClick={toggleRonin}>
-          ronin · {ronin}
-        </button>
-      )}
       <span>
         {shown < files.length ? `${shown} de ${files.length}` : files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
         <span className="addel">

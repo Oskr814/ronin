@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PrChange, PrQuestion } from '@domains/review/companion/types.js';
-import { askedLines, roninByFile, roninEntries, roninGroups } from './ronin.js';
+import { askedLines, roninByFile, roninEntries } from './ronin.js';
 
 // What was asked of ronin in a PR's Archivos (#960), with invented questions and changes.
 const at = '2026-10-21T14:00:00Z';
@@ -73,7 +73,7 @@ describe('what was asked of ronin', () => {
     expect(entries.map((e) => [e.kind, e.state])).toEqual([['pregunta', 'no se pudo']]);
   });
 
-  it('counts them by file, groups them in the order of the files, those from the preview last, and marks their lines', () => {
+  it('counts them by file and marks their lines', () => {
     // Arrange
     const entries = roninEntries(
       [question({ path: 'test/app.test.js', from: 119, to: 120 })],
@@ -82,17 +82,11 @@ describe('what was asked of ronin', () => {
 
     // Act
     const byFile = roninByFile(entries);
-    const groups = roninGroups(entries, ['src/app.js', 'test/app.test.js']).map(([path, list]) => [path, list.length]);
 
     // Assert
     expect([...byFile]).toEqual([
       ['test/app.test.js', 1],
       ['src/app.js', 1],
-    ]);
-    expect(groups).toEqual([
-      ['src/app.js', 1],
-      ['test/app.test.js', 1],
-      [null, 1],
     ]);
     expect([...askedLines(entries, 'test/app.test.js')]).toEqual([119, 120]);
   });
