@@ -4,7 +4,18 @@ import { showFinding } from '@apps/dashboard/src/pages/item/files/findings/chat.
 // What a message points at (#1080), a chip each: a comment, lines of a
 // file, or a finding (#1149), whose chip goes to it in Archivos. In the
 // box, each can be taken out; hovering one lights it on the page.
-export function RefChips({ refs, item, removable = false }: { refs: ShownRef[]; item: string | null; removable?: boolean }) {
+export function RefChips({
+  refs,
+  item,
+  removable = false,
+  findingState,
+}: {
+  refs: ShownRef[];
+  item: string | null;
+  removable?: boolean;
+  // How a finding is now (#1199): «Sin resolver», «Resuelto», on its chip.
+  findingState?: (id: string) => { text: string; ok: boolean } | null;
+}) {
   if (!refs.length) return null;
 
   return (
@@ -39,6 +50,7 @@ export function RefChips({ refs, item, removable = false }: { refs: ShownRef[]; 
             ) : (
               <span>{label}</span>
             )}
+            {r.kind === 'finding' && <FindingState state={findingState?.(r.id) ?? null} />}
             {removable && (
               <button
                 type="button"
@@ -63,6 +75,10 @@ const CodeIcon = () => (
     <path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4" />
   </svg>
 );
+
+function FindingState({ state }: { state: { text: string; ok: boolean } | null }) {
+  return state ? <span className={`st${state.ok ? ' ok' : ''}`}>· {state.text}</span> : null;
+}
 
 // A finding's underline, as Archivos draws it.
 export const FindingIcon = () => (

@@ -7,12 +7,10 @@ import { isDone, useFindings, type Finding } from '@apps/dashboard/src/pages/ite
 import { making, usePresentation, type PresentationRow } from '@apps/dashboard/src/pages/item/files/presentation.js';
 import { activeAnswer, isAnswer, lookAtAnswer, useChosenAnswer } from '@apps/dashboard/src/pages/item/files/findings/answers.js';
 import type { AnswerMark } from '@domains/review/findings/answers.js';
-import { FINDING_NAMES, type FindingRefShown } from '@ui/components/conversation/ref-label.js';
 import { Working } from '@ui/components/conversation/Working.js';
 import { FindingIcon } from './RefChips.js';
 
-// The findings of a PR in its chat (#1149, part 3): the talk about one in a
-// block of its own, the line ronin says when an analysis asked here ends,
+// The findings of a PR in its chat (#1149, part 3): how each one is now, the line ronin says when an analysis asked here ends,
 // the analysis going on as ronin's work, and Analizar este pull request
 // while there's neither a finding nor an analysis.
 
@@ -62,54 +60,13 @@ export function NewCommits({ unanalyzed, onAsk }: { unanalyzed: { commits: numbe
   );
 }
 
-// «Sin resolver», «Resuelto», «Desactualizado»: the finding as it is now.
-function stateOf(f: Finding | undefined): { text: string; ok: boolean } {
-  if (!f) return { text: '', ok: false };
+// «Sin resolver», «Resuelto», «Desactualizado»: the finding as it is now,
+// on its chip over the message that points at it (#1199).
+export function findingState(f: Finding | undefined): { text: string; ok: boolean } | null {
+  if (!f) return null;
   if (isDone(f)) return { text: 'Resuelto', ok: true };
 
   return { text: f.status === 'stale' ? 'Desactualizado' : 'Sin resolver', ok: false };
-}
-
-// The talk about a finding: folded to its head, with Ver en el diff.
-export function FindingBlock({
-  item,
-  finding,
-  now,
-  open,
-  children,
-}: {
-  item: string | null;
-  finding: FindingRefShown;
-  now: Finding | undefined;
-  open: boolean;
-  children: ReactNode;
-}) {
-  const state = stateOf(now);
-
-  return (
-    <details className={`hzblock fxk-${finding.finding}`} open={open}>
-      <summary>
-        <span className="chip fxchip">{FINDING_NAMES[finding.finding] ?? finding.finding}</span>
-        <span className="loc" title={`${finding.path}:${finding.from}`}>
-          {base(finding.path)}:{finding.from}
-        </span>
-        {state.text && <span className={`st${state.ok ? ' ok' : ''}`}>{state.text}</span>}
-        {item && (
-          <button
-            type="button"
-            className="link"
-            onClick={(e) => {
-              e.preventDefault();
-              showFinding(item, finding.id);
-            }}
-          >
-            Ver en el diff
-          </button>
-        )}
-      </summary>
-      <div className="chat">{children}</div>
-    </details>
-  );
 }
 
 // A chip that goes to a finding in Archivos.
