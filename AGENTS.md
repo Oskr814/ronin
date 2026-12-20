@@ -75,6 +75,17 @@ Antes de dibujar algo nuevo, busca dónde el tablero ya muestra algo parecido y 
 
 Lo mínimo: un texto no repite lo que ya dicen el título o la acción (un placeholder dice lo que falta, no lo que hace el botón), y lo que se le pide a ronin se pide donde está su contexto (las líneas de un archivo, el chat de la preview), no en una caja suelta.
 
+## También en el teléfono
+
+El tablero y el portal se usan también desde un teléfono, y ahí tienen que verse ordenados y poder usarse, no solo caber. Todo cambio de UI, y todo prototipo, se mira también a 360–412 px de ancho:
+
+- **Sin scroll horizontal** de la página. Lo que no cabe se corta con «…», pasa a la línea siguiente entero o va a un menú; nunca se parte en columnas angostas.
+- **Lo principal, arriba:** el título y lo que se decide se ven sin bajar media pantalla. Los botones de la cabecera no se apilan uno por fila.
+- **Que se pueda tocar:** áreas de al menos 36 px. Lo que solo funciona con el teclado (los atajos) o al pasar el mouse tiene otra forma de hacerse.
+- **Nada tapa el contenido sin poder cerrarse:** paneles, menús, barras fijas y el botón del chat.
+
+En «Cómo se verificó», el pull request dice cómo se vio en el teléfono, o que no se miró.
+
 ## La documentación va en el mismo pull request
 
 Si un pull request cambia algo que se ve (un comando, una acción del tablero, la UI, el portal, la configuración, la instalación), actualiza en ese mismo pull request la página que lo cuenta en `docs/site/src/content/docs/`. Si cambia el diseño, actualiza `docs/DESIGN.md`. Si cambia cuándo se bloquea, actualiza `docs/BLOCKING.md`. No dejes la documentación para un pull request aparte: quien hace el cambio es quien mejor sabe qué cambió.
