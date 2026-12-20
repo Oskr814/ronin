@@ -4,7 +4,6 @@ import { groupSlices, type Slice, SliceMark, workingSlice } from '@apps/dashboar
 import { openSliceOf } from '@apps/dashboard/src/shell/state.js';
 import { CHECK_STATE, prUrl, sliceState } from '@apps/dashboard/src/pages/item/components/Item/model.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
-import { beforePublishing } from '@apps/dashboard/src/lib/runs.js';
 
 // An issue's slices, under its body (#1002): how many are merged, then one
 // row per slice with its icon, its issue in the tracker, how it stands and
@@ -18,11 +17,8 @@ export function Slices({ item }: { item: SnapshotItem }) {
   const working = workingSlice(item);
 
   const state = (slice: Slice) => {
-    // Done, ronin reviews it before publishing it (#1220).
-    if (slice.index === working && slice.status === 'pending')
-      return item.lastRun && beforePublishing(item.lastRun) ? 'ronin la revisa antes de publicarla' : 'ronin la implementa';
-    if (slice.staged === 'review') return 'hecha, espera su review antes de publicarse';
-    if (slice.staged === 'publish') return 'revisada, ronin la publica';
+    // Done and kept until ronin reviews and publishes it (#1220): still ronin's.
+    if ((slice.index === working && slice.status === 'pending') || slice.staged) return 'ronin la implementa';
     if (slice.status === 'pending' && item.paused) return 'en pausa';
 
     // Planned with what it needs (#1002): what it waits for.

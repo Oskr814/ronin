@@ -323,7 +323,7 @@ describe('buildItems', () => {
     expect(item.note).toBe(prNote(gh.prs[0]));
   });
 
-  it('says it waits to review a slice done before publishing it, and its slices say which (#1220)', () => {
+  it('keeps a slice done and not yet published as work going on, not one to start (#1220)', () => {
     // Arrange
     const slices = [
       { index: 0, title: 'Reserva en el modelo', checked: false, prNumber: null, staged: 'review' as const },
@@ -336,9 +336,9 @@ describe('buildItems', () => {
     const [alone] = buildItems([REPO], [], [github({ issues: [{ ...ISSUE_879, slices: single }], prs: [] })]);
 
     // Assert
-    expect(item.note).toBe('por revisar la parte 1');
+    expect(item.note).toBe('en curso');
     expect(item.slices!.map((s) => s.staged ?? null)).toEqual(['review', null]);
-    expect(alone.note).toBe('por revisar antes de publicar');
+    expect(alone.note).toBe('en curso');
   });
 
   it('marks it running while one of its runs is, and keeps its last run', () => {

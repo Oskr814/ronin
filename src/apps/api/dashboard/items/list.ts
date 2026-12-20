@@ -238,8 +238,8 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const blockKey = issue.number ?? own?.key;
       const block = blocked ? ((blockKey !== undefined ? gh.blocks[blockKey] : undefined) ?? own?.block) : undefined;
       const nextSlice = slices.find((s) => s.status === 'pending');
-      // Done and kept to be reviewed before it goes out (#1220): what it waits for.
-      const staged = slices.find((s) => s.staged === 'review');
+      // Done and kept until ronin reviews and publishes it (#1220): still ronin's work going on.
+      const staged = slices.some((s) => s.staged);
       const preview = previewFor([...slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...linked]);
       const specIssue = issue.number !== undefined ? String(issue.number) : own ? branchIdOf(own.key) : undefined;
       const spec = gh.specs?.find((s) => s.issue === specIssue);
@@ -247,16 +247,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
       else if (!running && !blocked && own?.paused) note = 'pausado';
       else if (!running && !blocked) {
-        if (tracked)
-          note = movingPr
-            ? prNote(movingPr)
-            : staged
-              ? slices.length > 1
-                ? `por revisar la parte ${staged.index + 1}`
-                : 'por revisar antes de publicar'
-              : nextSlice
-                ? `por arrancar la parte ${nextSlice.index + 1}`
-                : 'en curso';
+        if (tracked) note = movingPr ? prNote(movingPr) : staged ? 'en curso' : nextSlice ? `por arrancar la parte ${nextSlice.index + 1}` : 'en curso';
         else if (movingPr) note = prNote(movingPr);
       }
       items.push({

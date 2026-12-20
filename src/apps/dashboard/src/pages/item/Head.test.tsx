@@ -275,7 +275,7 @@ describe("an issue's slices", () => {
     expect(container.querySelector('.page')?.textContent).not.toContain('Parte 1: Columnas');
   });
 
-  it('say which one ronin reviews before publishing it, and which ones wait for that or to go out (#1220)', () => {
+  it('show a slice done and not yet published as one ronin still implements (#1220)', () => {
     // Arrange
     const done = [
       { index: 0, title: 'Columnas', prNumber: null, status: 'pending', staged: 'review' },
@@ -296,8 +296,8 @@ describe("an issue's slices", () => {
     const reviewing = states({ status: 'running', lastRun: run } as unknown as Partial<ItemRead['item']>);
 
     // Assert
-    expect(waiting.slice(0, 2)).toEqual(['hecha, espera su review antes de publicarse', 'revisada, ronin la publica']);
-    expect(reviewing[0]).toBe('ronin la revisa antes de publicarla');
+    expect(waiting.slice(0, 2)).toEqual(['ronin la implementa', 'ronin la implementa']);
+    expect(reviewing[0]).toBe('ronin la implementa');
   });
 
   it("aren't there when it's a single one, nor its checklist in the body", () => {
