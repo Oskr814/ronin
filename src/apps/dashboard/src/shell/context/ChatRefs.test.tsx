@@ -150,7 +150,7 @@ describe('what the page adds to the chat (#1080)', () => {
     fireEvent.change(box(), { target: { value: '¿Aplica?' } });
 
     // Act
-    fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box(), { key: 'Enter' });
 
     // Assert
     expect(JSON.parse(String(posts[0]!.get('refs')))).toEqual([COMMENT, LINES]);
@@ -159,6 +159,21 @@ describe('what the page adds to the chat (#1080)', () => {
     expect(within(mine as HTMLElement).getByText('luis-qa · cart.ts:12')).toBeTruthy();
     answerSend(json({ error: 'No se pudo' }, 500));
     await waitFor(() => expect(chips()).toEqual(['luis-qa · cart.ts:12×', 'cart.ts:10–14×']));
+  });
+
+  it('sends with Enter and leaves Shift+Enter for a new line', async () => {
+    // Arrange
+    await open();
+    fireEvent.change(box(), { target: { value: '¿Aplica?' } });
+
+    // Act
+    fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true });
+    const afterShift = posts.length;
+    fireEvent.keyDown(box(), { key: 'Enter' });
+
+    // Assert
+    expect(afterShift).toBe(0);
+    expect(posts).toHaveLength(1);
   });
 
   it('takes what the page puts in its box below what is written, with its lines, without sending it (#959)', async () => {

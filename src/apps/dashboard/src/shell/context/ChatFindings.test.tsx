@@ -144,7 +144,7 @@ describe('a finding added to the chat', () => {
     fireEvent.change(box(), { target: { value: '¿Por qué puede quedar negativo?' } });
 
     // Act
-    fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box(), { key: 'Enter' });
 
     // Assert
     expect(JSON.parse(String(posts[0]!.get('refs')))).toEqual([REF]);

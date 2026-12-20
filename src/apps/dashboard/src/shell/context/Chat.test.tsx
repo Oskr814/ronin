@@ -200,7 +200,7 @@ describe('the chat in the right column (#1078)', () => {
     // Arrange
     await open('/');
     fireEvent.change((await waitFor(() => box()))!, { target: { value: '¿Qué falta?' } });
-    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box()!, { key: 'Enter' });
     chat = chatView({
       id: 'c9',
       kind: 'workspace',
@@ -229,7 +229,7 @@ describe('the chat in the right column (#1078)', () => {
     fireEvent.change((await waitFor(() => box()))!, { target: { value: '¿Por qué falla el total?' } });
 
     // Act
-    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box()!, { key: 'Enter' });
 
     // Assert
     expect(await screen.findByText('¿Por qué falla el total?')).toBeTruthy();
@@ -251,7 +251,7 @@ describe('the chat in the right column (#1078)', () => {
     fireEvent.change((await waitFor(() => box()))!, { target: { value: 'Hola' } });
 
     // Act
-    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box()!, { key: 'Enter' });
     answerSend(json({ error: 'No se puede escribir en este issue' }, 403));
 
     // Assert
@@ -418,7 +418,7 @@ describe('the chat in the right column (#1078)', () => {
     fireEvent.click(items[0]!);
     await waitFor(() => expect(reads).toContain('?conversation=c7'));
     fireEvent.change((await waitFor(() => box()))!, { target: { value: 'Sigamos' } });
-    fireEvent.keyDown(box()!, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box()!, { key: 'Enter' });
 
     // Assert
     expect(shown).toEqual([

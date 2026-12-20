@@ -136,7 +136,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }}
         onSend={() => void submit()}
         onKeyDown={(e) => slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick)}
-        sendKey="ctrl-enter"
+        sendKey="enter"
         placeholder={
           refs.length ? 'Pregunta o pide algo sobre esto…' : view.blocked?.cause === 'needs_info' ? 'Responde la pregunta' : 'Pregunta o pide un cambio'
         }
