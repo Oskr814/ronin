@@ -143,6 +143,15 @@ export async function boot() {
 // saw change (personal mode): the item open. A finding decided: the exploration PR's findings. Back from a cut: everything open. Without a
 // database the stream isn't there, and the pages go on polling.
 let live: EventSource | null = null;
+// Cut, the page reads what's open again once it's back (#1184): also when
+// it came back on a new stream.
+let lost = false;
+// A stream closed for good is opened again after this, longer each time.
+const RETRY_FIRST_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+let retryMs = RETRY_FIRST_MS;
+// EventSource.CLOSED: the browser won't try again.
+const CLOSED = 2;
 // Its page and, if Archivos is open, its PR's files (pages/item/files/model.ts's key).
 function reloadItem(id: string) {
   void loadDetail(id);
@@ -161,10 +170,11 @@ function listenLive() {
   if (live || typeof EventSource === 'undefined') return;
   const stream = new EventSource('/api/events');
   live = stream;
-  let lost = false;
   const again = () => {
     if (S.sel) void loadRuns(S.sel);
     if (S.sel) void queryClient.invalidateQueries({ queryKey: ['exploration', S.sel] });
+    // An answer that ended while the stream was cut (#1184).
+    void queryClient.invalidateQueries({ queryKey: ['chat'] });
     void refresh();
   };
   stream.addEventListener('command', (event) => {
@@ -241,9 +251,18 @@ function listenLive() {
   stream.addEventListener('ready', () => {
     if (lost) again();
     lost = false;
+    retryMs = RETRY_FIRST_MS;
   });
   stream.onerror = () => {
     lost = true;
+    // A response that isn't the stream (a 502 while the API restarts)
+    // closes it for good (#1184): a new one, after a while.
+    if (stream.readyState !== CLOSED) return;
+
+    stream.close();
+    live = null;
+    setTimeout(listenLive, retryMs);
+    retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
   };
 }
 
