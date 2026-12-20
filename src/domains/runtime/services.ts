@@ -21,6 +21,11 @@ import { composeVars } from './app/vars.js';
 // free ones on localhost, and the repo's bind mounts pointed at the run's
 // checkout. A project of its own per run, taken down when the run ends.
 
+// Every profile of the compose: a test's service is usually in one (`profiles: [test]`)
+// so that a plain `up`, the preview's, leaves it out, and `config` without it doesn't list it.
+// The services are always named, so this brings up nothing else; `down` takes them all.
+const ALL_PROFILES = ['--profile', '*'];
+
 const UP_TIMEOUT_MS = 10 * 60_000;
 // Under the 10 minutes a Bash call of the agent can last at most.
 const RUN_TIMEOUT_MS = 9 * 60_000;
@@ -148,7 +153,7 @@ export function runServices(opts: { checkoutDir: string; owner: AgentUser | null
     if (!raw) throw new ActionRefused(`ni la rama base ni ronin tienen un ${APP_MANIFEST_FILE}: no hay servicios que levantar`);
     const files = composeFilesOf(raw);
     if (files.length === 0) throw new ActionRefused(`el ${APP_MANIFEST_FILE} no nombra ningún compose`);
-    const { stdout } = await host().exec('docker', ['compose', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], {
+    const { stdout } = await host().exec('docker', ['compose', ...files.flatMap((f) => ['-f', f]), ...ALL_PROFILES, 'config', '--format', 'json'], {
       cwd: baseDir,
       env: appEnv(),
       maxBuffer: 16 * 1024 * 1024,
@@ -165,7 +170,7 @@ export function runServices(opts: { checkoutDir: string; owner: AgentUser | null
     if (unknown.length > 0) throw new ActionRefused(`el compose no tiene ${unknown.join(', ')}; tiene: ${s.names.join(', ')}`);
     return s;
   };
-  const compose = (s: Stack) => ['compose', '-p', project, '-f', s.file];
+  const compose = (s: Stack) => ['compose', '-p', project, '-f', s.file, ...ALL_PROFILES];
 
   return {
     async up(services) {

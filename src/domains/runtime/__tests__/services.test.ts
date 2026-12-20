@@ -76,10 +76,24 @@ describe('runServices', () => {
     const worktree = exec.mock.calls.find(([, args]) => args[0] === 'worktree')!;
     expect(worktree[1]).toEqual(['worktree', 'add', '--detach', expect.stringMatching(/^\/repos\/tienda\/wt\/services-/), 'origin/main']);
     const config = exec.mock.calls.find(([file, args]) => file === 'docker' && args.includes('config'))!;
-    expect(config[1]).toEqual(['compose', '-f', 'docker-compose.dev.yml', 'config', '--format', 'json']);
+    expect(config[1]).toEqual(['compose', '-f', 'docker-compose.dev.yml', '--profile', '*', 'config', '--format', 'json']);
     expect(config[2].cwd).toBe(worktree[1][3]);
     const up = exec.mock.calls.find(([file, args]) => file === 'docker' && args.includes('up'))!;
     expect(up[1]).toEqual(expect.arrayContaining(['-p', expect.stringMatching(/^ronin-svc-/), 'up', '-d', '--wait', 'postgres']));
+  });
+
+  it("sees the services in a profile, as a test's are, and takes them all down (#1190)", async () => {
+    // Arrange
+    const services = runServices({ checkoutDir: '/c', owner: null });
+
+    // Act
+    await services.up(['postgres']);
+    await services.close();
+
+    // Assert
+    const docker = exec.mock.calls.filter(([file]) => file === 'docker').map(([, args]) => args.join(' '));
+    expect(docker.every((args) => args.includes('--profile *'))).toBe(true);
+    expect(docker.filter((args) => / (config|up|down) /.test(` ${args} `))).toHaveLength(3);
   });
 
   it('refuses a service the compose does not have, naming the ones it has', async () => {
