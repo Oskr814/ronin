@@ -2583,6 +2583,9 @@ details.ev-box .tc {
   position: relative;
   grid-row: 1;
   display: grid;
+  /* One column as wide as the panel: an implicit one grows to the longest
+     line, and a spec's long title pushed the buttons out of view. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   border-left: 1px solid var(--rule);
   background: var(--bg);
