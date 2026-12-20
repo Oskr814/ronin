@@ -11,7 +11,7 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 ## Pasos
 
-1. **Mira qué falla:** `gh pr checks <PR>` y, para cada check que falló, su log (`gh run view <run> --log-failed`).
+1. **Mira qué falla:** `gh pr checks <PR>` y, para cada check que falló, su log (`gh run view <run> --log-failed`). En el chat, sin `gh`: `ronin-act read.checks --json '{"item":"#<PR>"}'` da los checks y el final del log de los que fallaron.
 
 2. **Encuentra la causa** en el código, con evidencia. Reproduce el fallo corriendo el mismo test o el mismo paso aquí cuando se pueda. Si el fallo no es del PR (un servicio externo caído, un test que falla igual en la base), no cambies código: dilo en el reporte.
 
