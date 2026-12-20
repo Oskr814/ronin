@@ -137,7 +137,7 @@ export function Rail({ findings, threads, go, goThread }: Props) {
   const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
     const el = list();
     const rail = bar.current;
-    const thumb = rail?.querySelector<HTMLElement>('.thumb');
+    const thumb = rail?.querySelector<HTMLElement>('.fxthumb');
     if (e.button !== 0 || !el || !rail || (e.target as Element).closest('[data-tick]')) return;
 
     const s = scale(el);
@@ -162,7 +162,7 @@ export function Rail({ findings, threads, go, goThread }: Props) {
 
   return (
     <div className="fxrail" ref={bar} style={drawn ? { top: drawn.top } : undefined} onPointerDown={drag} aria-hidden="true">
-      {drawn?.thumb && <div className="thumb" style={{ height: drawn.thumb.height, transform: `translateY(${drawn.thumb.top}px)` }} />}
+      {drawn?.thumb && <div className="fxthumb" style={{ height: drawn.thumb.height, transform: `translateY(${drawn.thumb.top}px)` }} />}
       {drawn?.ticks.map((t) => (
         <button
           key={t.key}
