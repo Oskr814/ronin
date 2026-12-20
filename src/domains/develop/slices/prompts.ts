@@ -173,7 +173,13 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
 
     case 'implement-slice': {
       const rootBaseRef = await startRefOf(task.issue);
-      let worktreeBase = baseBranchFor(task.sliceIndex, task.issue.branch, rootBaseRef);
+      const planned = await modelWrites().slices(task.issue.target);
+      // Once the previous slice merged, what it did is in the root, and its
+      // branch is only a leftover of a repo that doesn't delete them: a PR
+      // against it would never reach the root, and nothing would move it
+      // there, since the retarget runs when that one merges.
+      const landed = planned.some((s) => s.index === task.sliceIndex - 1 && s.checked);
+      let worktreeBase = landed ? rootBaseRef : baseBranchFor(task.sliceIndex, task.issue.branch, rootBaseRef);
       // baseBranchFor computes the previous slice's branch name for any
       // slice past the first, but that branch may no longer exist on origin
       // (its PR already merged with --delete-branch, and no successor was
@@ -188,7 +194,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       // The previous slice's branch as the repository calls it (#991): the PR's base.
       worktreeBase = remoteBranchOf(worktreeBase);
       const branch = sliceBranch(task.issue.branch, task.sliceIndex);
-      const detail = (await modelWrites().slices(task.issue.target)).find((s) => s.index === task.sliceIndex)?.detail;
+      const detail = planned.find((s) => s.index === task.sliceIndex)?.detail;
 
       return implementTask({
         branch,
