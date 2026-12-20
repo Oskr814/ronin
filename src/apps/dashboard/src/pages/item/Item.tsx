@@ -144,6 +144,8 @@ export function Item({ id }: { id: string }) {
       const { v, menu, asked, decide, review, fasked, pick } = live.current;
       if (!v || document.getElementById('keys-help')) return;
       if (shellLayer()) return;
+      // ronin's questions in the spec take their keys (1–N, ← →) while the focus is in them (#1219).
+      if (document.activeElement?.closest('.ask.qblock')) return;
       const taken = () => event.stopPropagation();
       // A finding's dialog: Escape closes it, unless it's sending; its text has the rest.
       if (fasked) {

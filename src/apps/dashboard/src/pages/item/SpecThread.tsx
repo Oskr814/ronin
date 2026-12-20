@@ -12,6 +12,7 @@ import { Ask } from './components/SpecThread/Ask.js';
 import { Composer } from './components/SpecThread/Composer.js';
 import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
+import { openQuestions } from './components/SpecThread/questions.js';
 import { PrototypePage } from './components/SpecThread/PrototypePage.js';
 
 // A spec's conversation (#772), in the issue's conversation in the right
@@ -104,6 +105,7 @@ export function SpecComposer({ item, spec }: { item: SnapshotItem; spec: SpecSho
       answering={answering(messages)}
       working={messages.some((m) => m.author === 'ronin' && m.status === 'working')}
       held={session.prState === 'requested' || session.prState === 'opening'}
+      questions={openQuestions(messages, lastAnswer(messages))}
     />
   );
 }
