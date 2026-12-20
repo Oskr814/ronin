@@ -1,32 +1,15 @@
-import { marked } from '@apps/dashboard/vendor/marked.esm.js';
-import DOMPurify from '@apps/dashboard/vendor/purify.esm.js';
+import { cleanMarkdown } from '@ui/markdown.js';
 import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // Markdown from GitHub. Whatever comes from there (a PR from anyone, a
-// comment) is untrusted: it's parsed by marked and then cleaned by DOMPurify
-// before it reaches the page. Images become links (the CSP wouldn't load
+// comment) is untrusted: it's cleaned before it reaches the page
+// (ui/markdown.ts). Images become links (the CSP wouldn't load
 // them anyway), except the screenshots ronin publishes (/api/evidence) and
 // the ones of hosts the server proxies (/api/md-images: Sonar, and any extra
 // in DASHBOARD_MD_IMAGE_HOSTS). Links open outside, and a #123 carries the
 // item it is (data-ref), which opens here when the sidebar has it
 // (lib/markdown.tsx).
 
-DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-  if (node.tagName === 'A') {
-    node.setAttribute('target', '_blank');
-    node.setAttribute('rel', 'noopener noreferrer');
-  }
-  if (node.tagName === 'INPUT') node.setAttribute('disabled', '');
-});
-// ALLOWED_URI_REGEXP is checked against every attribute DOMPurify doesn't
-// count as URI-safe, not only the links: the ones marked writes (a task's
-// type="checkbox", an <ol start>, a table cell's align) are named here, or
-// they'd be dropped and a task would show as a text box.
-const PURIFY = {
-  FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'iframe', 'video', 'audio'],
-  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
-  ADD_URI_SAFE_ATTR: ['type', 'start', 'align'],
-};
 const cache = new Map<string, string>();
 
 const safeRepo = (repo: string) => /^[\w.-]+\/[\w.-]+$/.test(repo);
@@ -67,7 +50,7 @@ export function md(text: string | null | undefined, repo: string, repos: string[
   const key = `${repo}\n${(opts.imageHosts ?? []).join(',')}\n${text}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
-  const clean = DOMPurify.sanitize(marked.parse(text ?? '', { gfm: true, breaks: true }), PURIFY);
+  const clean = cleanMarkdown(text ?? '');
   const tpl = document.createElement('template');
   tpl.innerHTML = clean;
   for (const img of tpl.content.querySelectorAll('img')) replaceImage(img, opts);

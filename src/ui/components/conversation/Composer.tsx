@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 // The box under a conversation with ronin (#841), fixed at its foot (#964):
 // rounded, it grows with what's written up to about ten lines and only then
@@ -49,14 +49,24 @@ export function Composer(p: ComposerProps) {
   const picker = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
   useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-
-    el.style.height = 'auto';
-    // The box is content-box: its height leaves out the padding, and scrollHeight includes it.
-    const { paddingTop, paddingBottom } = getComputedStyle(el);
-    el.style.height = `${el.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)}px`;
+    if (box.current) fit(box.current);
   }, [p.text]);
+  // Measured narrow (a panel that opens), the placeholder took many lines: with its width, it's measured again (#1174).
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+
+      width = el.clientWidth;
+      fit(el);
+    });
+    watch.observe(el);
+
+    return () => watch.disconnect();
+  }, []);
   const send = () => {
     if (!p.disabled && p.canSend) p.onSend();
   };
@@ -168,4 +178,12 @@ export function Composer(p: ComposerProps) {
       </div>
     </div>
   );
+}
+
+// The box's height, that of what's written (or its placeholder) at its width.
+function fit(el: HTMLTextAreaElement) {
+  el.style.height = 'auto';
+  // The box is content-box: its height leaves out the padding, and scrollHeight includes it.
+  const { paddingTop, paddingBottom } = getComputedStyle(el);
+  el.style.height = `${el.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)}px`;
 }
