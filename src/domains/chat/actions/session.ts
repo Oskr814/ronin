@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction, PREVIEW_EXEC } from '@platform/actions/catalog/chat.js';
 import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
+import type { RunServices } from '@platform/actions/executors.js';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
@@ -43,6 +44,8 @@ export interface ChatAsked {
   // and ronin's answer in the spec that asks. `asked`: the person's message there.
   conversation?: string;
   spec?: ChatActionSpec & { asked: number };
+  // A turn in Cambiar (#1190): it may bring up the repository's services for its tests.
+  change?: boolean;
 }
 
 // Who answers, as a gap keeps it (#1143): the agent, and the model it was asked for.
@@ -75,7 +78,13 @@ export interface ChatActionsOptions {
   // Runs `app.exec` on the item's preview (preview.ts), in its repo's
   // context. Only an item's chat has it: without it, it's never allowed.
   execInPreview?: (asked: PreviewExec) => Promise<{ exitCode: number; output: string }>;
+  // The services of the repository's compose (#1190), for the tests of a
+  // turn in Cambiar: only a chat in the branch's workshop has them.
+  services?: RunServices;
 }
+
+// What a turn in Cambiar may use for its tests, as a run does (#1190).
+const SERVICES: ActionName[] = ['services.up', 'services.run'];
 
 // What has no card is a step of the answer: what it did.
 const DONE_STEPS: Record<string, string> = {
@@ -164,6 +173,19 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       await keepGap({ asked: null, why: 'rejected', would: null, action: name });
     },
     execute: async (action) => {
+      // Its tests' services (#1190): only in a turn in Cambiar, which the scope already checked.
+      if (action.name === 'services.up' || action.name === 'services.run') {
+        // tone: keep, an answer to the agent.
+        if (!opts.services || !asked?.change) throw new ActionRefused('los servicios solo se levantan en un turno de Cambiar');
+        const done =
+          action.name === 'services.up'
+            ? { ports: await opts.services.up(action.input.services) }
+            : await opts.services.run(action.input.service, action.input.command);
+        log.info(`[${opts.label}] ${action.name} para ${asked.by}`);
+
+        return { ...done };
+      }
+
       // Allowed only in a turn whose person the page offered it (asking).
       const preview = asked?.offered.find((o) => o.action === PREVIEW_EXEC)?.item;
       if (action.name === PREVIEW_EXEC && asked && preview && opts.execInPreview) {
@@ -218,7 +240,8 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       // The same array the scope has: only what the page offers who wrote it, and noting what ronin can't do.
       const offered = next ? chatActionsFor(next.offered.map((o) => o.action)).filter((name) => offers(next, name)) : [];
       const onPreview: ActionName[] = next && opts.execInPreview && offers(next, PREVIEW_EXEC) ? [PREVIEW_EXEC] : [];
-      allowed.splice(0, allowed.length, ...offered, ...onPreview, ...(next ? [GAP_NOTE] : []));
+      const services: ActionName[] = next?.change && opts.services ? SERVICES : [];
+      allowed.splice(0, allowed.length, ...offered, ...onPreview, ...services, ...(next ? [GAP_NOTE] : []));
     },
   };
 }

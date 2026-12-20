@@ -62,8 +62,8 @@ export type TurnOutcome = 'nothing' | 'answered' | 'failed' | 'quota';
 
 // What the turn answers, as the session's actions take it: the last
 // message, by its person, with what the page offered them then.
-export function askedOf(taken: ChatMessage[], login: string): ChatAsked | null {
+export function askedOf(taken: ChatMessage[], login: string, change = false): ChatAsked | null {
   const last = [...taken].reverse().find((m) => m.kind === 'person');
 
-  return last ? { messageN: last.n, by: last.author ?? login, offered: last.offered ?? [] } : null;
+  return last ? { messageN: last.n, by: last.author ?? login, offered: last.offered ?? [], ...(change ? { change } : {}) } : null;
 }
