@@ -31,6 +31,10 @@ export interface ChatActionView {
   // Where it goes among the messages: when, and after which one.
   at: string;
   after: number | null;
+  // In a spec's chat (#1209), the conversation that message is in.
+  conversation?: string;
+  // And the item it's done on: another part's, not the page open.
+  on?: string;
   // Asked from the spec (#1086): after that answer of ronin's in the spec's messages.
   spec?: { session: string; after: number };
 }
@@ -69,6 +73,10 @@ function outcomeOf(action: ChatAction): string | undefined {
   }
 }
 
+// «Pedido en la parte 2»: a change that goes on in another part (#1209).
+const partAsked = (action: ChatAction) =>
+  action.status === 'done' && typeof action.result?.part === 'number' ? `Pedido en la parte ${action.result.part}` : undefined;
+
 function linksOf(created: unknown): Array<{ id: string; label: string }> {
   if (!Array.isArray(created)) return [];
 
@@ -80,7 +88,7 @@ function linksOf(created: unknown): Array<{ id: string; label: string }> {
 export function chatActionView(row: ChatAction, login: string): ChatActionView {
   const action = closedIfRetired(row);
   const card = action.card ?? { title: action.name, button: action.name, notes: [] };
-  const outcome = outcomeOf(action);
+  const outcome = partAsked(action) ?? outcomeOf(action);
   const url = typeof action.result?.url === 'string' && action.result.url ? action.result.url : undefined;
   const links = linksOf(action.result?.created);
 

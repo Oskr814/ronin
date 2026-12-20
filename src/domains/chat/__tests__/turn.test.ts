@@ -335,3 +335,21 @@ describe("a turn's text", () => {
     expect(blocked).toBe('El trabajo de ENG-12 está bloqueado desde 2026-12-10: ronin no guardó el motivo.');
   });
 });
+
+describe("a turn in a spec's chat (#1209)", () => {
+  it('says what was said in the other parts as data, and the page it is written from', () => {
+    // Act
+    const text = turnText({
+      messages: [{ author: 'ana-dev', text: '¿Y los cancelados?', refs: [], pageUrl: null, attachments: [] }],
+      key: 'k',
+      newKey: false,
+      parts: 'Resumen de la parte 1: de a 20.',
+      place: 'Quien te escribe está en la página de la parte 1.',
+    });
+
+    // Assert
+    expect(text).toMatch(
+      /otras partes de este spec desde tu última respuesta[\s\S]*PARTES[\s\S]*de a 20[\s\S]*la página de la parte 1[\s\S]*¿Y los cancelados\?/,
+    );
+  });
+});

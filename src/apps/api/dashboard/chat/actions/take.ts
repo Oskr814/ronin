@@ -11,6 +11,7 @@ import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
+import { isPartChange, partChangeCard } from './part-change.js';
 import { isVars, varsCard } from './vars.js';
 import { runChatAction } from './execute.js';
 import { isReadAction, readFor } from './reads.js';
@@ -114,6 +115,13 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
   // The variables its preview lacks (#1162): a card with a field for each.
   if (isVars(row)) {
     const asked = await varsCard(row, person);
+
+    return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, null);
+  }
+
+  // A change asked from a part that merged, for the one in progress (#1209).
+  if (isPartChange(row)) {
+    const asked = await partChangeCard(row, person);
 
     return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, null);
   }

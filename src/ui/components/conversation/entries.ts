@@ -10,12 +10,15 @@ export interface EntryMessage {
   at: string;
   // Whose session answers: ronin's answer to each person.
   replyTo: number | null;
+  // In a spec's chat (#1209), whose numbers those are: each part's conversation counts its own.
+  conversation?: string;
 }
 
 export interface EntryCard {
   at: string;
   // The message that asked for it.
   after: number | null;
+  conversation?: string;
 }
 
 export interface EntryBlock {
@@ -45,11 +48,12 @@ export function interleave<M extends EntryMessage, C extends EntryCard, B extend
 }
 
 function withCards<M extends EntryMessage, C extends EntryCard, B>(messages: M[], cards: C[]): Array<ThreadEntry<M, C, B>> {
-  const after = new Map<number, C[]>();
+  const after = new Map<M, C[]>();
   const loose: C[] = [];
   for (const card of [...cards].sort((a, b) => a.at.localeCompare(b.at))) {
-    const anchor = card.after === null ? undefined : messages.findLast((m) => m.n === card.after || m.replyTo === card.after);
-    if (anchor) after.set(anchor.n, [...(after.get(anchor.n) ?? []), card]);
+    const anchor =
+      card.after === null ? undefined : messages.findLast((m) => m.conversation === card.conversation && (m.n === card.after || m.replyTo === card.after));
+    if (anchor) after.set(anchor, [...(after.get(anchor) ?? []), card]);
     else loose.push(card);
   }
 
@@ -57,7 +61,7 @@ function withCards<M extends EntryMessage, C extends EntryCard, B>(messages: M[]
   for (const m of messages) {
     while (loose.length && loose[0]!.at < m.at) entries.push({ kind: 'card', card: loose.shift()! });
     entries.push({ kind: 'message', m });
-    for (const card of after.get(m.n) ?? []) entries.push({ kind: 'card', card });
+    for (const card of after.get(m) ?? []) entries.push({ kind: 'card', card });
   }
 
   return [...entries, ...loose.map((card) => ({ kind: 'card' as const, card }))];

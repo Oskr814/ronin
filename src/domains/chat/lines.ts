@@ -1,5 +1,6 @@
+import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
-import { addMessage, getSession, takeQueued, updateMessage, updateSession } from './store.js';
+import { addMessage, changed, getSession, hasQueued, takeQueued, updateMessage, updateSession } from './store.js';
 import type { Conversation } from './types.js';
 
 // The lines a conversation says itself (#1079): why a session's answer
@@ -9,12 +10,44 @@ export const quotaText = (until: string) => `Sin cuota del agente: el mensaje es
 export const FULL_TEXT = 'Ya está abierto el máximo de conversaciones con ronin: el mensaje espera su turno.';
 
 // The session waits: the box says why while it does, and the conversation
-// once, to the whole team.
-export async function waitFor(db: Db, conversation: Conversation, login: string, text: string): Promise<void> {
-  if ((await getSession(db, conversation.id, login))?.waiting?.text === text) return;
+// once, to the whole team. Whether it was news.
+export async function waitFor(db: Db, conversation: Conversation, login: string, text: string): Promise<boolean> {
+  if ((await getSession(db, conversation.id, login))?.waiting?.text === text) return false;
 
   await updateSession(db, conversation, login, { waiting: { text } });
   await addMessage(db, conversation, { kind: 'system', sessionLogin: login, text, status: 'notice', event: { code: 'waiting' } });
+
+  return true;
+}
+
+// The same, unless the person stopped it meanwhile: nothing waits then.
+export const waitInLine = (db: Db, conversation: Conversation, login: string, text: string): Promise<void> =>
+  waitOrStop(db, conversation, login, async (trx) => (await hasQueued(trx, conversation.id, login)) && (await waitFor(trx, conversation, login, text)));
+
+const ATTEMPTS = 10;
+
+// Saying that a session's message waits, and stopping it, one at a time:
+// each reads what's queued and then writes, and halfway through the other
+// the conversation would say it waits for something nobody will answer.
+// `what` says whether it wrote anything, all of it in `trx`: the only
+// connection this takes, of a small pool. It goes again when someone else's
+// message took its line's number (addMessage).
+export async function waitOrStop(db: Db, conversation: Conversation, login: string, what: (trx: Db) => Promise<boolean>): Promise<void> {
+  let wrote = false;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      wrote = await db.transaction().execute(async (trx) => {
+        await sql`select pg_advisory_xact_lock(hashtext(${`ronin:chat:wait:${conversation.id}:${login}`}))`.execute(trx);
+
+        return what(trx);
+      });
+      break;
+    } catch (error) {
+      if ((error as { code?: string }).code !== '23505' || attempt >= ATTEMPTS) throw error;
+    }
+  }
+
+  if (wrote) changed(db, conversation);
 }
 
 export async function stopWaiting(db: Db, conversation: Conversation, login: string): Promise<void> {

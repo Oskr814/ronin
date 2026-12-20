@@ -2,7 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { api, queryClient, S } from '@apps/dashboard/src/shell/state.js';
 import { chatStarted } from '@apps/dashboard/src/shell/state/chat.js';
-import type { ChatBlockView, ChatHistory, ChatMessageView, ChatOptions, ChatRef, ChatSessionChosen, ChatView } from '@apps/api/dashboard/chat/types.js';
+import type {
+  ChatBlockView,
+  ChatHistory,
+  ChatMessageView,
+  ChatOptions,
+  ChatPartRead,
+  ChatRef,
+  ChatSessionChosen,
+  ChatView,
+} from '@apps/api/dashboard/chat/types.js';
 
 // The chat with ronin in the right column (#1078), as the dashboard reads
 // and writes it (#1079): the open item's conversation, or the workspace's
@@ -13,15 +22,18 @@ export type { ChatBlockView, ChatHistory, ChatMessageView, ChatOptions, ChatView
 
 export const chatKey = (item: string | null) => ['chat', item ?? 'workspace'];
 
-function chatPath(item: string | null, before?: number): string {
+function chatPath(item: string | null, before?: string): string {
   const query = new URLSearchParams();
   if (item) query.set('item', item);
   else if (S.chat.conversation) query.set('conversation', S.chat.conversation);
-  if (before !== undefined) query.set('before', String(before));
+  if (before !== undefined) query.set('before', before);
   const q = query.toString();
 
   return `/api/chat${q ? `?${q}` : ''}`;
 }
+
+// Whether the page's part closed (#1209): then what it had is folded, and doesn't stay above.
+const closed = ({ thread }: ChatView) => thread?.parts.find((p) => p.key === thread.here)?.closed;
 
 // Read again, its earlier messages the person asked to see stay above the new ones.
 async function readChat(item: string | null): Promise<ChatView> {
@@ -29,12 +41,18 @@ async function readChat(item: string | null): Promise<ChatView> {
   if (!Array.isArray(read?.messages)) throw new Error('No se pudo leer la conversación.');
 
   const had = queryClient.getQueryData<ChatView>(chatKey(item));
-  const first = read.messages[0]?.n;
-  if (!had || had.id !== read.id || first === undefined) return read;
+  const first = read.messages[0];
+  if (!had || had.id !== read.id || first === undefined || closed(had) !== closed(read)) return read;
 
-  const earlier = had.messages.filter((m) => m.n > 0 && m.n < first);
+  // In a spec's (#1209), by their place: each conversation counts its own.
+  const at = had.messages.findIndex((m) => m.id === first.id);
+  const earlier = read.thread ? had.messages.slice(0, Math.max(at, 0)) : had.messages.filter((m) => m.n > 0 && m.n < first.n);
 
-  return earlier.length ? { ...read, messages: [...earlier, ...read.messages], more: had.more } : read;
+  // The cards among them come with them.
+  const cards = new Set(read.actions?.map((a) => a.id));
+  const actions = [...(had.actions ?? []).filter((a) => !cards.has(a.id)), ...(read.actions ?? [])];
+
+  return earlier.length ? { ...read, messages: [...earlier, ...read.messages], actions, more: had.more } : read;
 }
 
 // ronin answering, or a person's message it hasn't taken yet.
@@ -56,14 +74,28 @@ export function useChat(item: string | null, enabled = true) {
 export async function showEarlier(item: string | null): Promise<void> {
   const key = chatKey(item);
   const had = queryClient.getQueryData<ChatView>(key);
-  const first = had?.messages.find((m) => m.n > 0)?.n;
+  const first = had?.messages.find((m) => m.n > 0);
   if (!had || first === undefined) return;
 
-  const older = await api<ChatView>(chatPath(item, first));
-  queryClient.setQueryData<ChatView>(key, (c) =>
-    c ? { ...c, messages: [...older.messages.filter((m) => m.n < first), ...c.messages.filter((m) => !(m.n > 0 && m.n < first))], more: older.more } : c,
-  );
+  const older = await api<ChatView>(chatPath(item, had.thread ? first.id : String(first.n)));
+  queryClient.setQueryData<ChatView>(key, (c) => {
+    if (!c) return c;
+    const shown = new Set(older.messages.map((m) => m.id));
+    const cards = new Set(older.actions?.map((a) => a.id));
+
+    return {
+      ...c,
+      messages: [...older.messages, ...c.messages.filter((m) => !shown.has(m.id))],
+      actions: [...(older.actions ?? []), ...(c.actions ?? []).filter((a) => !cards.has(a.id))],
+      more: older.more,
+    };
+  });
 }
+
+// A part of a spec's chat that closed, unfolded (#1209).
+export const partKey = (spec: string, part: string) => ['chat-part', spec, part];
+
+export const readChatPart = (item: string, part: string) => api<ChatPartRead>(`/api/chat/part?${new URLSearchParams({ item, part })}`);
 
 // The routes that take multipart, by hand, with the API's explanation when it refuses.
 async function post<T>(path: string, body: string | FormData): Promise<T> {

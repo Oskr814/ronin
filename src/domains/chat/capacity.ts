@@ -4,7 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { sameProcess } from '@platform/workers/process.js';
 import { CHAT_CONTROL } from './constants.js';
-import { FULL_TEXT, waitFor } from './lines.js';
+import { FULL_TEXT, waitInLine } from './lines.js';
 import { changed, hasQueued, openSessions, pidSet } from './store.js';
 import type { ChatControl, Conversation } from './types.js';
 
@@ -70,6 +70,6 @@ export async function waitPlace(
       const control: ChatControl = { conversation: place.quiet.conversationId, login: place.quiet.login, pause: true };
       publishQuietly(db, { type: CHAT_CONTROL, ...control });
     }
-    if (Date.now() - since >= (opts.sayAfterMs ?? SAY_AFTER_MS)) await waitFor(db, conversation, login, FULL_TEXT);
+    if (Date.now() - since >= (opts.sayAfterMs ?? SAY_AFTER_MS)) await waitInLine(db, conversation, login, FULL_TEXT);
   }
 }

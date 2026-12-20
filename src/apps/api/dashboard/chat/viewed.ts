@@ -6,6 +6,7 @@ import { findConversation, getConversation } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
 import { itemRef } from '@apps/api/dashboard/items/service.js';
 import { placeOf, type ChatPlace } from './place.js';
+import { threadPlace } from './thread.js';
 import type { Viewed } from './view.js';
 
 // Which conversation somebody asks for (#1079), and whether it's there for
@@ -42,11 +43,14 @@ export async function itemViewed(who: Viewer, db: Db, id: string): Promise<(View
   const found = await itemRef(who.access, id);
   if (!found) return null;
 
-  const place = placeOf(found.entry.productRepo, found.ref, found.gh);
+  const alone = placeOf(found.entry.productRepo, found.ref, found.gh);
+  // Of a spec with parts (#1209): the part says which items share its conversation, also once it's done.
+  const thread = await threadPlace(db, found.entry.productRepo, [alone.item, ...alone.related]);
+  const place = thread ? { ...alone, related: thread.here.items.filter((i) => i !== alone.item) } : alone;
   const conversation = await findConversation(db, place);
   if (conversation && !readable(who, conversation)) return null;
 
-  return { conversation, kind: 'item', entry: found.entry, place, items: [place.item, ...place.related], ...inPlace(place) };
+  return { conversation, kind: 'item', entry: found.entry, place, items: [place.item, ...place.related], thread, ...inPlace(place) };
 }
 
 // A conversation by its id: an item's, as its item shows it.

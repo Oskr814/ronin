@@ -3,9 +3,10 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
-import { onCommit, Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
+import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { keyOf, queryOf } from './query.js';
 import { TrackerStates } from './TrackerStates.js';
+import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 
 // Linear in the workspace (#501): the connection (one per Linear
 // organization, the installation's, shared by the workspaces that use it),
@@ -86,19 +87,7 @@ export function Linear({ x }: { x: IntegrationsData }) {
     ) : (
       <span className="bad">○ {c.check?.error ?? 'No responde'}</span>
     );
-  const keyInput = (
-    <input
-      className="aj-in mono"
-      type="password"
-      autoComplete="off"
-      spellCheck={false}
-      data-intlinearkey
-      placeholder="lin_api_…"
-      aria-label="API key de Linear"
-      disabled={!x.key}
-      ref={onCommit((el: HTMLInputElement) => void setKey(el))}
-    />
-  );
+  const keyInput = <TokenField label="API key de Linear" placeholder="lin_api_…" data-intlinearkey disabled={!x.key} onSave={(el) => void setKey(el)} />;
 
   return (
     <>

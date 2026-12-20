@@ -3,6 +3,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { setTheme, useRepoColor, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import { events, type Notifications as NotificationsData, type Page } from './model.js';
+import { TokenField } from './TokenField.js';
 
 // Tu cuenta: everyone's own, admin or not.
 
@@ -267,16 +268,7 @@ function MyAccounts() {
                 Quitar
               </button>
             ) : (
-              <input
-                className="aj-in mono"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                data-myaccount="github"
-                placeholder="github_pat_…"
-                aria-label="Token de tu cuenta de GitHub"
-                ref={onCommit((el) => void connect(el))}
-              />
+              <TokenField label="Token de tu cuenta de GitHub" placeholder="github_pat_…" data-myaccount="github" onSave={(el) => void connect(el)} />
             )}
           </span>
         }

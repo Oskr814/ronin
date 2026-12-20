@@ -263,7 +263,7 @@ export class ChatConversation extends ChatSessionState {
   private async prompt(taken: ChatMessage[]): Promise<string> {
     const fresh = this.agent.starting;
     if (fresh) this.key = newKey();
-    const [messages, moved, said, intro, news, blocked, spec] = await Promise.all([
+    const [messages, moved, said, intro, news, blocked, around] = await Promise.all([
       this.handed(taken),
       this.init.ops.refresh().catch((error: unknown) => {
         log.error(`chat ${this.init.conversation.id}: no se pudo poner al día el código`, error);
@@ -274,7 +274,7 @@ export class ChatConversation extends ChatSessionState {
       this.knows ? undefined : this.init.intro(),
       this.news(),
       this.blocked(),
-      this.spec(),
+      this.around(),
     ]);
     // What it may do in this turn, when it isn't what it was told last: a new context starts in Preguntar.
     const before = intro ? 'ask' : this.toldMode;
@@ -290,24 +290,30 @@ export class ChatConversation extends ChatSessionState {
       moved: moved && this.knows,
       news,
       ...(blocked ? { blocked } : {}),
-      ...(spec ? { spec } : {}),
+      ...around,
       mode,
     });
   }
 
   // Its issue's spec while it goes on (#1121): in a new context, the last of
   // it; in one that goes on, what was said since the last turn.
-  private async spec(): Promise<string | null> {
+  // The same of the other parts of a spec (#1209), and the page they write from.
+  private async around(): Promise<{ spec?: string; parts?: string; place?: string }> {
     const since = this.knows ? this.specSince : null;
     this.specSince = new Date().toISOString();
-
-    return (
-      (await this.init.spec?.(since).catch((error: unknown) => {
-        log.error(`chat ${this.init.conversation.id}: no se pudo leer el spec`, error);
+    const read = async (what: string, reading: Promise<string | null> | undefined) =>
+      (await reading?.catch((error: unknown) => {
+        log.error(`chat ${this.init.conversation.id}: no se pudo leer ${what}`, error);
 
         return null;
-      })) ?? null
-    );
+      })) || undefined;
+    const [spec, parts, place] = await Promise.all([
+      read('el spec', this.init.spec?.(since)),
+      read('lo que se habló en las otras partes', this.init.parts?.(since)),
+      read('en qué parte del spec está', this.init.page?.()),
+    ]);
+
+    return { ...(spec ? { spec } : {}), ...(parts ? { parts } : {}), ...(place ? { place } : {}) };
   }
 
   // Its work's block, read now: another person may have taken it up since the last turn.

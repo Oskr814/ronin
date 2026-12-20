@@ -29,10 +29,20 @@ export type { Said } from './said.js';
 export { skillPlace, skillsFor } from './skills.js';
 export type { SkillPlace } from './skills.js';
 export { saidInSpec, saidToPrototypes, specIssueOf } from './spec.js';
+export { askedOfPart } from './parts-talk.js';
+export { sweepParts } from './summary.js';
+export { currentPart, isClosed, partName, partOf, partSays, threadOf } from './parts.js';
+export type { PartState, SpecPart, SpecThread } from './parts.js';
 export { stopAnswer, sweepChats, wake } from './lifecycle.js';
 export {
   addMessage,
   chooseSession,
+  closeConversation,
+  conversationsOf,
+  foldedCounts,
+  lastChoice,
+  listTogether,
+  unreadAmong,
   dropConversation,
   findConversation,
   getConversation,
@@ -50,6 +60,7 @@ export {
   updateMessage,
   workingOn,
 } from './store.js';
+export type { PartConversation } from './store.js';
 export type {
   ChatCard,
   ChatMessage,

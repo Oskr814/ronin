@@ -23,3 +23,5 @@ export const isCommand = (m: { kind: string; skill: string | null }): boolean =>
 // importer's.
 export const CHAT_WORKER = 'domains/chat/worker';
 export const CHAT_DAEMON = 'domains/chat/daemon';
+// What writes the summary of a part that closed (summary-worker.ts).
+export const CHAT_SUMMARY_WORKER = 'domains/chat/summary-worker';
