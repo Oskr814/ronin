@@ -174,6 +174,10 @@ describe('the sections the skills write in a PR body (#740)', () => {
     expect(read('fix-findings')).toContain('justo antes de «## Cómo se verificó»');
   });
 
+  it('say where «Para revisar» goes when the body has none yet', () => {
+    expect(read('fix-findings')).toContain('si no existe, créala justo después de «## Qué entrega»');
+  });
+
   it('keep the description short when they update it', () => {
     expect(read('fix-findings')).toContain('igual de corta');
   });

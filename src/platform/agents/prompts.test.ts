@@ -112,4 +112,17 @@ describe('the PR body in a repo with a template', () => {
 
     expect(template).toContain('the same rules on length and content');
   });
+
+  it('keeps what was not verified when the template has no place for it', () => {
+    const template = PR_BODY_RULE.slice(PR_BODY_RULE.indexOf('If this repo has a pull request template'));
+
+    expect(template).toContain('If no section of the template is about verification, say what you did not verify under "## Para revisar"');
+  });
+
+  // The preview reads «Los del seed base.» as it is, so an English template doesn't change its language.
+  it("writes ronin's own sections in Spanish, whatever the template's language", () => {
+    const template = PR_BODY_RULE.slice(PR_BODY_RULE.indexOf('If this repo has a pull request template'));
+
+    expect(template).toContain("in Spanish whatever the template's language");
+  });
 });

@@ -76,7 +76,9 @@ function questionsSection(body: string): string {
   const start = lines.findIndex((l) => new RegExp(`^##[ \\t]+${QUESTIONS_SECTION}[ \\t]*$`).test(l));
   if (start === -1) return '';
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => /^##[ \t]/.test(l) || l.startsWith(HELP_FOOTER_MARKER) || l.startsWith('<details>'));
+  // Only that block: another folded one may have questions after it, and auto-merge waits for them.
+  const testSteps = (i: number) => /^<details>\s*<summary>Cómo probar<\/summary>/.test(rest.slice(i, i + 2).join('\n'));
+  const end = rest.findIndex((l, i) => /^##[ \t]/.test(l) || l.startsWith(HELP_FOOTER_MARKER) || testSteps(i));
   return (end === -1 ? rest : rest.slice(0, end)).join('\n');
 }
 
