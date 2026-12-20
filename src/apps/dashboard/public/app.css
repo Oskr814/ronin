@@ -5685,6 +5685,11 @@ table.fdiff td.asked {
 .doc.files:has(> .fxrail) > .fdiffs::-webkit-scrollbar {
   display: none;
 }
+/* The bar's line goes up to the rail, which starts under it. */
+.doc.files:has(> .fxrail) > .fdiffs > .ftool {
+  margin-right: calc(-1 * var(--s-4));
+  padding-right: calc(2 * var(--s-4));
+}
 .fxrail {
   position: absolute;
   right: 0;
@@ -5697,18 +5702,15 @@ table.fdiff td.asked {
   user-select: none;
   touch-action: none;
 }
-.fxrail .thumb {
+.fxrail .fxthumb {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
   background: color-mix(in srgb, var(--ink) 14%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ink) 35%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--ink) 35%, transparent);
 }
 /* Easier to take than it looks. */
-.fxrail .thumb::before {
+.fxrail .fxthumb::before {
   content: '';
   position: absolute;
   left: 0;
@@ -5716,8 +5718,8 @@ table.fdiff td.asked {
   top: -8px;
   bottom: -8px;
 }
-.fxrail:hover .thumb,
-.fxrail.drag .thumb {
+.fxrail:hover .fxthumb,
+.fxrail.drag .fxthumb {
   background: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .fxrail button {
