@@ -92,11 +92,22 @@ export const groupName = (run: { group?: string }) => (run.group ? GROUP_NAME[ru
 export const runKind = (run: { group?: string; taskType: string }) => groupName(run) ?? typeName(run.taskType);
 // A step of a group says which one: "Preview: Revisión de los seeds".
 // The one that implements a slice, which: "Implementar la parte 2".
-export const runTitle = (run: { group?: string; taskType: string; sliceIndex?: number }) => {
+export const runTitle = (run: { group?: string; taskType: string; sliceIndex?: number; prNumber?: number }) => {
   if (run.taskType === 'implement-slice' && run.sliceIndex !== undefined) return `Implementar la parte ${run.sliceIndex + 1}`;
+  if (beforePublishing(run)) return BEFORE_PUBLISHING[run.taskType]!;
 
   return groupName(run) ? `${groupName(run)}: ${typeName(run.taskType)}` : typeName(run.taskType);
 };
+// The runs on a part ronin hasn't published yet (#1220): its review, its
+// fixes and its presentation, before its pull request is opened. A part's,
+// without a pull request.
+const BEFORE_PUBLISHING: Record<string, string> = {
+  'review-pr': 'Revisar antes de publicar',
+  'fix-findings': 'Corregir antes de publicar',
+  'pr-question': 'Analizar antes de publicar',
+};
+export const beforePublishing = (run: { taskType: string; sliceIndex?: number; prNumber?: number }) =>
+  run.taskType in BEFORE_PUBLISHING && run.sliceIndex !== undefined && run.prNumber === undefined;
 // Which slice any other run is about, after its title.
 export const runSlice = (run: { taskType: string; sliceIndex?: number }) =>
   run.sliceIndex !== undefined && run.taskType !== 'implement-slice' ? `, parte ${run.sliceIndex + 1}` : '';

@@ -162,6 +162,12 @@ export async function reviewStaged(issue: { number: number | null; key: string; 
     const run = await reviewPr({
       prNumber: 0,
       staged: true,
+      run: {
+        ...(issue.number !== null ? { issueNumber: issue.number } : {}),
+        ...(issue.workId ? { workId: issue.workId } : {}),
+        workKey: issue.key,
+        sliceIndex: staged.position - 1,
+      },
       headRefName: staged.branch,
       headSha: staged.sha,
       baseRefName: staged.base,
@@ -184,7 +190,7 @@ export async function reviewStaged(issue: { number: number | null; key: string; 
           ...(issue.workId ? { workId: issue.workId } : {}),
           prNumber: 0,
           findings: toAttend,
-          staged: { taskId: staged.taskId, branch: staged.branch },
+          staged: { taskId: staged.taskId, branch: staged.branch, sliceIndex: staged.position - 1 },
         }),
       );
     }

@@ -17,7 +17,8 @@ export function Slices({ item }: { item: SnapshotItem }) {
   const working = workingSlice(item);
 
   const state = (slice: Slice) => {
-    if (slice.index === working && slice.status === 'pending') return 'ronin la implementa';
+    // Done and kept until ronin reviews and publishes it (#1220): still ronin's.
+    if ((slice.index === working && slice.status === 'pending') || slice.staged) return 'ronin la implementa';
     if (slice.status === 'pending' && item.paused) return 'en pausa';
 
     // Planned with what it needs (#1002): what it waits for.

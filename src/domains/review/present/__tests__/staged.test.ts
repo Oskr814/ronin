@@ -115,7 +115,7 @@ describe('the presentation of a staged change (#1220)', () => {
 
     // Assert
     const prepared = await runAgentTask.mock.calls[0][0].prepare();
-    expect(runAgentTask.mock.calls[0][0]).toMatchObject({ type: 'pr-question', issueNumber: 9 });
+    expect(runAgentTask.mock.calls[0][0]).toMatchObject({ type: 'pr-question', issueNumber: 9, sliceIndex: 0 });
     expect(prepared).toMatchObject({ branch: 'ronin/9/slice-1', checkout: { kind: 'pr-branch' }, forkSession: true, sealed: expect.any(Object) });
     expect(prepared.prompt).toContain('todavía no publicó');
     expect(prepared.prompt).toContain('total.ts (modified, +1 −1)');

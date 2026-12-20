@@ -103,7 +103,7 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
         type: 'review-pr',
         decide: candidate.own ? 'agent' : 'person',
         prNumber: candidate.prNumber,
-        ...(candidate.staged ? { staged: true } : {}),
+        ...(candidate.staged ? { staged: true, ...(candidate.run ? { run: candidate.run } : {}) } : {}),
         headRefName: candidate.headRefName,
         headSha: candidate.headSha,
         baseRefName: candidate.baseRefName,

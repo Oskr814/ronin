@@ -450,14 +450,16 @@ describe('runAgentTask — fix-internal-review', () => {
     );
   });
 
-  it('fixes a staged change before it has a PR, leaving its commit and description staged (#1220)', async () => {
+  it('fixes a staged change before it has a PR, leaving its commit and description staged, its run under its part (#1220)', async () => {
     // Arrange
-    const staged = { taskId: '41', branch: 'ronin/7/slice-1' };
+    const staged = { taskId: '41', branch: 'ronin/7/slice-1', sliceIndex: 1 };
+    const fixes = { type: 'fix-findings' as const, from: 'agent' as const, issueNumber: 7, prNumber: 0, findings: [finding()], staged };
 
     // Act
-    const task = await buildTask({ type: 'fix-findings', from: 'agent', issueNumber: 7, prNumber: 0, findings: [finding()], staged });
+    const task = await buildTask(fixes);
 
     // Assert
+    expect(reviewTask(fixes)).toMatchObject({ issueNumber: 7, prNumber: undefined, sliceIndex: 1 });
     expect(getChange).not.toHaveBeenCalled();
     expect(task.branch).toBe('ronin/7/slice-1');
     expect(task.actions).not.toHaveProperty('prNumber');
@@ -490,11 +492,20 @@ describe('runAgentTask — external-review with mentions', () => {
     agentsPath: '/tmp/out.agents.json',
   };
 
-  it('reviews a staged change by its commit, in a clone of its own, saying it has no PR yet (#1220)', async () => {
+  it('reviews a staged change by its commit, in a clone of its own, saying it has no PR yet, and records it under its work and part (#1220)', async () => {
     // Act
-    const staged = await buildTask({ ...task, prNumber: 0, staged: true, decide: 'agent', mentions: [] });
+    const review = {
+      ...task,
+      prNumber: 0,
+      staged: true,
+      decide: 'agent' as const,
+      mentions: [],
+      run: { issueNumber: 7, workKey: 'northwind/shoppingcart#7', sliceIndex: 1 },
+    };
+    const staged = await buildTask(review);
 
     // Assert
+    expect(reviewTask(review)).toMatchObject({ issueNumber: 7, prNumber: undefined, workKey: 'northwind/shoppingcart#7', sliceIndex: 1 });
     expect(staged.checkout).toEqual({ kind: 'untrusted-pr-head', prNumber: 0, sha: 'abc123', dir: '/tmp/worktrees/agent-staged-abc123' });
     expect(staged.prompt).toContain('todavía no se publicó: no tiene PR');
     expect(staged.prompt).not.toContain('PR #0');

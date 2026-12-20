@@ -253,9 +253,23 @@ describe('the internal review of a staged change (#1220)', () => {
     await reviewStaged(ISSUE, STAGED);
 
     // Assert
-    expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 0, staged: true, headSha: 'a1', headRefName: 'ronin/7/slice-1', own: true }));
+    expect(reviewPr).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prNumber: 0,
+        staged: true,
+        run: { issueNumber: 7, workId: '3', workKey: 'northwind/shoppingcart#7', sliceIndex: 0 },
+        headSha: 'a1',
+        headRefName: 'ronin/7/slice-1',
+        own: true,
+      }),
+    );
     expect(runAgentTask).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'fix-findings', from: 'agent', findings: [finding()], staged: { taskId: '41', branch: 'ronin/7/slice-1' } }),
+      expect.objectContaining({
+        type: 'fix-findings',
+        from: 'agent',
+        findings: [finding()],
+        staged: { taskId: '41', branch: 'ronin/7/slice-1', sliceIndex: 0 },
+      }),
     );
     expect(staged.marked).toEqual([['41', { sha: 'b2', failed: false, note: '1 hallazgo atendido' }]]);
     expect(repo.code.setStatus).not.toHaveBeenCalled();
