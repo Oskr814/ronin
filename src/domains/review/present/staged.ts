@@ -46,6 +46,8 @@ export async function presentStaged(issue: { number: number | null; key: string;
       ...(issue.number !== null ? { issueNumber: issue.number } : {}),
       ...(issue.workId ? { workId: issue.workId } : {}),
       workKey: issue.key,
+      // Of its part (#1220): the tablero says which one ronin is presenting.
+      sliceIndex: staged.position - 1,
       prepare: async () => ({
         branch: staged.branch,
         checkout: { kind: 'pr-branch' },

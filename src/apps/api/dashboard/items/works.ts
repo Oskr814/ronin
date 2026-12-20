@@ -2,6 +2,7 @@ import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, workItemId } from '@domains/model/keys.js';
 import type { WorkPause } from '@domains/model/types.js';
+import { stagedPhaseOfRow } from '@domains/model/staged.js';
 import type { IssueView, SliceIssue } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
@@ -71,7 +72,14 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .leftJoin('external_refs as child', (join) =>
         join.onRef('child.entity_id', '=', 'tasks.id').on('child.entity_type', '=', 'task').on('child.kind', '=', 'work'),
       )
+      // What its run left for ronin to publish (#1220): reviewed yet or not.
+      .leftJoin('staged_changes as staged', 'staged.task_id', 'tasks.id')
       .select([
+        'staged.sha as staged_sha',
+        'staged.title as staged_title',
+        'staged.reviewed_sha as staged_reviewed_sha',
+        'staged.review_failed as staged_review_failed',
+        'staged.presentation as staged_presentation',
         'tasks.work_id',
         'tasks.position',
         'tasks.title',
@@ -141,6 +149,17 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         prNumber: prNumberIn(repo, t.external_id),
         ...(t.change_state !== null ? { change: { state: t.change_state as 'open' | 'merged' | 'closed', draft: t.change_draft === true } } : {}),
         ...(t.body !== null ? { dependsOn: t.depends_on.map((n) => n - 1) } : {}),
+        ...(t.staged_sha !== null
+          ? {
+              staged: stagedPhaseOfRow({
+                title: t.staged_title,
+                sha: t.staged_sha,
+                reviewed_sha: t.staged_reviewed_sha,
+                review_failed: t.staged_review_failed === true,
+                presentation: t.staged_presentation,
+              }),
+            }
+          : {}),
         ...(t.child_id && t.child_connection ? { issue: sliceIssue(work.slug, t.child_connection, t.child_id, t.child_url, t.child_key) } : {}),
       }));
     const prs = loose.filter((c) => c.work_id === work.id).flatMap((c) => prNumberIn(repo, c.external_id) ?? []);

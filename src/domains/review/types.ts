@@ -79,8 +79,18 @@ export interface ReviewCandidate {
   // review prompt says so, and nothing of it is published.
   own?: boolean;
   // A change ronin staged and hasn't published (#1220): no PR yet, prNumber
-  // is 0, and its commit is already in ronin's repo.
+  // is 0, and its commit is already in ronin's repo. `run`: the work and
+  // the part its run is recorded under, since it has no PR.
   staged?: boolean;
+  run?: StagedRun;
+}
+
+// Who a run on a staged change is for (#1220): its work and its part.
+export interface StagedRun {
+  issueNumber?: number;
+  workId?: string;
+  workKey?: string;
+  sliceIndex: number;
 }
 
 // A non-fork PR with a trusted /fix-comments command — see

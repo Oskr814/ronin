@@ -275,6 +275,31 @@ describe("an issue's slices", () => {
     expect(container.querySelector('.page')?.textContent).not.toContain('Parte 1: Columnas');
   });
 
+  it('say which one ronin reviews before publishing it, and which ones wait for that or to go out (#1220)', () => {
+    // Arrange
+    const done = [
+      { index: 0, title: 'Columnas', prNumber: null, status: 'pending', staged: 'review' },
+      { index: 1, title: 'Endpoint', prNumber: null, status: 'pending', staged: 'publish' },
+      { index: 2, title: 'Pestaña', prNumber: null, status: 'pending' },
+    ];
+    const run = { id: 'r1', state: 'running', taskType: 'review-pr', sliceIndex: 0, startedAt: '2026-12-20T10:00:00Z' };
+    const states = (item: Partial<ItemRead['item']>) => {
+      const { container, unmount } = show({ item: { slices: done, ...item } as ItemRead['item'], detail: detail({ issue: doc({ body }) }), doc: 'issue' });
+      const rows = [...container.querySelectorAll('.sl-list li small')].map((small) => small.textContent);
+      unmount();
+
+      return rows;
+    };
+
+    // Act
+    const waiting = states({});
+    const reviewing = states({ status: 'running', lastRun: run } as unknown as Partial<ItemRead['item']>);
+
+    // Assert
+    expect(waiting.slice(0, 2)).toEqual(['hecha, espera su review antes de publicarse', 'revisada, ronin la publica']);
+    expect(reviewing[0]).toBe('ronin la revisa antes de publicarla');
+  });
+
   it("aren't there when it's a single one, nor its checklist in the body", () => {
     // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
     const single = 'Hace falta una pestaña.\n\n## Partes\n\n- [ ] Parte 1: Columnas — PR: #5\n';

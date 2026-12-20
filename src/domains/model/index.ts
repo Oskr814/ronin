@@ -116,5 +116,7 @@ export {
   stagedById,
   stagedFor,
   stagedOf,
+  stagedPhase,
+  stagedPhaseOfRow,
   type StagedChange,
 } from './staged.js';

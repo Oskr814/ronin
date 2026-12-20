@@ -1,3 +1,4 @@
+import { markStagedPresentation, markStagedReview, stageChange, stageCommit, stagedOf } from '@domains/model/staged.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
@@ -101,6 +102,27 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
         ],
       },
     ]);
+  });
+
+  it('tells a slice done and kept for ronin to review, from one reviewed and ready to go out (#1220)', async () => {
+    // Arrange
+    const work = await addWork(`${REPO}#13`, 'in_progress');
+    await addTask(work, 1, 'pending');
+    await addTask(work, 2, 'pending');
+    await addTask(work, 3, 'pending');
+    await stageCommit(db, REPO, 13, 0, { sha: 'a1', branch: 'ronin/13/slice-1', base: 'main', lease: null, closes: false });
+    await stageChange(db, REPO, 13, 0, { title: 'Parte 1', body: '' });
+    await stageCommit(db, REPO, 13, 1, { sha: 'b2', branch: 'ronin/13/slice-2', base: 'main', lease: null, closes: false });
+    await stageChange(db, REPO, 13, 1, { title: 'Parte 2', body: '' });
+    const second = (await stagedOf(db, work))[1]!.taskId;
+    await markStagedReview(db, second, { sha: 'b2', failed: false, note: 'Sin hallazgos para atender' });
+    await markStagedPresentation(db, second, { data: {} });
+
+    // Act
+    const [listed] = await modelWorks(db, REPO);
+
+    // Assert
+    expect(listed!.slices.map((s) => s.staged ?? null)).toEqual(['review', 'publish', null]);
   });
 
   it('leaves out the done and the discarded, and tells waiting from in progress', async () => {

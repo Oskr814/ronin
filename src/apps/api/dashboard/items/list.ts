@@ -37,6 +37,9 @@ export interface SliceView {
   // and its issue in the tracker, the page it opens.
   dependsOn?: number[];
   issue?: { id: string; key: string; url: string };
+  // Done, and kept by ronin to review it and publish it (#1220): 'review'
+  // while it's still to be reviewed, 'publish' once it's ready to go out.
+  staged?: 'review' | 'publish';
 }
 
 export interface PrView {
@@ -222,6 +225,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
           ...(draft ? { draft: true } : {}),
           ...(slice.dependsOn ? { dependsOn: slice.dependsOn } : {}),
           ...(slice.issue ? { issue: { id: slice.issue.id, key: slice.issue.key, url: slice.issue.url } } : {}),
+          ...(slice.staged ? { staged: slice.staged } : {}),
         };
       });
       const moving = slices.find((s) => s.status === 'open');
@@ -234,6 +238,8 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const blockKey = issue.number ?? own?.key;
       const block = blocked ? ((blockKey !== undefined ? gh.blocks[blockKey] : undefined) ?? own?.block) : undefined;
       const nextSlice = slices.find((s) => s.status === 'pending');
+      // Done and kept to be reviewed before it goes out (#1220): what it waits for.
+      const staged = slices.find((s) => s.staged === 'review');
       const preview = previewFor([...slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...linked]);
       const specIssue = issue.number !== undefined ? String(issue.number) : own ? branchIdOf(own.key) : undefined;
       const spec = gh.specs?.find((s) => s.issue === specIssue);
@@ -241,7 +247,16 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
       else if (!running && !blocked && own?.paused) note = 'pausado';
       else if (!running && !blocked) {
-        if (tracked) note = movingPr ? prNote(movingPr) : nextSlice ? `por arrancar la parte ${nextSlice.index + 1}` : 'en curso';
+        if (tracked)
+          note = movingPr
+            ? prNote(movingPr)
+            : staged
+              ? slices.length > 1
+                ? `por revisar la parte ${staged.index + 1}`
+                : 'por revisar antes de publicar'
+              : nextSlice
+                ? `por arrancar la parte ${nextSlice.index + 1}`
+                : 'en curso';
         else if (movingPr) note = prNote(movingPr);
       }
       items.push({
