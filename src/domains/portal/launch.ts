@@ -1,4 +1,4 @@
-import { trackedWorker } from '@platform/workers/tracked.js';
+import { noted, trackedWorker } from '@platform/workers/tracked.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { needsIssue } from './issue.js';
 import { addEvent, listRequests, updateRequest, type PortalRequest } from './requests.js';
@@ -31,7 +31,7 @@ const worker = trackedWorker({
   waitsForQuota: async (r) => (needsIssue(r) ? trackerQuotaOut(r) : await repoQuotaOut(r.repo)),
   noteLaunch: (n, pid, by) =>
     updateRequest(n, (r) => {
-      r.worker = { pid, since: new Date().toISOString() };
+      r.worker = noted(pid);
       addEvent(r, { kind: 'worker', by, pid });
     }),
 });

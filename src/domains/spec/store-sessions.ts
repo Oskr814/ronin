@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
+import { processMark } from '@platform/workers/process.js';
 import { RONIN, SPEC_EVENT } from './constants.js';
 import type { PrState, SpecFile, SpecOutcome, SpecSession, SpecStatus, SpecView, NewSession, SessionPatch } from './types.js';
 
@@ -24,6 +25,7 @@ type SessionRow = {
   spec_dir: string;
   checkout: string | null;
   pid: number | null;
+  pid_mark: string | null;
   agent_session: string | null;
   files: unknown;
   pr_number: number | null;
@@ -56,6 +58,7 @@ function toSession(row: SessionRow): SpecSession {
     specDir: row.spec_dir,
     checkout: row.checkout,
     pid: row.pid,
+    pidMark: row.pid_mark,
     agentSession: row.agent_session,
     files: (row.files ?? []) as SpecFile[],
     prNumber: row.pr_number,
@@ -160,7 +163,7 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
   if (patch.outcome) set.outcome = patch.outcome;
   if (patch.baseSha) set.base_sha = patch.baseSha;
   if (patch.checkout !== undefined) set.checkout = patch.checkout;
-  if (patch.pid !== undefined) set.pid = patch.pid;
+  if (patch.pid !== undefined) Object.assign(set, { pid: patch.pid, pid_mark: patch.pid === null ? null : processMark(patch.pid) });
   if (patch.agentSession) set.agent_session = patch.agentSession;
   if (patch.files) set.files = JSON.stringify(patch.files);
   if (patch.prNumber !== undefined) set.pr_number = patch.prNumber;
@@ -181,7 +184,7 @@ export async function updateSession(db: Db, id: string, patch: SessionPatch): Pr
 // session, or an open one whose process is gone, by its pid). True for the
 // one that did.
 export async function claimStart(db: Db, id: string, from: { status: 'idle' } | { status: 'open'; pid: number | null }): Promise<boolean> {
-  let q = db.updateTable('spec_sessions').set({ status: 'starting', pid: null }).where('id', '=', id).where('status', '=', from.status);
+  let q = db.updateTable('spec_sessions').set({ status: 'starting', pid: null, pid_mark: null }).where('id', '=', id).where('status', '=', from.status);
   if (from.status === 'open') q = from.pid === null ? q.where('pid', 'is', null) : q.where('pid', '=', from.pid);
   const row = await q.returning(['id', 'repo', 'issue']).executeTakeFirst();
   if (row) changed(db, row);

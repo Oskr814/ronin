@@ -1,4 +1,4 @@
-import { trackedWorker } from '@platform/workers/tracked.js';
+import { noted, trackedWorker } from '@platform/workers/tracked.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { addEvent, listMeetings, updateMeeting } from './meetings.js';
 
@@ -15,7 +15,7 @@ const worker = trackedWorker({
   waitsForQuota: (m) => repoQuotaOut(m.repo),
   noteLaunch: (n, pid, by) =>
     updateMeeting(n, (m) => {
-      m.worker = { pid, since: new Date().toISOString() };
+      m.worker = noted(pid);
       addEvent(m, { kind: 'worker', by, pid });
     }),
 });
