@@ -76,6 +76,7 @@ export function Slices({ item }: { item: SnapshotItem }) {
                 <small>
                   {slice.issue ? `${shortKey(slice.issue.key)} · ` : ''}
                   {state(slice)}
+                  <SlicePreview item={item} slice={slice} />
                 </small>
               </div>
               {link ? (
@@ -88,5 +89,23 @@ export function Slices({ item }: { item: SnapshotItem }) {
         })}
       </ol>
     </section>
+  );
+}
+
+// Its preview, on its row (#1231): the spec's page has no chip for a part's
+// preview, which its part's page handles.
+function SlicePreview({ item, slice }: { item: SnapshotItem; slice: Slice }) {
+  const preview = item.preview;
+  if (!preview || slice.prNumber === null || preview.prNumber !== slice.prNumber) return null;
+  if (preview.paused) return <> · preview pausada</>;
+  if (preview.preparing) return <> · preview, preparando los datos</>;
+
+  return (
+    <>
+      {' · '}
+      <a className="pv" href={preview.url} target="_blank" rel="noopener">
+        preview lista ↗
+      </a>
+    </>
   );
 }

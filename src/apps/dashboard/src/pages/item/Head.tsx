@@ -8,9 +8,9 @@ import { DecideBar, DecidedNote, type Decide } from './Decide.js';
 import { Chips, entryRun, GhPill, itemRef, runEntries, runNames, runsOf, type ItemPage } from './model.js';
 import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
-import { sliceOfPage, slicesFact, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
+import { groupSlices, sliceOfPage, slicesFact, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { ChecksChip } from './components/Item/ChecksChip.js';
-import { SliceChips } from './components/Item/SliceChips.js';
+import { SliceCrumb, SliceNeeds } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
 import { githubUrl } from './components/Item/model.js';
 import { GithubChip, TrackerChip } from './components/Item/TrackerChips.js';
@@ -215,7 +215,11 @@ export function Head({
   // Its PR waits for a review (the list's note says so, #1231): said as who it waits for, its number is its tab's.
   const reviewing = pr?.number ?? (item.kind === 'pr' ? item.number : undefined);
   const waitsReview = reviewing !== undefined && item.note === `esperando review en #${reviewing}` && item.status !== 'running' && !item.paused;
-  if (waitsReview) reviewed.unshift(['warn', 'espera tu review']);
+  // A spec with parts (#1231): its PR is its part's, whose page tells its checks and its review. Its own says which part waits.
+  const parts = item.kind === 'issue' && groupSlices(item).length > 0;
+  const waiting = parts && pr ? item.slices?.find((s) => s.prNumber === pr.number) : undefined;
+  if (parts) reviewed.length = 0;
+  if (waitsReview) reviewed.unshift(['warn', waiting ? `la parte ${waiting.index + 1} espera tu review` : 'espera tu review']);
   const facts: string[] = [];
   const merged = slicesFact(item);
   if (merged) facts.push(merged);
@@ -287,7 +291,16 @@ export function Head({
     <div className="head">
       <div className="crumb">
         <i style={{ background: repoColor(item.repo) }} />
-        {item.repo} · {item.kind === 'pr' ? capital(w.change.one) : item.kind === 'issue' ? capital(w.issue.one) : 'Tarea'}
+        {item.repo} ·{' '}
+        {spec && slice ? (
+          <SliceCrumb issue={spec} slice={slice} own={item.kind === 'issue'} />
+        ) : item.kind === 'pr' ? (
+          capital(w.change.one)
+        ) : item.kind === 'issue' ? (
+          capital(w.issue.one)
+        ) : (
+          'Tarea'
+        )}
         {(item.kind === 'issue' || item.kind === 'pr') && <FollowButton entry={{ item: item.id, kind: item.kind, repo: item.repo, title }} />}
       </div>
       <div className="row">
@@ -316,7 +329,7 @@ export function Head({
       </div>
       <div className="state">
         <GhPill item={item} d={d} />
-        {spec && slice && <SliceChips issue={spec} slice={slice} own={item.kind === 'issue'} />}
+        {spec && slice && <SliceNeeds issue={spec} slice={slice} />}
         {spec && other && (
           <button className="chip run goped" title={`${other.title}: abrir ${w.issue.ref(spec.number ?? '')}`} onClick={() => shell.openItem(spec.id)}>
             ronin implementa la parte {other.index + 1}
@@ -334,14 +347,14 @@ export function Head({
         )}
         <LinearChips v={v} />
         <Chips chips={chips} />
-        <ChecksChip item={item} prefix={ofPr} />
+        {!parts && <ChecksChip item={item} prefix={ofPr} />}
         <Chips chips={reviewed} />
         {decides && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}
         {facts.map((f, i) => (
           <span key={i}>{f}</span>
         ))}
         {run}
-        {preview}
+        {!parts && preview}
         <GithubChip item={item} />
         <TrackerChip item={item} d={d} />
       </div>

@@ -32,6 +32,9 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w
   // its conversation is the column's. One stopped deleted its draft.
   const specked = (d?.spec && d.spec.outcome !== 'stopped') || item.spec;
   const spec: Array<[string, string]> = item.kind === 'issue' && specked ? [['spec', 'Spec']] : [];
+  // A spec with parts (#1231) is the spec: each part's PR, its files and its preview are its part's page.
+  if (spec.length && (item.slices?.length ?? 0) > 1)
+    return [...spec, ...(d?.issue || d?.work || !d?.pr ? [['issue', 'Issue'] as [string, string]] : []), ...last];
   if (item.kind === 'issue')
     return d?.pr
       ? [
