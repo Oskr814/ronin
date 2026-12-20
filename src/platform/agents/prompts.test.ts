@@ -83,7 +83,7 @@ describe('the PR body', () => {
     expect(PR_BODY_RULE).toContain('"**Datos:**"');
     expect(PR_BODY_RULE).toContain('"**Pasos:**"');
     expect(PR_BODY_RULE).toContain('"</details>"');
-    expect(PR_BODY_RULE.indexOf('Cómo probar')).toBeGreaterThan(PR_BODY_RULE.indexOf('## Cómo se verificó'));
+    expect(PR_BODY_RULE.indexOf('<summary>Cómo probar</summary>')).toBeGreaterThan(PR_BODY_RULE.indexOf('## Cómo se verificó'));
   });
 
   // #898, part 5b: the data as SQL the preview runs without an agent, headed by where it runs.
@@ -96,7 +96,7 @@ describe('the PR body', () => {
 
 // #990: a repo with its own PR template gets it, plus what ronin needs.
 describe('the PR body in a repo with a template', () => {
-  it('fills the template and adds only the decisions and «Cómo probar»', () => {
+  it('fills the template and adds only what to look at and «Cómo probar»', () => {
     const template = PR_BODY_RULE.slice(PR_BODY_RULE.indexOf('If this repo has a pull request template'));
 
     expect(PR_BODY_RULE).not.toContain('do not follow this repo');
