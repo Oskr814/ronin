@@ -3,7 +3,7 @@ import { publishQuietly } from '@platform/events/bus.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
-import { pidAlive } from '@platform/workers/process.js';
+import { sameProcess } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { CHAT_CONTROL, CHAT_WORKER } from './constants.js';
 import { stoppedLine, stopWaiting } from './lines.js';
@@ -35,7 +35,7 @@ export async function wake(db: Db, conversation: Conversation, login: string, br
 // Whether whoever asks starts its process now: it's idle, or the one it had is gone.
 async function claimed(db: Db, conversation: Conversation, session: ChatSession): Promise<boolean> {
   if (session.status === 'idle') return claimStart(db, conversation, session.login, { status: 'idle' });
-  if (pidAlive(session.pid)) return false;
+  if (sameProcess(session.pid, session.pidMark)) return false;
 
   return claimStart(db, conversation, session.login, { status: session.status, pid: session.pid });
 }
@@ -47,7 +47,7 @@ export async function stopAnswer(db: Db, conversation: Conversation, login: stri
   const session = await getSession(db, conversation.id, login);
   if (!session) return;
 
-  const alive = session.status !== 'idle' && pidAlive(session.pid);
+  const alive = session.status !== 'idle' && sameProcess(session.pid, session.pidMark);
   const working = await workingOn(db, conversation.id, login);
   if (alive) tell(db, { conversation: conversation.id, login, stop: true });
   if (alive && working !== null) return;
@@ -65,7 +65,7 @@ export async function stopAnswer(db: Db, conversation: Conversation, login: stri
 // its item has.
 export async function sweepChats(db: Db, branchOf: (conversation: Conversation) => Promise<string | null>): Promise<void> {
   const repo = activeRepo().productRepo;
-  const gone = (await busySessions(db, repo)).filter((s) => s.status === 'idle' || !pidAlive(s.pid));
+  const gone = (await busySessions(db, repo)).filter((s) => s.status === 'idle' || !sameProcess(s.pid, s.pidMark));
   if (!gone.length) return;
 
   const out = await repoQuotaOut(repo);

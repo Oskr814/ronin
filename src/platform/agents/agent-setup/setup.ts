@@ -4,7 +4,7 @@ import { dirname, join, matchesGlob } from 'node:path';
 import { config } from '@platform/config/config.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { pidAlive } from '@platform/workers/process.js';
+import { signature, signerAlive } from '@platform/workers/process.js';
 import { agentUsersOn, leaseAgentUser, releaseAgentUser, repoGroup, type AgentUser } from '../agent-user.js';
 import { activeRepo, type RepoEntry } from '../repo-context.js';
 import { AGENT_ENV_KEYS } from '../sealed-env.js';
@@ -163,12 +163,10 @@ async function takeLock(dir: string): Promise<boolean> {
   try {
     await host().fs.mkdir(lock);
   } catch {
-    const holder = Number(
-      await host()
-        .fs.readFile(join(lock, 'pid'), 'utf8')
-        .catch(() => ''),
-    );
-    if (pidAlive(holder)) return false;
+    const holder = await host()
+      .fs.readFile(join(lock, 'pid'), 'utf8')
+      .catch(() => '');
+    if (signerAlive(holder)) return false;
 
     // Not written yet, or its holder is gone.
     const age = await host()
@@ -181,7 +179,7 @@ async function takeLock(dir: string): Promise<boolean> {
 
     return takeLock(dir);
   }
-  await host().fs.writeFile(join(lock, 'pid'), String(process.pid));
+  await host().fs.writeFile(join(lock, 'pid'), signature());
 
   return true;
 }

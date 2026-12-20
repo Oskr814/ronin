@@ -423,6 +423,7 @@ export interface SpecSessionsTable {
   spec_dir: string;
   checkout: string | null;
   pid: number | null;
+  pid_mark: string | null;
   agent_session: string | null;
   files: ColumnType<unknown, string | undefined, string>;
   pr_number: number | null;
@@ -582,6 +583,7 @@ export interface ConversationSessionsTable {
   login: string;
   status: Generated<string>;
   pid: number | null;
+  pid_mark: string | null;
   agent: string | null;
   agent_session: string | null;
   checkout: string | null;

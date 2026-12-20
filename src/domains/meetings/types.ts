@@ -143,7 +143,7 @@ export interface Meeting {
   hash: string;
   status: MeetingStatus;
   // The worker reading it, so the tick can tell when it died.
-  worker?: { pid: number; since: string };
+  worker?: { pid: number; mark?: string | null; since: string };
   proposals?: Proposals;
   results?: Record<string, ProposalResult>;
   messages?: MeetingMessage[];

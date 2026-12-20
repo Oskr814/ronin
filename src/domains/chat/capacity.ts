@@ -2,10 +2,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import { pidAlive } from '@platform/workers/process.js';
+import { sameProcess } from '@platform/workers/process.js';
 import { CHAT_CONTROL } from './constants.js';
 import { FULL_TEXT, waitFor } from './lines.js';
-import { changed, hasQueued, openSessions } from './store.js';
+import { changed, hasQueued, openSessions, pidSet } from './store.js';
 import type { ChatControl, Conversation } from './types.js';
 
 // How many sessions of the chat are up at once in the installation (#1079):
@@ -15,7 +15,7 @@ import type { ChatControl, Conversation } from './types.js';
 interface PlaceOptions {
   pid: number;
   max: number;
-  alive?: (pid: number | null) => boolean;
+  alive?: (pid: number | null, mark: string | null) => boolean;
 }
 
 type Place = { taken: true } | { taken: false; quiet: { conversationId: string; login: string } | null };
@@ -24,11 +24,11 @@ type Place = { taken: true } | { taken: false; quiet: { conversationId: string; 
 // limit, none, and the quietest one without anything to answer, which can
 // make room. One at a time, so two sessions never take the last place.
 export async function takePlace(db: Db, conversation: Conversation, login: string, opts: PlaceOptions): Promise<Place> {
-  const alive = opts.alive ?? pidAlive;
+  const alive = opts.alive ?? sameProcess;
 
   const place = await db.transaction().execute(async (trx): Promise<Place> => {
     await sql`select pg_advisory_xact_lock(hashtext('ronin:chat:places'))`.execute(trx);
-    const others = (await openSessions(trx)).filter((s) => alive(s.pid) && !(s.conversationId === conversation.id && s.login === login));
+    const others = (await openSessions(trx)).filter((s) => alive(s.pid, s.pidMark) && !(s.conversationId === conversation.id && s.login === login));
     if (others.length >= opts.max) {
       const quiet = others.find((s) => !s.answering);
 
@@ -37,7 +37,7 @@ export async function takePlace(db: Db, conversation: Conversation, login: strin
 
     await trx
       .updateTable('conversation_sessions')
-      .set({ status: 'open', pid: opts.pid, error: null })
+      .set({ status: 'open', ...pidSet(opts.pid), error: null })
       .where('conversation_id', '=', conversation.id)
       .where('login', '=', login)
       .execute();

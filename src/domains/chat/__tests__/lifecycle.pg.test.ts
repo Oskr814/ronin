@@ -67,6 +67,28 @@ describe.skipIf(!TEST_DATABASE_URL)("the life of a person's session", () => {
     expect(controls().at(-1)).toEqual({ type: 'chat-control', conversation: conversation.id, login: ANA, branch: 'otra-rama' });
   });
 
+  it('is gone when another process has its pid, as after the machine restarts: its answer is closed and it can be written to again (#1159)', async () => {
+    // Arrange
+    const conversation = await newConversation(db);
+    const stopped = await newConversation(db);
+    for (const c of [conversation, stopped]) {
+      await ensureSession(db, c.id, ANA);
+      await updateSession(db, c, ANA, { status: 'open', pid: ALIVE });
+      await addMessage(db, c, { kind: 'ronin', sessionLogin: ANA, text: '', status: 'working' });
+    }
+    await db.updateTable('conversation_sessions').set({ pid_mark: 'otro-arranque:1' }).execute();
+
+    // Act
+    await stopAnswer(db, stopped, ANA);
+    await sweep();
+
+    // Assert
+    expect(await getSession(db, conversation.id, ANA)).toMatchObject({ status: 'idle', pid: null, pidMark: null });
+    expect((await shown(conversation.id))[0]).toEqual(['ronin', 'failed', 'La respuesta se cortó porque ronin se reinició.']);
+    expect((await shown(stopped.id))[0]![1]).toBe('failed');
+    expect(await wake(db, conversation, ANA, null)).toBe(true);
+  });
+
   it('gets another when the one it had is gone, also one that never came to start', async () => {
     // Arrange
     const died = await newConversation(db);

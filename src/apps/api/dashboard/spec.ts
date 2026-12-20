@@ -36,7 +36,7 @@ import { askMessages } from './spec/thread.js';
 
 // What the dashboard shows: never where a file is kept, nor the process.
 function shown(session: SpecSession) {
-  const { checkout: _c, pid: _p, agentSession: _a, ...rest } = session;
+  const { checkout: _c, pid: _p, pidMark: _m, agentSession: _a, ...rest } = session;
 
   return { ...rest, files: session.files.map(({ patch: _patch, content: _content, ...f }) => f) };
 }

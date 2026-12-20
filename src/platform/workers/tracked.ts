@@ -1,14 +1,25 @@
 import { log } from '../logger.js';
 import { launchWorker } from './worker-launch.js';
-import { pidAlive } from './process.js';
+import { pidAlive, processMark, sameProcess } from './process.js';
 
 // A worker per document (a meeting, a portal request) that notes its pid on
 // it, so the tick can tell when it died and launch another.
 
+// `mark`: who it is beyond its pid (process.ts); one noted before it has none.
+export interface TrackedWorker {
+  pid: number;
+  mark?: string | null;
+  since: string;
+}
+
+export const noted = (pid: number): TrackedWorker => ({ pid, mark: processMark(pid), since: new Date().toISOString() });
+
+const alive = ({ pid, mark }: TrackedWorker) => (mark ? sameProcess(pid, mark) : pidAlive(pid));
+
 export interface TrackedDoc {
   number: number;
   updatedAt: string;
-  worker?: { pid: number; since: string };
+  worker?: TrackedWorker;
 }
 
 export type LaunchedBy = 'server' | 'tick';
@@ -42,7 +53,7 @@ export function trackedWorker<T extends TrackedDoc>(spec: {
   async function sweep(now = Date.now(), relaunch: (n: number, by: 'tick') => Promise<void> = launch): Promise<void> {
     for (const doc of await spec.list()) {
       if (!spec.pending(doc)) continue;
-      if (doc.worker && (pidAlive(doc.worker.pid) || now - Date.parse(doc.worker.since) < GRACE_MS)) continue;
+      if (doc.worker && (alive(doc.worker) || now - Date.parse(doc.worker.since) < GRACE_MS)) continue;
       if (!doc.worker && now - Date.parse(doc.updatedAt) < GRACE_MS) continue;
       if (await spec.waitsForQuota?.(doc).catch(() => false)) continue;
 

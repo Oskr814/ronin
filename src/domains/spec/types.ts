@@ -77,6 +77,8 @@ export interface SpecSession {
   specDir: string;
   checkout: string | null;
   pid: number | null;
+  // Who the process is, beyond its pid (workers/process.ts).
+  pidMark: string | null;
   agentSession: string | null;
   files: SpecFile[];
   prNumber: number | null;
