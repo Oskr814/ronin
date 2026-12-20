@@ -771,10 +771,7 @@ describe('an item’s page', () => {
     it("decides a PR a person opened the same as one of ronin's, each button with the list's label", () => {
       show(listed(['approve', 'request-changes', 'merge', 'close-pr']));
 
-      const merge = screen.getByRole('button', { name: 'Mergear' });
-
-      expect(head()).toEqual(['Pedir cambios ▾', 'Cerrar X', 'Aprobar A', 'Mergear']);
-      expect(merge.className).toContain('btn-s primary');
+      expect(head()).toEqual(['Pedir cambios ▾', 'Cerrar X', 'Aprobar A', 'Acciones M ▾']);
       expect(screen.queryByRole('button', { name: /Terminar revisión/ })).toBeNull();
     });
 
@@ -811,7 +808,8 @@ describe('an item’s page', () => {
         review: null,
       });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Mergear' }));
+      fireEvent.keyDown(document, { key: 'm' });
+      fireEvent.click(screen.getByRole('menuitem', { name: /Mergear/ }));
       const dialog = screen.getByRole('dialog', { name: 'Mergear el pull request' });
       expect(posted).toHaveLength(0);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Mergear' }));
@@ -824,11 +822,16 @@ describe('an item’s page', () => {
 
     it("says why a merge wasn't done, with the server's reason", async () => {
       const why = 'El pull request tiene commits nuevos. Revísalos antes de mergear.';
-      const { shell } = show(listed(['merge']), { data: { pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] }, viewed: [], review: null });
+      const { shell } = show(listed(['merge', 'close-pr']), {
+        data: { pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] },
+        viewed: [],
+        review: null,
+      });
       failNext = why;
       failStatus = 409;
 
-      fireEvent.click(screen.getByRole('button', { name: 'Mergear' }));
+      fireEvent.keyDown(document, { key: 'm' });
+      fireEvent.click(screen.getByRole('menuitem', { name: /Mergear/ }));
       fireEvent.keyDown(document, { key: 'Enter' });
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(`No se mergeó: ${why}`));

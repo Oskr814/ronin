@@ -90,6 +90,17 @@ describe('refusalOf', () => {
     expect(refusalOf('approve-spec', pr(), TEAM)).toBe('El pull request no es un spec.');
   });
 
+  it("doesn't offer approving one already approved, unless someone asks for changes (#1170)", () => {
+    const approved = { author: 'eva-dev', state: 'APPROVED' as const };
+    const changes = { author: 'ana-qa', state: 'CHANGES_REQUESTED' as const };
+
+    expect(ids({ reviewDecision: 'APPROVED' })).toEqual(['request-changes', 'close-pr']);
+    expect(ids({ decisions: [approved] })).toEqual(['request-changes', 'close-pr']);
+    expect(ids({ decisions: [approved, changes] })).toContain('approve');
+    expect(ids({ reviewDecision: 'REVIEW_REQUIRED', decisions: [approved] })).toContain('approve');
+    expect(refusalOf('approve', pr({ reviewDecision: 'APPROVED' }), TEAM)).toBe('El pull request ya está aprobado.');
+  });
+
   it("says what merging waits for, and offers it once ready, on one's own too", () => {
     const waiting = { ready: false, why: 'Todavía no se puede mergear. Falta: que terminen los checks.' };
     const ready = { ready: true, why: null };

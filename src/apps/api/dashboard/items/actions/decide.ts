@@ -31,6 +31,16 @@ const isOwn = (pr: Discussion, person: ActionPerson) => sameIdentity(pr.authorRe
 // writes with their account, the approval stays in ronin (#658).
 const canApprove = (pr: Discussion, person: ActionPerson) => !isOwn(pr, person) || sameIdentity(person.identity, person.ronin);
 
+// Approved, and nobody asking for changes (#1170). Where the base has no rule
+// about reviews, the integration decides nothing and the reviews say it.
+export function isApproved(pr: Pick<Discussion, 'reviewDecision' | 'decisions'>): boolean {
+  if (pr.reviewDecision) return pr.reviewDecision === 'APPROVED';
+
+  const standing = (pr.decisions ?? []).map((d) => d.state);
+
+  return standing.includes('APPROVED') && !standing.includes('CHANGES_REQUESTED');
+}
+
 // Why it isn't offered, for who asks for it anyway; null when it is.
 // `merge`: whether the PR can be merged now, null when it isn't known.
 export function refusalOf(id: DecideId, pr: Discussion, person: ActionPerson, exploration = false, merge: MergeReadiness | null = null): string | null {
@@ -48,6 +58,7 @@ export function refusalOf(id: DecideId, pr: Discussion, person: ActionPerson, ex
   if (id === 'merge' && spec) return 'El pull request es un spec: al aprobarlo, ronin lo mergea.';
   if (pr.isDraft && !spec) return 'El pull request todavía es un borrador.';
   if ((id === 'approve' || id === 'approve-spec') && !canApprove(pr, person)) return 'No puedes aprobar tu propio pull request.';
+  if ((id === 'approve' || id === 'approve-spec') && isApproved(pr)) return 'El pull request ya está aprobado.';
   if (id === 'request-changes' && isOwn(pr, person)) return 'No puedes pedir cambios en tu propio pull request.';
   if (id === 'merge' && !merge?.ready) return merge?.why ?? 'Todavía no se sabe si el pull request está listo para mergear.';
 

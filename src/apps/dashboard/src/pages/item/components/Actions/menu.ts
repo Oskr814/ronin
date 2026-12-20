@@ -1,7 +1,7 @@
 import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 
 // What the Acciones menu lists of the item's list (#1081): only its own. The
-// head's (Aprobar, Mergear, Cerrar) and the threads' (Resolver) are drawn
+// head's (Aprobar, Cerrar) and the threads' (Resolver) are drawn
 // where they go, so the menu doesn't repeat them.
 
 // Destrabar goes with every tab: a blocked issue opens on its PR's. So do

@@ -6,6 +6,8 @@ const repo = vi.hoisted(() => ({ productRepo: 'acme/app', autoMerge: false as bo
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => repo }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
+const publishQuietly = vi.fn();
+vi.mock('@platform/events/bus.js', () => ({ publishQuietly: (...args: unknown[]) => publishQuietly(...args) }));
 
 // The model's auto-merge (#970): the PRs with it on, by number.
 const on = new Set<number>();
@@ -211,6 +213,8 @@ describe('sweepAutoMerge', () => {
 
     expect(mergeApprovedPr).toHaveBeenCalledTimes(1);
     expect(mergeApprovedPr).toHaveBeenCalledWith(10);
+    // The dashboard hears of it at once (#1171).
+    expect(publishQuietly).toHaveBeenCalledWith({}, expect.objectContaining({ type: 'github', numbers: [10], merged: true }));
     expect(commentOnPr).toHaveBeenCalledWith(10, expect.stringContaining('Mergeado por auto-merge'));
   });
 
