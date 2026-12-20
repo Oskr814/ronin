@@ -12,6 +12,7 @@ import { ChatParts } from './ChatParts.js';
 import { drawing } from './entries.js';
 import { followEnd, useKeepPlace } from './follow.js';
 import { useReadMark } from './read-mark.js';
+import { ToCurrent } from './ToCurrent.js';
 import { refOf } from './Where.js';
 import { AnalyzeSeed, Analyzing, NewCommits, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
@@ -138,6 +139,7 @@ export function ChatThread({
         />
       )}
       {placed && placed.after.map(draw)}
+      {view.thread && <ToCurrent thread={view.thread} messages={messages} />}
       {fx.analyzing && <Analyzing row={fx.analyzing} />}
       {newCommits}
       {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}

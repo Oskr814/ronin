@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
 import { usePopup } from '@apps/dashboard/src/lib/popup.js';
 import { chooseChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { Menu } from './Menu.js';
 import { Where } from './Where.js';
 
 // The line under the chat's box (#1078), outside it and quiet: the page
@@ -47,20 +47,6 @@ export function ChatMeta({
       <ModeMenu view={view} choose={choose} />
       <ContextRing context={view.session.context} own={view.id ? view.options.context : { compact: false, clear: false }} onAsk={onAsk} />
     </div>
-  );
-}
-
-// A button of the line, with its menu above it.
-function Menu({ label, title, button, children }: { label: string; title: string; button: ReactNode; children: (close: () => void) => ReactNode }) {
-  const pop = usePopup<HTMLSpanElement>();
-
-  return (
-    <span className="cmeta-m" ref={pop.ref}>
-      <button type="button" className="cmi cbtn" title={title} aria-label={label} aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
-        {button}
-      </button>
-      {pop.open && children(pop.toggle)}
-    </span>
   );
 }
 

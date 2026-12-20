@@ -2734,6 +2734,11 @@ details.ev-box .tc {
   display: inline;
 }
 .chat-mark.now b {
+  min-width: 0;
+  max-width: 85%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--run);
 }
 .ctx-scroll {
@@ -2955,6 +2960,21 @@ details.ev-box .tc {
 .cpop.cmenu button[aria-checked='true'] b::after {
   content: ' ✓';
   color: var(--ok);
+}
+/* A spec's parts (#1209): how each one stands, with its icon. */
+.cpop.parts .d {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.cmeta .cpop svg.ghi {
+  width: 12px;
+  height: 12px;
+}
+.cmeta .cmi svg.chev {
+  width: 12px;
+  height: 12px;
+  transform: none;
 }
 .cpop h5 {
   margin: var(--s-2) var(--s-3) 2px;

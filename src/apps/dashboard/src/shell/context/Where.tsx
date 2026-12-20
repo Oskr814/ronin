@@ -3,7 +3,8 @@ import type { ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { GhIcon, ghLabel } from '@apps/dashboard/src/lib/github.js';
 import { repoShort } from '@apps/dashboard/src/lib/format.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
-import { useKnownItem, useSnapshot, useWords, type SnapshotItem } from '../hooks.js';
+import { useKnownItem, useShell, useSnapshot, useWords, type SnapshotItem } from '../hooks.js';
+import { Menu } from './Menu.js';
 
 // What the chat is about, on the left of the line under its box: the page
 // the person writes from. In a spec's chat (#1209) it's the part, with how it
@@ -35,12 +36,8 @@ export function Where({ item, view }: { item: string | null; view: ChatView }) {
   const here = view.thread && partHere(view.thread);
   if (here)
     return (
-      <span className="cmi at" title="La página desde la que escribes">
-        <PartIcon part={here} repo={repo} />
-        <span className="t">
-          {here.name}
-          {here.key === 'spec' ? '' : ` de ${view.thread!.total}`} · {here.says}
-        </span>
+      <span className="at">
+        <PartsMenu thread={view.thread!} here={here} repo={repo} />
       </span>
     );
   if (item) {
@@ -67,5 +64,55 @@ export function Where({ item, view }: { item: string | null; view: ChatView }) {
       </svg>
       <span className="t">{repoShort(view.repo)}</span>
     </span>
+  );
+}
+
+// In a spec's chat, the part the page is of opens the others: the same chat,
+// from another page.
+function PartsMenu({ thread, here, repo }: { thread: ChatThreadView; here: ChatPartView; repo?: string }) {
+  const shell = useShell();
+  const now = `${here.name}${here.key === 'spec' ? '' : ` de ${thread.total}`} · ${here.says}`;
+
+  return (
+    <Menu
+      label={`La página desde la que escribes: ${now}`}
+      title="La página desde la que escribes. Ir a otra parte"
+      button={
+        <>
+          <PartIcon part={here} repo={repo} />
+          <span className="t">{now}</span>
+          <svg className="chev" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </>
+      }
+    >
+      {(close) => (
+        <div className="cpop cmenu parts" role="menu" aria-label="Ir a otra parte">
+          {thread.parts.map((part) => (
+            <button
+              key={part.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={part.key === here.key}
+              // Without a page yet: its issue isn't in the tracker.
+              disabled={!part.page}
+              onClick={() => {
+                close();
+                if (part.page && part.key !== here.key) shell.openItem(part.page);
+              }}
+            >
+              <b>
+                {part.name} · {part.title}
+              </b>
+              <span className="d">
+                <PartIcon part={part} repo={repo} />
+                {part.says}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Menu>
   );
 }

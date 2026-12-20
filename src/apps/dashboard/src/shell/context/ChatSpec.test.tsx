@@ -220,6 +220,50 @@ describe("a spec's chat (#1209)", () => {
     await waitFor(() => expect(posts.map((p) => p.path).sort()).toEqual(['/api/chat/c1/read', '/api/chat/c2/read']));
   });
 
+  it('goes to another part from the line under the box', async () => {
+    // Arrange
+    chats[`${REPO}#16`] = view({ thread: thread('2') });
+    chats[`${REPO}#15`] = view({ thread: thread('1') });
+    await open(16);
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: /^La página desde la que escribes/ }));
+    const options = screen.getAllByRole('menuitemradio').map((o) => [o.querySelector('b')?.textContent, o.getAttribute('aria-checked')]);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Parte 1/ }));
+
+    // Assert
+    expect(options).toEqual([
+      ['Spec · Historial de pedidos', 'false'],
+      ['Parte 1 · Lista de pedidos', 'false'],
+      ['Parte 2 · Filtros', 'true'],
+    ]);
+    await waitFor(() => expect(location.pathname).toBe(`/${REPO}/issues/15`));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('offers to go to the part in progress from a closed one, until it is talked over there', async () => {
+    // Arrange
+    const button = () => screen.queryByRole('button', { name: 'Ir a la parte 2' });
+    chats[`${REPO}#16`] = view({ thread: thread('2') });
+    chats[`${REPO}#15`] = view({ thread: thread('1'), messages: [message('c1', 3, '1', 'ana-dev', '¿Cuántos por página?')] });
+    chats[`${REPO}#14`] = view({ thread: thread('spec') });
+
+    // Act
+    await open(15);
+    const talked = button();
+    cleanup();
+    vi.resetModules();
+    await open(14);
+    const offered = screen.getByText('La parte 2 está en curso');
+    fireEvent.click(button()!);
+
+    // Assert
+    expect(talked).toBeNull();
+    expect(offered).toBeTruthy();
+    await waitFor(() => expect(location.pathname).toBe(`/${REPO}/issues/16`));
+    await waitFor(() => expect(button()).toBeNull());
+  });
+
   it('is only the item under the box of one that is no spec’s', async () => {
     // Act
     await open(31);
