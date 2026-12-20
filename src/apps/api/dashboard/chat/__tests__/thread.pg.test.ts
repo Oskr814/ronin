@@ -167,7 +167,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     await db!.updateTable('works').set({ state: 'in_progress' }).execute();
   });
 
-  it('is the same from any of its pages, with the closed ones folded and the part of each page', async () => {
+  it('has the same frame from any of its pages, and each lists only what was said in its part', async () => {
     // Arrange
     await send(222, 'El rango incluye el último día');
 
@@ -175,7 +175,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     const views = await Promise.all([214, 215, 218, 216, 222, 217].map((n) => read(n)));
 
     // Assert
-    expect(views.map(texts)).toEqual(Array(6).fill(['El rango incluye el último día']));
+    expect(views.map(texts)).toEqual([[], [], [], ['El rango incluye el último día'], ['El rango incluye el último día'], []]);
+    expect(views[5]!.thread!.parts[2]!.messages).toBe(1);
     expect(views.map((v) => v.thread!.here)).toEqual(['spec', '1', '1', '2', '2', '3']);
     expect(views[0]!.thread).toMatchObject({ item: item(214), title: 'Historial de pedidos', total: 3, current: '2' });
     expect(views[0]!.thread!.parts.map((p) => [p.name, p.says, p.closed, p.page])).toEqual([
@@ -203,30 +204,41 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     // Assert
     expect(texts(folded)).toEqual(['Agrega un filtro']);
     expect(folded.thread!.parts[1]!.messages).toBe(1);
-    expect(asked.messages.map((m) => [m.text, m.part])).toEqual([
-      ['Agrega un filtro', '2'],
-      ['¿Y los cancelados?', '1'],
-    ]);
-    expect(asked.messages[1]!.id).toBe(`${conversation}:2`);
+    expect(asked.messages.map((m) => [m.text, m.part])).toEqual([['¿Y los cancelados?', '1']]);
+    expect(asked.messages[0]!.id).toBe(`${conversation}:2`);
     expect(texts(elsewhere)).toEqual(['Agrega un filtro']);
     expect(elsewhere.thread!.parts[1]!.messages).toBe(2);
     expect(texts(unfolded)).toEqual(['Muestra 20 pedidos por página', '¿Y los cancelados?']);
   });
 
-  it('reads the earlier messages by the first one shown, across its conversations', async () => {
+  it('unfolds what was said in a part that goes on from the page of another', async () => {
     // Arrange
-    for (let i = 1; i <= 60; i++) await send(i % 2 ? 216 : 217, `Mensaje ${i}`);
+    await send(217, 'Que respete el stock');
 
     // Act
-    const last = await read(214);
-    const earlier = await read(214, `&before=${last.messages[0]!.id}`);
+    const [elsewhere, unfolded, own] = [await read(216), await readPart(216, '3'), await call(`/part?item=${encodeURIComponent(item(217))}&part=3`)];
+
+    // Assert
+    expect(texts(elsewhere)).toEqual([]);
+    expect(elsewhere.thread!.parts[3]!.messages).toBe(1);
+    expect([unfolded.summary, texts(unfolded)]).toEqual([null, ['Que respete el stock']]);
+    expect(own.status).toBe(404);
+  });
+
+  it('reads the earlier messages by the first one shown', async () => {
+    // Arrange
+    for (let i = 1; i <= 60; i++) await send(216, `Mensaje ${i}`);
+
+    // Act
+    const last = await read(216);
+    const earlier = await read(216, `&before=${last.messages[0]!.id}`);
 
     // Assert
     expect([last.messages.length, last.more, earlier.more]).toEqual([50, true, false]);
     expect([...texts(earlier), ...texts(last)]).toEqual(Array.from({ length: 60 }, (_, i) => `Mensaje ${i + 1}`));
   });
 
-  it('is not unread for what was said in a closed part, except on its page', async () => {
+  it('is unread only on the page of the part where it was said', async () => {
     // Arrange
     await send(215, '¿Y los cancelados?', 'luis-qa');
 
@@ -237,15 +249,15 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     expect(unread).toEqual([true, false]);
   });
 
-  it('is unread for who did not read any of them, and the choices of a session go to all', async () => {
+  it('is read once its own is, and the choices of a session go to all', async () => {
     // Arrange
-    const a = await send(216, 'Uno');
+    const a = await send(216, 'Uno', 'luis-qa');
     const b = await send(217, 'Dos', 'luis-qa');
     const json = (body: unknown, method = 'POST') => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
     // Act
     const unread = (await read(216)).unread;
-    await call(`/${b.conversation}/read`, json({ n: b.n }));
+    await call(`/${a.conversation}/read`, json({ n: a.n }));
     const after = (await read(216)).unread;
     await call('/session', json({ item: item(216), mode: 'ask' }, 'PATCH'));
 
@@ -294,13 +306,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
       'Que respete el stock': [],
     });
     expect(left).toMatchObject({ status: 'pending', card: { title: 'Cambio en la parte 2', button: 'Hacerlo en la parte 2' } });
-    expect(before).toEqual([
-      ['Agrega el total de cada pedido', 'Otra cosa', 'Que respete el stock'],
-      ['Otra cosa', 'Que respete el stock'],
-    ]);
+    expect(before).toEqual([['Agrega el total de cada pedido'], ['Otra cosa']]);
     expect([done.status, done.view.status, done.view.outcome, again.status]).toEqual([200, 'done', 'Pedido en la parte 2', 409]);
     expect(view.messages.at(-1)).toMatchObject({ text: 'Agrega el total de cada pedido', part: '2', mode: 'change', login: 'ana-dev' });
-    expect([view.messages.length, view.actions]).toEqual([3, []]);
+    expect([view.messages.length, view.actions]).toEqual([2, []]);
     expect(from.actions).toMatchObject([{ id: card.id, conversation: asked.conversation, after: asked.n }]);
   });
 
@@ -314,6 +323,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
 
     // Assert
     expect(view.thread).toMatchObject({ title: 'Historial de pedidos', here: '1' });
-    expect(texts(view)).toEqual(['Agrega un filtro']);
+    expect(view.thread!.parts[2]!.messages).toBe(1);
   });
 });

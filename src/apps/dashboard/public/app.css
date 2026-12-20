@@ -2834,8 +2834,7 @@ details.ev-box .tc {
   stroke-linejoin: round;
   color: var(--muted);
 }
-.cmeta .at svg.ghi,
-.ref.at svg.ghi {
+.cmeta .at svg.ghi {
   fill: currentColor;
   stroke: none;
 }

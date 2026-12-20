@@ -7,17 +7,17 @@ import { useKnownItem, useShell, useWords } from '../hooks.js';
 import { itemPath } from '../state/explorations.js';
 import { PartIcon, refOf } from './Where.js';
 
-// The spec and its parts that closed, at the start of its chat (#1209): a
-// line each, flat. Unfolded, its summary and what was said in it, drawn like
+// The spec and its parts that closed, at the start of its chat (#1209), and
+// any other part with something said: a line each, flat. Unfolded, its summary and what was said in it, drawn like
 // the rest; its number goes to its page, since there's no other chat to go to.
 
 export function ChatParts({ item, thread, repo, draw }: { item: string; thread: ChatThreadView; repo: string; draw: (read: ChatPartRead) => ReactNode }) {
-  const closed = thread.parts.filter((p) => p.closed);
-  if (!closed.length) return null;
+  const folded = thread.parts.filter((p) => p.closed || (p.key !== thread.here && p.messages > 0));
+  if (!folded.length) return null;
 
   return (
     <div className="chat-parts">
-      {closed.map((part) => (
+      {folded.map((part) => (
         // Of this spec: another's starts folded.
         <FoldedPart key={`${thread.item}-${part.key}`} item={item} thread={thread} part={part} repo={repo} draw={draw} />
       ))}

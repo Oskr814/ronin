@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { ChatThreadView } from '@apps/api/dashboard/chat/types.js';
 import type { ChatBlockView, ChatMessageView, ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import type { ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
@@ -15,7 +14,6 @@ import { BlockNotice } from './BlockNotice.js';
 import { AnswerMarks, findingState, FindingsLeft, type useChatFindings } from './Findings.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
 import { RefChips } from './RefChips.js';
-import { PartIcon } from './Where.js';
 
 // How each thing of the chat is drawn: a message with what it points at and
 // what it carries, a card of ronin's, the block of the work. The same for the
@@ -30,7 +28,6 @@ export function drawing({
   me,
   repo,
   fx,
-  folded = false,
 }: {
   item: string | null;
   view: ChatView;
@@ -38,7 +35,6 @@ export function drawing({
   me: string;
   repo: string;
   fx: ReturnType<typeof useChatFindings>;
-  folded?: boolean;
 }): (entry: Entry) => ReactNode {
   const { thread } = view;
   const by = new Map(messages.map((m) => [m.id, m]));
@@ -52,12 +48,7 @@ export function drawing({
 
   const parts: ThreadParts = {
     when,
-    above: (m) => (
-      <>
-        {thread && !folded && !m.fromAgent && <FromPart thread={thread} part={by.get(m.id)?.part} repo={repo} />}
-        <RefChips refs={by.get(m.id)?.refs ?? []} item={itemOf(m)} findingState={(id) => findingState(fx.findings.get(id))} />
-      </>
-    ),
+    above: (m) => <RefChips refs={by.get(m.id)?.refs ?? []} item={itemOf(m)} findingState={(id) => findingState(fx.findings.get(id))} />,
     text: (m) => {
       const { preview, findings, marks } = by.get(m.id) ?? {};
       // A preview that didn't come up (#1082): its log and Volver a intentar under it.
@@ -90,23 +81,6 @@ export function drawing({
 
     return <BlockNotice key="blocked" block={entry.block} />;
   };
-}
-
-// Written from a page that isn't the part's in progress: which one.
-function FromPart({ thread, part: key, repo }: { thread: ChatThreadView; part: string | undefined; repo: string }) {
-  const part = thread.parts.find((p) => p.key === key);
-  if (!part || key === thread.current) return null;
-
-  return (
-    <div className="refs">
-      <span className="ref at" title="La página desde la que se escribió">
-        <PartIcon part={part} repo={repo} />
-        <span>
-          {part.name} · {part.says}
-        </span>
-      </span>
-    </div>
-  );
 }
 
 // ronin answering: its text as it comes, and what it's doing under it.

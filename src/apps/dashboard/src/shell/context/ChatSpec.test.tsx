@@ -189,35 +189,40 @@ describe("a spec's chat (#1209)", () => {
     expect(textsOf('.ctx-title')).toEqual(['Historial de pedidos #14']);
   });
 
-  it('says which part a message came from, puts each card after its own, and marks both conversations as read', async () => {
-    // Arrange: both conversations have a message 1.
-    const card = {
-      id: 'a1',
-      action: 'part-change',
-      status: 'pending',
-      title: 'Cambio en la parte 2',
-      button: 'Hacerlo en la parte 2',
-      notes: [],
-      askedBy: 'ana-dev',
-    };
-    chats[`${REPO}#16`] = view({
-      thread: thread('2'),
-      unread: true,
-      messages: [message('c1', 1, '1', 'ana-dev', 'Agrega el total'), message('c2', 1, '2', 'luis-qa', 'Incluye el último día')],
-      actions: [{ ...card, canConfirm: true, at: AT, after: 1, conversation: 'c1' }],
-    });
+  it('folds what was said in a part that goes on, on the page of another', async () => {
+    // Arrange: it's written to the second from its page, and this is the first's.
+    const at = thread('1');
+    at.parts[2]!.messages = 1;
+    chats[`${REPO}#15`] = view({ id: 'c1', thread: at });
 
     // Act
-    await open(16);
+    await open(15);
 
     // Assert
-    expect(textsOf('.ctx .ref.at')).toEqual([expect.stringMatching(/Parte 1 · mergeada$/)]);
-    const order = [...document.querySelectorAll('.ctx .msg, .ctx .cv-card')].map((e) =>
-      e.matches('.cv-card') ? 'card' : e.querySelector('.bubble')?.textContent?.trim(),
-    );
-    expect(order).toEqual(['Agrega el total', 'card', 'Incluye el último día']);
-    expect(screen.getByRole('button', { name: 'Hacerlo en la parte 2' })).toBeTruthy();
-    await waitFor(() => expect(posts.map((p) => p.path).sort()).toEqual(['/api/chat/c1/read', '/api/chat/c2/read']));
+    expect(textsOf('.chat-part .t')).toEqual(['Spec · Historial de pedidos', 'Parte 1 · Lista de pedidos', 'Parte 2 · Filtros']);
+    expect(document.querySelector('.chat-mark.now')).toBeNull();
+  });
+
+  it('starts clean once its part closes: what it had on screen is folded, not kept above what comes later', async () => {
+    // Arrange: the second goes on, with two messages; then it closes, and something else is asked there.
+    const { chatKey } = await import('@apps/dashboard/src/lib/chat/api.js');
+    const said = [message('c2', 1, '2', 'ana-dev', 'Incluye el último día'), message('c2', 2, '2', null, 'Listo.')];
+    const later = message('c2', 3, '2', 'ana-dev', '¿Y los cancelados?');
+    const bubbles = () => textsOf('.ctx .msg .bubble');
+    chats[`${REPO}#16`] = view({ thread: thread('2'), messages: [...said, later] });
+    await open(16);
+    const before = bubbles();
+    const ended = thread('2');
+    Object.assign(ended.parts[2]!, { state: 'merged', says: 'mergeada', closed: true, open: false, messages: 2 });
+    chats[`${REPO}#16`] = view({ thread: ended, messages: [later] });
+
+    // Act
+    const { queryClient } = await import('../state.js');
+    await queryClient.invalidateQueries({ queryKey: chatKey(`${REPO}#16`) });
+
+    // Assert
+    expect(before).toHaveLength(3);
+    await waitFor(() => expect(bubbles()).toEqual(['¿Y los cancelados?']));
   });
 
   it('goes to another part from the line under the box', async () => {
@@ -241,7 +246,7 @@ describe("a spec's chat (#1209)", () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('offers to go to the part in progress from a closed one, until it is talked over there', async () => {
+  it('offers to go to the part in progress from a closed one, also while it is talked over there', async () => {
     // Arrange
     const button = () => screen.queryByRole('button', { name: 'Ir a la parte 2' });
     chats[`${REPO}#16`] = view({ thread: thread('2') });
@@ -258,7 +263,7 @@ describe("a spec's chat (#1209)", () => {
     fireEvent.click(button()!);
 
     // Assert
-    expect(talked).toBeNull();
+    expect(talked).toBeTruthy();
     expect(offered).toBeTruthy();
     await waitFor(() => expect(location.pathname).toBe(`/${REPO}/issues/16`));
     await waitFor(() => expect(button()).toBeNull());

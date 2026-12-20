@@ -13,7 +13,7 @@ import { drawing } from './entries.js';
 import { followEnd, useKeepPlace } from './follow.js';
 import { useReadMark } from './read-mark.js';
 import { ToCurrent } from './ToCurrent.js';
-import { refOf } from './Where.js';
+import { partHere, refOf } from './Where.js';
 import { AnalyzeSeed, Analyzing, NewCommits, ReviewFirst, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
@@ -110,23 +110,24 @@ export function ChatThread({
     cards
       .filter((card) => ofSpec(card) && card.spec?.after === n)
       .map((card) => <ActionCard key={`card-${card.id}`} card={card} item={item} me={me} repo={repo} />);
-  const inProgress = view.thread?.parts.find((p) => p.key === view.thread!.current);
+  const here = view.thread && partHere(view.thread);
   const unfolded = (read: ChatPartRead) =>
-    interleave(read.messages, read.actions, null as ChatBlockView | null).map(drawing({ item, view, messages: read.messages, me, repo, fx, folded: true }));
+    interleave(read.messages, read.actions, null as ChatBlockView | null).map(drawing({ item, view, messages: read.messages, me, repo, fx }));
 
   return (
     <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
       {view.thread && item && <ChatParts item={item} thread={view.thread} repo={repo} draw={unfolded} />}
+      {view.thread && <ToCurrent thread={view.thread} />}
       {view.more && (
         <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
       )}
-      {/* Where the part in progress starts: not in the middle of what came before. */}
-      {inProgress && !view.more && (
+      {/* Where the page's part starts: not in the middle of what came before. */}
+      {here && !here.closed && !view.more && (
         <div className="chat-mark now">
           <b>
-            {inProgress.name} de {view.thread!.total} · {inProgress.title}
+            {here.name} de {view.thread!.total} · {here.title}
           </b>
         </div>
       )}
@@ -141,7 +142,6 @@ export function ChatThread({
         />
       )}
       {placed && placed.after.map(draw)}
-      {view.thread && <ToCurrent thread={view.thread} messages={messages} />}
       {coming}
       {newCommits}
       {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}

@@ -32,6 +32,9 @@ function chatPath(item: string | null, before?: string): string {
   return `/api/chat${q ? `?${q}` : ''}`;
 }
 
+// Whether the page's part closed (#1209): then what it had is folded, and doesn't stay above.
+const closed = ({ thread }: ChatView) => thread?.parts.find((p) => p.key === thread.here)?.closed;
+
 // Read again, its earlier messages the person asked to see stay above the new ones.
 async function readChat(item: string | null): Promise<ChatView> {
   const read = await api<ChatView>(chatPath(item));
@@ -39,7 +42,7 @@ async function readChat(item: string | null): Promise<ChatView> {
 
   const had = queryClient.getQueryData<ChatView>(chatKey(item));
   const first = read.messages[0];
-  if (!had || had.id !== read.id || first === undefined) return read;
+  if (!had || had.id !== read.id || first === undefined || closed(had) !== closed(read)) return read;
 
   // In a spec's (#1209), by their place: each conversation counts its own.
   const at = had.messages.findIndex((m) => m.id === first.id);

@@ -13,9 +13,9 @@ import { shown, withMarks, type Talk } from './talk.js';
 
 // One chat for a spec and its parts (#1209): each has its conversation, with
 // its branch, its sessions and its cards, and here they're read as one. The
-// page open says which one a message goes to. What was said in a closed part
-// folds into a line of its own; what's written there later is listed on its
-// page, and everywhere else folds with it: it isn't the work in progress.
+// page open says which one a message goes to, and lists only its own: what
+// was said in the others folds into a line each, and so does its own once it
+// closes, so the next part starts clean.
 
 // A change asked from a closed part, for the one in progress (actions/part-change.ts).
 export const PART_CHANGE = 'part-change';
@@ -35,11 +35,11 @@ export async function threadPlace(db: Db, repo: string, items: string[]): Promis
 
   const conversations = await conversationsOf(db, spec);
 
-  return { spec, here, conversations: conversations.map((c) => (isClosed(c.part) && c.part !== here ? { ...c, closedN: c.last } : c)) };
+  return { spec, here, conversations: conversations.map((c) => (c.part === here ? c : { ...c, closedN: c.last })) };
 }
 
-// The ones with something listed on this page: the rest are folded whole, and nothing in them is news here.
-export const listedIn = ({ here, conversations }: ThreadPlace) => conversations.filter((c) => !isClosed(c.part) || c.part === here);
+// The page's own: the rest are folded whole, and nothing in them is news here.
+export const listedIn = ({ here, conversations }: ThreadPlace) => conversations.filter((c) => c.part === here);
 
 const keyOf = (part: SpecPart) => (part.position === null ? 'spec' : String(part.position));
 
@@ -95,9 +95,9 @@ const inThread = (m: ChatMessageView, conversation: string, part: string): ChatM
   part,
 });
 
-// A closed part unfolded: its summary, and everything that was said in it.
+// A folded part unfolded: its summary, once it closed, and everything that was said in it.
 export async function readPart(db: Db, repo: string, place: ThreadPlace, key: string, login: string): Promise<ChatPartRead | null> {
-  const part = place.spec.parts.find((p) => keyOf(p) === key && isClosed(p));
+  const part = place.spec.parts.find((p) => keyOf(p) === key && (isClosed(p) || p !== place.here));
   if (!part) return null;
 
   const { messages, actions } = await saidInFolded(db, repo, place, part, login);
@@ -106,7 +106,7 @@ export async function readPart(db: Db, repo: string, place: ThreadPlace, key: st
   return { summary: summary.join('\n\n') || null, messages, actions };
 }
 
-// What isn't folded on this page, of every part, by when.
+// What isn't folded on this page, by when.
 export async function threadTalk(db: Db, place: ThreadPlace, login: string, before?: { conversation: string; n: number }): Promise<Talk> {
   const { conversations } = place;
   const { messages, more } = await listTogether(db, conversations, login, { ...(before ? { before } : {}) });
