@@ -165,7 +165,7 @@ export class ChatConversation extends ChatSessionState {
     const steps = new StepLog((lines) => updateMessage(db, conversation, n, { steps: lines }));
     this.steps = steps;
     this.live.start(n);
-    this.init.actions?.asking(askedOf(taken, this.login));
+    this.init.actions?.asking(askedOf(taken, this.login, work !== null));
 
     let result = await this.ask(taken, prompted, steps, work);
     if (prompted && this.lost(result, steps)) {

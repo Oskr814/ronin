@@ -22,6 +22,7 @@ import { quotaWait, resumeText } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { failChatChanges } from '@domains/review/companion/chat-changes.js';
 import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
+import { runServices } from '@domains/runtime/services.js';
 import { aboutOf } from './about.js';
 import { specTalk } from './spec.js';
 import { changeOps } from './change-ops.js';
@@ -160,6 +161,9 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
   const entry = activeRepo();
   const repo = entry.productRepo;
   const by: ChatBy = { agent: place.agent, model: null };
+  // The compose's services, for the tests of a turn in Cambiar (#1190): up
+  // on the first services.up, down when the conversation ends.
+  const services = branch !== null && checkout.workshop ? runServices({ checkoutDir: checkout.dir, owner: checkout.user }) : undefined;
   const acting = await startChatActions({
     conversation: conversation.id,
     repo,
@@ -168,6 +172,7 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     by,
     // The data of the item's preview, in both modes: the workspace's chat has no item.
     ...(conversation.kind === 'item' ? { execInPreview: (asked: PreviewExec) => execOnItem(entry, asked) } : {}),
+    ...(services ? { services } : {}),
   });
   const chat = new ChatConversation({
     db,
@@ -266,5 +271,6 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
     told.current = null;
     await chat.stop();
     await acting.server.close();
+    await services?.close();
   }
 }

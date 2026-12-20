@@ -3,6 +3,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import { addMessage, openConversation } from '../store.js';
 import { getChatAction, leaveCard, moveChatAction, type ChatAction } from '../actions/store.js';
+import type { RunServices } from '@platform/actions/executors.js';
 import { chatActionNews, startChatActions, WAITING, type ChatActions } from '../actions/session.js';
 
 // What a session of the chat gets when it asks for an action (#1081), with
@@ -32,7 +33,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a session's actions", () => {
     await drop();
   });
 
-  async function started(offered: string[], onDone?: (step: string) => void): Promise<ChatActions> {
+  async function started(offered: string[], onDone?: (step: string) => void, more: { services?: RunServices; change?: boolean } = {}): Promise<ChatActions> {
     n++;
     const opened = await openConversation(db, REPO, { item: `${REPO}#${n}`, kind: 'change', related: [] });
     conversation = opened.id;
@@ -45,9 +46,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a session's actions", () => {
       wait: { takeMs: 2_000, pollMs: 20 },
       fromRun: () => true,
       ...(onDone ? { onDone } : {}),
+      ...(more.services ? { services: more.services } : {}),
     });
     actions.server.bind(process.pid);
-    actions.asking({ messageN, by: 'persona', offered: offered.map((action) => ({ action, item: ITEM })) });
+    actions.asking({ messageN, by: 'persona', offered: offered.map((action) => ({ action, item: ITEM })), ...(more.change ? { change: true } : {}) });
 
     return actions;
   }
@@ -154,5 +156,50 @@ describe.skipIf(!TEST_DATABASE_URL)("a session's actions", () => {
       'La tarjeta «Cerrar el pull request #27» se canceló: no se hizo.',
       'La tarjeta «Aprobar el pull request #27» se hizo desde la página, por otra.',
     ]);
+  });
+
+  describe('the services of its tests (#1190)', () => {
+    const fake = (): RunServices & { ups: string[][] } => {
+      const ups: string[][] = [];
+
+      return {
+        ups,
+        up: async (names) => {
+          ups.push(names);
+
+          return { db: { '5432': 20001 } };
+        },
+        run: async () => ({ exitCode: 0, output: 'ok' }),
+        close: async () => {},
+      };
+    };
+
+    it('brings them up in a turn in Cambiar, with the ports they got', async () => {
+      // Arrange
+      const services = fake();
+      const s = await started([], undefined, { services, change: true });
+
+      // Act
+      const up = await act(s, 'services.up', { services: ['db'] });
+      const run = await act(s, 'services.run', { service: 'db', command: 'pytest' });
+
+      // Assert
+      expect(up).toMatchObject({ status: 200, body: { ports: { db: { '5432': 20001 } } } });
+      expect(run).toMatchObject({ status: 200, body: { exitCode: 0, output: 'ok' } });
+      expect(services.ups).toEqual([['db']]);
+    });
+
+    it('can’t bring them up in a turn in Preguntar', async () => {
+      // Arrange
+      const services = fake();
+      const s = await started([], undefined, { services });
+
+      // Act
+      const up = await act(s, 'services.up', { services: ['db'] });
+
+      // Assert
+      expect(up.status).not.toBe(200);
+      expect(services.ups).toEqual([]);
+    });
   });
 });
