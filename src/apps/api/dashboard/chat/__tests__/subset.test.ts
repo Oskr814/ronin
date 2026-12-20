@@ -20,7 +20,7 @@ import type { ActionId } from '@apps/api/dashboard/items/types.js';
 const everyNameIsThePages: ChatActionId extends ActionId | WorkspaceActionId ? true : false = true;
 
 const CHAT_IDS = [...new Set(CHAT_ACTION_NAMES.flatMap((name) => CHAT_ACTION_OF[name]?.action ?? []))];
-const OTHERS: ActionId[] = ['close-issue', 'finish-work', 'pause-work'];
+const OTHERS: ActionId[] = ['discard-writes', 'live-edit', 'spec-pr'];
 
 // Every list the page could offer of those ids: 2^n.
 function everyList(ids: string[]): string[][] {

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
+import { app, text } from './chat/fields.js';
+import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 
 // What ronin may ask for from the chat (#1081): the same as the buttons of
 // the item's page, never more. A session asks with `ronin-act`; the API
@@ -8,16 +10,6 @@ import { hasMention } from '../mention.js';
 // The agent never names the repo, the PR, the person or the commit: they
 // come from the conversation and the message it answers. Each schema is
 // strict, so one that does is refused.
-
-// What it writes on someone's behalf: shown whole on the card.
-const text = z
-  .string()
-  .trim()
-  .min(1)
-  .max(4_000)
-  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre: menciona a la persona por su rol' });
-
-const app = z.string().trim().min(1).max(80).describe('La aplicación, si el repositorio tiene varias');
 
 // What a read names (#959): an issue or a PR, and a file in a repository.
 const itemRef = z
@@ -199,13 +191,19 @@ export const CHAT_ACTIONS = {
   // From the workspace's chat too, naming the issue as read.item does.
   'work.delegate': {
     summary:
-      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Queda una tarjeta que la persona confirma.',
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Queda una tarjeta que la persona confirma.',
     input: z
       .object({
         item: readRef
           .optional()
           .describe('En el chat del workspace, el issue: la clave de Jira o Linear (PROJ-12) o dueño/nombre#27. En el chat de un ítem, no va'),
         text: text.optional().describe('El contexto: queda como comentario de la persona en el issue'),
+        base: z
+          .string()
+          .trim()
+          .regex(/^[\w./-]{1,200}$/, { message: 'el nombre de una rama, sin espacios' })
+          .optional()
+          .describe('La rama de la que parte el trabajo, si la persona la nombró («sobre la rama release/2.3»); sin ella, la rama principal'),
       })
       .strict(),
   },
@@ -249,6 +247,8 @@ export const CHAT_ACTIONS = {
       'Pide volver a correr los checks que fallaron por algo de afuera (los minutos de Actions, un runner caído), sin cambiar el código. Queda una tarjeta que la persona confirma.',
     input: z.object({}).strict(),
   },
+  // The rest of the page's buttons (#1146, 1).
+  ...PAGE_CHAT_ACTIONS,
   'page.actions': {
     summary: 'Dice qué ofrece ahora la página a la persona que escribió: lo único que puedes pedir.',
     input: z.object({}).strict(),
@@ -398,6 +398,7 @@ export const CHAT_ACTION_OF = {
   'work.spec': { action: 'spec', card: true },
   'writes.retry': { action: 'retry-writes', card: true },
   'checks.rerun': { action: 'rerun-checks', card: true },
+  ...PAGE_CHAT_ACTION_OF,
   'page.actions': null,
   // The workspace's list (apps/api/dashboard/chat/workspace.ts).
   'issues.create': { action: 'new-issue', card: true },
