@@ -200,6 +200,23 @@ describe('the findings in Archivos (#1149)', () => {
     expect(card.classList.contains('pinned')).toBe(true);
   });
 
+  it('counts on its card only those still to resolve, and a resolved one has no place but goes on to them', async () => {
+    // Arrange
+    findings = [BUG, { ...RISK, status: 'resolved', resolvedBy: 'ana-dev' }, RATES];
+    show();
+    fireEvent.focusIn(await mark('f2'));
+    const done = await screen.findByRole('dialog', { name: 'Hallazgo, riesgo' });
+    const donePos = done.querySelector('.fxp-pos');
+
+    // Act
+    fireEvent.click(done.querySelector('[aria-label="Hallazgo siguiente"]')!);
+
+    // Assert
+    expect(donePos).toBeNull();
+    await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).not.toBe('Hallazgo, riesgo'));
+    expect(screen.getByRole('dialog').querySelector('.fxp-pos')!.textContent).toMatch(/^[12]\/2$/);
+  });
+
   it('goes with n and p through those still to resolve, its card pinned, and closes it with Escape', async () => {
     // Arrange
     findings = [BUG, RISK, { ...RATES, status: 'resolved', resolvedBy: 'ana-dev' }];
