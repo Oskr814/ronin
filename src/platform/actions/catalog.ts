@@ -310,6 +310,28 @@ export const ACTIONS = {
         .describe('Uno por hilo listado, si la corrida atiende hilos'),
       summary: z.string().trim().min(1).max(2_000).describe('Una o dos líneas, en español'),
       status: z.enum(['done', 'needs-info']).optional().describe('Si la corrida lo pide: done si terminaste, needs-info si te detuviste a preguntar'),
+      // What a run that stops (needs-info) leaves for a person (#1189): kept
+      // in ronin's block, never as a comment on the issue.
+      waitingFor: z
+        .enum(['answer', 'task'])
+        .optional()
+        .describe(
+          'Con needs-info: answer si falta que una persona responda; task si falta que una persona haga algo que tú no puedes (qué y dónde, en summary)',
+        ),
+      questions: z
+        .array(
+          z.object({
+            text: z.string().trim().min(1).max(1_000).describe('La pregunta, en español y en palabras simples, con una frase de por qué importa'),
+            options: z
+              .array(z.string().trim().min(1).max(200))
+              .max(4)
+              .default([])
+              .describe('De dos a cuatro respuestas cortas que una persona podría elegir tal cual'),
+          }),
+        )
+        .max(5)
+        .optional()
+        .describe('Con needs-info y waitingFor answer: las preguntas para una persona'),
     }),
   },
   ...CHAT_ACTIONS,

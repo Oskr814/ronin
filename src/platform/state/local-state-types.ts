@@ -116,5 +116,16 @@ export interface BlockRecord {
   url: string;
   prUrl?: string;
   excerpt?: string;
+  // What a run that stopped left for a person (#1189): an answer (its
+  // questions, if it asked any) or something to do (a task). And the slice
+  // of a work with several that stopped.
+  waitingFor?: 'answer' | 'task';
+  questions?: BlockQuestion[];
+  slice?: { index: number; title: string };
   at: string;
+}
+
+export interface BlockQuestion {
+  text: string;
+  options: string[];
 }

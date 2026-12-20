@@ -150,6 +150,52 @@ describe('the notices under the head', () => {
     expect(screen.queryByRole('button', { name: 'Destrabar' })).toBeNull();
   });
 
+  describe('a run that stopped (#1189)', () => {
+    const url = 'https://github.com/acme/tienda/issues/41';
+    const slices = [
+      { index: 0, title: 'Leer pedidos', prNumber: 50, status: 'merged' as const },
+      { index: 1, title: 'Exportar a CSV', prNumber: 51, status: 'open' as const },
+    ];
+    const stopped = (block: Record<string, unknown>) =>
+      show({
+        item: { status: 'blocked', slices, block: { at: iso(60), reason: 'ronin necesita información para seguir con este issue', url, ...block } },
+      } as ItemRead);
+
+    it('names the slice that stopped and says what it reported, its questions apart', () => {
+      const { container } = stopped({
+        excerpt: 'Falta el permiso del bucket.',
+        waitingFor: 'answer',
+        questions: [{ text: '¿Dónde?', options: [] }],
+        slice: { index: 1, title: 'Exportar a CSV' },
+      });
+
+      expect(notices(container)).toEqual([
+        'Bloqueado hace 1h en la parte 2, Exportar a CSV. ronin necesita una respuesta para seguir.Falta el permiso del bucket.',
+      ]);
+      expect(screen.getByRole('button', { name: 'Exportar a CSV' })).not.toBeNull();
+    });
+
+    it('shows what it reported as the reason when it left no questions', () => {
+      const { container } = stopped({ excerpt: 'No se sabe qué columnas lleva el CSV.', waitingFor: 'answer' });
+
+      expect(notices(container)).toEqual(['Bloqueado hace 1h. No se sabe qué columnas lleva el CSV.']);
+    });
+
+    it('says what a person has to do, and that marking it done goes on from its PR', () => {
+      const { container } = stopped({
+        reason: 'Falta que alguien haga algo para seguir con este issue',
+        excerpt: 'Agregar el job a ci.yml.',
+        waitingFor: 'task',
+        slice: { index: 1, title: 'Exportar a CSV' },
+        prUrl: 'https://github.com/acme/tienda/pull/51',
+      });
+
+      expect(notices(container)[0]).toBe(
+        'Falta que alguien haga esto, desde hace 1h, en la parte 2, Exportar a CSV. Agregar el job a ci.yml.Al marcarlo como hecho, el trabajo sigue desde #51, sin rehacer la parte.',
+      );
+    });
+  });
+
   it('says who paused it and why, apart from the red of a block', () => {
     const { container } = show({ item: { paused: { by: 'ana-dev', at: iso(120), reason: 'Cambió la prioridad.' } } as ItemRead['item'] });
 

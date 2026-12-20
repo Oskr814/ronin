@@ -20,7 +20,7 @@ vi.mock('nodemailer', () => ({
 const recordBlock = vi.fn();
 vi.mock('../state/local-state.js', () => ({ recordBlock: (...args: unknown[]) => recordBlock(...args) }));
 
-const { notifyBlocker, blockedItemNumber, blockedItemKey, sendMail: sendOther } = await import('./notifier.js');
+const { notifyBlocker, blockerMailLines, blockedItemNumber, blockedItemKey, sendMail: sendOther } = await import('./notifier.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -75,6 +75,43 @@ describe('notifyBlocker', () => {
     const sending = sendOther({ to: 'persona@gmail.com', subject: 'Hola', text: 'Hola' });
 
     await expect(sending).rejects.toThrow(/no hay correo configurado/);
+  });
+});
+
+describe('notifyBlocker — what a run that stopped left (#1189)', () => {
+  const stop = {
+    issueUrl: 'https://x/issues/228',
+    reason: 'ronin necesita información para seguir con este issue',
+    excerpt: 'Falta el permiso del bucket.',
+    waitingFor: 'answer' as const,
+    questions: [{ text: '¿Dónde se guarda el CSV?', options: ['En el bucket', 'Se descarga'] }],
+    slice: { index: 1, title: 'Exportar a CSV' },
+    dashboardUrl: 'https://tablero.example.com/contoso/contoso/issues/228',
+  };
+
+  it('keeps its questions and its slice for the dashboard', async () => {
+    await notifyBlocker(stop);
+
+    expect(recordBlock).toHaveBeenCalledWith(
+      '228',
+      expect.objectContaining({ excerpt: 'Falta el permiso del bucket.', waitingFor: 'answer', questions: stop.questions, slice: stop.slice }),
+      expect.any(Number),
+    );
+  });
+
+  it('emails the slice, the questions with their answers, and sends to the tablero instead of the issue', () => {
+    const text = blockerMailLines(stop).join('\n');
+
+    expect(text).toContain('Parte: 2, Exportar a CSV');
+    expect(text).toContain('1. ¿Dónde se guarda el CSV?\n   (En el bucket · Se descarga)');
+    expect(text).toContain('Se responde en el tablero: https://tablero.example.com/contoso/contoso/issues/228');
+  });
+
+  it('asks to mark a task as done in the tablero', () => {
+    const text = blockerMailLines({ ...stop, waitingFor: 'task', questions: [] }).join('\n');
+
+    expect(text).toContain('Cuando esté hecho, márcalo en el tablero');
+    expect(text).not.toContain('Preguntas');
   });
 });
 

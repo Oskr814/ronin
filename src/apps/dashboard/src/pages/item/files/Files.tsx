@@ -104,8 +104,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   // The findings on the code (#1149): a big diff with some still to resolve starts open.
   const fxGo = (path: string, comment?: string, thread?: string) => nav.go(path, comment, thread);
   const fx = useFindingsView({ key, files: all, on: Boolean(data?.headSha), go: fxGo, failed: api.failed });
+  // A removed file starts folded too (#1182): its lines, all red, are a click away.
   const isFolded = (file: PrFile) =>
-    fold[file.path] ?? (viewed.has(file.path) || (file.additions + file.deletions > BIG_DIFF_LINES && !fx.pending.has(file.path)));
+    fold[file.path] ?? (viewed.has(file.path) || file.status === 'removed' || (file.additions + file.deletions > BIG_DIFF_LINES && !fx.pending.has(file.path)));
   const { latest, calls } = useCardCalls();
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
   const { go, shown, now } = nav;

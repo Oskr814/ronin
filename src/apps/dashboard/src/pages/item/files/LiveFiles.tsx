@@ -235,7 +235,12 @@ export function DraftFiles({
                 </div>
               )}
               {list.map((f) => (
-                <button key={f.live.path} className={`ffile${f.live.recent ? ' recent' : ''}`} data-path={f.live.path} onClick={() => go(f.live.path)}>
+                <button
+                  key={f.live.path}
+                  className={`ffile${f.live.recent ? ' recent' : ''}${f.live.status === 'removed' ? ' gone' : ''}`}
+                  data-path={f.live.path}
+                  onClick={() => go(f.live.path)}
+                >
                   <span className={`fst ${f.live.status}`} title={f.live.status}>
                     {FILE_STATUS[f.live.status] ?? '?'}
                   </span>
@@ -278,7 +283,12 @@ export function DraftFiles({
             const body = pr.patch ? diffRows(ctx, pr, []) : null;
             const rendered = f.content !== undefined && isMarkdown(f.path) && (modes.get(f.path) ?? 'code') === 'view';
             return (
-              <section key={f.path} className={`fcard${fold ? ' folded' : ''}${f.recent ? ' recent' : ''}`} id={fileAnchor(f.path)} data-file={f.path}>
+              <section
+                key={f.path}
+                className={`fcard${fold ? ' folded' : ''}${f.recent ? ' recent' : ''}${f.status === 'removed' ? ' gone' : ''}`}
+                id={fileAnchor(f.path)}
+                data-file={f.path}
+              >
                 <header>
                   <button
                     className="fold"
@@ -292,6 +302,7 @@ export function DraftFiles({
                     <span>{parts.length ? `${parts.join('/')}/` : ''}</span>
                     <b>{name}</b>
                   </span>
+                  {f.status === 'removed' && <span className="fgone">Eliminado</span>}
                   {f.tag && (
                     <span className="lv-req" title={f.tagTitle}>
                       {f.tag}

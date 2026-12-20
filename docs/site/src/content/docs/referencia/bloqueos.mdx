@@ -17,7 +17,8 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 | **Errores repetidos** | Procesar el issue falla varias veces seguidas con un error inesperado. |
 | **Plan vacío** | El plan de un spec terminó, o se cortó, sin dejar partes. Al destrabarlo, ronin vuelve a pedir el plan. |
 | **Partes huérfanas** | Quedan partes sin mergear y ningún pull request abierto. |
-| **Falta información** | A un issue asignado le falta contexto para actuar sin adivinar. Las preguntas quedan en un comentario del issue, numeradas y con respuestas sugeridas. |
+| **Falta información** | A un issue asignado, o a una parte, le falta contexto para actuar sin adivinar. Las preguntas quedan en ronin, con respuestas sugeridas: nada se comenta en el issue. |
+| **Falta una tarea** | Una parte necesita algo que ronin no puede hacer, como cambiar `.github/workflows/`. La franja dice qué y en qué pull request. |
 
 <Aside type="note">
 Un pedido que contradice el spec no bloquea: si trae una razón concreta lo aplica, y si no, responde por qué no.
@@ -35,11 +36,11 @@ Un pedido que contradice el spec no bloquea: si trae una razón concreta lo apli
 
 ## Qué ves y cómo destrabarlo
 
-El trabajo queda bloqueado en el tablero (en Linear y JIRA, el issue recibe la etiqueta `ronin:blocked`; en GitHub, el issue no cambia), y llega un email a quien eligió *Bloqueos* en [Ajustes → Notificaciones](/ronin/operar/ajustes/), con el link al issue y al pull request, el motivo en una oración y el detalle, como cuántos intentos lleva contra qué límite. Sin correo configurado (`GMAIL_USER` vacío, como en una instalación personal) no llega el email, y el motivo se ve igual en el tablero, en la ficha del issue y en **Necesitan tu atención**.
+El trabajo queda bloqueado en el tablero (en Linear y JIRA, el issue recibe la etiqueta `ronin:blocked`; en GitHub, el issue no cambia), y llega un email a quien eligió *Bloqueos* en [Ajustes → Notificaciones](/ronin/operar/ajustes/), con el link al issue y al pull request, el motivo en una oración y el detalle, como cuántos intentos lleva contra qué límite. Si una corrida se detuvo, también dice la parte, lo que reportó y sus preguntas, con el enlace al tablero, donde se responden. Sin correo configurado (`GMAIL_USER` vacío, como en una instalación personal) no llega el email, y el motivo se ve igual en el tablero, en la ficha del issue y en **Necesitan tu atención**.
 
 <Steps>
 
-1. Resuelve lo que falta. Si son preguntas, el tablero las muestra bajo la cabecera del issue, en cualquier pestaña, cada una con sus respuestas sugeridas y un cuadro para otra: **Mandar** destraba el issue con tus respuestas, en un solo paso, y ronin lo retoma con ellas. Quedan en ronin, no en GitHub. También puedes responder en el issue y destrabarlo después.
+1. Resuelve lo que falta. La franja dice qué reportó ronin y, en un trabajo con varias partes, en cuál se detuvo, con un enlace a ella; la página de esa parte muestra el mismo aviso. Si son preguntas, el tablero las muestra bajo la cabecera del issue, en cualquier pestaña, cada una con sus respuestas sugeridas y un cuadro para otra: **Mandar** destraba el issue con tus respuestas, en un solo paso, y ronin lo retoma con ellas. Quedan en ronin, no en GitHub ni en el tracker. Si es una tarea, la franja dice «Falta que alguien haga esto»: hazla y usa **Marcar como hecho**, que destraba sin rehacer la parte si su pull request ya está abierto.
 
 2. Destrábalo. En el tablero, un issue bloqueado muestra una franja bajo la cabecera, en cualquier pestaña, con el motivo y **Destrabar**: ronin lo retoma en ese momento. La respuesta es opcional; si el bloqueo se resolvió solo, destrábalo sin escribir nada. En Linear y JIRA, sacarle la etiqueta `ronin:blocked` también lo destraba.
 

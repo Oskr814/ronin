@@ -77,7 +77,7 @@ export function FileTree({
         return (
           <button
             key={f.path}
-            className={`ffile${seen ? ' seen' : ''}`}
+            className={`ffile${seen ? ' seen' : ''}${f.status === 'removed' ? ' gone' : ''}`}
             data-path={f.path}
             title={f.path}
             aria-current={f.path === shown}

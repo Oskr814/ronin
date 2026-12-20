@@ -73,7 +73,7 @@ export function pushRefusal(stderr: string): string | null {
   if (!remote) return null;
   const reason = /\((.+)\)\s*$/.exec(remote[0])?.[1]?.trim() ?? 'sin motivo';
   if (/workflows?`? (scope|permission)/i.test(reason)) {
-    return `GitHub no deja subir cambios a .github/workflows/ con el token de ronin, que no tiene permiso \`workflow\` (${reason}): no se subió nada. No es algo que puedas resolver: repórtalo con needs-info y deja el cambio en tu respuesta.`;
+    return `GitHub no deja subir cambios a .github/workflows/ con el token de ronin, que no tiene permiso \`workflow\` (${reason}): no se subió nada. No es algo que puedas resolver: repórtalo con needs-info y waitingFor "task", con el cambio que falta en summary.`;
   }
   return `GitHub rechazó la subida: ${reason}. No se subió nada.`;
 }

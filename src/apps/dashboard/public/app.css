@@ -1540,6 +1540,13 @@ select,
 .blockbar .btn-s {
   flex: none;
 }
+/* The slice that stopped (#1189): a link to its page. */
+.blockbar .why .lnk {
+  padding: 0;
+  color: var(--run);
+  font: inherit;
+  text-decoration: underline;
+}
 .last-err {
   padding: 0 var(--s-5) var(--s-3);
   color: var(--crit);
@@ -5014,6 +5021,22 @@ table.fdiff tr.fthreads td {
 .ffile.seen .nm,
 .ffile.seen .fbadges {
   opacity: 0.55;
+}
+/* A removed file (#1182): crossed out in the tree and in its card, which says so. */
+.ffile.gone .nm,
+.fcard.gone > header .p b {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--crit) 60%, transparent);
+}
+.fcard > header .fgone {
+  flex: none;
+  padding: 0 var(--s-2);
+  border: 1px solid color-mix(in srgb, var(--crit) 45%, transparent);
+  border-radius: 999px;
+  color: var(--crit);
+  font-size: 11.5px;
+  line-height: 18px;
+  white-space: nowrap;
 }
 .ftool .hint-c {
   font-size: 12px;

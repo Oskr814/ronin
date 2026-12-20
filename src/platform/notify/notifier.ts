@@ -5,6 +5,7 @@ import { config } from '../config/config.js';
 import { log } from '../logger.js';
 import { recipientsFor } from './notifications.js';
 import { recordBlock } from '../state/local-state.js';
+import type { BlockRecord } from '../state/local-state-types.js';
 
 const BLOCK_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
@@ -46,6 +47,11 @@ export interface BlockerNotification {
   reason: string;
   cause?: BlockCause;
   excerpt?: string;
+  waitingFor?: BlockRecord['waitingFor'];
+  questions?: BlockRecord['questions'];
+  slice?: BlockRecord['slice'];
+  // The item in the tablero, for the email to send there.
+  dashboardUrl?: string;
 }
 
 function transport() {
@@ -142,18 +148,16 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
         url: notification.issueUrl,
         ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
         ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
+        ...(notification.waitingFor ? { waitingFor: notification.waitingFor } : {}),
+        ...(notification.questions?.length ? { questions: notification.questions } : {}),
+        ...(notification.slice ? { slice: notification.slice } : {}),
         at: new Date().toISOString(),
       },
       BLOCK_MAX_AGE_MS,
     ).catch((error) => log.error('notifyBlocker: no se pudo guardar el motivo en el estado local', error));
   }
 
-  const lines = [
-    `Motivo: ${notification.reason}`,
-    `Issue: ${notification.issueUrl}`,
-    notification.prUrl ? `Pull request: ${notification.prUrl}` : null,
-    notification.excerpt ? `\n${notification.excerpt}` : null,
-  ].filter((line): line is string => line !== null);
+  const lines = blockerMailLines(notification);
 
   // Personal mode without email (#503): the dashboard shows the block.
   if (!mailEnabled()) return;
@@ -171,4 +175,24 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
   } catch (error) {
     log.error(`notifyBlocker: no se pudo enviar el email para "${notification.reason}"`, error);
   }
+}
+
+// The email's text: the reason, where, and what's needed (#1189): the
+// questions with their suggested answers, and the tablero, where it's
+// answered.
+export function blockerMailLines(notification: BlockerNotification): string[] {
+  const { slice, questions = [] } = notification;
+  return [
+    `Motivo: ${notification.reason}`,
+    slice ? `Parte: ${slice.index + 1}, ${slice.title}` : null,
+    `Issue: ${notification.issueUrl}`,
+    notification.prUrl ? `Pull request: ${notification.prUrl}` : null,
+    notification.excerpt ? `\n${notification.excerpt}` : null,
+    questions.length
+      ? `\nPreguntas:\n${questions.map((q, i) => `${i + 1}. ${q.text}${q.options.length ? `\n   (${q.options.join(' · ')})` : ''}`).join('\n')}`
+      : null,
+    notification.dashboardUrl
+      ? `\n${notification.waitingFor === 'task' ? 'Cuando esté hecho, márcalo en el tablero' : 'Se responde en el tablero'}: ${notification.dashboardUrl}`
+      : null,
+  ].filter((line): line is string => line !== null);
 }
