@@ -104,15 +104,6 @@ export function roninByFile(entries: RoninEntry[]): Map<string, number> {
   return by;
 }
 
-// The entries by file, in the order of the files, those from the preview last.
-export function roninGroups(entries: RoninEntry[], order: string[]): Array<[string | null, RoninEntry[]]> {
-  const by = new Map<string | null, RoninEntry[]>();
-  for (const e of entries) by.set(e.path, [...(by.get(e.path) ?? []), e]);
-  const rank = (p: string | null) => (p === null ? Infinity : order.indexOf(p) === -1 ? order.length : order.indexOf(p));
-
-  return [...by].sort(([a], [b]) => rank(a) - rank(b));
-}
-
 // The lines something was asked about, on a file: the diff marks them.
 export function askedLines(entries: RoninEntry[], path: string): Set<number> {
   const lines = new Set<number>();

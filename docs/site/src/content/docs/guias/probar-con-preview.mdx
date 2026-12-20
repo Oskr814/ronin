@@ -129,14 +129,14 @@ Lo que conviene saber:
 - **Las tarjetas:** desde la preview se confirman las de la preview, como bajarla. Las demás (aprobar, mergear, responder un comentario) dicen **Se confirma en el tablero ↗**: la página de la preview corre el código del pull request.
 - **También ajusta los datos de la preview,** en cualquiera de los dos modos ([Cambiar los datos de la preview](#cambiar-los-datos-de-la-preview)).
 - **También abre issues:** «crea un issue para…» en el chat abre uno en el tracker del repositorio, con la página y la conversación, como se cuenta en [Pedirle un issue](/ronin/guias/revisar-un-pr/#preguntar-sobre-unas-líneas).
-- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en el panel de la preview, y en la lista **ronin · N** de Archivos, y se envían o se descartan desde ahí.
+- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en el panel de la preview, y se envían o se descartan desde ahí o desde la barra de arriba de Archivos.
 - **La preview es de quien la levantó:** solo esa persona pide cambios desde el chat de la preview, en **Cambiar**. Si otra persona la vuelve a levantar, pasa a ser de ella. Las demás personas que pueden escribir en el repositorio (el permiso de acciones) leen la conversación y preguntan, en **Preguntar**, y la caja dice de quién es la preview; quien no tiene ese permiso ve el chat en solo lectura. Desde el chat del tablero, **Cambiar** sigue como siempre. Quien abre la URL a mano, sin pasar por el tablero, ve la preview como siempre, sin el chat. Como en el tablero, una persona a la vez tiene cambios sin enviar en un pull request: si es otra, el chat lo dice y solo deja preguntar.
 - **Con cambios sin enviar,** la URL muestra la aplicación con ellos, no como está el pull request.
 - **Un pedido cuenta como uso:** la hora de la preview vuelve a correr desde ahí, así que no se pausa mientras alguien trabaja en ella. Cuando se pausa o se baja, el chat se va con ella, y vuelve cuando se reanuda.
 - **El agente es el del chat,** con su modelo y su esfuerzo (la tarea `chat` en [Ajustes](/ronin/operar/ajustes/)), y ronin hace el commit de cada pedido.
 - **Los cambios esperan** a que su dueño los envíe o los descarte, sin límite de tiempo. Si una corrida de ronin necesita el pull request, pasan a una rama aparte, la del pull request con `-vivo` al final, y su dueño los trae de vuelta o los descarta después.
 - **Los pull requests que vienen de un fork** no tienen chat: su código no corre aquí.
-- **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en el panel de la preview hasta que su dueño los aplica al pull request o los descarta. Lo pedido desde la preview antes de que fuera la conversación del issue sigue en la lista **ronin · N** de Archivos.
+- **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en el panel de la preview hasta que su dueño los aplica al pull request o los descarta.
 - **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
 
 ## Sigue al pull request sola

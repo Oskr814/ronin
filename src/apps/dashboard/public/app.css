@@ -13331,64 +13331,6 @@ select.cv-pill {
   margin: var(--s-3) var(--s-4) 0;
   scroll-margin-top: var(--s-7);
 }
-/* What was asked of ronin in the PR, by file (#960): behind «ronin · N», where the changes' panel was. */
-.fdiffs > .dthread.rn-panel {
-  margin: var(--s-3) var(--s-4) 0;
-  max-width: none;
-  scroll-margin-top: var(--s-7);
-}
-.rn-panel .rn-list {
-  padding-bottom: var(--s-2);
-}
-.rn-panel .rn-file {
-  padding: var(--s-2) var(--s-3) 0;
-  font:
-    12px 'JetBrains Mono',
-    monospace;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: rtl;
-  text-align: left;
-}
-.rn-panel .rn-it {
-  display: grid;
-  grid-template-columns: 76px 112px minmax(0, 1fr) auto;
-  gap: var(--s-2);
-  align-items: baseline;
-  width: 100%;
-  padding: var(--s-1) var(--s-3);
-  border-radius: 5px;
-  font-size: 12.5px;
-  text-align: left;
-}
-.rn-panel .rn-it:hover {
-  background: var(--hover);
-}
-.rn-panel .rn-it .rt {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ink);
-}
-.rn-panel .rn-it .rl {
-  white-space: nowrap;
-  font:
-    11.5px 'JetBrains Mono',
-    monospace;
-  color: var(--muted);
-}
-.kindc {
-  justify-self: start;
-  padding: 0 var(--s-1);
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  font:
-    10.5px 'JetBrains Mono',
-    monospace;
-  color: var(--muted);
-}
 /* A question to ronin and what came after (#898): each turn, the question and its answers, one after the other. */
 .dthread.asked .turn + .turn > .tc:first-child {
   border-top: 1px solid var(--rule);
