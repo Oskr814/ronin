@@ -12359,6 +12359,13 @@ html.ws-change .bar-s {
 .cv > .chat {
   padding-bottom: var(--s-5);
 }
+/* Under it, the box fixed at the foot: it stands 16 px up from the bottom
+   (its sticky bottom) and its shadow's ring of the page's background covers
+   12 px more. Without this room, at the end of the conversation the ring
+   covered the bottom border of the last card (#1168). */
+.cv > .chat:has(+ .chat-composer) {
+  padding-bottom: calc(var(--s-4) + var(--s-5));
+}
 /* A new one: the box in the middle, under a title, and the suggestions below. */
 .cv.cv-new {
   justify-content: center;
