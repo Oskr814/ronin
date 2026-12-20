@@ -45,6 +45,25 @@ export interface AskedAction {
   app?: unknown;
   // The branch Delegar a ronin starts from (#1040).
   base?: string;
+  // A preview up brought up again from scratch (#1073).
+  fresh?: boolean;
+}
+
+// Said to whoever asks for a preview that's up on the last commit (#1073).
+const PREVIEW_UP = 'La preview ya está arriba en el último commit. Se pueden ajustar sus datos, o levantarla de cero.';
+
+// Asked for a preview that's up without saying from scratch, its data
+// stays (#1073): what's written goes to it, and with nothing written
+// there's nothing to bring up. Another app, or one that couldn't follow the
+// last commit, is brought up.
+function askedPreview(actions: ActionView[], asked: ActionView, text: string, app: string): ActionView {
+  if (!asked.rebuilds || (asked.apps && app !== asked.app)) return asked;
+
+  const data = actions.find((a) => a.id === 'preview-data');
+  if (text && data) return data;
+  if (asked.rebuilds.current) throw new ActionError(PREVIEW_UP);
+
+  return asked;
 }
 
 export interface RunActionDeps {
@@ -60,7 +79,7 @@ export async function runAction(
   ref: ItemRef,
   actions: ActionView[],
   session: Session,
-  { id, text: rawText, app: rawApp, base: rawBase }: AskedAction,
+  { id, text: rawText, app: rawApp, base: rawBase, fresh }: AskedAction,
   { wake, post = postAsPerson, close = closeIssueAs, rerun = rerunAsPerson }: RunActionDeps = {},
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = actions.find((a) => a.id === id);
@@ -95,7 +114,11 @@ export async function runAction(
     log.info(`tablero: ${session.login} ${pause ? 'pausó' : 'reanudó'} ${name} en ${entry.productRepo}`);
     return {};
   }
-  if (action.direct && action.target !== undefined) return askRonin(entry, { ...action, target: action.target }, session.login, text, app, wake, ref);
+  if (action.direct && action.target !== undefined) {
+    const asked = action.id === 'preview' && !fresh ? askedPreview(actions, action, text, app) : action;
+
+    return askRonin(entry, { ...asked, target: action.target }, session.login, text, app, wake, ref, fresh);
+  }
   // What's done to a work of another tracker (B5c): no number, no comment.
   if (action.target === undefined) {
     if (ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');

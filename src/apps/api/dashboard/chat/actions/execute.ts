@@ -37,7 +37,17 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return commentFor(person, item, input.on, input.body);
     // Levantar with what to prepare, as the page's dialog sends it (#1082).
     case 'preview':
-      return itemActionFor(person, item, { action: 'preview', ...(appOf ? { app: appOf } : {}), ...(str(input.text) ? { text: input.text } : {}) }, wake);
+      return itemActionFor(
+        person,
+        item,
+        {
+          action: 'preview',
+          ...(appOf ? { app: appOf } : {}),
+          ...(str(input.text) ? { text: input.text } : {}),
+          ...(input.fresh === true ? { fresh: true } : {}),
+        },
+        wake,
+      );
     case 'preview-stop':
       return itemActionFor(person, item, { action: row.action, ...(appOf ? { app: appOf } : {}) }, wake);
     case 'assign':

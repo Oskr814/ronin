@@ -13,6 +13,8 @@ import type { Slice } from '@platform/integrations/github/checklist.js';
 export type ActionId =
   | 'resolve-conflicts'
   | 'preview'
+  // What's asked of the data of a preview up (#1073).
+  | 'preview-data'
   | 'preview-stop'
   | 'auto-merge-on'
   | 'auto-merge-off'
@@ -85,6 +87,10 @@ export interface ActionView {
   // For Reemplazar and Desvincular (#956): the issue's pull requests linked
   // by hand, to pick which (a merged one has no title: it isn't read).
   linked?: Array<{ number: number; title: string; branch: string; author: string; draft: boolean }>;
+  // Levantar with the preview up (#1073): it starts over, with a new base
+  // and data. `current`: it's on the last commit, so there's nothing to
+  // bring up to date.
+  rebuilds?: { current: boolean };
   // The one that fits what the item is waiting for.
   primary?: boolean;
   // The comment that will be left, shown before it's sent; with text, `…` stands for it.

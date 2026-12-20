@@ -64,6 +64,7 @@ const ICONS: Record<string, string> = {
 };
 const ICON_OF: Record<string, string> = {
   preview: 'preview',
+  'preview-data': 'preview',
   'preview-stop': 'preview',
   'preview-update': 'preview',
   'preview-vars': 'preview',
@@ -88,6 +89,7 @@ export const Icon = ({ name, tone = '' }: { name: string; tone?: string }) => (
 const app = (c: ItemCommand) => (typeof c.args.app === 'string' ? ` de ${c.args.app}` : '');
 const ASKED: Record<string, (c: ItemCommand) => string> = {
   preview: (c) => `la preview${app(c)}`,
+  'preview-data': () => 'ajustar los datos de la preview',
   'preview-stop': () => 'bajar la preview',
   'preview-update': () => 'la preview al último commit',
   'preview-vars': () => 'reiniciar la preview con otras variables',

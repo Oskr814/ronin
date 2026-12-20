@@ -248,6 +248,18 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     ]);
   });
 
+  it('brings a preview up from scratch only when the person asks for it (#1073)', async () => {
+    // Arrange
+    page.actions = [listed('preview', { apps: ['web'], app: 'web' })];
+
+    // Act
+    const up = await asked('preview.up', { fresh: true });
+
+    // Assert
+    expect(up.status).toBe('done');
+    expect((acts.itemActionFor.mock.calls[0] as unknown[])[2]).toEqual({ action: 'preview', app: 'web', fresh: true });
+  });
+
   it('brings a preview up with the data to prepare, as the page’s dialog sends it (#1082)', async () => {
     // Arrange
     page.actions = [listed('preview', { apps: ['web'], app: 'web' })];

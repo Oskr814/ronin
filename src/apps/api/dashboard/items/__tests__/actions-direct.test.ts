@@ -68,7 +68,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
 
   it('is offered as asked to ronin, not as a comment', () => {
     const actions = listActions(REF, gh([{ prNumber: 849, appName: 'webapp', url: '', sha: 'abc' }]), DETAIL, 'ana-dev');
-    expect(actions.filter((a) => a.direct).map((a) => a.id)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-on']);
+    expect(actions.filter((a) => a.direct).map((a) => a.id)).toEqual(['resolve-conflicts', 'preview-data', 'preview', 'preview-stop', 'auto-merge-on']);
   });
 
   it('keeps the command and launches its worker with it, writing nothing on GitHub; asked again, gives the first', async () => {
@@ -108,6 +108,55 @@ describe.skipIf(!TEST_DATABASE_URL)('a preview asked straight to ronin', () => {
     const again = await runAction(ENTRY, REF, gh(), DETAIL, { login: 'beto-dev', token: 't' }, 'preview', '', post, ['webapp', 'backoffice'], 'backoffice');
     expect(again).toMatchObject({ existing: true, command: { id: first.command!.id, requestedBy: 'ana-dev' } });
     expect(launchPreviewWorker).toHaveBeenCalledTimes(1);
+  });
+
+  // #1073: a preview up keeps its data unless someone asks for it from scratch.
+  describe('with the preview up', () => {
+    const UP = { prNumber: 849, appName: 'webapp', url: '', sha: 'abc' };
+    const ana = { login: 'ana-dev', token: 't' };
+    const ask = (id: string, text: string, opts: { app?: string; fresh?: boolean; held?: boolean } = {}) => {
+      const up = { ...UP, ...(opts.held ? { held: { sha: 'def', reason: 'cambió el compose' } } : {}) };
+      const none = undefined;
+
+      return runAction(ENTRY, REF, gh([up]), DETAIL, ana, id, text, vi.fn(), ['webapp', 'backoffice'], opts.app, none, none, none, none, opts.fresh);
+    };
+
+    it('adjusts its data with what is asked, each request on its own', async () => {
+      // Act
+      const first = await ask('preview-data', 'un pedido vencido');
+      const second = await ask('preview-data', 'borra al cliente demo');
+
+      // Assert
+      expect(first.command).toMatchObject({ kind: 'preview-data', args: { text: 'un pedido vencido' } });
+      expect(second.existing).toBe(false);
+      expect(launchPreviewWorker.mock.calls.map(([request]) => request)).toEqual([
+        { repo: 'acme/product', prNumber: 849, action: 'data', text: 'un pedido vencido', command: first.command!.id },
+        { repo: 'acme/product', prNumber: 849, action: 'data', text: 'borra al cliente demo', command: second.command!.id },
+      ]);
+    });
+
+    it('adjusts them too when the preview is asked again with words', async () => {
+      const { command } = await ask('preview', 'un pedido vencido', { app: 'webapp' });
+
+      expect(command).toMatchObject({ kind: 'preview-data' });
+      expect(launchPreviewWorker).toHaveBeenCalledWith(expect.objectContaining({ action: 'data', text: 'un pedido vencido' }));
+    });
+
+    it('says it is up when asked again without words', async () => {
+      await expect(ask('preview', '', { app: 'webapp' })).rejects.toThrow('La preview ya está arriba en el último commit');
+      expect(launchPreviewWorker).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['asked from scratch', { app: 'webapp', fresh: true }, 'con 40 pedidos'],
+      ['asked for another app', { app: 'backoffice' }, ''],
+      ['it could not follow the last commit', { app: 'webapp', held: true }, ''],
+    ])('brings it up from scratch when %s', async (_why, opts, text) => {
+      const { command } = await ask('preview', text, opts);
+
+      expect(command).toMatchObject({ kind: 'preview' });
+      expect(launchPreviewWorker).toHaveBeenCalledWith(expect.objectContaining({ action: 'up', fresh: true }));
+    });
   });
 
   it('takes a preview down the same way', async () => {

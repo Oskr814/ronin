@@ -128,6 +128,7 @@ describe('listActions', () => {
 
     expect(actions.find((a) => a.id === 'preview')).toMatchObject({ label: 'Reanudar la preview', help: expect.stringContaining('con sus datos') });
     expect(ids(actions)).not.toContain('live-edit');
+    expect(ids(actions)).not.toContain('preview-data');
     expect(actions.find((a) => a.id === 'preview-stop')?.help).toContain('pausada');
   });
 
@@ -138,7 +139,17 @@ describe('listActions', () => {
       { fetchedAt: '', pr: discussion(849, { autoMerge: true }) },
       'Oskr814',
     );
-    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'preview-stop', 'auto-merge-off', 'approve', 'request-changes', 'close-pr', 'comment']);
+    expect(ids(actions)).toEqual([
+      'resolve-conflicts',
+      'preview-data',
+      'preview',
+      'preview-stop',
+      'auto-merge-off',
+      'approve',
+      'request-changes',
+      'close-pr',
+      'comment',
+    ]);
     expect(actions[0].primary).toBe(false);
   });
 

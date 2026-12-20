@@ -196,6 +196,7 @@ export interface AskedAction {
   pr?: number;
   old?: number;
   base?: string;
+  fresh?: boolean;
 }
 
 type Ctx = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
@@ -232,7 +233,7 @@ async function askPending(person: Person, ctx: Ctx, asked: AskedAction, wake: Wa
 
 // One of the item's actions, as the person; `wake` starts its run now.
 export async function itemActionFor(person: Person, id: string, asked: AskedAction, wake?: Wake) {
-  const { action, text, app, repo, pr, old, base } = asked;
+  const { action, text, app, repo, pr, old, base, fresh } = asked;
   const ctx = await itemContext(person.access, id);
   if (!ctx) throw new DomainError(NO_ITEM.error, { status: 404 });
   const own = ctx.entry.productRepo;
@@ -263,7 +264,7 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
       ? await noteClosing(own, ctx.ref.kind === 'work' ? { work: ctx.ref.tracker.id } : { issue: ctx.ref.number }, reason, person.session.login)
       : null;
   try {
-    const done = await runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base }, { wake });
+    const done = await runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base, fresh }, { wake });
     // The next read shows the comment and whatever the action changed.
     expireItem(own, refNumbers(ctx.ref), { files: false });
     // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.

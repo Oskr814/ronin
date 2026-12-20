@@ -84,7 +84,8 @@ const DONE_STEPS: Record<string, string> = {
   'reply-comment': 'Sumó las respuestas a tu revisión pendiente',
   // Its findings come later: ronin says how many when the analysis ends (#1149).
   analyze: 'Pidió el análisis del pull request',
-  preview: 'Levantó la preview',
+  // Up, resumed, or its data adjusted when it was up already (#1073).
+  preview: 'Pidió la preview',
   'preview-stop': 'Bajó la preview',
   // With the person's answer (#1085): a card, without one, ends on its click.
   unblock: 'Anotó tu respuesta y retomó el trabajo',

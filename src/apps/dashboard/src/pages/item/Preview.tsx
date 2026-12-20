@@ -266,7 +266,9 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
   if (preparing)
     body = (
       <p className="m">
-        ronin está preparando los datos que piden los pasos de prueba {w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.
+        {data && !('error' in data)
+          ? 'ronin está ajustando los datos. Mientras tanto, la aplicación se abre con los que ya tenía.'
+          : `ronin está preparando los datos que piden los pasos de prueba ${w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.`}
       </p>
     );
   else if (!data) return null;
@@ -274,8 +276,8 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
   else if (data.seedOnly)
     body = (
       <p className="m">
-        Los pasos de prueba {w.change.of} piden solo los seeds base: no se prepararon datos. Si hace falta algo más, se pide en el chat de la preview o al
-        levantarla de nuevo.
+        Los pasos de prueba {w.change.of} piden solo los seeds base: no se prepararon datos. Si hace falta algo más, se pide en el chat de la preview o con
+        Ajustar los datos de la preview, en Acciones.
       </p>
     );
   else if (!data.preparado.length && !data.noPreparado.length) {

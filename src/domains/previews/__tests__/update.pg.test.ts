@@ -41,7 +41,8 @@ vi.mock('../preview/checkout.js', () => ({
   },
 }));
 
-const { parseDataDecision, planInPlaceUpdate, reloadPreviewVars, renderPreviewUpdated, resumePreview, updatePreview } = await import('../preview.js');
+const { adjustPreviewData, alreadyUp, parseDataDecision, planInPlaceUpdate, reloadPreviewVars, renderPreviewUpdated, resumePreview, updatePreview } =
+  await import('../preview.js');
 const { readPreviewOf, writePreview } = await import('../preview/state.js');
 const { changePreviewVars } = await import('@domains/runtime/preview-vars.js');
 
@@ -373,6 +374,21 @@ describe('updatePreview — data', () => {
     expect(state.data).toEqual({ preparado: ['Cliente demo con 30 catálogos', '3 catálogos vencidos'], noPreparado: ['un cliente sin email'] });
   });
 
+  // #1073: what someone asks of the data has a run of its own (adjust.ts);
+  // this one has no stack, and only says whether the commits need more.
+  it('never hands the request of whoever tries it to the cheap model', async () => {
+    // Arrange
+    await writePreview({ ...(await stateOf()), instruction: 'el enlace del invitado da un error' });
+    runAgentTask.mockResolvedValueOnce('{"completar": false, "motivo": "solo cambia un estilo"}');
+    const sha = await pushPr({ 'apps/web/page.tsx': 'b' });
+
+    // Act
+    await updatePreview(7, head(sha));
+
+    // Assert
+    expect(JSON.stringify(runAgentTask.mock.calls[0][0])).not.toContain('el enlace del invitado');
+  });
+
   it('asks nothing when the earlier preparation left no data to build on', async () => {
     await rm(dataPath());
     const sha = await pushPr({ 'apps/web/page.tsx': 'b' });
@@ -389,6 +405,88 @@ describe('updatePreview — data', () => {
 
     expect(update).toMatchObject({ kind: 'in-place', sha });
     expect(update).not.toHaveProperty('data');
+  });
+});
+
+// #1073: what's asked of the data of a preview up, on the stack it has.
+describe('adjustPreviewData', () => {
+  const before = { preparado: ['Invitado pendiente'], noPreparado: ['Un cliente sin email'] };
+  const ask = (text = 'el invitado va en la sucursal norte') => adjustPreviewData(7, head(first), text);
+
+  beforeEach(async () => {
+    await writePreview({ ...(await stateOf()), data: before });
+  });
+
+  it('corrects the data it has with the stack, without running any step of the app', async () => {
+    // Arrange
+    const answer = { ajustado: ['Pasé el invitado a la sucursal norte'], preparado: ['Invitado pendiente en la sucursal norte'], noPreparado: [] };
+    runAgentTask.mockImplementationOnce(async () => {
+      expect((await stateOf()).preparing).toBe(true);
+
+      return JSON.stringify(answer);
+    });
+
+    // Act
+    const data = await ask();
+
+    // Assert
+    expect(appRerun).toHaveBeenCalledExactlyOnceWith(previewDir(), expect.anything(), [], {});
+    expect(runAgentTask).toHaveBeenCalledTimes(1);
+    expect(runAgentTask.mock.calls[0][0]).toMatchObject({
+      type: 'prepare-preview-data',
+      adjust: 'el invitado va en la sucursal norte',
+      previous: before,
+      app: { exec: expect.any(Function) },
+    });
+    expect(data).toEqual(answer);
+    const kept = { preparado: answer.preparado, noPreparado: [] };
+    expect(await stateOf()).toMatchObject({ sha: first, data: kept });
+    expect((await stateOf()).preparing).toBeUndefined();
+    expect(JSON.parse(await readFile(join(previewDir(), '.ronin-app', 'preview-data.json'), 'utf8'))).toEqual(kept);
+  });
+
+  it('keeps the data it had when the run fails', async () => {
+    // Arrange
+    runAgentTask.mockRejectedValueOnce(new Error('se acabó el tiempo'));
+
+    // Act
+    const data = await ask();
+
+    // Assert
+    expect(data).toEqual({ error: 'se acabó el tiempo' });
+    expect((await stateOf()).data).toEqual(before);
+    expect((await stateOf()).preparing).toBeUndefined();
+  });
+
+  it('is null when the preview is not up', async () => {
+    // Arrange
+    await writePreview({ ...(await stateOf()), status: 'paused' });
+
+    // Act
+    const data = await ask();
+
+    // Assert
+    expect(data).toBeNull();
+    expect(runAgentTask).not.toHaveBeenCalled();
+  });
+});
+
+describe('alreadyUp (#1073)', () => {
+  const state = async () => ({ ...(await stateOf()), args: 'web\n\nun pedido vencido' });
+
+  it('is a preview asked again while up on the same commit', async () => {
+    expect(alreadyUp(await state(), first)).toBe(true);
+    expect(alreadyUp(await state(), first, 'web\n\nun pedido vencido')).toBe(true);
+  });
+
+  it('is not one to bring up to date, paused, or asked for something else', async () => {
+    const up = await state();
+
+    expect(alreadyUp(null, first)).toBe(false);
+    expect(alreadyUp({ ...up, status: 'paused' }, first)).toBe(false);
+    expect(alreadyUp(up, 'bbbbbbb')).toBe(false);
+    expect(alreadyUp({ ...up, held: { sha: 'bbbbbbb', reason: 'cambió el compose' } }, first)).toBe(false);
+    expect(alreadyUp(up, first, 'admin')).toBe(false);
   });
 });
 

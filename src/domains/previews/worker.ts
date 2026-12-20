@@ -10,7 +10,11 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import {
   acquirePreviewLock,
+  adjustPreviewData,
+  alreadyUp,
   releasePreviewLock,
+  renderDataAdjusted,
+  renderPreviewAlreadyUp,
   renderPreviewData,
   renderPreviewFailed,
   renderPreviewReady,
@@ -107,7 +111,22 @@ async function vars(): Promise<void> {
   }
 }
 
+// What someone asks of its data (#1073), on the app as it is.
+async function adjustData(text: string): Promise<void> {
+  const adjusted = await adjustPreviewData(request.prNumber, await readPreviewChange(request.prNumber), text);
+  if (!adjusted) {
+    await reply('La preview ya no está arriba: sus datos se ajustan cuando vuelva a estarlo.', true);
+    return;
+  }
+
+  await reply(renderDataAdjusted(adjusted), 'error' in adjusted);
+}
+
 async function run(): Promise<void> {
+  if (request.action === 'data') {
+    await adjustData(request.text);
+    return;
+  }
   if (request.action === 'vars') {
     await vars();
     return;
@@ -130,11 +149,17 @@ async function run(): Promise<void> {
     await reply('No levanto previews de pull requests que vienen de un fork: su código no corre en el runner.', true);
     return;
   }
+  const current = await readPreviewOf(request.prNumber);
+  const args = request.args?.trim() || undefined;
+  // Up already, and nobody asked for a new base: its data stays (#1073).
+  if (!request.fresh && alreadyUp(current, pr.headSha, args)) {
+    await reply(renderPreviewAlreadyUp(current!));
+    return;
+  }
+
   // A paused one comes back with its data (#898, part 4), unless what's
   // asked of it is different.
-  const paused = await readPreviewOf(request.prNumber);
-  const args = request.args?.trim() || undefined;
-  if (paused?.status === 'paused' && (!args || args === paused.args)) {
+  if (!request.fresh && current?.status === 'paused' && (!args || args === current.args)) {
     await reply(`⏳ Reanudando la preview con sus datos, en \`${pr.headSha.slice(0, 7)}\`. Te aviso aquí cuando esté.`);
     const resumed = await resumePreview(request.prNumber, pr);
     if (resumed) {
@@ -176,8 +201,10 @@ async function main(): Promise<void> {
   try {
     await withCommands(command ? [command] : [], () =>
       withProductRepo(request.repo, async () => {
-        // New variables wait for whoever has it: it may have read the ones before.
-        const locked = request.action === 'vars' ? await waitPreviewLock(request.prNumber) : await acquirePreviewLock(request.prNumber);
+        // New variables wait for whoever has it: it may have read the ones
+        // before. So does what's asked of the data, which isn't lost.
+        const locked =
+          request.action === 'vars' || request.action === 'data' ? await waitPreviewLock(request.prNumber) : await acquirePreviewLock(request.prNumber);
         if (!locked) {
           // The update that holds the lock reads the PR's head again before it
           // lets go (see update), so this commit isn't lost.

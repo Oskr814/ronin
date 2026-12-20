@@ -40,6 +40,19 @@ export function parsePreviewData(raw: string): { preparado: string[]; noPreparad
   return { preparado: stringLines(parsed.preparado), noPreparado: stringLines(parsed.noPreparado), ...(base.length ? { base } : {}) };
 }
 
+// What adjusting the data answers (adjust.ts): what changed, and the data
+// as it is now.
+export function parseAdjustedData(raw: string): { ajustado: string[]; preparado: string[]; noPreparado: string[] } {
+  const { preparado, noPreparado } = parsePreviewData(raw);
+
+  return { ajustado: stringLines(answerObject(raw)?.ajustado), preparado, noPreparado };
+}
+
+// What a run learned of the app, on the commit it worked on (#437).
+export async function keepLearned(appName: string, raw: string, commit: string): Promise<void> {
+  await saveLearned(appName, parseLearned(answerObject(raw)?.bitacora), { commit, use: 'previews' });
+}
+
 // The JSON object of an answer: all of it, or from its first { to its last }.
 const answerObject = (raw: string) => parseJsonObject(raw) ?? parseJsonObject(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
 
@@ -54,7 +67,7 @@ const parseJsonObject = (raw: string): Record<string, unknown> | undefined => {
 
 // The app's bitácora for a preview's run, when its previews use it (#437):
 // the index, and in `dir` the detail.
-async function knowledgeForPreview(appName: string, dir?: string): Promise<{ knowledge?: KnowledgeForRun }> {
+export async function knowledgeForPreview(appName: string, dir?: string): Promise<{ knowledge?: KnowledgeForRun }> {
   const knowledge = await knowledgeForRun(appName, dir, 'previews');
   return knowledge ? { knowledge } : {};
 }
@@ -80,11 +93,11 @@ export async function withOutputDir<T>(prNumber: number, kind: string, run: (dir
 // The app's stack for app.exec. What a container writes in the checkout
 // goes back to the agent's user, when the checkout is its own; what comes
 // back has none of the values of the preview's variables.
-async function previewStack(dir: string, prNumber: number) {
+export async function previewStack(dir: string, prNumber: number) {
   return appStack(dir, await checkoutAgent(dir), () => previewVarsOf(prNumber));
 }
 
-function describeServices(ctx: TemplateContext): string {
+export function describeServices(ctx: TemplateContext): string {
   const compose = Object.entries(ctx.ports).flatMap(([service, byTarget]) =>
     Object.entries(byTarget).map(([target, port]) => `- ${service}:${target} → http://127.0.0.1:${port}`),
   );
@@ -138,7 +151,7 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
 }
 
 // The cheat sheet ronin appends to its own PRs says nothing about the data.
-const ownBody = (body: string) => body.split(HELP_FOOTER_MARKER)[0];
+export const ownBody = (body: string) => body.split(HELP_FOOTER_MARKER)[0];
 
 // The data of a new preview that needs no agent (dataPlan): «Cómo probar»
 // asks for nothing beyond the base seed and nobody asked for more after
@@ -147,6 +160,15 @@ export function seedOnlyData(body: string, instruction?: string): PreviewData | 
   const plan = dataPlan(ownBody(body), { ...(instruction ? { instruction } : {}), always: config.previewPrepareDataAlways });
 
   return plan.kind === 'seed' ? { preparado: [], noPreparado: [], seedOnly: true } : null;
+}
+
+// What the PR changes against its base, or since the commit `from`.
+export async function prDiff(pr: Pick<PreviewChange, 'base' | 'headSha'>, from?: string): Promise<{ mergeBase: string; stat: string }> {
+  const git = async (...args: string[]) => (await host().exec('git', args, { cwd: activeRepo().productRepoPath })).stdout.trim();
+  if (!from) await git('fetch', 'origin', pr.base);
+  const mergeBase = from ?? (await git('merge-base', `origin/${pr.base}`, pr.headSha));
+
+  return { mergeBase, stat: await git('diff', '--stat', mergeBase, pr.headSha) };
 }
 
 // What a later update builds on (completeData).
@@ -176,7 +198,6 @@ export async function prepareData(opts: {
   const { prNumber, pr, session, since } = opts;
   const timings = opts.timings ?? {};
   const dir = session.dir;
-  const repo = activeRepo().productRepoPath;
   // On an update the database is no longer the base seed's, and the delta
   // already decided the data needs completing.
   const plan = since
@@ -191,21 +212,13 @@ export async function prepareData(opts: {
   }
 
   try {
-    let mergeBase: string;
-    if (since) {
-      mergeBase = since.from;
-    } else {
-      await host().exec('git', ['fetch', 'origin', pr.base], { cwd: repo });
-      mergeBase = (await host().exec('git', ['merge-base', `origin/${pr.base}`, pr.headSha], { cwd: repo })).stdout.trim();
-    }
-    const stat = (await host().exec('git', ['diff', '--stat', mergeBase, pr.headSha], { cwd: repo })).stdout.trim();
     const about = {
       prNumber,
       checkoutDir: dir,
       title: pr.title,
       body: ownBody(pr.body),
       ...(opts.instruction ? { instruction: opts.instruction } : {}),
-      diff: { mergeBase, stat },
+      diff: await prDiff(pr, since?.from),
     };
     // No triage first (it said "enough" once in 18 previews, for ~17 s each):
     // the agent that prepares the data says so itself, and prepares nothing.
@@ -253,8 +266,7 @@ export async function prepareData(opts: {
     );
     timings.dataAgentMs = Date.now() - agentStarted;
     const data = parsePreviewData(raw);
-    // What it learned of the app, on the PR's head (#437).
-    await saveLearned(session.appName, parseLearned(answerObject(raw)?.bitacora), { commit: pr.headSha, use: 'previews' });
+    await keepLearned(session.appName, raw, pr.headSha);
     // What a later update builds on (completeData): the first preparation's
     // as it came; an update's, merged there.
     if (!since) await saveData(session, data);
@@ -290,7 +302,8 @@ async function runDataScript(prNumber: number, dir: string, script: DataScript):
 // After an in-place update, on top of the data an earlier run left: a cheap
 // model reads the new commits and decides whether they change what has to
 // be tried (preview-data-delta), and only then prepare-preview-data adds
-// what they need, on their diff alone. Nothing when the earlier
+// what they need, on their diff alone. What someone asks of the data is
+// never the delta's (#1073): it has no stack, and adjust.ts does. Nothing when the earlier
 // preparation left nothing to build on (it failed, or never ran) — a
 // /preview brings everything back. Never fails the update.
 export async function completeData(opts: {
@@ -310,7 +323,7 @@ export async function completeData(opts: {
   if (!previous) return null;
   let decision: { completar: boolean; motivo: string };
   try {
-    const stat = (await host().exec('git', ['diff', '--stat', from, pr.headSha], { cwd: activeRepo().productRepoPath })).stdout.trim();
+    const { stat } = await prDiff(pr, from);
     const knowledge = await knowledgeForPreview(session.appName);
     const deltaStarted = Date.now();
     decision = parseDataDecision(
@@ -323,7 +336,6 @@ export async function completeData(opts: {
             outputDir,
             title: pr.title,
             body: ownBody(pr.body),
-            ...(instruction ? { instruction } : {}),
             diff: { from, stat },
             previous,
             ...knowledge,

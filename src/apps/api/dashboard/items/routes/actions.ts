@@ -15,7 +15,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
-      // { action, text?, app?, repo?, pr?, base? }
+      // { action, text?, app?, repo?, pr?, base?, fresh? }
       .post(
         '/:id/actions',
         onlyJson,
@@ -31,6 +31,8 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             old: z.number().int().positive().optional(),
             // The branch Delegar a ronin starts from (#1040).
             base: z.string().max(255).optional(),
+            // A preview up, from scratch (#1073).
+            fresh: z.boolean().optional(),
           }),
         ),
         async (c) => {
