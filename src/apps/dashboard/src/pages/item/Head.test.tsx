@@ -253,6 +253,19 @@ describe('the notices under the head', () => {
     expect(container.querySelector('#pvchip')).toBeNull();
   });
 
+  it("reads a part's PR from its own page, which the list doesn't have, and says its auto-merge (#1231)", () => {
+    // Arrange
+    const pr = doc({ number: 670, state: 'OPEN', reviewDecision: 'APPROVED', autoMerge: true });
+
+    // Act
+    const { container } = show({ item: { pr: undefined }, detail: detail({ pr }) });
+    const shown = chips(container);
+
+    // Assert
+    expect(shown).toContain('#670: aprobado');
+    expect(shown).toContain('#670: auto-merge activo');
+  });
+
   it('has no chip of its own while waiting for something else: its note or its notice says it (#1231)', () => {
     // Arrange
     const conflicts = { status: 'waiting' as const, note: 'conflictos en #42' };
