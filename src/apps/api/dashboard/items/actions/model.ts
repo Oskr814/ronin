@@ -12,9 +12,11 @@ import { ActionError } from './view.js';
 // Back in the pipeline, in the model (#501, plan B, B2c): the block
 // resolves with who did it, the work is in progress again, and the tracker
 // follows by the outbox.
-export async function unblockIssue(target: WorkTarget, login: string, name = `#${String(target)}`): Promise<void> {
+// `answer`: what the person answered, for a work without an issue on GitHub
+// (#1189): the next run reads it from the model.
+export async function unblockIssue(target: WorkTarget, login: string, name = `#${String(target)}`, answer?: string): Promise<void> {
   try {
-    await modelWrites('dashboard').unblock(target, login);
+    await modelWrites('dashboard').unblock(target, login, ...(answer ? [answer] : []));
   } catch (error) {
     log.error(`tablero: no se pudo destrabar ${name} en el modelo`, error);
     throw new ActionError(`No se pudo destrabar ${name}: el modelo no lo anotó. Vuelve a intentarlo.`);

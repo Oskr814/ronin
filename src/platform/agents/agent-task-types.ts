@@ -1,4 +1,4 @@
-import type { RunScope } from '../actions/catalog.js';
+import type { ActionInput, RunScope } from '../actions/catalog.js';
 import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
 import type { AgentUser } from './agent-user.js';
 
@@ -117,4 +117,7 @@ export interface AgentTask {
   prepare(): Promise<PreparedTask>;
   // Told the run's id once its record exists, for whoever shows its transcript.
   onRun?(runId: string): Promise<void>;
+  // Told what the run reported with result.report, once it ended well: a
+  // slice that stopped keeps it in its block (#1189).
+  onReport?(report: ActionInput<'result.report'>): Promise<void> | void;
 }

@@ -1540,6 +1540,13 @@ select,
 .blockbar .btn-s {
   flex: none;
 }
+/* The slice that stopped (#1189): a link to its page. */
+.blockbar .why .lnk {
+  padding: 0;
+  color: var(--run);
+  font: inherit;
+  text-decoration: underline;
+}
 .last-err {
   padding: 0 var(--s-5) var(--s-3);
   color: var(--crit);

@@ -225,6 +225,22 @@ describe('an item’s page', () => {
       expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'unblock', text: said }]);
     });
 
+    it('asks the questions a run left in its block, not on the issue, and answering unblocks it (#1189)', async () => {
+      const block = {
+        at: '2026-10-21T13:00:00Z',
+        reason: 'ronin necesita información',
+        url: 'https://github.com/acme/tienda/issues/41',
+        waitingFor: 'answer' as const,
+        questions: issueQuestions,
+      };
+      const { container } = show({ item: { status: 'blocked', block }, detail: { ...detail(), actions: [unblock] } } as Parameters<typeof show>[0]);
+
+      const why = await answer(container);
+
+      expect(why).toBe('ronin sigue cuando las respondas');
+      expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'unblock', text: said }]);
+    });
+
     it("doesn't ask again what was answered", () => {
       const shown = itemRead({ detail: { ...detail(), issueQuestions } });
       const done = {

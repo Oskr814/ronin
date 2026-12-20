@@ -123,7 +123,7 @@ export async function runAction(
   if (action.target === undefined) {
     if (ref.kind !== 'work') throw new ActionError('Esa acción no está disponible para este ítem ahora.');
     if (action.id === 'unblock') {
-      await withActiveRepo(entry, () => unblockIssue(ref.tracker, session.login, ref.key));
+      await withActiveRepo(entry, () => unblockIssue(ref.tracker, session.login, ref.key, text || undefined));
       log.info(`tablero: ${session.login} destrabó ${ref.id}`);
     } else if (action.id === 'finish-work' || action.id === 'discard-work') {
       await stopSpecOf(entry, ref, session.login);

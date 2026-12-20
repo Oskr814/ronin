@@ -8,6 +8,7 @@ import { log } from '@platform/logger.js';
 import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/integrations/contract/issues.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { getBlocks } from '@platform/state/local-state.js';
+import { blockDetail } from './block-detail.js';
 import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
@@ -268,8 +269,7 @@ export class ModelWrites {
   async blocked(target: WorkTarget): Promise<void> {
     await this.on(target, 'bloqueo', async (trx, work) => {
       if (await closedBy(trx, work, 'bloqueo')) return;
-      // What notifyBlocker kept, by the GitHub issue's number, or by the
-      // key of another tracker's work (ENG-12).
+      // What notifyBlocker kept, by the GitHub issue's number or another tracker's key (ENG-12).
       const key = typeof target === 'number' ? String(target) : (await trx.selectFrom('works').select('key').where('id', '=', work.id).executeTakeFirst())?.key;
       const record = key ? (await getBlocks())[key] : undefined;
 
@@ -277,19 +277,18 @@ export class ModelWrites {
         on: { type: 'work', id: work.id },
         reason: BLOCK_LABELED,
         cause: record?.cause ?? null,
-        detail: record?.reason ?? null,
+        detail: record ? blockDetail(record) : null,
         unblock: record ? { source: 'repo_state', at: record.at, ...(record.prUrl ? { prUrl: record.prUrl } : {}) } : {},
       });
     });
   }
 
-  // A person put it back in the pipeline: by is their login. It's back in
-  // progress.
-  async unblock(target: WorkTarget, by: string | null): Promise<void> {
+  // A person put it back in the pipeline, with what they answered (#1189): it's back in progress.
+  async unblock(target: WorkTarget, by: string | null, answer?: string): Promise<void> {
     await this.on(target, 'destrabe', async (trx, work) => {
       if (await closedBy(trx, work, 'destrabe')) return;
       const user = by ? await userOf(trx, by) : null;
-      await resolveBlock(trx, { ...this.ctx, onBehalfOf: user }, { type: 'work', id: work.id }, BLOCK_LABELED, { by: user });
+      await resolveBlock(trx, { ...this.ctx, onBehalfOf: user }, { type: 'work', id: work.id }, BLOCK_LABELED, { by: user, payload: { answer } });
 
       const { state } = await trx.selectFrom('works').select('state').where('id', '=', work.id).executeTakeFirstOrThrow();
       if (!WORKING.includes(state)) await moveWork(trx, this.ctx, work.id, 'in_progress', { payload: { by } });

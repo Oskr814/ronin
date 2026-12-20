@@ -19,7 +19,6 @@ const planTasks = vi.fn();
 const slices = vi.fn(async (_target: unknown): Promise<unknown[]> => []);
 const openChange = vi.fn();
 const openWorkChange = vi.fn(async () => ({ number: 45, url: 'https://github.com/northwind/shoppingcart/pull/45' }));
-const comment = vi.fn(async () => ({ url: 'https://linear.app/x/c1' }));
 // What a work of another tracker reads before its run (#501, B6a).
 const conversation = vi.fn(async () => ({
   work: { key: 'ENG-12', url: 'https://linear.app/x/ENG-12', title: 'El total', body: 'Que sume el IVA' },
@@ -36,10 +35,14 @@ vi.mock('@domains/model/writes.js', () => ({
     propose: (...args: unknown[]) => propose(...(args as [])),
     openChange: (...args: unknown[]) => openChange(...args),
     openWorkChange: (...args: unknown[]) => openWorkChange(...(args as [])),
-    comment: (...args: unknown[]) => comment(...(args as [])),
     conversation: (...args: unknown[]) => conversation(...(args as [])),
   }),
 }));
+
+// What people answered when they unblocked a work (#1189); none by default.
+const blockAnswers = vi.fn(async (..._args: unknown[]): Promise<Array<{ at: Date; answer: string }>> => []);
+vi.mock('@domains/model/block-detail.js', () => ({ blockAnswers: (...args: unknown[]) => blockAnswers(...args) }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 
 // The branch a work was delegated on (#1040); none by default.
 const workBase = vi.fn(async (_target: unknown): Promise<{ branch: string } | null> => null);
@@ -166,21 +169,20 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     ]);
   });
 
-  it('works an issue of another tracker by its key: its branch, what it reads, where it comments and its change (#501, B6a)', async () => {
+  it('works an issue of another tracker by its key: its branch, what it reads and its change, never commenting (#501, B6a, #1189)', async () => {
     const ref = { connectionId: 'lin', kind: 'work' as const, id: 'b6a-uuid' };
     const issue = { number: null, target: ref, branch: 'eng-12', key: 'ENG-12' };
 
     const task = await buildTask({ type: 'fix-issue', issue, sliceIndex: 0, sliceTitle: 'Fix — El total' });
-    await task.comment!('Una pregunta');
     await task.openChange!({ title: 'El total', body: 'Cuerpo' });
 
     expect(task.branch).toBe('ronin/eng-12/slice-1');
-    expect(task.actions).toMatchObject({ issue: { number: null }, allowed: expect.arrayContaining(['issue.comment']) });
+    expect(task.actions?.allowed).not.toContain('issue.comment');
+    expect(task.comment).toBeUndefined();
     expect(task.prompt).toContain('el issue ENG-12, para');
     expect(task.prompt).not.toContain('gh issue view');
     expect(task.prompt).toContain('Que sume el IVA');
     expect(task.prompt).toContain('También en el recibo');
-    expect(comment).toHaveBeenCalledWith(ref, 'Una pregunta');
     expect(openChange).toHaveBeenCalledWith(ref, 0, expect.objectContaining({ branch: 'ronin/eng-12/slice-1', closes: true }));
     // Its run records its work, without an issue number (B6b).
     expect(sliceTask({ type: 'fix-issue', issue: { ...issue, workId: '77' }, sliceIndex: 0, sliceTitle: 'Fix' })).toMatchObject({
@@ -190,13 +192,29 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(sliceTask({ type: 'fix-issue', issue, sliceIndex: 0, sliceTitle: 'Fix' })).not.toHaveProperty('issueNumber');
   });
 
+  it('gives the next run of a work of another tracker what a person answered when unblocking it (#1189)', async () => {
+    const ref = { connectionId: 'lin', kind: 'work' as const, id: 'b6a-uuid' };
+    blockAnswers.mockResolvedValueOnce([{ at: new Date('2026-12-20T10:00:00Z'), answer: 'En el bucket de reportes' }]);
+
+    const task = await buildTask({
+      type: 'fix-issue',
+      issue: { number: null, target: ref, branch: 'eng-12', key: 'ENG-12', workId: '77' },
+      sliceIndex: 0,
+      sliceTitle: 'Fix',
+    });
+
+    expect(blockAnswers).toHaveBeenCalledWith(expect.anything(), '77');
+    expect(task.prompt).toContain('al destrabarlo');
+    expect(task.prompt).toContain('En el bucket de reportes');
+  });
+
   it('stacks a later slice on the previous one, while that branch is on origin', async () => {
     remoteBranchExists.mockResolvedValue(true);
     const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 1, sliceTitle: 'Add bar' });
     expect(task.actions).toMatchObject({ push: { baseRef: 'ronin/228/slice-1' }, pr: { base: 'ronin/228/slice-1' } });
   });
 
-  it('lets fix-issue ask on its issue, closes it from the PR and asks for a status', async () => {
+  it('lets fix-issue ask in its report, never on its issue, closes it from the PR and asks for a status (#1189)', async () => {
     activeRepo.mockReturnValue({
       productRepo: 'contoso/contoso',
       productRepoPath: '/tmp/repo',
@@ -206,13 +224,15 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     const task = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' });
 
     expect(task.actions).toMatchObject({
-      issue: { number: 228 },
       pr: { base: 'develop', draft: false },
-      allowed: ['issue.comment', 'work.propose', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
+      allowed: ['work.propose', 'git.push', 'pr.create', 'services.up', 'services.run', 'result.report'],
     });
+    expect(task.actions).not.toHaveProperty('issue');
     expect(task.prompt).toContain('gh issue view 228 --comments');
     expect(task.prompt).toContain('la referencia que cierra el issue');
     expect(task.prompt).toContain('status "done"');
+    expect(task.prompt).toContain('waitingFor "answer"');
+    expect(task.prompt).toContain('Nunca comentes en el issue');
     expect(task.prompt).toContain('"ronin-ficha:"');
     expect(task.prompt).toContain('/antes-<n>.<ext>');
   });

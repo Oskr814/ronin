@@ -38,6 +38,9 @@ const answered = (q: PrQuestion, said: string[]) => {
 export function questionsOf(v: ItemPage, commands: ItemCommand[] = []): Asking | null {
   const d = v.detail?.data;
   if (v.heads.length > 0 && d?.questions?.length) return { on: 'pr', questions: d.questions, blocked: false };
+  // The questions of the run that stopped (#1189): kept in its block, not on the issue.
+  const block = v.item.status === 'blocked' ? v.item.block?.questions : undefined;
+  if (block?.length) return { on: 'issue', questions: block, blocked: Boolean(d?.actions?.some((a) => a.id === 'unblock')) };
   if (!d?.issue || !d.issueQuestions?.length) return null;
   const said = [
     ...commands.filter((c) => c.kind === 'unblock' || c.kind === 'issue-answers').map((c) => (typeof c.args.text === 'string' ? c.args.text : '')),

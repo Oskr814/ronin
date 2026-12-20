@@ -73,7 +73,7 @@ vi.mock('./skills.js', async (importOriginal) => ({
 const killRunLeftovers = vi.fn((_mark: string): number[] => []);
 vi.mock('./leftovers.js', () => ({ killRunLeftovers: (mark: string) => killRunLeftovers(mark) }));
 
-const { runAgentTask, runOn, needsInfoWithoutQuestions } = await import('./agent-task.js');
+const { runAgentTask, runOn } = await import('./agent-task.js');
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
 const { IntegrationError } = await import('../integrations/contract/errors.js');
 const { actorOf } = await import('../integrations/contract/common.js');
@@ -496,24 +496,6 @@ describe('runAgentTask — run record', () => {
       await expect(runAgentTask(slice())).rejects.toBe(error);
       expect((await lastRecord()).at(-1)).toMatchObject({ type: 'run_end', outcome });
     }
-  });
-});
-
-describe('needsInfoWithoutQuestions', () => {
-  const call = (name: string, outcome: 'ok' | 'refused' = 'ok') => ({ at: '2026-10-26T15:32:00Z', name, outcome });
-
-  it('leaves what the run reported on the issue when it stopped without asking there', () => {
-    const report = { status: 'needs-info', summary: 'No pude subir el cambio.\nGitHub rechazó la subida.' };
-
-    const comment = needsInfoWithoutQuestions([call('git.push', 'refused')], report);
-
-    expect(comment).toContain('> No pude subir el cambio.\n> GitHub rechazó la subida.');
-  });
-
-  it('adds nothing when the run asked on the issue, or did not stop to ask', () => {
-    expect(needsInfoWithoutQuestions([call('issue.comment')], { status: 'needs-info', summary: 'Pregunté.' })).toBeNull();
-    expect(needsInfoWithoutQuestions([], { status: 'done', summary: 'Abrí el PR.' })).toBeNull();
-    expect(needsInfoWithoutQuestions([], null)).toBeNull();
   });
 });
 

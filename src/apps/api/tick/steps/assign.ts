@@ -1,5 +1,7 @@
 // An issue handed to ronin (assigned or delegated) and its single slice.
-import { notifyBlocker } from '@platform/notify/notifier.js';
+import { notifyBlocker, type BlockerNotification } from '@platform/notify/notifier.js';
+import type { ActionInput } from '@platform/actions/catalog.js';
+import { config } from '@platform/config/config.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
@@ -7,7 +9,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import { delegatedIssues } from '@domains/model/ingest.js';
 import type { TickWork, TrackingIssue } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import { targetOf, taskIssueOf, setState, trackingIssueOf } from '../work.js';
+import { targetOf, taskIssueOf, setState, trackingIssueOf, getSlices, prUrl } from '../work.js';
 
 // An issue delegated to ronin (see discoverDelegatedIssues below) and a
 // spec's tracking issue share the exact same slice-checklist machinery;
@@ -69,25 +71,51 @@ async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pic
   }
 }
 
-// Runs the slice's task. A run that stops to ask (needs-info) ends without
-// opening a PR: fix-issue when the issue lacks context, any slice when what
-// it needs only a person can do (a push GitHub refused, #972). Without the
-// block below, its task stays pending and the tick starts it again,
-// unattended, every single tick.
+// Runs the slice's task. A run that stops (needs-info) ends without its
+// PR, or with it and something only a person can do (a push GitHub refused,
+// #972). Without the block below, its task stays pending and the tick
+// starts it again, unattended, every single tick.
+//
+// What it needs is kept in the block, never commented on the issue (#1189):
+// what it reported, its questions, whether it waits for an answer or for a
+// task, and, of a work with several slices, which one stopped.
 export async function startSlice(issue: TrackingIssue, index: number, title: string): Promise<void> {
-  const task = agentTaskFor(issue, index, title);
+  let report: ActionInput<'result.report'> | null = null;
+  const task: AgentTask = {
+    ...agentTaskFor(issue, index, title),
+    onReport: (r) => {
+      report = r;
+    },
+  };
   const result = await runAgentTask(task);
   if (!needsMoreInfo(result)) return;
 
-  // What it needs is on the issue: its questions, or what it reported when it
-  // stopped without asking (agent-task.ts's needsInfoWithoutQuestions). The
-  // notice first, as every block: its record is the block's reason in the
-  // model (#501).
-  await notifyBlocker({
-    issueUrl: issue.url,
-    reason: 'ronin necesita información para seguir con este issue',
-    cause: 'needs_info',
-    excerpt: 'Lo que falta está en el issue: respóndelo ahí.',
-  });
+  const slices = await getSlices(targetOf(issue)).catch(() => []);
+  const pr = slices.find((s) => s.index === index)?.prNumber ?? null;
+  await notifyBlocker({ issueUrl: issue.url, ...stopOf(report, issue, slices.length > 1 ? { index, title } : null, pr) });
   await setState(targetOf(issue), 'blocked');
+}
+
+// The block of a slice that stopped, from what it reported. The notice
+// first, as every block: its record is the block's reason in the model
+// (#501).
+export function stopOf(
+  report: ActionInput<'result.report'> | null,
+  issue: Pick<TrackingIssue, 'number'>,
+  slice: { index: number; title: string } | null,
+  pr: number | null,
+): Omit<BlockerNotification, 'issueUrl'> {
+  const task = report?.waitingFor === 'task';
+  const dashboard = config.dashboard?.url && issue.number !== null ? `${config.dashboard.url}/${activeRepo().productRepo}/issues/${issue.number}` : null;
+
+  return {
+    reason: task ? 'Falta que alguien haga algo para seguir con este issue' : 'ronin necesita información para seguir con este issue',
+    cause: 'needs_info',
+    excerpt: report?.summary ?? 'La corrida se detuvo sin decir qué falta.',
+    waitingFor: task ? 'task' : 'answer',
+    ...(!task && report?.questions?.length ? { questions: report.questions } : {}),
+    ...(slice ? { slice } : {}),
+    ...(pr !== null ? { prUrl: prUrl(pr) } : {}),
+    ...(dashboard ? { dashboardUrl: dashboard } : {}),
+  };
 }
