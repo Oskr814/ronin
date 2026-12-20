@@ -18,7 +18,7 @@ import { addDetailComment, expireDetails, refIssue, refNumbers } from '../detail
 import { expirePersonFiles, knownPending } from '../files.js';
 import { runFilesAction } from '../files-actions.js';
 import { expireItem } from '../freshness.js';
-import { expireGithub } from '../github.js';
+import { expireGithub, mergedOnGithub } from '../github.js';
 import { runPendingAction } from '../tracker.js';
 import { NO_ITEM, NO_PR } from '../routes/shared.js';
 import type { Discussion, ItemRef, Wake, WorkItemRef } from '../types.js';
@@ -97,6 +97,7 @@ export async function decideFor(person: Person, id: string, given: Record<string
     expireItem(repo, [...refNumbers(ctx.ref), files.prNumber]);
     // Without a pending review the decision left the person's own as it was: read again without making them wait.
     expirePersonFiles(person.session.login, repo, files.prNumber, { wait: pending !== null });
+    if (given.decision === 'merge') mergedOnGithub(repo, [files.prNumber]);
     expireGithub(repo);
     if (asked) await settled(repo, pagesOf(repo, id, ctx.ref, files.prNumber), asked, person.session.login);
     return done;

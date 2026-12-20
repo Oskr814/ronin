@@ -285,6 +285,31 @@ describe('buildItems', () => {
     expect(item.slices!.map((s) => s.status)).toEqual(['merged', 'merged', 'pending']);
   });
 
+  it("stands as the model says while GitHub's last read doesn't know the slice's pull request, as one just opened (#1169)", () => {
+    // Arrange
+    const slice = (index: number, change?: { state: 'open' | 'merged' | 'closed'; draft: boolean }) => ({
+      index,
+      title: `Parte ${index + 1}`,
+      checked: false,
+      prNumber: 950 + index,
+      ...(change ? { change } : {}),
+    });
+    const slices = [slice(0, { state: 'open', draft: false }), slice(1, { state: 'open', draft: true }), slice(2, { state: 'closed', draft: false }), slice(3)];
+
+    // Act
+    const [unknown] = buildItems([REPO], [], [github({ issues: [{ ...ISSUE_879, slices }], prs: [] })]);
+    const [known] = buildItems([REPO], [], [github({ issues: [{ ...ISSUE_879, slices }], prs: [], closed: { 950: 'closed', 951: 'merged' } })]);
+
+    // Assert
+    expect(unknown.slices!.map((s) => [s.status, s.draft])).toEqual([
+      ['open', undefined],
+      ['open', true],
+      ['closed', undefined],
+      ['closed', undefined],
+    ]);
+    expect(known.slices!.map((s) => s.status)).toEqual(['closed', 'merged', 'closed', 'closed']);
+  });
+
   it("shows a ronin issue's PR before its slices list it, by the PR that closes it (#503)", () => {
     const gh = github({
       issues: [{ ...ISSUE_879, slices: [] }],

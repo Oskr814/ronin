@@ -14,6 +14,7 @@ import {
   setAutoMergeDefaulted,
   type OwnApproval,
 } from '@platform/state/local-state.js';
+import { publishQuietly } from '@platform/events/bus.js';
 import { openQuestions } from '@platform/integrations/contract/change-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -134,6 +135,7 @@ export async function sweepAutoMerge(): Promise<void> {
       if (own[prNumber]) await mergeApprovedPr(prNumber, { here: own[prNumber], admin: activeRepo().mergeAsAdmin === true });
       else await mergeApprovedPr(prNumber);
       log.info(`auto-merge pull request #${prNumber}: mergeado`);
+      tellMerged(prNumber);
       // What came of it (#739) is noted when its work sees it merged (syncMergedSlices).
       if (own[prNumber])
         await forgetOwnApproval(prNumber).catch((error) => log.error(`auto-merge pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
@@ -147,6 +149,9 @@ export async function sweepAutoMerge(): Promise<void> {
     );
   }
 }
+
+// The dashboard shows it merged at once, without waiting for the tick that notes it (#1171).
+const tellMerged = (prNumber: number) => publishQuietly(getDb(), { type: 'github', repo: activeRepo().productRepo, numbers: [prNumber], merged: true });
 
 // Personal mode (#658): no auto-merge sweep, as the repo's PRs may be a team
 // ronin's too (#592); only the PRs the dev approved in ronin, which is how
@@ -175,6 +180,7 @@ export async function sweepOwnApproved(): Promise<void> {
       continue;
     }
     log.info(`aprobado en ronin, pull request #${prNumber}: mergeado`);
+    tellMerged(prNumber);
     await forgetOwnApproval(prNumber).catch((error) => log.error(`aprobado en ronin, pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
   }
 }

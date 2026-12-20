@@ -320,7 +320,9 @@ export interface SliceIssue {
 
 // A slice as the model has it: with its detail (#1002), the slices it needs
 // (counted from 0) and its issue in the tracker, once ronin made it.
-export type WorkSlice = Slice & { dependsOn?: number[]; issue?: SliceIssue };
+// `change`: how its pull request stands in the model, for when the host's last
+// read doesn't know it yet.
+export type WorkSlice = Slice & { dependsOn?: number[]; issue?: SliceIssue; change?: { state: 'open' | 'merged' | 'closed'; draft: boolean } };
 
 // A work as the sidebar lists it. `id` is the dashboard's: the key itself in
 // GitHub Issues (owner/repo#552, so its URL and its runs stay as they were),

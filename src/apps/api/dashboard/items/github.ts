@@ -331,6 +331,16 @@ export function updateGithub(repo: string, change: (github: GithubRead) => Githu
   cache.update(repo, change);
 }
 
+// Pull requests known to be merged (#1171): so in what's kept, before the
+// read that follows lands. Out of the open ones, whichever read they're in.
+export function mergedOnGithub(repo: string, numbers: number[]): void {
+  updateGithub(repo, (github) => ({
+    ...github,
+    prs: github.prs.filter((pr) => !numbers.includes(pr.number)),
+    closed: { ...github.closed, ...Object.fromEntries(numbers.map((n) => [n, 'merged' as const])) },
+  }));
+}
+
 // After the repo's settings changed: its next read is from scratch.
 export function forgetGithub(repo: string): void {
   cache.forget(repo);
