@@ -100,6 +100,7 @@ import * as m0098 from './0098_preview_vars.js';
 import * as m0099 from './0099_rename_prepare_data_skill.js';
 import * as m0100 from './0100_spec_message_questions.js';
 import * as m0101 from './0101_chat_parts.js';
+import * as m0102 from './0102_staged_changes.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -207,4 +208,5 @@ export const migrations: Record<string, Migration> = {
   '0099_rename_prepare_data_skill': m0099,
   '0100_spec_message_questions': m0100,
   '0101_chat_parts': m0101,
+  '0102_staged_changes': m0102,
 };
