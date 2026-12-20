@@ -1,5 +1,6 @@
 import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
+import { processMark } from '@platform/workers/process.js';
 import { changed } from './store-conversations.js';
 import { hasUnread } from './unread.js';
 import type { ChatMode, ChatSession, Conversation, SessionPatch } from './types.js';
@@ -12,6 +13,7 @@ type SessionRow = {
   login: string;
   status: string;
   pid: number | null;
+  pid_mark: string | null;
   agent: string | null;
   agent_session: string | null;
   checkout: string | null;
@@ -34,6 +36,7 @@ const toSession = (row: SessionRow): ChatSession => ({
   login: row.login,
   status: row.status as ChatSession['status'],
   pid: row.pid,
+  pidMark: row.pid_mark,
   agent: row.agent,
   agentSession: row.agent_session,
   checkout: row.checkout,
@@ -74,9 +77,11 @@ export async function ensureSession(db: Db, conversationId: string, login: strin
   return (await getSession(db, conversationId, login))!;
 }
 
-const COLUMN: Record<Exclude<keyof SessionPatch, 'active' | 'waiting'>, string> = {
+// A process, kept with who it is: its pid alone may be another's after a restart (#1159).
+export const pidSet = (pid: number | null) => ({ pid, pid_mark: pid === null ? null : processMark(pid) });
+
+const COLUMN: Record<Exclude<keyof SessionPatch, 'active' | 'waiting' | 'pid'>, string> = {
   status: 'status',
-  pid: 'pid',
   agent: 'agent',
   agentSession: 'agent_session',
   checkout: 'checkout',
@@ -97,6 +102,7 @@ export async function updateSession(db: Db, conversation: Conversation, login: s
     const value = patch[key as keyof typeof COLUMN];
     if (value !== undefined) set[column] = value;
   }
+  if (patch.pid !== undefined) Object.assign(set, pidSet(patch.pid));
   if (patch.waiting !== undefined) set.waiting = patch.waiting ? JSON.stringify(patch.waiting) : null;
   if (patch.active) set.active_at = sql`now()`;
   if (!Object.keys(set).length) return;
@@ -132,7 +138,7 @@ export async function claimStart(
   const pid = from.status === 'idle' ? undefined : from.pid;
   const row = await db
     .updateTable('conversation_sessions')
-    .set({ status: 'starting', pid: null, active_at: sql`now()` })
+    .set({ status: 'starting', ...pidSet(null), active_at: sql`now()` })
     .where('conversation_id', '=', conversation.id)
     .where('login', '=', login)
     .where('status', '=', from.status)
@@ -151,7 +157,7 @@ export async function claimStart(
 export async function claimPid(db: Db, conversation: Conversation, login: string, pid: number): Promise<boolean> {
   const row = await db
     .updateTable('conversation_sessions')
-    .set({ pid })
+    .set(pidSet(pid))
     .where('conversation_id', '=', conversation.id)
     .where('login', '=', login)
     .where('status', '=', 'starting')
@@ -184,16 +190,18 @@ export async function busySessions(db: Db, repo: string): Promise<ChatSession[]>
 }
 
 // The installation's open sessions, the quietest first, and whether each has something to answer.
-export async function openSessions(db: Db): Promise<Array<{ conversationId: string; login: string; pid: number | null; answering: boolean }>> {
+export async function openSessions(
+  db: Db,
+): Promise<Array<{ conversationId: string; login: string; pid: number | null; pidMark: string | null; answering: boolean }>> {
   const rows = await db
     .selectFrom('conversation_sessions as s')
-    .select(['s.conversation_id', 's.login', 's.pid'])
+    .select(['s.conversation_id', 's.login', 's.pid', 's.pid_mark'])
     .select(unanswered.as('answering'))
     .where('s.status', '=', 'open')
     .orderBy('s.active_at')
     .execute();
 
-  return rows.map((r) => ({ conversationId: r.conversation_id, login: r.login, pid: r.pid, answering: Boolean(r.answering) }));
+  return rows.map((r) => ({ conversationId: r.conversation_id, login: r.login, pid: r.pid, pidMark: r.pid_mark, answering: Boolean(r.answering) }));
 }
 
 // When a conversation was last used, and whether a session of it has a

@@ -232,7 +232,7 @@ export interface PortalRequest extends RequestRecord {
   // The worker reading it while 'thinking', drawing the prototype while
   // 'minor', reproducing it while 'reproducing', or opening its issue once 'approved' or 'big', so the tick can
   // tell one that died (and start another).
-  worker?: { pid: number; since: string };
+  worker?: { pid: number; mark?: string | null; since: string };
   // The agent's session that reads it (#841): the next read resumes it,
   // told only what came after the first `seen` messages.
   agent?: { session: string; seen: number };

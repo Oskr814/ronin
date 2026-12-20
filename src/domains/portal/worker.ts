@@ -17,13 +17,14 @@ import { prototypeRequest } from './prototype.js';
 import { reproduceRequest } from './reproduce.js';
 import { addEvent, addRoninMessage, errorLine, getRequest, noteEvent, updateRequest } from './requests.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { noted } from '@platform/workers/tracked.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 
 const { number } = workerRequest<{ number?: number }>();
 
 const claim = (n: number) =>
   updateRequest(n, (r) => {
-    r.worker = { pid: process.pid, since: new Date().toISOString() };
+    r.worker = noted(process.pid);
   });
 
 // What brings the app up: a prototype or a reproduction, each in its turn

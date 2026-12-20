@@ -4,13 +4,12 @@ import { randomBytes } from 'node:crypto';
 import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pidAlive } from './process.js';
+import { signature, signerAlive } from './process.js';
 
-// A worker's lock is a file holding its pid: held while that process lives.
+// A worker's lock is a file holding its pid and its mark (process.ts): held while that process lives.
 export async function lockHeld(path: string): Promise<boolean> {
   try {
-    const pid = Number((await readFile(path, 'utf8')).trim());
-    return pidAlive(pid);
+    return signerAlive(await readFile(path, 'utf8'));
   } catch {
     return false;
   }
@@ -25,7 +24,7 @@ export async function acquireLock(path: string): Promise<boolean> {
   await mkdir(dirname(path), { recursive: true });
   if (existsSync(path) && !(await lockHeld(path))) await rm(path, { force: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}`;
-  await writeFile(tmp, String(process.pid));
+  await writeFile(tmp, signature());
   try {
     await link(tmp, path);
     return true;

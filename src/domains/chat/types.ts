@@ -154,6 +154,8 @@ export interface ChatSession {
   login: string;
   status: 'idle' | 'starting' | 'open';
   pid: number | null;
+  // Who the process is, beyond its pid (workers/process.ts).
+  pidMark: string | null;
   agent: string | null;
   agentSession: string | null;
   checkout: string | null;
@@ -174,7 +176,7 @@ export interface ChatSession {
   activeAt: string;
 }
 
-export type SessionPatch = Partial<Omit<ChatSession, 'conversationId' | 'login' | 'readN' | 'activeAt'>> & { active?: true };
+export type SessionPatch = Partial<Omit<ChatSession, 'conversationId' | 'login' | 'pidMark' | 'readN' | 'activeAt'>> & { active?: true };
 
 // What worker.ts and the process it starts are asked for: a person's session
 // of a conversation, on the code of `repo`, and the open branch its item has.

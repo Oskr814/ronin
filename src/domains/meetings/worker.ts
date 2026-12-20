@@ -8,6 +8,7 @@ import { tryLockResource, unlockResource, withSlots } from '@platform/locks/lock
 import { errorLine, getMeeting, noteEvent, updateMeeting } from './meetings.js';
 import { readMeeting } from './read.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
+import { noted } from '@platform/workers/tracked.js';
 
 const { number } = workerRequest<{ number?: number }>();
 
@@ -20,7 +21,7 @@ async function main(): Promise<void> {
     if (!(await tryLockResource(resource))) return;
     try {
       await updateMeeting(n, (m) => {
-        m.worker = { pid: process.pid, since: new Date().toISOString() };
+        m.worker = noted(process.pid);
       });
       await withSlots('meeting-read', concurrencyFor(), {}, () => readMeeting(n), `reunión R-${n}`);
     } finally {
