@@ -4,6 +4,7 @@ import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnHooks, TurnResult } from '../contract/agent.js';
 import { failedStep, ranStep, textStep } from '@platform/agents/live-steps.js';
 import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '@platform/claude/claude-usage.js';
+import { TurnText } from './turn-text.js';
 import { claudeEnv, eventLimit, LOGIN_LOST_PATTERN, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
 
 // Claude's LiveAgent (#752, #772, #921): one `claude -p` that stays up for
@@ -164,10 +165,8 @@ type Turn = {
   hooks: TurnHooks;
   started: number;
   interrupted: boolean;
-  // The text of its message under way, what it said before it in this turn,
-  // and the messages told it hasn't read yet (#931).
-  text: string;
-  said: string;
+  // What it wrote so far in this turn, and the messages told it hasn't read yet (#931).
+  words: TurnText;
   told: number;
   // The context its last message read and wrote, and that message's model.
   context: number | null;
@@ -197,13 +196,6 @@ export function windowOf(modelUsage: unknown, model: string | null): number | nu
 
   return all.length ? Math.max(...all) : null;
 }
-
-// What the turn wrote so far: its earlier messages, then the one under way.
-const joined = (...texts: string[]) =>
-  texts
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .join('\n\n');
 
 // The turn claude opens on its own for messages the last one didn't read
 // (#931): what it does is kept until follow() takes it.
@@ -317,7 +309,7 @@ export class LiveClaude implements LiveAgent {
 
     const stream = this.stream;
     return new Promise((resolve) => {
-      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, text: '', said: '', told: 0, context: null, model: null };
+      this.turn = { resolve, onStep, onEdit, hooks, started: Date.now(), interrupted: false, words: new TurnText(), told: 0, context: null, model: null };
       stream.send({ type: 'user', message: { role: 'user', content } });
     });
   }
@@ -343,7 +335,7 @@ export class LiveClaude implements LiveAgent {
     const turn = this.turn;
     if (turn) {
       Object.assign(turn, { onStep, onEdit, hooks });
-      if (turn.text || turn.said) hooks.onText?.(joined(turn.said, turn.text));
+      if (turn.words.text) hooks.onText?.(turn.words.text);
     }
 
     return new Promise((resolve) => (carried.take = resolve));
@@ -366,16 +358,8 @@ export class LiveClaude implements LiveAgent {
     this.watchQuota(event);
     if (!this.turn) return;
     if (event.type === 'stream_event') {
-      const e = event.event;
-      // A new message goes after what it said before: the turn's text only grows.
-      if (e?.type === 'message_start') {
-        this.turn.said = joined(this.turn.said, this.turn.text);
-        this.turn.text = '';
-      }
-      if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
-        this.turn.text += String(e.delta.text ?? '');
-        this.turn.hooks.onText?.(joined(this.turn.said, this.turn.text));
-      }
+      // A new message goes after what it said before (turn-text.ts).
+      if (this.turn.words.stream(event)) this.turn.hooks.onText?.(this.turn.words.text);
     } else if (event.type === 'user') {
       // A tool's result: what was told before it goes with it, and the agent reads it now.
       const toolResult = Array.isArray(event.message?.content) && event.message.content.some((c: { type?: string }) => c?.type === 'tool_result');
@@ -386,6 +370,8 @@ export class LiveClaude implements LiveAgent {
       const failed = failedCommandSteps(event.message?.content, this.commands);
       for (const step of failed) this.turn.onStep(step);
     } else if (event.type === 'assistant') {
+      // A block that's done, whole: it wins over its pieces (#1167).
+      if (this.opts.partialText && this.turn.words.settle(event)) this.turn.hooks.onText?.(this.turn.words.text);
       // A subagent's message isn't the session's context.
       const context = event.parent_tool_use_id ? null : contextOf(event.message?.usage);
       if (context !== null) {
@@ -455,7 +441,7 @@ export class LiveClaude implements LiveAgent {
       reply: r.reply,
       durationMs: Date.now() - turn.started,
       interrupted: turn.interrupted,
-      ...(turn.said ? { said: turn.said } : {}),
+      ...(turn.words.said ? { said: turn.words.said } : {}),
       ...(turn.told > 0 ? { unheard: turn.told } : {}),
       ...(r.context ? { context: r.context } : {}),
     };
@@ -475,8 +461,7 @@ export class LiveClaude implements LiveAgent {
       hooks: {},
       started: Date.now(),
       interrupted: false,
-      text: '',
-      said: '',
+      words: new TurnText(),
       told: 0,
       context: null,
       model: null,
