@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { itemParam } from '@apps/dashboard/src/pages/item/model.js';
 import type { PrFile } from '../diff.js';
-import type { FindingKind, StoredFinding } from '@domains/review/findings/types.js';
+import type { FindingAnswer, FindingKind, StoredFinding } from '@domains/review/findings/types.js';
 import { FINDING_NAMES } from '@ui/components/conversation/ref-label.js';
 
 // A PR's findings in Archivos (#1149, part 2): read from the API, placed on
@@ -17,6 +17,8 @@ export const findingsKey = (key: string) => ['item-findings', key];
 export interface FindingsRead {
   headSha: string | null;
   findings: Finding[];
+  // The answers of the chat that marked the code (part 5), the last one first.
+  answers?: FindingAnswer[];
 }
 
 export function useFindings(key: string, on: boolean) {

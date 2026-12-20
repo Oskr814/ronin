@@ -217,6 +217,7 @@ describe('a session that sees only some repos', () => {
     expect((await call(`/api/items/${encodeURIComponent(`${SC}#2`)}/files/presentation`)).body).toEqual({
       headSha: 'h',
       presentation: null,
+      unanalyzed: null,
     });
   });
 

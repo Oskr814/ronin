@@ -19,6 +19,8 @@ const MAKING_MS = 4_000;
 export interface PresentationRead {
   headSha: string;
   presentation: PresentationRow | null;
+  // The commits after the last analysis (#1149, part 4): Analizar lo nuevo.
+  unanalyzed: { commits: number; head: string } | null;
 }
 
 export function usePresentation(key: string, shown: boolean) {

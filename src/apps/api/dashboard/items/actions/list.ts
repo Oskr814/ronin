@@ -119,6 +119,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   'unlink-pr': true,
   // Never listed: only the chat asks for it (#1149). It writes nothing anyone else sees.
   analyze: false,
+  mark: false,
 };
 
 export function listActions(ctx: ListContext): ActionView[] {

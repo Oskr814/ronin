@@ -60,4 +60,14 @@ export interface StoredFinding {
   resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  // Added to the chat or talked about (part 5): a «covered» mark stays shown.
+  talked: boolean;
+}
+
+// An answer of the chat that marked the code (part 5): the conversation, the
+// person's message it answers, and the findings and marks it left or pointed to.
+export interface FindingAnswer {
+  conversation: string;
+  n: number;
+  ids: string[];
 }

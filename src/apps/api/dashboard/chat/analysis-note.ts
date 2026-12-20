@@ -25,14 +25,29 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 // What it says, as text: the page draws it with chips (FindingsLeft).
 export function findingsLeftText(d: ChatFindingsLeft): string {
   if (d.error) return `No se pudo analizar el pull request: ${d.error}`;
+  if (d.commits !== undefined) return `${newLine(d)}${bugsLine(d)}${focusLine(d)}`;
   if (!d.count) return d.focus ? `No hay nada que merezca un hallazgo, tampoco sobre ${d.focus}.` : 'No hay nada que merezca un hallazgo.';
 
-  const where = (p: FindingPlace) => `${base(p.path)}:${p.line}`;
-  const bugs = d.bugs.length
-    ? ` Primero, ${d.bugs.length === 1 ? 'un posible error' : `${d.bugs.length} posibles errores`}: ${d.bugs.map(where).join(', ')}.`
-    : '';
+  return `${d.count === 1 ? 'Queda' : 'Quedan'} ${many(d.count, 'hallazgo', 'hallazgos')} en el diff.${bugsLine(d)}${focusLine(d)}`;
+}
 
-  return `${d.count === 1 ? 'Queda' : 'Quedan'} ${many(d.count, 'hallazgo', 'hallazgos')} en el diff.${bugs}${focusLine(d)}`;
+function bugsLine(d: Pick<ChatFindingsLeft, 'bugs'>): string {
+  const where = (p: FindingPlace) => `${base(p.path)}:${p.line}`;
+
+  return d.bugs.length ? ` Primero, ${d.bugs.length === 1 ? 'un posible error' : `${d.bugs.length} posibles errores`}: ${d.bugs.map(where).join(', ')}.` : '';
+}
+
+// «Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo.» (part 4)
+export function newLine(d: Pick<ChatFindingsLeft, 'commits' | 'fixed' | 'still' | 'count'>): string {
+  const commits = d.commits ?? 0;
+  const head = `${commits === 1 ? 'Se analizó' : 'Se analizaron'} ${many(commits, 'commit', 'commits')}`;
+  const parts = [
+    d.fixed ? many(d.fixed, 'resuelto', 'resueltos') : '',
+    d.still ? `${d.still} ${d.still === 1 ? 'sigue' : 'siguen'}` : '',
+    d.count ? many(d.count, 'nuevo', 'nuevos') : '',
+  ].filter(Boolean);
+
+  return parts.length ? `${head}: ${parts.join(', ')}.` : `${head}: sin cambios en los hallazgos.`;
 }
 
 export function focusLine(d: Pick<ChatFindingsLeft, 'focus' | 'onFocus'>): string {
@@ -57,6 +72,7 @@ export function findingsLeftOf(row: PresentationRow, findings: StoredFinding[]):
     bugs: left.filter((f) => f.kind === 'bug').map(placeOf),
     ...focus,
     ...(row.focus ? { onFocus: left.filter((f) => onFocus.has(f.id)).length } : {}),
+    ...(row.data?.commits !== undefined ? { commits: row.data.commits, fixed: row.data.fixed?.length ?? 0, still: row.data.still?.length ?? 0 } : {}),
   };
 }
 

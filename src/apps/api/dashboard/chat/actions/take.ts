@@ -10,6 +10,7 @@ import { aimDelegate, delegatedItem } from './delegate.js';
 import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
+import { isMark, runMark } from './mark.js';
 import { runChatAction } from './execute.js';
 import { isReadAction, readFor } from './reads.js';
 import { allPending, repliesText } from './replies.js';
@@ -93,6 +94,15 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
     return 'why' in analyzed
       ? moveChatAction(db, row.id, ['asking'], 'refused', { error: analyzed.why })
       : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: analyzed.result });
+  }
+
+  // What holds up an answer, marked on the code (#1149, part 5).
+  if (isMark(row)) {
+    const marked = await runMark(db, row, person);
+
+    return 'why' in marked
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: marked.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: marked.result });
   }
 
   const checked = await checkChatAction(row, person);

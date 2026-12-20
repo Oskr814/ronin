@@ -4,7 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { ensureCompanion } from '@domains/review/companion/launch.js';
 import { stampCompanion } from '@domains/review/companion/store.js';
-import { requestPresentation, tellChatToo } from '@domains/review/present/store.js';
+import { lastAnalyzed, requestPresentation, tellChatToo } from '@domains/review/present/store.js';
 import type { PresentationRow } from '@domains/review/present/types.js';
 import type { filesContext } from './context.js';
 
@@ -21,6 +21,8 @@ export interface AnalysisAsk {
   again: boolean;
   focus?: string | null;
   askedIn?: string | null;
+  // Only the commits after the last analysis (part 4): the whole PR if there was none.
+  onlyNew?: boolean;
 }
 
 // The head's: `existing`, one already being made (or made, without `again`).
@@ -29,6 +31,7 @@ export async function askAnalysis(db: Db, ctx: FilesCtx, ask: AnalysisAsk): Prom
   const headSha = ctx.files.headSha;
   // ronin's PR, the one the connection's account opened, is told from the session that wrote it.
   const code = await codeOf(repo);
+  const last = ask.onlyNew ? await lastAnalyzed(db, repo, ctx.prNumber) : null;
   const asked = await requestPresentation(db, {
     repo,
     pr: ctx.prNumber,
@@ -38,6 +41,7 @@ export async function askAnalysis(db: Db, ctx: FilesCtx, ask: AnalysisAsk): Prom
     again: ask.again,
     focus: ask.focus ?? null,
     askedIn: ask.askedIn ?? null,
+    since: last && last !== headSha ? last : null,
   });
   if (asked.existing) {
     if (ask.askedIn && !asked.row.askedIn) await tellChatToo(db, { repo, pr: ctx.prNumber, headSha }, ask.askedIn);
