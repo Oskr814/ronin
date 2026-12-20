@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { isDone, KIND_NAME, type Finding } from './model.js';
+import { isDone, isPending, KIND_NAME, type Finding } from './model.js';
 import { positionOf } from './step.js';
 
 // A finding's card (#1149, part 2), as an editor's hover: over its
@@ -17,8 +17,11 @@ export interface PopHandle {
 
 interface Props {
   findings: Finding[];
-  // The findings in the diff's order: what ‹ n/N › counts.
+  // The findings in the diff's order: ‹ n/N › counts those still to resolve.
   order: Finding[];
+  // The marks of the answer looked at (#1149, part 5): what ‹ n/N › counts on one of them.
+  marks?: Finding[];
+  stepMark?: (dir: 1 | -1) => void;
   canResolve: boolean;
   step(dir: 1 | -1): void;
   toggle(f: Finding, resolve: boolean): void;
@@ -56,7 +59,10 @@ const inline = (text: string): ReactNode[] => text.split(/`([^`]+)`/).map((part,
 
 const markOf = (id: string) => document.getElementById(`fx-${id}`);
 
-export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopover({ findings, order, canResolve, step, toggle, chat }, ref) {
+export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopover(
+  { findings, order, marks = [], stepMark, canResolve, step, toggle, chat },
+  ref,
+) {
   const [shown, setShown] = useState<{ id: string; pinned: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const timers = useRef({ show: 0, hide: 0 });
@@ -202,7 +208,12 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
   const done = isDone(finding);
   const mark = finding.kind === 'covered';
   const label = done ? 'Volver a abrir' : 'Resolver';
-  const pos = positionOf(order, finding.id);
+  // Among those still to resolve, the ones n and p go to: a resolved one has no place, and its arrows go to the next.
+  const left = order.filter(isPending);
+  const pos = mark ? positionOf(marks, finding.id) : positionOf(left, finding.id);
+  const nav = mark ? marks.length > 1 && pos !== '' : left.length > 0;
+  const go = mark ? (dir: 1 | -1) => stepMark?.(dir) : step;
+  const what = mark ? 'Marca' : 'Hallazgo';
 
   return createPortal(
     <div
@@ -242,13 +253,13 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
         </div>
       )}
       <div className="fxp-acts">
-        {!mark && pos && (
+        {nav && (
           <span className="fxp-nav">
-            <button type="button" className="fxp-ic" aria-label="Hallazgo anterior" onClick={() => step(-1)}>
+            <button type="button" className="fxp-ic" aria-label={`${what} anterior`} onClick={() => go(-1)}>
               {PREV}
             </button>
-            <span className="fxp-pos">{pos}</span>
-            <button type="button" className="fxp-ic" aria-label="Hallazgo siguiente" onClick={() => step(1)}>
+            {pos && <span className="fxp-pos">{pos}</span>}
+            <button type="button" className="fxp-ic" aria-label={`${what} siguiente`} onClick={() => go(1)}>
               {NEXT}
             </button>
           </span>

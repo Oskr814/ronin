@@ -29,7 +29,8 @@ export async function runAnalyze(db: Db, row: ChatAction, person: Person): Promi
   if (!ctx.files.headSha) return { why: `No se pudo leer el pull request: ${ctx.files.error ?? 'sin su último commit'}.` };
 
   const focus = typeof row.input.focus === 'string' && row.input.focus.trim() ? row.input.focus.trim() : null;
-  const { existing } = await askAnalysis(db, ctx, { by: row.askedBy, again: true, focus, askedIn: row.conversationId });
+  const onlyNew = row.input.new === true;
+  const { existing } = await askAnalysis(db, ctx, { by: row.askedBy, again: true, focus, askedIn: row.conversationId, onlyNew });
 
   return { result: { message: existing ? RUNNING : STARTED } };
 }

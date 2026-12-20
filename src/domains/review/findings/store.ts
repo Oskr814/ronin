@@ -36,6 +36,7 @@ const COLUMNS = [
   'resolved_at',
   'created_at',
   'updated_at',
+  'talked',
 ] as const;
 
 function toFinding(row: Row): StoredFinding {
@@ -61,6 +62,7 @@ function toFinding(row: Row): StoredFinding {
     resolvedAt: row.resolved_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
+    talked: row.talked,
   };
 }
 
@@ -223,13 +225,16 @@ export async function reanchor(db: Db, a: { repo: string; pr: number; headSha: s
   if (!rows.length) return 0;
 
   const byPath = new Map(a.files.map((f) => [f.path, rowsOf(f.patch)]));
+  // A file renamed since: its findings follow it to its new path.
+  const renamed = new Map(a.files.flatMap((f) => (f.previousPath && f.previousPath !== f.path ? [[f.previousPath, f.path] as const] : [])));
   let changed = 0;
   for (const row of rows) {
-    const now = place({ side: row.side as FindingSide, lineFrom: row.line_from, lineTo: row.line_to, lineText: row.line_text }, byPath.get(row.path) ?? []);
+    const path = byPath.has(row.path) ? row.path : (renamed.get(row.path) ?? row.path);
+    const now = place({ side: row.side as FindingSide, lineFrom: row.line_from, lineTo: row.line_to, lineText: row.line_text }, byPath.get(path) ?? []);
     // Stale before and still not there: it stays stale since the commit where its line changed.
     if (!now && row.status === 'stale') continue;
 
-    const set = now ? { line_from: now.lineFrom, line_to: now.lineTo, status: 'open' } : { status: 'stale' };
+    const set = now ? { path, line_from: now.lineFrom, line_to: now.lineTo, status: 'open' } : { status: 'stale' };
     await db
       .updateTable('pr_findings')
       .set({ ...set, seen_sha: a.headSha, updated_at: sql<string>`now()` })
@@ -242,4 +247,64 @@ export async function reanchor(db: Db, a: { repo: string; pr: number; headSha: s
   if (changed) told(db, a.repo, a.pr);
 
   return changed;
+}
+
+// What an analysis of the new commits (#1149, part 4) says of the findings
+// that were there: the ones a commit fixed, and the ones that still hold,
+// some said again or placed again on the head's lines.
+export interface FollowUp {
+  fixed: string[];
+  still: Array<{ id: string; from?: number; to?: number; snippet?: string; title?: string; text?: string }>;
+}
+
+// Of the open or stale ones only: a resolved one stays as it is. Says how many of each it changed.
+export async function followUp(
+  db: Db,
+  a: { repo: string; pr: number; headSha: string; said: FollowUp; lineText: LineText },
+): Promise<{ fixed: string[]; still: string[] }> {
+  const done = { fixed: [] as string[], still: [] as string[] };
+  const mine = (id: string) => db.updateTable('pr_findings').where('id', '=', id).where('repo', '=', a.repo).where('pr', '=', a.pr).where('status', 'in', OPEN);
+
+  for (const id of new Set(a.said.fixed)) {
+    const row = await mine(id)
+      .set({ status: 'fixed', fixed_sha: a.headSha, resolved_at: sql<string>`now()`, seen_sha: a.headSha, updated_at: sql<string>`now()` })
+      .returning('id')
+      .executeTakeFirst();
+    if (row) done.fixed.push(row.id);
+  }
+
+  for (const s of a.said.still) {
+    if (done.fixed.includes(s.id)) continue;
+
+    const known = await getFinding(db, { repo: a.repo, pr: a.pr, id: s.id });
+    if (!known || !OPEN.includes(known.status)) continue;
+
+    // Placed again: on a line of the head's diff, else where it was.
+    const lineText = s.from === undefined ? null : a.lineText(known.path, known.side, s.from);
+    const placed =
+      lineText === null
+        ? {}
+        : {
+            line_from: s.from!,
+            line_to: s.to ?? s.from!,
+            line_text: lineText,
+            snippet: s.snippet && lineText.includes(s.snippet) ? s.snippet : null,
+            status: 'open',
+          };
+    const row = await mine(s.id)
+      .set({
+        ...placed,
+        ...(s.title ? { title: s.title } : {}),
+        ...(s.text ? { text: s.text } : {}),
+        seen_sha: a.headSha,
+        updated_at: sql<string>`now()`,
+      })
+      .returning('id')
+      .executeTakeFirst();
+    if (row) done.still.push(row.id);
+  }
+
+  if (done.fixed.length || done.still.length) told(db, a.repo, a.pr);
+
+  return done;
 }

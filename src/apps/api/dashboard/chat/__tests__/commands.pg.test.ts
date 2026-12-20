@@ -91,7 +91,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's skills and what a person asks of
     const [change, issue] = [await read(`item=${encodeURIComponent(item(12))}`), await read(`item=${encodeURIComponent(item(13))}`)];
 
     // Assert
-    expect(names(change)).toEqual(['review-pr', 'present-pr', 'fix-findings', 'fix-ci']);
+    expect(names(change)).toEqual(['review-pr', 'fix-findings', 'fix-ci']);
     expect(change.options.skills.find((s) => s.name === 'fix-ci')?.changes).toBe(true);
     expect(names(issue)).toEqual(['plan-slices', 'spike']);
     expect(change.options.context).toEqual({ compact: true, clear: true });

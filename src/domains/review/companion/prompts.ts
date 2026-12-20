@@ -67,6 +67,66 @@ export function presentText(o: {
     .join('\n\n');
 }
 
+// The findings already on the PR, for an analysis of the new commits: each
+// with its id, where it is at the head and what it says.
+export interface KnownFinding {
+  id: string;
+  kind: string;
+  status: string;
+  path: string;
+  lineFrom: number;
+  lineText: string;
+  title: string;
+  text: string;
+}
+
+const STATUS: Record<string, string> = {
+  open: 'abierto',
+  stale: 'desactualizado: su línea cambió',
+  resolved: 'resuelto por una persona',
+  fixed: 'resuelto por un commit',
+};
+
+// Asked to analyze only what came after the last analysis (#1149, part 4):
+// the diff of those commits, numbered, and the findings already there.
+export function followUpText(o: {
+  headSha: string;
+  since: string;
+  commits: number;
+  cloneAt: string | null;
+  diff: string;
+  known: KnownFinding[];
+  resumed: boolean;
+  focus?: string | null;
+}): string {
+  const stale =
+    o.cloneAt && !o.cloneAt.startsWith(o.headSha) && !o.headSha.startsWith(o.cloneAt)
+      ? `\n\nOjo: el clon está en ${o.cloneAt.slice(0, 7)}, no en ${o.headSha.slice(0, 7)}: el diff de abajo es el que cuenta.`
+      : '';
+  const known = o.known.length
+    ? o.known
+        .map(
+          (f) => `- id \`${f.id}\` · ${f.kind} · ${STATUS[f.status] ?? f.status} · ${f.path}:${f.lineFrom} \`${f.lineText.trim()}\`\n  ${f.title}: ${f.text}`,
+        )
+        .join('\n')
+    : '(ninguno)';
+
+  return [
+    `Usa la skill ronin:present-pr, en «Analizar lo nuevo»: desde el último análisis (${o.since.slice(0, 7)}) llegaron ${o.commits === 1 ? '1 commit' : `${o.commits} commits`}, hasta ${o.headSha.slice(0, 7)}. Analiza solo lo que cambiaron.`,
+    o.resumed
+      ? 'Lo escribiste tú, en la conversación que esta sigue.'
+      : 'Lo escribió otra persona: es tu lectura del cambio, sin atribuirle intenciones al autor que el código o la descripción no digan.',
+    `Los hallazgos que ya hay, con su línea en ${o.headSha.slice(0, 7)}:\n${known}`,
+    `El diff de esos commits, con el número de cada línea antes y después (puede venir recortado: lee del clon lo que falte):\n\`\`\`\n${clip(o.diff, MAX_DIFF)}\n\`\`\``,
+    o.focus
+      ? `La persona pidió fijarse sobre todo en: ${o.focus.replace(/\s+/g, ' ').trim()}. Marca con \`"focus": true\` los hallazgos nuevos que tienen que ver con eso.`
+      : '',
+    `Responde solo con el objeto JSON de «Analizar lo nuevo», sin nada antes ni después. No cambies archivos.${stale}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 // A change asked of the companion (#898, part 6): this time it edits the
 // clone, and ronin commits what it wrote. Its reply ends with the commit's
 // subject (changeReply reads it).

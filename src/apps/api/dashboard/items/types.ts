@@ -47,7 +47,9 @@ export type ActionId =
   // The box under the issue's or PR's conversation (#959): a comment as the person.
   | 'comment'
   // Findings on a PR's code (#1149, part 3): only the chat asks for them, no button.
-  | 'analyze';
+  | 'analyze'
+  // The answer to a question marks the code (#1149, part 5): offered to the chat only.
+  | 'mark';
 
 export interface ActionView {
   id: ActionId;

@@ -30,6 +30,7 @@ const page = vi.hoisted(() => ({
   why: 'La página no lo ofrece ahora.',
   head: '',
   threads: [] as Array<{ id: string; isResolved: boolean }>,
+  files: [] as object[],
   acting: new Set<string>(),
 }));
 const accessOf = vi.hoisted(() => (login: string, acciones?: boolean): Access => ({
@@ -49,7 +50,8 @@ vi.mock('@apps/api/dashboard/items/service.js', () => {
   return {
     itemContext: async (_: Access, id: string) =>
       mine(id) ? { entry, ref: { kind: 'pr', number: 27, issue: 12 }, gh: undefined, detail: { pr: { number: 27 } } } : null,
-    filesContext: async (_: Access, id: string) => (mine(id) ? { entry, prNumber: 27, files: { headSha: page.head, threads: page.threads } } : null),
+    filesContext: async (_: Access, id: string) =>
+      mine(id) ? { entry, prNumber: 27, files: { headSha: page.head, threads: page.threads, files: page.files } } : null,
     offeredTo: async () => ({ actions: page.actions, why: () => page.why }),
   };
 });
@@ -178,10 +180,10 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
   });
 
   // Nuevo issue isn't in the item's list but the «+» of its repo: workspace.pg.test.ts (#1086). The reads are no button: reads.pg.test.ts (#959).
-  // Nor is analyzing a PR (#1149): below.
+  // Nor is analyzing a PR or marking its code (#1149): below.
   it.each(
     Object.keys(CHAT_ACTION_OF).filter(
-      (name) => CHAT_ACTION_OF[name as ChatActionName] !== null && name !== 'issues.create' && name !== 'pr.analyze',
+      (name) => CHAT_ACTION_OF[name as ChatActionName] !== null && name !== 'issues.create' && name !== 'pr.analyze' && name !== 'pr.mark',
     ) as ChatActionName[],
   )('refuses %s with the reason when the page doesn’t offer it', async (name) => {
     // Act: the page offers nothing (beforeEach).
@@ -269,7 +271,39 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     // Assert
     expect(done).toMatchObject({ status: 'done', result: { message: expect.stringContaining('Empezó el análisis') } });
     expect(analysis.askAnalysis).toHaveBeenCalledTimes(1);
-    expect((analysis.askAnalysis.mock.calls[0] as unknown[])[2]).toEqual({ by: 'persona', again: true, focus: 'los cupones', askedIn: conversation });
+    expect((analysis.askAnalysis.mock.calls[0] as unknown[])[2]).toEqual({
+      by: 'persona',
+      again: true,
+      focus: 'los cupones',
+      askedIn: conversation,
+      onlyNew: false,
+    });
+    expect(refused).toMatchObject({ status: 'refused', error: expect.stringContaining('permiso') });
+  });
+
+  it('marks at once what holds up an answer, kept with the message it answers (#1149, part 5)', async () => {
+    // Arrange
+    offer();
+    page.head = 'aaa';
+    page.files = [{ path: 'src/coupons/controller.ts', status: 'added', additions: 1, deletions: 0, patch: "@@ -0,0 +1,1 @@\n+@Roles('cajero', 'admin')" }];
+    const covered = {
+      path: 'src/coupons/controller.ts',
+      from: 1,
+      snippet: "'cajero'",
+      kind: 'covered',
+      title: 'Solo cajeros',
+      text: 'El controlador lo comprueba.',
+    };
+
+    // Act
+    const done = await asked('pr.mark', { marks: [covered, { ...covered, from: 9, title: 'Fuera del diff' }] });
+    const refused = await asked('pr.mark', { marks: [covered] }, 'nadie');
+
+    // Assert
+    expect(done).toMatchObject({ status: 'done', result: { marked: 1, message: expect.stringContaining('Quedó 1 marca') } });
+    expect(await db!.selectFrom('pr_finding_answers').select(['conversation_id', 'answer_to']).execute()).toEqual([
+      { conversation_id: conversation, answer_to: message },
+    ]);
     expect(refused).toMatchObject({ status: 'refused', error: expect.stringContaining('permiso') });
   });
 

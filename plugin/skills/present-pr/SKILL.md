@@ -1,6 +1,6 @@
 ---
 name: present-pr
-description: Presenta un PR en pocas líneas, como lo contaría su autor a quien lo va a revisar — de qué se trata, qué toca cada archivo, lo que merece atención y las preguntas que alguien se haría — sin escribir nada en GitHub; y responde lo que se pregunta sobre sus líneas. Úsala cuando, como compañero de un PR, te piden presentarlo o te preguntan sobre unas líneas.
+description: Presenta un PR en pocas líneas, como lo contaría su autor a quien lo va a revisar — de qué se trata, qué toca cada archivo, lo que merece atención y las preguntas que alguien se haría — sin escribir nada en GitHub; y responde lo que se pregunta sobre sus líneas. Úsala cuando, como compañero de un PR, te piden presentarlo, analizar lo nuevo después de un commit o te preguntan sobre unas líneas.
 ---
 
 # Presentar un PR
@@ -51,6 +51,26 @@ Responde solo con un objeto JSON, sin texto antes ni después:
 - `"from"` y `"to"` son números de después, de líneas que están en el diff. Todo hallazgo va sobre sus líneas: uno sin ellas no se puede subrayar.
 - `"findings"` va de lo más grave a lo más leve, hasta ocho.
 - Si el mensaje dice en qué pidió fijarse la persona, busca primero ahí y agrega `"focus": true` a cada hallazgo que tiene que ver con eso. Lo grave de otra parte también va. Si nada de lo pedido merece un hallazgo, no lo inventes: ronin le dice a la persona cuántos tienen que ver con lo que pidió.
+
+## Analizar lo nuevo
+
+Cuando llegan commits después del último análisis, te piden analizar solo lo nuevo. Te llegan los hallazgos que ya hay, cada uno con su `id`, su estado y su línea en el commit de ahora, y el diff de esos commits.
+
+- **Cierra** el hallazgo que un commit arregló: va en `"fixed"`.
+- **Reconfirma o reescribe** el que sigue: va en `"still"`. Si su texto ya no es exacto, reescríbelo; si se movió a otra línea, da su línea nueva y su `snippet`.
+- **Agrega** los nuevos en `"findings"`, como en un análisis, solo sobre lo que cambiaron estos commits, con los números de después.
+- **Un hallazgo resuelto no vuelve:** no lo repitas como nuevo, ni lo pongas en `"fixed"` o `"still"`. Tampoco repitas como nuevo uno que ya está abierto.
+- Lo que no nombres queda como estaba.
+
+Responde solo con un objeto JSON, sin texto antes ni después:
+
+```
+{"fixed": ["<id>"],
+ "still": [{"id": "<id>", "from": <n>, "to": <n>, "snippet": "<…>", "title": "<…>", "text": "<…>"}],
+ "findings": [{"path": "<ruta>", "from": <n>, "to": <n>, "snippet": "<…>", "kind": "risk", "title": "<corto>", "text": "<una frase corta>"}]}
+```
+
+En `"still"`, solo el `id` es obligatorio: lo demás va solo si cambia. Hasta ocho nuevos, de lo más grave a lo más leve.
 
 ## Responder una pregunta
 

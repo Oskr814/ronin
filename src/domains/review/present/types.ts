@@ -58,6 +58,11 @@ export interface Presentation {
   // gravest first; and those about what the person asked to look at.
   left?: string[];
   onFocus?: string[];
+  // Of the new commits only (part 4): how many it read, and the findings
+  // that were there it closed as fixed and found still holding.
+  commits?: number;
+  fixed?: string[];
+  still?: string[];
 }
 
 export type PresentationStatus = 'pending' | 'running' | 'ready' | 'failed';
@@ -79,4 +84,6 @@ export interface PresentationRow {
   // Asked for in the chat (#1149, part 3): what to look at above all, and the conversation it was asked in.
   focus: string | null;
   askedIn: string | null;
+  // Of the commits after this head only (#1149, part 4): null, the whole PR.
+  since: string | null;
 }

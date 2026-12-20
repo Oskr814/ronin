@@ -122,10 +122,40 @@ export const CHAT_ACTIONS = {
   // Findings on the code (#1149, part 3): no button, only the chat asks for them.
   'pr.analyze': {
     summary:
-      'Pide a ronin analizar el pull request: lee el diff y deja hasta 8 hallazgos subrayados en sus líneas, en Archivos. Con `focus`, en qué fijarse sobre todo, con las palabras de la persona. Se pide en el momento y tarda unos minutos: al terminar, ronin dice en esta conversación cuántos dejó. Responde en una línea que empezó, sin adelantar hallazgos.',
+      'Pide a ronin analizar el pull request: lee el diff y deja hasta 8 hallazgos subrayados en sus líneas, en Archivos. Con `focus`, en qué fijarse sobre todo, con las palabras de la persona. Con `new`, solo lo que llegó después del último análisis. Se pide en el momento y tarda unos minutos: al terminar, ronin dice en esta conversación cuántos dejó. Responde en una línea que empezó, sin adelantar hallazgos.',
     input: z
       .object({
         focus: z.string().trim().min(1).max(300).optional().describe('En qué fijarse sobre todo, si la persona lo dijo («las validaciones de fechas»)'),
+        new: z
+          .boolean()
+          .optional()
+          .describe('Solo los commits que llegaron después del último análisis («analiza lo nuevo»): cierra los hallazgos que arreglaron y agrega los nuevos'),
+      })
+      .strict(),
+  },
+  // Questions that mark the code (#1149, part 5): what holds up the answer, underlined in Archivos.
+  'pr.mark': {
+    summary:
+      'Al responder una pregunta sobre el código del pull request («¿quién puede aplicar un cupón?», un caso hipotético), marca en el diff de Archivos las líneas que sostienen tu respuesta: `covered` (abordado) donde el código cubre lo preguntado, o un hallazgo (`bug`, `risk`, `behavior`, `decision`, `assumption`, `shortcut`) si la respuesta descubre un hueco. Cada marca sobre líneas del diff, con los números de después, el trozo exacto de la primera en `snippet` y una frase. Hasta 8. Un hallazgo que ya está en esa línea no se repite: la marca lo señala. Si nada del diff responde la pregunta, no marques nada y dilo. Las marcas aparecen como enlaces bajo tu respuesta: no repitas la lista de líneas.',
+    input: z
+      .object({
+        marks: z
+          .array(
+            z
+              .object({
+                path: z.string().min(1).max(500).describe('La ruta exacta, como en el diff'),
+                from: z.number().int().positive().describe('La primera línea, con el número de después'),
+                to: z.number().int().positive().optional(),
+                old: z.boolean().optional().describe('Sobre una línea borrada: los números de antes'),
+                snippet: z.string().max(300).optional().describe('El trozo exacto de la línea `from` del que habla; sin él, la línea entera'),
+                kind: z.enum(['covered', 'bug', 'risk', 'behavior', 'decision', 'assumption', 'shortcut']),
+                title: z.string().min(1).max(120),
+                text: z.string().min(1).max(600),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(8),
       })
       .strict(),
   },
@@ -310,6 +340,7 @@ export const CHAT_ACTION_OF = {
   'comment.post': { action: 'comment', card: true },
   // Offered to the chat only (apps/api/dashboard/chat/offered.ts): no button of the page (#1149).
   'pr.analyze': { action: 'analyze', card: false },
+  'pr.mark': { action: 'mark', card: false },
   'preview.up': { action: 'preview', card: false },
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },

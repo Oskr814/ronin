@@ -5675,6 +5675,40 @@ table.fdiff td.asked {
 .hzblock .msg {
   min-width: 0;
 }
+/* An answer that marked the code (#1149, part 5): the one whose marks are shown, with a thin green line. */
+.hz-answer {
+  margin-left: calc(-1 * var(--s-3));
+  padding-left: calc(var(--s-3) - 2px);
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+.hz-answer.on {
+  border-left-color: var(--ok);
+  cursor: auto;
+}
+.hz-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin-top: var(--s-2);
+}
+/* New commits after the last analysis (#1149, part 4): Analizar lo nuevo. */
+.hz-cline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  color: var(--run);
+  font-size: 12.5px;
+}
+.hz-cline .link {
+  flex: none;
+  color: var(--run);
+  font-weight: 500;
+}
 .hz-seeds {
   margin-top: auto;
   justify-content: center;
@@ -5780,6 +5814,16 @@ table.fdiff td.asked {
   right: 1px;
   background: var(--muted);
   opacity: 0.7;
+}
+/* A «covered» mark of an answer (#1149, part 5): a short stripe. */
+.fxrail button.fxk-covered {
+  left: 5px;
+  right: 5px;
+}
+.fxrail button.fxk-covered.lit,
+.fxrail button.fxk-covered:hover {
+  left: 3px;
+  right: 3px;
 }
 .fxrail button.lit,
 .fxrail button:hover {
@@ -13260,43 +13304,11 @@ select.cv-pill {
 .spec-proto.failed {
   border-color: color-mix(in srgb, var(--crit) 50%, var(--rule));
 }
-/* A prototype in HTML (#931): its page in a frame, on a desk or a phone. */
+/* A prototype in HTML (#931): the button that opens it, and whether it changes. */
 .spec-proto .pv-bar {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 12px;
-  color: var(--muted);
-}
-.spec-proto .pv-bar .sp {
-  flex: 1;
-}
-.spec-proto .pv-bar .btn-s.on {
-  color: var(--ink);
-  border-color: var(--muted);
-}
-.spec-proto .pv-frame {
-  display: flex;
-  justify-content: center;
-  padding: var(--s-2);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: var(--bg);
-}
-.spec-proto iframe {
-  width: 100%;
-  height: 420px;
-  border: 0;
-  border-radius: 4px;
-  background: #fff;
-  transition: width 0.2s;
-}
-.spec-proto iframe.phone {
-  width: 390px;
-  max-width: 100%;
-  height: 640px;
-}
-.spec-proto .pv-file {
   font-size: 12px;
   color: var(--muted);
 }

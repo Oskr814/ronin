@@ -5,6 +5,8 @@ import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { showFinding } from '@apps/dashboard/src/pages/item/files/findings/chat.js';
 import { isDone, useFindings, type Finding } from '@apps/dashboard/src/pages/item/files/findings/model.js';
 import { making, usePresentation, type PresentationRow } from '@apps/dashboard/src/pages/item/files/presentation.js';
+import { activeAnswer, isAnswer, lookAtAnswer, useChosenAnswer } from '@apps/dashboard/src/pages/item/files/findings/answers.js';
+import type { AnswerMark } from '@domains/review/findings/answers.js';
 import { FINDING_NAMES, type FindingRefShown } from '@ui/components/conversation/ref-label.js';
 import { Working } from '@ui/components/conversation/Working.js';
 import { FindingIcon } from './RefChips.js';
@@ -20,7 +22,8 @@ const base = (path: string) => path.split('/').at(-1) ?? path;
 export function useChatFindings(item: string | null, isPr: boolean, view: ChatView) {
   const on = Boolean(item) && (isPr || view.messages.some((m) => m.refs?.some((r) => r.kind === 'finding')));
   const read = useFindings(item ?? '', on).data;
-  const row: PresentationRow | null = usePresentation(item ?? '', Boolean(item) && isPr).data?.presentation ?? null;
+  const presented = usePresentation(item ?? '', Boolean(item) && isPr).data;
+  const row: PresentationRow | null = presented?.presentation ?? null;
   const findings = new Map((read?.findings ?? []).map((f) => [f.id, f]));
   // What the person sent and ronin didn't answer yet: Analizar may be on its way.
   const waiting = view.session.working !== null || view.messages.some((m) => !m.fromAgent && m.status !== 'done' && m.status !== 'failed');
@@ -29,7 +32,34 @@ export function useChatFindings(item: string | null, isPr: boolean, view: ChatVi
   // Asked in this chat and still being made: ronin's work, at its end.
   const analyzing = row && making(row) && row.askedIn !== null && row.askedIn === view.id ? row : null;
 
-  return { findings, seed, analyzing };
+  // Commits after the last analysis, while nothing is asked or being made (part 4).
+  const unanalyzed = isPr && view.canWrite && !waiting && !(row && making(row)) ? (presented?.unanalyzed ?? null) : null;
+
+  // The answer whose marks Archivos shows (part 5): the chosen one, else the last.
+  const answer = activeAnswer(read?.answers ?? [], useChosenAnswer(item ?? ''));
+
+  return { findings, seed, analyzing, unanalyzed, answer };
+}
+
+// «1 commit nuevo sin analizar · a1b2c3d» with Analizar lo nuevo; a click sends the message.
+export function NewCommits({ unanalyzed, onAsk }: { unanalyzed: { commits: number; head: string }; onAsk(text: string): void }) {
+  const n = unanalyzed.commits;
+
+  return (
+    <div className="hz-cline">
+      <span>
+        {n === 1 ? '1 commit nuevo sin analizar' : `${n} commits nuevos sin analizar`} · <span className="mono">{unanalyzed.head.slice(0, 7)}</span>
+      </span>
+      <button
+        type="button"
+        className="link"
+        title="ronin lee solo el diff nuevo, cierra lo que se arregló y agrega lo nuevo"
+        onClick={() => onAsk('Analiza lo nuevo.')}
+      >
+        Analizar lo nuevo
+      </button>
+    </div>
+  );
 }
 
 // «Sin resolver», «Resuelto», «Desactualizado»: the finding as it is now.
@@ -83,7 +113,7 @@ export function FindingBlock({
 }
 
 // A chip that goes to a finding in Archivos.
-function GoChip({ item, place, label, kind }: { item: string; place: FindingPlace; label?: string; kind?: string }) {
+function GoChip({ item, place, label, kind, before }: { item: string; place: FindingPlace; label?: string; kind?: string; before?: () => void }) {
   const where = `${base(place.path)}:${place.line}`;
 
   return (
@@ -91,7 +121,10 @@ function GoChip({ item, place, label, kind }: { item: string; place: FindingPlac
       type="button"
       className={`ref finding hz-go${kind ? ` fxk-${kind}` : ''}`}
       title={`${place.path}:${place.line}`}
-      onClick={() => showFinding(item, place.id)}
+      onClick={() => {
+        before?.();
+        showFinding(item, place.id);
+      }}
     >
       <FindingIcon />
       <span>{label ? `${label} · ${where}` : where}</span>
@@ -101,15 +134,30 @@ function GoChip({ item, place, label, kind }: { item: string; place: FindingPlac
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
+// Of the new commits only (part 4): «Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo.», as the API says it (analysis-note.ts).
+function newLine(d: ChatFindingsLeft): string {
+  const commits = d.commits ?? 0;
+  const head = `${commits === 1 ? 'Se analizó' : 'Se analizaron'} ${many(commits, 'commit', 'commits')}`;
+  const parts = [
+    d.fixed ? many(d.fixed, 'resuelto', 'resueltos') : '',
+    d.still ? `${d.still} ${d.still === 1 ? 'sigue' : 'siguen'}` : '',
+    d.count ? many(d.count, 'nuevo', 'nuevos') : '',
+  ].filter(Boolean);
+
+  return parts.length ? `${head}: ${parts.join(', ')}.` : `${head}: sin cambios en los hallazgos.`;
+}
+
 // What ronin says when an analysis asked here ends: how many it left, a chip to the first, the possible errors first.
 export function FindingsLeft({ data, item, text }: { data: ChatFindingsLeft; item: string | null; text: ReactNode }) {
-  if (data.error || !data.count || !item) return text;
+  const followed = data.commits !== undefined;
+  if (data.error || !item || (!data.count && !followed)) return text;
+
+  const first = data.first && <GoChip item={item} place={data.first} label={followed ? 'el primero nuevo' : 'el primero'} />;
 
   return (
     <div className="md">
       <p>
-        {data.count === 1 ? 'Queda' : 'Quedan'} {many(data.count, 'hallazgo', 'hallazgos')} en el diff{' '}
-        {data.first && <GoChip item={item} place={data.first} label="el primero" />}
+        {followed ? newLine(data) : `${data.count === 1 ? 'Queda' : 'Quedan'} ${many(data.count, 'hallazgo', 'hallazgos')} en el diff`} {first}
       </p>
       {data.bugs.length > 0 && (
         <p>
@@ -156,5 +204,40 @@ export function AnalyzeSeed({ w, onAsk }: { w: Words; onAsk(text: string): void 
     >
       Analizar {este} {w.change.one}
     </button>
+  );
+}
+
+// An answer that marked the code (part 5): a chip to each mark under it.
+// The one whose marks Archivos shows has a thin green line; a click on
+// another, or on one of its chips, lights its marks again.
+export function AnswerMarks({
+  item,
+  conversation,
+  answerTo,
+  marks,
+  active,
+  text,
+}: {
+  item: string | null;
+  conversation: string | null;
+  answerTo: number;
+  marks: AnswerMark[];
+  active: { conversation: string; n: number } | null;
+  text: ReactNode;
+}) {
+  if (!item || !conversation) return text;
+
+  const look = () => lookAtAnswer(item, { conversation, n: answerTo });
+  const on = isAnswer(active, conversation, answerTo);
+
+  return (
+    <div className={`hz-answer${on ? ' on' : ''}`} onClick={look} title={on ? undefined : 'Ver sus marcas en el diff'}>
+      {text}
+      <p className="hz-marks">
+        {marks.map((m) => (
+          <GoChip key={m.id} item={item} place={m} kind={m.kind} before={look} />
+        ))}
+      </p>
+    </div>
   );
 }

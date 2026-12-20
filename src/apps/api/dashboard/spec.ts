@@ -30,7 +30,6 @@ import { askMessages } from './spec/thread.js';
 //   POST /api/spec/<id>/pr       asks for its pull request: the process checks the spec first
 //   POST /api/spec/<id>/interrupt  stops the answer under way; the spec goes on (#931)
 //   GET  /api/spec/<id>/prototypes/<n>/patch  a prototype's draft change (#801)
-//   GET  /api/spec/<id>/prototypes/<n>/html   a prototype's page, its last version (#931)
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
 // are multipart when they carry files, JSON otherwise.
 
@@ -49,9 +48,10 @@ export const LAST_SHOWN = 6;
 
 const NONE = { session: null, messages: [], prototypes: [], asks: [], earlier: 0 };
 
-// With its prototypes (#801) and the changes asked live to them (#931), the
-// ones from the first message shown on: the page puts each in the
-// conversation by when it was asked for.
+// With all its prototypes (#801), so they're at hand however long it goes on,
+// also once it ended, and the changes asked live to them (#931) from the first
+// message shown on: the page puts each in the conversation by when it was
+// asked for.
 async function conversation(db: Db, session: SpecSession, last?: number) {
   const [messages, prototypes, asks] = await Promise.all([listMessages(db, session.id), listPrototypes(db, session.id), listAsks(db, session.id)]);
   const all = messages.filter((m) => !isAskMark(m));
@@ -61,7 +61,7 @@ async function conversation(db: Db, session: SpecSession, last?: number) {
   return {
     session: shown(session),
     messages: all.slice(earlier).map(shownMessage),
-    prototypes: prototypes.filter((p) => p.createdAt >= since).map(viewOf),
+    prototypes: prototypes.map(viewOf),
     asks: asks.filter((a) => a.createdAt >= since).flatMap(askMessages),
     earlier,
   };
@@ -153,21 +153,6 @@ export function specRoutes() {
           'Content-Type': 'text/plain; charset=utf-8',
           'Content-Disposition': `inline; filename="prototipo-${prototype.n}.patch"`,
           'X-Content-Type-Options': 'nosniff',
-        });
-      })
-      // A prototype in HTML (#931), its last version: for the conversation's
-      // frame, isolated (no scripts, nothing from outside, only framed here).
-      .get('/:id/prototypes/:n/html', async (c) => {
-        const got = await seen(c);
-        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-        const prototype = await getPrototype(got.db, got.session.id, Number(c.req.param('n')));
-        if (!prototype?.html) return c.json({ error: 'ese prototipo no tiene una página' }, 404);
-
-        return c.body(prototype.html, 200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'",
-          'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'no-store',
         });
       })
       .get('/:id/attachments/:n/:i', async (c) => {
