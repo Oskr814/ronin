@@ -3,7 +3,7 @@ import { workBaseOf } from '@domains/model/work-base.js';
 import type { CodeIntegration, ExternalChange } from '@platform/integrations/contract/code.js';
 import { BLOCK_LABELED, refOfTarget } from '@domains/model/keys.js';
 import type { WorkTarget } from '@domains/model/types.js';
-import { stagedOf } from '@domains/model/staged.js';
+import { stagedOf, stagedPhase } from '@domains/model/staged.js';
 import type { ChangeView, ChecksState, Failure, PlanProgress, TaskView, SnapshotDeps, ReadWork, Counters } from './types.js';
 
 // The snapshot the planner decides with (#501, S3 step 3): the work, its
@@ -68,11 +68,16 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
   changes.sort((a, b) => a.position - b.position);
 
   // A change merged since the model last heard merges its task too.
-  const staged = new Set((await stagedOf(deps.db, work.id)).map((s) => s.position));
+  const staged = new Map((await stagedOf(deps.db, work.id)).map((s) => [s.position, stagedPhase(s)]));
   const taskViews: TaskView[] = tasks.map((t) => {
     const changeState = t.change_id ? (now.get(t.change_id) ?? t.changeState ?? null) : null;
 
-    return { position: t.position, state: changeState === 'merged' ? 'merged' : t.state, changeState, ...(staged.has(t.position) ? { staged: true } : {}) };
+    return {
+      position: t.position,
+      state: changeState === 'merged' ? 'merged' : t.state,
+      changeState,
+      ...(staged.has(t.position) ? { staged: staged.get(t.position) } : {}),
+    };
   });
   const askedAt = (work.options as { planPending?: string }).planPending ?? null;
   const awaiting = askedAt !== null || (taskViews.length === 0 && changes.length === 0);

@@ -127,7 +127,8 @@ function implementTask(task: {
     stage: {
       commit: (c) =>
         stageCommit(getDb(), activeRepo().productRepo, task.issue.target, task.sliceIndex, { ...c, base: stripOrigin(task.base), closes: task.closes }),
-      change: (c) => stageChange(getDb(), activeRepo().productRepo, task.issue.target, task.sliceIndex, c),
+      // Only from pr.create, which always has its title.
+      change: ({ title, body }) => stageChange(getDb(), activeRepo().productRepo, task.issue.target, task.sliceIndex, { title: title ?? '', body }),
     },
     prompt: [
       ...task.prompt,

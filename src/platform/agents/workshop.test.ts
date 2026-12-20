@@ -134,6 +134,32 @@ describe("a branch's workshop", () => {
     expect(JSON.parse(readFileSync(`${seen.dir}.agent/workshop.json`, 'utf8'))).toMatchObject({ branch: BRANCH, session: 'sesion-2' });
   });
 
+  it("starts from what ronin staged on the branch and hasn't published, also to fix it, with the session of the run that wrote it (#1220)", async () => {
+    // Arrange
+    await run();
+    const repo = entry.productRepoPath;
+    git(repo, 'checkout', '--quiet', '-b', 'tmp');
+    writeFileSync(join(repo, 'a.txt'), 'preparado');
+    git(repo, 'commit', '--quiet', '-am', 'parte');
+    git(repo, 'update-ref', `refs/ronin/staged/${BRANCH}`, 'HEAD');
+    git(repo, 'checkout', '--quiet', 'main');
+    const fixing = () =>
+      inWorkshop(BRANCH, { kind: 'pr-branch' }, 'fix-findings', async (w) => ({
+        file: readFileSync(join(w.dir, 'a.txt'), 'utf8'),
+        resume: w.conversation.resume,
+      }));
+
+    // Act
+    const fixed = await fixing();
+    git(repo, 'update-ref', '-d', `refs/ronin/staged/${BRANCH}`);
+    commitOnOrigin(BRANCH, 'a.txt', 'publicado');
+    const published = await fixing();
+
+    // Assert
+    expect(fixed).toEqual({ file: 'preparado', resume: 'sesion-1' });
+    expect(published.file).toBe('publicado');
+  });
+
   it('starts a new session when the one before is gone', async () => {
     const { dir } = await run();
     execFileSync('rm', ['-rf', join(`${dir}.agent`, 'claude', 'projects')]);

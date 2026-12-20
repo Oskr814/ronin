@@ -44,7 +44,15 @@ vi.mock('@platform/quotas/gate.js', async () => {
   };
 });
 
-const { internalReviewDue, runInternalReview } = await import('../internal.js');
+// A change ronin staged (#1220), as the model keeps it.
+const staged = vi.hoisted(() => ({ sha: 'b2', marked: [] as unknown[][] }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
+vi.mock('@domains/model/staged.js', () => ({
+  stagedById: async () => ({ sha: staged.sha }),
+  markStagedReview: async (...args: unknown[]) => void staged.marked.push(args.slice(1)),
+}));
+
+const { internalReviewDue, recordStagedReview, reviewStaged, runInternalReview } = await import('../internal.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
 
 // ronin's PR, as the tick has it.
@@ -78,6 +86,8 @@ beforeEach(async () => {
   vi.spyOn(repo.code, 'setStatus');
   gate.wait = null;
   gate.posted = [];
+  staged.sha = 'b2';
+  staged.marked = [];
   reviews = { reviewed: {}, failed: {}, seeded: true };
   reviewPr.mockResolvedValue({ findings: [], scope: { mode: 'full' }, agentMs: 1 });
   isCommitAvailable.mockResolvedValue(true);
@@ -216,5 +226,78 @@ describe('runInternalReview without Claude quota', () => {
     expect(setInternalReview).not.toHaveBeenCalled();
     expect(statuses().map(([state]) => state)).toEqual(['pending']);
     expect(gate.posted).toHaveLength(1);
+  });
+});
+
+describe('the internal review of a staged change (#1220)', () => {
+  const ISSUE = { number: 7, key: 'northwind/shoppingcart#7', workId: '3' };
+  const STAGED = {
+    taskId: '41',
+    position: 1,
+    branch: 'ronin/7/slice-1',
+    base: 'main',
+    sha: 'a1',
+    lease: null,
+    title: 'Parte 1',
+    body: 'Cuerpo',
+    closes: false,
+    review: null,
+    presentation: null,
+  };
+
+  it('reviews its commit before it has a PR, has its findings fixed where it stays staged, and keeps the commit it ends on', async () => {
+    // Arrange
+    reviewPr.mockResolvedValue({ findings: [finding(), finding({ severity: 'minor' })], scope: { mode: 'full' }, agentMs: 1 });
+
+    // Act
+    await reviewStaged(ISSUE, STAGED);
+
+    // Assert
+    expect(reviewPr).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prNumber: 0,
+        staged: true,
+        run: { issueNumber: 7, workId: '3', workKey: 'northwind/shoppingcart#7', sliceIndex: 0 },
+        headSha: 'a1',
+        headRefName: 'ronin/7/slice-1',
+        own: true,
+      }),
+    );
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-findings',
+        from: 'agent',
+        findings: [finding()],
+        staged: { taskId: '41', branch: 'ronin/7/slice-1', sliceIndex: 0 },
+      }),
+    );
+    expect(staged.marked).toEqual([['41', { sha: 'b2', failed: false, note: '1 hallazgo atendido' }]]);
+    expect(repo.code.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('waits without quota, marking nothing, and goes out saying it did not run when it fails', async () => {
+    // Arrange
+    gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });
+    const waited = reviewStaged(ISSUE, STAGED);
+    await expect(waited).rejects.toBeInstanceOf(AgentQuotaError);
+    expect(staged.marked).toEqual([]);
+    gate.wait = null;
+    reviewPr.mockRejectedValue(new Error('se cayó'));
+
+    // Act
+    await reviewStaged(ISSUE, STAGED);
+
+    // Assert
+    expect(staged.marked).toEqual([['41', { sha: 'b2', failed: true, note: expect.stringContaining('no corrió') }]]);
+  });
+
+  it('once its PR is open, records it reviewed on its commit, with its status', async () => {
+    // Act
+    await recordStagedReview(pr.number, { sha: 'b2', failed: false, note: 'Sin hallazgos para atender' });
+
+    // Assert
+    expect(pinReviewedSha).toHaveBeenCalledWith(pr.number, 'b2');
+    expect(setInternalReview).toHaveBeenCalledWith(pr.number, { reviewed: 'b2' });
+    expect(statuses()).toEqual([['success', 'Sin hallazgos para atender', 'b2']]);
   });
 });

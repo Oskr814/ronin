@@ -269,7 +269,11 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const chatOffered = await import('./migrations/0087_chat_offered.js');
     const chatGaps = await import('./migrations/0091_chat_gaps.js');
     const staged = await import('./migrations/0102_staged_changes.js');
+    const stagedReview = await import('./migrations/0103_staged_review.js');
+    const stagedPresentation = await import('./migrations/0104_staged_presentation.js');
 
+    await changingSchema(() => stagedPresentation.down(db as never));
+    await changingSchema(() => stagedReview.down(db as never));
     await changingSchema(() => staged.down(db as never));
     await changingSchema(() => chatGaps.down(db as never));
     await changingSchema(() => chatOffered.down(db as never));
@@ -294,8 +298,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await changingSchema(() => chatOffered.up(db as never));
     await changingSchema(() => chatGaps.up(db as never));
     await changingSchema(() => staged.up(db as never));
+    await changingSchema(() => stagedReview.up(db as never));
+    await changingSchema(() => stagedPresentation.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
-    // Twenty-two schema changes: with the whole suite at once, more than the default 5 s.
+    // Twenty-six schema changes: with the whole suite at once, more than the default 5 s.
   }, 30_000);
 });

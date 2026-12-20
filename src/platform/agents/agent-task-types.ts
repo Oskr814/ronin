@@ -99,6 +99,9 @@ export interface PreparedTask {
   // work in the checkout; this one is told to go on with it. A run that is
   // cut tells `onSession` its session too.
   conversation?: { resume: string | null; fork?: boolean; interrupted?: boolean; dir: string; onSession: (id: string) => Promise<void> };
+  // In a workshop: it goes on from a copy of its session, which stays as
+  // the runs before left it (a presentation of what they wrote, #1220).
+  forkSession?: boolean;
 }
 
 export interface AgentTask {

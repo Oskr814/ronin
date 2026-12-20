@@ -33,6 +33,8 @@ export function decide(work: WorkSnapshot, limits: Limits): Action[] {
 
   // What a task's run left goes out first (#1220): until then, nothing of
   // the work starts, as the next task of a stack starts from that branch.
+  // Its internal review goes first, as an agent's run.
+  if (work.tasks.some((t) => t.staged === 'review')) return [agent(work, { kind: 'publish' })];
   if (work.tasks.some((t) => t.staged)) return [{ kind: 'publish' }];
 
   if (work.changes.length === 0) return [withoutChanges(work)];

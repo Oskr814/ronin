@@ -22,7 +22,7 @@ export type { ChangeActionKind, ChangesView, PrChange, PrQuestion, SendHow } fro
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
 export { ownPrGeneralComments } from './general.js';
-export { runInternalReview } from './internal.js';
+export { recordStagedReview, reviewStaged, runInternalReview } from './internal.js';
 export { getFinding, listFindings, reanchor, reopenFinding, resolveFinding } from './findings/store.js';
 export type { NewFinding } from './findings/store.js';
 export { lineTextIn } from './findings/anchor.js';
@@ -31,7 +31,8 @@ export { parseLight } from './present/light.js';
 export { lastAnalyzed, lastAskedInChat, latestPresentation, requestPresentation, tellChatToo } from './present/store.js';
 export { commitsAfter } from './present/follow-up.js';
 export { presentOwnPr } from './present/own.js';
-export type { PresentationRow } from './present/types.js';
+export { keepStagedPresentation, presentStaged } from './present/staged.js';
+export type { Presentation, PresentationRow } from './present/types.js';
 export type { FindingAnswer, FindingKind, StoredFinding } from './findings/types.js';
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';

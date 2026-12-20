@@ -437,6 +437,30 @@ describe('a change staged for ronin to publish (#1220)', () => {
   });
 });
 
+describe('the fixes on a staged change (#1220)', () => {
+  it("change its description where it's staged, keeping what it must, and refuse it before there's one", async () => {
+    // Arrange
+    const { scope, checkout } = await setup();
+    const fixes: RunScope = { ...scope, prNumber: undefined, allowed: ['pr.update-body', 'git.push'] };
+    let body: string | null = null;
+    const stage = { commit: vi.fn(), change: vi.fn(async (c: { body: string }) => ((body = c.body), true)), body: async () => body };
+    const describe = (text: string) => executeAction(fixes, checkout, { name: 'pr.update-body', input: { body: text } }, { stage });
+    const updated = vi.spyOn(code, 'updateChange');
+    await expect(describe('Cuerpo')).rejects.toThrow('todavía no tiene un PR');
+    body = 'Cuerpo';
+
+    // Act
+    const done = await describe('Cuerpo\n\n## Preguntas');
+    const closing = describe('Closes #3\n\nCuerpo');
+
+    // Assert
+    expect(done).toEqual({ staged: true });
+    expect(body).toBe('Cuerpo\n\n## Preguntas');
+    await expect(closing).rejects.toThrow('no puede cerrar issues');
+    expect(updated).not.toHaveBeenCalled();
+  });
+});
+
 describe('git.push fast-forward', () => {
   it('pushes new commits on top, and refuses rewriting what was there', async () => {
     const { origin, clone, scope: base, checkout } = await setup();

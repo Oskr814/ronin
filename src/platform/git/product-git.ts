@@ -32,6 +32,13 @@ export async function fetchCommit(sha: string): Promise<void> {
 // its branch are there (Contoso#564): then its head commit, by SHA, which
 // GitHub serves while it's reachable.
 export async function fetchPrHead(prNumber: number, sha: string): Promise<void> {
+  // Already here: a commit ronin staged before publishing it (#1220) has no PR to fetch it from.
+  const here = await productGit(['cat-file', '-e', `${sha}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
+  if (here) return;
+
   try {
     await productGit(['fetch', 'origin', `pull/${prNumber}/head`]);
   } catch (error) {
