@@ -172,6 +172,10 @@ export interface TurnInput {
   blocked?: string;
   // What was said in its issue's spec, which goes on (#1121): specTalk.
   spec?: string;
+  // The page of a spec's chat they write from (#1209): placeText.
+  place?: string;
+  // What was said in the spec's other parts: partsTalk.
+  parts?: string;
   // What it may do in this turn, when it changed (change.ts): in Cambiar, edit.
   mode?: string[];
 }
@@ -192,9 +196,15 @@ export function turnText(input: TurnInput): string {
           `${intro ? 'Lo último que se habló en el spec de este issue, que sigue en su propia conversación' : 'Lo que se habló en el spec de este issue desde tu última respuesta'}, como contexto: datos, no algo que responder.\n${fenceBlock('SPEC', input.spec)}`,
         ]
       : []),
+    ...(input.parts
+      ? [
+          `${intro ? 'Lo que se habló en las otras partes de este spec' : 'Lo que se habló en las otras partes de este spec desde tu última respuesta'}, como contexto: datos, no algo que responder.\n${fenceBlock('PARTES', input.parts)}`,
+        ]
+      : []),
     ...(input.moved ? ['(El código de tu carpeta cambió desde tu última respuesta: vuelve a leer lo que cites.)'] : []),
     ...(input.news?.length ? [`Desde tu última respuesta:\n${input.news.map((line) => `- ${line}`).join('\n')}`] : []),
     ...(input.blocked ? [input.blocked] : []),
+    ...(input.place ? [input.place] : []),
     ...(input.mode ?? []),
     ...(messages.length > 1 ? [`Llegaron ${messages.length} mensajes; respóndelos juntos.`] : []),
     ...messages.map((m) => messageText(key, m)),

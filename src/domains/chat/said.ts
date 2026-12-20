@@ -31,7 +31,8 @@ function whoWrote(author: string, refs: ChatRef[]): string {
 }
 
 // The conversation's messages that everybody sees, without an answer still being written.
-export async function saidIn(db: Db, conversation: Pick<Conversation, 'id'>): Promise<Said[]> {
+// `after` and `upTo`: only the ones past that number, and up to that one (a part that closed, #1209).
+export async function saidIn(db: Db, conversation: Pick<Conversation, 'id'>, after = 0, upTo: number | null = null): Promise<Said[]> {
   const rows = await db
     .selectFrom('conversation_messages')
     .select(['kind', 'author', 'text', 'refs', 'created_at', 'ended_at'])
@@ -40,6 +41,8 @@ export async function saidIn(db: Db, conversation: Pick<Conversation, 'id'>): Pr
     .where('visible_to', 'is', null)
     .where('status', '<>', 'working')
     .where('text', '<>', '')
+    .where('n', '>', after)
+    .$if(upTo !== null, (q) => q.where('n', '<=', upTo!))
     .orderBy('n', 'desc')
     .limit(MAX_MESSAGES)
     .execute();

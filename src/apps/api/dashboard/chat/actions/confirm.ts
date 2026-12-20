@@ -7,6 +7,7 @@ import { seen } from '../viewed.js';
 import { checkChatAction } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
+import { isPartChange, runPartChange } from './part-change.js';
 import { isVars, varsGiven } from './vars.js';
 import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
@@ -64,6 +65,9 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
     return saved ? answered(saved, login) : asItIs(id, login, NOT_PENDING);
   }
 
+  // The person's message in the part in progress (#1209).
+  if (isPartChange(row)) return confirmPartChange(person, row);
+
   // Again, as for the page's buttons: the permission, the list, and the commit it was asked on.
   const checked = isIssuesAction(row) ? await checkIssuesAction(row, person, db) : await checkChatAction(row, person);
   const why = !checked.ok ? checked.why : checked.headSha !== row.headSha ? MOVED : null;
@@ -89,6 +93,27 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
     const failed = await moveChatAction(db, id, ['running'], 'failed', failedWith(error, `confirmar ${id}`));
 
     return failed ? answered(failed, login) : asItIs(id, login, NOT_PENDING);
+  }
+}
+
+async function confirmPartChange(person: Person, row: ChatAction): Promise<Answered> {
+  const db = getDb();
+  const login = person.session.login;
+  const running = await moveChatAction(db, row.id, ['pending'], 'running', { decidedBy: login });
+  if (!running) return asItIs(row.id, login, NOT_PENDING);
+
+  try {
+    const done = await runPartChange(running, person);
+    const ended =
+      'why' in done
+        ? await moveChatAction(db, row.id, ['running'], 'stale', { error: done.why })
+        : await moveChatAction(db, row.id, ['running'], 'done', { result: done.result });
+
+    return ended ? answered(ended, login, 'why' in done ? done.why : undefined) : asItIs(row.id, login, NOT_PENDING);
+  } catch (error) {
+    const failed = await moveChatAction(db, row.id, ['running'], 'failed', failedWith(error, `confirmar ${row.id}`));
+
+    return failed ? answered(failed, login) : asItIs(row.id, login, NOT_PENDING);
   }
 }
 

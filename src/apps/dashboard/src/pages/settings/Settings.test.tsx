@@ -388,6 +388,7 @@ describe('Ajustes, in React', () => {
     expect(screen.queryByRole('switch', { name: /Claude · acme en/ })).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Token de Claude'), { target: { value: ' sk-ant-oat01-inventado ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Conectar' }));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: Northwind queda conectado a Claude.'));
     expect(calls).toEqual([{ path: '/api/settings/workspaces/default/claude', body: { token: 'sk-ant-oat01-inventado' } }]);
     cleanup();
@@ -404,6 +405,32 @@ describe('Ajustes, in React', () => {
     } finally {
       ACCOUNTS.cuentas[0].tokenSet = false;
     }
+  });
+
+  it('never sends what the browser fills in a token field: only Conectar does', async () => {
+    // Arrange: a password manager fills every password field that shows up, as a person would change it.
+    const fill = () => {
+      for (const el of document.querySelectorAll<HTMLInputElement>('input[type="password"]:not([data-filled])')) {
+        el.dataset.filled = '';
+        fireEvent.change(el, { target: { value: 'la-del-tablero' } });
+      }
+    };
+    const manager = new MutationObserver(fill);
+    manager.observe(document.body, { childList: true, subtree: true });
+
+    // Act
+    show({ section: 'perfil' });
+    const field = await screen.findByLabelText('Token de tu cuenta de GitHub');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    manager.disconnect();
+    const filled = calls.length;
+    fireEvent.change(field, { target: { value: ' github_pat_inventado ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Conectar' }));
+    await waitFor(() => expect(calls).not.toHaveLength(0));
+
+    // Assert
+    expect(filled).toBe(0);
+    expect(calls).toEqual([{ path: '/api/settings/my-accounts/github', body: { token: 'github_pat_inventado' } }]);
   });
 
   describe('Workspaces (#501)', () => {
@@ -696,6 +723,7 @@ describe('Ajustes, in React', () => {
 
       await waitFor(() => expect(screen.getByText('Crear una GitHub App')).toBeTruthy());
       fireEvent.change(screen.getByLabelText('Token de GitHub'), { target: { value: ' github_pat_inventado ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Conectar' }));
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado: el código va con el token de ronin-bot desde ahora.'));
       expect(calls).toEqual([
@@ -752,6 +780,7 @@ describe('Ajustes, in React', () => {
       show({ section: 'workspaces', workspace: 'contoso', integration: 'linear' });
       expect(screen.queryByText('Otra organización')).toBeNull();
       fireEvent.change(await screen.findByLabelText('API key de Linear'), { target: { value: ' lin_api_inventada ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Conectar' }));
       await waitFor(() => expect(calls).toHaveLength(1));
       // Connected: its organization and Quitar, never a field to paste another key.
       expect(await screen.findByText('Northwind')).toBeTruthy();

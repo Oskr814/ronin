@@ -105,6 +105,7 @@ export const TASK_TYPES = [
   'live-edit',
   // The chat with ronin (#1079): what each person's session runs with until they choose another.
   'chat',
+  'chat-summary',
 ];
 
 export interface SettingsFile {

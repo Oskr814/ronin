@@ -5,6 +5,7 @@ import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 import { itemById, queryClient, S } from '../state.js';
 import { chatShown, hideChat, newChat, showChat, toggleChatFull } from '../state/chat.js';
 import { ChatThread } from './ChatThread.js';
+import { ChatTitle } from './ChatTitle.js';
 import { Grip } from './Grip.js';
 import { History } from './History.js';
 
@@ -32,6 +33,8 @@ export function Context({ wide }: { wide: boolean }) {
       <aside className="ctx" id="ctx" aria-label="Chat con ronin">
         {!full && <Grip />}
         <div className="ctx-tools">
+          {/* A spec's chat is one (#1209), whichever of its pages is open. */}
+          {data?.thread && <ChatTitle thread={data.thread} repo={data.repo} />}
           {!item && <History />}
           {!item && Boolean(data?.messages.length) && (
             <button

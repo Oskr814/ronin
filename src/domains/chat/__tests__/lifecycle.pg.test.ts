@@ -23,6 +23,7 @@ vi.mock('@platform/events/bus.js', () => ({ publishQuietly: (_db: unknown, event
 const { withActiveRepo } = await import('@platform/agents/repo-context.js');
 const { stopAnswer, sweepChats, wake } = await import('../lifecycle.js');
 const { takePlace, waitPlace } = await import('../capacity.js');
+const { waitInLine } = await import('../lines.js');
 const { addMessage, claimPid, claimStart, ensureSession, getSession, listMessages, takeQueued, updateSession } = await import('../store.js');
 
 const controls = () => published.filter((e) => e.type === 'chat-control');
@@ -235,5 +236,36 @@ describe.skipIf(!TEST_DATABASE_URL)("the life of a person's session", () => {
       'Ya está abierto el máximo de conversaciones con ronin: el mensaje espera su turno.',
       `${ANA} detuvo la respuesta.`,
     ]);
+  });
+
+  it('never says it waits once it was stopped, whichever comes first', async () => {
+    // Arrange: stopped just after it was seen in the queue; and at the same time, many times.
+    const late = await newConversation(db);
+    await ensureSession(db, late.id, ANA);
+    await says(db, late, ANA, 'Hola');
+    const both = await Promise.all(Array.from({ length: 8 }, () => newConversation(db)));
+    for (const c of both) {
+      await ensureSession(db, c.id, ANA);
+      await says(db, c, ANA, 'Hola');
+    }
+    const lines = async (id: string) => (await shown(id)).filter(([kind]) => kind === 'system').map(([, , text]) => text);
+
+    // Act
+    await stopAnswer(db, late, ANA);
+    await waitInLine(db, late, ANA, 'Espera su turno.');
+    for (const c of both) await Promise.all([waitInLine(db, c, ANA, 'Espera su turno.'), stopAnswer(db, c, ANA)]);
+
+    // More at once than the pool has connections: none may wait for another's.
+    const clicked = both[0]!;
+    await says(db, clicked, ANA, '¿Sigues?');
+    await Promise.all(Array.from({ length: 10 }, () => stopAnswer(db, clicked, ANA)));
+
+    // Assert
+    expect((await lines(clicked.id)).filter((l) => l.includes('detuvo'))).toHaveLength(2);
+    expect(await lines(late.id)).toEqual([`${ANA} detuvo la respuesta.`]);
+    for (const c of [late, ...both]) {
+      expect((await lines(c.id)).at(-1)).toBe(`${ANA} detuvo la respuesta.`);
+      expect((await getSession(db, c.id, ANA))!.waiting).toBeNull();
+    }
   });
 });

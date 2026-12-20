@@ -1,26 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useKnownItem, useSession, useShell, useSnapshot, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
-import { when } from '@apps/dashboard/src/lib/format.js';
-import { Md } from '@apps/dashboard/src/lib/markdown.js';
-import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
-import { chatKey, markRead, sayInChat, showEarlier, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { useKnownItem, useSession, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import type { ChatPartRead } from '@apps/api/dashboard/chat/types.js';
+import { sayInChat, showEarlier, type ChatBlockView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import type { ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
-import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
 import { interleave } from '@apps/dashboard/src/lib/chat/cards.js';
-import { asMessage, waitNote } from '@ui/components/conversation/entries.js';
-import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { Conversation } from '@ui/components/conversation/Conversation.js';
-import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
-import { Working } from '@ui/components/conversation/Working.js';
-import type { Message } from '@ui/components/conversation/types.js';
-import { queryClient } from '../state.js';
 import { ActionCard } from './ActionCard.js';
 import { BlockNotice } from './BlockNotice.js';
 import { ChatBox } from './ChatBox.js';
-import { FailedText, PreviewFailed } from './PreviewFailed.js';
-import { RefChips } from './RefChips.js';
-import { atEnd, followEnd, useKeepPlace } from './follow.js';
-import { AnalyzeSeed, Analyzing, AnswerMarks, findingState, FindingsLeft, NewCommits, ReviewFirst, useChatFindings } from './Findings.js';
+import { ChatParts } from './ChatParts.js';
+import { drawing } from './entries.js';
+import { followEnd, useKeepPlace } from './follow.js';
+import { useReadMark } from './read-mark.js';
+import { ToCurrent } from './ToCurrent.js';
+import { partHere, refOf } from './Where.js';
+import { AnalyzeSeed, Analyzing, NewCommits, ReviewFirst, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
 import { SpecComposer, SpecMessages, specGoesOn, type SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 
@@ -34,7 +28,7 @@ export function ChatThread({
   view,
   shown,
   scroller,
-  spec = null,
+  spec: asked = null,
 }: {
   item: string | null;
   view: ChatView;
@@ -51,18 +45,20 @@ export function ChatThread({
   const repo = known?.repo ?? item?.split('#')[0] ?? repos[0] ?? '';
   const thread = useRef<HTMLDivElement>(null);
   const messages = view.messages;
+  // With its parts (#1209), what was said in the spec is folded; while it's still being talked over, it isn't.
+  const spec = view.thread && !specGoesOn(asked) ? null : asked;
   const withSpec = spec !== null && known !== undefined;
-  const started = messages.length > 0 || withSpec;
+  const started = messages.length > 0 || withSpec || view.thread !== undefined;
   // Opening a conversation, or its first message: at its last message. Then it follows the end, if the person is there.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && started) el.scrollTop = el.scrollHeight;
   }, [scroller, view.id, item, started]);
   useEffect(() => followEnd(scroller.current, thread.current), [scroller, view.id, started]);
-  useReadMark(item, view, readUpTo(messages), shown, scroller, thread);
+  useReadMark(item, view, shown, scroller, thread);
   // The earlier ones come in above, the conversation's or the spec's: what was being read stays where it was.
   const [loading, setLoading] = useState(false);
-  const keep = useKeepPlace(scroller, messages[0]?.n);
+  const keep = useKeepPlace(scroller, messages[0]?.id);
   const keepSpec = useKeepPlace(scroller, spec?.messages[0]?.n);
   // While the spec goes on, the box writes to it.
   const box = known && specGoesOn(spec) ? <SpecComposer item={known} spec={spec} /> : <ChatBox item={item} view={view} />;
@@ -100,35 +96,7 @@ export function ChatThread({
     setLoading(true);
     await showEarlier(item).finally(() => setLoading(false));
   };
-  const refs = new Map(messages.map((m) => [m.id, m.refs ?? []]));
-  // A preview that didn't come up (#1082): its log and Volver a intentar under it.
-  const failed = new Map(messages.flatMap((m) => (m.preview ? [[m.id, m.preview] as const] : [])));
-  // An analysis asked here ended (#1149): how many findings it left, a chip to each.
-  const findingsOf = new Map(messages.flatMap((m) => (m.findings ? [[m.id, m.findings] as const] : [])));
-  const marksOf = new Map(messages.flatMap((m) => (m.marks ? [[m.id, m.marks] as const] : [])));
-  const parts: ThreadParts = {
-    when,
-    above: (m) => <RefChips refs={refs.get(m.id) ?? []} item={item} findingState={(id) => findingState(fx.findings.get(id))} />,
-    text: (m) => {
-      const preview = failed.get(m.id);
-      if (preview) return <FailedText text={m.text} preview={preview} />;
-
-      const text = m.text ? <Md text={m.text} repo={repo} /> : null;
-      const left = findingsOf.get(m.id);
-      if (left) return <FindingsLeft data={left} item={item} text={text} />;
-      // An answer that marked the code (#1149, part 5).
-      const marked = marksOf.get(m.id);
-
-      return marked ? <AnswerMarks item={item} conversation={view.id} answerTo={marked.answerTo} marks={marked.marks} active={fx.answer} text={text} /> : text;
-    },
-    below: (m) => {
-      const preview = failed.get(m.id);
-
-      return preview && view.id ? <PreviewFailed preview={preview} item={item} conversation={view.id} n={Number(m.id)} /> : null;
-    },
-    working: (m) => <Answer m={m} conversation={view.id} repo={repo} />,
-    note: waitNote,
-  };
+  const draw = drawing({ item, view, messages, me, repo, fx });
   // What ronin asked for in the spec (#1086) goes among the spec's messages, after the answer that asked.
   const ofSpec = (card: ChatActionView) => withSpec && card.spec?.session === spec?.session.id;
   const cards = view.actions ?? [];
@@ -142,21 +110,26 @@ export function ChatThread({
     cards
       .filter((card) => ofSpec(card) && card.spec?.after === n)
       .map((card) => <ActionCard key={`card-${card.id}`} card={card} item={item} me={me} repo={repo} />);
-  const draw = (entry: (typeof listed)[number]) =>
-    entry.kind === 'message' ? (
-      <MessageView key={entry.m.id} m={asMessage(entry.m, me)} parts={parts} />
-    ) : entry.kind === 'card' ? (
-      <ActionCard key={`card-${entry.card.id}`} card={entry.card} item={item} me={me} repo={repo} />
-    ) : (
-      <BlockNotice key="blocked" block={entry.block} />
-    );
+  const here = view.thread && partHere(view.thread);
+  const unfolded = (read: ChatPartRead) =>
+    interleave(read.messages, read.actions, null as ChatBlockView | null).map(drawing({ item, view, messages: read.messages, me, repo, fx }));
 
   return (
     <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+      {view.thread && item && <ChatParts item={item} thread={view.thread} repo={repo} draw={unfolded} />}
+      {view.thread && <ToCurrent thread={view.thread} />}
       {view.more && (
         <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
           {loading ? 'Cargando…' : 'Ver mensajes anteriores'}
         </button>
+      )}
+      {/* Where the page's part starts: not in the middle of what came before. */}
+      {here && !here.closed && !view.more && (
+        <div className="chat-mark now">
+          <b>
+            {here.name} de {view.thread!.total} · {here.title}
+          </b>
+        </div>
       )}
       {(placed?.before ?? listed).map(draw)}
       {placed && (
@@ -174,71 +147,4 @@ export function ChatThread({
       {seed && <div className="spec-chips cv-seeds hz-seeds">{seed}</div>}
     </Conversation>
   );
-}
-
-// «#14», «!14», «ENG-12»: the item as its integration names it.
-function refOf(id: string, known: SnapshotItem | undefined, w: Words): string {
-  if (known?.kind === 'pr') return w.change.ref(known.number ?? '');
-  if (known?.kind === 'issue') return known.number !== undefined ? w.issue.ref(known.number) : (known.key ?? '');
-
-  return id.includes('#') ? `#${id.split('#').at(-1)}` : (id.split('/').at(-1) ?? id);
-}
-
-// ronin answering: its text as it comes, and what it's doing under it.
-function Answer({ m, conversation, repo }: { m: Message; conversation: string | null; repo: string }) {
-  const text = useLiveText(chatLiveKey(conversation ?? ''), Number(m.id), m.text);
-
-  return (
-    <>
-      {text && <Md text={text} repo={repo} />}
-      <Working steps={m.steps ?? []} since={m.at} />
-    </>
-  );
-}
-
-// How far the person can have read: up to an answer still being written,
-// which is new when it ends, as the server counts it (markRead). Counting
-// it, the conversation would be read up to it before it ends, and its end
-// would never be marked.
-function readUpTo(messages: ChatMessageView[]): number {
-  let last = 0;
-  for (const m of messages) {
-    if (m.n <= 0) continue;
-    if (m.fromAgent && m.status === 'working') break;
-
-    last = m.n;
-  }
-
-  return last;
-}
-
-// Seeing the last message, the server learns how far the person read: once per new message.
-function useReadMark(
-  item: string | null,
-  view: ChatView,
-  lastN: number,
-  shown: boolean,
-  scroller: RefObject<HTMLDivElement | null>,
-  thread: RefObject<HTMLDivElement | null>,
-) {
-  const sent = useRef(new Map<string, number>());
-  useEffect(() => {
-    const id = view.id;
-    const el = scroller.current;
-    if (!id || !lastN || !el) return;
-    // What was read before it opened isn't news.
-    if (!sent.current.has(id) && !view.unread) sent.current.set(id, lastN);
-
-    const check = () => {
-      if (!shown || (sent.current.get(id) ?? 0) >= lastN || !thread.current || !atEnd(el, thread.current)) return;
-
-      sent.current.set(id, lastN);
-      queryClient.setQueryData<ChatView>(chatKey(item), (c) => (c && c.id === id ? { ...c, unread: false } : c));
-      markRead(id, lastN).catch(() => sent.current.delete(id));
-    };
-    check();
-    el.addEventListener('scroll', check, { passive: true });
-
-    return () => el.removeEventListener('scroll', check);
-  }, [item, view.id, view.unread, lastN, shown, scroller, thread]);
 }
