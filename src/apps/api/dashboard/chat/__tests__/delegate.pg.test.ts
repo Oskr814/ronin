@@ -76,6 +76,19 @@ const acts = vi.hoisted(() => ({
   commentOn: vi.fn(),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
+// The repository's branches (#1040): one besides the main one.
+vi.mock('@apps/api/dashboard/items/actions/branches.js', async () => {
+  const { ActionError } = await import('@apps/api/dashboard/items/actions/view.js');
+
+  return {
+    checkBase: async (_entry: unknown, name: string) => {
+      if (name === 'main') return undefined;
+      if (name !== 'release/2.3') throw new ActionError(`No hay ninguna rama ${name} en northwind/shoppingcart.`);
+
+      return name;
+    },
+  };
+});
 
 const { takeChatAction } = await import('../actions/take.js');
 const { chatRoutes } = await import('../routes.js');
@@ -150,6 +163,26 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
 
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   }
+
+  it('starts from the branch the person named, said on the card, as Delegar a ronin does (#1040)', async () => {
+    // Arrange
+    const card = await asked({ item: 'SAN-39', base: 'release/2.3' });
+
+    // Act
+    await confirm(card.id);
+
+    // Assert
+    expect(card.card?.notes).toEqual(['Lo toma enseguida.', 'Parte de la rama release/2.3.']);
+    expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-39', { action: 'assign', base: 'release/2.3' }, undefined);
+  });
+
+  it('refuses a branch the repository doesn’t have', async () => {
+    // Act
+    const row = await asked({ item: 'SAN-39', base: 'relase/2.3' });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: 'No hay ninguna rama relase/2.3 en northwind/shoppingcart.' });
+  });
 
   it('offers it in the workspace where the person has acciones', async () => {
     // Act

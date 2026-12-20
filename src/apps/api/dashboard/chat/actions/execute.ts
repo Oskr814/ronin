@@ -41,7 +41,12 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
     case 'preview-stop':
       return itemActionFor(person, item, { action: row.action, ...(appOf ? { app: appOf } : {}) }, wake);
     case 'assign':
-      return itemActionFor(person, item, { action: 'assign', ...(str(input.text) ? { text: input.text } : {}) }, wake);
+      return itemActionFor(
+        person,
+        item,
+        { action: 'assign', ...(str(input.text) ? { text: input.text } : {}), ...(str(input.base) ? { base: str(input.base) } : {}) },
+        wake,
+      );
     // A blocked work (#1085): Destrabar, with the person's answer as the
     // questions' box sends it, or without one to try again.
     case 'unblock':

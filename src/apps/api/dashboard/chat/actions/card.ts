@@ -113,6 +113,8 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   const asked = TEXTS[row.action];
   const value = asked ? row.input[asked.field] : undefined;
   const notes = [listed.help];
+  // Delegated on another branch (#1040): which one it starts from.
+  if (row.action === 'assign' && typeof row.input.base === 'string' && row.input.base) notes.push(`Parte de la rama ${row.input.base}.`);
   // Closing a PR from the chat leaves its issue as it is (#1081, doubt 5).
   if (row.action === 'close-pr' && refIssue(ref) !== undefined)
     notes.push(sentence(`${named(words.issue, refIssue(ref))} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));

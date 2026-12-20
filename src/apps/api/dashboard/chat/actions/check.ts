@@ -9,6 +9,8 @@ import type { ChatAction } from '@domains/chat/actions/store.js';
 import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/service.js';
 import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
+import { checkBase } from '@apps/api/dashboard/items/actions/branches.js';
+import { ActionError } from '@apps/api/dashboard/items/actions/view.js';
 import { repliesOf, type Replies } from './replies.js';
 
 // What a chat action needs to hold before it runs (#1081, 2.2), when the
@@ -80,6 +82,10 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
   // A reason too (#1146, 1): closing a work of another tracker takes none.
   if (typeof row.input.reason === 'string' && row.input.reason && !listed.text && row.action !== 'close-pr') return { ok: false, why: NO_REASON };
 
+  // The branch to start from (#1040), one the repository has: the main one goes as none.
+  const base = row.action === 'assign' && typeof row.input.base === 'string' ? await baseOf(ctx.entry, row.input.base) : undefined;
+  if (base && 'why' in base) return { ok: false, why: base.why };
+
   // One of the repo's open pull requests the page offers to link (#945).
   if (row.action === 'link-pr' && !listed.prs?.some((p) => p.number === row.input.pr))
     return { ok: false, why: 'Ese pull request no se puede vincular aquí: tiene que ser uno abierto del repositorio que no sea de otro issue.' };
@@ -107,6 +113,18 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
     ...(replies ? { replies } : {}),
     ...(comment ? { comment } : {}),
   };
+}
+
+async function baseOf(entry: Parameters<typeof checkBase>[0], name: string): Promise<{ name?: string } | { why: string }> {
+  try {
+    const base = await checkBase(entry, name);
+
+    return base ? { name: base } : {};
+  } catch (error) {
+    if (error instanceof ActionError) return { why: error.message };
+
+    throw error;
+  }
 }
 
 // Where a comment goes, as the box under that conversation would leave it.
