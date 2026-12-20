@@ -191,13 +191,19 @@ export const CHAT_ACTIONS = {
   // From the workspace's chat too, naming the issue as read.item does.
   'work.delegate': {
     summary:
-      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Queda una tarjeta que la persona confirma.',
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Queda una tarjeta que la persona confirma.',
     input: z
       .object({
         item: readRef
           .optional()
           .describe('En el chat del workspace, el issue: la clave de Jira o Linear (PROJ-12) o dueño/nombre#27. En el chat de un ítem, no va'),
         text: text.optional().describe('El contexto: queda como comentario de la persona en el issue'),
+        base: z
+          .string()
+          .trim()
+          .regex(/^[\w./-]{1,200}$/, { message: 'el nombre de una rama, sin espacios' })
+          .optional()
+          .describe('La rama de la que parte el trabajo, si la persona la nombró («sobre la rama release/2.3»); sin ella, la rama principal'),
       })
       .strict(),
   },
