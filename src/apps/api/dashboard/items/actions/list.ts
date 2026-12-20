@@ -69,7 +69,6 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   approve: 'head',
   'approve-spec': 'head',
   'request-changes': 'head',
-  merge: 'head',
   'close-pr': 'head',
   'resolve-thread': 'thread',
   'reply-comment': 'thread',

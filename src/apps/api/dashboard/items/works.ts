@@ -66,6 +66,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
       .leftJoin('external_refs as ref', (join) =>
         join.onRef('ref.entity_id', '=', 'tasks.change_id').on('ref.entity_type', '=', 'change').on('ref.kind', '=', 'change'),
       )
+      .leftJoin('changes', 'changes.id', 'tasks.change_id')
       // Its child work in the tracker, with its detail (#1002): a slice's issue.
       .leftJoin('external_refs as child', (join) =>
         join.onRef('child.entity_id', '=', 'tasks.id').on('child.entity_type', '=', 'task').on('child.kind', '=', 'work'),
@@ -78,6 +79,8 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         'tasks.body',
         'tasks.depends_on',
         'ref.external_id',
+        'changes.state as change_state',
+        'changes.draft as change_draft',
         'child.connection_id as child_connection',
         'child.external_id as child_id',
         'child.url as child_url',
@@ -136,6 +139,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         title: t.title,
         checked: t.state === 'merged',
         prNumber: prNumberIn(repo, t.external_id),
+        ...(t.change_state !== null ? { change: { state: t.change_state as 'open' | 'merged' | 'closed', draft: t.change_draft === true } } : {}),
         ...(t.body !== null ? { dependsOn: t.depends_on.map((n) => n - 1) } : {}),
         ...(t.child_id && t.child_connection ? { issue: sliceIssue(work.slug, t.child_connection, t.child_id, t.child_url, t.child_key) } : {}),
       }));

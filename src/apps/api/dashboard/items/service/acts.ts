@@ -11,14 +11,14 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
 import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
 import { checkBase } from '../actions/branches.js';
-import { isSpecPr, type DecideId } from '../actions/decide.js';
+import { isApproved, isSpecPr, type DecideId } from '../actions/decide.js';
 import { runLinkAction } from '../actions/link.js';
 import { runDecision } from '../decision.js';
 import { addDetailComment, expireDetails, refIssue, refNumbers } from '../detail.js';
 import { expirePersonFiles, knownPending } from '../files.js';
 import { runFilesAction } from '../files-actions.js';
 import { expireItem } from '../freshness.js';
-import { expireGithub } from '../github.js';
+import { expireGithub, mergedOnGithub } from '../github.js';
 import { runPendingAction } from '../tracker.js';
 import { NO_ITEM, NO_PR } from '../routes/shared.js';
 import type { Discussion, ItemRef, Wake, WorkItemRef } from '../types.js';
@@ -97,6 +97,7 @@ export async function decideFor(person: Person, id: string, given: Record<string
     expireItem(repo, [...refNumbers(ctx.ref), files.prNumber]);
     // Without a pending review the decision left the person's own as it was: read again without making them wait.
     expirePersonFiles(person.session.login, repo, files.prNumber, { wait: pending !== null });
+    if (given.decision === 'merge') mergedOnGithub(repo, [files.prNumber]);
     expireGithub(repo);
     if (asked) await settled(repo, pagesOf(repo, id, ctx.ref, files.prNumber), asked, person.session.login);
     return done;
@@ -119,11 +120,12 @@ const VERDICTS = new Map<unknown, DecideId>([
 
 // What the list doesn't offer them isn't sent. The review panel of Archivos
 // also reviews a draft, and finishes a review begun on a spec: neither is in
-// the list, and the integration's rules decide.
+// the list, and the integration's rules decide. Nor is approving one already
+// approved, which another reviewer may still do with their comments.
 async function mustOfferReview(person: Person, id: string, verdict: DecideId): Promise<void> {
   const ctx = await itemContext(person.access, id);
   const pr = ctx?.detail.pr;
-  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || isSpecPr(pr)))) return;
+  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || isSpecPr(pr) || (verdict === 'approve' && isApproved(pr))))) return;
 
   await mustOffer(ctx, viewerOf(person), verdict);
 }
