@@ -11,7 +11,7 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
 import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
 import { checkBase } from '../actions/branches.js';
-import { isSpecPr, type DecideId } from '../actions/decide.js';
+import { isApproved, isSpecPr, type DecideId } from '../actions/decide.js';
 import { runLinkAction } from '../actions/link.js';
 import { runDecision } from '../decision.js';
 import { addDetailComment, expireDetails, refIssue, refNumbers } from '../detail.js';
@@ -120,11 +120,12 @@ const VERDICTS = new Map<unknown, DecideId>([
 
 // What the list doesn't offer them isn't sent. The review panel of Archivos
 // also reviews a draft, and finishes a review begun on a spec: neither is in
-// the list, and the integration's rules decide.
+// the list, and the integration's rules decide. Nor is approving one already
+// approved, which another reviewer may still do with their comments.
 async function mustOfferReview(person: Person, id: string, verdict: DecideId): Promise<void> {
   const ctx = await itemContext(person.access, id);
   const pr = ctx?.detail.pr;
-  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || isSpecPr(pr)))) return;
+  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || isSpecPr(pr) || (verdict === 'approve' && isApproved(pr))))) return;
 
   await mustOffer(ctx, viewerOf(person), verdict);
 }

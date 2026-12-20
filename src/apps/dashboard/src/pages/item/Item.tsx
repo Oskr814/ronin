@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { railKey, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
-import { decideKey, headAction, useDecide, type DecideKind } from './Decide.js';
+import { decideAction, decideKey, useDecide, type DecideKind } from './Decide.js';
 import type { FilesKeys } from './files/Files.js';
 import { useFiles } from './files/model.js';
 import { FichaDialog } from './FichaDialog.js';
@@ -53,6 +53,13 @@ export function Item({ id }: { id: string }) {
 
   const pick = (action: Action) => {
     setMenu(false);
+    // Merging is confirmed under the head, with the commit on screen (Decide.tsx).
+    if (action.id === 'merge') {
+      review.close();
+      decide.open('merge');
+      return;
+    }
+
     setAsked({ item: id, action });
   };
   const toggleMenu = () => {
@@ -198,7 +205,7 @@ export function Item({ id }: { id: string }) {
         return taken();
       }
       const kind = ({ a: 'approve', x: 'close' } as Record<string, DecideKind>)[event.key.toLowerCase()];
-      if (deciding && kind && headAction(v, kind) && !seq.current.key && !decide.p?.sending) {
+      if (deciding && kind && decideAction(v, kind) && !seq.current.key && !decide.p?.sending) {
         event.preventDefault();
         setMenu(false);
         review.close();

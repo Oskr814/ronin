@@ -181,13 +181,12 @@ describe("the head's buttons (#1081)", () => {
     doc({ number: 42, author: 'beto-dev', headRefName: 'telefono', isDraft: false, mergeable: 'MERGEABLE', baseRefName: 'main', decisions: [], ...over });
   const buttons = (container: HTMLElement) => [...container.querySelectorAll('.head .row button')].map((b) => b.textContent);
 
-  it("are the item's list: what it offers, with its labels, Mergear as the main one", () => {
+  it("are the item's list: what it offers, with its labels, Mergear left to the menu", () => {
     const actions = [headAction('approve'), headAction('merge'), headAction('close-pr')];
 
     const { container } = show({ detail: detail({ pr: pr(), actions }) });
 
-    expect(buttons(container)).toEqual(['Cerrar X', 'Aprobar A', 'Mergear']);
-    expect(screen.getByRole('button', { name: 'Mergear' }).className).toBe('btn-s primary dbtn');
+    expect(buttons(container)).toEqual(['Cerrar X', 'Aprobar A', 'Acciones M ▾']);
     expect(screen.getByRole('button', { name: 'Aprobar A' }).getAttribute('title')).toBe(`${headAction('approve').help} (A)`);
   });
 
