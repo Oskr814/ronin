@@ -18,14 +18,31 @@ vi.mock('@platform/agents/repo-context.js', async (importOriginal) => ({
 const openChange = vi.fn(async (..._args: unknown[]) => ({ number: 52, url: 'https://github.com/northwind/shoppingcart/pull/52' }));
 vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ openChange }) }));
 const dropStaged = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('@domains/model/staged.js', () => ({ dropStaged: (...args: unknown[]) => dropStaged(...args), stagedFor: async () => [] }));
+const model = vi.hoisted(() => ({ staged: [] as unknown[], after: null as unknown }));
+vi.mock('@domains/model/staged.js', async (importOriginal) => ({
+  reviewDue: (await importOriginal<typeof import('@domains/model/staged.js')>()).reviewDue,
+  dropStaged: (...args: unknown[]) => dropStaged(...args),
+  stagedFor: async () => model.staged,
+  stagedById: async () => model.after,
+}));
+const reviewStaged = vi.fn(async (..._args: unknown[]) => {});
+const recordStagedReview = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('@domains/review/internal.js', () => ({
+  reviewStaged: (...args: unknown[]) => reviewStaged(...args),
+  recordStagedReview: (...args: unknown[]) => recordStagedReview(...args),
+}));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 const notifyBlocker = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@platform/notify/notifier.js', () => ({ notifyBlocker: (...args: unknown[]) => notifyBlocker(...args) }));
 const setState = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('../work.js', () => ({ setState: (...args: unknown[]) => setState(...args), targetOf: (i: TrackingIssue) => i.number }));
+vi.mock('../work.js', () => ({
+  setState: (...args: unknown[]) => setState(...args),
+  targetOf: (i: TrackingIssue) => i.number,
+  keyOf: (i: TrackingIssue) => `northwind/shoppingcart#${i.number}`,
+}));
 
-const { publishStaged, refusal } = await import('./publish.js');
+const { publishStaged, publishWork, refusal } = await import('./publish.js');
+const { AgentQuotaError } = await import('@platform/agents/errors.js');
 
 const run = promisify(execFile);
 const git = async (cwd: string, ...args: string[]) => (await run('git', args, { cwd })).stdout.trim();
@@ -59,12 +76,17 @@ async function setup() {
     title: 'Parte 1',
     body: 'Cuerpo',
     closes: true,
+    review: null,
   };
 
   return { origin, sha, staged };
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  model.staged = [];
+  model.after = null;
+});
 
 describe('publishing what a run staged (#1220)', () => {
   it('pushes the branch, opens its pull request as the run would have, and forgets it', async () => {
@@ -114,6 +136,42 @@ describe('publishing what a run staged (#1220)', () => {
     expect(setState).toHaveBeenCalledWith(9, 'blocked');
     expect(dropStaged).not.toHaveBeenCalled();
     expect(openChange).not.toHaveBeenCalled();
+  });
+
+  it('reviews it before publishing, and records the review on its pull request once open', async () => {
+    // Arrange
+    const { origin, staged } = await setup();
+    // The fix, an amend of the staged commit.
+    const fixed = await git(repoPath, 'commit-tree', `${staged.sha}^{tree}`, '-p', `${staged.sha}^`, '-m', 'parte, arreglada');
+    const review = { sha: fixed, failed: false, note: '1 hallazgo atendido' };
+    model.staged = [staged];
+    model.after = { ...staged, sha: fixed, body: 'Cuerpo\n\n## Preguntas', review };
+
+    // Act
+    const done = await publishWork(ISSUE);
+
+    // Assert
+    expect(done).toBe(true);
+    expect(reviewStaged).toHaveBeenCalledWith({ number: 9, key: 'northwind/shoppingcart#9' }, staged);
+    expect(await git(origin, 'rev-parse', 'refs/heads/ronin/9/slice-1')).toBe(fixed);
+    expect(openChange).toHaveBeenCalledWith(9, 0, expect.objectContaining({ body: 'Cuerpo\n\n## Preguntas' }));
+    expect(recordStagedReview).toHaveBeenCalledWith(52, review);
+  });
+
+  it('leaves it staged, unpublished, while there is no quota to review it', async () => {
+    // Arrange
+    const { origin, staged } = await setup();
+    model.staged = [staged];
+    reviewStaged.mockRejectedValueOnce(new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true }));
+
+    // Act
+    const done = await publishWork(ISSUE);
+
+    // Assert
+    expect(done).toBe(true);
+    expect(await git(origin, 'branch', '--list', 'ronin/9/slice-1')).toBe('');
+    expect(openChange).not.toHaveBeenCalled();
+    expect(dropStaged).not.toHaveBeenCalled();
   });
 
   it("says what the repository refused, in a person's words", () => {

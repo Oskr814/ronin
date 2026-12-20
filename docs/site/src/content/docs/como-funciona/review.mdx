@@ -44,10 +44,10 @@ Plegado en **Detalle** está todo lo demás: el tipo, la severidad y la categor�
 
 ## Los pull requests de ronin
 
-Todo el código de un pull request de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. Corre cuando el CI está en verde sobre un commit que todavía no revisó, esté aprobado o no:
+Todo el código de un pull request de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. La de una parte corre **antes de publicarla**: ronin termina el código, lo revisa, corrige lo que encontró y recién entonces sube la rama y abre el pull request, que llega revisado y con el check `ronin/review` en verde. Lo que llega al repositorio después (una respuesta, un ajuste pedido) se revisa cuando el CI está en verde sobre ese commit, esté aprobado o no:
 
-1. Revisa el pull request con los mismos criterios.
-2. Corrige en la rama del pull request los hallazgos críticos e importantes. Los menores y lo que ya existía antes del pull request los deja.
+1. Revisa el código con los mismos criterios.
+2. Corrige los hallazgos críticos e importantes, antes de publicar o en la rama del pull request. Los menores y lo que ya existía antes del pull request los deja.
 3. Las decisiones que dejó la review las toma ronin y las anota en **Decisiones propias**: un texto, un detalle de la pantalla, un valor por defecto, cuál de dos arreglos razonables.
 4. Solo pregunta lo que es un **bloqueo real**: lo que ni el issue, ni el código, ni sus tests resuelven, y donde equivocarse cuesta caro o le toca decidirlo a una persona (datos que se pierden, quién puede ver o hacer qué, plata, una integración con otro sistema, algo que contradice el issue). Lo escribe en la descripción, en una sección **Preguntas**, con palabras simples. Debajo de cada pregunta deja las respuestas sugeridas en un bloque oculto, que GitHub no muestra y el tablero muestra como botones.
 
@@ -56,7 +56,7 @@ Las preguntas se contestan [desde el tablero](/ronin/guias/decidir-un-pr/#las-pr
 Mientras revisa, el pull request muestra el check `ronin/review`. Cada commit nuevo (una respuesta, un ajuste pedido) se revisa solo en lo que cambió.
 
 <Aside type="caution">
-Sin cuota de Claude, la review interna espera: el check queda pendiente con «Espera cuota de Claude: se retoma …», corre sola cuando vuelve la cuota, y el auto-merge la espera.
+Sin cuota de Claude, la review interna espera: la de una parte sin publicar la deja sin publicar hasta que vuelve la cuota; la de un pull request deja el check pendiente con «Espera cuota de Claude: se retoma …», corre sola cuando vuelve la cuota, y el auto-merge la espera.
 
 Si la review interna falla por otra cosa, el check no queda en rojo: dice que no corrió, y no se reintenta sobre ese mismo commit. El auto-merge no la espera. En el tablero, la cabecera del pull request dice «la review interna no corrió», **Aprobar** avisa que se mergea sin ella, y **Acciones → Pedir la review interna** la vuelve a correr. Con el próximo commit corre de nuevo sola.
 </Aside>

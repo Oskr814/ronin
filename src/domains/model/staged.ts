@@ -21,6 +21,8 @@ export interface StagedChange {
   title: string | null;
   body: string | null;
   closes: boolean;
+  // Its internal review, done on this commit (#1220): null until it ran.
+  review: { sha: string; failed: boolean; note: string } | null;
 }
 
 async function taskIdOf(db: Db, repo: string, target: WorkTarget, index: number): Promise<string> {
@@ -51,28 +53,61 @@ export async function stageCommit(
 
 // Its pull request: false while there's no commit to open it on.
 export async function stageChange(db: Db, repo: string, target: WorkTarget, index: number, change: { title: string; body: string }): Promise<boolean> {
-  const taskId = await taskIdOf(db, repo, target, index);
+  return describeStaged(db, await taskIdOf(db, repo, target, index), change);
+}
+
+// Its pull request's title and description, or only the description (the
+// review's fixes): false while there's no commit to open it on.
+export async function describeStaged(db: Db, taskId: string, change: { title?: string; body: string }): Promise<boolean> {
   const done = await db
     .updateTable('staged_changes')
-    .set({ title: change.title, body: change.body, updated_at: sql`now()` })
+    .set({ ...(change.title !== undefined ? { title: change.title } : {}), body: change.body, updated_at: sql`now()` })
     .where('task_id', '=', taskId)
     .executeTakeFirst();
 
   return Number(done.numUpdatedRows) > 0;
 }
 
+// The commit the review's fixes left on it: what the branch had when the
+// first run started, its lease, stays.
+export async function restage(db: Db, taskId: string, sha: string): Promise<void> {
+  await db
+    .updateTable('staged_changes')
+    .set({ sha, updated_at: sql`now()` })
+    .where('task_id', '=', taskId)
+    .execute();
+}
+
+// What its internal review ended on, and what the pull request's status will say.
+export async function markStagedReview(db: Db, taskId: string, review: { sha: string; failed: boolean; note: string }): Promise<void> {
+  await db
+    .updateTable('staged_changes')
+    .set({ reviewed_sha: review.sha, review_failed: review.failed, review_note: review.note, updated_at: sql`now()` })
+    .where('task_id', '=', taskId)
+    .execute();
+}
+
+// One task's, as it is now.
+export async function stagedById(db: Db, taskId: string): Promise<StagedChange | null> {
+  const row = await rowsOf(db).where('staged_changes.task_id', '=', taskId).executeTakeFirst();
+
+  return row ? fromRow(row) : null;
+}
+
 // What a work has staged, by its tasks' order.
 export async function stagedOf(db: Db, workId: string): Promise<StagedChange[]> {
-  const rows = await db
-    .selectFrom('staged_changes')
-    .innerJoin('tasks', 'tasks.id', 'staged_changes.task_id')
-    .selectAll('staged_changes')
-    .select('tasks.position')
-    .where('tasks.work_id', '=', workId)
-    .orderBy('tasks.position')
-    .execute();
+  const rows = await rowsOf(db).where('tasks.work_id', '=', workId).orderBy('tasks.position').execute();
 
-  return rows.map((r) => ({
+  return rows.map(fromRow);
+}
+
+const rowsOf = (db: Db) =>
+  db.selectFrom('staged_changes').innerJoin('tasks', 'tasks.id', 'staged_changes.task_id').selectAll('staged_changes').select('tasks.position');
+
+type Row = Awaited<ReturnType<ReturnType<typeof rowsOf>['executeTakeFirstOrThrow']>>;
+
+function fromRow(r: Row): StagedChange {
+  return {
     taskId: String(r.task_id),
     position: r.position,
     branch: r.branch,
@@ -82,8 +117,13 @@ export async function stagedOf(db: Db, workId: string): Promise<StagedChange[]> 
     title: r.title,
     body: r.body,
     closes: r.closes,
-  }));
+    review: r.reviewed_sha === null ? null : { sha: r.reviewed_sha, failed: r.review_failed, note: r.review_note ?? '' },
+  };
 }
+
+// Whether it still needs its internal review before going out: only a
+// change with a pull request asked for, and not on the commit it has now.
+export const reviewDue = (staged: StagedChange): boolean => staged.title !== null && staged.review?.sha !== staged.sha;
 
 // The same, by the work as the tick names it.
 export async function stagedFor(db: Db, repo: string, target: WorkTarget): Promise<StagedChange[]> {

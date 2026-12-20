@@ -70,7 +70,7 @@ describe('decide, with no change open', () => {
 describe('decide, with a change staged for ronin to publish (#1220)', () => {
   it('publishes it before anything else, and starts no task meanwhile', () => {
     // Arrange
-    const snapshot = work({ stackPrs: true, tasks: [task(1, { staged: true }), task(2)] });
+    const snapshot = work({ stackPrs: true, tasks: [task(1, { staged: 'review' }), task(2)] });
 
     // Act
     const actions = decide(snapshot, LIMITS);
@@ -79,20 +79,23 @@ describe('decide, with a change staged for ronin to publish (#1220)', () => {
     expect(actions).toEqual([{ kind: 'publish' }]);
   });
 
-  it('publishes it without quota too: it runs no agent', () => {
+  it('publishes one already reviewed without quota too, and waits for quota to review one', () => {
     // Arrange
-    const snapshot = work({ quota: false, tasks: [task(1, { staged: true })] });
+    const reviewed = work({ quota: false, tasks: [task(1, { staged: 'publish' })] });
+    const unreviewed = work({ quota: false, tasks: [task(1, { staged: 'review' })] });
 
     // Act
-    const actions = decide(snapshot, LIMITS);
+    const publishing = decide(reviewed, LIMITS);
+    const waiting = decide(unreviewed, LIMITS);
 
     // Assert
-    expect(actions).toEqual([{ kind: 'publish' }]);
+    expect(publishing).toEqual([{ kind: 'publish' }]);
+    expect(waiting).toEqual([{ kind: 'wait', reason: 'quota' }]);
   });
 
   it('publishes nothing of a paused work', () => {
     // Arrange
-    const snapshot = work({ paused: true, tasks: [task(1, { staged: true })] });
+    const snapshot = work({ paused: true, tasks: [task(1, { staged: 'publish' })] });
 
     // Act
     const actions = decide(snapshot, LIMITS);

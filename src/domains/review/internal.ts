@@ -7,6 +7,9 @@ import { reviewPr } from './publish.js';
 import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { reviewCode, setReviewStatus } from './code.js';
 import { isRoninBranch } from '@platform/git/ronin-branch.js';
+import { getDb } from '@platform/db/db.js';
+import { markStagedReview, stagedById, type StagedChange } from '@domains/model/staged.js';
+import type { ReviewFinding } from './types.js';
 
 // The internal review of ronin's own PRs (#194): all of their code is
 // written by AI, so before a person reviews one, the same review that ronin
@@ -89,7 +92,7 @@ export async function runInternalReview(issue: { number: number | null; key: str
       mentions: [],
       own: true,
     });
-    const toAttend = run.findings.filter((f) => f.severity !== 'minor' && f.origin?.kind !== 'preexisting');
+    const toAttend = toAttendOf(run.findings);
     log.metric('internal_review', {
       prNumber: pr.number,
       mode: run.scope.mode,
@@ -119,9 +122,7 @@ export async function runInternalReview(issue: { number: number | null; key: str
     // incremental against it; a failure here only costs that.
     await pinReviewedSha(pr.number, ended).catch((error) => log.error(`review interna pull request #${pr.number}: no se pudo fijar el SHA revisado`, error));
     await setInternalReview(pr.number, { reviewed: ended });
-    const summary =
-      toAttend.length === 0 ? 'Sin hallazgos para atender' : `${toAttend.length} ${toAttend.length === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;
-    await setReviewStatus(pr.number, 'success', summary, { sha: ended, context: STATUS_CONTEXT });
+    await setReviewStatus(pr.number, 'success', summaryOf(toAttend.length), { sha: ended, context: STATUS_CONTEXT });
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(pr.number, error, { sha: head, context: STATUS_CONTEXT });
@@ -132,10 +133,79 @@ export async function runInternalReview(issue: { number: number | null; key: str
     // auto-merge doesn't wait for it. The tablero says it didn't run and
     // offers asking for it again.
     await setInternalReview(pr.number, { failed: head });
-    await setReviewStatus(pr.number, 'success', 'La review interna no corrió: se puede pedir de nuevo desde el tablero', {
-      sha: head,
-      context: STATUS_CONTEXT,
-    });
+    await setReviewStatus(pr.number, 'success', NOT_RUN, { sha: head, context: STATUS_CONTEXT });
     throw error;
   }
+}
+
+// What ronin fixes itself: the critical and important findings of the change, not what was there before.
+const toAttendOf = (findings: ReviewFinding[]) => findings.filter((f) => f.severity !== 'minor' && f.origin?.kind !== 'preexisting');
+
+const summaryOf = (attended: number) =>
+  attended === 0 ? 'Sin hallazgos para atender' : `${attended} ${attended === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;
+
+const NOT_RUN = 'La review interna no corrió: se puede pedir de nuevo desde el tablero';
+
+// The internal review of a change ronin staged and hasn't published
+// (#1220): the same review, on its commit in ronin's repo, and the fixes in
+// the branch's workshop, which resumes the conversation of the run that
+// wrote it and leaves them staged too. So the pull request goes out
+// reviewed. What it ended on stays with the change, for the pull request
+// once it's open (recordStagedReview). Without quota it throws, and the
+// change waits; any other failure doesn't hold it back: it goes out saying
+// the review didn't run, as one on a PR would.
+export async function reviewStaged(issue: { number: number | null; key: string; workId?: string }, staged: StagedChange): Promise<void> {
+  const waiting = await quotaWait();
+  if (waiting) throw waiting;
+
+  try {
+    const run = await reviewPr({
+      prNumber: 0,
+      staged: true,
+      headRefName: staged.branch,
+      headSha: staged.sha,
+      baseRefName: staged.base,
+      threadHistory: [],
+      openThreads: [],
+      canExecute: true,
+      mentions: [],
+      own: true,
+    });
+    const toAttend = toAttendOf(run.findings);
+    log.metric('internal_review', { staged: true, findings: run.findings.length, toAttend: toAttend.length, agentMs: run.agentMs });
+
+    if (toAttend.length > 0) {
+      await runAgentTask(
+        reviewTask({
+          type: 'fix-findings',
+          from: 'agent',
+          issueNumber: issue.number,
+          issueKey: issue.key,
+          ...(issue.workId ? { workId: issue.workId } : {}),
+          prNumber: 0,
+          findings: toAttend,
+          staged: { taskId: staged.taskId, branch: staged.branch },
+        }),
+      );
+    }
+
+    await markStagedReview(getDb(), staged.taskId, { sha: await stagedSha(staged), failed: false, note: summaryOf(toAttend.length) });
+  } catch (error) {
+    if (isQuotaWait(error)) throw error;
+
+    log.error(`review interna de ${staged.branch} antes de publicarla`, error);
+    await markStagedReview(getDb(), staged.taskId, { sha: await stagedSha(staged), failed: true, note: NOT_RUN });
+  }
+}
+
+// The commit it has now: the fixes may have moved it.
+const stagedSha = async (staged: StagedChange) => (await stagedById(getDb(), staged.taskId))?.sha ?? staged.sha;
+
+// Once its pull request is open: reviewed on the commit it goes out with,
+// so the review of ronin's PRs doesn't run again, and its status says how it went.
+export async function recordStagedReview(prNumber: number, review: NonNullable<StagedChange['review']>): Promise<void> {
+  if (!review.failed)
+    await pinReviewedSha(prNumber, review.sha).catch((error) => log.error(`review interna pull request #${prNumber}: no se pudo fijar el SHA revisado`, error));
+  await setInternalReview(prNumber, review.failed ? { failed: review.sha } : { reviewed: review.sha });
+  await setReviewStatus(prNumber, 'success', review.note, { sha: review.sha, context: STATUS_CONTEXT });
 }

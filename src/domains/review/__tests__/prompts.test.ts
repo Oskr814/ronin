@@ -450,6 +450,21 @@ describe('runAgentTask — fix-internal-review', () => {
     );
   });
 
+  it('fixes a staged change before it has a PR, leaving its commit and description staged (#1220)', async () => {
+    // Arrange
+    const staged = { taskId: '41', branch: 'ronin/7/slice-1' };
+
+    // Act
+    const task = await buildTask({ type: 'fix-findings', from: 'agent', issueNumber: 7, prNumber: 0, findings: [finding()], staged });
+
+    // Assert
+    expect(getChange).not.toHaveBeenCalled();
+    expect(task.branch).toBe('ronin/7/slice-1');
+    expect(task.actions).not.toHaveProperty('prNumber');
+    expect(task.stage).toEqual({ commit: expect.any(Function), change: expect.any(Function), body: expect.any(Function) });
+    expect(task.prompt).toContain('todavía no publicó: no tiene PR');
+  });
+
   it('leaves out the fixes block when there are only decisions', async () => {
     await runAgentTask({ type: 'fix-findings', from: 'agent', issueNumber: 7, prNumber: 40, findings: [finding({ type: 'decision', title: '¿Sí?' })] });
 
@@ -474,6 +489,16 @@ describe('runAgentTask — external-review with mentions', () => {
     outputPath: '/tmp/out.json',
     agentsPath: '/tmp/out.agents.json',
   };
+
+  it('reviews a staged change by its commit, in a clone of its own, saying it has no PR yet (#1220)', async () => {
+    // Act
+    const staged = await buildTask({ ...task, prNumber: 0, staged: true, decide: 'agent', mentions: [] });
+
+    // Assert
+    expect(staged.checkout).toEqual({ kind: 'untrusted-pr-head', prNumber: 0, sha: 'abc123', dir: '/tmp/worktrees/agent-staged-abc123' });
+    expect(staged.prompt).toContain('todavía no se publicó: no tiene PR');
+    expect(staged.prompt).not.toContain('PR #0');
+  });
 
   it('runs sealed, writing only its findings, and asks for services only when it may run the code', async () => {
     const readOnly = await buildTask(task);

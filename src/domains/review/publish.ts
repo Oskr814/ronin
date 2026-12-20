@@ -41,7 +41,8 @@ export interface RunExternalReviewOptions {
 // directory of its own per run: the agent's user writes only there (#257,
 // agent-task.ts's sealed runs).
 function outputDirFor(candidate: ReviewCandidate): string {
-  return join(activeRepo().worktreeBasePath, 'external-review-out', `${candidate.prNumber}-${candidate.headSha}`);
+  const name = candidate.staged ? `staged-${candidate.headSha}` : `${candidate.prNumber}-${candidate.headSha}`;
+  return join(activeRepo().worktreeBasePath, 'external-review-out', name);
 }
 
 // The title of a thread ronin opened, for the closing message: the first
@@ -102,6 +103,7 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
         type: 'review-pr',
         decide: candidate.own ? 'agent' : 'person',
         prNumber: candidate.prNumber,
+        ...(candidate.staged ? { staged: true } : {}),
         headRefName: candidate.headRefName,
         headSha: candidate.headSha,
         baseRefName: candidate.baseRefName,

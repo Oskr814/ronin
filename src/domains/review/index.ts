@@ -22,7 +22,7 @@ export type { ChangeActionKind, ChangesView, PrChange, PrQuestion, SendHow } fro
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
 export { ownPrGeneralComments } from './general.js';
-export { runInternalReview } from './internal.js';
+export { recordStagedReview, reviewStaged, runInternalReview } from './internal.js';
 export { getFinding, listFindings, reanchor, reopenFinding, resolveFinding } from './findings/store.js';
 export type { NewFinding } from './findings/store.js';
 export { lineTextIn } from './findings/anchor.js';

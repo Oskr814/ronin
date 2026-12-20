@@ -132,7 +132,11 @@ export type RunOpenChange = (input: { title: string; body: string }) => Promise<
 // there's no commit to open it on.
 export interface RunStage {
   commit(input: { sha: string; branch: string; lease: string | null }): Promise<void>;
-  change(input: { title: string; body: string }): Promise<boolean>;
+  // Its title and description; only the description, from pr.update-body.
+  change(input: { title?: string; body: string }): Promise<boolean>;
+  // The description it has, for pr.update-body: in a run that fixes what
+  // the review found on it, before it's published.
+  body?(): Promise<string | null>;
 }
 
 // Where ronin's repo keeps a staged commit, by the branch it goes to.
@@ -319,6 +323,16 @@ export async function executeAction(
       return {};
     }
     case 'pr.update-body': {
+      // Staged (#1220): the description ronin opens it with.
+      if (stage) {
+        const current = await stage.body?.();
+        // tone: keep, an answer to the agent.
+        if (current === null || current === undefined) throw new ActionRefused('esta corrida todavía no tiene un PR que describir');
+        const refused = bodyKeepsWhatItMust(current, action.input.body);
+        if (refused) throw new ActionRefused(refused);
+        await stage.change({ body: action.input.body });
+        return { staged: true };
+      }
       const repo = await activeCode();
       const change = repo.change(prNumberOf(scope));
       const refused = bodyKeepsWhatItMust((await repo.code.getChange(change)).body, action.input.body);

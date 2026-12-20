@@ -54,8 +54,9 @@ export interface TaskView {
   state: TaskState;
   // The state of its change; null without one.
   changeState: ChangeState | null;
-  // Its run left a change for ronin to publish (#1220).
-  staged?: boolean;
+  // What its run left for ronin to publish (#1220): 'review' while its
+  // internal review hasn't run on it, which needs quota.
+  staged?: 'review' | 'publish';
 }
 
 // `due`: to run, for the first time, after the quota cut it or because a

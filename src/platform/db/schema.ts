@@ -1024,6 +1024,10 @@ export interface StagedChangesTable {
   title: string | null;
   body: string | null;
   closes: ColumnType<boolean, boolean | undefined, boolean>;
+  // Its internal review (#1220): the commit it ended on, and what came of it.
+  reviewed_sha: string | null;
+  review_failed: ColumnType<boolean, boolean | undefined, boolean>;
+  review_note: string | null;
   staged_at: Created;
   updated_at: Stamp;
 }

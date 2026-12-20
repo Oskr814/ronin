@@ -78,6 +78,9 @@ export interface ReviewCandidate {
   // One of ronin's own PRs, reviewed internally (#194, internal.ts): the
   // review prompt says so, and nothing of it is published.
   own?: boolean;
+  // A change ronin staged and hasn't published (#1220): no PR yet, prNumber
+  // is 0, and its commit is already in ronin's repo.
+  staged?: boolean;
 }
 
 // A non-fork PR with a trusted /fix-comments command — see
