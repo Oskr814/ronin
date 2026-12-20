@@ -46,7 +46,7 @@ export async function sweepParts(db: Db): Promise<number> {
   return closed;
 }
 
-export function summaryTask(part: Pick<SpecPart, 'position' | 'title'>, said: string, cards: string[], dir: string, outDir: string): AgentTask {
+export function summaryTask(part: Pick<SpecPart, 'position' | 'title' | 'state'>, said: string, cards: string[], dir: string, outDir: string): AgentTask {
   const what = part.position === null ? 'el spec' : `la parte ${part.position}`;
 
   return {
@@ -59,7 +59,9 @@ export function summaryTask(part: Pick<SpecPart, 'position' | 'title'>, said: st
       prompt: [
         `Eres ronin. Se cerró ${what} de un spec, «${part.title}». Resume lo que el equipo habló contigo mientras se hacía, para quien siga con las otras partes y no lo leyó.`,
         'Cuenta lo que se decidió y por qué, lo que cambió respecto del plan y lo que quedó pendiente. Deja fuera los saludos, los pasos intermedios y lo que se lee en el código. Si no se decidió nada, di solo en una línea de qué se habló, sin explicar que no hubo decisiones.',
-        `${part.position === null ? 'El spec ya se aprobó y se mergeó' : 'La parte ya se aprobó y se mergeó'}: lo que la conversación deja esperando para llegar a eso (aprobar, mergear, confirmar una tarjeta) ya no está pendiente, y no lo cuentes como pendiente.`,
+        part.state === 'discarded'
+          ? 'La parte se descartó sin mergearse: lo que se pidió en ella no se hizo, salvo que la conversación diga otra cosa.'
+          : `${part.position === null ? 'El spec' : 'La parte'} ya se aprobó y se mergeó: lo que la conversación deja esperando para llegar a eso (aprobar, mergear, confirmar una tarjeta) ya no está pendiente, y no lo cuentes como pendiente.`,
         ...(cards.length ? [`Cómo terminó lo que propusiste en una tarjeta:\n${fenceBlock('TARJETAS', cards.join('\n'))}`] : []),
         // tone: keep — el prompt nombra la palabra que no se escribe.
         'En español neutro, en texto corrido o con viñetas cortas, sin título y en menos de 120 palabras. Escribe «parte», nunca «slice». No inventes nada que no esté en la conversación, y no hace falta que leas el código.',

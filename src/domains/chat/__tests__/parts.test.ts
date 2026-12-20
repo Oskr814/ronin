@@ -73,7 +73,7 @@ describe('what the agent hears of the page', () => {
 describe('the summary of a part that closed', () => {
   it('is asked for sealed, with what was said between marks', async () => {
     const prepared = await summaryTask(
-      { position: 1, title: 'Lista' },
+      { position: 1, title: 'Lista', state: 'merged' },
       'ana-dev:\nDe a 20',
       ['- Aprobar el pull request #15: hecha'],
       '/wt',
