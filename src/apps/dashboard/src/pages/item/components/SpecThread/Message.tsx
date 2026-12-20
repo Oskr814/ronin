@@ -78,7 +78,8 @@ export function chatMessage(m: SpecMessage, session: Pick<SpecSession, 'id'>): C
     author: m.author,
     fromAgent: m.author === RONIN,
     at: m.createdAt,
-    text: m.text,
+    // What it said between steps, above its answer, as it was seen while it answered.
+    text: [m.said, m.text].filter(Boolean).join('\n\n'),
     status: m.status,
     steps: m.steps,
     files: m.attachments.map((a, i) => ({
