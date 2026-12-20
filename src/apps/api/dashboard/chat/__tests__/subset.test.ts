@@ -22,9 +22,14 @@ const everyNameIsThePages: ChatActionId extends ActionId | WorkspaceActionId ? t
 const CHAT_IDS = [...new Set(CHAT_ACTION_NAMES.flatMap((name) => CHAT_ACTION_OF[name]?.action ?? []))];
 const OTHERS: ActionId[] = ['discard-writes', 'live-edit', 'spec-pr'];
 
-// Every list the page could offer of those ids: 2^n.
-function everyList(ids: string[]): string[][] {
-  return ids.reduce<string[][]>((lists, id) => [...lists, ...lists.map((list) => [...list, id])], [[]]);
+// The lists that tell whether a name follows its own id: none, each id alone,
+// each pair, all but one and all. Not every list there could be: those are
+// 2^n, and with the 33 ids of an item's page the test ran out of memory.
+function listsOf(ids: string[]): string[][] {
+  const pairs = ids.flatMap((id, i) => ids.slice(i + 1).map((other) => [id, other]));
+  const allButOne = ids.map((id) => ids.filter((other) => other !== id));
+
+  return [[], ...ids.map((id) => [id]), ...pairs, ...allButOne, ids];
 }
 
 describe('what the chat offers', () => {
@@ -34,14 +39,14 @@ describe('what the chat offers', () => {
 
     // Assert
     expect(everyNameIsThePages).toBe(true);
-    expect(without).toEqual(['page.actions', 'read.item', 'read.diff', 'read.file', 'read.repos', 'read.files', 'gap.note']);
-    expect(CHAT_READS).toEqual(['page.actions', 'read.item', 'read.diff', 'read.file', 'read.repos', 'read.files']);
+    expect(without).toEqual(['page.actions', 'read.item', 'read.diff', 'read.checks', 'read.file', 'read.repos', 'read.files', 'gap.note']);
+    expect(CHAT_READS).toEqual(['page.actions', 'read.item', 'read.diff', 'read.checks', 'read.file', 'read.repos', 'read.files']);
   });
 
-  it("is, with any list of the item's page or of Hoy, a subset of it", () => {
-    // Arrange: each page's lists apart, so they stay 2^n of a few.
+  it("is, with each id of the item's page or of Hoy there or missing, a subset of it", () => {
+    // Arrange
     const onHoy = new Set<string>(WORKSPACE_ACTION_IDS);
-    const lists = [...everyList([...CHAT_IDS.filter((id) => !onHoy.has(id)), ...OTHERS]), ...everyList([...WORKSPACE_ACTION_IDS, ...OTHERS])];
+    const lists = [...listsOf([...CHAT_IDS.filter((id) => !onHoy.has(id)), ...OTHERS]), ...listsOf([...WORKSPACE_ACTION_IDS, ...OTHERS])];
 
     // Act
     const outside = lists.flatMap((offered) =>
@@ -53,7 +58,7 @@ describe('what the chat offers', () => {
     );
 
     // Assert
-    expect(lists.length).toBeGreaterThan(1000);
+    expect(new Set(lists.flat())).toEqual(new Set([...CHAT_IDS, ...WORKSPACE_ACTION_IDS, ...OTHERS]));
     expect(outside).toEqual([]);
   });
 
@@ -64,7 +69,7 @@ describe('what the chat offers', () => {
 
     // Assert
     expect(blocked).toEqual(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun', ...CHAT_READS]);
-    expect(answered).toEqual(CHAT_READS);
+    expect(answered).toEqual(['issue.close', ...CHAT_READS]);
     expect((['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun'] as ChatActionName[]).map((name) => CHAT_ACTION_OF[name]?.card)).toEqual([
       false,
       true,
