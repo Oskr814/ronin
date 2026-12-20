@@ -56,9 +56,6 @@ export interface Route {
   tabs?: boolean;
   // Whether it takes the room of the right column.
   wide: boolean;
-  // A page where the chat starts hidden, by its id: a pull request's. It
-  // shows beside it once opened there (shell/state/chat.ts).
-  quiet?: string;
 }
 
 // Where the shell is (S), as the page it shows.
@@ -100,7 +97,7 @@ export function route(): Route {
   if (!item) return { page: 'today', props: {}, title: 'Hoy', tabs: true, wide: false };
   // Findings and a diff leave the chat beside them, as the other pages
   // (their file tree starts hidden, and the chat hides with `.`).
-  return { page: 'item', props: { id: item.id }, title: item.title, tabs: true, wide: false, ...(item.kind === 'pr' ? { quiet: item.id } : {}) };
+  return { page: 'item', props: { id: item.id }, title: item.title, tabs: true, wide: false };
 }
 
 function Tabs() {
