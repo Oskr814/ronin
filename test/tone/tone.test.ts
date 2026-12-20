@@ -12,8 +12,11 @@ import { countsOf, scanFile, scanTone, type Finding } from './tone.js';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BASELINE = JSON.parse(readFileSync(resolve(import.meta.dirname, 'baseline.json'), 'utf8')) as Record<string, number>;
 
+// It reads the whole repository: some 3 s alone, and more with the rest of the suite.
+const SCAN_MS = 30_000;
+
 describe('the tone', () => {
-  it('adds nothing to what was there before the rule, and the baseline keeps up with what goes', () => {
+  it('adds nothing to what was there before the rule, and the baseline keeps up with what goes', { timeout: SCAN_MS }, () => {
     const found = scanTone(ROOT);
     const counts = countsOf(found);
 

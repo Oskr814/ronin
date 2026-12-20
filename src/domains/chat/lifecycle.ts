@@ -6,7 +6,7 @@ import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { sameProcess } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { CHAT_CONTROL, CHAT_WORKER } from './constants.js';
-import { stoppedLine, stopWaiting } from './lines.js';
+import { stoppedLine, stopWaiting, waitOrStop } from './lines.js';
 import { busySessions, claimStart, dropQueued, ensureSession, failWorking, getConversation, getSession, hasQueued, updateSession, workingOn } from './store.js';
 import type { ChatControl, ChatDaemonRequest, ChatSession, Conversation } from './types.js';
 
@@ -52,11 +52,16 @@ export async function stopAnswer(db: Db, conversation: Conversation, login: stri
   if (alive) tell(db, { conversation: conversation.id, login, stop: true });
   if (alive && working !== null) return;
 
-  const dropped = await dropQueued(db, conversation.id, login, { retake: !alive || session.status !== 'open' });
-  if (working !== null) await failWorking(db, conversation.id, login);
-  if (!dropped && working === null) return;
-  await stopWaiting(db, conversation, login);
-  await stoppedLine(db, conversation, login);
+  await waitOrStop(db, conversation, login, async (trx) => {
+    const dropped = await dropQueued(trx, conversation.id, login, { retake: !alive || session.status !== 'open' });
+    if (working !== null) await failWorking(trx, conversation.id, login);
+    if (!dropped && working === null) return false;
+
+    await stopWaiting(trx, conversation, login);
+    await stoppedLine(trx, conversation, login);
+
+    return true;
+  });
 }
 
 // The tick's pass over the active repo's: messages that wait with no process

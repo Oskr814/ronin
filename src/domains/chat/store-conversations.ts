@@ -35,7 +35,10 @@ export function audienceOf(conversation: Conversation): { to: string } | { repo:
   return conversation.owner !== null ? { to: conversation.owner } : { repo: conversation.repo! };
 }
 
+// Inside a transaction it says nothing: whoever opened it does, once it's written.
 export function changed(db: Db, conversation: Conversation): void {
+  if (db.isTransaction) return;
+
   publishQuietly(db, { type: CHAT_EVENT, conversation: conversation.id, items: conversation.items, ...audienceOf(conversation) });
 }
 
