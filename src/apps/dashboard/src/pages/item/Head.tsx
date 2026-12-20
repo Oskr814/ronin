@@ -291,7 +291,7 @@ export function Head({
     <div className="head">
       <div className="crumb">
         <i style={{ background: repoColor(item.repo) }} />
-        {item.repo} ·{' '}
+        <span className="crumb-r">{item.repo} ·</span>
         {spec && slice ? (
           <SliceCrumb issue={spec} slice={slice} own={item.kind === 'issue'} />
         ) : item.kind === 'pr' ? (
