@@ -123,7 +123,7 @@ function DiscussionPage({
           <b>{doc.author}</b>
           <span>{when(doc.createdAt)}</span>
         </div>
-        {tab === 'pr' && <PrState item={item} doc={doc} />}
+        {tab === 'pr' && <PrState doc={doc} />}
         {tab === 'pr' && sameLogin(doc.author, d.ronin) ? (
           <PrBody body={doc.body} repo={item.repo} />
         ) : (

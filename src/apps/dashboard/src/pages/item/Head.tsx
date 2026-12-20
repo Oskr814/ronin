@@ -110,10 +110,11 @@ function HeadMore({ url, general, repo, app }: { url: string | null; general: ()
   );
 }
 
+// Waiting has no chip of its own (#1231): what it waits for says it (a
+// review, the notice of a quota or a block), not «esperando a alguien».
 const STATE_CHIP: Record<string, [string, string]> = {
   running: ['run', 'trabajando'],
   blocked: ['crit', 'bloqueado'],
-  waiting: ['warn', 'esperando a alguien'],
 };
 
 export function Head({
@@ -211,10 +212,14 @@ export function Head({
   if (pr?.isDraft) reviewed.push(['idle', `${ofPr}draft`]);
   // It didn't block the PR (#491): it's said here, and Acciones asks for it again.
   if (d?.internalReviewFailed) reviewed.push(['warn', `${ofPr}la review interna no corrió`]);
+  // Its PR waits for a review (the list's note says so, #1231): said as who it waits for, its number is its tab's.
+  const reviewing = pr?.number ?? (item.kind === 'pr' ? item.number : undefined);
+  const waitsReview = reviewing !== undefined && item.note === `esperando review en #${reviewing}` && item.status !== 'running' && !item.paused;
+  if (waitsReview) reviewed.unshift(['warn', 'espera tu review']);
   const facts: string[] = [];
   const merged = slicesFact(item);
   if (merged) facts.push(merged);
-  if (item.note && item.status !== 'running' && !item.paused) facts.push(item.note);
+  if (item.note && item.status !== 'running' && !item.paused && !waitsReview) facts.push(item.note);
   if (item.kind === 'pr' && prDoc?.headRefName) facts.push(`${prDoc.headRefName} → ${prDoc.baseRefName}`);
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);

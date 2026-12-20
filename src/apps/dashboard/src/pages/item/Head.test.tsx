@@ -215,6 +215,34 @@ describe('the notices under the head', () => {
     expect(login[0]).toContain('Corre claude login.');
   });
 
+  it("says who it waits for, not «esperando a alguien», and its PR's number once, on its tab (#1231)", () => {
+    // Arrange
+    const waiting = { status: 'waiting' as const, note: 'esperando review en #42' };
+
+    // Act
+    const { container } = show({ item: waiting });
+    const shown = chips(container);
+    const said = container.querySelector('.head .state')!.textContent;
+
+    // Assert
+    expect(shown).toContain('espera tu review');
+    expect(shown).not.toContain('esperando a alguien');
+    expect(said).not.toContain('esperando review en #42');
+  });
+
+  it('has no chip of its own while waiting for something else: its note or its notice says it (#1231)', () => {
+    // Arrange
+    const conflicts = { status: 'waiting' as const, note: 'conflictos en #42' };
+
+    // Act
+    const { container } = show({ item: conflicts });
+
+    // Assert
+    expect(chips(container)).not.toContain('esperando a alguien');
+    expect(chips(container)).not.toContain('espera tu review');
+    expect(container.querySelector('.head .state')!.textContent).toContain('conflictos en #42');
+  });
+
   it('is not there when nothing holds the item', () => {
     const { container } = show();
 
