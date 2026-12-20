@@ -605,6 +605,8 @@ describe('the shell, in React', () => {
   it('creates an issue with the same body app.js sent', async () => {
     const { container } = await open('/');
     fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    // The dialog is its own file (#504).
+    await waitFor(() => expect(document.getElementById('ni-title')).not.toBeNull());
     fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
     fireEvent.change(container.ownerDocument.getElementById('ni-body')!, { target: { value: 'Pasos.' } });
     fireEvent.click(container.ownerDocument.querySelector('[name="ni-after"][value="spike"]')!);
@@ -665,6 +667,8 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(queryClient.getQueryData(TRACKER_KEY)).toBeTruthy());
 
     fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    // The dialog is its own file (#504).
+    await waitFor(() => expect(document.getElementById('ni-title')).not.toBeNull());
     fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
     const offered = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('[name="ni-after"]')].map((input) => input.value);
     const help = container.ownerDocument.querySelector('.dlg-new .help')?.textContent;
@@ -703,6 +707,8 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(queryClient.getQueryData(TRACKER_KEY)).toBeTruthy());
 
     fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    // The dialog is its own file (#504).
+    await waitFor(() => expect(document.getElementById('ni-title')).not.toBeNull());
     fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
     const select = container.ownerDocument.getElementById('ni-type') as HTMLSelectElement;
     const preselected = select.value;
@@ -746,6 +752,8 @@ describe('the shell, in React', () => {
     snap = { ...SNAP, install: { preset: 'personal', people: 'one', ownAccount: true, takes: 'delegated', webhooks: false, probe: true, previews: 'local' } };
     const { container } = await open('/');
     fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    // The dialog is its own file (#504).
+    await waitFor(() => expect(document.getElementById('ni-title')).not.toBeNull());
     fireEvent.change(container.ownerDocument.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
 
     const offered = [...container.ownerDocument.querySelectorAll<HTMLInputElement>('[name="ni-after"]')].map((input) => input.value);

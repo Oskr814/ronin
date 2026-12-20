@@ -268,9 +268,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const chatActions = await import('./migrations/0086_chat_actions.js');
     const chatOffered = await import('./migrations/0087_chat_offered.js');
     const chatGaps = await import('./migrations/0091_chat_gaps.js');
-    const staged = await import('./migrations/0101_staged_changes.js');
-    const stagedReview = await import('./migrations/0102_staged_review.js');
-    const stagedPresentation = await import('./migrations/0103_staged_presentation.js');
+    const staged = await import('./migrations/0102_staged_changes.js');
 
     await changingSchema(() => stagedPresentation.down(db as never));
     await changingSchema(() => stagedReview.down(db as never));

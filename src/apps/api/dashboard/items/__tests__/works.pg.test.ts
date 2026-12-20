@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { WorkState } from '@platform/db/schema.js';
-import { closedWork, modelWorks, workOfChange } from '../works.js';
+import { closedSlice, closedWork, modelWorks, workOfChange } from '../works.js';
 
 // ronin's works for the dashboard (#501, B5), against a real Postgres: the
 // sidebar lists what the model has, not what the tracker's labels say.
@@ -342,6 +342,50 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     const unseen = await closedWork(db, 'tienda/ENG-9', ['northwind/shoppingcart']);
 
     expect([open, otherWorkspace, unseen]).toEqual([null, null, null]);
+  });
+
+  it('finds the issue of a slice of a done work, with its own PR, so its page still opens once the spec ends', async () => {
+    // Arrange: ENG-7 done, its second slice's issue ENG-11; ENG-8 goes on, with ENG-12.
+    const done = await addWork('ENG-7', 'done', { connection: linear });
+    await addTask(done, 1, 'merged', `${REPO}#30`);
+    await addTask(done, 2, 'merged', `${REPO}#31`);
+    const going = await addWork('ENG-8', 'in_progress', { connection: linear });
+    await addTask(going, 1, 'in_review', `${REPO}#32`);
+    const child = async (work: string, position: number, key: string) => {
+      const task = await db.selectFrom('tasks').select('id').where('work_id', '=', work).where('position', '=', position).executeTakeFirstOrThrow();
+      await db
+        .insertInto('external_refs')
+        .values({
+          entity_type: 'task',
+          entity_id: task.id,
+          connection_id: linear,
+          kind: 'work',
+          external_id: `uuid-${key}`,
+          key,
+          url: `https://linear.app/x/issue/${key}`,
+        })
+        .execute();
+    };
+    await child(done, 2, 'ENG-11');
+    await child(going, 1, 'ENG-12');
+
+    // Act
+    const found = await closedSlice(db, 'tienda/ENG-11', [REPO]);
+    const others = [
+      await closedSlice(db, 'tienda/ENG-12', [REPO]),
+      await closedSlice(db, 'otro/ENG-11', [REPO]),
+      await closedSlice(db, 'tienda/ENG-11', ['northwind/shoppingcart']),
+    ];
+
+    // Assert
+    expect(found).toEqual({
+      repo: REPO,
+      key: 'ENG-11',
+      workId: done,
+      tracker: { connectionId: linear, kind: 'work', id: 'uuid-ENG-11', url: 'https://linear.app/x/issue/ENG-11' },
+      pr: 31,
+    });
+    expect(others).toEqual([null, null, null]);
   });
 
   it('tells the work a PR belongs to, by any of its slices', async () => {

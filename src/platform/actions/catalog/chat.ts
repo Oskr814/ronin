@@ -167,6 +167,17 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  // From a part that merged, or the spec, to the part in progress (#1209): no button of the page.
+  'part.change': {
+    summary:
+      'En el chat de un spec con partes, cuando quien te escribe pide un cambio desde una parte ya mergeada o desde el spec: propone hacerlo en la parte en curso, si tiene que ver con ella. Queda una tarjeta que la persona confirma; entonces se pide en la conversación de esa parte, con su rama. Nunca para una pregunta.',
+    input: z
+      .object({
+        text: text.describe('Qué hay que cambiar, completo, para quien lo haga sin haber leído esto: se pide a nombre de la persona'),
+        why: z.string().trim().min(1).max(200).describe('Por qué va en esa parte, en una línea'),
+      })
+      .strict(),
+  },
   'preview.vars': {
     summary:
       'Pide las variables de entorno que le faltan a la preview del pull request, solo por su nombre. Queda una tarjeta con un campo enmascarado para cada una: la persona escribe ahí los valores, que van directo a la preview. Nunca los ves, y no los pidas en un mensaje.',
@@ -393,6 +404,8 @@ export const CHAT_ACTION_OF = {
   'pr.analyze': { action: 'analyze', card: false },
   'pr.mark': { action: 'mark', card: false },
   'preview.up': { action: 'preview', card: false },
+  // Offered to the chat only (#1209): apps/api/dashboard/chat/actions/part-change.ts.
+  'part.change': { action: 'part-change', card: true },
   // Offered to the chat only, like pr.analyze: the page has its own form (#1162).
   'preview.vars': { action: 'preview-vars', card: true },
   'preview.down': { action: 'preview-stop', card: false },

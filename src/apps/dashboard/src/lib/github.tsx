@@ -19,6 +19,9 @@ const ghState = (w: Words): Record<string, Record<string, [string, string, strin
   },
 });
 
+// «Abierto», «Mergeado».
+export const ghLabel = (kind: string, state: string, w: Words): string | undefined => ghState(w)[kind]?.[state]?.[1];
+
 // With its repo, in its integration's words; without, in the visible repos'.
 export function GhIcon({ kind, state, repo }: { kind: string; state: string | undefined; repo?: string }) {
   const words = useWords();

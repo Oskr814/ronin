@@ -194,17 +194,61 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
   });
 }
 
+interface ClosedWork {
+  repo: string;
+  key: string;
+  workId: string;
+  tracker: ExternalRef;
+  pr?: number;
+}
+
+const WORK_ID = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/;
+
+// A slice's issue, when its work is one of those: its page still opens too,
+// with the slice's own PR. While the work goes on, the sidebar's read has it.
+export async function closedSlice(db: Db, id: string, repos: string[]): Promise<ClosedWork | null> {
+  const match = WORK_ID.exec(id);
+  if (!match || !repos.length) return null;
+  const [, slug, key] = match;
+
+  const slice = await db
+    .selectFrom('external_refs as child')
+    .innerJoin('tasks', 'tasks.id', 'child.entity_id')
+    .innerJoin('works', 'works.id', 'tasks.work_id')
+    .innerJoin('projects', 'projects.id', 'works.project_id')
+    .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
+    .leftJoin('workspace_slug_aliases as alias', 'alias.workspace_id', 'workspaces.id')
+    .leftJoin('external_refs as pr', (join) =>
+      join.onRef('pr.entity_id', '=', 'tasks.change_id').on('pr.entity_type', '=', 'change').on('pr.kind', '=', 'change'),
+    )
+    .select(['works.id', 'projects.repo', 'child.connection_id', 'child.external_id', 'child.url', 'pr.external_id as pr'])
+    .where('child.entity_type', '=', 'task')
+    .where('child.kind', '=', 'work')
+    .where((eb) => eb.or([eb('child.key', '=', key), eb('child.external_id', '=', key)]))
+    .where('works.state', 'in', ['done', 'discarded'])
+    .where('projects.repo', 'in', repos)
+    .where((eb) => eb.or([eb('workspaces.slug', '=', slug), eb('alias.slug', '=', slug)]))
+    .executeTakeFirst();
+  if (!slice) return null;
+
+  const pr = prNumberIn(slice.repo, slice.pr);
+
+  return {
+    repo: slice.repo,
+    key,
+    workId: slice.id,
+    tracker: { connectionId: slice.connection_id, kind: 'work', id: slice.external_id, ...(slice.url ? { url: slice.url } : {}) },
+    ...(pr !== null ? { pr } : {}),
+  };
+}
+
 // A work the sidebar no longer lists (done or discarded) by its dashboard
 // id (`<workspace>/ENG-12`), so a link to it (a portal request's, a
 // followed one's) still opens its page: its issue in the tracker and its
 // last PR in `repo`, open or merged. Null when the model doesn't have it
 // in one of `repos`.
-export async function closedWork(
-  db: Db,
-  id: string,
-  repos: string[],
-): Promise<{ repo: string; key: string; workId: string; tracker: ExternalRef; pr?: number } | null> {
-  const match = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id);
+export async function closedWork(db: Db, id: string, repos: string[]): Promise<ClosedWork | null> {
+  const match = WORK_ID.exec(id);
   if (!match || !repos.length) return null;
   const [, slug, key] = match;
 

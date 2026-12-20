@@ -24,6 +24,7 @@ import { failChatChanges } from '@domains/review/companion/chat-changes.js';
 import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
 import { runServices } from '@domains/runtime/services.js';
 import { aboutOf } from './about.js';
+import { partsTalk, placeOfTurn } from './parts-talk.js';
 import { specTalk } from './spec.js';
 import { changeOps } from './change-ops.js';
 import { execOnItem, type PreviewExec } from './actions/preview.js';
@@ -232,6 +233,8 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
             return block ? blockedText(block) : null;
           },
           spec: (since: string | null) => specTalk(db, conversation, since),
+          parts: (since: string | null) => partsTalk(db, conversation, since),
+          page: () => placeOfTurn(db, conversation),
         }
       : {}),
     // Cambiar, in the branch's workshop: the one its checkout is.

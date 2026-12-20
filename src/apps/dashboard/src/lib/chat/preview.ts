@@ -9,8 +9,10 @@ import { chatKey } from './api.js';
 
 export type { ChatPreviewFailure };
 
-function keep(item: string | null, n: number, preview: ChatPreviewFailure): void {
-  queryClient.setQueryData<ChatView>(chatKey(item), (c) => (c ? { ...c, messages: c.messages.map((m) => (m.n === n ? { ...m, preview } : m)) } : c));
+function keep(item: string | null, conversation: string, n: number, preview: ChatPreviewFailure): void {
+  queryClient.setQueryData<ChatView>(chatKey(item), (c) =>
+    c ? { ...c, messages: c.messages.map((m) => (m.n === n && (m.conversation ?? c.id) === conversation ? { ...m, preview } : m)) } : c,
+  );
 }
 
 export async function retryPreview(item: string | null, conversation: string, n: number): Promise<void> {
@@ -20,7 +22,7 @@ export async function retryPreview(item: string | null, conversation: string, n:
     body: '{}',
   });
   const out = (await response.json().catch(() => null)) as { preview?: ChatPreviewFailure; error?: string } | null;
-  if (out?.preview) keep(item, n, out.preview);
+  if (out?.preview) keep(item, conversation, n, out.preview);
   if (response.ok) return;
 
   throw new ApiError(out?.error ?? 'No se pudo. Vuelve a intentarlo.', response.status, out as Record<string, unknown> | null);

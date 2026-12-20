@@ -3,7 +3,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { AccountCards, PLANS_LEAD } from '@apps/dashboard/src/pages/settings/Accounts.js';
 import type { Page } from '@apps/dashboard/src/pages/settings/model.js';
-import { onCommit, Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
+import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 import { TIER_HELP, TIER_NAME } from '@apps/dashboard/src/pages/settings/tiers.js';
 import { AgentModels } from '@apps/dashboard/src/pages/settings/Values.js';
@@ -13,6 +13,7 @@ import { useAgentModels } from '../Models/useAgentModels.js';
 import { DefaultAgent } from './DefaultAgent.js';
 import { Missing } from './Missing.js';
 import { keyOf, queryOf } from './query.js';
+import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 
 // The workspace's Claude: which accounts run its tasks (each one's token is
 // the installation's, shared by every workspace that uses it), and the models.
@@ -66,18 +67,7 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
   const { model, effort } = d.agente;
   // The models the account has, as ronin read them last (#1019).
   const list = useAgentModels('claude', mine?.account);
-  const tokenInput = (
-    <input
-      className="aj-in mono"
-      type="password"
-      autoComplete="off"
-      spellCheck={false}
-      data-intclaudetoken
-      placeholder="sk-ant-oat…"
-      aria-label="Token de Claude"
-      ref={onCommit((el) => void connect(el))}
-    />
-  );
+  const tokenInput = <TokenField label="Token de Claude" placeholder="sk-ant-oat…" data-intclaudetoken onSave={(el) => void connect(el)} />;
   return (
     <>
       <p className="lead">

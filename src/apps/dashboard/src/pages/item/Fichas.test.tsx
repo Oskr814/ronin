@@ -123,7 +123,7 @@ describe('an exploration PR’s Fichas', () => {
     const { shell } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     fireEvent.keyDown(document, { key: 'r' });
-    fireEvent.click(screen.getByRole('button', { name: 'Ya está cubierto' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya está cubierto' }));
     expect(document.getElementById('fdlg-prev')!.textContent?.trim()).toBe('Rechazo esta ficha: Ya está cubierto');
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -149,7 +149,7 @@ describe('an exploration PR’s Fichas', () => {
         : answer(input, init),
     );
     fireEvent.keyDown(document, { key: 'r' });
-    fireEvent.click(screen.getByRole('button', { name: 'Ya está cubierto' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya está cubierto' }));
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(shell.unauthorized).toHaveBeenCalled());
     const button = document.getElementById('fdlg-yes') as HTMLButtonElement;
@@ -284,7 +284,7 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     fireEvent.keyDown(document, { key: 'r' });
     expect(document.getElementById('fdlg-said')!.textContent).toContain('Queda rechazada en ronin');
-    fireEvent.click(screen.getByRole('button', { name: 'Ya está cubierto' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya está cubierto' }));
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(document.getElementById('flayer')).toBeNull());
     expect(posted).toEqual([[URL_DECISION, { ficha: 'backoffice/F-0001', decision: 'rechazar', text: 'Ya está cubierto' }]]);
