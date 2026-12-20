@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ChatFindingsLeft, FindingPlace } from '@apps/api/dashboard/chat/types.js';
 import type { ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
@@ -8,6 +9,7 @@ import { making, usePresentation, type PresentationRow } from '@apps/dashboard/s
 import { activeAnswer, isAnswer, lookAtAnswer, useChosenAnswer } from '@apps/dashboard/src/pages/item/files/findings/answers.js';
 import type { AnswerMark } from '@domains/review/findings/answers.js';
 import { Working } from '@ui/components/conversation/Working.js';
+import { detailQuery } from '../state.js';
 import { FindingIcon } from './RefChips.js';
 
 // The findings of a PR in its chat (#1149, part 3): how each one is now, the line ronin says when an analysis asked here ends,
@@ -22,21 +24,24 @@ export function useChatFindings(item: string | null, isPr: boolean, view: ChatVi
   const read = useFindings(item ?? '', on).data;
   const presented = usePresentation(item ?? '', Boolean(item) && isPr).data;
   const row: PresentationRow | null = presented?.presentation ?? null;
+  // ronin's own PR before its internal review ends: its analysis comes after it, by itself (#1220).
+  const detail = useQuery({ ...detailQuery(item ?? ''), enabled: Boolean(item) && isPr }).data;
+  const reviewing = isPr && detail?.internalReviewPending === true && !(row && making(row));
   const findings = new Map((read?.findings ?? []).map((f) => [f.id, f]));
   // What the person sent and ronin didn't answer yet: Analizar may be on its way.
   const waiting = view.session.working !== null || view.messages.some((m) => !m.fromAgent && m.status !== 'done' && m.status !== 'failed');
   const some = (read?.findings ?? []).some((f) => f.kind !== 'covered');
-  const seed = isPr && view.canWrite && read?.findings !== undefined && !some && !waiting && !(row && (making(row) || row.status === 'ready'));
-  // Asked in this chat and still being made: ronin's work, at its end.
-  const analyzing = row && making(row) && row.askedIn !== null && row.askedIn === view.id ? row : null;
+  const seed = isPr && view.canWrite && read?.findings !== undefined && !some && !waiting && !reviewing && !(row && (making(row) || row.status === 'ready'));
+  // Still being made, asked in this chat or by ronin on its own PR (no chat: #1220): ronin's work, at its end.
+  const analyzing = row && making(row) && (row.askedIn === null || row.askedIn === view.id) ? row : null;
 
   // Commits after the last analysis, while nothing is asked or being made (part 4).
-  const unanalyzed = isPr && view.canWrite && !waiting && !(row && making(row)) ? (presented?.unanalyzed ?? null) : null;
+  const unanalyzed = isPr && view.canWrite && !waiting && !reviewing && !(row && making(row)) ? (presented?.unanalyzed ?? null) : null;
 
   // The answer whose marks Archivos shows (part 5): the chosen one, else the last.
   const answer = activeAnswer(read?.answers ?? [], useChosenAnswer(item ?? ''));
 
-  return { findings, seed, analyzing, unanalyzed, answer };
+  return { findings, seed, analyzing, reviewing, unanalyzed, answer };
 }
 
 // «1 commit nuevo sin analizar · a1b2c3d» with Analizar lo nuevo; a click sends the message.
@@ -146,6 +151,11 @@ export function Analyzing({ row }: { row: PresentationRow }) {
       </div>
     </div>
   );
+}
+
+// ronin's own PR, before its analysis is asked for: it comes when its internal review ends (#1220).
+export function ReviewFirst() {
+  return <div className="hz-cline">ronin está revisando su código. Los hallazgos llegan cuando termine.</div>;
 }
 
 // «Analizar este pull request», in its integration's words; a click sends the message.
