@@ -54,7 +54,7 @@ export const SKILLS: Record<string, Skill> = {
     emit.step('Dejé la propuesta técnica.');
 
     await act(cwd, 'tasks.set', { slices: [t.title] });
-    emit.step(`Dejé la slice: ${t.title}`);
+    emit.step(`Dejé la parte: ${t.title}`);
 
     await act(cwd, 'result.report', { summary: t.summary });
 

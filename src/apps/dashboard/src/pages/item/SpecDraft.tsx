@@ -2,7 +2,7 @@ import { type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useSpec, useSpecFiles, type SpecMessage } from '@apps/dashboard/src/lib/spec.js';
-import { changedSections, draftOf, sectionAnchor, SPEC_FILE, UNDEFINED_YET } from '@apps/dashboard/src/lib/spec-draft.js';
+import { changedSections, draftOf, sectionAnchor, sectionKey, SLICES_SECTION, SPEC_FILE, UNDEFINED_YET } from '@apps/dashboard/src/lib/spec-draft.js';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
 import { addedText } from './files/SpecFiles.js';
 import { Slices } from './components/Doc/Slices.js';
@@ -48,8 +48,8 @@ export function SpecDraft({ item }: { item: SnapshotItem }) {
             {s.body ? <Md text={s.body} repo={item.repo} /> : <p className="tbd">{EMPTY[s.key] ?? UNDEFINED_YET}</p>}
           </section>
         ))}
-        {/* Where «Cambió en el spec: Slices» takes one (#959), unless spec.md has its own. */}
-        <div id={sections.some((s) => s.key === 'slices') ? undefined : sectionAnchor('Slices')}>
+        {/* Where «Cambió en el spec: Partes» takes one (#959), unless spec.md has its own. */}
+        <div id={sections.some((s) => s.key === sectionKey(SLICES_SECTION)) ? undefined : sectionAnchor(SLICES_SECTION)}>
           <Slices item={item} />
         </div>
       </div>

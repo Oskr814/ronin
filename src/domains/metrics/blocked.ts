@@ -30,8 +30,8 @@ const CAUSE_NAME: Record<string, string> = {
   same_failure: 'E2E que no converge',
   not_converging: 'E2E que no converge',
   base_not_root: 'Stack sin retarget',
-  empty_checklist: 'Plan vacío o slices huérfanas',
-  orphan_task: 'Plan vacío o slices huérfanas',
+  empty_checklist: 'Plan vacío o partes huérfanas',
+  orphan_task: 'Plan vacío o partes huérfanas',
   exception: 'Errores repetidos',
 };
 

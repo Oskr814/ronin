@@ -37,7 +37,7 @@ const VERB: Record<string, string> = {
 // A task type in words (fix-issue → "Resolver issue").
 const TYPE: Record<string, string> = {
   plan: 'Planificar',
-  'implement-slice': 'Implementar slice',
+  'implement-slice': 'Implementar una parte',
   'fix-issue': 'Resolver issue',
   'fix-review': 'Responder review',
   'fix-e2e': 'Arreglar e2e',
@@ -90,8 +90,15 @@ export const groupName = (run: { group?: string }) => (run.group ? GROUP_NAME[ru
 // What a run is: its group's name, or its own task's.
 export const runKind = (run: { group?: string; taskType: string }) => groupName(run) ?? typeName(run.taskType);
 // A step of a group says which one: "Preview: Revisión de los seeds".
-export const runTitle = (run: { group?: string; taskType: string }) =>
-  groupName(run) ? `${groupName(run)}: ${typeName(run.taskType)}` : typeName(run.taskType);
+// The one that implements a slice, which: "Implementar la parte 2".
+export const runTitle = (run: { group?: string; taskType: string; sliceIndex?: number }) => {
+  if (run.taskType === 'implement-slice' && run.sliceIndex !== undefined) return `Implementar la parte ${run.sliceIndex + 1}`;
+
+  return groupName(run) ? `${groupName(run)}: ${typeName(run.taskType)}` : typeName(run.taskType);
+};
+// Which slice any other run is about, after its title.
+export const runSlice = (run: { taskType: string; sliceIndex?: number }) =>
+  run.sliceIndex !== undefined && run.taskType !== 'implement-slice' ? `, parte ${run.sliceIndex + 1}` : '';
 
 export function duration(ms: number): string {
   const m = Math.round(ms / MIN);

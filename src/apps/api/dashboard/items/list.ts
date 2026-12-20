@@ -241,7 +241,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
       else if (!running && !blocked && own?.paused) note = 'pausado';
       else if (!running && !blocked) {
-        if (tracked) note = movingPr ? prNote(movingPr) : nextSlice ? `por arrancar la slice ${nextSlice.index + 1}` : 'en curso';
+        if (tracked) note = movingPr ? prNote(movingPr) : nextSlice ? `por arrancar la parte ${nextSlice.index + 1}` : 'en curso';
         else if (movingPr) note = prNote(movingPr);
       }
       items.push({

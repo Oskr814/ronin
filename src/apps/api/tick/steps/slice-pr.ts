@@ -165,7 +165,7 @@ export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequest
     await settleShadowOnMerge(merged.number).catch((error) => log.error(`${nameOf(issue)}: no se pudo anotar la sombra de #${merged.number}`, error));
     await retargetDependents(merged.headRefName, merged.baseRefName);
     prs = prs.map((p) => (p.baseRefName === merged.headRefName ? { ...p, baseRefName: merged.baseRefName } : p));
-    log.info(`${nameOf(issue)}: slice ${slice.index + 1} mergeada (pull request #${merged.number})`);
+    log.info(`${nameOf(issue)}: parte ${slice.index + 1} mergeada (pull request #${merged.number})`);
   }
   return prs;
 }

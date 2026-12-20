@@ -178,7 +178,7 @@ function End({ session }: { session: SpecSession }) {
   if (session.status !== 'closed') return null;
   const text =
     session.outcome === 'merged'
-      ? 'El spec se aprobó y se mergeó: ronin sigue con sus slices en este issue, y la conversación sigue aquí.'
+      ? 'El spec se aprobó y se mergeó: ronin sigue con sus partes en este issue, y la conversación sigue aquí.'
       : session.outcome === 'failed'
         ? `El spec no se pudo seguir${session.error ? `: ${session.error}` : ''}.`
         : `${session.stoppedBy ?? 'Alguien'} detuvo el spec ${when(session.endedAt ?? session.activeAt)}: el borrador se borró y la conversación sigue aquí.`;

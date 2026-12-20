@@ -47,7 +47,7 @@ export function itemSub(item: Item, w: Words): ReactNode[] {
       </span>,
     );
   const slices = groupSlices(item);
-  if (slices.length) parts.push(`${slices.filter((s) => s.status === 'merged').length} de ${slices.length} slices`);
+  if (slices.length) parts.push(`${slices.filter((s) => s.status === 'merged').length} de ${slices.length} partes`);
   else if (item.kind === 'pr' && item.pr?.author && item.pr.author !== 'ronin-agent') parts.push(`de ${item.pr.author}`);
   else if (item.kind !== 'other' && !item.pr && item.lastRun) parts.push(runKind(item.lastRun));
   return parts.filter(Boolean).flatMap((part, i) => (i ? [', ', <Fragment key={i}>{part}</Fragment>] : [<Fragment key={i}>{part}</Fragment>]));

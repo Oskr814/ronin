@@ -27,7 +27,7 @@ Detalle de cada pedido: [Acciones del tablero](https://oskr814.github.io/ronin/r
 - los issues de ronin y los que trabajó hace poco, cada uno con sus PRs; buscando, cualquier issue abierto (por título, número, `ENG-n` o número de PR), y *Abrir #N* para lo que no está en la lista;
 - en *Pedidos del portal*, los pendientes primero (los cerrados, en *Cerrados* o *Todos*) y la ficha de cada pedido, con su issue y su PR en la pestaña *Issue y PR*;
 - qué issues esperan a alguien y por qué;
-- cómo va cada stack de slices, con sus checks;
+- cómo va cada stack de partes, con sus checks;
 - las previews arriba;
 - el uso de cada cuenta de Claude;
 - en *Hoy*: los totales del día con su semana, lo que necesita tu atención (bloqueados, PRs que esperan review, exploración, previews) y las corridas de las últimas 12 horas;

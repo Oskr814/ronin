@@ -138,7 +138,7 @@ export class ModelWrites {
   // (created if the model doesn't have it, else its draft and head brought
   // up to date) and the task, in review.
   async slicePr(target: WorkTarget, index: number, pr: SlicePr): Promise<void> {
-    await this.on(target, `pull request de la slice ${index + 1}`, async (trx, work) => {
+    await this.on(target, `pull request de la parte ${index + 1}`, async (trx, work) => {
       const existing = await changeIdOf(trx, this.deps.repo, pr.number);
       const changeId = existing ?? (await createChange(trx, this.ctx, this.deps.repo, work, pr));
       if (existing) await refreshChange(trx, this.ctx, existing, pr);
@@ -206,7 +206,7 @@ export class ModelWrites {
 
   // A slice's PR merged: the change and the task.
   async sliceMerged(target: WorkTarget, index: number, prNumber: number): Promise<void> {
-    await this.on(target, `slice ${index + 1} mergeada`, async (trx, work) => {
+    await this.on(target, `parte ${index + 1} mergeada`, async (trx, work) => {
       const changeId = await changeIdOf(trx, this.deps.repo, prNumber);
       if (changeId) await moveChange(trx, this.ctx, changeId, 'merged');
 

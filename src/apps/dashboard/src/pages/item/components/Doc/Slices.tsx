@@ -22,7 +22,7 @@ export function Slices({ item }: { item: SnapshotItem }) {
 
     // Planned with what it needs (#1002): what it waits for.
     const waits = (slice.dependsOn ?? []).filter((n) => slices.find((s) => s.index === n)?.status !== 'merged');
-    if (slice.status === 'pending' && waits.length) return `espera la slice ${waits.map((n) => n + 1).join(' y ')}`;
+    if (slice.status === 'pending' && waits.length) return `espera la parte ${waits.map((n) => n + 1).join(' y ')}`;
 
     const detail =
       slice.status === 'open'
@@ -40,8 +40,8 @@ export function Slices({ item }: { item: SnapshotItem }) {
   return (
     <section className="orch">
       <h3>
-        Slices
-        <span className="ring-c" title={`${merged} de ${slices.length} slices mergeadas`}>
+        Partes
+        <span className="ring-c" title={`${merged} de ${slices.length} partes mergeadas`}>
           <ProgressRing done={merged} total={slices.length} />
           {merged} / {slices.length}
         </span>
@@ -64,7 +64,7 @@ export function Slices({ item }: { item: SnapshotItem }) {
                 {slice.issue || slice.prNumber !== null ? (
                   <button
                     className="slt"
-                    title={slice.issue ? `Abrir la slice ${slice.index + 1}` : `Abrir ${w.change.the} ${w.change.ref(slice.prNumber!)}`}
+                    title={slice.issue ? `Abrir la parte ${slice.index + 1}` : `Abrir ${w.change.the} ${w.change.ref(slice.prNumber!)}`}
                     onClick={() => void openSliceOf(item, slice)}
                   >
                     {name}

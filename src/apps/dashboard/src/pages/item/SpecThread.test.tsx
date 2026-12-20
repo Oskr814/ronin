@@ -483,7 +483,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
       status: 'pending',
       title: 'Aprobar el spec del pull request #42',
       button: 'Aprobar el spec',
-      notes: ['ronin lo mergea y empieza sus slices.'],
+      notes: ['ronin lo mergea y empieza sus partes.'],
       askedBy: 'luis-qa',
       canConfirm: true,
       at: iso(1),

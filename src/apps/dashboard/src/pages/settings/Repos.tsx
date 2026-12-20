@@ -290,7 +290,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       <Sec title="Bitácora">
         <Row
           label="En las corridas que cambian código"
-          desc={`Al atender una mención o comentarios en ${w.change.a}, arreglar lo que encontró la review interna o implementar un issue o una slice, los agentes leen y completan la bitácora del repositorio (las zonas del código, sus trampas y cómo se prueba) y la de cada aplicación que toca ${w.change.the}.`}
+          desc={`Al atender una mención o comentarios en ${w.change.a}, arreglar lo que encontró la review interna o implementar un issue o una parte, los agentes leen y completan la bitácora del repositorio (las zonas del código, sus trampas y cómo se prueba) y la de cada aplicación que toca ${w.change.the}.`}
           ctl={
             <Switch
               on={r.knowledgeCode}

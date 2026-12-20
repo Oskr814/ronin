@@ -13,12 +13,12 @@ export function groupSlices(issue: Pick<Item, 'slices'>): Slice[] {
   return slices.length > 1 ? slices : [];
 }
 
-// «1 de 4 slices mergeadas», null for an issue that isn't a group.
+// «1 de 4 partes mergeadas», null for an issue that isn't a group.
 export function slicesFact(issue: Pick<Item, 'slices'>): string | null {
   const slices = groupSlices(issue);
   if (!slices.length) return null;
 
-  return `${slices.filter((s) => s.status === 'merged').length} de ${slices.length} slices mergeadas`;
+  return `${slices.filter((s) => s.status === 'merged').length} de ${slices.length} partes mergeadas`;
 }
 
 // The slice ronin works on now: the one of its issue's run going on. The

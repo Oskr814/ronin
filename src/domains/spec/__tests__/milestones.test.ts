@@ -39,7 +39,7 @@ describe("a spec's milestones in the tracker", () => {
       'ana-dev pidió el spec de este issue. ronin lo conversa con el equipo en el tablero mientras lo escribe: [ver la conversación](https://ronin.example.com/tienda/issues/ENG-12).',
     );
     expect(pr).toBe(
-      'El spec está en el pull request [#212](https://github.com/northwind/shoppingcart/pull/212), como draft. Aprobarlo arranca las slices.\n\nDecisiones:\n\n- ¿Por cliente? → Sí.',
+      'El spec está en el pull request [#212](https://github.com/northwind/shoppingcart/pull/212), como draft. Aprobarlo arranca las partes.\n\nDecisiones:\n\n- ¿Por cliente? → Sí.',
     );
     expect(stopped).toBe('luis-qa detuvo el spec: el issue vuelve a quedar sin tomar.');
     expect(delegated).toBe('luis-qa detuvo el spec: el issue sigue delegado a ronin, bloqueado hasta que se responda lo que preguntó.');

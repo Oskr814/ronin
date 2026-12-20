@@ -69,7 +69,7 @@ type Written = Pick<ListedAction, 'label' | 'command' | 'help' | 'text'>;
 
 const WRITTEN: Record<DecideId, Written> = {
   approve: { label: 'Aprobar', command: 'aprobar', help: 'Queda tu aprobación, con tu revisión pendiente si la hay.' },
-  'approve-spec': { label: 'Aprobar el spec', command: 'aprobar el spec', help: 'ronin lo mergea y empieza sus slices.' },
+  'approve-spec': { label: 'Aprobar el spec', command: 'aprobar el spec', help: 'ronin lo mergea y empieza sus partes.' },
   'request-changes': {
     label: 'Pedir cambios',
     command: 'pedir cambios',

@@ -49,8 +49,9 @@ Todo lo que lee una persona sigue la misma regla: la UI del tablero y del portal
 - **Cuando hace falta dirigirse a la persona, «tú»,** sin voseo ni regionalismos: «Selecciona», «Vuelve a intentarlo», «Inicia sesión», «aquí» (no «acá»).
 - **Las palabras completas:** «repositorio», «aplicación», «administrador», «configuración», «documentación», «información». «Issue» se queda. Los nombres propios de un producto, un archivo o un comando quedan como son (`ronin.app.json`, `/preview`).
 - **Lo que nombra una cosa de una integración lo dice la integración:** «pull request» en GitHub, «merge request» en GitLab. En el tablero y el portal no se escribe a mano: sale del vocabulario de la integración. Donde no hay contexto, «cambio».
+- **Cada pull request en que se divide un spec es una «parte»:** «Parte 2 de 3», «Parte 2». `slice` es su nombre en el código, la base, las ramas y los prompts (#1208).
 
-El test `test/tone/tone.test.ts` busca el voseo, las abreviaturas y «pull request» escrito a mano en el tablero y el portal, y hace fallar el CI si encuentra algo. `pnpm tone <archivo o carpeta>` muestra qué encontró. Un texto que no lee una persona (un prompt, una respuesta a un agente), o una palabra citada como lo que no se escribe, lleva en la línea de antes un comentario con el motivo: `// tone: keep` en TypeScript, `# tone: keep` en un script de shell y `<!-- tone: keep -->` en una página. `test/tone/baseline.json` quedó vacío al terminar la pasada de #611 y no se vuelve a llenar.
+El test `test/tone/tone.test.ts` busca el voseo, las abreviaturas, `slice` y «pull request» escrito a mano en el tablero y el portal, y hace fallar el CI si encuentra algo. `pnpm tone <archivo o carpeta>` muestra qué encontró. Un texto que no lee una persona (un prompt, una respuesta a un agente), o una palabra citada como lo que no se escribe, lleva en la línea de antes un comentario con el motivo: `// tone: keep` en TypeScript, `# tone: keep` en un script de shell y `<!-- tone: keep -->` en una página. `test/tone/baseline.json` quedó vacío al terminar la pasada de #611 y no se vuelve a llenar.
 
 ## El formato lo pone Prettier
 

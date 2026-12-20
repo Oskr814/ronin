@@ -271,7 +271,7 @@ describe('an item’s page', () => {
     fireEvent.keyDown(document, { key: 'Enter' });
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/decision', { decision: 'approve', text: '', closeIssue: false }]);
-    expect(shell.toast).toHaveBeenCalledWith('Aprobaste el spec: ronin lo mergea y arranca las slices.', expect.anything());
+    expect(shell.toast).toHaveBeenCalledWith('Aprobaste el spec: ronin lo mergea y arranca las partes.', expect.anything());
   });
 
   it('closes a spec leaving its issue open unless asked', () => {
@@ -1216,7 +1216,7 @@ describe('an item’s page', () => {
     const shell = testShell();
     const { container } = showPage(<Item id={shown.id} />, { shell, snap: snapshot, data: shown.data });
     const chip = container.querySelector('.head .goped')!;
-    expect(chip.textContent).toBe('slice 1 de 2 de #41');
+    expect(chip.textContent).toBe('parte 1 de 2 de #41');
     fireEvent.click(chip);
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
@@ -1256,7 +1256,7 @@ describe('an item’s page', () => {
     const chip = container.querySelector('.head .chip.run')!;
     fireEvent.click(chip);
 
-    expect(chip.textContent).toBe('ronin implementa la slice 2');
+    expect(chip.textContent).toBe('ronin implementa la parte 2');
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
 

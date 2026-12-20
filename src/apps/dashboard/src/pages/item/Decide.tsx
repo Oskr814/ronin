@@ -89,7 +89,7 @@ export function useDecide(v: ItemPage | null) {
       shell.toast(
         given.kind === 'approve'
           ? spec
-            ? 'Aprobaste el spec: ronin lo mergea y arranca las slices.'
+            ? 'Aprobaste el spec: ronin lo mergea y arranca las partes.'
             : sent.approvedHere
               ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
               : `Aprobaste ${w.change.the}.`
@@ -242,7 +242,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       <div className="drop ok" role="dialog" aria-label="Aprobar el spec">
         <div className="dt">
           Lo apruebas como <b>{me}</b>. ronin lo mergea{pr.isDraft ? ' (lo saca de draft antes)' : ''}, arma el plan en este issue y abre {w.change.a} por
-          slice.
+          parte.
           {n > 0 && (
             <p className="warnbox">
               {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero ronin no{' '}

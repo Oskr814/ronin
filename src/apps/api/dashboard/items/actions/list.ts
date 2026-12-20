@@ -174,7 +174,7 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
         command: delegated ? 'convertir en spec' : 'pedir un spec',
         opens: 'spec' as const,
         help: delegated
-          ? 'En vez de responder lo que ronin preguntó, ronin analiza el issue y el código y conversa contigo aquí mientras escribe el spec. El issue sigue bloqueado mientras tanto; al aprobar el spec, ronin lo implementa en slices en lugar del arreglo directo.'
+          ? 'En vez de responder lo que ronin preguntó, ronin analiza el issue y el código y conversa contigo aquí mientras escribe el spec. El issue sigue bloqueado mientras tanto; al aprobar el spec, ronin lo implementa en partes en lugar del arreglo directo.'
           : 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Abres el pull request cuando quieras; termina al mergearlo.',
         text: {
           required: false,

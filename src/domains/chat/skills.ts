@@ -20,7 +20,7 @@ const SKILLS: Record<SkillPlace, ChatSkill[]> = {
     { name: 'fix-ci', description: 'Arreglar los checks que fallan', changes: true },
   ],
   issue: [
-    { name: 'plan-slices', description: 'Planear el issue en slices', changes: false },
+    { name: 'plan-slices', description: 'Planear el issue en partes', changes: false },
     { name: 'spike', description: 'Investigar antes de decidir', changes: false },
   ],
   // Issues that start here (#1083): ronin proposes them on a card.

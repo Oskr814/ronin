@@ -37,7 +37,7 @@ export function Choices({
       >
         No hacerlo
       </button>
-      {!talking && <span className="m">El pedido sigue cuando se mergea su spec: ronin lo implementa en slices en el mismo issue.</span>}
+      {!talking && <span className="m">El pedido sigue cuando se mergea su spec: ronin lo implementa en partes en el mismo issue.</span>}
     </div>
   ) : (
     <div className="acts">

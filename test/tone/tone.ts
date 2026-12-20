@@ -5,7 +5,8 @@ import ts from 'typescript';
 // The tone of what ronin writes (#611, AGENTS.md «El tono»): «tú», never the
 // voseo; whole words, never abbreviated; and what an integration names (a
 // pull request, a merge request) taken from its vocabulary, not written by
-// hand in the dashboard or the portal. This finds what breaks it in the text
+// hand in the dashboard or the portal. And «parte», never «slice», which is
+// the code's name for it (#1208). This finds what breaks it in the text
 // a person reads: the strings and the JSX of src/ (the dashboard, the
 // portal, the API's messages, what ronin writes on GitHub, the logs), what
 // the scripts of scripts/ print, AGENTS.md and the documentation site's
@@ -17,7 +18,7 @@ import ts from 'typescript';
 // backticks, a ${…}, a URL or a path isn't prose. What it can't tell apart
 // is listed by hand below.
 
-export type Kind = 'voseo' | 'abreviatura' | 'pull request';
+export type Kind = 'voseo' | 'abreviatura' | 'pull request' | 'slice';
 
 export interface Finding {
   file: string;
@@ -149,6 +150,7 @@ function wordsOf(text: string, file: string, line: number, pullRequestCounts: bo
     const word = match[1];
     const at = line + clean.slice(0, match.index).split('\n').length - 1;
     if (isVoseo(word, file)) found.push({ file, line: at, kind: 'voseo', word });
+    else if (/^slices?$/i.test(word)) found.push({ file, line: at, kind: 'slice', word });
     else if (ABBREVIATIONS.test(word)) found.push({ file, line: at, kind: 'abreviatura', word });
   }
   if (pullRequestCounts)

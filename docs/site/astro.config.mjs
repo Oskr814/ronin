@@ -7,6 +7,8 @@ import starlightLinksValidator from 'starlight-links-validator';
 export default defineConfig({
   site: 'https://oskr814.github.io',
   base: '/ronin',
+  // The page's address before «slice» was «parte» (#1208).
+  redirects: { '/como-funciona/slices': '/ronin/como-funciona/partes/' },
   integrations: [
     starlight({
       title: 'ronin',
@@ -64,7 +66,7 @@ export default defineConfig({
             'operar/problemas',
           ],
         },
-        { label: 'Cómo funciona', collapsed: true, items: ['como-funciona/arquitectura', 'como-funciona/tick', 'como-funciona/slices', 'como-funciona/review'] },
+        { label: 'Cómo funciona', collapsed: true, items: ['como-funciona/arquitectura', 'como-funciona/tick', 'como-funciona/partes', 'como-funciona/review'] },
         { label: 'Contribuir', collapsed: true, items: ['contribuir/codigo', 'contribuir/documentacion', 'contribuir/demo'] },
       ],
     }),

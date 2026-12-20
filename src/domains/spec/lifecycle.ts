@@ -62,7 +62,7 @@ export async function stopToClose(db: Db, session: SpecSession, by: string): Pro
     const { state } = await readPrHead(pr);
     if (state === 'MERGED') {
       if (!specTaken(await specPrStateOf(db, session.repo, pr))) {
-        throw new DomainError(`El pull request #${pr} del spec ya se mergeó y ronin está por empezar sus slices. Vuelve a intentarlo en unos minutos.`, {
+        throw new DomainError(`El pull request #${pr} del spec ya se mergeó y ronin está por empezar sus partes. Vuelve a intentarlo en unos minutos.`, {
           status: 409,
         });
       }

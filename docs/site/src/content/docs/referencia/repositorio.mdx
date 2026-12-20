@@ -37,7 +37,7 @@ La configuración de cada repositorio se guarda como un objeto JSON, con estos c
 | `claudeConfigDir` | La cuenta de Claude de este repositorio, si es distinta de la global (`CLAUDE_CONFIG_DIR`). Manda la del [workspace](/ronin/operar/ajustes/#integraciones): la cuenta que corre sus tareas. Los agentes corren con ese token y una configuración propia de cada corrida; la carpeta la usan solo las corridas que van como root. |
 | `worktreeBaseRef` | La rama base, si no es `origin/main` (por ejemplo `origin/develop`). Sin esto, todo lo que depende de la base (specs, stacks, merges) va contra la rama equivocada. |
 | `concurrency` | Cuántas tareas de este repositorio corren a la vez. Por defecto, las tareas por repositorio de Ajustes → General (3). Cada repositorio tiene su propia cola. |
-| `autoMerge` | `false` para que los pull requests de slice salgan sin auto-merge y los mergee una persona. |
+| `autoMerge` | `false` para que los pull requests de las partes salgan sin auto-merge y los mergee una persona. |
 | `mergeAsAdmin` | `true` para que un pull request aprobado en ronin (uno propio, en el [modo personal](/ronin/operar/modo-personal/#cómo-trabaja)) se mergee como administrador, cuando la rama exige una aprobación en GitHub. Solo funciona si la cuenta administra el repositorio. Apagado por defecto. |
 | `explore` | Las aplicaciones de `ronin.app.json` que se [exploran](/ronin/guias/explorar-una-app/): aparecen en Exploraciones, con «Explorar ahora», y se exploran de noche. |
 | `exploreNightlyOff` | Las aplicaciones de `explore` que no se exploran de noche. Siguen en Exploraciones y se exploran solo a mano. |
