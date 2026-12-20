@@ -344,15 +344,68 @@ textarea::placeholder {
 .lc .chat .msg.failed .bubble {
   color: var(--crit);
 }
-.lc .md p,
-.lc .md ul {
-  margin: 0 0 var(--s-2);
+/* ronin's markdown (#1173), as the dashboard draws it (app.css .md), at the panel's size. */
+.lc .md {
+  overflow-wrap: anywhere;
+}
+.lc .md > :first-child {
+  margin-top: 0;
 }
 .lc .md > :last-child {
   margin-bottom: 0;
 }
-.lc .md ul {
+.lc .md :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 var(--s-2);
+}
+.lc .md :is(h1, h2, h3, h4) {
+  margin: var(--s-3) 0 var(--s-1);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.lc .md :is(ul, ol) {
   padding-left: 1.2em;
+}
+.lc .md li {
+  margin: 2px 0;
+}
+.lc .md a {
+  color: var(--run);
+  text-decoration: none;
+}
+.lc .md a:hover {
+  text-decoration: underline;
+}
+.lc .md pre {
+  padding: var(--s-2);
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.lc .md pre code {
+  padding: 0;
+  background: none;
+}
+.lc .md blockquote {
+  padding: 0 var(--s-2);
+  border-left: 2px solid var(--rule);
+  color: var(--muted);
+}
+.lc .md table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.lc .md :is(th, td) {
+  padding: 2px var(--s-2);
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+.lc .md hr {
+  margin: var(--s-3) 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
 }
 .lc .typing {
   display: inline-flex;

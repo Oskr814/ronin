@@ -132,6 +132,52 @@ describe('the chat of a conversation', () => {
     expect(written).toBe('24px');
   });
 
+  it('measures the box again when it takes its width, so its placeholder no longer takes many lines (#1174)', () => {
+    // Arrange: jsdom doesn't measure. Narrow, the placeholder takes five lines; wide, one.
+    const style = document.createElement('style');
+    style.textContent = 'textarea { box-sizing: content-box; padding: 2px 0; border: 0; }';
+    document.head.append(style);
+    let narrow = true;
+    const measured = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => (narrow ? 124 : 28));
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => (narrow ? 40 : 400));
+    let resized: () => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(fn: () => void) {
+          resized = fn;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(
+      <Composer
+        text=""
+        onText={() => {}}
+        onSend={() => {}}
+        sendKey="ctrl-enter"
+        placeholder="Pide un cambio en el prototipo…"
+        label="Mensaje"
+        canSend={false}
+      />,
+    );
+    const before = screen.getByRole('textbox').style.height;
+
+    // Act
+    narrow = false;
+    resized();
+    const after = screen.getByRole('textbox').style.height;
+    measured.mockRestore();
+    width.mockRestore();
+    vi.unstubAllGlobals();
+    style.remove();
+
+    // Assert
+    expect(before).toBe('120px');
+    expect(after).toBe('24px');
+  });
+
   it('sends with Ctrl+Enter in the tablero and with Enter in the portal, never while ronin answers', () => {
     const sent = vi.fn();
     function Box({ sendKey, disabled }: { sendKey: 'enter' | 'ctrl-enter'; disabled?: boolean }) {
