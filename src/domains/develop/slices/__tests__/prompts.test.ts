@@ -214,6 +214,22 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.actions).toMatchObject({ push: { baseRef: 'ronin/228/slice-1' }, pr: { base: 'ronin/228/slice-1' } });
   });
 
+  it('starts from the root once the previous slice merged, though its branch is still on origin', async () => {
+    // Arrange: a repo that doesn't delete the branches it merges.
+    remoteBranchExists.mockResolvedValue(true);
+    slices.mockResolvedValueOnce([
+      { index: 0, title: 'La tabla', checked: true, prNumber: 40 },
+      { index: 1, title: 'La pantalla', checked: false, prNumber: null },
+    ]);
+
+    // Act
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 1, sliceTitle: 'La pantalla' });
+
+    // Assert
+    expect(task.checkout).toEqual({ kind: 'branch', baseBranch: 'origin/main' });
+    expect(task.actions).toMatchObject({ push: { baseRef: 'origin/main' }, pr: { base: 'main' } });
+  });
+
   it('lets fix-issue ask in its report, never on its issue, closes it from the PR and asks for a status (#1189)', async () => {
     activeRepo.mockReturnValue({
       productRepo: 'contoso/contoso',
