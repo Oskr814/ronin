@@ -84,9 +84,11 @@ function ownsPreview(live: LiveSession, login: string): boolean {
 
 export const notOwner = (owner: string) => `La preview es de ${owner}: desde aquí, solo esa persona pide cambios.`;
 
-// The conversation's id, once anybody wrote in it.
-async function conversationOf(c: Context<LiveRelayEnv>, db: Db): Promise<string | null> {
-  return (await itemViewed(viewer(c), db, itemOf(c.env.live)))?.conversation?.id ?? null;
+// The conversations its chat is made of: one once anybody wrote in it, or a spec's and its parts' (#1209).
+async function conversationsOf(c: Context<LiveRelayEnv>, db: Db): Promise<string[]> {
+  const what = await itemViewed(viewer(c), db, itemOf(c.env.live));
+
+  return what?.thread?.conversations.map((one) => one.id) ?? (what?.conversation ? [what.conversation.id] : []);
 }
 
 async function livePart(db: Db, live: LiveSession, login: string, view: ChatView): Promise<LivePart> {
@@ -121,8 +123,7 @@ export function liveRelayRoutes({ wake }: { wake?: Wake } = {}) {
   const previewCard = async (c: Context<LiveRelayEnv>): Promise<string | null> => {
     const db = getDb();
     const action = await getChatAction(db, c.req.param('id') ?? '');
-    const conversation = await conversationOf(c, db);
-    if (!action || !conversation || action.conversationId !== conversation) return MISSING;
+    if (!action || !(await conversationsOf(c, db)).includes(action.conversationId)) return MISSING;
 
     return PREVIEW_CARDS.has(action.action) ? null : 'Esta tarjeta se confirma en el tablero.';
   };
@@ -135,7 +136,8 @@ export function liveRelayRoutes({ wake }: { wake?: Wake } = {}) {
       if (!what) return c.json(NOT_THERE, 404);
 
       const view = await viewOf(db, what, c.env.session.login, c.env.access);
-      const talk = await joined(db, view, await specOf(db, c.env.live.repo, what.place));
+      // With parts (#1209), what was said in the spec is folded: in the dashboard.
+      const talk = await joined(db, view, what.thread ? null : await specOf(db, c.env.live.repo, what.place));
       const shown: LiveChatView = { ...view, ...talk, live: await livePart(db, c.env.live, c.env.session.login, view) };
 
       return c.json(shown, 200);

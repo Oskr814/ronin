@@ -122,6 +122,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   analyze: false,
   mark: false,
   'preview-vars': true,
+  'part-change': true,
 };
 
 export function listActions(ctx: ListContext): ActionView[] {

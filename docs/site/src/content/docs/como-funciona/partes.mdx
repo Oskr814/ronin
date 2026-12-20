@@ -42,6 +42,10 @@ Si una persona **cierra el issue a mano** antes de terminar, ronin no lo vuelve 
 
 Un **issue asignado directamente** sigue el mismo camino con una sola parte: el issue es su propio issue de tracking, y el tablero lo muestra como un issue, sin partes. ronin no agrega nada de eso a su descripción.
 
+## Un solo chat
+
+El spec y sus partes comparten [un solo chat](/ronin/empezar/el-tablero/#el-chat-de-un-spec-y-sus-partes). Cuando una parte se mergea, ronin guarda un resumen de lo que se habló en ella, para todo el equipo: la siguiente empieza con un contexto limpio y con los resúmenes de las anteriores. Lo que se pide en el chat de una parte antes de que empiece, ronin lo lee al implementarla.
+
 ## El nombre de la rama
 
 Si el repositorio dice cómo se nombran las ramas, ronin lo respeta sin que haga falta configurarlo. Antes del primer commit, el agente busca la regla en los hooks de git y los scripts a los que apuntan (`.pre-commit-config.yaml`, `.husky/`, `lefthook.yml`), en un documento de convenciones de git, en `CONTRIBUTING.md`, `AGENTS.md` o `CLAUDE.md`, y nombra la rama con ella: por ejemplo, `feat/eng-12-exportar-pedidos-a-csv`. Si el trabajo va en varias partes, la descripción distingue cada rama. Si nada lo dice, la rama queda `ronin/<issue>/slice-<n>`.

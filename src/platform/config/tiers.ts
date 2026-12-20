@@ -25,6 +25,8 @@ export const TASK_TIER: Record<string, Tier> = {
   'spec-prototype': 'fast',
   // The chat (#1079): each person may choose another for theirs.
   chat: 'normal',
+  // What was said in a part that closed, in a few lines (#1209).
+  'chat-summary': 'fast',
   'explore-inventory': 'normal',
   'prepare-preview-data': 'normal',
   'preview-seed-catalog': 'normal',

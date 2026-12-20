@@ -8,7 +8,7 @@ import type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, ChatStatus, C
 // A conversation's messages (store.ts): people's, queued for their own
 // session of ronin, its answers, and the conversation's own lines.
 
-type MessageRow = {
+export type MessageRow = {
   n: number;
   kind: string;
   author: string | null;
@@ -30,7 +30,7 @@ type MessageRow = {
   offered?: unknown;
 };
 
-const toMessage = (row: MessageRow): ChatMessage => ({
+export const toMessage = (row: MessageRow): ChatMessage => ({
   n: row.n,
   kind: row.kind as ChatMessage['kind'],
   author: row.author,

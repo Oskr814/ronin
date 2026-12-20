@@ -2,7 +2,7 @@ import type { Db } from '@platform/db/db.js';
 import { isAskMark, listAsks, type PrototypeAsk } from '@domains/spec/prototype-asks.js';
 import { listMessages, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
 import type { ChatMessageView } from '../chat/types.js';
-import type { Talk } from '../chat/view.js';
+import type { Talk } from '../chat/talk.js';
 
 // An issue and its change have one conversation, wherever it's read: the
 // chat's messages, the spec's (#1086) and the changes asked live to its
@@ -88,7 +88,7 @@ function merged(...lists: ChatMessageView[][]): ChatMessageView[] {
 
 // The chat's, with what was said in the spec and asked of its prototypes in
 // its place, the last of it.
-export async function joined(db: Db, talk: Talk, session: SpecSession | null): Promise<Talk> {
+export async function joined(db: Db, talk: Talk, session: SpecSession | null, max = MAX_JOINED): Promise<Talk> {
   if (!session) return talk;
 
   const [messages, asks] = await Promise.all([listMessages(db, session.id), listAsks(db, session.id)]);
@@ -97,7 +97,7 @@ export async function joined(db: Db, talk: Talk, session: SpecSession | null): P
   const ofSpec = merged(messages.filter((m) => says(m) && !isAskMark(m)).map(specMessage), asks.flatMap(askMessages));
   const shown = ofSpec.filter((m) => m.at >= from);
   const all = merged(talk.messages, shown);
-  const last = all.slice(-MAX_JOINED);
+  const last = all.slice(-max);
   const cut = last.length < all.length;
 
   return {

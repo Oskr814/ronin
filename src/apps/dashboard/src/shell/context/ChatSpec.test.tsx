@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The one chat of a spec and its parts (#1209), with invented data: spec #14,
+// its first part merged (#15) and the second in progress (#16).
+const AT = '2026-12-01T15:00:00Z';
+const REPO = 'northwind/shoppingcart';
+const row = (number: number, title: string, github = 'open') => ({
+  id: `${REPO}#${number}`,
+  repo: REPO,
+  number,
+  kind: 'issue',
+  title,
+  status: 'waiting',
+  github,
+  runs: 0,
+  listed: true,
+});
+const SNAP = {
+  me: 'ana-dev',
+  access: { admin: true, repos: [] },
+  ronin: 'ronin-bot',
+  portalAdmin: true,
+  pedidos: [],
+  pedidosTotal: 0,
+  reunionesPorRevisar: 0,
+  repos: [REPO],
+  runner: { slots: { used: 0, limit: 4, repos: [] }, queue: [], tick: { slow: [] }, host: null },
+  usage: [],
+  items: [row(14, 'Historial de pedidos'), row(15, 'Lista de pedidos', 'completed'), row(16, 'Filtros'), row(31, 'Otro issue')],
+  previews: [],
+  github: [],
+  apps: {},
+  linear: [],
+};
+const part = (key: string, title: string, says: string, more: Record<string, unknown> = {}) => ({
+  key,
+  name: key === 'spec' ? 'Spec' : `Parte ${key}`,
+  title,
+  says,
+  state: 'current',
+  open: false,
+  closed: false,
+  page: `${REPO}#${key === 'spec' ? 14 : 14 + Number(key)}`,
+  items: [],
+  messages: 0,
+  ...more,
+});
+const message = (conversation: string, n: number, key: string, login: string | null, text: string, more: Record<string, unknown> = {}) => ({
+  id: `${conversation}:${n}`,
+  n,
+  conversation,
+  part: key,
+  author: login ?? 'ronin',
+  login,
+  fromAgent: login === null,
+  at: AT,
+  text,
+  status: 'done',
+  replyTo: null,
+  ...more,
+});
+const view = (more: Record<string, unknown> = {}) => ({
+  id: 'c2',
+  kind: 'item',
+  title: null,
+  repo: REPO,
+  branch: 'ronin/14/slice-2',
+  canWrite: true,
+  messages: [],
+  actions: [],
+  more: false,
+  unread: false,
+  session: { mode: 'ask', model: '', effort: '', context: null, working: null, waiting: null },
+  options: {
+    models: [],
+    skills: [],
+    context: { compact: false, clear: false },
+    change: { allowed: true, reason: null },
+    files: { max: 5, maxBytes: 1024, types: ['.png'] },
+  },
+  ...more,
+});
+const thread = (here: string) => ({
+  item: `${REPO}#14`,
+  title: 'Historial de pedidos',
+  total: 2,
+  here,
+  current: '2',
+  parts: [
+    part('spec', 'Historial de pedidos', 'aprobado', { state: 'approved', closed: true }),
+    part('1', 'Lista de pedidos', 'mergeada', { state: 'merged', closed: true, messages: 2 }),
+    part('2', 'Filtros', 'en curso', { open: true }),
+  ],
+  conversations: ['c1', 'c2'],
+});
+
+const chats: Record<string, unknown> = {};
+const posts: Array<{ path: string; body: unknown }> = [];
+const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json' } });
+
+beforeEach(() => {
+  vi.resetModules();
+  localStorage.clear();
+  posts.length = 0;
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://x');
+      if (init?.method === 'POST') {
+        posts.push({ path: url.pathname, body: init.body });
+
+        return json({ ok: true });
+      }
+      if (url.pathname === '/api/snapshot') return json(SNAP);
+      if (url.pathname === '/api/follows') return json({ follows: [] });
+      if (url.pathname === '/api/chat/part')
+        return json({
+          summary: 'La lista muestra 20 pedidos por página.',
+          messages: [message('c1', 1, '1', 'ana-dev', 'Muestra 20 por página'), message('c1', 2, '1', null, 'Listo, de a 20.')],
+          actions: [],
+        });
+      if (url.pathname === '/api/chat') return json(chats[url.searchParams.get('item') ?? ''] ?? view({ id: null }));
+      if (/^\/api\/items\/[^/]+$/.test(url.pathname)) return json({ runs: [] });
+
+      return json({});
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function open(number: number) {
+  history.replaceState(null, '', `/${REPO}/issues/${number}`);
+  const { Shell } = await import('../Shell.js');
+  const { queryClient } = await import('../state.js');
+  render(
+    <QueryClientProvider client={queryClient}>
+      <Shell />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.querySelector('.ctx .cmeta')).not.toBeNull());
+}
+const textsOf = (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.textContent?.replace(/\s+/g, ' ').trim());
+
+describe("a spec's chat (#1209)", () => {
+  it('has the spec as its title, a line for each closed part, and where it is written from under the box', async () => {
+    // Arrange
+    chats[`${REPO}#16`] = view({ thread: thread('2'), messages: [message('c2', 1, '2', 'ana-dev', 'Incluye el último día')] });
+
+    // Act
+    await open(16);
+
+    // Assert
+    expect(textsOf('.ctx-title')).toEqual(['Historial de pedidos #14']);
+    expect(textsOf('.chat-part')).toEqual([
+      expect.stringMatching(/Spec · Historial de pedidossin mensajes#14 →$/),
+      expect.stringMatching(/Parte 1 · Lista de pedidos2 mensajes#15 →$/),
+    ]);
+    expect(textsOf('.chat-mark.now')).toEqual(['Parte 2 de 2 · Filtros']);
+    expect(textsOf('.cmeta .at .t')).toEqual(['Parte 2 de 2 · en curso']);
+    expect(document.querySelector('.cmeta')?.textContent).not.toContain('slice-2');
+    expect(document.querySelector('.ref.at')).toBeNull();
+  });
+
+  it('unfolds a closed part with its summary and what was said, and its number goes to its page', async () => {
+    // Arrange
+    chats[`${REPO}#16`] = view({ thread: thread('2') });
+    chats[`${REPO}#15`] = view({ id: 'c1', thread: thread('1') });
+    await open(16);
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: /Parte 1 · Lista de pedidos/ }));
+    await screen.findByText('Muestra 20 por página');
+    const summary = textsOf('.chat-part .sum');
+    fireEvent.click(screen.getByRole('link', { name: /#15/ }));
+
+    // Assert
+    expect(summary).toEqual(['Resumen: La lista muestra 20 pedidos por página.']);
+    await waitFor(() => expect(textsOf('.cmeta .at .t')).toEqual(['Parte 1 de 2 · mergeada']));
+    await waitFor(() => expect(location.pathname).toBe(`/${REPO}/issues/15`));
+    expect(textsOf('.ctx-title')).toEqual(['Historial de pedidos #14']);
+  });
+
+  it('says which part a message came from, puts each card after its own, and marks both conversations as read', async () => {
+    // Arrange: both conversations have a message 1.
+    const card = {
+      id: 'a1',
+      action: 'part-change',
+      status: 'pending',
+      title: 'Cambio en la parte 2',
+      button: 'Hacerlo en la parte 2',
+      notes: [],
+      askedBy: 'ana-dev',
+    };
+    chats[`${REPO}#16`] = view({
+      thread: thread('2'),
+      unread: true,
+      messages: [message('c1', 1, '1', 'ana-dev', 'Agrega el total'), message('c2', 1, '2', 'luis-qa', 'Incluye el último día')],
+      actions: [{ ...card, canConfirm: true, at: AT, after: 1, conversation: 'c1' }],
+    });
+
+    // Act
+    await open(16);
+
+    // Assert
+    expect(textsOf('.ctx .ref.at')).toEqual([expect.stringMatching(/Parte 1 · mergeada$/)]);
+    const order = [...document.querySelectorAll('.ctx .msg, .ctx .cv-card')].map((e) =>
+      e.matches('.cv-card') ? 'card' : e.querySelector('.bubble')?.textContent?.trim(),
+    );
+    expect(order).toEqual(['Agrega el total', 'card', 'Incluye el último día']);
+    expect(screen.getByRole('button', { name: 'Hacerlo en la parte 2' })).toBeTruthy();
+    await waitFor(() => expect(posts.map((p) => p.path).sort()).toEqual(['/api/chat/c1/read', '/api/chat/c2/read']));
+  });
+
+  it('is only the item under the box of one that is no spec’s', async () => {
+    // Act
+    await open(31);
+
+    // Assert
+    expect(textsOf('.cmeta .at .t')).toEqual(['#31 · abierto']);
+    expect(document.querySelector('.ctx-title')).toBeNull();
+  });
+});

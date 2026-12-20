@@ -500,6 +500,10 @@ export interface ConversationsTable {
   title: string | null;
   created_at: ColumnType<Date, string | undefined, never>;
   active_at: Stamp;
+  // A spec's part that closed (0100, #1209): its last message then, and what came of it.
+  closed_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  closed_n: number | null;
+  summary: string | null;
 }
 
 // The items that open each one: an issue and its PR, the same.

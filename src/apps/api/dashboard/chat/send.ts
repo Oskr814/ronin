@@ -8,7 +8,19 @@ import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
 import { dropAttachments, keepAttachments } from '@domains/chat/attachments.js';
 import { wake } from '@domains/chat/lifecycle.js';
-import { addMessage, dropConversation, hasQueued, nameConversation, openConversation, sentInWorkspace, startConversation } from '@domains/chat/store.js';
+import { currentPart, isClosed } from '@domains/chat/parts.js';
+import {
+  addMessage,
+  chooseSession,
+  closeConversation,
+  dropConversation,
+  hasQueued,
+  lastChoice,
+  nameConversation,
+  openConversation,
+  sentInWorkspace,
+  startConversation,
+} from '@domains/chat/store.js';
 import { skillPlace, skillsFor, type SkillPlace } from '@domains/chat/skills.js';
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
 import type { Form } from '../form.js';
@@ -16,6 +28,7 @@ import { talkedAbout } from '@domains/review/findings/answers.js';
 import { findingRef, withFindings } from './finding-refs.js';
 import { offeredFor } from './offered.js';
 import type { ChatOptions } from './types.js';
+import { PART_CHANGE, type ThreadPlace } from './thread.js';
 import { changeOf } from './view.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 
@@ -146,6 +159,8 @@ interface Target {
   change: ChatOptions['change'];
   // The items the page's actions are read on, besides the conversation's.
   items?: string[];
+  // The page's, when a change asked there goes to the part in progress (#1209).
+  toCurrent?: string;
   // Made, if it isn't there yet; `made`: only for this message.
   open(): Promise<{ conversation: Conversation; made: boolean }>;
 }
@@ -165,7 +180,15 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
       place: skillPlace('item', what.branch),
       change: changeOf(what, true),
       items: [what.place.item, ...what.place.related],
-      open: async () => ({ conversation: await openConversation(db, repo, what.place), made: false }),
+      ...(what.thread && isClosed(what.thread.here) && currentPart(what.thread.spec)?.open ? { toCurrent: what.place.item } : {}),
+      open: async () => {
+        const conversation = await openConversation(db, repo, what.place);
+        // A part that closed (#1209): what came before folds, this goes with the rest.
+        if (what.thread && isClosed(what.thread.here)) await closeConversation(db, conversation);
+        if (what.thread && !what.conversation) await startAsOthers(db, conversation, what.thread, who.login);
+
+        return { conversation, made: false };
+      },
     };
   }
 
@@ -205,6 +228,16 @@ async function targetOf(who: Viewer, db: Db, slug: string | null, sent: Sent): P
   };
 }
 
+// The first message in a part's conversation: the model and the mode they chose in the spec's chat.
+async function startAsOthers(db: Db, conversation: Conversation, thread: ThreadPlace, login: string): Promise<void> {
+  const chosen = await lastChoice(
+    db,
+    thread.conversations.map((c) => c.id),
+    login,
+  );
+  if (chosen) await chooseSession(db, conversation, login, chosen);
+}
+
 // Cambiar where ronin may change the branch; the skill asked for, if the conversation offers it, and in the mode it needs.
 function checkSkill(sent: Sent, target: Target): void {
   if (sent.mode === 'change' && !target.change.allowed)
@@ -239,6 +272,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
   let written: { n: number; repeated: boolean };
   try {
     const offered = await offeredFor(who, conversation, [...new Set([...conversation.items, ...(target.items ?? [])])]);
+    if (target.toCurrent) offered?.push({ action: PART_CHANGE, item: target.toCurrent });
     kept = await keepAttachments(conversation.id, files);
     written = await addMessage(db, conversation, {
       kind: 'person',

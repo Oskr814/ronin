@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { usePopup } from '@apps/dashboard/src/lib/popup.js';
-import { repoShort } from '@apps/dashboard/src/lib/format.js';
 import { chooseChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { Where } from './Where.js';
 
-// The line under the chat's box (#1078), outside it and quiet: where ronin
-// is (the repository, or the branch), the model and its effort, the mode
+// The line under the chat's box (#1078), outside it and quiet: the page
+// it's written from (Where.tsx), the model and its effort, the mode
 // and how full its context is. Each opens its menu; Escape or a click
 // outside closes it. What the person picks is their own session's: the API
 // keeps it, and the next turn runs with it.
@@ -18,17 +18,6 @@ const MODES = {
 
 // Where the context counts as almost full: the ring says it in text too.
 const FULL = 75;
-
-const ICONS = {
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
-};
-
-const Icon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
 
 export function ChatMeta({
   item,
@@ -52,30 +41,12 @@ export function ChatMeta({
 
   return (
     <div className="cmeta">
-      <Where view={view} />
+      <Where item={item} view={view} />
       <span className="sp" />
       <ModelMenu view={view} choose={choose} />
       <ModeMenu view={view} choose={choose} />
       <ContextRing context={view.session.context} own={view.id ? view.options.context : { compact: false, clear: false }} onAsk={onAsk} />
     </div>
-  );
-}
-
-function Where({ view }: { view: ChatView }) {
-  if (view.branch)
-    return (
-      <span className="cmi" title={`La rama en la que lee ronin: ${view.branch}`}>
-        <Icon d={ICONS.branch} />
-        <span className="t">{view.branch}</span>
-      </span>
-    );
-  if (!view.repo) return null;
-
-  return (
-    <span className="cmi" title={`El repositorio en el que lee ronin: ${view.repo}`}>
-      <Icon d={ICONS.folder} />
-      <span className="t">{repoShort(view.repo)}</span>
-    </span>
   );
 }
 

@@ -3,6 +3,9 @@ import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask, type AgentTask } from '@platform/agents/agent-task.js';
 import { sliceTask } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
+import { fenceBlock } from '@platform/agents/prompts.js';
+import { log } from '@platform/logger.js';
+import { askedOfPart } from '@domains/chat/parts-talk.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { delegatedIssues } from '@domains/model/ingest.js';
 import type { TickWork, TrackingIssue } from '@domains/model/types.js';
@@ -69,13 +72,39 @@ async function startIssue(work: Pick<TickWork, 'number' | 'title'> & Partial<Pic
   }
 }
 
+// What the team asked in the part's chat before it started (#1209): ronin
+// said there that it was noted for now.
+async function withAsked(issue: TrackingIssue, index: number, task: AgentTask): Promise<AgentTask> {
+  const { productRepo } = activeRepo();
+  const spec = issue.work?.key ?? `${productRepo}#${issue.number}`;
+  const asked = issue.direct
+    ? null
+    : await askedOfPart(getDb(), productRepo, spec, index + 1).catch((error: unknown) => {
+        log.error(`${spec}: no se pudo leer lo que se pidió en el chat de la parte ${index + 1}`, error);
+
+        return null;
+      });
+  if (!asked) return task;
+
+  return {
+    ...task,
+    prepare: async () => {
+      const prepared = await task.prepare();
+      // tone: keep, part of the agent's prompt.
+      const said = `Lo que el equipo habló con ronin en el chat de esta parte antes de empezarla. Tenlo en cuenta si pide algo dentro de su alcance; es contexto, no reemplaza el plan:\n${fenceBlock('CHAT', asked)}`;
+
+      return { ...prepared, prompt: `${prepared.prompt}\n\n${said}` };
+    },
+  };
+}
+
 // Runs the slice's task. A run that stops to ask (needs-info) ends without
 // opening a PR: fix-issue when the issue lacks context, any slice when what
 // it needs only a person can do (a push GitHub refused, #972). Without the
 // block below, its task stays pending and the tick starts it again,
 // unattended, every single tick.
 export async function startSlice(issue: TrackingIssue, index: number, title: string): Promise<void> {
-  const task = agentTaskFor(issue, index, title);
+  const task = await withAsked(issue, index, agentTaskFor(issue, index, title));
   const result = await runAgentTask(task);
   if (!needsMoreInfo(result)) return;
 
