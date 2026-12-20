@@ -1,0 +1,72 @@
+---
+title: "Specs y partes"
+description: "Cómo un spec se convierte en un plan por partes en un issue y en pull requests chicos, en secuencia o apilados."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Un spec es para un cambio grande. ronin lo trocea en **partes**: unidades chicas, cada una con su pull request, que se revisan en minutos.
+
+## De un spec a pull requests
+
+<Steps>
+
+1. **El spec es un pull request** en el repositorio del producto, con un `.md` en `docs/ronin/specs/`, entregado a ronin. El que escribe ronin sale de un issue, y queda entregado al abrirlo. Asignarle a `ronin-agent` el de una persona ya no se lo pasa ([#970](https://github.com/Oskr814/ronin/issues/970)): siguen los que estaban asignados cuando se actualizó ronin.
+
+2. **La señal de arranque.** Al spec de ronin, **aprobarlo** (**Aprobar** en el tablero, o *Approve* en GitHub), o mergearlo a mano: arranca igual, sin volver a mergearlo. Al de una persona, marcarlo ***ready for review***. ronin lo marca en curso y lo mergea, porque es documentación: el gate de aprobación es para el código.
+
+3. **El issue de tracking.** El spec de ronin sigue en **el mismo issue de donde salió**: su descripción queda como la escribió la persona, con los enlaces al spec al final. El de una persona abre un issue `[spec] …` nuevo.
+
+4. **El plan:** un agente lee el spec y el código, y divide el trabajo en partes, cada una con su detalle: lo que hace, sus criterios de aceptación, lo que toca, sus pruebas y de qué partes depende. ronin las guarda como las tareas del trabajo y crea en el tracker una por parte, con su detalle, sin tocar la descripción del issue:
+
+   - **GitHub Issues y Linear:** un sub-issue del issue.
+   - **JIRA:** un issue dentro de un épico. Si el issue del trabajo es un épico, van en él; si no, ronin crea un épico con su título y pone el issue dentro, salvo que ya esté en otro. El épico que creó ronin se cierra con la última parte. En un proyecto sin tipo épico, las partes se ven solo en el tablero.
+
+   Un plan que queda en **una sola parte** no crea nada en el tracker, ni un sub-issue ni un épico: el trabajo es el issue mismo, y así se ve también en el tablero. Si después el plan suma otra, ronin crea las de todas. Los que ya estaban creados se siguen actualizando y se cierran igual.
+
+   El plan es el que manda: si antes del spec ronin intentó el arreglo directo y no llegó a abrir un pull request, esa tarea se descarta. Si lo abrió, se queda como está y las partes van después. Ninguna parte arranca hasta que el plan las deja, y si termina o se corta sin dejarlas, el trabajo [se bloquea](/ronin/referencia/bloqueos/).
+
+   Lo de cada parte lo escribe ronin: si cambias su título o su descripción a mano, ronin los vuelve a escribir en el siguiente cambio de una parte. Si el plan cambia, la de una parte que ya no está se cierra sin hacerse.
+
+   En el [tablero](/ronin/empezar/el-tablero/), cada parte se abre en ese issue: su detalle y sus comentarios, con su pull request en la pestaña de al lado.
+
+   Un spec que se planeó antes de esto, y un plan que deja las partes sin detalle, las muestran como antes: en GitHub Issues, un checklist en la sección `## Partes` (`## Slices`, hasta que ronin la vuelva a escribir), al final de la descripción; en Linear y JIRA, solo en el tablero.
+
+5. **Una parte, un pull request**, en una rama `ronin/<issue>/slice-<n>`, o con el nombre que piden las reglas del repositorio, si las tiene (ver [El nombre de la rama](#el-nombre-de-la-rama)). ronin le pone en la primera línea la referencia al issue, «Parte de #N»: el pull request de una parte nunca cierra el issue. Al mergearse, ronin cierra la de su parte en el tracker como completada. Cada pull request sale con el [auto-merge](/ronin/referencia/acciones/#auto-merge) activado: aprobado y en verde, se mergea solo.
+
+6. **Al mergearse la última**, ronin da el trabajo por terminado y cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que su pedido está resuelto.
+
+</Steps>
+
+Si una persona **cierra el issue a mano** antes de terminar, ronin no lo vuelve a abrir, aunque acabe de crearlo, y da su trabajo por terminado en el siguiente tick, salvo que le quede un pull request abierto: en ese caso espera a ese pull request. Si después se reabre, ronin no lo retoma solo: para eso hay que volver a delegarlo desde el tablero.
+
+Un **issue asignado directamente** sigue el mismo camino con una sola parte: el issue es su propio issue de tracking, y el tablero lo muestra como un issue, sin partes. ronin no agrega nada de eso a su descripción.
+
+## El nombre de la rama
+
+Si el repositorio dice cómo se nombran las ramas, ronin lo respeta sin que haga falta configurarlo. Antes del primer commit, el agente busca la regla en los hooks de git y los scripts a los que apuntan (`.pre-commit-config.yaml`, `.husky/`, `lefthook.yml`), en un documento de convenciones de git, en `CONTRIBUTING.md`, `AGENTS.md` o `CLAUDE.md`, y nombra la rama con ella: por ejemplo, `feat/eng-12-exportar-pedidos-a-csv`. Si el trabajo va en varias partes, la descripción distingue cada rama. Si nada lo dice, la rama queda `ronin/<issue>/slice-<n>`.
+
+ronin sube la rama con ese nombre y guarda de qué trabajo y de qué parte es: el tablero, el auto-merge y la limpieza la siguen reconociendo como suya. Una vez subida, conserva el nombre. Las ramas del spec, del plan y de un spike siguen siendo `ronin/<issue>/…`.
+
+## En secuencia o apiladas
+
+- **Por defecto, en secuencia:** la siguiente parte arranca cuando no queda ningún pull request abierto del issue, es decir, cuando se mergeó la anterior.
+- **Apiladas**, en un trabajo que tenía `ronin:stack-prs` en su issue antes de [#970](https://github.com/Oskr814/ronin/issues/970) (lo conserva en el modelo; todavía no hay dónde cambiarlo): cada pull request se abre sobre la rama de la parte anterior, sin esperar el merge. Al mergearse una, ronin mueve a su base los pull requests de arriba.
+
+ronin no rebasea por su cuenta los pull requests contra `main`. Si hace falta ponerlo al día, lo hace quien mergea, o [Resolver conflictos](/ronin/referencia/acciones/#resolver-conflictos) desde el tablero, que rebasa la rama (no en una con pull requests apilados encima).
+
+## Mientras tanto
+
+En cada vuelta, ronin mira el pull request de la parte en curso:
+
+| Si… | ronin… |
+|---|---|
+| Una persona pidió cambios en una review de GitHub | Espera. ronin no atiende una review de GitHub por su cuenta: los cambios se le piden al compañero del pull request, desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero), o con **Que ronin los atienda ahora** al mandar una revisión desde el tablero, que recorre los hilos abiertos. |
+| El CI falla | Lo arregla. Si la misma falla se repite, se bloquea y avisa. |
+| El CI pasa y todavía no revisó ese commit | Revisa su propio código sin publicar nada: corrige lo crítico e importante y deja las decisiones como preguntas en la descripción. Ver [la review de ronin](/ronin/como-funciona/review/#los-pull-requests-de-ronin). |
+| Está aprobado, en verde, revisado y sin preguntas | Lo mergea el auto-merge, o espera a que lo mergee una persona. |
+| Lo mergeó una persona | Marca la parte como mergeada (cierra la de su parte en el tracker, o la marca en el checklist del issue) y sigue con la siguiente. |
+
+<Aside type="note">
+Los límites antes de bloquear están en [Cuándo se bloquea](/ronin/referencia/bloqueos/).
+</Aside>

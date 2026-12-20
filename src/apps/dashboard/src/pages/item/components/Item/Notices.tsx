@@ -64,7 +64,7 @@ function Paused({ item, resume, pick }: { item: SnapshotItem; resume?: Action; p
       </b>{' '}
       {paused.reason}
       <span className="ask">
-        ronin no lanza nada de este trabajo: ni la siguiente slice ni la review interna. Lo que ya está abierto se puede revisar y mergear.
+        ronin no lanza nada de este trabajo: ni la siguiente parte ni la review interna. Lo que ya está abierto se puede revisar y mergear.
         {item.status === 'blocked' ? ' Al reanudarlo, sigue bloqueado hasta Destrabar.' : ''}
       </span>
     </Bar>

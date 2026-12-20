@@ -562,9 +562,9 @@ describe('the shell, in React', () => {
     expect(location.search).toBe('?tab=issue');
 
     const chips = [...container.querySelectorAll('.head .goped')].map((c) => c.textContent);
-    expect(chips).toEqual(['slice 2 de 3 de #3', 'depende de la slice 1']);
+    expect(chips).toEqual(['parte 2 de 3 de #3', 'depende de la parte 1']);
     expect(kid('Endpoint').getAttribute('aria-current')).toBe('true');
-    fireEvent.click(container.querySelector('.slice-nav [aria-label="Slice siguiente"]')!);
+    fireEvent.click(container.querySelector('.slice-nav [aria-label="Parte siguiente"]')!);
     await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/13'));
   });
 

@@ -1,5 +1,5 @@
 import type { ItemView } from '@apps/dashboard/src/shell/hooks.js';
-import { duration, runTitle } from '@apps/dashboard/src/lib/runs.js';
+import { duration, runSlice, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { runsOf } from '@apps/dashboard/src/pages/item/model.js';
 import { totalsOf } from './model.js';
 
@@ -19,7 +19,7 @@ export function RunSummary({ v }: { v: ItemView }) {
         <dt>Tarea</dt>
         <dd>
           {runTitle(run)}
-          {run.sliceIndex !== undefined ? `, slice ${run.sliceIndex + 1}` : ''}
+          {runSlice(run)}
         </dd>
         {run.model ? (
           <>

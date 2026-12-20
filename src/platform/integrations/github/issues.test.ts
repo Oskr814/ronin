@@ -447,17 +447,17 @@ describe('GithubIssues', () => {
       const s = await setup();
       const ref = s.open('Con plantilla');
       s.sim.edit(s.sim.item(REPO, numberOf(ref)), {
-        body: '## Spec\n\n- [a](x)\n\n## Slices\n\n- [ ] Slice 1: {{slice_1_title}} — PR: _pending_\n- [ ] Slice 2: {{slice_2_title}} — PR: _pending_\n\n## Blocker\n\n_(nada)_',
+        body: '## Spec\n\n- [a](x)\n\n## Partes\n\n- [ ] Parte 1: {{slice_1_title}} — PR: _pending_\n- [ ] Parte 2: {{slice_2_title}} — PR: _pending_\n\n## Blocker\n\n_(nada)_',
       });
 
       await s.issues.reflectTasks(ref, tasks);
 
       expect(s.sim.item(REPO, numberOf(ref)).body).toBe(
         [
-          '## Spec\n\n- [a](x)\n\n## Slices\n',
-          '- [x] Slice 1: La tabla — PR: #12',
-          `- [ ] Slice 2: La pantalla — PR: ${OTHER}#7`,
-          '- [ ] Slice 3: El correo — PR: _pending_',
+          '## Spec\n\n- [a](x)\n\n## Partes\n',
+          '- [x] Parte 1: La tabla — PR: #12',
+          `- [ ] Parte 2: La pantalla — PR: ${OTHER}#7`,
+          '- [ ] Parte 3: El correo — PR: _pending_',
           '\n## Blocker\n\n_(nada)_',
         ].join('\n'),
       );
@@ -473,21 +473,41 @@ describe('GithubIssues', () => {
       await s.issues.reflectTasks(ref, tasks.slice(1));
 
       expect(s.sim.item(REPO, numberOf(ref)).body).toBe(
-        `El reporte en CSV.\n\n## Slices\n\n- [ ] Slice 2: La pantalla — PR: ${OTHER}#7\n- [ ] Slice 3: El correo — PR: _pending_\n`,
+        `El reporte en CSV.\n\n## Partes\n\n- [ ] Parte 2: La pantalla — PR: ${OTHER}#7\n- [ ] Parte 3: El correo — PR: _pending_\n`,
       );
       expect(writes()).toEqual([]);
     });
 
-    it('goes under an empty Slices heading', async () => {
+    it('goes under an empty Partes heading', async () => {
       const s = await setup();
-      const ref = s.open('Sin slices todavía');
-      s.sim.edit(s.sim.item(REPO, numberOf(ref)), { body: '## Spec\n\n- [a](x)\n\n## Slices\n\n<!-- el plan -->' });
+      const ref = s.open('Sin partes todavía');
+      s.sim.edit(s.sim.item(REPO, numberOf(ref)), { body: '## Spec\n\n- [a](x)\n\n## Partes\n\n<!-- el plan -->' });
 
       await s.issues.reflectTasks(ref, [tasks[0]!, tasks[2]!]);
 
       expect(s.sim.item(REPO, numberOf(ref)).body).toBe(
-        '## Spec\n\n- [a](x)\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n- [ ] Slice 3: El correo — PR: _pending_\n\n<!-- el plan -->',
+        '## Spec\n\n- [a](x)\n\n## Partes\n\n- [x] Parte 1: La tabla — PR: #12\n- [ ] Parte 3: El correo — PR: _pending_\n\n<!-- el plan -->',
       );
+    });
+
+    it('takes over the checklist and the heading of an issue from before «Partes» without repeating them (#1208)', async () => {
+      // Arrange
+      const s = await setup();
+      const planned = s.open('Con la lista de antes');
+      const empty = s.open('Con la sección vacía de antes');
+      s.sim.edit(s.sim.item(REPO, numberOf(planned)), {
+        body: 'El reporte.\n\n## Slices\n\n- [ ] Slice 1: La tabla — PR: #12\n- [ ] Slice 3: El correo — PR: _pending_\n\n## Notas\n\nSin apuro.',
+      });
+      s.sim.edit(s.sim.item(REPO, numberOf(empty)), { body: '## Slices\n\n<!-- el plan -->' });
+
+      // Act
+      await s.issues.reflectTasks(planned, [tasks[0]!, tasks[2]!]);
+      await s.issues.reflectTasks(empty, [tasks[0]!, tasks[2]!]);
+
+      // Assert
+      const list = '## Partes\n\n- [x] Parte 1: La tabla — PR: #12\n- [ ] Parte 3: El correo — PR: _pending_\n\n';
+      expect(s.sim.item(REPO, numberOf(planned)).body).toBe(`El reporte.\n\n${list}## Notas\n\nSin apuro.`);
+      expect(s.sim.item(REPO, numberOf(empty)).body).toBe(`${list}<!-- el plan -->`);
     });
 
     it("leaves a single slice's description alone, and follows the line it already had", async () => {
@@ -501,7 +521,7 @@ describe('GithubIssues', () => {
       await s.issues.reflectTasks(old, tasks.slice(0, 1));
 
       expect(s.sim.item(REPO, numberOf(fresh)).body).toBe('El reporte en CSV.\n');
-      expect(s.sim.item(REPO, numberOf(old)).body).toBe('El reporte en CSV.\n\n## Slices\n\n- [x] Slice 1: La tabla — PR: #12\n');
+      expect(s.sim.item(REPO, numberOf(old)).body).toBe('El reporte en CSV.\n\n## Partes\n\n- [x] Parte 1: La tabla — PR: #12\n');
     });
   });
 

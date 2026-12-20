@@ -101,7 +101,7 @@ const issueDetail = {
     url: `https://github.com/${REPO}/issues/9`,
     state: 'OPEN',
     // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
-    body: 'En el carrito, el total no suma el costo de envío cuando se elige *Envío a domicilio*.\n\n## Slices\n\n- [ ] Slice 1: Fix — El total no suma el envío — PR: _pending_\n',
+    body: 'En el carrito, el total no suma el costo de envío cuando se elige *Envío a domicilio*.\n\n## Partes\n\n- [ ] Parte 1: Fix — El total no suma el envío — PR: _pending_\n',
     author: 'ana-dev',
     comments: [
       {

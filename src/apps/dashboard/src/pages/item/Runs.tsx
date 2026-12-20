@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
-import { duration, RUN_STATE, RunDot, Since } from '@apps/dashboard/src/lib/runs.js';
+import { duration, RUN_STATE, RunDot, runSlice, Since } from '@apps/dashboard/src/lib/runs.js';
 import { short } from '@ui/time.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { type Entry, entryRun, runEntries, runsOf, runNames } from './model.js';
@@ -131,7 +131,7 @@ export function Activity({ v }: { v: ItemView }) {
           <RunDot state="running" />
           <b>
             {runNames.name(item, latest)}
-            {latest.sliceIndex !== undefined ? `, slice ${latest.sliceIndex + 1}` : ''}
+            {runSlice(latest)}
           </b>
           <Since className="clk" at={latest.startedAt} />
           {latest.model && <span className="m">{latest.model}</span>}

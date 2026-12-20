@@ -83,6 +83,25 @@ describe('what the check finds', () => {
     ]);
   });
 
+  it('finds «slice» in what a person reads, not in code or a branch (#1208)', () => {
+    // Act
+    const found = scan(
+      'src/apps/dashboard/src/x.tsx',
+      [
+        "const a = 'Abrir la slice 2';",
+        'const b = <h3>Slices</h3>;',
+        "const c = 'implement-slice';",
+        "const d = 'la rama `ronin/12/slice-1` de la parte 1';",
+      ].join('\n'),
+    );
+
+    // Assert
+    expect(found).toEqual([
+      { kind: 'slice', word: 'slice' },
+      { kind: 'slice', word: 'Slices' },
+    ]);
+  });
+
   it('finds a short label of the dashboard, without a common word, and not a class name', () => {
     const found = scan(
       'src/apps/dashboard/src/x.tsx',

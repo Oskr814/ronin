@@ -15,9 +15,9 @@ ronin no es un proceso que queda corriendo con un agente adentro. Hay dos formas
 
 1. Toma los specs entregados a ronin y los issues delegados desde el tablero: mergea el spec y arma su plan, o pone el issue en curso.
 
-2. Barre lo que vive fuera de un issue: issues con todas sus slices mergeadas, previews vencidas o de pull requests cerrados, y pull requests con el auto-merge activado listos para mergear.
+2. Barre lo que vive fuera de un issue: issues con todas sus partes mergeadas, previews vencidas o de pull requests cerrados, y pull requests con el auto-merge activado listos para mergear.
 
-3. Recorre los issues en curso y decide la próxima acción según el estado real del pull request, el CI y las reviews. Los issues en curso son los trabajos que el modelo de ronin tiene en curso o en revisión, sin un bloqueo que los frene, no los que tienen una etiqueta: cada uno se lee de su tracker para saber que sigue abierto, y uno cerrado ahí no se trabaja. Las acciones son implementar la siguiente slice, atender comentarios, arreglar el CI o registrar lo que una persona mergeó.
+3. Recorre los issues en curso y decide la próxima acción según el estado real del pull request, el CI y las reviews. Los issues en curso son los trabajos que el modelo de ronin tiene en curso o en revisión, sin un bloqueo que los frene, no los que tienen una etiqueta: cada uno se lee de su tracker para saber que sigue abierto, y uno cerrado ahí no se trabaja. Las acciones son implementar la siguiente parte, atender comentarios, arreglar el CI o registrar lo que una persona mergeó.
 
 4. Sigue los despliegues y, donde está prendido, publica un release con los pull requests de pedidos mergeados que no salieron todavía ([Desplegar](/ronin/guias/desplegar/#los-pedidos-solos)). Solo en el tick del cron, no con cada evento: así lo que se mergea entre ticks sale junto. Los pedidos del portal no esperan al tick: cada uno sigue a su trabajo en el modelo de ronin en cuanto este cambia (un pull request abierto, mergeado o cerrado, o el issue cerrado).
 
@@ -38,7 +38,7 @@ Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handl
 
 - **Un lock por recurso:** cada trabajo toma lo que toca (`issue-N` para todo el stack de un issue, `pr-N` para un pull request ajeno) antes de leer GitHub. El tick saltea lo que está tomado; un handler espera a que se libere, así lo que lee es el estado posterior.
 - **Un cupo por repositorio:** a lo sumo `concurrency` (o, sin ella, las tareas por repositorio de Ajustes → General, 3 por defecto) agentes a la vez en cada repositorio, y cada repositorio tiene su cola: uno con mucho asignado nunca deja esperando a otro. Lo que no corre un agente, como lanzar un prototipo, no espera cupo.
-- **Qué va primero:** cuando hay más trabajo que cupos (por ejemplo, cuando vuelve la cuota de Claude), primero lo que espera una persona: atender una review o comentarios, la review interna de un pull request, la conversación de un spec, un pedido del portal. Después la review de los pull requests de otros, después el trabajo nuevo (slices, planes, spikes) y al final lo de fondo (exploración, Novedades). Lo que lleva más de 20 horas esperando pasa delante de todo.
+- **Qué va primero:** cuando hay más trabajo que cupos (por ejemplo, cuando vuelve la cuota de Claude), primero lo que espera una persona: atender una review o comentarios, la review interna de un pull request, la conversación de un spec, un pedido del portal. Después la review de los pull requests de otros, después el trabajo nuevo (partes, planes, spikes) y al final lo de fondo (exploración, Novedades). Lo que lleva más de 20 horas esperando pasa delante de todo.
 - **Entre runners:** el primero que toma un trabajo lo tiene, anotado en el modelo, hasta que se bloquea o termina; los otros runners lo saltean. Dos que lo intentan a la vez no lo pueden tomar los dos.
 
 ## Cuota de Claude
@@ -51,7 +51,7 @@ Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la 
 - **Un pedido del portal** queda donde estaba, y la persona lee cuándo se retoma, sin tener que escribir de nuevo.
 - **La exploración nocturna** no arranca y no gasta la noche.
 
-Si la cuota se acaba a mitad de una corrida, pasa lo mismo. Una corrida que implementa una slice o un issue no pierde lo que hizo: cuando vuelve la cuota, la siguiente sigue desde donde quedó, con la conversación del agente y los cambios que no había subido. Lo mismo si la corta su límite de tiempo. Si un spec quedó sin slices porque la cuota cortó su plan, ronin vuelve a correr el plan.
+Si la cuota se acaba a mitad de una corrida, pasa lo mismo. Una corrida que implementa una parte o un issue no pierde lo que hizo: cuando vuelve la cuota, la siguiente sigue desde donde quedó, con la conversación del agente y los cambios que no había subido. Lo mismo si la corta su límite de tiempo. Si un spec quedó sin partes porque la cuota cortó su plan, ronin vuelve a correr el plan.
 
 ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agotada o sin datos) y cuándo vuelve:
 

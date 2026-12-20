@@ -80,7 +80,7 @@ export function pauseActions(work: { status: string; paused?: unknown }, target:
       text: {
         required: false,
         label: 'Motivo (opcional: lo ve quien abra el trabajo)',
-        placeholder: 'Por ejemplo: la slice 3 depende de un cambio que se hace a mano',
+        placeholder: 'Por ejemplo: la parte 3 depende de un cambio que se hace a mano',
       },
     },
   ];

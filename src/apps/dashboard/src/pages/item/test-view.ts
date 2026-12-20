@@ -30,7 +30,7 @@ type Action = NonNullable<ItemDetail['actions']>[number];
 // What the item's list offers to decide a PR, merging in the menu and the rest in the head, as the server writes it (actions/decide.ts).
 const HEAD: Record<string, Pick<Action, 'label' | 'help'>> = {
   approve: { label: 'Aprobar', help: 'Queda tu aprobación. ronin lo mergea cuando pasen los checks.' },
-  'approve-spec': { label: 'Aprobar el spec', help: 'ronin lo mergea y empieza sus slices.' },
+  'approve-spec': { label: 'Aprobar el spec', help: 'ronin lo mergea y empieza sus partes.' },
   'request-changes': { label: 'Pedir cambios', help: 'No se puede mergear hasta que lo apruebes o se descarte tu revisión.' },
   merge: { label: 'Mergear', help: 'Se mergea ahora, a tu nombre.' },
   'close-pr': { label: 'Cerrar', help: 'Se cierra sin mergear.' },

@@ -33,6 +33,6 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 7. **Reporta** con `result.report`: cuántas slices y una línea sobre el orden.
 
-Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Nunca escribas «@» seguido de un nombre.
+Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Para quien lee, una slice se llama «parte». Nunca escribas «@» seguido de un nombre.
 
 Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

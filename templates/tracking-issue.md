@@ -13,7 +13,7 @@ Don't hand-edit an existing issue's body against this shape — change the templ
      getSpecPathsFromPr in src/github.ts. All of them are context for
      planning, not just the first one. -->
 
-## Slices
+## Partes
 
 <!-- ronin writes the checklist here from the work's tasks, once the plan
      leaves them: one line per slice, checked off once its PR is merged,

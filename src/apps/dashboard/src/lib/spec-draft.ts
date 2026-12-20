@@ -76,8 +76,12 @@ export function changedSections(changed: ReadonlyArray<{ file: string; section?:
 
 export const DESIGN_FILE = 'design.md';
 
-// The draft's sections a message can link to: its four, and its slices once approved.
-const LINKED = [...DRAFT_SECTIONS, 'Slices'];
+// The title of an issue's slices, under its draft.
+export const SLICES_SECTION = 'Partes';
+
+// The draft's sections a message can link to: its four, and its slices once approved
+// («Slices», a spec.md's own section from before they were «Partes»).
+const LINKED = [...DRAFT_SECTIONS, SLICES_SECTION, 'Slices'];
 
 export type ChangeChip = { kind: 'section'; title: string } | { kind: 'design' };
 

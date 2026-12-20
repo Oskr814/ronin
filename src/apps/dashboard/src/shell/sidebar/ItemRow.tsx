@@ -23,7 +23,7 @@ const EXPLORE_ICON = (
 // group says so.
 export function ItemMark({ item }: { item: Item }) {
   if (item.pinned) return EXPLORE_ICON;
-  if (groupSlices(item).length && item.status !== 'blocked') return <ProjectIcon label="Issue con slices" />;
+  if (groupSlices(item).length && item.status !== 'blocked') return <ProjectIcon label="Issue con partes" />;
 
   return <RunDot state={item.status} still={S.sel === item.id} />;
 }
@@ -87,7 +87,7 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
       <ItemMark item={item} />
       <span className="t">{item.title}</span>
       {slices.length ? (
-        <span className="age ring-c" title={`${merged} de ${slices.length} slices mergeadas`}>
+        <span className="age ring-c" title={`${merged} de ${slices.length} partes mergeadas`}>
           <ProgressRing done={merged} total={slices.length} />
           {merged} / {slices.length}
         </span>
@@ -143,7 +143,7 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
             aria-current={isSlicePage(item, slice, S.sel)}
             title={
               slice.issue
-                ? `Abrir la slice ${slice.index + 1}`
+                ? `Abrir la parte ${slice.index + 1}`
                 : slice.prNumber !== null
                   ? `Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}`
                   : slice.index === working

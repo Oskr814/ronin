@@ -48,9 +48,9 @@ function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
 function blockReason(reason: BlockReason, pr: StackedPr | null): string {
   switch (reason) {
     case 'empty_checklist':
-      return 'El trabajo no tiene slices: el plan nunca llegó a dejarlas';
+      return 'El trabajo no tiene partes: el plan nunca llegó a dejarlas';
     case 'orphan_task':
-      return 'Hay slices sin pull request abierto ni mergeado: probablemente se cerró uno sin mergear';
+      return 'Hay partes sin pull request abierto ni mergeado: probablemente se cerró uno sin mergear';
     case 'base_not_root':
       return `Base del pull request del fondo del stack es "${pr?.baseRefName ?? '?'}", no "${rootBranchName()}" — el retarget automático nunca corrió`;
     case 'review_not_converging':
@@ -127,17 +127,17 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
   const effects: Effects = {
     startTask: async (position) => {
       const slice = (await getSlices(targetOf(issue))).find((s) => s.index === position - 1);
-      if (!slice) throw new Error(`${nameOf(issue)}: el checklist no tiene la slice ${position}`);
-      log.info(`${nameOf(issue)}: arrancando slice ${position} (${slice.title})`);
+      if (!slice) throw new Error(`${nameOf(issue)}: el checklist no tiene la parte ${position}`);
+      log.info(`${nameOf(issue)}: arrancando parte ${position} (${slice.title})`);
       await startSlice(issue, slice.index, slice.title);
     },
     plan: async () => {
-      log.info(`${nameOf(issue)}: sin slices y con spec, corro su plan`);
+      log.info(`${nameOf(issue)}: sin partes y con spec, corro su plan`);
       await modelWrites().awaitPlan(targetOf(issue));
       await runPlan(taskIssueOf(issue), await specPathsOfIssue(issue));
     },
     finish: async () => {
-      log.info(`${nameOf(issue)}: todas las slices mergeadas, done`);
+      log.info(`${nameOf(issue)}: todas las partes mergeadas, done`);
       await finish(targetOf(issue));
     },
     block: async (reason, change) => {

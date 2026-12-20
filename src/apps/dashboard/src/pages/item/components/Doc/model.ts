@@ -26,16 +26,17 @@ export function conversation(doc: Doc, commands: ItemCommand[] = []): Entry[] {
 }
 
 // An issue's body without the slices' checklist ronin writes in it
-// (platform/integrations/github/checklist.ts). A section where a person
+// (platform/integrations/github/checklist.ts), also with the names from
+// before #1208. A section where a person
 // wrote something else stays as it is.
 export function withoutSlices(body: string): string {
   const lines = body.split('\n');
-  const start = lines.findIndex((line) => /^## Slices\s*$/.test(line));
+  const start = lines.findIndex((line) => /^## (Partes|Slices)\s*$/.test(line));
   if (start < 0) return body;
 
   const next = lines.findIndex((line, i) => i > start && /^#{1,2} /.test(line));
   const end = next < 0 ? lines.length : next;
-  const ronins = lines.slice(start + 1, end).every((line) => /^\s*(- \[[ xX]\] Slice \d+: .*|<!--.*-->)?\s*$/.test(line));
+  const ronins = lines.slice(start + 1, end).every((line) => /^\s*(- \[[ xX]\] (Parte|Slice) \d+: .*|<!--.*-->)?\s*$/.test(line));
 
   return ronins ? [...lines.slice(0, start), ...lines.slice(end)].join('\n') : body;
 }

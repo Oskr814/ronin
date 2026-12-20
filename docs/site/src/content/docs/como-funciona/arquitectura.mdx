@@ -9,13 +9,13 @@ import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
 <CardGrid>
   <Card title="Nunca una sesión continua" icon="seti:clock">
-    Cada unidad de trabajo (un plan, una slice, un arreglo de review) corre en una sesión de Claude nueva, en su propio worktree, y termina. La continuidad vive en estado externo verificable, no en la memoria del agente.
+    Cada unidad de trabajo (un plan, una parte, un arreglo de review) corre en una sesión de Claude nueva, en su propio worktree, y termina. La continuidad vive en estado externo verificable, no en la memoria del agente.
   </Card>
   <Card title="El estado en el modelo" icon="github">
     El estado de un trabajo vive en el modelo de ronin, en su base de datos, y el tracker lo refleja: ronin no usa los labels de GitHub. Reanudar tras un corte de cuota es la siguiente vuelta leyendo lo mismo.
   </Card>
   <Card title="Autonomía en el cómo, no en el merge" icon="approve-check">
-    ronin decide solo cómo trocear y cómo implementar, pero un pull request de slice no se mergea sin la aprobación de una persona. El gate está en el código: `mergePullRequest` falla sin aprobación.
+    ronin decide solo cómo trocear y cómo implementar, pero un pull request de una parte no se mergea sin la aprobación de una persona. El gate está en el código: `mergePullRequest` falla sin aprobación.
   </Card>
   <Card title="Pull requests chicos" icon="list-format">
     La revisión sigue siendo humana, pero en pull requests que se revisan en minutos, no en horas.

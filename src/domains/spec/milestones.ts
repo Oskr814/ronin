@@ -58,7 +58,7 @@ export function milestoneComment(session: Pick<SpecSession, 'item'>, m: Mileston
     return `${m.by} pidió el spec de este issue. ronin lo conversa con el equipo en el tablero mientras lo escribe${url ? `: [ver la conversación](${url})` : ''}.`;
   if (m.kind === 'pr')
     return [
-      `El spec está en el pull request [#${m.number}](${m.url}), como draft. Aprobarlo arranca las slices.`,
+      `El spec está en el pull request [#${m.number}](${m.url}), como draft. Aprobarlo arranca las partes.`,
       ...(m.decisions ? [`Decisiones:\n\n${m.decisions}`] : []),
     ].join('\n\n');
 

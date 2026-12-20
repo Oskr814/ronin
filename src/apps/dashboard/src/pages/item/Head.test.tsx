@@ -214,7 +214,7 @@ describe("an issue's slices", () => {
   ];
   // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
   const body =
-    'Hace falta una pestaña.\n\n## Slices\n\n- [x] Slice 1: Columnas — PR: #5\n- [ ] Slice 2: Endpoint — PR: #6\n- [ ] Slice 3: Pestaña — PR: _pending_\n';
+    'Hace falta una pestaña.\n\n## Partes\n\n- [x] Parte 1: Columnas — PR: #5\n- [ ] Parte 2: Endpoint — PR: #6\n- [ ] Parte 3: Pestaña — PR: _pending_\n';
 
   it("are listed under its body with their state and number, instead of the body's checklist", () => {
     const { container } = show({ item: { slices } as ItemRead['item'], detail: detail({ issue: doc({ body }) }), doc: 'issue' });
@@ -222,23 +222,23 @@ describe("an issue's slices", () => {
     const rows = [...container.querySelectorAll('.sl-list li')].map((li) => [li.querySelector('.slt')?.textContent, li.querySelector('small')?.textContent]);
 
     expect(rows.map(([title]) => title)).toEqual(['1Columnas', '2Endpoint', '3Pestaña']);
-    expect(rows[2][1]).toBe('espera la slice 2');
+    expect(rows[2][1]).toBe('espera la parte 2');
     expect(container.querySelector('.sl-list a')?.getAttribute('href')).toBe('https://github.com/acme/tienda/pull/5');
     expect(container.querySelector('.orch .ring-c')?.textContent).toBe('1 / 3');
     expect(container.querySelector('.page')?.textContent).toContain('Hace falta una pestaña.');
-    expect(container.querySelector('.page')?.textContent).not.toContain('Slice 1: Columnas');
+    expect(container.querySelector('.page')?.textContent).not.toContain('Parte 1: Columnas');
   });
 
   it("aren't there when it's a single one, nor its checklist in the body", () => {
     // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
-    const single = 'Hace falta una pestaña.\n\n## Slices\n\n- [ ] Slice 1: Columnas — PR: #5\n';
+    const single = 'Hace falta una pestaña.\n\n## Partes\n\n- [ ] Parte 1: Columnas — PR: #5\n';
 
     const { container } = show({ item: { slices: slices.slice(0, 1) } as ItemRead['item'], detail: detail({ issue: doc({ body: single }) }), doc: 'issue' });
 
     expect(container.querySelector('.orch')).toBeNull();
-    expect(container.textContent).not.toContain('slices mergeadas');
+    expect(container.textContent).not.toContain('partes mergeadas');
     expect(container.querySelector('.page')?.textContent).toContain('Hace falta una pestaña.');
-    expect(container.querySelector('.page')?.textContent).not.toContain('Slice 1: Columnas');
+    expect(container.querySelector('.page')?.textContent).not.toContain('Parte 1: Columnas');
   });
 
   it("aren't there on an issue without them", () => {

@@ -13,7 +13,7 @@ import { workTargetOf } from './milestones.js';
 // (#970), which is how the tick finds it approved (discoverAssignedSpecs).
 
 export const PR_NOTE =
-  'Para pedirle cambios a ronin, escríbele en la conversación del spec, en el chat del issue en el tablero, o menciónalo aquí. Cuando esté listo, apruébalo: es la señal para que lo mergee y arranque las slices en el mismo issue.';
+  'Para pedirle cambios a ronin, escríbele en la conversación del spec, en el chat del issue en el tablero, o menciónalo aquí. Cuando esté listo, apruébalo: es la señal para que lo mergee y arranque las partes en el mismo issue.';
 
 export async function openSpecPr(db: Db, session: SpecSession, input: { title: string; body: string }): Promise<{ number: number; url: string }> {
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');

@@ -87,8 +87,7 @@ async function madeEpic(core: JiraSubWorksCore, work: ParentNode, epicType: stri
 
 // The epic made now; the work's issue goes in it unless it's in another.
 async function makeEpic(core: JiraSubWorksCore, work: ParentNode, epicType: string): Promise<string> {
-  // tone: keep, «slices» is how ronin names them everywhere.
-  const epic = await create(core, work.fields.summary, `Las slices de ${work.key}.`, epicKey(work), { issuetype: { id: epicType } });
+  const epic = await create(core, work.fields.summary, `Las partes de ${work.key}.`, epicKey(work), { issuetype: { id: epicType } });
   if (!work.fields.parent) await core.client.request('PUT', `/rest/api/3/issue/${work.id}`, { fields: { parent: { key: epic.key } } });
 
   return epic.key;

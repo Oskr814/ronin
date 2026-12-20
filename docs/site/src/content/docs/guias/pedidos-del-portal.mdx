@@ -41,7 +41,7 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
 
 7. **Si es grande, o la persona no aprueba la propuesta:** ronin abre un issue para el equipo, sin asignar. Si hubo entrevista, el issue trae **«Lo que definió la persona»**: el resumen (y si lo confirmó), lo que queda fuera, lo que decide el equipo y las preguntas y respuestas tal cual. El correo al equipo también lo trae. Cuando se cierra, la persona recibe un correo: resuelto si se cerró como completado, o que no se hará por ahora si se cerró como no planeado.
 
-   Mientras nadie le abra un pull request, el equipo lo decide desde *Ahora*, en la ficha del pedido: por qué es grande, lo que pidió la persona y el resumen técnico, con **Pedir un spec** y, al final, **No hacerlo**. *Pedir un spec* abre [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec) en ese mismo issue, con la aplicación del pedido y, si quieres, por dónde empezar, y abre el issue. Mientras se conversa, *Ahora* dice que ronin conversa el spec y en qué va, con el botón para abrir el issue. El pedido sigue cuando el pull request del spec se mergea: ronin lo implementa en slices en el mismo issue, y la persona se entera cuando se cierra. No hacerlo cierra el pedido y su issue, como **Cerrar pedido**, y detiene el spec si hay uno.
+   Mientras nadie le abra un pull request, el equipo lo decide desde *Ahora*, en la ficha del pedido: por qué es grande, lo que pidió la persona y el resumen técnico, con **Pedir un spec** y, al final, **No hacerlo**. *Pedir un spec* abre [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec) en ese mismo issue, con la aplicación del pedido y, si quieres, por dónde empezar, y abre el issue. Mientras se conversa, *Ahora* dice que ronin conversa el spec y en qué va, con el botón para abrir el issue. El pedido sigue cuando el pull request del spec se mergea: ronin lo implementa en partes en el mismo issue, y la persona se entera cuando se cierra. No hacerlo cierra el pedido y su issue, como **Cerrar pedido**, y detiene el spec si hay uno.
 
 </Steps>
 
@@ -107,7 +107,7 @@ Los agentes reciben un índice corto y abren el detalle cuando lo necesitan. Se 
 
 ### En las corridas que cambian código
 
-Con *Bitácora en las corridas que cambian código* prendido en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/), los agentes que cambian código también la leen y la completan: cuando atienden una mención o comentarios en un pull request, cuando arreglan lo que encontró la review interna y cuando implementan un issue o una slice. Viene apagado.
+Con *Bitácora en las corridas que cambian código* prendido en [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/), los agentes que cambian código también la leen y la completan: cuando atienden una mención o comentarios en un pull request, cuando arreglan lo que encontró la review interna y cuando implementan un issue o una parte. Viene apagado.
 
 - **Antes de buscar en el código,** el agente mira el índice de la bitácora del repositorio y el de cada aplicación que toca el pull request, y abre el detalle de lo que le sirve.
 - **Antes de terminar,** deja lo que le costó encontrar.
@@ -163,7 +163,7 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
 
 - **La lista** dice en qué está cada pedido y a quién espera: a **la persona** (responder, contestar la entrevista, confirmar su resumen o decidir sobre la propuesta o el prototipo), a **ronin** (leerlo, prototipar, abrir el issue o hacer el cambio) o al **equipo** (decidir si se hace, su issue, o aprobar el pull request). Abre en *Pendientes*, con filtros por a quién espera, *Cerrados* y *Todos*, de 25 en 25. **El buscador** de arriba filtra por número (`P-12`), título, persona, aplicación, issue (`#109` o `RED-12`) o pull request (`#220`); con varias palabras, tienen que estar todas. Los filtros cuentan lo que coincide.
 - **La ficha de un pedido** (`/pedidos/<n>`):
-  - **Las etapas:** Pedido → Conversación → Prototipo → Aprobación → Issue → Pull request → Listo. Mientras espera al equipo, la aprobación dice *Decisión del equipo*. Un pedido grande pasa a *Pull request* cuando su issue tiene un pull request abierto, del equipo o de una slice de ronin, y la ficha lo muestra en *Issue y pull request*.
+  - **Las etapas:** Pedido → Conversación → Prototipo → Aprobación → Issue → Pull request → Listo. Mientras espera al equipo, la aprobación dice *Decisión del equipo*. Un pedido grande pasa a *Pull request* cuando su issue tiene un pull request abierto, del equipo o de una parte de ronin, y la ficha lo muestra en *Issue y pull request*.
   - **Ahora:** qué falta y quién lo tiene que hacer. Si ronin está trabajando, la corrida en vivo. Si espera al equipo, las tres acciones de arriba (hace falta el permiso para las acciones del repositorio). Si espera a la persona, cuándo vence y si ya le llegó el recordatorio. Sin issue, o en el issue del equipo, **Cerrar pedido**. **Abrir** lleva al issue en el tablero, también si está en Linear, con sus acciones.
   - **Actividad:** todo en orden con su hora: los mensajes, cada corrida con su duración, la clasificación, cada ronda de la entrevista, la decisión de la persona y la del dev, la aprobación del pull request a su nombre, cada correo (si salió, si falló o si la persona lo tiene apagado), el recordatorio, el vencimiento o quién lo cerró, el issue, el pull request, el merge y el release que lo llevó.
   - **Conversación:** lo mismo que ve la persona, en la misma conversación que la de un spec: las respuestas de ronin como texto, sin globo; los mensajes de la persona en un globo a la derecha, y los del equipo en uno a la izquierda. Muestra las preguntas de la entrevista, sus respuestas y el resumen. Los mensajes del equipo dicen quién los escribió. Mientras el equipo tiene el pedido, la caja para escribirle a la persona queda fija al pie.
@@ -171,7 +171,7 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
   - **Issue y pull request:** como en su ficha, con **Revisar el pull request** (abre *Archivos*) y **Abrir la ficha**. Está también cuando el issue está en Linear, y cuando ya se cerró.
   - **Seguir**, el marcador junto a la aplicación, arriba del título, guarda el pedido en *Siguiendo*, arriba en la barra lateral, para volver a verlo más tarde.
   - **Corridas:** todas las del pedido, con su transcripción.
-- **El issue o pull request que salió de un pedido** dice «del pedido P-n» en su ficha, con enlace al pedido. Vale también para un issue de Linear y para el pull request de cualquiera de sus slices.
+- **El issue o pull request que salió de un pedido** dice «del pedido P-n» en su ficha, con enlace al pedido. Vale también para un issue de Linear y para el pull request de cualquiera de sus partes.
 
 <Aside type="note">
 Los pedidos anteriores al 17 de octubre de 2026 no guardaban su historial de eventos: su actividad muestra los mensajes, la clasificación, la decisión y las corridas, pero no los correos ni las fallas.

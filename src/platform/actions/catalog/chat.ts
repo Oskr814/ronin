@@ -209,7 +209,7 @@ export const CHAT_ACTIONS = {
       .strict(),
   },
   'spec.approve': {
-    summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus slices. Queda una tarjeta que la persona confirma.',
+    summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus partes. Queda una tarjeta que la persona confirma.',
     input: z.object({}).strict(),
   },
   // A blocked work (#1085): what the page offers to take it up again.

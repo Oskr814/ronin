@@ -21,11 +21,11 @@ export function SliceChips({ issue, slice, own }: { issue: Item; slice: Slice; o
   return (
     <>
       <button className="chip plain goped" title={issue.title} onClick={() => shell.openItem(issue.id)}>
-        slice {slice.index + 1} de {slices.length} de {ref}
+        parte {slice.index + 1} de {slices.length} de {ref}
       </button>
       {needs.map((n) => (
         <button key={n.index} className="chip plain goped" title={n.title} onClick={() => void openSliceOf(issue, n)}>
-          depende de la slice {n.index + 1}
+          depende de la parte {n.index + 1}
         </button>
       ))}
       {own && slice.issue ? (
@@ -33,7 +33,7 @@ export function SliceChips({ issue, slice, own }: { issue: Item; slice: Slice; o
           <button
             className="gh"
             disabled={!before?.issue}
-            aria-label="Slice anterior"
+            aria-label="Parte anterior"
             title={before ? `${before.index + 1}. ${before.title}` : undefined}
             onClick={() => before && void openSliceOf(issue, before)}
           >
@@ -42,7 +42,7 @@ export function SliceChips({ issue, slice, own }: { issue: Item; slice: Slice; o
           <button
             className="gh"
             disabled={!after?.issue}
-            aria-label="Slice siguiente"
+            aria-label="Parte siguiente"
             title={after ? `${after.index + 1}. ${after.title}` : undefined}
             onClick={() => after && void openSliceOf(issue, after)}
           >

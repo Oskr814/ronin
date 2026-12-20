@@ -19,7 +19,7 @@ export function describeSubWorks(h: () => IssuesHarness): void {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();
     if (!issues.reflectTasks || !h().world.subWorks) throw new Error('con subWorks, hace falta reflectTasks y el harness tiene que dar subWorks');
-    const ref = await h().world.createWork({ title: 'Con slices' });
+    const ref = await h().world.createWork({ title: 'Con partes' });
     const tasks = [task(1, 'La tabla'), task(2, 'La pantalla')];
 
     await issues.reflectTasks(ref, tasks);
@@ -39,7 +39,7 @@ export function describeSubWorks(h: () => IssuesHarness): void {
   it('devuelve el hijo de cada tarea con su clave, la misma cada vez', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();
-    const ref = await h().world.createWork({ title: 'Con slices' });
+    const ref = await h().world.createWork({ title: 'Con partes' });
     const tasks = [task(1, 'La tabla'), task(2, 'La pantalla')];
 
     const made = await issues.reflectTasks!(ref, tasks);
@@ -56,7 +56,7 @@ export function describeSubWorks(h: () => IssuesHarness): void {
   it('con una sola tarea no hace ningún hijo ni cambia la descripción', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();
-    const ref = await h().world.createWork({ title: 'De una sola slice' });
+    const ref = await h().world.createWork({ title: 'De una sola parte' });
     const before = await issues.get(ref);
 
     const made = await issues.reflectTasks!(ref, [task(1, 'La tabla')]);
@@ -69,7 +69,7 @@ export function describeSubWorks(h: () => IssuesHarness): void {
   it('cierra el hijo de una tarea mergeada como hecho, y el de una que ya no está, sin hacerlo', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();
-    const ref = await h().world.createWork({ title: 'Con slices' });
+    const ref = await h().world.createWork({ title: 'Con partes' });
     await issues.reflectTasks!(ref, [task(1, 'La tabla'), task(2, 'La pantalla')]);
 
     await issues.reflectTasks!(ref, [task(1, 'La tabla con su índice', 'merged')]);
