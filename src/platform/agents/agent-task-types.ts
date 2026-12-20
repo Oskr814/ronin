@@ -1,5 +1,5 @@
 import type { ActionInput, RunScope } from '../actions/catalog.js';
-import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
+import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunStage, RunTasks } from '../actions/executors.js';
 import type { AgentUser } from './agent-user.js';
 
 // What a feature hands agent-task.ts to run: where it runs, its prompt and
@@ -77,6 +77,8 @@ export interface PreparedTask {
   propose?: RunPropose;
   // How the PR of a work's task opens (pr.create).
   openChange?: RunOpenChange;
+  // Instead, what git.push and pr.create leave for ronin to publish (#1220).
+  stage?: RunStage;
   // How a comment on the work's issue goes out, when it isn't one of the
   // repo's on GitHub (issue.comment, #501 B6a).
   comment?: RunComment;
@@ -97,6 +99,9 @@ export interface PreparedTask {
   // work in the checkout; this one is told to go on with it. A run that is
   // cut tells `onSession` its session too.
   conversation?: { resume: string | null; fork?: boolean; interrupted?: boolean; dir: string; onSession: (id: string) => Promise<void> };
+  // In a workshop: it goes on from a copy of its session, which stays as
+  // the runs before left it (a presentation of what they wrote, #1220).
+  forkSession?: boolean;
 }
 
 export interface AgentTask {

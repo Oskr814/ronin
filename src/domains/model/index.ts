@@ -103,3 +103,20 @@ export {
 export type { PrHead } from './repo-code.js';
 export { commentOnRepoIssue, openRepoIssue, openUnmanagedIssues, readRepoIssue, repoIssueComments, setRepoIssueBody } from './repo-issues.js';
 export { setWorkBase, workBase, workBaseOf, type WorkBase } from './work-base.js';
+export {
+  describeStaged,
+  dropStaged,
+  markStagedPresentation,
+  markStagedReview,
+  presentationDue,
+  restage,
+  reviewDue,
+  stageChange,
+  stageCommit,
+  stagedById,
+  stagedFor,
+  stagedOf,
+  stagedPhase,
+  stagedPhaseOfRow,
+  type StagedChange,
+} from './staged.js';

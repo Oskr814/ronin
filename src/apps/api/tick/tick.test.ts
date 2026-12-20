@@ -315,6 +315,8 @@ const ingest = vi.hoisted(() => ({
   delegated: [] as Array<Pick<TickWork, 'number' | 'title'> & Partial<TickWork>>,
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ingest.db }));
+// Nothing staged to publish after a slice's run (#1220): publish.test.ts has it.
+vi.mock('./steps/publish.js', () => ({ publishWork: async () => true }));
 // The spec's work in the model (#838).
 const trackers = vi.hoisted(() => ({
   adoptRepoIssue: vi.fn(async (..._args: unknown[]) => true),

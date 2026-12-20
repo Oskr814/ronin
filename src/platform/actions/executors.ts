@@ -126,6 +126,22 @@ export type RunPropose = (proposal: TechnicalProposal) => Promise<void>;
 // in the model.
 export type RunOpenChange = (input: { title: string; body: string }) => Promise<{ number: number; url: string }>;
 
+// A change ronin publishes itself, once it's reviewed (#1220): git.push
+// leaves the commit in ronin's repo (stagedRef) and pr.create its title and
+// description, and neither goes to the repository. `change` is false while
+// there's no commit to open it on.
+export interface RunStage {
+  commit(input: { sha: string; branch: string; lease: string | null }): Promise<void>;
+  // Its title and description; only the description, from pr.update-body.
+  change(input: { title?: string; body: string }): Promise<boolean>;
+  // The description it has, for pr.update-body: in a run that fixes what
+  // the review found on it, before it's published.
+  body?(): Promise<string | null>;
+}
+
+// Where ronin's repo keeps a staged commit, by the branch it goes to.
+export const stagedRef = (branch: string) => `refs/ronin/staged/${branch}`;
+
 // How a comment on the run's work goes out when it isn't a GitHub issue
 // of the repo (#501, B6a): through its issues integration.
 export type RunComment = (body: string) => Promise<{ url?: string }>;
@@ -142,6 +158,7 @@ export interface RunTools {
   tasks?: RunTasks;
   propose?: RunPropose;
   openChange?: RunOpenChange;
+  stage?: RunStage;
   comment?: RunComment;
   handOver?: RunHandOver;
 }
@@ -272,7 +289,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks, propose, openChange, comment, handOver }: RunTools = {},
+  { services, app, knowledge, tasks, propose, openChange, stage, comment, handOver }: RunTools = {},
 ): Promise<ActionResult> {
   switch (action.name) {
     case 'pr.reply': {
@@ -306,6 +323,16 @@ export async function executeAction(
       return {};
     }
     case 'pr.update-body': {
+      // Staged (#1220): the description ronin opens it with.
+      if (stage) {
+        const current = await stage.body?.();
+        // tone: keep, an answer to the agent.
+        if (current === null || current === undefined) throw new ActionRefused('esta corrida todavía no tiene un PR que describir');
+        const refused = bodyKeepsWhatItMust(current, action.input.body);
+        if (refused) throw new ActionRefused(refused);
+        await stage.change({ body: action.input.body });
+        return { staged: true };
+      }
       const repo = await activeCode();
       const change = repo.change(prNumberOf(scope));
       const refused = bodyKeepsWhatItMust((await repo.code.getChange(change)).body, action.input.body);
@@ -315,6 +342,13 @@ export async function executeAction(
     }
     case 'pr.create': {
       const pr = scope.pr!;
+      // Staged (#1220): ronin opens it when it publishes the commit.
+      if (stage) {
+        // tone: keep, an answer to the agent.
+        if (!(await stage.change({ title: action.input.title, body: action.input.body }))) throw new ActionRefused('primero sube el commit con git.push');
+        // tone: keep, an answer to the agent.
+        return { staged: true, note: 'ronin abre el PR cuando publique la rama, al terminar la corrida' };
+      }
       // Only once its branch is on origin: GitHub won't open it otherwise,
       // and the agent should hear why.
       const branch = remoteBranchOf(scope.headRef!);
@@ -384,6 +418,12 @@ export async function executeAction(
       const sha = await takeHead(scope, checkout);
       // With the name the repository's rules asked for, if the agent gave it one (#991).
       const branch = await pushTarget(scope, checkout);
+      // Staged (#1220): kept in ronin's repo, with what the branch had when the run started, for the push ronin makes.
+      if (stage) {
+        await rootGit(checkout.repo, ['update-ref', stagedRef(branch), sha]);
+        await stage.commit({ sha, branch, lease: scope.push?.mode === 'branch' ? scope.push.remoteSha : scope.startSha! });
+        return { sha, staged: true, note: 'ronin sube la rama cuando la publique, al terminar la corrida' };
+      }
       // Leased on the commit the run started from: if someone pushed to the
       // branch meanwhile, their work stays and the agent is told.
       try {

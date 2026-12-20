@@ -67,6 +67,44 @@ describe('decide, with no change open', () => {
   });
 });
 
+describe('decide, with a change staged for ronin to publish (#1220)', () => {
+  it('publishes it before anything else, and starts no task meanwhile', () => {
+    // Arrange
+    const snapshot = work({ stackPrs: true, tasks: [task(1, { staged: 'review' }), task(2)] });
+
+    // Act
+    const actions = decide(snapshot, LIMITS);
+
+    // Assert
+    expect(actions).toEqual([{ kind: 'publish' }]);
+  });
+
+  it('publishes one already reviewed without quota too, and waits for quota to review one', () => {
+    // Arrange
+    const reviewed = work({ quota: false, tasks: [task(1, { staged: 'publish' })] });
+    const unreviewed = work({ quota: false, tasks: [task(1, { staged: 'review' })] });
+
+    // Act
+    const publishing = decide(reviewed, LIMITS);
+    const waiting = decide(unreviewed, LIMITS);
+
+    // Assert
+    expect(publishing).toEqual([{ kind: 'publish' }]);
+    expect(waiting).toEqual([{ kind: 'wait', reason: 'quota' }]);
+  });
+
+  it('publishes nothing of a paused work', () => {
+    // Arrange
+    const snapshot = work({ paused: true, tasks: [task(1, { staged: 'publish' })] });
+
+    // Act
+    const actions = decide(snapshot, LIMITS);
+
+    // Assert
+    expect(actions).toEqual([{ kind: 'wait', reason: 'paused' }]);
+  });
+});
+
 describe('decide, on the bottom change', () => {
   it.each<[string, Partial<ChangeView>, Partial<WorkSnapshot>, Action]>([
     ['waits while it is a draft', { draft: true, reviewDecision: 'changes_requested' }, {}, { kind: 'wait', reason: 'draft', change: KEY }],

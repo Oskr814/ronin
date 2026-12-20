@@ -37,11 +37,11 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 6. **Un solo commit** sobre la base de la rama, con el estilo de commits de la corrida: si hiciste varios mientras trabajabas, júntalos en uno antes de subir.
 
-7. **Sube** la rama con `ronin-act git.push`. Rechaza una rama que no salga de su base o que deje cambios sin commitear.
+7. **Sube** la rama con `ronin-act git.push`. Rechaza una rama que no salga de su base o que deje cambios sin commitear. En una parte de un trabajo, el commit queda en ronin, que lo publica después de la corrida: no lo busques en el repositorio.
 
-8. **Abre el PR** con `ronin-act pr.create --title '<título>' --body-file <archivo>`, con la descripción que piden las reglas de la corrida. La base, si es borrador y a quién se asigna los decide ronin.
+8. **Pide el PR** con `ronin-act pr.create --title '<título>' --body-file <archivo>`, con la descripción que piden las reglas de la corrida. La base, si es borrador y a quién se asigna los decide ronin, y en una parte de un trabajo también cuándo se abre: al publicar la rama.
 
-9. **Reporta** con `result.report`, al final: un resumen de una línea y, si la corrida pide estado, `status: "done"`. Si abriste el PR pero falta algo que solo una persona puede hacer (por ejemplo, un cambio en `.github/workflows/` que GitHub no te deja subir), usa `status: "needs-info"` con `waitingFor: "task"`, y en `summary` qué hay que hacer y dónde: ronin se lo muestra a una persona, que lo marca como hecho.
+9. **Reporta** con `result.report`, al final: un resumen de una línea y, si la corrida pide estado, `status: "done"`. Si pediste el PR pero falta algo que solo una persona puede hacer (por ejemplo, un cambio en `.github/workflows/` que GitHub no te deja subir), usa `status: "needs-info"` con `waitingFor: "task"`, y en `summary` qué hay que hacer y dónde: ronin se lo muestra a una persona, que lo marca como hecho.
 
 Escribe en español lo que publicas, primero en impersonal y, cuando le hablas a alguien, de «tú», sin voseo, con las palabras completas: «repositorio», «aplicación», «pull request», no «repo», «app» ni «PR». Para quien lee, una slice se llama «parte». Nunca escribas «@» seguido de un nombre.
 

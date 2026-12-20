@@ -7,6 +7,7 @@ import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 //
 // It decides what the tick's issue path decides today (tick.ts's
 // the tick's old issue path, gone since plan B's B2a), case by case, in the same order:
+// - What a task's run left for ronin to publish, before anything else (#1220).
 // - With no change open: start the next task, plan again, block, or finish.
 // - Each open change, from the bottom of the stack up: wait (and why), run
 //   the internal review or fix-e2e, or block, which stops there. A review
@@ -29,6 +30,12 @@ export function decide(work: WorkSnapshot, limits: Limits): Action[] {
   // the rest is decided as if they weren't there.
   const asked = work.quota ? work.changes.filter((c) => !c.draft && c.requests > 0) : [];
   if (asked.length > 0) return asked.map((c) => ({ kind: 'answer', change: c.key }));
+
+  // What a task's run left goes out first (#1220): until then, nothing of
+  // the work starts, as the next task of a stack starts from that branch.
+  // Its internal review goes first, as an agent's run.
+  if (work.tasks.some((t) => t.staged === 'review')) return [agent(work, { kind: 'publish' })];
+  if (work.tasks.some((t) => t.staged)) return [{ kind: 'publish' }];
 
   if (work.changes.length === 0) return [withoutChanges(work)];
 

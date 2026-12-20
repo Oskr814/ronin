@@ -103,18 +103,22 @@ async function writeState(dir: string, state: WorkshopState): Promise<void> {
   await writeFile(stateFile(dir), JSON.stringify(state), { mode: 0o600 });
 }
 
-// Where the run starts: the branch on origin, or, for ronin's own branch
+// Where the run starts: what ronin staged on the branch and hasn't
+// published yet (#1220), the branch on origin, or, for ronin's own branch
 // that origin doesn't have yet, its base.
 async function startRef(branch: string, checkout: WorkshopCheckout): Promise<string> {
+  const has = (ref: string) =>
+    host()
+      .exec('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: activeRepo().productRepoPath })
+      .then(
+        ({ stdout }) => stdout.trim() || null,
+        () => null,
+      );
+  // By its commit: the clone, --shared, reads it from ronin's repo.
+  const staged = await has(`refs/ronin/staged/${branch}`);
+  if (staged) return staged;
   if (checkout.kind === 'pr-branch') return `origin/${branch}`;
-
-  const onOrigin = await host()
-    .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd: activeRepo().productRepoPath })
-    .then(
-      () => true,
-      () => false,
-    );
-  if (onOrigin) return `origin/${branch}`;
+  if (await has(`refs/remotes/origin/${branch}`)) return `origin/${branch}`;
 
   const base = checkout.baseBranch ?? activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
 

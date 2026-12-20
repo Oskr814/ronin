@@ -73,7 +73,7 @@ vi.mock('./skills.js', async (importOriginal) => ({
 const killRunLeftovers = vi.fn((_mark: string): number[] => []);
 vi.mock('./leftovers.js', () => ({ killRunLeftovers: (mark: string) => killRunLeftovers(mark) }));
 
-const { runAgentTask, runOn } = await import('./agent-task.js');
+const { runAgentTask, runOn, sessionOf } = await import('./agent-task.js');
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
 const { IntegrationError } = await import('../integrations/contract/errors.js');
 const { actorOf } = await import('../integrations/contract/common.js');
@@ -96,6 +96,25 @@ beforeEach(() => {
   runAgent.mockResolvedValue(undefined);
   rm.mockResolvedValue(undefined);
   writeFile.mockResolvedValue(undefined);
+});
+
+describe("a workshop's session", () => {
+  it('is the one the run goes on with, or a copy of it that leaves it as it was (#1220)', async () => {
+    // Arrange
+    const onSession = vi.fn(async () => {});
+    const kept = { resume: 's-1', dir: '/tmp/w.agent/claude', onSession };
+    const base = { branch: 'b', prompt: '', checkout: { kind: 'pr-branch' as const } };
+
+    // Act
+    const same = sessionOf(base, kept);
+    const copy = sessionOf({ ...base, forkSession: true }, kept);
+    await copy.onSession('s-2');
+
+    // Assert
+    expect(same).toBe(kept);
+    expect(copy).toMatchObject({ resume: 's-1', fork: true, dir: '/tmp/w.agent/claude' });
+    expect(onSession).not.toHaveBeenCalled();
+  });
 });
 
 describe("runAgentTask — a conversation's run (#841)", () => {

@@ -18,6 +18,13 @@ const planTasks = vi.fn();
 // The work's tasks as the model has them; without detail by default (#1002).
 const slices = vi.fn(async (_target: unknown): Promise<unknown[]> => []);
 const openChange = vi.fn();
+// What a slice's run stages for ronin to publish (#1220).
+const stageCommit = vi.fn(async (..._args: unknown[]) => {});
+const stageChange = vi.fn(async (..._args: unknown[]) => true);
+vi.mock('@domains/model/staged.js', () => ({
+  stageCommit: (...args: unknown[]) => stageCommit(...args),
+  stageChange: (...args: unknown[]) => stageChange(...args),
+}));
 const openWorkChange = vi.fn(async () => ({ number: 45, url: 'https://github.com/northwind/shoppingcart/pull/45' }));
 // What a work of another tracker reads before its run (#501, B6a).
 const conversation = vi.fn(async () => ({
@@ -156,17 +163,23 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.prompt).not.toContain('DETALLE');
   });
 
-  it("opens the PR of a slice through the model, tied to its work without closing it; fix-issue's closes it (#501, B4)", async () => {
+  it("stages a slice's push and PR for ronin to publish, tied to its work without closing it; fix-issue's closes it (#1220, #501 B4)", async () => {
+    // Arrange
     const slice = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Add foo' });
     const fix = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(229), sliceIndex: 0, sliceTitle: 'Fix foo' });
 
-    await slice.openChange!({ title: 'Slice 1', body: 'Cuerpo' });
-    await fix.openChange!({ title: 'Arreglo', body: 'Cuerpo' });
+    // Act
+    await slice.stage!.commit({ sha: 'a1', branch: 'ronin/228/slice-1', lease: null });
+    await slice.stage!.change({ title: 'Slice 1', body: 'Cuerpo' });
+    await fix.stage!.commit({ sha: 'b2', branch: 'ronin/229/slice-1', lease: null });
 
-    expect(openChange.mock.calls).toEqual([
-      [228, 0, { branch: 'ronin/228/slice-1', base: 'main', title: 'Slice 1', body: 'Cuerpo', draft: false, closes: false }],
-      [229, 0, { branch: 'ronin/229/slice-1', base: 'main', title: 'Arreglo', body: 'Cuerpo', draft: false, closes: true }],
+    // Assert
+    expect(slice.openChange).toBeUndefined();
+    expect(stageCommit.mock.calls).toEqual([
+      [{}, 'contoso/contoso', 228, 0, { sha: 'a1', branch: 'ronin/228/slice-1', lease: null, base: 'main', closes: false }],
+      [{}, 'contoso/contoso', 229, 0, { sha: 'b2', branch: 'ronin/229/slice-1', lease: null, base: 'main', closes: true }],
     ]);
+    expect(stageChange).toHaveBeenCalledWith({}, 'contoso/contoso', 228, 0, { title: 'Slice 1', body: 'Cuerpo' });
   });
 
   it('works an issue of another tracker by its key: its branch, what it reads and its change, never commenting (#501, B6a, #1189)', async () => {
@@ -174,7 +187,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     const issue = { number: null, target: ref, branch: 'eng-12', key: 'ENG-12' };
 
     const task = await buildTask({ type: 'fix-issue', issue, sliceIndex: 0, sliceTitle: 'Fix — El total' });
-    await task.openChange!({ title: 'El total', body: 'Cuerpo' });
+    await task.stage!.commit({ sha: 'c3', branch: 'ronin/eng-12/slice-1', lease: null });
 
     expect(task.branch).toBe('ronin/eng-12/slice-1');
     expect(task.actions?.allowed).not.toContain('issue.comment');
@@ -183,7 +196,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.prompt).not.toContain('gh issue view');
     expect(task.prompt).toContain('Que sume el IVA');
     expect(task.prompt).toContain('También en el recibo');
-    expect(openChange).toHaveBeenCalledWith(ref, 0, expect.objectContaining({ branch: 'ronin/eng-12/slice-1', closes: true }));
+    expect(stageCommit).toHaveBeenCalledWith({}, 'contoso/contoso', ref, 0, expect.objectContaining({ branch: 'ronin/eng-12/slice-1', closes: true }));
     // Its run records its work, without an issue number (B6b).
     expect(sliceTask({ type: 'fix-issue', issue: { ...issue, workId: '77' }, sliceIndex: 0, sliceTitle: 'Fix' })).toMatchObject({
       workId: '77',

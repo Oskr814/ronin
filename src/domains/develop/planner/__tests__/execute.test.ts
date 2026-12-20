@@ -18,6 +18,7 @@ function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
     };
   const effects: Effects = {
     startTask: step('startTask'),
+    publish: step('publish'),
     plan: step('plan'),
     finish: step('finish'),
     block: step('block'),
