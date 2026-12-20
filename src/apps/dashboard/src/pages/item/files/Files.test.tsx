@@ -465,6 +465,34 @@ describe('Archivos', () => {
     }
   });
 
+  it('folds a removed file, says so in its header and the tree, and shows its lines on a click (#1182)', async () => {
+    // Arrange
+    const gone = { path: 'db/viejo.sql', status: 'removed', additions: 0, deletions: 2, patch: '@@ -1,2 +0,0 @@\n-create table a;\n-create table b;' };
+    const binary = { path: 'docs/logo.png', status: 'removed', additions: 0, deletions: 0 };
+    files.files.push(gone, binary as typeof gone);
+    try {
+      show(person());
+      await screen.findByText('0 / 4 vistos');
+      const card = (path: string) => document.querySelector(`.fcard[data-file="${path}"]`)!;
+      const folded = card('db/viejo.sql').classList.contains('folded');
+      const shownBefore = card('db/viejo.sql').querySelectorAll('tr.ln').length;
+
+      // Act
+      fireEvent.click(within(card('db/viejo.sql') as HTMLElement).getByRole('button', { name: 'Se eliminó con sus 2 líneas: mostrar el contenido' }));
+
+      // Assert
+      expect(folded).toBe(true);
+      expect(shownBefore).toBe(0);
+      await waitFor(() => expect(card('db/viejo.sql').querySelectorAll('tr.ln.del')).toHaveLength(2));
+      expect(card('db/viejo.sql').querySelector('.fgone')?.textContent).toBe('Eliminado');
+      expect(document.querySelector('.ffile[data-path="db/viejo.sql"]')?.classList.contains('gone')).toBe(true);
+      expect(card('docs/logo.png').textContent).toContain('Se eliminó este archivo binario.');
+      expect(card('docs/logo.png').querySelector('.addel')).toBeNull();
+    } finally {
+      files.files.splice(-2);
+    }
+  });
+
   it('marks files as viewed with v one after the other, each folding in place', async () => {
     // Arrange
     show(person());

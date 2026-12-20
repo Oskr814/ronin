@@ -16,6 +16,7 @@ import { MidName } from './MidName.js';
 import { askedLines } from '../ronin.js';
 import { filesCaps } from '../model.js';
 import { unresolved } from '../findings/model.js';
+import { oneOr } from '@apps/dashboard/src/pages/item/model.js';
 
 const TALK = (
   <svg width="13" height="13" viewBox="0 0 11 11" aria-hidden="true">
@@ -93,7 +94,8 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
   const c = ctx.comp;
   // A Markdown file: its diff, rendered when asked for its «Vista» (#772).
-  const markdown = isMarkdown(file.path) && file.status !== 'removed';
+  const removed = file.status === 'removed';
+  const markdown = isMarkdown(file.path) && !removed;
   const [mode, setMode] = useMdMode(`${ctx.item.id}|${file.path}`);
   // What's selected in Código gets the draft's menu (#796): on a line of the new side its diff shows.
   const notes = useDraftComments(ctx.item.id);
@@ -186,9 +188,18 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
         </b>
       </span>
       {markdown && !folded && <MdToggle mode={mode} set={setMode} />}
-      <span className="addel">
-        <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
-      </span>
+      {removed && <span className="fgone">Eliminado</span>}
+      {removed ? (
+        file.deletions > 0 && (
+          <span className="addel">
+            <span className="d">−{file.deletions}</span>
+          </span>
+        )
+      ) : (
+        <span className="addel">
+          <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
+        </span>
+      )}
       <button
         type="button"
         className="btn-s fcfile ico"
@@ -209,13 +220,21 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
   if (folded) {
     const big = !seen && file.additions + file.deletions > BIG_DIFF_LINES && !explicit;
     return (
-      <section className="fcard folded" id={fileAnchor(file.path)} data-file={file.path} style={sized(HEADER_PX)}>
+      <section className={`fcard folded${removed ? ' gone' : ''}`} id={fileAnchor(file.path)} data-file={file.path} style={sized(HEADER_PX)}>
         {header}
         {comp && <div className="ftop-threads">{comp}</div>}
         {pending > 0 ? (
           <button className="fbig" onClick={toggle}>
             {unresolved(pending)} en este archivo: abrirlo
           </button>
+        ) : removed ? (
+          file.patch ? (
+            <button className="fbig" onClick={toggle}>
+              Se eliminó con {oneOr(file.deletions, 'su línea', `sus ${file.deletions} líneas`)}: mostrar el contenido
+            </button>
+          ) : (
+            <p className="nodiff">Se eliminó este archivo binario.</p>
+          )
         ) : (
           big && (
             <button className="fbig" onClick={toggle}>
@@ -229,7 +248,13 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
   // Far from the view: as tall as its lines, without them (#504).
   if (!near)
     return (
-      <section className="fcard" id={fileAnchor(file.path)} data-file={file.path} ref={card} style={sized(HEADER_PX + estimatedHeight(file))}>
+      <section
+        className={`fcard${removed ? ' gone' : ''}`}
+        id={fileAnchor(file.path)}
+        data-file={file.path}
+        ref={card}
+        style={sized(HEADER_PX + estimatedHeight(file))}
+      >
         {header}
         <div className="fpend" style={{ height: estimatedHeight(file) }} aria-hidden="true" />
       </section>
@@ -239,7 +264,13 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
   const top = own.filter((t) => !body?.placed.has(t));
   const above = top.length > 0 || comp || askedTop.length > 0 || changedTop.length > 0;
   return (
-    <section className="fcard" id={fileAnchor(file.path)} data-file={file.path} ref={card} style={sized(HEADER_PX + estimatedHeight(file))}>
+    <section
+      className={`fcard${removed ? ' gone' : ''}`}
+      id={fileAnchor(file.path)}
+      data-file={file.path}
+      ref={card}
+      style={sized(HEADER_PX + estimatedHeight(file))}
+    >
       {header}
       {above && (
         <div className="ftop-threads">
@@ -264,8 +295,14 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
         </div>
       ) : (
         <p className="nodiff">
-          GitHub no muestra el diff de este archivo
-          {file.status === 'renamed' && !file.additions && !file.deletions ? ': solo se renombró' : ' (binario o demasiado grande)'}.
+          {removed ? (
+            'Se eliminó este archivo binario.'
+          ) : (
+            <>
+              GitHub no muestra el diff de este archivo
+              {file.status === 'renamed' && !file.additions && !file.deletions ? ': solo se renombró' : ' (binario o demasiado grande)'}.
+            </>
+          )}
         </p>
       )}
       {menu && <CommentMenu at={menu} close={() => setMenu(null)} />}
