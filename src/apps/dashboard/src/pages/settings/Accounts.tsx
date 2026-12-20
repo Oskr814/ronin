@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
-import { onCommit, Row, useChange } from './parts.js';
+import { Row, useChange } from './parts.js';
 import { UsageRow } from './components/Accounts/Usage.js';
 import type { Account, Accounts as AccountsData } from './model.js';
+import { TokenField } from './TokenField.js';
 
 // The Claude accounts (#234), the agents of Integraciones (#501): the plan
 // each account pays, as its login says (#1050), for Métricas → Suscripción;
@@ -108,20 +109,7 @@ function Card({ c, tokens }: { c: Account; tokens: boolean }) {
                 {personal ? ', en tu máquina,' : ''} y pégalo aquí. No se vuelve a mostrar.
               </>
             }
-            ctl={
-              c.tokenSet ? null : (
-                <input
-                  className="aj-in mono"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  data-ajtoken={a}
-                  placeholder="sk-ant-oat…"
-                  aria-label={`Token de ${a}`}
-                  ref={onCommit((el) => void setToken(el))}
-                />
-              )
-            }
+            ctl={c.tokenSet ? null : <TokenField label={`Token de ${a}`} placeholder="sk-ant-oat…" data-ajtoken={a} onSave={(el) => void setToken(el)} />}
             src={tokenSrc}
           />
         ) : null}
