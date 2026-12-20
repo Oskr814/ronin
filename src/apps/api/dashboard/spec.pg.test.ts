@@ -195,24 +195,32 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(dashboard.asks).toEqual([expect.objectContaining(ask)]);
   });
 
-  it('serve a prototype in HTML isolated, its last version, and nothing for one without a page (#931)', async () => {
+  it('keep a prototype at hand once the spec was merged: in the conversation, after many messages, and its page to look at', async () => {
     // Arrange
     const started = (await (await call('/', json({ item: `${REPO}#47` }))).json()) as { session: { id: string } };
     const session = (await getSession(db!, started.session.id))!;
+    const { updateSession } = await import('@domains/spec/store.js');
+    const { addMessage } = await import('@domains/spec/store-messages.js');
     const made = await createPrototype(db!, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
-    const empty = await call(`/${session.id}/prototypes/${made.n}/html`, { method: 'GET' });
     await savePrototypeVersion(db!, session, made.n, { html: '<main>La lista</main>', message: null });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    for (let i = 0; i < 8; i++) await addMessage(db!, session, { author: 'ana-dev', text: `Mensaje ${i}`, status: 'done' });
+    await updateSession(db!, session.id, { status: 'closed', outcome: 'merged' });
+    const base = `/${session.id}/prototypes/${made.n}/live`;
 
     // Act
-    const page = await call(`/${session.id}/prototypes/${made.n}/html`, { method: 'GET' });
+    const read = (await (await call(`/?item=${encodeURIComponent(session.item)}`, { method: 'GET' })).json()) as { earlier: number; prototypes: unknown[] };
+    const page = await live(base, { method: 'GET' });
+    const state = await (await live(`${base}/state`, { method: 'GET' })).json();
+    const refused = await live(`${base}/ask`, json({ text: 'En azul' }));
 
     // Assert
-    expect(empty.status).toBe(404);
+    expect(read.earlier).toBeGreaterThan(0);
+    expect(read.prototypes).toEqual([expect.objectContaining({ n: made.n, version: 1 })]);
     expect(page.status).toBe(200);
-    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    expect(page.headers.get('content-security-policy')).toMatch(/^sandbox; default-src 'none'; style-src 'unsafe-inline'/);
-    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
-    expect(await page.text()).toBe('<main>La lista</main>');
+    expect(await page.text()).toContain('<main>La lista</main>');
+    expect(state).toMatchObject({ edits: false, closed: true });
+    expect(refused.status).toBe(409);
   });
 
   it('ask for the pull request once there is a draft, and only once', async () => {

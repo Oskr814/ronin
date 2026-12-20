@@ -356,14 +356,39 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(container.querySelector('[data-prototype="2"] .spec-working')).not.toBeNull();
     const page = container.querySelector('[data-prototype="3"]')!;
     expect(page.querySelector('.who')?.textContent).toContain('v2');
-    expect(page.querySelector('iframe')?.getAttribute('src')).toBe('/api/spec/sp1/prototypes/3/html?v=2');
-    expect(page.querySelector('iframe')?.getAttribute('sandbox')).toBe('');
+    expect(page.querySelector('iframe')).toBeNull();
     expect(page.textContent).toContain('ronin lo cambia');
-    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Teléfono' }));
-    expect(page.querySelector('iframe')?.className).toBe('phone');
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
     fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Ajustar en vivo ↗' }));
     expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/3/live', '_blank');
+  });
+
+  it('still opens a prototype once the spec was merged, to look at', () => {
+    // Arrange
+    const prototype = {
+      n: 1,
+      version: 2,
+      fromN: null,
+      instruction: 'La lista con el teléfono',
+      requestedBy: 'ana-dev',
+      status: 'done' as const,
+      message: 'La lista con la columna Teléfono.',
+      summary: null,
+      shots: [],
+      patchUrl: null,
+      error: null,
+      createdAt: iso(5),
+      endedAt: iso(4),
+    };
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+
+    // Act
+    show(answered, { status: 'closed', outcome: 'merged', endedAt: iso(2) }, 'issue', [prototype]);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver en vivo ↗' }));
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Ajustar en vivo ↗' })).toBeNull();
+    expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/1/live', '_blank');
   });
 
   it('closes the box once stopped, and says who stopped it', () => {
