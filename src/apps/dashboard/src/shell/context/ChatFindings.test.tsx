@@ -167,7 +167,7 @@ describe('a finding added to the chat', () => {
     expect(S.doc[ITEM]).toBe('files');
   });
 
-  it('keeps the talk about it in a block with its kind, where it is and how it is now', async () => {
+  it('shows the talk about it as the rest of the chat, with how the finding is now on its chip (#1199)', async () => {
     // Arrange
     findings = [{ ...BUG, status: 'resolved', resolvedBy: 'ana-dev' }];
     chat = chatOf({
@@ -175,18 +175,18 @@ describe('a finding added to the chat', () => {
       messages: [
         message({ id: '1', n: 1, text: '¿Por qué puede quedar negativo?', refs: [REF] }),
         message({ id: '2', n: 2, author: 'ronin', login: null, fromAgent: true, text: 'Porque resta sin tope.', replyTo: 1 }),
-        message({ id: '3', n: 3, text: 'Otra cosa: ¿y los impuestos?' }),
       ],
     });
 
     // Act
     await open();
-    const block = (await screen.findByText('Porque resta sin tope.')).closest('.hzblock') as HTMLElement;
+    const answer = await screen.findByText('Porque resta sin tope.');
+    const chip = screen.getByRole('button', { name: 'coupon.ts:3 · posible error' }).closest('.ref') as HTMLElement;
 
     // Assert
-    expect(block.querySelector('summary')!.textContent).toBe('posible errorcoupon.ts:3ResueltoVer en el diff');
-    expect(within(block).getByText('¿Por qué puede quedar negativo?')).toBeTruthy();
-    expect(screen.getByText('Otra cosa: ¿y los impuestos?').closest('.hzblock')).toBeNull();
+    expect(answer.closest('details')).toBeNull();
+    expect(chip.textContent).toBe('coupon.ts:3 · posible error· Resuelto');
+    expect(chip.querySelector('.st.ok')).toBeTruthy();
   });
 });
 
