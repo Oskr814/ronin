@@ -34,7 +34,8 @@ export function stepFinding(order: Finding[], cur: string | null, dir: 1 | -1, b
   return { note: 'No quedan hallazgos sin resolver.' };
 }
 
-// Where a finding is in the order, as the popover says it: «3/8».
+// Where a finding is in a list, as the popover says it: «3/8». The popover
+// gives it those still to resolve, or an answer's marks.
 export function positionOf(order: Finding[], id: string): string {
   const i = order.findIndex((f) => f.id === id);
 
