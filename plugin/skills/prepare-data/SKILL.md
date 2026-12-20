@@ -1,5 +1,5 @@
 ---
-name: preview-data
+name: prepare-data
 description: Los datos de la preview de un PR, sobre su app ya levantada — el catálogo de lo que trae el seed base, dejar listos los datos que faltan (o decir que el seed ya alcanza), y si los commits nuevos del PR piden completarlos. Úsala cuando la corrida de ronin te pide una de esas tres cosas.
 ---
 
@@ -68,15 +68,17 @@ La app acaba de levantarse con el seed base del repo, y nada más tocó su base 
 
 ## Preparar los datos
 
-Deja listos los datos para que la persona pruebe este PR enseguida. Ya tiene la URL y está abriendo la app: cada minuto que tardas lo espera. **El trabajo es insertar unos registros en la base de datos,** no estudiar la app: entre 4 y 6 llamadas en total, un minuto. Antes de la primera llamada, planea todo.
+Deja listos los datos para que la persona pruebe este PR enseguida. Ya tiene la URL y está abriendo la app: cada minuto que tardas lo espera. **El trabajo es insertar unos registros en la base de datos,** no estudiar la app: entre 4 y 7 llamadas en total, un minuto, con la comprobación de lo que entregas. Antes de la primera llamada, planea todo.
 
 1. **Qué dejar listo** está en «Cómo probar»: sus «Datos» y las precondiciones de sus «Pasos», y lo que pide la persona. Nada más: no decidas por tu cuenta qué más podría necesitar el cambio. Solo cuando la descripción no tiene ese bloque, sácalo del diff: los estados que maneja y que el seed base no tiene (ninguno, muchos, vencidos, más de una página).
 
-2. **Si el seed base ya alcanza,** según el catálogo, para cada precondición sin dudas: no prepares nada y responde con `usar`. Un cambio detrás de un feature flag que el catálogo no muestra encendido nunca alcanza. Si dudas, no alcanza.
+2. **Donde la app los ve.** Antes de elegir a quién o dónde crear algo, lee la configuración con que corre la app (su `.env`, sus variables en el compose, el archivo de configuración): puede traer un tenant, un usuario o una URL fijos, y entonces solo muestra lo de ahí. Si es así, adáptate a ella: prepara el dato en ese tenant, para ese usuario, con esa URL, aunque el seed tenga otro más cómodo. No cambies esa configuración ni dejes el dato donde la app no llega. «noPreparado» es para lo que de verdad no está en la preview (un servicio externo, un archivo que arma quien prueba), no para lo que cabe en el tenant que la app sí usa.
 
-3. **Lo que necesitas saber, de una vez.** El catálogo dice las tablas, las columnas obligatorias y las relaciones, y la bitácora dónde está cada cosa: confía en ellos, no explores el esquema ni vuelvas a contar registros. Lo que falte (una tabla nueva del PR, una columna que el catálogo no tiene), en **una sola** llamada: la migración o la entidad de esas tablas, y, si hace falta, una consulta con varios `-c` sobre los registros del seed que vas a usar o copiar.
+3. **Si el seed base ya alcanza,** según el catálogo, para cada precondición sin dudas: no prepares nada y responde con `usar`. Un cambio detrás de un feature flag que el catálogo no muestra encendido nunca alcanza. Si dudas, no alcanza.
 
-4. **Un solo script SQL,** escrito en tu carpeta y corrido con `--stdin-file`, en una transacción (`BEGIN` … `COMMIT`):
+4. **Lo que necesitas saber, de una vez.** El catálogo dice las tablas, las columnas obligatorias y las relaciones, y la bitácora dónde está cada cosa: confía en ellos, no explores el esquema ni vuelvas a contar registros. Lo que falte (la configuración de la app, una tabla nueva del PR, una columna que el catálogo no tiene), en **una sola** llamada: la migración o la entidad de esas tablas, y, si hace falta, una consulta con varios `-c` sobre los registros del seed que vas a usar o copiar.
+
+5. **Un solo script SQL,** escrito en tu carpeta y corrido con `--stdin-file`, en una transacción (`BEGIN` … `COMMIT`):
    - Completa los registros que nombra el PR o que el seed ya tiene (el cliente de demo, los usuarios del seed) antes que inventar nuevos, así los pasos funcionan tal como están escritos.
    - Para un registro nuevo, copia la forma de uno del seed (`INSERT … SELECT` desde una fila parecida, cambiando lo que difiere): así quedan bien las columnas que no conoces, las claves y lo que la app calcula al guardar.
    - Fechas relativas a hoy (`now() - interval '3 days'`), no fechas fijas.
@@ -84,15 +86,17 @@ Deja listos los datos para que la persona pruebe este PR enseguida. Ya tiene la 
    
    Si falla, la transacción no deja nada a medias: corrige el script y córrelo entero otra vez.
 
-5. **La API, solo si el SQL no puede dejarlo coherente:** una contraseña que la app guarda con hash, un efecto al guardar fuera de la base (un archivo, una cola, un correo), o una tabla que el catálogo marca así. Entonces un solo script de shell, escrito en tu carpeta: el login como un usuario del seed y todos los `curl` juntos.
+6. **La API, solo si el SQL no puede dejarlo coherente:** una contraseña que la app guarda con hash, un efecto al guardar fuera de la base (un archivo, una cola, un correo), o una tabla que el catálogo marca así. Entonces un solo script de shell, escrito en tu carpeta: el login como un usuario del seed y todos los `curl` juntos.
 
-6. **Los feature flags.** Si el cambio está detrás de un feature flag o de otro interruptor guardado en los datos de la app (por tenant, por usuario, un ajuste), déjalo ENCENDIDO para el tenant y los usuarios de los logins del seed, aunque los pasos empiecen con él apagado: quien abre la preview quiere ver el cambio enseguida. Va en el mismo script; en «preparado» di que está encendido, para quién y cómo apagarlo. Un interruptor que solo vive en el entorno o en la configuración (una variable de entorno, un `.env`) no es un dato: no lo toques, y dilo en «noPreparado».
+7. **Los feature flags.** Si el cambio está detrás de un feature flag o de otro interruptor guardado en los datos de la app (por tenant, por usuario, un ajuste), déjalo ENCENDIDO para el tenant y los usuarios de los logins del seed, aunque los pasos empiecen con él apagado: quien abre la preview quiere ver el cambio enseguida. Va en el mismo script; en «preparado» di que está encendido, para quién y cómo apagarlo. Un interruptor que solo vive en el entorno o en la configuración (una variable de entorno, un `.env`) no es un dato: no lo toques, y dilo en «noPreparado».
 
-7. **Si la preview ya tenía sus datos** (la corrida te dice qué dejó una corrida anterior, y el diff es desde el commit en que estaba): el PR recibió commits nuevos. Agrega solo los datos que piden esos commits, sobre lo que ya hay: nunca borres ni rehagas lo que dejó la corrida anterior, y en tu salida lista solo lo que agregaste ahora.
+8. **Si la preview ya tenía sus datos** (la corrida te dice qué dejó una corrida anterior, y el diff es desde el commit en que estaba): el PR recibió commits nuevos. Agrega solo los datos que piden esos commits, sobre lo que ya hay: nunca borres ni rehagas lo que dejó la corrida anterior, y en tu salida lista solo lo que agregaste ahora.
 
-8. **Datos realistas.** Lo que creas termina en las capturas que lee el equipo: nombres, productos, teléfonos, direcciones y montos que encajan con el dominio, el país y el idioma de la app, como los del seed. Valores raros solo en el campo bajo prueba, cuando ese valor es lo que se prueba.
+9. **Datos realistas.** Lo que creas termina en las capturas que lee el equipo: nombres, productos, teléfonos, direcciones y montos que encajan con el dominio, el país y el idioma de la app, como los del seed. Valores raros solo en el campo bajo prueba, cuando ese valor es lo que se prueba.
 
-9. **La salida:** exactamente un objeto JSON, como tu último mensaje, y nada después: `{"usar": ["<solo si el seed base alcanzó y no preparaste nada: una línea por registro o usuario del seed con que probar el PR, en español, diciendo dónde encontrarlo — p. ej. \"Cliente Ejemplo: 14 catálogos, 3 vencidos\">"], "preparado": ["<una línea corta por cosa que dejaste lista, en español, con lo que quien prueba necesita: qué es y dónde encontrarla, sin consultas, ids internos ni cómo revertirlo — p. ej. \"Usuario de prueba (/usuarios/15) con 30 registros, 4 vencidos\">"], "noPreparado": ["<en español: datos que piden los pasos o el pedido y que no pudiste dejar listos, y por qué>"]}`. «noPreparado» es solo para datos que faltan, no para comprobaciones que no hiciste ni para casos que nadie pidió. Los arreglos vacíos valen.
+10. **Comprueba lo que entregas.** Antes de responder, prueba contra la API cada usuario, enlace o token que va en «preparado», como lo hará quien prueba: un login por usuario, y el endpoint que abre el enlace con su token. Todos los `curl` en un solo script, contra la URL de la app y con el tenant que ella usa. Uno que se gasta al usarlo (una activación, un enlace de un solo uso) se comprueba con lo que solo lo valida; si no hay cómo, crea otro igual, gasta ese y entrega el que no usaste. Si no pasa, corrige el dato y prueba otra vez; si sigue sin pasar, no va en «preparado»: va en «noPreparado», con lo que respondió la app.
+
+11. **La salida:** exactamente un objeto JSON, como tu último mensaje, y nada después: `{"usar": ["<solo si el seed base alcanzó y no preparaste nada: una línea por registro o usuario del seed con que probar el PR, en español, diciendo dónde encontrarlo — p. ej. \"Cliente Ejemplo: 14 catálogos, 3 vencidos\">"], "preparado": ["<una línea corta por cosa que dejaste lista, en español, con lo que quien prueba necesita: qué es y dónde encontrarla, sin consultas, ids internos ni cómo revertirlo — p. ej. \"Usuario de prueba (/usuarios/15) con 30 registros, 4 vencidos\">"], "noPreparado": ["<en español: datos que piden los pasos o el pedido y que no pudiste dejar listos, y por qué>"]}`. «noPreparado» es solo para datos que faltan, no para comprobaciones que no hiciste ni para casos que nadie pidió. Los arreglos vacíos valen.
 
     Si la corrida te dio la bitácora, aunque esté vacía, suma `"bitacora"` al mismo objeto: lo que aprendiste de la app para la próxima preview, solo lo que de verdad te costó encontrar (cómo insertar un dato que el seed no trae, una columna que la app calcula, un flag, la pantalla de lo que cambia el PR):
 
