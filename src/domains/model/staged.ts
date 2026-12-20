@@ -23,7 +23,12 @@ export interface StagedChange {
   closes: boolean;
   // Its internal review, done on this commit (#1220): null until it ran.
   review: { sha: string; failed: boolean; note: string } | null;
+  // Its presentation, on the commit the review ended on: what Archivos
+  // shows (the review domain's Presentation), or why it couldn't be made.
+  presentation: StagedPresentation | null;
 }
+
+export type StagedPresentation = { data: unknown } | { error: string };
 
 async function taskIdOf(db: Db, repo: string, target: WorkTarget, index: number): Promise<string> {
   const work = await lookupWork(db, repo, target);
@@ -82,7 +87,16 @@ export async function restage(db: Db, taskId: string, sha: string): Promise<void
 export async function markStagedReview(db: Db, taskId: string, review: { sha: string; failed: boolean; note: string }): Promise<void> {
   await db
     .updateTable('staged_changes')
-    .set({ reviewed_sha: review.sha, review_failed: review.failed, review_note: review.note, updated_at: sql`now()` })
+    .set({ reviewed_sha: review.sha, review_failed: review.failed, review_note: review.note, presentation: null, updated_at: sql`now()` })
+    .where('task_id', '=', taskId)
+    .execute();
+}
+
+// Its presentation, made on the commit its review ended on.
+export async function markStagedPresentation(db: Db, taskId: string, presentation: StagedPresentation): Promise<void> {
+  await db
+    .updateTable('staged_changes')
+    .set({ presentation: JSON.stringify(presentation), updated_at: sql`now()` })
     .where('task_id', '=', taskId)
     .execute();
 }
@@ -118,12 +132,17 @@ function fromRow(r: Row): StagedChange {
     body: r.body,
     closes: r.closes,
     review: r.reviewed_sha === null ? null : { sha: r.reviewed_sha, failed: r.review_failed, note: r.review_note ?? '' },
+    presentation: (r.presentation as StagedPresentation | null) ?? null,
   };
 }
 
 // Whether it still needs its internal review before going out: only a
 // change with a pull request asked for, and not on the commit it has now.
-export const reviewDue = (staged: StagedChange): boolean => staged.title !== null && staged.review?.sha !== staged.sha;
+// Then its presentation, once reviewed, unless the review didn't run.
+export const reviewDue = (staged: StagedPhaseOf): boolean => staged.title !== null && (staged.review?.sha !== staged.sha || presentationDue(staged));
+
+export const presentationDue = (staged: StagedPhaseOf): boolean =>
+  staged.title !== null && staged.review?.sha === staged.sha && !staged.review.failed && staged.presentation === null;
 
 // The same, by the work as the tick names it.
 export async function stagedFor(db: Db, repo: string, target: WorkTarget): Promise<StagedChange[]> {
@@ -134,4 +153,26 @@ export async function stagedFor(db: Db, repo: string, target: WorkTarget): Promi
 
 export async function dropStaged(db: Db, taskId: string): Promise<void> {
   await db.deleteFrom('staged_changes').where('task_id', '=', taskId).execute();
+}
+
+type StagedPhaseOf = Pick<StagedChange, 'title' | 'sha' | 'review' | 'presentation'>;
+
+// Where it stands, for the planner and the tablero: still to be reviewed
+// (and presented), or ready to go out.
+export const stagedPhase = (staged: StagedPhaseOf): 'review' | 'publish' => (reviewDue(staged) ? 'review' : 'publish');
+
+// The same, from its row's columns, for a read that joins it.
+export function stagedPhaseOfRow(r: {
+  title: string | null;
+  sha: string;
+  reviewed_sha: string | null;
+  review_failed: boolean;
+  presentation: unknown;
+}): 'review' | 'publish' {
+  return stagedPhase({
+    title: r.title,
+    sha: r.sha,
+    review: r.reviewed_sha === null ? null : { sha: r.reviewed_sha, failed: r.review_failed, note: '' },
+    presentation: (r.presentation as StagedPresentation | null) ?? null,
+  });
 }

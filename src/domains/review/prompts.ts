@@ -8,7 +8,7 @@ import { isFixCommentsRequest } from '@platform/commands/mentions.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
 import { describeMention, fence, fenceBlock, repoUrl, THREAD_REPLY_MAX } from '@platform/agents/prompts.js';
 import { loadReviewCriteria } from './criteria.js';
-import type { BotThread, GeneralComment, ReviewCriteria, ReviewFinding, ReviewThread } from './types.js';
+import type { BotThread, GeneralComment, ReviewCriteria, ReviewFinding, ReviewThread, StagedRun } from './types.js';
 import { reviewCode } from './code.js';
 import { FINDINGS_JSON_CONTRACT } from './output.js';
 import { renderCombinedAgentPrompt } from './render.js';
@@ -40,7 +40,7 @@ export type ReviewTask =
       workId?: string;
       prNumber: number;
       findings: ReviewFinding[];
-      staged?: { taskId: string; branch: string };
+      staged?: { taskId: string; branch: string; sliceIndex: number };
     }
   // From a person, on ronin's PR or on someone else's: what they asked from
   // the tablero and the open review threads (#995). Each answered where it
@@ -75,8 +75,10 @@ export type ReviewTask =
       type: 'review-pr';
       decide: 'person' | 'agent';
       prNumber: number;
-      // A change ronin staged, before it has a PR (#1220): prNumber is 0.
+      // A change ronin staged, before it has a PR (#1220): prNumber is 0,
+      // and its run is recorded under its work and part (`run`).
       staged?: boolean;
+      run?: StagedRun;
       headRefName: string;
       headSha: string;
       baseRefName: string;
@@ -316,12 +318,26 @@ function stagedFixes(taskId: string): RunStage {
   };
 }
 
+// A run on a staged change (#1220) has no PR: it's recorded under its work and its part.
+function stagedRun(task: ReviewTask): Partial<AgentTask> {
+  if (task.type === 'fix-findings' && task.from === 'agent' && task.staged) return { prNumber: undefined, sliceIndex: task.staged.sliceIndex };
+  if (task.type === 'review-pr' && task.staged) return { prNumber: undefined, ...task.run };
+
+  return {};
+}
+
 export function reviewTask(task: ReviewTask): AgentTask & ReviewTask {
   // The run's record knows the task by the GitHub issue's number, when it
   // has one, and by its work (B6b).
   const number = 'issueNumber' in task ? task.issueNumber : undefined;
   const work = 'issueKey' in task && task.issueKey ? { workKey: task.issueKey } : {};
-  return { ...task, ...(number === null ? { issueNumber: undefined } : {}), ...work, prepare: () => buildReviewTask(task) } as AgentTask & ReviewTask;
+  return {
+    ...task,
+    ...(number === null ? { issueNumber: undefined } : {}),
+    ...work,
+    ...stagedRun(task),
+    prepare: () => buildReviewTask(task),
+  } as AgentTask & ReviewTask;
 }
 
 async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {

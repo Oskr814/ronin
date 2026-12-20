@@ -106,7 +106,9 @@ export { setWorkBase, workBase, workBaseOf, type WorkBase } from './work-base.js
 export {
   describeStaged,
   dropStaged,
+  markStagedPresentation,
   markStagedReview,
+  presentationDue,
   restage,
   reviewDue,
   stageChange,
@@ -114,5 +116,7 @@ export {
   stagedById,
   stagedFor,
   stagedOf,
+  stagedPhase,
+  stagedPhaseOfRow,
   type StagedChange,
 } from './staged.js';

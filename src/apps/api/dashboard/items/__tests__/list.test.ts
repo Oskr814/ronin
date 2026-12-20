@@ -323,6 +323,24 @@ describe('buildItems', () => {
     expect(item.note).toBe(prNote(gh.prs[0]));
   });
 
+  it('keeps a slice done and not yet published as work going on, not one to start (#1220)', () => {
+    // Arrange
+    const slices = [
+      { index: 0, title: 'Reserva en el modelo', checked: false, prNumber: null, staged: 'review' as const },
+      { index: 1, title: 'Validar al confirmar', checked: false, prNumber: null },
+    ];
+    const single = [{ index: 0, title: 'Reserva en el modelo', checked: false, prNumber: null, staged: 'review' as const }];
+
+    // Act
+    const [item] = buildItems([REPO], [], [github({ issues: [{ ...ISSUE_879, slices }], prs: [] })]);
+    const [alone] = buildItems([REPO], [], [github({ issues: [{ ...ISSUE_879, slices: single }], prs: [] })]);
+
+    // Assert
+    expect(item.note).toBe('en curso');
+    expect(item.slices!.map((s) => s.staged ?? null)).toEqual(['review', null]);
+    expect(alone.note).toBe('en curso');
+  });
+
   it('marks it running while one of its runs is, and keeps its last run', () => {
     const [item] = buildItems([REPO], [run({ issueNumber: 879, state: 'running', runId: 'live' })], [github({ issues: [ISSUE_879] })]);
     expect(item).toMatchObject({ status: 'running', runs: 1, lastRun: { runId: 'live' } });

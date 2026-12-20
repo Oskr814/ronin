@@ -5,10 +5,13 @@ import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
-import { dropStaged, reviewDue, stagedById, stagedFor, type StagedChange } from '@domains/model/staged.js';
+import { dropStaged, presentationDue, reviewDue, stagedById, stagedFor, type StagedChange } from '@domains/model/staged.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import { recordStagedReview, reviewStaged } from '@domains/review/internal.js';
+import { presentOwnPr } from '@domains/review/present/own.js';
+import { keepStagedPresentation, presentStaged } from '@domains/review/present/staged.js';
+import type { Presentation } from '@domains/review/present/types.js';
 import { keyOf, setState, targetOf } from '../work.js';
 
 // ronin publishes what a task's run staged (#1220): the branch, pushed
@@ -17,7 +20,8 @@ import { keyOf, setState, targetOf } from '../work.js';
 // as a run that pushed and stopped left it before. What the repository
 // refuses blocks the work, with why: a person has to do something.
 // A pull request goes out reviewed: ronin's internal review runs first, on
-// the staged commit, and its fixes stay staged too (reviewStaged).
+// the staged commit, and its fixes stay staged too (reviewStaged). Then its
+// presentation, with its findings, so the PR opens with them (presentStaged).
 
 const nameOf = (issue: TrackingIssue) => (issue.number !== null ? `#${issue.number}` : (issue.work?.key ?? 'el trabajo'));
 
@@ -29,8 +33,11 @@ export async function publishWork(issue: TrackingIssue): Promise<boolean> {
   for (const found of await stagedFor(getDb(), activeRepo().productRepo, targetOf(issue))) {
     let staged = found;
     if (reviewDue(staged)) {
+      const work = { number: issue.number, key: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) };
       try {
-        await reviewStaged({ number: issue.number, key: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) }, staged);
+        if (staged.review?.sha !== staged.sha) await reviewStaged(work, staged);
+        staged = (await stagedById(getDb(), staged.taskId)) ?? staged;
+        if (presentationDue(staged)) await presentStaged(work, staged);
       } catch (error) {
         if (!isQuotaWait(error)) throw error;
         logQuotaWait(`review de ${staged.branch} antes de publicarla`, error);
@@ -83,12 +90,21 @@ export async function publishStaged(issue: TrackingIssue, staged: StagedChange):
       await recordStagedReview(opened.number, staged.review).catch((error) =>
         log.error(`${nameOf(issue)}: no se pudo anotar la review interna en #${opened.number}`, error),
       );
+    await presented(opened.number, staged).catch((error) => log.error(`${nameOf(issue)}: no se pudo dejar la presentación de #${opened.number}`, error));
   } else log.info(`${nameOf(issue)}: subida la rama de la parte ${staged.position}, sin pull request pedido`);
 
   await git(['update-ref', '-d', stagedRef(branch)]).catch(() => {});
   await dropStaged(getDb(), staged.taskId);
 
   return true;
+}
+
+// The presentation made before publishing, under its PR; without one (it
+// failed, the review didn't run), asked for now, as it was before.
+async function presented(pr: number, staged: StagedChange): Promise<void> {
+  const made = staged.review?.sha === staged.sha && staged.presentation && 'data' in staged.presentation ? (staged.presentation.data as Presentation) : null;
+  if (made) await keepStagedPresentation(pr, staged, made);
+  else await presentOwnPr(pr, staged.sha);
 }
 
 // What the repository said, for a person.

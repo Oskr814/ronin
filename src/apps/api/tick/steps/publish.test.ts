@@ -21,6 +21,7 @@ const dropStaged = vi.fn(async (..._args: unknown[]) => {});
 const model = vi.hoisted(() => ({ staged: [] as unknown[], after: null as unknown }));
 vi.mock('@domains/model/staged.js', async (importOriginal) => ({
   reviewDue: (await importOriginal<typeof import('@domains/model/staged.js')>()).reviewDue,
+  presentationDue: (await importOriginal<typeof import('@domains/model/staged.js')>()).presentationDue,
   dropStaged: (...args: unknown[]) => dropStaged(...args),
   stagedFor: async () => model.staged,
   stagedById: async () => model.after,
@@ -40,6 +41,15 @@ vi.mock('../work.js', () => ({
   targetOf: (i: TrackingIssue) => i.number,
   keyOf: (i: TrackingIssue) => `northwind/shoppingcart#${i.number}`,
 }));
+
+const presentStaged = vi.fn(async (..._args: unknown[]) => {});
+const keepStagedPresentation = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('@domains/review/present/staged.js', () => ({
+  presentStaged: (...args: unknown[]) => presentStaged(...args),
+  keepStagedPresentation: (...args: unknown[]) => keepStagedPresentation(...args),
+}));
+const presentOwnPr = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('@domains/review/present/own.js', () => ({ presentOwnPr: (...args: unknown[]) => presentOwnPr(...args) }));
 
 const { publishStaged, publishWork, refusal } = await import('./publish.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
@@ -77,6 +87,7 @@ async function setup() {
     body: 'Cuerpo',
     closes: true,
     review: null,
+    presentation: null,
   };
 
   return { origin, sha, staged };
@@ -138,7 +149,7 @@ describe('publishing what a run staged (#1220)', () => {
     expect(openChange).not.toHaveBeenCalled();
   });
 
-  it('reviews it before publishing, and records the review on its pull request once open', async () => {
+  it('reviews and presents it before publishing, and records both on its pull request once open', async () => {
     // Arrange
     const { origin, staged } = await setup();
     // The fix, an amend of the staged commit.
@@ -146,6 +157,8 @@ describe('publishing what a run staged (#1220)', () => {
     const review = { sha: fixed, failed: false, note: '1 hallazgo atendido' };
     model.staged = [staged];
     model.after = { ...staged, sha: fixed, body: 'Cuerpo\n\n## Preguntas', review };
+    const data = { summary: ['Suma el IVA'], files: [], findings: [], questions: [], dropped: [] };
+    presentStaged.mockImplementationOnce(async () => void (model.after = { ...(model.after as object), presentation: { data } }));
 
     // Act
     const done = await publishWork(ISSUE);
@@ -156,6 +169,23 @@ describe('publishing what a run staged (#1220)', () => {
     expect(await git(origin, 'rev-parse', 'refs/heads/ronin/9/slice-1')).toBe(fixed);
     expect(openChange).toHaveBeenCalledWith(9, 0, expect.objectContaining({ body: 'Cuerpo\n\n## Preguntas' }));
     expect(recordStagedReview).toHaveBeenCalledWith(52, review);
+    expect(presentStaged).toHaveBeenCalledWith({ number: 9, key: 'northwind/shoppingcart#9' }, expect.objectContaining({ sha: fixed }));
+    expect(keepStagedPresentation).toHaveBeenCalledWith(52, expect.objectContaining({ sha: fixed }), data);
+    expect(presentOwnPr).not.toHaveBeenCalled();
+  });
+
+  it('opens one whose presentation could not be made, and asks for it then, as before', async () => {
+    // Arrange
+    const { staged } = await setup();
+    const review = { sha: staged.sha, failed: false, note: 'Sin hallazgos para atender' };
+
+    // Act
+    const done = await publishStaged(ISSUE, { ...staged, review, presentation: { error: 'el agente no respondió' } });
+
+    // Assert
+    expect(done).toBe(true);
+    expect(keepStagedPresentation).not.toHaveBeenCalled();
+    expect(presentOwnPr).toHaveBeenCalledWith(52, staged.sha);
   });
 
   it('leaves it staged, unpublished, while there is no quota to review it', async () => {

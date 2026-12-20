@@ -1032,6 +1032,8 @@ export interface StagedChangesTable {
   reviewed_sha: string | null;
   review_failed: ColumnType<boolean, boolean | undefined, boolean>;
   review_note: string | null;
+  // Its presentation, on the reviewed commit: { data } or { error }.
+  presentation: ColumnType<unknown, string | null | undefined, string | null>;
   staged_at: Created;
   updated_at: Stamp;
 }

@@ -8,7 +8,7 @@ import type { Action, Counters, PlannerDeps } from '../types.js';
 import { planWork } from '../planner.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
-import { describeStaged, markStagedReview, restage, stageChange, stageCommit, stagedById, stagedOf } from '@domains/model/staged.js';
+import { describeStaged, markStagedPresentation, markStagedReview, restage, stageChange, stageCommit, stagedById, stagedOf } from '@domains/model/staged.js';
 
 // The planner against a real Postgres and the fake code host: what it reads
 // of a work and what it decides from it.
@@ -154,7 +154,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'quota' }]);
   });
 
-  it("keeps what the review's fixes leave on a staged change, and publishes it once reviewed, without quota (#1220)", async () => {
+  it("keeps what the review's fixes leave on a staged change, and publishes it once reviewed and presented, without quota (#1220)", async () => {
     // Arrange
     await addTask(1, 'pending');
     await stageCommit(db, REPO, 12, 0, { sha: 'a1', branch: 'ronin/12/slice-1', base: 'main', lease: 'r0', closes: false });
@@ -163,6 +163,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     await restage(db, taskId, 'b2');
     await describeStaged(db, taskId, { body: 'Cuerpo\n\n## Preguntas' });
     await markStagedReview(db, taskId, { sha: 'b2', failed: false, note: '1 hallazgo atendido' });
+    const reviewed = await planWork(deps(), 12);
+    await markStagedPresentation(db, taskId, { data: { summary: ['Suma el IVA'] } });
 
     // Act
     const planned = await planWork(deps({ quota: async () => false }), 12);
@@ -174,7 +176,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
       title: 'Parte 1',
       body: 'Cuerpo\n\n## Preguntas',
       review: { sha: 'b2', failed: false, note: '1 hallazgo atendido' },
+      presentation: { data: { summary: ['Suma el IVA'] } },
     });
+    // Reviewed, its presentation is still to be made, with quota.
+    expect(reviewed?.snapshot.tasks.map((t) => t.staged)).toEqual(['review']);
     expect(planned?.snapshot.tasks.map((t) => t.staged)).toEqual(['publish']);
     expect(planned?.actions).toEqual([{ kind: 'publish' }]);
   });
