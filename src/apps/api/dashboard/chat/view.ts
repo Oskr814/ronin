@@ -8,16 +8,16 @@ import { PERM_REFUSAL } from '@domains/access/visible.js';
 import type { Access } from '@domains/access/types.js';
 import { isCommand } from '@domains/chat/constants.js';
 import { skillPlace, skillsFor } from '@domains/chat/skills.js';
-import { getSession, listMessages, unreadFor, workingOn } from '@domains/chat/store.js';
+import { getSession, lastChoice, listMessages, unreadAmong, unreadFor, workingOn } from '@domains/chat/store.js';
 import { listCards, type ChatAction } from '@domains/chat/actions/store.js';
 import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/types.js';
 import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
 import { chatModelName, modelsOf } from './models.js';
-import { findingsLeftOfMessage } from './analysis-note.js';
-import { marksOfConversation, type AnswerMark } from '@domains/review/findings/answers.js';
-import { previewFailureOf } from './preview-failed.js';
-import type { ChatMessageView, ChatOptions, ChatSessionView, ChatView } from './types.js';
+import { marksOfConversation } from '@domains/review/findings/answers.js';
+import { shown, withMarks, type Talk } from './talk.js';
+import { listedIn, readMessageId, threadTalk, threadView, type ThreadPlace } from './thread.js';
+import type { ChatOptions, ChatSessionView, ChatView } from './types.js';
 
 // A conversation as whoever asks sees it: its messages, their own session
 // of ronin and what they can choose. One nobody wrote in yet looks the
@@ -35,42 +35,17 @@ export interface Viewed {
   fork?: boolean;
   // An item's, before anybody wrote: the item and the ones its conversation will be under.
   items?: string[];
+  // A spec's or one of its parts' (#1209): the chat is all of theirs.
+  thread?: ThreadPlace | null;
 }
 
-function shown(conversation: string, m: ChatMessage): ChatMessageView {
-  const preview = previewFailureOf(m);
-  const findings = findingsLeftOfMessage(m);
-
-  return {
-    id: String(m.n),
-    n: m.n,
-    author: m.author ?? 'ronin',
-    login: m.author,
-    fromAgent: m.kind !== 'person',
-    at: m.createdAt,
-    // A skill asked for shows as it was written: «/review-pr» and the rest.
-    text: m.kind === 'person' && m.skill ? [`/${m.skill}`, m.text].filter(Boolean).join(' ') : m.text,
-    status: m.status,
-    replyTo: m.replyTo,
-    ...(m.steps.length ? { steps: m.steps } : {}),
-    // Never where a file is kept; one already deleted doesn't open.
-    ...(m.attachments.length
-      ? { files: m.attachments.map(({ name, size, path }, i) => ({ name, size, ...(path ? { href: `/api/chat/${conversation}/files/${m.n}/${i}` } : {}) })) }
-      : {}),
-    ...(m.mode ? { mode: m.mode } : {}),
-    ...(m.skill ? { skill: m.skill } : {}),
-    ...(m.refs.length ? { refs: m.refs } : {}),
-    ...(m.card ? { card: m.card } : {}),
-    ...(preview ? { preview } : {}),
-    ...(findings ? { findings } : {}),
-  };
-}
-
-export function changeOf({ kind, branch, change, fork }: Viewed, canWrite: boolean): ChatOptions['change'] {
+export function changeOf({ kind, branch, change, fork, thread }: Viewed, canWrite: boolean): ChatOptions['change'] {
   if (!canWrite) return { allowed: false, reason: PERM_REFUSAL.acciones };
   // In the open branch's workshop, as the PR's companion changes it.
   if (branch !== null) return { allowed: true, reason: null };
   if (fork) return { allowed: false, reason: 'Su rama es de un fork.' };
+  // In a spec's chat (#1209) a question is answered, and a change is proposed for the part in progress.
+  if (thread?.here.state === 'merged') return { allowed: false, reason: 'Esta parte ya se mergeó.' };
   if (kind === 'workspace') return { allowed: false, reason: 'Solo en un issue o en un cambio con rama.' };
 
   return { allowed: false, reason: change ? 'Su rama ya no está abierta.' : 'Este issue todavía no tiene rama.' };
@@ -89,14 +64,17 @@ export async function sessionOf(db: Db, viewed: Viewed, login: string, canWrite:
   // The workspace's model may be a size (large): by the agent's name, as `options.models` and its process say it.
   const defaults = async () => ({ model: await chatModelName(agentModelFor('chat'), entry), effort: agentEffortFor('chat') });
   const own = await (entry ? withActiveRepo(entry, defaults) : defaults());
+  // One of a spec's chat nobody wrote in yet starts with what they chose in the others (#1209).
+  const others = viewed.thread?.conversations.map((c) => c.id) ?? [];
+  const chosen = session?.model || session?.effort || session?.mode ? session : await lastChoice(db, others, login);
   const measured = session && session.contextUsed !== null && session.contextWindow !== null;
 
   return {
     // Cambiar unless they chose Preguntar (#1160). Where ronin can't change
     // the branch, or there's none any more, whatever they chose.
-    mode: changeOf(viewed, canWrite).allowed ? (session?.mode ?? 'change') : 'ask',
-    model: session?.model ?? own.model,
-    effort: session?.effort ?? own.effort,
+    mode: changeOf(viewed, canWrite).allowed ? (chosen?.mode ?? 'change') : 'ask',
+    model: chosen?.model ?? own.model,
+    effort: chosen?.effort ?? own.effort,
     context: measured ? { used: session.contextUsed!, window: session.contextWindow! } : null,
     working,
     waiting: session?.waiting?.text ?? null,
@@ -113,20 +91,8 @@ function cardsAmong(cards: ChatAction[], messages: ChatMessage[], more: boolean,
     .map((card) => chatActionView(card, login));
 }
 
-// The marks an answer left on the code (#1149, part 5), under ronin's last message answering that question.
-function withMarks(messages: ChatMessageView[], marked: Map<number, AnswerMark[]>): ChatMessageView[] {
-  if (!marked.size) return messages;
-
-  const last = new Map<number, string>();
-  for (const m of messages) if (m.fromAgent && m.replyTo !== null && marked.has(m.replyTo)) last.set(m.replyTo, m.id);
-
-  return messages.map((m) =>
-    m.replyTo !== null && last.get(m.replyTo) === m.id ? { ...m, marks: { answerTo: m.replyTo, marks: marked.get(m.replyTo)! } } : m,
-  );
-}
-
 // What's said in a conversation, as `login` sees it: a page of its messages, and the cards among them.
-export type Talk = Pick<ChatView, 'messages' | 'actions' | 'more'>;
+export type { Talk };
 
 export async function talkOf(db: Db, conversation: Conversation | null, login: string, before?: number): Promise<Talk> {
   if (!conversation) return { messages: [], actions: [], more: false };
@@ -146,13 +112,15 @@ export async function talkOf(db: Db, conversation: Conversation | null, login: s
   };
 }
 
-export async function viewOf(db: Db, viewed: Viewed, login: string, access: Access, before?: number): Promise<ChatView> {
+export async function viewOf(db: Db, viewed: Viewed, login: string, access: Access, before?: string): Promise<ChatView> {
   const { conversation, entry } = viewed;
+  const thread = viewed.thread ?? null;
   const canWrite = entry !== null && can(access, entry.productRepo, 'acciones');
-  const items = [...new Set([...(conversation?.items ?? []), ...(viewed.items ?? [])])];
-  const [talk, unread, session, models, blocked] = await Promise.all([
-    talkOf(db, conversation, login, before),
-    conversation ? unreadFor(db, conversation.id, login) : false,
+  const items = [...new Set([...(conversation?.items ?? []), ...(viewed.items ?? []), ...(thread ? [thread.spec.item] : [])])];
+  const [talk, unread, frame, session, models, blocked] = await Promise.all([
+    thread ? threadTalk(db, thread, login, readMessageId(before)) : talkOf(db, conversation, login, Number(before) || undefined),
+    thread ? unreadAmong(db, listedIn(thread), login) : conversation ? unreadFor(db, conversation.id, login) : false,
+    thread && entry ? threadView(db, entry.productRepo, thread, login) : null,
     sessionOf(db, viewed, login, canWrite),
     modelsOf(entry),
     viewed.kind === 'item' ? blockedOf(access, entry?.productRepo ?? null, items) : null,
@@ -165,6 +133,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     repo: entry?.productRepo ?? null,
     branch: viewed.branch,
     canWrite,
+    ...(frame ? { thread: frame } : {}),
     ...talk,
     blocked,
     unread,

@@ -1,6 +1,7 @@
 import type { AnswerMark } from '@domains/review/findings/answers.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import type { PrototypeRefShown } from '@ui/components/conversation/ref-label.js';
+import type { PartState } from '@domains/chat/parts.js';
 import type { ChatCard, ChatMode, ChatRef, ConversationKind, HistoryEntry } from '@domains/chat/types.js';
 
 export type { ChatRef, CommentRef, PreviewElement, PreviewRef } from '@domains/chat/types.js';
@@ -20,7 +21,9 @@ export interface ChatView {
   // The branch ronin may change from here; null while there's none.
   branch: string | null;
   canWrite: boolean;
-  // Oldest first; `more`: there are earlier ones (`?before=<n>` of the first).
+  // A spec and its parts have one chat (#1209): its messages are all of theirs, but for what's folded.
+  thread?: ChatThreadView;
+  // Oldest first; `more`: there are earlier ones (`?before=<n>` of the first; in a spec's, its `id`).
   messages: ChatMessageView[];
   // ronin's cards (#1081): each after the message that asked for it, by `after` and `at`.
   actions: ChatActionView[];
@@ -30,6 +33,49 @@ export interface ChatView {
   unread: boolean;
   session: ChatSessionView;
   options: ChatOptions;
+}
+
+// The chat of a spec and its parts (#1209).
+export interface ChatThreadView {
+  // The spec's page and title: the chat's, whichever of its pages is open.
+  item: string;
+  title: string;
+  // How many parts it has.
+  total: number;
+  // The part of the page open, and the one in progress, by `key`.
+  here: string;
+  current: string | null;
+  // The spec first.
+  parts: ChatPartView[];
+  // Every conversation it's made of: what the bus names when one changes.
+  conversations: string[];
+}
+
+export interface ChatPartView {
+  // `spec`, or its number.
+  key: string;
+  // «Parte 2».
+  name: string;
+  title: string;
+  // «en curso», «mergeada», «espera la parte 2».
+  says: string;
+  state: PartState;
+  // Its change is open.
+  open: boolean;
+  // Folded at the start of the chat.
+  closed: boolean;
+  // The item its page opens; null while it has none.
+  page: string | null;
+  items: string[];
+  // How many messages it folds.
+  messages: number;
+}
+
+// GET /api/chat/part: a closed part, unfolded.
+export interface ChatPartRead {
+  summary: string | null;
+  messages: ChatMessageView[];
+  actions: ChatActionView[];
 }
 
 // A blocked work, as the head of its page says it, and its kind (BlockCause): what ronin asks for.
@@ -53,6 +99,9 @@ export interface ChatMessageView extends Message {
   login: string | null;
   // Whose session answers: ronin's answer to each person.
   replyTo: number | null;
+  // In a spec's chat (#1209), the conversation it's in and the part it was written from.
+  conversation?: string;
+  part?: string;
   mode?: ChatMode;
   skill?: string;
   refs?: ShownRef[];

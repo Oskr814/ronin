@@ -2642,6 +2642,105 @@ details.ev-box .tc {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* A spec's chat is one (#1209): its title, whichever of its pages is open. */
+.ctx-title {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  padding-left: var(--s-1);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ctx-title span {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* Its parts that closed, a flat line each. They stay above while there's
+   room: the messages grow from the box and push them out of view. */
+.ctx .cv > .chat:has(> .chat-parts) {
+  display: flex;
+  flex-direction: column;
+}
+.chat-parts {
+  display: grid;
+  margin-bottom: auto;
+}
+.chat-part > .r {
+  display: flex;
+  align-items: center;
+  margin: 0 calc(-1 * var(--s-2));
+  font-size: 12.5px;
+}
+.chat-part .fold {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 10px 14px minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: center;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 6px;
+  text-align: left;
+  color: var(--ink-2);
+}
+.chat-part .fold:hover,
+.chat-part .go:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.chat-part .chev {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.4;
+}
+.chat-part .fold[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.chat-part .t {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-part .c {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chat-part .go {
+  padding: var(--s-1) var(--s-2);
+  border-radius: 6px;
+  color: var(--run);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.chat-part > .in {
+  display: grid;
+  gap: var(--s-5);
+  padding: var(--s-3) 0 var(--s-5);
+}
+.chat-part .sum {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.chat-part .sum > .md {
+  display: inline;
+  font-size: inherit;
+}
+.chat-part .sum > .md > p:first-child {
+  display: inline;
+}
+.chat-mark.now b {
+  min-width: 0;
+  max-width: 85%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--run);
+}
 .ctx-scroll {
   overflow: auto;
   min-height: 0;
@@ -2692,6 +2791,7 @@ details.ev-box .tc {
   gap: var(--s-2);
   padding-bottom: var(--s-3);
   background: var(--bg);
+  container: chat-foot / inline-size;
 }
 .ctx-foot > .chat-composer {
   position: static;
@@ -2709,8 +2809,19 @@ details.ev-box .tc {
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.cmeta .sp {
+/* In a narrow column the page gives way, cut with an ellipsis: the model,
+   the mode and the context's ring stay whole. */
+.cmeta > * {
+  flex: none;
+}
+.cmeta > .sp {
   flex: 1;
+}
+.cmeta > .at,
+.cmeta > .at .cmeta-m {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .cmeta .cmi {
   display: inline-flex;
@@ -2735,6 +2846,19 @@ details.ev-box .tc {
   stroke-linejoin: round;
   color: var(--muted);
 }
+.cmeta .at svg.ghi {
+  fill: currentColor;
+  stroke: none;
+}
+.cmeta .at svg.ghi.open {
+  color: var(--gh-open);
+}
+.cmeta .at svg.ghi.done {
+  color: var(--gh-done);
+}
+.cmeta .at svg.ghi.closed {
+  color: var(--gh-closed);
+}
 .cmeta .cbtn {
   padding: 2px var(--s-2);
   border-radius: 6px;
@@ -2746,6 +2870,23 @@ details.ev-box .tc {
 }
 .cmeta .ef {
   color: var(--muted);
+}
+/* What each menu says anyway goes first, so the part's name fits. */
+@container chat-foot (max-width: 430px) {
+  .cmeta .ef,
+  .cmeta .at .says {
+    display: none;
+  }
+}
+@container chat-foot (max-width: 340px) {
+  .cmeta .at .tot {
+    display: none;
+  }
+}
+@container chat-foot (max-width: 290px) {
+  .cmeta .at .chev {
+    display: none;
+  }
 }
 .mpill {
   display: inline-flex;
@@ -2847,6 +2988,21 @@ details.ev-box .tc {
 .cpop.cmenu button[aria-checked='true'] b::after {
   content: ' ✓';
   color: var(--ok);
+}
+/* A spec's parts (#1209): how each one stands, with its icon. */
+.cpop.parts .d {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.cmeta .cpop svg.ghi {
+  width: 12px;
+  height: 12px;
+}
+.cmeta .cmi svg.chev {
+  width: 12px;
+  height: 12px;
+  transform: none;
 }
 .cpop h5 {
   margin: var(--s-2) var(--s-3) 2px;

@@ -17,6 +17,7 @@ import { NOT_A_FAILURE, retryPreview } from './preview-failed.js';
 import { MISSING, send } from './send.js';
 import { chooseFor, sessionChoice } from './session.js';
 import type { ChatHistory } from './types.js';
+import { readMessageId, readPart } from './thread.js';
 import { viewOf, type Viewed } from './view.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 
@@ -24,7 +25,8 @@ import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 //   GET  /api/chat?item=<id>            the item's conversation; one nobody wrote in yet, empty
 //   GET  /api/chat?conversation=<id>    a conversation by its id
 //   GET  /api/chat                      a new one in the workspace, empty
-//        &before=<n>                    the messages before that one
+//        &before=<n>                    the messages before that one; in a spec's (#1209), its id
+//   GET  /api/chat/part?item=<id>&part=<key>  a closed part of a spec's chat, unfolded
 //   GET  /api/chat/history?before=<id>  the person's own in the workspace, the last used first
 //   POST /api/chat/messages             { clientId, text?, refs?, pageUrl?, files?, item | conversation }
 //                                       a message; with neither of the last two, in a new one of the workspace
@@ -47,6 +49,9 @@ const NOT_THERE = { error: MISSING } as const;
 const MAX_BODY = 1024;
 
 const positive = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : undefined);
+
+// The first message shown: its number, or in a spec's chat its conversation's too.
+const firstShown = (value: string | undefined): string | undefined => (positive(value) !== undefined || readMessageId(value) ? value : undefined);
 
 const viewer = (c: Context<DashboardEnv>): Viewer => ({ access: c.env.access, login: c.env.session.login });
 
@@ -83,7 +88,14 @@ export function chatRoutes({ wake }: { wake?: Wake } = {}) {
       const what = await asked(c, db);
       if (!what) return c.json(NOT_THERE, 404);
 
-      return c.json(await viewOf(db, what, c.env.session.login, c.env.access, positive(c.req.query('before'))), 200);
+      return c.json(await viewOf(db, what, c.env.session.login, c.env.access, firstShown(c.req.query('before'))), 200);
+    })
+    .get('/part', async (c) => {
+      const db = getDb();
+      const what = await itemViewed(viewer(c), db, c.req.query('item') ?? '');
+      const read = what?.thread && what.entry && (await readPart(db, what.entry.productRepo, what.thread, c.req.query('part') ?? '', c.env.session.login));
+
+      return read ? c.json(read, 200) : c.json(NOT_THERE, 404);
     })
     .get('/history', async (c) => {
       const db = getDb();

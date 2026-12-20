@@ -4,7 +4,7 @@ import { DomainError } from '@platform/errors.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
-import { chooseSession, openConversation, startConversation } from '@domains/chat/store.js';
+import { chooseSession, getConversation, openConversation, startConversation } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
 import { MISSING } from './send.js';
 import type { ChatOptions, ChatSessionChosen } from './types.js';
@@ -88,11 +88,17 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
 
   const effort = asked.effort ?? (asked.model !== undefined && chosen ? effortFor(chosen, now.effort) : undefined);
   const conversation = await place.open();
-  await chooseSession(db, conversation, who.login, {
+  const choice = {
     ...(asked.mode !== undefined ? { mode: asked.mode } : {}),
     ...(asked.model !== undefined ? { model: asked.model } : {}),
     ...(effort !== undefined && effort !== now.effort ? { effort } : {}),
-  });
+  };
+  await chooseSession(db, conversation, who.login, choice);
+  // A spec's chat is one (#1209): the same in all of its parts.
+  for (const other of place.viewed.thread?.conversations ?? []) {
+    const found = other.id === conversation.id ? null : await getConversation(db, other.id);
+    if (found) await chooseSession(db, found, who.login, choice);
+  }
 
   return { conversation: conversation.id, session: await sessionOf(db, { ...place.viewed, conversation }, who.login, true) };
 }

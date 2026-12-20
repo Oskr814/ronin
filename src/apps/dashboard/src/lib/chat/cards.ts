@@ -18,7 +18,7 @@ function keep(item: string | null, card: ChatActionView): void {
     if (!c) return c;
     const had = c.actions ?? [];
 
-    return { ...c, actions: had.some((a) => a.id === card.id) ? had.map((a) => (a.id === card.id ? card : a)) : [...had, card] };
+    return { ...c, actions: had.some((a) => a.id === card.id) ? had.map((a) => (a.id === card.id ? { ...a, ...card } : a)) : [...had, card] };
   });
 }
 
