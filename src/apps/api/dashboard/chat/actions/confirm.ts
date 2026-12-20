@@ -7,6 +7,7 @@ import { seen } from '../viewed.js';
 import { checkChatAction } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
+import { isVars, varsGiven } from './vars.js';
 import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
 
@@ -52,6 +53,16 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   const login = person.session.login;
   const row = await cardFor(person, id);
   if (row.status !== 'pending') return answered(row, login, NOT_PENDING);
+
+  // Its values went to the preview before this: here, that they did (#1162).
+  if (isVars(row)) {
+    const asked = await varsGiven(row, person);
+    if ('why' in asked) return answered(row, login, asked.why);
+
+    const saved = await moveChatAction(db, id, ['pending'], 'done', { decidedBy: login, result: { given: asked.given } });
+
+    return saved ? answered(saved, login) : asItIs(id, login, NOT_PENDING);
+  }
 
   // Again, as for the page's buttons: the permission, the list, and the commit it was asked on.
   const checked = isIssuesAction(row) ? await checkIssuesAction(row, person, db) : await checkChatAction(row, person);

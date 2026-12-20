@@ -118,6 +118,8 @@ export interface AppState {
   processes: Array<{ name: string; pid: number }>;
   // The agent's user its code runs as (AppUpOptions.as).
   as?: AgentUser;
+  // The names of the variables its compose file was written with (app/vars.ts): never a value.
+  vars?: string[];
   // Set once the app is fully up — what attachApp needs to hand a running
   // app to another process.
   baseUrl?: string;
@@ -168,6 +170,10 @@ export interface AppUpOptions {
   // `snapshot` keeps a copy of its data after seeding and starts the next
   // time from it (app/snapshot.ts): what a preview passes.
   snapshotCommit?: string;
+  // The variables a person gave it (app/vars.ts): for its processes and
+  // containers only. With any, it neither keeps nor uses a snapshot: what
+  // it seeds may have them, and the copy is for other previews.
+  vars?: Record<string, string>;
 }
 
 // A shot ready to deliver: always an image file (an HTML after is rendered),

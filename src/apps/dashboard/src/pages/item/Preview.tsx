@@ -12,6 +12,7 @@ import { clock, Dot } from '@apps/dashboard/src/lib/runs.js';
 import { PREVIEW_COMMANDS } from '@apps/dashboard/src/lib/item.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
+import { Vars } from './components/Preview/Vars.js';
 import { Timings } from './components/Preview/Timings.js';
 import { runsOf, type Action } from './model.js';
 
@@ -180,6 +181,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
       </div>
       {up?.kept && <KeptChanges v={v} kept={up.kept} />}
       {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} can={can} />}
+      {(up || paused) && can && <Vars v={v} last={(commands ?? []).find((c) => c.kind === 'preview-vars')} />}
       {up && <Users users={d?.preview?.users} />}
       {up && <Data repo={item.repo} preview={d?.preview} preparing={Boolean(up.preparing)} />}
       {(up || paused) && <Timings timings={d?.preview?.timings} />}

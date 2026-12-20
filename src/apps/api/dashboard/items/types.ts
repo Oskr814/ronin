@@ -49,7 +49,9 @@ export type ActionId =
   // Findings on a PR's code (#1149, part 3): only the chat asks for them, no button.
   | 'analyze'
   // The answer to a question marks the code (#1149, part 5): offered to the chat only.
-  | 'mark';
+  | 'mark'
+  // The variables its preview lacks (#1162): the chat asks for them on a card, by name.
+  | 'preview-vars';
 
 export interface ActionView {
   id: ActionId;

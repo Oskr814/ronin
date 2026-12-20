@@ -13,17 +13,30 @@ import { prepareData, saveData, seedOnlyData } from './data.js';
 import { legacyPreviewDirFor } from './dirs.js';
 import { makeRoom } from './room.js';
 import { NoManifestError, prFiles, previewManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './manifest.js';
+import { missingVars } from './missing-vars.js';
 import { AppUpFailure, agentForManifest, failureLogs, upWithRepair } from './repair.js';
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
 import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, recordTimings, reservations, writePreview } from './state.js';
+import { dropPreviewVars, readPreviewVars } from './vars.js';
 import type { DataTimings, PreviewResult, PreviewState } from '../types.js';
+
+// What the app printed, which may have the values of its variables (#1162):
+// it goes once nobody is to read it.
+async function dropLogs(dir: string): Promise<void> {
+  const stateDir = await appStateDir(dir);
+  const names = await host()
+    .fs.readdir(stateDir)
+    .catch(() => [] as string[]);
+  for (const name of names) if (name.endsWith('.log')) await host().fs.rm(join(stateDir, name), { force: true });
+}
 
 // Unpublishes and takes down the app of the preview in `dir`, its data
 // too, keeping the checkout. Never throws, like appDown.
 async function takeDown(dir: string, state: Pick<PreviewState, 'published' | 'ports' | 'status'> | null): Promise<void> {
   if (state?.status !== 'paused') for (const port of state?.published?.map((p) => p.public) ?? state?.ports ?? []) await unservePort(port);
   await appDown(dir);
+  await dropLogs(dir);
   await reservations().releasePorts(dir);
   await reservations().releaseSlots(dir);
   await host().fs.rm(await previewManifestPath(dir), { force: true });
@@ -79,6 +92,7 @@ export async function startPreview(
   });
   const files = await prFiles(at);
   const as = await checkoutAgent(dir);
+  const { vars, version } = await readPreviewVars(prNumber);
 
   const owner = { dir, prNumber };
   const range = parsePortRange(config.previewPortRange);
@@ -100,13 +114,16 @@ export async function startPreview(
         publicPort,
         manifest,
         snapshotCommit: sha,
+        vars,
         ...(as ? { as } : {}),
       });
 
       return { session, ...chosen, note };
     } catch (error) {
       await reservations().releasePorts(dir);
-      throw new AppUpFailure(error as Error, chosen.appName, await failureLogs(dir));
+      const logs = await failureLogs(dir, vars);
+      await dropLogs(dir);
+      throw new AppUpFailure(error as Error, chosen.appName, logs, missingVars(`${(error as Error).message}\n${logs}`));
     }
   };
 
@@ -163,6 +180,7 @@ export async function startPreview(
       startedAt: opts.startedAt ?? new Date().toISOString(),
       ...(args?.trim() ? { args: args.trim() } : {}),
       ...(instruction ? { instruction } : {}),
+      ...(version ? { varsVersion: version } : {}),
       ...(config.previewPrepareData && !seeded ? { preparing: true } : {}),
       ...(seeded ? { data: seeded } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
@@ -243,8 +261,10 @@ export async function pausePreview(prNumber: number, why: NonNullable<PreviewSta
 }
 
 // Unpublishes, stops and deletes the PR's preview, its data too; the
-// workshop stays, for the PR's runs. False when there was none.
+// workshop stays, for the PR's runs. Its variables go first, whatever
+// happens to the rest. False when there was none.
 export async function stopPreview(prNumber: number): Promise<boolean> {
+  await dropPreviewVars(prNumber);
   const legacy = await takeDownLegacy(prNumber);
   const state = await readPreviewOf(prNumber);
   if (!state) return legacy;

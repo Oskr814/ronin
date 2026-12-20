@@ -15,7 +15,7 @@
 // checkout.ts (the workshop), data.ts (the data to try the PR with),
 // start.ts (up, paused and down), update.ts (moving to a new commit, and
 // back from a pause), sweep.ts and replies.ts.
-export { acquirePreviewLock, launchPreviewWorker, previewPrFromDirName, previewWorkerBusy, releasePreviewLock } from './preview/dirs.js';
+export { acquirePreviewLock, launchPreviewWorker, previewPrFromDirName, previewWorkerBusy, releasePreviewLock, waitPreviewLock } from './preview/dirs.js';
 export type { PreviewWorkerRequest } from './types.js';
 export {
   LOCAL_PREVIEW_HOST,
@@ -31,17 +31,20 @@ export type { PreviewData, PreviewPublication, PreviewResult, PreviewState, Prev
 export { chooseManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders } from './preview/manifest.js';
 export { parseDataDecision, parsePreviewData } from './preview/data.js';
 export { pausePreview, startPreview, stopPreview } from './preview/start.js';
-export { planInPlaceUpdate, resumePreview, updatePreview } from './preview/update.js';
+export { planInPlaceUpdate, reloadPreviewVars, resumePreview, updatePreview } from './preview/update.js';
+export { changePreviewVars, listPreviewVars, MAX_VALUE, MAX_VARS, previewVarsOf, type PreviewVar, type VarsChange } from './preview/vars.js';
 export type { PreviewUpdate } from './types.js';
 export { launchPreviewUpdates, stopLeftoverPreviews, sweepPreviews } from './preview/sweep.js';
 export {
   describeTtl,
   renderPreviewData,
   renderPreviewPaused,
+  missingVarsIn,
   renderPreviewFailed,
   renderPreviewReady,
   renderPreviewStarting,
   renderPreviewUpdated,
   renderPreviewUpdateFailed,
+  renderPreviewVarsFailed,
   untouchedAppNote,
 } from './preview/replies.js';

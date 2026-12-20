@@ -105,13 +105,30 @@ export function renderPreviewUpdateFailed(error: Error): string {
   return renderPreviewFailed(error).replace('❌ No pude levantar la aplicación:', '❌ No pude actualizar la preview con el commit nuevo, y quedó abajo:');
 }
 
+export function renderPreviewVarsFailed(error: Error): string {
+  return renderPreviewFailed(error).replace('❌ No pude levantar la aplicación:', '❌ No pude reiniciar la preview con sus variables nuevas:');
+}
+
+// The variables the failure says the app lacks (#1162), by name: the
+// tablero reads them back, to ask for them next to it.
+const MISSING = 'Faltan variables de entorno:';
+
+export function missingVarsIn(text: string): string[] {
+  const line = text.split('\n').find((l) => l.startsWith(MISSING));
+
+  return line ? [...line.matchAll(/`([A-Za-z0-9_]+)`/g)].map((match) => match[1]!) : [];
+}
+
 export function renderPreviewFailed(error: Error): string {
   const [first, ...rest] = error.message.split('\n');
   const detail = rest.join('\n').trim();
   // What ronin's agent tried on the manifest first (repair.ts).
-  const tried = (error as { tried?: unknown }).tried;
+  const { tried, missing } = error as { tried?: unknown; missing?: unknown };
   return [
     `❌ No pude levantar la aplicación: ${first.slice(0, 300)}`,
+    ...(Array.isArray(missing) && missing.length
+      ? ['', `${MISSING} ${missing.map((name) => `\`${String(name)}\``).join(', ')}. Se definen en el tablero, al levantar la preview; nunca en un comentario.`]
+      : []),
     ...(Array.isArray(tried) && tried.length
       ? ['', 'ronin intentó ajustar cómo levantarla, sin éxito:', ...tried.map((t: unknown) => `- ${String(t).slice(0, 400)}`)]
       : []),

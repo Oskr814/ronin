@@ -11,6 +11,7 @@ import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
+import { isVars, varsCard } from './vars.js';
 import { runChatAction } from './execute.js';
 import { isReadAction, readFor } from './reads.js';
 import { allPending, repliesText } from './replies.js';
@@ -103,6 +104,13 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
     return 'why' in marked
       ? moveChatAction(db, row.id, ['asking'], 'refused', { error: marked.why })
       : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: marked.result });
+  }
+
+  // The variables its preview lacks (#1162): a card with a field for each.
+  if (isVars(row)) {
+    const asked = await varsCard(row, person);
+
+    return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, null);
   }
 
   const checked = await checkChatAction(row, person);

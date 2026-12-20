@@ -10,6 +10,29 @@ import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, wri
 import { appSnapshot } from './snapshot.js';
 import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
 import { timeStep, timeSteps } from './timings.js';
+import { hasVars, markerEnv, passVars, type AppVars } from './vars.js';
+
+// The app's compose files as the one file ronin runs (rewriteComposeConfig),
+// in its state directory, with the variables by name. Env files stay as
+// paths (--no-env-resolution), for confineCompose to see where they point;
+// `up` reads them.
+async function writeCompose(dir: string, app: AppDefinition, state: AppState, names: string[], kept?: Record<string, Record<string, number>>) {
+  const args = ['compose', ...app.compose!.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution'];
+  const { stdout } = await host().exec('docker', args, { cwd: dir, env: appEnv(markerEnv(names)), maxBuffer: 16 * 1024 * 1024 });
+  const resolved = passVars(JSON.parse(stdout), names);
+  if (state.as) confineCompose(resolved, dir);
+  const { config, ports } = await rewriteComposeConfig(resolved, getFreePort, kept);
+
+  state.composeFile = join(await stateDirOf(dir), 'compose.json');
+  if (names.length) state.vars = names;
+  else delete state.vars;
+  await host().fs.writeFile(state.composeFile, JSON.stringify(config, null, 2));
+  await writeState(dir, state);
+
+  return ports;
+}
+
+const namesOf = (vars: AppVars = {}) => Object.keys(vars).sort();
 
 // Brings the app up in `dir` (any checkout of the product repo: an
 // exploration worktree today, a slice's own worktree later). On failure it
@@ -45,27 +68,15 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
   await writeState(dir, state);
 
   try {
-    if (app.compose) {
-      // Env files stay as paths (--no-env-resolution), for confineCompose to
-      // see where they point; `up` reads them.
-      const args = ['compose', ...app.compose.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution'];
-      const { stdout } = await host().exec('docker', args, { cwd: dir, env: appEnv(), maxBuffer: 16 * 1024 * 1024 });
-      const resolved = JSON.parse(stdout);
-      if (options.as) confineCompose(resolved, dir);
-      const { config: rewritten, ports } = await rewriteComposeConfig(resolved, getFreePort);
-      state.composeFile = join(stateDir, 'compose.json');
-      await host().fs.writeFile(state.composeFile, JSON.stringify(rewritten, null, 2));
-      await writeState(dir, state);
-      ctx.ports = ports;
-    }
+    if (app.compose) ctx.ports = await writeCompose(dir, app, state, namesOf(options.vars));
     ctx.compose = ['docker', ...composeArgs(state)].join(' ');
 
     // A preview's data, from the copy of an earlier one (snapshot.ts).
-    const snapshot = options.snapshotCommit ? appSnapshot(app, { appName, dir, state, logFile, sha: options.snapshotCommit }) : null;
+    const snapshot = options.snapshotCommit && !hasVars(options.vars) ? appSnapshot(app, { appName, dir, state, logFile, sha: options.snapshotCommit }) : null;
     const steps = await timeSteps(app.steps, app.steps, async (step) => {
       if (await snapshot?.before(step)) return 'skipped';
 
-      await runStep(step, { appName, dir, state, ctx, options, logFile });
+      await runStep(step, { appName, dir, state, ctx, options, logFile, ...(options.vars ? { vars: options.vars } : {}) });
       await snapshot?.after(step);
     });
 
@@ -87,17 +98,19 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
 // data (see domains/runtime/manifest.ts's stepsToRerun for which steps). Then waits for
 // the app to answer again. Unlike appUp, a failure tears nothing down —
 // the caller decides (a preview brings the app up from scratch instead).
-// The log of this run is <stateDir>/rerun.log.
-export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]): Promise<AppSession> {
+// The log of this run is <stateDir>/rerun.log. With other `vars` than the
+// ones it has, its compose file is written again, on the same ports.
+export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[], vars?: AppVars): Promise<AppSession> {
   const state = await readState(dir);
   if (!state?.baseUrl || !state.ctx) throw new Error(`no hay una aplicación arriba en ${dir}`);
   const { ctx, baseUrl } = state;
   const logFile = join(await stateDirOf(dir), 'rerun.log');
   await host().fs.writeFile(logFile, '');
+  if (app.compose && namesOf(vars).join() !== (state.vars ?? []).join()) await writeCompose(dir, app, state, namesOf(vars), ctx.ports);
   // The steps of the app it doesn't run again are told as skipped.
   const timings = await timeSteps(app.steps, steps, async (step) => {
     try {
-      await runStep(step, { appName: state.appName, dir, state, ctx, options: {}, logFile });
+      await runStep(step, { appName: state.appName, dir, state, ctx, options: {}, logFile, ...(vars ? { vars } : {}) });
     } catch (error) {
       throw new Error(`falló "${stepLabel(step)}": ${(error as Error).message}`);
     }

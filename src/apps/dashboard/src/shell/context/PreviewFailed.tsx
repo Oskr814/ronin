@@ -1,6 +1,10 @@
 import { useRef, useState } from 'react';
 import { retryPreview, type ChatPreviewFailure } from '@apps/dashboard/src/lib/chat/preview.js';
 
+import { changeVars, hasDraft } from '@apps/dashboard/src/lib/preview-vars.js';
+import { draftOf, NamedVars, type NamedValues } from '../vars/NamedVars.js';
+import { VARS_HELP } from '../vars/VarsEditor.js';
+
 // A preview that didn't come up (#1082): no card, ronin says it. What
 // failed in bold and red, and why; under it, the log folded as the steps
 // are, which opens at its end; and Volver a intentar on its own, once.
@@ -24,11 +28,19 @@ export function PreviewFailed({ preview, item, conversation, n }: { preview: Cha
   const log = useRef<HTMLPreElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [values, setValues] = useState<NamedValues>({});
+  // The variables the app says it lacks (#1162), to give them here and try again.
+  const missing = preview.retriedBy ? [] : (preview.missing ?? []);
+  const given = draftOf(missing, values);
 
   const retry = async () => {
     setBusy(true);
     setError(null);
     try {
+      if (hasDraft(given)) {
+        await changeVars(preview.item, given, { restart: false });
+        setValues({});
+      }
       await retryPreview(item, conversation, n);
     } catch (e) {
       setError((e as Error).message);
@@ -52,12 +64,18 @@ export function PreviewFailed({ preview, item, conversation, n }: { preview: Cha
           </pre>
         </details>
       )}
+      {missing.length > 0 && (
+        <div className="pvvars">
+          <p>Para volver a intentar, se pueden definir aquí las variables que faltan. {VARS_HELP}</p>
+          <NamedVars names={missing} values={values} onChange={setValues} disabled={busy} />
+        </div>
+      )}
       <div className="pvacts">
         {preview.retriedBy ? (
           <span className="tot">Reintentada</span>
         ) : (
           <button type="button" className="btn-s" disabled={busy} onClick={() => void retry()}>
-            {busy ? 'Volviendo a intentar…' : 'Volver a intentar'}
+            {busy ? 'Volviendo a intentar…' : hasDraft(given) ? 'Guardar y volver a intentar' : 'Volver a intentar'}
           </button>
         )}
       </div>

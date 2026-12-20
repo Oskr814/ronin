@@ -55,7 +55,8 @@ vi.mock('@platform/host/host.js', () => ({
   }),
 }));
 
-const { appDown, appUp, checkoutAgent, ensureAppWorktree, removeAppCheckout, removeAppState } = await import('@domains/runtime/app.js');
+const { appDown, appRerun, appUp, checkoutAgent, ensureAppWorktree, removeAppCheckout, removeAppState, stepsToResume } =
+  await import('@domains/runtime/app.js');
 
 const manifest = JSON.stringify({
   apps: {
@@ -75,7 +76,7 @@ const manifest = JSON.stringify({
   },
 });
 
-const agent = { name: 'agent-acme', uid: 1600, gid: 1600, home: '/home/agent-acme' };
+const agent = { name: 'agent-acme', uid: 1600, gid: 1700, home: '/home/agent-acme' };
 
 let worktrees: string;
 let dir: string;
@@ -116,7 +117,7 @@ describe("an app on the agent's checkout", () => {
   it("runs the app's code as the agent, with nothing of ronin's environment, and only the stack's steps as ronin", async () => {
     await appUp(dir, 'tienda', { manifest, as: agent });
     const install = runLogged.mock.calls.find(([command]) => command === 'pnpm install')![1];
-    expect(install).toMatchObject({ cwd: dir, uid: 1600, gid: 1600, env: { HOME: '/home/agent-acme', CI: 'true', RONIN_APP_PROCESS: '1' } });
+    expect(install).toMatchObject({ cwd: dir, uid: 1600, gid: 1700, env: { HOME: '/home/agent-acme', CI: 'true', RONIN_APP_PROCESS: '1' } });
     expect(install.env.ANTHROPIC_API_KEY).toBeUndefined();
     const [seed, asRonin] = runLogged.mock.calls.find(([command]) => command.includes('psql'))!;
     expect(seed).toBe(
@@ -124,8 +125,52 @@ describe("an app on the agent's checkout", () => {
     );
     expect(asRonin.uid).toBeUndefined();
     const [, web] = startLogged.mock.calls[0];
-    expect(web).toMatchObject({ uid: 1600, gid: 1600, env: { HOME: '/home/agent-acme' } });
+    expect(web).toMatchObject({ uid: 1600, gid: 1700, env: { HOME: '/home/agent-acme' } });
     expect(web.env.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("gives a person's variables to its processes and its stack, and writes none of their values (#1162)", async () => {
+    // Arrange
+    const value = 'valor-reconocible-7f3a9';
+    exec.mockImplementation(async (_file: string, args: string[], opts: { env: Record<string, string> }) => ({
+      stdout: args.includes('config') ? JSON.stringify({ services: { api: { build: { context: dir }, environment: { KEY: opts.env.API_TOKEN } } } }) : '',
+      stderr: '',
+    }));
+
+    // Act
+    await appUp(dir, 'tienda', { manifest, as: agent, vars: { API_TOKEN: value } });
+
+    // Assert: a group apart from the agents', who can't read their environment then.
+    const ran = (says: string) => runLogged.mock.calls.find(([command]) => command.includes(says))![1];
+    expect(ran('pnpm install')).toMatchObject({ uid: 1600, gid: agent.uid, env: { API_TOKEN: value } });
+    expect(startLogged.mock.calls[0]![1]).toMatchObject({ env: { API_TOKEN: value } });
+    expect(ran('up -d --build').env).toMatchObject({ RONIN_APP_VAR_API_TOKEN: value });
+    expect(ran('psql').env.API_TOKEN).toBeUndefined();
+    const outside = join(worktrees, '.ronin-app', 'agent-prototype-portal-p-3');
+    const written = await Promise.all((await fsp.readdir(outside)).map((name) => fsp.readFile(join(outside, name), 'utf8')));
+    expect(written.join()).not.toContain(value);
+    expect(written.join()).toContain('${RONIN_APP_VAR_API_TOKEN-}');
+    expect(JSON.stringify([exec.mock.calls, runLogged.mock.calls.map(([command]) => command)])).not.toContain(value);
+  });
+
+  it('runs again on the same ports with other variables', async () => {
+    // Arrange
+    exec.mockResolvedValue({
+      stdout: JSON.stringify({ services: { api: { build: { context: dir }, ports: [{ target: 80, published: '80' }] } } }),
+      stderr: '',
+    });
+    const session = await appUp(dir, 'tienda', { manifest, as: agent, vars: { OLD: 'anterior' } });
+
+    // Act
+    await appRerun(dir, session.app, stepsToResume(session.app, []), { NEW: 'nuevo-valor' });
+
+    // Assert
+    const compose = JSON.parse(await fsp.readFile(join(worktrees, '.ronin-app', 'agent-prototype-portal-p-3', 'compose.json'), 'utf8'));
+    expect(compose.services.api.environment).toEqual({ NEW: '${RONIN_APP_VAR_NEW-}' });
+    expect(compose.services.api.ports[0].published).toBe(String(session.ctx.ports.api!['80']));
+    expect(stopGroup).toHaveBeenCalledWith(4242);
+    expect(startLogged.mock.calls.at(-1)![1].env).toMatchObject({ NEW: 'nuevo-valor' });
+    expect(startLogged.mock.calls.at(-1)![1].env.OLD).toBeUndefined();
   });
 
   it('tells how long each step took, and the wait for its URL', async () => {
@@ -231,7 +276,7 @@ describe("an app checkout's own user", () => {
     await ensureAppWorktree('tienda');
 
     expect(leasedCloneAt.mock.calls).toEqual([[app, 'abc123', 'app tienda']]);
-    expect(exec).toHaveBeenCalledWith('git', ['checkout', '--detach', '--force', 'abc123'], expect.objectContaining({ cwd: app, uid: 1600, gid: 1600 }));
+    expect(exec).toHaveBeenCalledWith('git', ['checkout', '--detach', '--force', 'abc123'], expect.objectContaining({ cwd: app, uid: 1600, gid: 1700 }));
   });
 
   it('makes a clone no lease holds again, with a new user', async () => {

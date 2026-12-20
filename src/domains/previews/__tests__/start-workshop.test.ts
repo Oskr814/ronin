@@ -60,6 +60,7 @@ vi.mock('../preview/publish.js', () => ({
   servePort: vi.fn(),
   unservePort: vi.fn(),
 }));
+vi.mock('../preview/vars.js', () => ({ dropPreviewVars: vi.fn(), readPreviewVars: async () => ({ vars: {}, version: '' }) }));
 vi.mock('../preview/replies.js', () => ({ untouchedAppNote: () => '' }));
 vi.mock('../preview/state.js', () => ({
   deletePreview: vi.fn(),

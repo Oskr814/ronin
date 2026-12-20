@@ -174,6 +174,24 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  'preview.vars': {
+    summary:
+      'Pide las variables de entorno que le faltan a la preview del pull request, solo por su nombre. Queda una tarjeta con un campo enmascarado para cada una: la persona escribe ahí los valores, que van directo a la preview. Nunca los ves, y no los pidas en un mensaje.',
+    input: z
+      .object({
+        names: z
+          .array(
+            z
+              .string()
+              .trim()
+              .regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/, { message: 'solo el nombre de la variable, sin su valor' }),
+          )
+          .min(1)
+          .max(20)
+          .describe('Los nombres, como los lee la aplicación (STRIPE_API_KEY): sin valores'),
+      })
+      .strict(),
+  },
   'preview.down': {
     summary: 'Baja la preview del pull request. Se hace en el momento.',
     input: z.object({ app: app.optional() }).strict(),
@@ -368,6 +386,8 @@ export const CHAT_ACTION_OF = {
   'pr.analyze': { action: 'analyze', card: false },
   'pr.mark': { action: 'mark', card: false },
   'preview.up': { action: 'preview', card: false },
+  // Offered to the chat only, like pr.analyze: the page has its own form (#1162).
+  'preview.vars': { action: 'preview-vars', card: true },
   'preview.down': { action: 'preview-stop', card: false },
   'work.delegate': { action: 'assign', card: true },
   'spec.approve': { action: 'approve-spec', card: true },

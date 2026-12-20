@@ -22,6 +22,7 @@ import { branchesRoutes } from './routes/branches.js';
 import { decisionRoutes } from './routes/decision.js';
 import { itemExplorationRoutes } from './routes/exploration.js';
 import { filesRoutes } from './routes/files.js';
+import { previewVarsRoutes } from './routes/preview-vars.js';
 import { presentationRoutes } from './routes/presentation.js';
 import { findingsRoutes } from './routes/findings.js';
 import { companionRoutes } from './routes/companion.js';
@@ -51,6 +52,8 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   POST /api/items/<id>/files/watch         Archivos is open: the companion stays up
 //   GET  /api/items/<id>/commits             its PR's commits, and the ones asked of the companion not sent yet (#946)
 //   GET  /api/items/<id>/commits/files?ref=  what one of those changed, or the unsent ones together (ref=unsent)
+//   GET  /api/items/<id>/preview-vars        the names of its preview's variables, and the ones its repository suggests (#1162)
+//   POST /api/items/<id>/preview-vars        gives or removes some: the only place their values come in, and none goes out
 // An item's id is "<owner>/<repo>#<n>", or "<repo>:<task>:<label>" for a run
 // about neither; URI-encoded as one segment.
 //
@@ -146,6 +149,7 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
       .route('/', itemExplorationRoutes({ wake }))
       .route('/', actionsRoutes({ wake }))
       .route('/', branchesRoutes())
+      .route('/', previewVarsRoutes())
       .route('/', decisionRoutes({ wake }))
   );
 }

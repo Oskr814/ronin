@@ -80,7 +80,9 @@ if [ -z "$(docker compose ps -q postgres)" ]; then
   exit 1
 fi
 
-docker compose exec -T postgres pg_dump -U ronin -Fc ronin | encrypt "$partial/ronin.dump.age"
+# Without the values of the previews' variables (#1162): they go with their
+# preview, and no copy outlives it.
+docker compose exec -T postgres pg_dump -U ronin -Fc --exclude-table-data=preview_vars ronin | encrypt "$partial/ronin.dump.age"
 docker compose run --rm --no-deps -T --entrypoint tar init -czf - -C /data . | encrypt "$partial/files.tar.gz.age"
 if [ -f .env ]; then
   encrypt "$partial/env.age" < .env

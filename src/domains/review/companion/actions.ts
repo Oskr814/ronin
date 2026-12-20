@@ -7,6 +7,7 @@ import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { log } from '@platform/logger.js';
 import { delegateRepoIssue } from '@domains/model/tracker-work.js';
+import { previewVarsOf } from '@domains/previews/preview.js';
 import { appStack } from '@domains/runtime/services.js';
 
 // What the companion may do with `ronin-act` (#898, #1047): open an issue
@@ -62,7 +63,7 @@ export function issueFooter(pr: number, asked: Asked): string {
 export async function startCompanionActions(opts: CompanionActionsOptions): Promise<CompanionActions> {
   const { pr, workshop, label } = opts;
   const repo = activeRepo();
-  const app = appStack(workshop.dir, workshop.user);
+  const app = appStack(workshop.dir, workshop.user, () => withActiveRepo(repo, () => previewVarsOf(pr)));
   const allowed: ActionName[] = ['issue.create'];
   let asked: Asked | null = null;
   let opened = 0;

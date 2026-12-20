@@ -4,7 +4,7 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { refreshWorkshop } from '@platform/agents/workshop.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { appStateDir } from '@domains/runtime/app.js';
+import { appStateDir, maskVars, type AppVars } from '@domains/runtime/app.js';
 import { confineSteps } from '@domains/runtime/confine.js';
 import { APP_MANIFEST_FILE, parseAppManifest, type AppManifest } from '@domains/runtime/manifest.js';
 import { RONIN_AUTHOR, saveManifestVersion } from '@domains/runtime/manifest-store.js';
@@ -30,6 +30,8 @@ export class AppUpFailure extends Error {
     readonly original: Error,
     readonly appName: string,
     readonly logs: string,
+    // The variables it says it lacks (missing-vars.ts).
+    readonly missing: string[] = [],
   ) {
     super(original.message);
     this.name = 'AppUpFailure';
@@ -42,6 +44,7 @@ export class ManifestRepairFailed extends Error {
   constructor(
     message: string,
     readonly tried: string[],
+    readonly missing: string[] = [],
   ) {
     super(message);
     this.name = 'ManifestRepairFailed';
@@ -87,8 +90,9 @@ export function readAgentOutput(text: string | null, reasonText: string | null, 
   return { text: text.endsWith('\n') ? text : `${text}\n`, reason };
 }
 
-// The end of each of the app's logs (up.log, each `start`'s), for the agent.
-export async function failureLogs(dir: string, maxChars = 6_000): Promise<string> {
+// The end of each of the app's logs (up.log, each `start`'s), for the
+// agent: without the values of its variables, taken out before it's cut.
+export async function failureLogs(dir: string, vars: AppVars = {}, maxChars = 6_000): Promise<string> {
   const stateDir = await appStateDir(dir);
   const names = await host()
     .fs.readdir(stateDir)
@@ -98,7 +102,12 @@ export async function failureLogs(dir: string, maxChars = 6_000): Promise<string
     const text = await host()
       .fs.readFile(join(stateDir, name), 'utf8')
       .catch(() => '');
-    if (text.trim()) parts.push(`==> ${name} <==\n${text.trim().slice(-Math.floor(maxChars / 2))}`);
+    if (text.trim())
+      parts.push(
+        `==> ${name} <==\n${maskVars(text, vars)
+          .trim()
+          .slice(-Math.floor(maxChars / 2))}`,
+      );
   }
 
   return parts.join('\n\n').slice(-maxChars);
@@ -207,7 +216,7 @@ export async function upWithRepair<T>(opts: {
   }
 }
 
-// The original failure as it was when nothing was tried; with what was, when something was.
+// The original failure, with what was tried, when something was, and the variables it lacks.
 function giveUp(first: AppUpFailure, tried: string[]): Error {
-  return tried.length ? new ManifestRepairFailed(first.original.message, tried) : first.original;
+  return tried.length || first.missing.length ? new ManifestRepairFailed(first.original.message, tried, first.missing) : first.original;
 }

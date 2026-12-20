@@ -28,6 +28,7 @@ import {
 import { PrPick } from './components/Actions/PrPick.js';
 import { LinkedPick } from './components/Actions/LinkedPick.js';
 import { BaseBranchPick, type PickedBase } from './components/Actions/BaseBranchPick.js';
+import { PreviewVarsField, useVarsDraft } from './components/Actions/PreviewVarsField.js';
 export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
 export type { Asked } from './components/Actions/model.js';
 
@@ -62,7 +63,8 @@ export function ActionDialog({
   const [app, setApp] = useState(asked.retry?.app ?? action.app ?? action.apps?.[0] ?? '');
   // Where, among its workspace's repos: an issue of another tracker (#699).
   const [repo, setRepo] = useState(action.repos?.[0] ?? '');
-  const [error] = useState<string | null>(asked.retry?.error ?? null);
+  const [error, setError] = useState<string | null>(asked.retry?.error ?? null);
+  const vars = useVarsDraft(asked.item);
   const first = useRef<HTMLTextAreaElement & HTMLButtonElement>(null);
   // The pull request to link (#945), and where it's searched; the one of the issue's it replaces or unlinks (#956).
   const [linked, setLinked] = useState<number | null>(null);
@@ -100,6 +102,11 @@ export function ActionDialog({
       ...(assigning && base && base.name !== base.root ? { base: base.name } : {}),
     };
     if (action.opens) return toSpec(action.opens);
+    const unsaved = await vars.save();
+    if (unsaved) {
+      sent.current = false;
+      return setError(unsaved);
+    }
     if (action.direct) return askRonin(body);
     if (action.target === undefined || PAUSES.has(action.id)) return toModel(body);
     const shown = clickTimer('accion');
@@ -346,6 +353,7 @@ export function ActionDialog({
               />
             </label>
           )}
+          {action.id === 'preview' && <PreviewVarsField item={asked.item} draft={vars.draft} onChange={vars.setDraft} />}
           <div className="prev">
             <div className="lbl" id="dlg-said">
               {said}

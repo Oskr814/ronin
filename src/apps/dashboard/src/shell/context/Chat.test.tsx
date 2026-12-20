@@ -624,6 +624,29 @@ describe("ronin's cards in the chat (#1081)", () => {
     expect(cardOf('k1')!.querySelector('.tot')?.textContent).toBe('Hecho.');
   });
 
+  it('gives the variables a card asks for to the preview, and confirms it without them (#1162)', async () => {
+    // Arrange
+    const asks = { action: 'preview-vars', title: 'Variables de entorno de la preview', button: 'Guardar', text: undefined, fields: ['API_TOKEN', 'OTHER'] };
+    chat = withCards(card('k1', asks));
+    cardAnswer = () => json(card('k1', { ...asks, status: 'done', outcome: 'Hecho.', canConfirm: false }));
+    const k1 = await shownCard('k1');
+    const save = within(k1).getByRole<HTMLButtonElement>('button', { name: 'Guardar' });
+    const empty = save.disabled;
+
+    // Act
+    fireEvent.change(within(k1).getByLabelText('Valor de API_TOKEN'), { target: { value: 'valor-reconocible' } });
+    fireEvent.click(save);
+
+    // Assert
+    await waitFor(() => expect(cardOf('k1')!.dataset.status).toBe('done'));
+    expect(empty).toBe(true);
+    expect(posts.map((p) => p.path.split('/').at(-1))).toEqual(['preview-vars', 'confirm']);
+    expect(JSON.parse(String(posts[0]!.body))).toMatchObject({ set: [{ name: 'API_TOKEN', value: 'valor-reconocible' }], restart: true });
+    expect(String(posts[1]!.body)).not.toContain('valor-reconocible');
+    expect(cardOf('k1')!.querySelector('input')).toBeNull();
+    expect(cardOf('k1')!.textContent).toContain('API_TOKEN, OTHER');
+  });
+
   it('cancels through the route', async () => {
     // Arrange
     chat = withCards(card('k1'));
@@ -898,6 +921,27 @@ describe('a preview that failed, in the chat (#1082)', () => {
     // Assert
     await waitFor(() => expect(failedOne()!.querySelector('.pvacts')?.textContent).toBe('Reintentada'));
     expect(posts.map((p) => p.path)).toContain('/api/chat/c1/messages/4/retry');
+  });
+
+  it('asks under it for the variables the app lacks, and gives them to the preview before trying again (#1162)', async () => {
+    // Arrange
+    chat = chatView({ id: 'c1', messages: [failedMessage({ missing: ['API_TOKEN', 'OTHER'] })] });
+    retryAnswer = () => json({ preview: { ...FAILURE, retriedBy: 'ana-dev' } });
+    await open('/northwind/shoppingcart/issues/14');
+    const shown = await waitFor(() => failedOne()!);
+    const field = within(shown).getByLabelText<HTMLInputElement>('Valor de API_TOKEN');
+
+    // Act
+    fireEvent.change(field, { target: { value: 'valor-reconocible' } });
+    fireEvent.click(within(shown).getByRole('button', { name: 'Guardar y volver a intentar' }));
+
+    // Assert
+    await waitFor(() => expect(failedOne()!.querySelector('.pvacts')?.textContent).toBe('Reintentada'));
+    expect(field.type).toBe('password');
+    const vars = encodeURIComponent('northwind/shoppingcart#15');
+    expect(posts.map((p) => p.path)).toEqual([`/api/items/${vars}/preview-vars`, '/api/chat/c1/messages/4/retry']);
+    expect(JSON.parse(String(posts[0]!.body))).toEqual({ set: [{ name: 'API_TOKEN', value: 'valor-reconocible' }], remove: [], restart: false });
+    expect(String(posts[1]!.body)).not.toContain('valor-reconocible');
   });
 
   it('says why when it was already tried again', async () => {

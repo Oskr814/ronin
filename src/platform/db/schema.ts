@@ -766,6 +766,17 @@ export interface PrPreviewsTable {
   changed_at: Stamp;
 }
 
+// The variables a person gave a PR's preview (#1162), each value sealed
+// (domains/previews/preview/vars.ts). scripts/backup.sh leaves its rows out.
+export interface PreviewVarsTable {
+  repo: string;
+  pr: number;
+  name: string;
+  value_sealed: string;
+  set_by: string;
+  set_at: Stamp;
+}
+
 // The dashboard's sessions (apps/api/http/sessions.ts), by their id's hash.
 export interface DashboardSessionsTable {
   session_hash: string;
@@ -1201,6 +1212,7 @@ export interface Database {
   pr_changes: PrChangesTable;
   pr_change_actions: PrChangeActionsTable;
   pr_previews: PrPreviewsTable;
+  preview_vars: PreviewVarsTable;
   dashboard_sessions: DashboardSessionsTable;
   person_accounts: PersonAccountsTable;
   users: UsersTable;

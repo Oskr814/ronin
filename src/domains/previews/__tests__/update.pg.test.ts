@@ -183,7 +183,7 @@ describe('updatePreview', () => {
     const sha = await pushPr({ 'pnpm-lock.yaml': 'b' });
     const update = await updatePreview(7, head(sha));
     expect(update).toEqual({ kind: 'in-place', from: first, sha, url: 'https://h:20001', rerun: ['dependencias'] });
-    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install]);
+    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install], {});
     const state = await stateOf();
     expect(state).toMatchObject({ sha, startedAt: '2026-10-19T10:00:00.000Z' });
     expect(state.held).toBeUndefined();
@@ -296,7 +296,7 @@ describe('resumePreview', () => {
   it('starts the stack and its processes again, with its data, on the same commit', async () => {
     const result = await resumePreview(7, head(first));
 
-    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [web]);
+    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [web], {});
     expect(result).toMatchObject({ appName: 'web', sha: first, url: 'https://h:20001' });
     const state = await stateOf();
     expect(state).toMatchObject({ status: 'up', sha: first });
@@ -309,7 +309,7 @@ describe('resumePreview', () => {
 
     const result = await resumePreview(7, head(sha));
 
-    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install, web]);
+    expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [install, web], {});
     expect(result).toMatchObject({ sha });
     expect(await stateOf()).toMatchObject({ status: 'up', sha });
   });

@@ -47,6 +47,11 @@ export function acquirePreviewLock(prNumber: number): Promise<boolean> {
   return lock(prNumber).acquire();
 }
 
+// For what has to run after whoever has it, instead of giving up.
+export function waitPreviewLock(prNumber: number): Promise<boolean> {
+  return lock(prNumber).wait({ intervalMs: 2_000, timeoutMs: 30 * 60_000 });
+}
+
 export function releasePreviewLock(prNumber: number): Promise<void> {
   return lock(prNumber).release();
 }

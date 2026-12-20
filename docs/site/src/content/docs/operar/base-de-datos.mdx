@@ -61,7 +61,7 @@ Si la base no responde, cada proceso usa los valores de Ajustes de `.env` y lo d
 La base es la única copia de lo que guarda. Con [Docker](/ronin/operar/docker/), `scripts/backup.sh` la respalda junto con los archivos: ver [Respaldar y recuperar](/ronin/operar/respaldos/). Con el Postgres de `compose.postgres.yml`, un `pg_dump` periódico:
 
 ```bash
-docker exec ronin-postgres pg_dump -U ronin ronin > ronin-$(date +%F).sql
+docker exec ronin-postgres pg_dump -U ronin --exclude-table-data=preview_vars ronin > ronin-$(date +%F).sql
 ```
 
 ## Las pruebas

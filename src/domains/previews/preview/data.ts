@@ -18,6 +18,7 @@ import { config } from '@platform/config/config.js';
 import { dataPlan, type DataScript } from './script.js';
 import { markPrepared, patchPreview } from './state.js';
 import { measure } from './timings.js';
+import { previewVarsOf } from './vars.js';
 import type { DataTimings, PreviewData } from '../types.js';
 
 // What preview-data-delta answers: whether the new commits need more data.
@@ -77,9 +78,10 @@ export async function withOutputDir<T>(prNumber: number, kind: string, run: (dir
 }
 
 // The app's stack for app.exec. What a container writes in the checkout
-// goes back to the agent's user, when the checkout is its own.
-async function previewStack(dir: string) {
-  return appStack(dir, await checkoutAgent(dir));
+// goes back to the agent's user, when the checkout is its own; what comes
+// back has none of the values of the preview's variables.
+async function previewStack(dir: string, prNumber: number) {
+  return appStack(dir, await checkoutAgent(dir), () => previewVarsOf(prNumber));
 }
 
 function describeServices(ctx: TemplateContext): string {
@@ -103,7 +105,7 @@ async function seedCatalog(prNumber: number, sha: string, session: AppSession): 
       log.info(`preview pull request #${prNumber}: catálogo de seeds ${path}`);
       return existing;
     }
-    const app = await previewStack(session.dir);
+    const app = await previewStack(session.dir, prNumber);
     const catalog = await withOutputDir(prNumber, 'catalog', async (out) => {
       const outputPath = join(out, 'seed-catalog.yaml');
       await runAgentTask(
@@ -228,7 +230,7 @@ export async function prepareData(opts: {
           () => seedCatalog(prNumber, pr.headSha, session),
           (ms) => (timings.seedCatalogMs = ms),
         );
-    const app = await previewStack(dir);
+    const app = await previewStack(dir, prNumber);
     const agentStarted = Date.now();
     const raw = await withOutputDir(prNumber, 'data', async (out) =>
       runAgentTask(
@@ -275,7 +277,7 @@ export async function prepareData(opts: {
 // the agent that takes over.
 async function runDataScript(prNumber: number, dir: string, script: DataScript): Promise<{ ok: true } | { ok: false; output: string }> {
   try {
-    const app = await previewStack(dir);
+    const app = await previewStack(dir, prNumber);
     const { exitCode, output } = await app.exec(script.service, script.command, false, script.sql);
     log.info(`preview pull request #${prNumber}: script de datos del pull request ${exitCode === 0 ? 'corrido' : `falló (${exitCode})`}`);
     return exitCode === 0 ? { ok: true } : { ok: false, output: output.slice(-2_000) };

@@ -11547,6 +11547,76 @@ select.aj-in {
   letter-spacing: 2px;
   color: var(--muted);
 }
+/* The variables of a preview (#1162): each by its name, its value written
+   in a masked field; in the dialog, the panel and the chat. */
+.vars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+  font-size: 13px;
+}
+.vars li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.vars .var-name {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vars .var-value {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.vars input {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: inherit;
+  padding: var(--s-1) var(--s-2);
+}
+.vars .going .var-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.vars-ed {
+  display: grid;
+  gap: var(--s-3);
+}
+.vars-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 12px;
+}
+.vars-help {
+  margin: 0;
+}
+.pvt-vars {
+  padding: var(--s-3) var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+.pvvars {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+}
+.dlg-vars {
+  margin-bottom: var(--s-4);
+}
+.dlg-vars summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-bottom: var(--s-2);
+}
 .icon-b {
   display: inline-grid;
   place-items: center;

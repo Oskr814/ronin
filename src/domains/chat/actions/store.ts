@@ -32,6 +32,8 @@ export interface ChatActionCard {
   notes: string[];
   // The item it's done on, when it isn't the conversation's: its title, linking to its page.
   item?: { id: string; title: string };
+  // What it asks the person for, by name (#1162): what they write there goes to the preview, never here.
+  fields?: string[];
 }
 
 export interface ChatAction {

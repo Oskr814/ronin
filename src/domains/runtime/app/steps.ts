@@ -9,17 +9,24 @@ import type { AppStep, TemplateContext, AppState, AppUpOptions } from '@domains/
 import { stackCommand } from '@domains/runtime/confine.js';
 import { appEnv } from './env.js';
 import { composeArgs, stateDirOf, writeState } from './state.js';
+import { composeVars, hasVars, maskError, stepEnv, type AppVars } from './vars.js';
 
 // How a step runs: as ronin, with appEnv; or, for an agent's checkout, as
 // the agent's user with an environment built from scratch. A step there
 // that uses the stack ({{compose}}) needs ronin's Docker: it goes through
 // stackStep instead.
-function stepProcess(state: AppState, extra: Record<string, string>): { env: NodeJS.ProcessEnv; uid?: number; gid?: number } {
-  if (!state.as) return { env: appEnv(extra) };
+//
+// With a person's variables (vars.ts), in a group of its own: the agents of
+// this checkout run as the same user, and /proc gives a process's
+// environment to another of its user only if it's in the same group too.
+// The repo's group goes with it, so these steps can't read the shared
+// clone's objects (a git history beyond the checkout's own).
+function stepProcess(state: AppState, extra: Record<string, string>, vars?: AppVars): { env: NodeJS.ProcessEnv; uid?: number; gid?: number } {
+  if (!state.as) return { env: appEnv({ ...extra, ...composeVars(vars) }) };
   const env: NodeJS.ProcessEnv = {};
   for (const key of AGENT_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key];
   Object.assign(env, { HOME: state.as.home, USER: state.as.name, LOGNAME: state.as.name, CI: 'true', [APP_PROCESS_ENV]: '1' }, extra);
-  return { env, uid: state.as.uid, gid: state.as.gid };
+  return { env, uid: state.as.uid, gid: hasVars(vars) ? state.as.uid : state.as.gid };
 }
 
 const quote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;
@@ -70,6 +77,7 @@ export interface StepRun {
   ctx: TemplateContext;
   options: AppUpOptions;
   logFile: string;
+  vars?: AppVars;
 }
 
 // How a step is named in logs and in what a preview tells the PR.
@@ -82,26 +90,42 @@ export function stepLabel(step: AppStep): string {
 
 // One step of the manifest, on the app's stack and ports. A `start` whose
 // process is already running (appRerun) stops it first, so the step
-// restarts it.
+// restarts it. What fails says so without the variables' values.
 export async function runStep(step: AppStep, run: StepRun): Promise<void> {
-  const { appName, dir, state, ctx, options, logFile } = run;
+  try {
+    await runOne(step, run);
+  } catch (error) {
+    throw maskError(error, run.vars);
+  }
+}
+
+async function runOne(step: AppStep, run: StepRun): Promise<void> {
+  const { appName, dir, state, ctx, options, logFile, vars } = run;
   if ('compose' in step) {
     log.info(`app ${appName}: docker compose up (${state.project})`);
-    await host().runLogged(`docker ${composeArgs(state).join(' ')} up -d --build`, { cwd: dir, env: appEnv(), logFile, timeoutMs: 20 * 60_000 });
+    await host().runLogged(`docker ${composeArgs(state).join(' ')} up -d --build`, {
+      cwd: dir,
+      env: appEnv(composeVars(vars)),
+      logFile,
+      timeoutMs: 20 * 60_000,
+    });
   } else if ('run' in step) {
     await reservePorts([step.run, ...Object.values(step.env ?? {})], ctx, options);
-    const env = Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, renderTemplate(v, ctx)]));
+    const own = Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, renderTemplate(v, ctx)]));
+    const env = stepEnv(step.env, own, vars);
     log.info(`app ${appName}: ${stepLabel(step)}`);
     const timeoutMs = (step.timeoutSeconds ?? 600) * 1000;
-    if (state.as && usesCompose(step.run)) await host().runLogged(stackStep(state, step.run, ctx), { cwd: dir, env: appEnv(env), logFile, timeoutMs });
-    else await host().runLogged(renderTemplate(step.run, ctx), { cwd: join(dir, step.cwd ?? '.'), ...stepProcess(state, env), logFile, timeoutMs });
+    if (state.as && usesCompose(step.run))
+      await host().runLogged(stackStep(state, step.run, ctx), { cwd: dir, env: appEnv({ ...own, ...composeVars(vars) }), logFile, timeoutMs });
+    else await host().runLogged(renderTemplate(step.run, ctx), { cwd: join(dir, step.cwd ?? '.'), ...stepProcess(state, env, vars), logFile, timeoutMs });
   } else if ('start' in step) {
     // A no-op without a public host: {{public.…}} renders the same
     // loopback URL — see publicizeTemplate.
     if (state.as && usesCompose(step.start)) throw new Error(`en un checkout del agente, un proceso que queda corriendo no usa el stack: "${step.start}"`);
     const envTemplates = Object.entries(step.env ?? {}).map(([k, v]) => [k, publicizeTemplate(v)] as const);
     await reservePorts([step.start, ...envTemplates.map(([, v]) => v)], ctx, options);
-    const env = Object.fromEntries(envTemplates.map(([k, v]) => [k, renderTemplate(v, ctx)]));
+    const own = Object.fromEntries(envTemplates.map(([k, v]) => [k, renderTemplate(v, ctx)]));
+    const env = stepEnv(step.env, own, vars);
     const running = state.processes.find((p) => p.name === step.name);
     if (running) {
       log.info(`app ${appName}: reiniciando ${step.name}`);
@@ -112,7 +136,7 @@ export async function runStep(step: AppStep, run: StepRun): Promise<void> {
     }
     const pid = host().startLogged(renderTemplate(step.start, ctx), {
       cwd: join(dir, step.cwd ?? '.'),
-      ...stepProcess(state, env),
+      ...stepProcess(state, env, vars),
       logFile: join(await stateDirOf(dir), `${step.name}.log`),
     });
     state.processes.push({ name: step.name, pid });
