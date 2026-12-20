@@ -60,6 +60,22 @@ describe('docTabsOf, with a spec', () => {
     expect(tabs.map(([k]) => k)).toEqual(['spec', 'pr', 'issue', 'files', 'corridas']);
   });
 
+  it("leaves its parts' pull requests and files to each part's page when it has two or more (#1231)", () => {
+    // Arrange
+    const slices = [
+      { index: 0, title: 'Modelo', prNumber: 211, status: 'merged' },
+      { index: 1, title: 'Endpoint', prNumber: 212, status: 'open' },
+    ];
+    const item = { ...ISSUE, slices } as unknown as Snapshot['items'][number];
+    const d = { issue: { number: 123 }, pr: { number: 212 }, spec: { id: 's1', status: 'closed', outcome: 'merged' } } as unknown as ItemDetail;
+
+    // Act
+    const tabs = docTabsOf(item, d, false);
+
+    // Assert
+    expect(tabs.map(([k]) => k)).toEqual(['spec', 'issue', 'corridas']);
+  });
+
   it('has none for a stopped one: its draft was deleted', () => {
     const d = { issue: { number: 123 }, spec: { id: 's1', status: 'closed', outcome: 'stopped' } } as unknown as ItemDetail;
 

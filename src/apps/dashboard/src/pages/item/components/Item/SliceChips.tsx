@@ -3,31 +3,29 @@ import { shortKey } from '@apps/dashboard/src/lib/projects.js';
 import { groupSlices, type Slice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { type Item, openSliceOf } from '@apps/dashboard/src/shell/state.js';
 
-// On a slice's page (#1002), its issue's or its PR's: which one of whose,
-// back to its issue; the slices it needs; and, on its issue's page, the
-// arrows to the one before and after. Nothing for an issue's only slice.
-export function SliceChips({ issue, slice, own }: { issue: Item; slice: Slice; own: boolean }) {
+// On a slice's page (#1002), its issue's or its PR's. Whose it is goes in
+// the crumb (#1231): its spec, which opens it, «Parte 2 de 3» and, on its
+// issue's page, the arrows to the one before and after. Nothing for an
+// issue's only slice.
+export function SliceCrumb({ issue, slice, own }: { issue: Item; slice: Slice; own: boolean }) {
   const shell = useShell();
   const w = useWords()(issue.repo);
   const slices = groupSlices(issue);
   if (!slices.length) return null;
 
-  const ref = issue.number !== undefined ? w.issue.ref(issue.number) : issue.key ? shortKey(issue.key) : issue.title;
+  const ref = issue.number !== undefined ? w.issue.ref(issue.number) : issue.key ? shortKey(issue.key) : '';
   const at = slices.findIndex((s) => s.index === slice.index);
   const before = slices[at - 1];
   const after = slices[at + 1];
-  const needs = (slice.dependsOn ?? []).flatMap((n) => slices.find((s) => s.index === n) ?? []);
 
   return (
     <>
-      <button className="chip plain goped" title={issue.title} onClick={() => shell.openItem(issue.id)}>
-        parte {slice.index + 1} de {slices.length} de {ref}
+      <button className="crumb-l" title={ref ? `Abrir ${ref}` : undefined} onClick={() => shell.openItem(issue.id)}>
+        {issue.title}
       </button>
-      {needs.map((n) => (
-        <button key={n.index} className="chip plain goped" title={n.title} onClick={() => void openSliceOf(issue, n)}>
-          depende de la parte {n.index + 1}
-        </button>
-      ))}
+      <span>
+        › Parte {slice.index + 1} de {slices.length}
+      </span>
       {own && slice.issue ? (
         <span className="slice-nav">
           <button
@@ -50,6 +48,22 @@ export function SliceChips({ issue, slice, own }: { issue: Item; slice: Slice; o
           </button>
         </span>
       ) : null}
+    </>
+  );
+}
+
+// The slices it still waits for: one already merged no longer holds it.
+export function SliceNeeds({ issue, slice }: { issue: Item; slice: Slice }) {
+  const slices = groupSlices(issue);
+  const needs = (slice.dependsOn ?? []).flatMap((n) => slices.find((s) => s.index === n && s.status !== 'merged') ?? []);
+
+  return (
+    <>
+      {needs.map((n) => (
+        <button key={n.index} className="chip plain goped" title={n.title} onClick={() => void openSliceOf(issue, n)}>
+          depende de la parte {n.index + 1}
+        </button>
+      ))}
     </>
   );
 }

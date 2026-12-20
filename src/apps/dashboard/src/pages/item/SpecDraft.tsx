@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
@@ -18,7 +19,8 @@ const EMPTY: Record<string, string> = { 'preguntas-abiertas': 'Ninguna por ahora
 // The last answer of ronin's that changed the draft.
 const lastChange = (messages: SpecMessage[]) => messages.findLast((m) => m.author === 'ronin' && m.status === 'done' && m.changed.length > 0);
 
-export function SpecDraft({ item }: { item: SnapshotItem }) {
+// `parts`: its parts' list (#1231), under the draft's line: a spec with parts is the page that lists them.
+export function SpecDraft({ item, parts }: { item: SnapshotItem; parts?: ReactNode }) {
   const conversation = useSpec(item.id).data;
   const session = conversation?.session ?? null;
   const files = useSpecFiles(session?.id);
@@ -39,6 +41,7 @@ export function SpecDraft({ item }: { item: SnapshotItem }) {
     <div className="doc" id="doc">
       <div className="page spec-doc">
         <p className="m">Borrador de ronin · se completa con la conversación{updated ? ` · actualizado ${when(updated)}` : ''}</p>
+        {parts}
         {sections.map((s) => (
           <section key={s.key} id={sectionAnchor(s.title)} className={s.changed ? 'chg' : undefined}>
             <h2>
