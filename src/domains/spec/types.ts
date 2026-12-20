@@ -28,6 +28,15 @@ export interface SpecSuggestion {
   recommended: boolean;
 }
 
+// A question of an answer (#1219): a word for its step, the question, why it
+// matters, and the answers it suggests. Up to four in an answer, answered at once.
+export interface SpecQuestion {
+  header: string;
+  text: string;
+  why: string;
+  options: SpecSuggestion[];
+}
+
 export interface SpecChange {
   file: string;
   section: string;
@@ -44,6 +53,11 @@ export interface SpecMessage {
   status: MessageStatus;
   steps: string[];
   suggestions: SpecSuggestion[];
+  // Its questions, and how many more are left for after them (#1219).
+  questions: SpecQuestion[];
+  later: number;
+  // What it said between steps, apart from its answer.
+  said: string;
   changed: SpecChange[];
   createdAt: string;
   endedAt: string | null;
@@ -218,6 +232,9 @@ export interface ReadAnswer {
   text: string;
   suggestions: SpecSuggestion[];
   changed: SpecChange[];
+  // Its questions (#1219), and how many it leaves for after them; only when it asks.
+  questions?: SpecQuestion[];
+  later?: number;
   // A turn's: nothing important is left to decide. The check's: the pull
   // request can open, and its title.
   ready?: boolean;

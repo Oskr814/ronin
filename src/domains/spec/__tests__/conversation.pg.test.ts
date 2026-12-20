@@ -57,6 +57,34 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(agent.asked[1]).toContain('cambio.patch');
   });
 
+  it('keeps its questions and what it said between steps apart from its answer (#1219)', async () => {
+    // Arrange
+    const session = await createSession(db, newSession());
+    await addMessage(db, session, { author: 'ana-dev', text: 'Solo con el flag', status: 'queued' });
+    const files = new Set<string>();
+    const question = {
+      header: 'Pago',
+      text: '¿Dónde se sugiere el tramo de Pago?',
+      why: 'El pago solo existe al final.',
+      options: [{ text: 'En el carrito', recommended: true }],
+    };
+    const reply = `Listo: decisión 10.\n<!-- ronin:turn ${JSON.stringify({ questions: [question], later: 2, changed: [] })} -->`;
+    const agent = new FakeAgent([{ reply, said: 'Reviso el flag.' }], files);
+    const conversation = new SpecConversation({ db, session, agent, ops: fakeOps(files), intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.turn();
+
+    // Assert
+    expect((await listMessages(db, session.id)).at(-1)).toMatchObject({
+      text: 'Listo: decisión 10.',
+      said: 'Reviso el flag.',
+      questions: [question],
+      later: 2,
+      suggestions: question.options,
+    });
+  });
+
   it('says so when another prototype is still being made, or the spec has no app (#801)', async () => {
     // Arrange
     const session = await createSession(db, newSession());

@@ -32,6 +32,41 @@ describe('what ronin reads of an answer', () => {
     expect(broken).toEqual({ text: 'Listo.', suggestions: [], changed: [] });
   });
 
+  it('reads up to four questions, each with its word, and how many are left for after them (#1219)', () => {
+    // Arrange
+    const asked = (n: number) => ({ text: `¿Pregunta ${n}?`, options: [{ text: 'Sí', recommended: true }, { text: 'No' }] });
+    const block = { questions: [{ header: '  Pago ', why: ' Importa. ', ...asked(1) }, asked(2), asked(3), asked(4), asked(5)], later: 3, changed: [] };
+
+    // Act
+    const answer = readAnswer(`Listo.\n<!-- ronin:turn ${JSON.stringify(block)} -->`);
+
+    // Assert
+    expect(answer.questions?.map((q) => q.header)).toEqual(['Pago', 'Pregunta', 'Pregunta', 'Pregunta']);
+    expect(answer.questions?.[0]).toEqual({
+      header: 'Pago',
+      text: '¿Pregunta 1?',
+      why: 'Importa.',
+      options: [
+        { text: 'Sí', recommended: true },
+        { text: 'No', recommended: false },
+      ],
+    });
+    expect(answer.later).toBe(3);
+    expect(answer.suggestions).toEqual([]);
+  });
+
+  it("takes a single question's answers as its suggestions, for a page that only shows suggestions", () => {
+    // Arrange
+    const block = { questions: [{ header: 'Pago', text: '¿Dónde?', options: [{ text: 'En el carrito', recommended: true }] }], changed: [] };
+
+    // Act
+    const answer = readAnswer(`x <!-- ronin:turn ${JSON.stringify(block)} -->`);
+
+    // Assert
+    expect(answer.suggestions).toEqual([{ text: 'En el carrito', recommended: true }]);
+    expect(answer.later).toBeUndefined();
+  });
+
   it('keeps four suggestions at most, and takes plain strings too', () => {
     // Arrange
     const reply = 'x <!-- ronin:turn {"suggestions": ["a", "b", "c", "d", "e"], "changed": []} -->';

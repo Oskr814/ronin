@@ -33,7 +33,7 @@ export class FakeAgent implements SpecAgent {
   sessionId: string | null = 'agent-session-1';
   asked: string[] = [];
   constructor(
-    private readonly answers: Array<{ reply: string; ok?: boolean; writes?: string[] }>,
+    private readonly answers: Array<{ reply: string; said?: string; ok?: boolean; writes?: string[] }>,
     private readonly files: Set<string>,
   ) {}
 
@@ -43,7 +43,7 @@ export class FakeAgent implements SpecAgent {
     onStep('Leyó src/cart.ts');
     for (const path of a.writes ?? []) this.files.add(path);
 
-    return { ok: a.ok ?? true, reply: a.reply, durationMs: 1000, interrupted: false };
+    return { ok: a.ok ?? true, reply: a.reply, ...(a.said ? { said: a.said } : {}), durationMs: 1000, interrupted: false };
   }
 }
 

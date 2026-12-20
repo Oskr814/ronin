@@ -447,6 +447,10 @@ export interface SpecMessagesTable {
   status: string;
   steps: ColumnType<unknown, string | undefined, string>;
   suggestions: ColumnType<unknown, string | undefined, string>;
+  // Its questions and how many are left for after them (#1219), and what it said between steps.
+  questions: ColumnType<unknown, string | undefined, string>;
+  later: ColumnType<number, number | undefined, number>;
+  said: ColumnType<string, string | undefined, string>;
   changed: ColumnType<unknown, string | undefined, string>;
   created_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;

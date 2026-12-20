@@ -1,5 +1,5 @@
 import type { SpecAttachment, SpecMessage } from './store.js';
-import type { SpecPrototype, ReadAnswer, IssueText, LiveAsks } from './types.js';
+import type { SpecPrototype, ReadAnswer, IssueText, LiveAsks, SpecQuestion, SpecSuggestion } from './types.js';
 import { GAP_RULE } from '@platform/actions/catalog/chat.js';
 import { keyIntro, teamMessage } from '@platform/agents/conversation/team-key.js';
 
@@ -13,6 +13,10 @@ import { keyIntro, teamMessage } from '@platform/agents/conversation/team-key.js
 const BLOCK = /<!--\s*ronin:turn\s*([\s\S]*?)-->/g;
 const MAX_SUGGESTIONS = 4;
 const MAX_CHANGES = 12;
+// The questions it asks at once (#1219), and the word of each one's step.
+const MAX_QUESTIONS = 4;
+const MAX_HEADER = 14;
+const MAX_LATER = 99;
 
 const MAX_INSTRUCTION = 4_000;
 
@@ -28,14 +32,11 @@ export function readAnswer(reply: string): ReadAnswer {
   } catch {
     return { text, suggestions: [], changed: [] };
   }
-  const suggestions = (Array.isArray(raw.suggestions) ? raw.suggestions : [])
-    .map((s) => (typeof s === 'string' ? { text: s } : (s as { text?: unknown; recommended?: unknown })))
-    .filter((s) => typeof s?.text === 'string' && s.text.trim())
-    .slice(0, MAX_SUGGESTIONS)
-    .map((s) => ({ text: String(s.text).trim(), recommended: s.recommended === true }));
-  // One recommended at most: the first one marked.
-  const first = suggestions.findIndex((s) => s.recommended);
-  suggestions.forEach((s, i) => (s.recommended = i === first));
+  const questions = questionsOf((raw as { questions?: unknown }).questions);
+  const later = (raw as { later?: unknown }).later;
+  // One question's answers are its suggestions too: a page that only knows suggestions still shows them.
+  const suggestions = suggestionsOf(raw.suggestions);
+  if (!suggestions.length && questions.length === 1) suggestions.push(...questions[0]!.options);
   const changed = (Array.isArray(raw.changed) ? raw.changed : [])
     .map((c) => c as { file?: unknown; section?: unknown })
     .filter((c) => typeof c?.file === 'string' && c.file.trim())
@@ -58,10 +59,48 @@ export function readAnswer(reply: string): ReadAnswer {
     text,
     suggestions,
     changed,
+    ...(questions.length ? { questions } : {}),
+    ...(typeof later === 'number' && Number.isInteger(later) && later > 0 ? { later: Math.min(later, MAX_LATER) } : {}),
     ...(typeof (raw as { ready?: unknown }).ready === 'boolean' ? { ready: (raw as { ready: boolean }).ready } : {}),
     ...(title ? { title } : {}),
     ...(instruction ? { prototype: { instruction, ...(of !== undefined ? { of } : {}) } } : {}),
   };
+}
+
+// Up to four answers to choose from, the first one marked the recommended one.
+function suggestionsOf(raw: unknown): SpecSuggestion[] {
+  const suggestions = (Array.isArray(raw) ? raw : [])
+    .map((s) => (typeof s === 'string' ? { text: s } : (s as { text?: unknown; recommended?: unknown })))
+    .filter((s) => typeof s?.text === 'string' && s.text.trim())
+    .slice(0, MAX_SUGGESTIONS)
+    .map((s) => ({ text: String(s.text).trim(), recommended: s.recommended === true }));
+  // One recommended at most: the first one marked.
+  const first = suggestions.findIndex((s) => s.recommended);
+  suggestions.forEach((s, i) => (s.recommended = i === first));
+
+  return suggestions;
+}
+
+// Its questions (#1219), four at most, each with a word for its step: the
+// one it gave, or the question's first word.
+function questionsOf(raw: unknown): SpecQuestion[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map((q) => q as { header?: unknown; text?: unknown; why?: unknown; options?: unknown })
+    .filter((q) => typeof q?.text === 'string' && q.text.trim())
+    .slice(0, MAX_QUESTIONS)
+    .map((q) => {
+      const text = String(q.text).trim();
+      const given = typeof q.header === 'string' ? q.header.trim() : '';
+      const header = (
+        given ||
+        text
+          .replace(/^[¿¡]/, '')
+          .split(/\s+/)[0]!
+          .replace(/[?,.:;]+$/, '')
+      ).slice(0, MAX_HEADER);
+
+      return { header, text, why: typeof q.why === 'string' ? q.why.trim() : '', options: suggestionsOf(q.options) };
+    });
 }
 
 // Where the spec goes: its own folder, with today's date and a topic from
