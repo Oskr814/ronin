@@ -1656,6 +1656,55 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(model.writes).toContain('state 228 blocked');
   });
 
+  it('keeps what a slice reported in its block, never as a comment: its questions, and which slice of several (#1189)', async () => {
+    // Arrange
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 2 }]));
+    const slices = [
+      { index: 0, title: 'Leer pedidos', checked: true, prNumber: 230 },
+      { index: 1, title: 'Exportar a CSV', checked: false, prNumber: null },
+    ];
+    getSlices.mockResolvedValue(slices);
+    const questions = [{ text: '¿Dónde se guarda el CSV?', options: ['En el bucket', 'Se descarga'] }];
+    runAgentTask.mockImplementation(async (task: { onReport?: (r: unknown) => unknown }) => {
+      await task.onReport?.({ threads: [], summary: 'Falta el permiso del bucket.', status: 'needs-info', waitingFor: 'answer', questions });
+      return 'Me detuve.\nRONIN_STATUS: needs-info';
+    });
+
+    // Act
+    await planIssue(issue(), []);
+
+    // Assert
+    expect(notifyBlocker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: 'ronin necesita información para seguir con este issue',
+        excerpt: 'Falta el permiso del bucket.',
+        waitingFor: 'answer',
+        questions,
+        slice: { index: 1, title: 'Exportar a CSV' },
+      }),
+    );
+    expect(model.writes).toContain('state 228 blocked');
+  });
+
+  it('says what a person has to do when a slice opened its PR but left a task, with that PR (#1189)', async () => {
+    // Arrange
+    planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
+    getSlices.mockResolvedValue([{ index: 0, title: 'El CI', checked: false, prNumber: 231 }]);
+    runAgentTask.mockImplementation(async (task: { onReport?: (r: unknown) => unknown }) => {
+      await task.onReport?.({ threads: [], summary: 'Agregar el job a ci.yml.', status: 'needs-info', waitingFor: 'task' });
+      return 'Abrí el PR.\nRONIN_STATUS: needs-info';
+    });
+
+    // Act
+    await planIssue(issue({ direct: true }), []);
+
+    // Assert
+    const [notice] = notifyBlocker.mock.calls.at(-1) as [Record<string, unknown>];
+    expect(notice).toMatchObject({ reason: 'Falta que alguien haga algo para seguir con este issue', waitingFor: 'task', excerpt: 'Agregar el job a ci.yml.' });
+    expect(notice.prUrl).toContain('/pull/231');
+    expect(notice).not.toHaveProperty('slice');
+  });
+
   it('blocks a slice of a plan that stops to ask, so the tick does not start it again (#972)', async () => {
     planWork.mockResolvedValue(planned([{ kind: 'start_task', position: 1 }]));
     getSlices.mockResolvedValue([{ index: 0, title: 'El CI de la landing', checked: false, prNumber: null }]);

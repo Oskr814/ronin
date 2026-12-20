@@ -52,12 +52,12 @@ describe("the scripted claude reads ronin's prompts", () => {
     expect(PROMPT.asksStatus.test(prompt)).toBe(true);
   });
 
-  it('implement, a slice of a plan: the skill and its branch', async () => {
+  it('implement, a slice of a plan: the skill, its branch and its status, which says what it waits for (#1189)', async () => {
     const prompt = await promptOf(() => sliceTask({ type: 'implement-slice', issue: githubTaskIssue(7), sliceIndex: 0, sliceTitle: 'Filtro por estado' }));
 
     expect(skillOf(prompt)).toBe('implement');
     expect(namedBranch(prompt)).toMatch(/^ronin\/.*7/);
-    expect(PROMPT.asksStatus.test(prompt)).toBe(false);
+    expect(PROMPT.asksStatus.test(prompt)).toBe(true);
   });
 
   it("the trailer of a run's commits, in personal mode", () => {
