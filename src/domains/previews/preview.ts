@@ -13,6 +13,7 @@
 // (tailscale or this machine), state.ts (pr_previews), limits.ts and room.ts
 // (how many are up), manifest.ts (which manifest and which app),
 // checkout.ts (the workshop), data.ts (the data to try the PR with),
+// adjust.ts (what's asked of it while it's up),
 // start.ts (up, paused and down), update.ts (moving to a new commit, and
 // back from a pause), sweep.ts and replies.ts.
 export { acquirePreviewLock, launchPreviewWorker, previewPrFromDirName, previewWorkerBusy, releasePreviewLock, waitPreviewLock } from './preview/dirs.js';
@@ -32,10 +33,13 @@ export { chooseManifest, previewPorts, resolvePreviewArgs, undeclaredAppFolders 
 export { parseDataDecision, parsePreviewData } from './preview/data.js';
 export { pausePreview, startPreview, stopPreview } from './preview/start.js';
 export { planInPlaceUpdate, reloadPreviewVars, resumePreview, updatePreview } from './preview/update.js';
+export { adjustPreviewData, alreadyUp } from './preview/adjust.js';
 export type { PreviewUpdate } from './types.js';
 export { launchPreviewUpdates, stopLeftoverPreviews, sweepPreviews } from './preview/sweep.js';
 export {
   describeTtl,
+  renderDataAdjusted,
+  renderPreviewAlreadyUp,
   renderPreviewData,
   renderPreviewPaused,
   missingVarsIn,

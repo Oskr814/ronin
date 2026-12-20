@@ -12,6 +12,7 @@ import {
   parsePreviewData,
   previewPorts,
   previewPrFromDirName,
+  renderDataAdjusted,
   renderPreviewData,
   renderPreviewFailed,
   renderPreviewReady,
@@ -131,7 +132,7 @@ describe('renderPreviewReady with prepared data', () => {
 
     // Assert
     expect(body).toContain('«Cómo probar» pide solo los seeds base');
-    expect(body).toContain('`/preview <lo que necesitas>`');
+    expect(body).toContain('**Ajustar los datos de la preview**');
     expect(body).not.toContain('Ahora preparo los datos');
   });
 
@@ -193,6 +194,21 @@ describe('renderPreviewData', () => {
     expect(first).toBe('📋 Los datos para probar este pull request están listos.\n\n**Datos para probarlo**\n- 3 catálogos vencidos');
     expect(more).toMatch(/^📋 Completé los datos para los commits nuevos\./);
     expect(failed).toMatch(/^⚠️ No pude preparar los datos/);
+  });
+});
+
+describe('renderDataAdjusted (#1073)', () => {
+  it('says what changed and what could not be done, not all the data again', () => {
+    const body = renderDataAdjusted({ ajustado: ['Borré a Ana Ejemplo'], preparado: ['Pedido 12, vencido'], noPreparado: ['Un cliente sin email'] });
+
+    expect(body).toContain('- Borré a Ana Ejemplo');
+    expect(body).toContain('- Un cliente sin email');
+    expect(body).not.toContain('Pedido 12');
+  });
+
+  it('says the data stays as it was when it failed, or when nothing changed', () => {
+    expect(renderDataAdjusted({ error: 'se acabó el tiempo' })).toBe('⚠️ No pude ajustar los datos de la preview (se acabó el tiempo): quedan los que había.');
+    expect(renderDataAdjusted({ ajustado: [], preparado: [], noPreparado: [] })).toBe('No hizo falta cambiar los datos de la preview.');
   });
 });
 

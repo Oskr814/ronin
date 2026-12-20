@@ -25,6 +25,7 @@ export async function askRonin(
   app: string,
   wake?: Wake,
   ref?: ItemRef,
+  fresh?: boolean,
 ): Promise<{ command: Command; existing: boolean }> {
   const db = getDb()!;
   const woken = (flows: string[], resources = [issueResource(action.target)]) =>
@@ -102,6 +103,14 @@ export async function askRonin(
     log.info(`tablero: ${login} pidió resolver los conflictos de ${entry.productRepo}#${action.target} (comando ${command.id})`);
     return { command, existing };
   }
+  // The data of a preview up (#1073): each request on its own, one after the
+  // other, so none is taken for one that's already going.
+  if (action.id === 'preview-data') {
+    const { command } = await createCommand(db, { repo: entry.productRepo, number: action.target, kind: action.id, args: { text }, requestedBy: login });
+    launchPreviewWorker({ repo: entry.productRepo, prNumber: action.target, action: 'data', text, command: command.id });
+    log.info(`tablero: ${login} pidió ajustar los datos de la preview de ${entry.productRepo}#${action.target} (comando ${command.id})`);
+    return { command, existing: false };
+  }
   const stop = action.id === 'preview-stop';
   const args = stop ? undefined : [app, text].filter(Boolean).join('\n\n') || undefined;
   const { command, existing } = await createCommand(db, {
@@ -116,7 +125,9 @@ export async function askRonin(
   launchPreviewWorker({
     repo: entry.productRepo,
     prNumber: action.target,
-    ...(stop ? { action: 'stop' as const } : { action: 'up' as const, ...(args ? { args } : {}), by: login }),
+    ...(stop
+      ? { action: 'stop' as const }
+      : { action: 'up' as const, ...(args ? { args } : {}), by: login, ...(fresh || action.rebuilds ? { fresh: true } : {}) }),
     command: command.id,
   });
   log.info(`tablero: ${login} pidió ${action.id} en ${entry.productRepo}#${action.target} (comando ${command.id})`);

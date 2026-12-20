@@ -25,7 +25,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
    Los datos quedan donde la aplicación los muestra: si entra siempre a un tenant fijo, se preparan en ese. Antes de entregarlos, ronin prueba contra la API cada usuario, enlace o token; el que la aplicación rechaza no sale como listo, sino entre lo que no pudo preparar.
 
-   Si **Cómo probar** dice que alcanzan los datos del seed base, o no pide datos, y no escribiste nada después del comando, no prepara nada: la primera respuesta ya dice que se prueba con los usuarios del seed, sin esperar a un agente. Si necesitas otros datos, pídelos en el chat de la preview o con `/preview <lo que necesitas>`. Para que el agente los prepare siempre, está *Preparar datos siempre* en [Ajustes → Previews](/ronin/operar/ajustes/).
+   Si **Cómo probar** dice que alcanzan los datos del seed base, o no pide datos, y no escribiste nada después del comando, no prepara nada: la primera respuesta ya dice que se prueba con los usuarios del seed, sin esperar a un agente. Si necesitas otros datos, pídelos en el chat de la preview o con [Ajustar los datos de la preview](#cambiar-los-datos-de-la-preview). Para que el agente los prepare siempre, está *Preparar datos siempre* en [Ajustes → Previews](/ronin/operar/ajustes/).
 
    Si el pull request es de ronin y su **Cómo probar** trae un **Script de datos**, lo corre tal cual, en segundos, sin esa comprobación. Si no, o si falla, un agente inserta los datos en la base con un solo script, en uno o dos minutos.
 
@@ -47,7 +47,7 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 
 Lo que pasó antes con la preview (cuándo se levantó, se actualizó o se bajó) está en **Corridas**.
 
-Con la preview arriba, levantarla de cero se hace desde el menú **Acciones** o el chat; sin preview, y sin un pedido que ya la esté levantando, el panel ofrece **Levantar la preview…**. El chip sigue un día después de que la preview se baja o falla.
+Con la preview arriba, levantarla de cero se hace con **Levantar de cero la preview**, en el menú **Acciones**, o pidiéndolo así en el chat; sin preview, y sin un pedido que ya la esté levantando, el panel ofrece **Levantar la preview…**. El chip sigue un día después de que la preview se baja o falla.
 
 **Si no levanta,** ronin lo dice en el chat de la ficha, sin tarjeta: qué falló, en rojo, y por qué; debajo, **El log de la preview · N líneas**, plegado como los pasos de una respuesta, que al abrirlo muestra el final; y **Volver a intentar**, que la pide otra vez y queda como **Reintentada**. El mensaje queda en la conversación.
 
@@ -65,8 +65,12 @@ Con la preview arriba, levantarla de cero se hace desde el menú **Acciones** o 
 
 Con la preview arriba, pídele a ronin en el chat de la ficha, o en el de la preview, lo que hace falta en sus datos: «prende el flag de cupones», «deja vencido el último pedido», «¿qué rol tiene este usuario?». Lo hace en el momento, sin levantarla otra vez y sin una tarjeta que confirmar, en **Preguntar** y en **Cambiar**. La respuesta dice qué cambió, y entre sus pasos queda *Corrió un comando en la preview*.
 
+También está **Acciones** → **Ajustar los datos de la preview**, para un pedido más largo o un error que se ve en la pantalla por un dato. Un agente parte de los datos que ya hay y los corrige, sin reinstalar nada ni volver a los seeds, y responde en **Corridas** con qué cambió. Mientras tanto la preview se sigue usando. Si falla, quedan los datos que había. Dos pedidos seguidos se hacen uno después del otro.
+
+Volver a pedir una preview que ya está arriba en el último commit no la reconstruye: con un texto, ajusta sus datos; sin texto, ronin avisa que ya está arriba.
+
 - **Quién:** cualquier persona con permiso de acciones en el repositorio, aunque la preview la haya levantado otra.
-- **Solo en la preview:** cambia su base, no el código. No es un commit, y se pierde si la preview se levanta de cero. Para que quede, pide ese dato al levantarla: ronin lo prepara junto con los demás.
+- **Solo en la preview:** cambia su base, no el código. No es un commit, y se pierde si la preview se levanta de cero. Para que quede, pide ese dato al levantarla de cero: ronin lo prepara junto con los demás.
 - **Con la preview pausada o sin levantar,** primero se levanta. Una pausada vuelve con los datos que tenía.
 - **Un flag que es una variable de entorno** no está en los datos: se prende en [las variables de la preview](#variables-de-entorno).
 
@@ -142,7 +146,7 @@ La preview corre desde la copia en la que ronin trabaja el pull request, así qu
 - **Vuelve a correr solo los pasos que el commit toca,** si el `ronin.app.json` lo dice con [`rerunOn`](/ronin/referencia/app-json/#rerunon): instalar si cambió el lockfile, migrar si hay migraciones nuevas. La URL, los usuarios, los datos y la sesión de quien la está probando se conservan.
 - **Nunca se levanta de cero sola.** Si ningún paso declara `rerunOn`, si cambió el `ronin.app.json` o un compose de la aplicación, o si falla un paso, la preview sigue arriba como estaba, y su panel dice por qué no siguió. Para dejarla al día, **Levantar de cero la preview** en **Acciones** la vuelve a levantar con una base y datos nuevos.
 - **Con cambios del chat sin enviar,** no se mueve: ya los muestra, y sigue al pull request cuando se envían o se descartan.
-- **Los datos:** un modelo barato mira los commits nuevos y decide si cambian lo que hay que probar. Si los cambian, ronin agrega lo que falta sobre lo que ya estaba, sin borrar nada.
+- **Los datos:** un modelo barato mira los commits nuevos y decide si cambian lo que hay que probar. Si los cambian, ronin agrega lo que falta sobre lo que ya estaba, sin borrar nada. Ese modelo no atiende pedidos: lo que se pide sobre los datos tiene [su propio camino](#cambiar-los-datos-de-la-preview).
 
 Cuando vuelve a correr algún paso o suma datos, o cuando no pudo seguir un commit, deja un comentario corto en el pull request. Si el dev server tomó el cambio solo, no dice nada.
 

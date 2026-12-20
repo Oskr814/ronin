@@ -158,10 +158,11 @@ export const CHAT_ACTIONS = {
   },
   'preview.up': {
     summary:
-      'Levanta la preview del pull request, como Levantar una preview, o la vuelve a levantar de cero si la página lo ofrece. Con `text`, los datos que se preparan además de los pasos de prueba. Se hace en el momento.',
+      'Levanta la preview del pull request, como Levantar una preview, o reanuda la pausada. Con `text`, los datos que se preparan además de los pasos de prueba. Si ya está arriba, `text` ajusta los datos que tiene, y con `fresh` se levanta de cero. Se hace en el momento.',
     input: z
       .object({
         app: app.optional(),
+        fresh: z.boolean().optional().describe('Levantarla de cero, con una base nueva: solo si la persona lo pide, porque se pierden los datos que tiene'),
         text: text.optional().describe('Qué datos preparar, además de los pasos de prueba: usuarios, pedidos, el estado que hace falta para probar'),
       })
       .strict(),

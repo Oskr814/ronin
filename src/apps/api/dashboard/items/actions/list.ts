@@ -23,6 +23,7 @@ import { sliceOfIssue } from '../detail.js';
 // The actions that go straight to ronin, with a database to keep them.
 const DIRECT: ReadonlySet<ActionId> = new Set([
   'preview',
+  'preview-data',
   'preview-stop',
   'resolve-conflicts',
   'auto-merge-on',
@@ -92,6 +93,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   // It goes out as the person, in their words: a card with the text whole.
   comment: true,
   preview: false,
+  'preview-data': false,
   'preview-stop': false,
   'resolve-conflicts': true,
   'auto-merge-on': true,
@@ -275,16 +277,26 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
       : touched.length === 1
         ? { app: touched[0], appNote: 'la que cambia el pull request' }
         : {};
+    if (preview && !preview.paused)
+      actions.push({
+        id: 'preview-data',
+        label: `Ajustar los datos de la preview${on}`,
+        command: 'ajustar los datos',
+        target: prNumber,
+        help: 'Sobre los que ya tiene, sin volver a levantarla: agregar, corregir o quitar.',
+        text: { required: true, label: 'Qué cambiar', placeholder: 'Por ejemplo: deja vencido el último pedido' },
+      });
     actions.push({
       id: 'preview',
       label: `${preview?.paused ? 'Reanudar la preview' : preview ? 'Levantar de cero la preview' : 'Levantar una preview'}${on}`,
       command: '/preview',
       target: prNumber,
       ...(apps.length > 1 ? { apps, ...pick } : {}),
+      ...(preview && !preview.paused ? { rebuilds: { current: !preview.held } } : {}),
       help: preview?.paused
         ? 'Vuelve con sus datos, en el último commit. Con otro texto, se levanta de cero.'
         : preview
-          ? 'Con una base y datos nuevos. Sigue los commits nuevos sola; esto es para cuando no pudo.'
+          ? 'Con una base y datos nuevos: lo que se preparó o se cambió en ella se pierde.'
           : 'Con los datos que piden los pasos de prueba del pull request.',
       text: {
         required: false,

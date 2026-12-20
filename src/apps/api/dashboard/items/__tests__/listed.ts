@@ -36,8 +36,16 @@ export function runAction(
   wake?: Wake,
   rerun?: RunActionDeps['rerun'],
   base?: string,
+  fresh?: boolean,
 ) {
   const actions = listActions(ref, gh, detail, session.login, apps);
 
-  return runListed(entry, ref, actions, session, { id, text, app, ...(base !== undefined ? { base } : {}) }, { wake, post, close, rerun });
+  return runListed(
+    entry,
+    ref,
+    actions,
+    session,
+    { id, text, app, ...(base !== undefined ? { base } : {}), ...(fresh ? { fresh } : {}) },
+    { wake, post, close, rerun },
+  );
 }

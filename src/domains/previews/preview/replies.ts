@@ -1,7 +1,7 @@
 import { normalize } from 'node:path';
 import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { personal } from './publish.js';
-import type { PreviewData, PreviewResult, PreviewUpdate } from '../types.js';
+import type { AdjustedData, PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
 
 export function describeTtl(minutes: number): string {
   if (minutes % 60 === 0) return minutes === 60 ? '1 hora' : `${minutes / 60} horas`;
@@ -27,8 +27,26 @@ export function renderPreviewData(data: PreviewData, more = false): string {
   return [...lead, ...renderData(data)].join('\n').trim();
 }
 
+// What was asked of the data of a preview up (#1073): what changed, not
+// all of it again.
+export function renderDataAdjusted(data: AdjustedData): string {
+  if ('error' in data) return `⚠️ No pude ajustar los datos de la preview (${data.error}): quedan los que había.`;
+
+  const lines = [
+    ...(data.ajustado.length > 0 ? ['📋 Ajusté los datos de la preview, sin volver a levantarla:', '', ...data.ajustado.map((l) => `- ${l}`), ''] : []),
+    ...(data.noPreparado.length > 0 ? ['**Lo que no pude preparar**', ...data.noPreparado.map((l) => `- ${l}`)] : []),
+  ];
+
+  return lines.length > 0 ? lines.join('\n').trim() : 'No hizo falta cambiar los datos de la preview.';
+}
+
+// Asked again while it's up on the same commit (#1073).
+export function renderPreviewAlreadyUp(state: Pick<PreviewState, 'url' | 'sha'>): string {
+  return `La preview ya está arriba en el último commit (\`${state.sha.slice(0, 7)}\`): **${state.url}**. Para cambiar sus datos, está **Ajustar los datos de la preview**, en Acciones; para empezar con una base nueva, **Levantar de cero la preview**.`;
+}
+
 const SEED_ONLY =
-  'No preparé datos: «Cómo probar» pide solo los seeds base, así que se prueba con los usuarios del seed. Si hace falta algo más, pídelo en el chat de la preview o con `/preview <lo que necesitas>`.';
+  'No preparé datos: «Cómo probar» pide solo los seeds base, así que se prueba con los usuarios del seed. Si hace falta algo más, pídelo en el chat de la preview o con **Ajustar los datos de la preview**, en Acciones.';
 
 function renderData(data: PreviewData | undefined): string[] {
   if (!data) return [];

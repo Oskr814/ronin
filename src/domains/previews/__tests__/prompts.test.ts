@@ -167,6 +167,23 @@ describe('runAgentTask — prepare-preview-data', () => {
     expect(skill).toMatch(/nunca borres ni rehagas lo que dejó la corrida anterior/);
   });
 
+  it('adjusts the data of a preview that is up, from what it has and what was asked (#1073)', async () => {
+    // Arrange
+    const { instruction: _, ...rest } = task;
+
+    // Act
+    const { prompt, actions } = await buildTask({ ...rest, adjust: 'borra al cliente demo', previous: { preparado: ['Cliente demo'], noPreparado: [] } });
+
+    // Assert
+    expect(prompt).toMatch(/^Usa la skill ronin:prepare-data, para ajustar los datos\./);
+    expect(prompt).toContain('<<<REQUEST_START>>>\nborra al cliente demo\n<<<REQUEST_END>>>');
+    expect(prompt).toContain('<<<PREVIOUS_START>>>\nPreparado:\n- Cliente demo');
+    expect(prompt).not.toContain('Los commits nuevos');
+    expect(actions?.allowed).toEqual(['app.exec']);
+    expect(skill).toContain('## Ajustar los datos');
+    expect(skill).toContain('"ajustado"');
+  });
+
   it('leaves out the request block when nothing was asked', async () => {
     const { instruction: _, ...withoutRequest } = task;
     const { prompt } = await buildTask(withoutRequest);

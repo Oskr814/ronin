@@ -17,8 +17,12 @@ export type PreviewWorkerRequest =
       command?: string;
       // Who asked for it (a login of ronin's): the preview is theirs (`by`).
       by?: string;
+      // From scratch, even if it's up on the same commit (#1073).
+      fresh?: boolean;
     }
   | { repo: string; prNumber: number; action: 'update' }
+  // What someone asks of the data of a preview up (#1073), on its stack.
+  | { repo: string; prNumber: number; action: 'data'; text: string; command?: string }
   // Its variables changed (#1162): the app starts again with them. Never
   // the values here: the request is an argument of the process.
   | { repo: string; prNumber: number; action: 'vars'; command?: string };
@@ -112,6 +116,10 @@ export type PreviewUser = Pick<AppUser, 'role' | 'username' | 'password'>;
 // `seedOnly`: no agent ran, because «Cómo probar» asks for nothing beyond
 // the base seed (dataPlan).
 export type PreviewData = { preparado: string[]; noPreparado: string[]; base?: string[]; seedOnly?: boolean } | { error: string };
+
+// What adjusting the data of a preview up came to (preview/adjust.ts,
+// #1073): `ajustado`, what changed; the rest, the data as it is now.
+export type AdjustedData = { ajustado: string[]; preparado: string[]; noPreparado: string[] } | { error: string };
 
 export interface PreviewResult {
   appName: string;
