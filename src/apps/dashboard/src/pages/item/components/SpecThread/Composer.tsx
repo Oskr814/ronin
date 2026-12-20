@@ -71,7 +71,7 @@ export function Composer({
         drafts.set(item.id, value);
       }}
       onSend={() => void submit()}
-      sendKey="ctrl-enter"
+      sendKey="enter"
       placeholder={
         held
           ? `Puedes escribirle cuando abra el ${w.change.one}`
