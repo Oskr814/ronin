@@ -10345,16 +10345,35 @@ select.aj-in {
   .head .row {
     flex-wrap: wrap;
   }
+  /* On a phone, the head's buttons share each row in equal parts (#1237):
+     the decision in one (Cerrar · Pedir cambios · Aprobar), Acciones below
+     at the whole width. The wrappers don't count, only their buttons; a
+     dialog they open is fixed (.drop, below), so it doesn't take a place. */
   .hbtns {
     flex-wrap: wrap;
     flex-basis: 100%;
   }
-  .dwrap {
-    flex-basis: 100%;
+  .hbtns > .actions {
+    display: contents;
   }
-  .dwrap > .dbtn {
-    flex: 1;
+  .hbtns > .actions > button {
+    flex: 1 1 0;
+    min-width: 0;
     justify-content: center;
+    white-space: nowrap;
+  }
+  .hbtns .dbtn.danger {
+    order: 1;
+  }
+  .hbtns .rwrap > button {
+    order: 2;
+  }
+  .hbtns .dbtn:not(.danger) {
+    order: 3;
+  }
+  .hbtns #act {
+    order: 4;
+    flex-basis: 100%;
   }
   .dbtn kbd,
   #act kbd,
