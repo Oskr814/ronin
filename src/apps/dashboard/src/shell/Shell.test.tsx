@@ -850,6 +850,40 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(reads()).toBe(before + 2));
   });
 
+  it('opens the stream again when it closed for good, and reads the chat again once it’s back (#1184)', async () => {
+    // Arrange
+    const sources: Array<{ url: string; readyState: number; onerror: (() => void) | null; on: Record<string, (e: { data: string }) => void> }> = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        on: Record<string, (e: { data: string }) => void> = {};
+        onerror: (() => void) | null = null;
+        readyState = 1;
+        constructor(public url: string) {
+          sources.push(this);
+        }
+        addEventListener(type: string, fn: (e: { data: string }) => void) {
+          this.on[type] = fn;
+        }
+        close() {}
+      },
+    );
+    await open('/acme/tienda/issues/1');
+    const streams = () => sources.filter((s) => s.url === '/api/events');
+    const chatReads = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).startsWith('/api/chat?')).length;
+    const first = streams()[0];
+
+    // Act: a 502 while the API restarts closes it for good.
+    first.readyState = 2;
+    act(() => first.onerror!());
+    await waitFor(() => expect(streams()).toHaveLength(2), { timeout: 3_000 });
+    const before = chatReads();
+    act(() => streams()[1].on.ready({ data: '{}' }));
+
+    // Assert
+    await waitFor(() => expect(chatReads()).toBeGreaterThan(before));
+  });
+
   it('goes to the login with email and password when there is no session (#617)', async () => {
     vi.stubGlobal(
       'fetch',

@@ -37,13 +37,18 @@ async function readChat(item: string | null): Promise<ChatView> {
   return earlier.length ? { ...read, messages: [...earlier, ...read.messages], more: had.more } : read;
 }
 
+// ronin answering, or a person's message it hasn't taken yet.
+export const waiting = (view: ChatView | undefined) =>
+  view !== undefined && (view.session.working != null || view.messages.some((m) => !m.fromAgent && m.status === 'queued'));
+
 export function useChat(item: string | null, enabled = true) {
   return useQuery({
     queryKey: chatKey(item),
     queryFn: () => readChat(item),
     enabled,
-    // The bus says when it changes (shell/state/routes.ts); this, in case a notice was lost while ronin answers.
-    refetchInterval: (q) => (q.state.data?.session.working != null ? 15_000 : false),
+    // The bus says when it changes (shell/state/routes.ts); this, in case a
+    // notice was lost while ronin answers or a message waits for it (#1184).
+    refetchInterval: (q) => (waiting(q.state.data) ? 15_000 : false),
   });
 }
 
