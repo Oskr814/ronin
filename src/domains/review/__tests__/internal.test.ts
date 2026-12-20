@@ -242,6 +242,7 @@ describe('the internal review of a staged change (#1220)', () => {
     body: 'Cuerpo',
     closes: false,
     review: null,
+    presentation: null,
   };
 
   it('reviews its commit before it has a PR, has its findings fixed where it stays staged, and keeps the commit it ends on', async () => {

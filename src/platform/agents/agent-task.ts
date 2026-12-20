@@ -119,7 +119,7 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
     return inWorkshop(prepared.branch, checkout, `${task.type} ${prepared.branch}`, (workshop) =>
       runPrepared(
         task,
-        { ...prepared, checkout: { kind: 'dir', dir: workshop.dir }, conversation: prepared.conversation ?? workshop.conversation },
+        { ...prepared, checkout: { kind: 'dir', dir: workshop.dir }, conversation: prepared.conversation ?? sessionOf(prepared, workshop.conversation) },
         workshop.user,
         workshop.dir,
       ),
@@ -132,6 +132,11 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
   } finally {
     await releaseAgentUser(own).catch((error) => log.error(`${task.type}: no se pudo liberar el usuario ${own?.name}`, error));
   }
+}
+
+// The workshop's session, or a copy of it that leaves it as it was.
+export function sessionOf(prepared: PreparedTask, kept: NonNullable<PreparedTask['conversation']>): NonNullable<PreparedTask['conversation']> {
+  return prepared.forkSession ? { ...kept, fork: true, onSession: async () => {} } : kept;
 }
 
 export async function workspaceInstructions(taskType: string): Promise<ReturnType<typeof instructionsFor>> {

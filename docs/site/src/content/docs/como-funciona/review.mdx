@@ -44,7 +44,7 @@ Plegado en **Detalle** está todo lo demás: el tipo, la severidad y la categor�
 
 ## Los pull requests de ronin
 
-Todo el código de un pull request de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. La de una parte corre **antes de publicarla**: ronin termina el código, lo revisa, corrige lo que encontró y recién entonces sube la rama y abre el pull request, que llega revisado y con el check `ronin/review` en verde. Lo que llega al repositorio después (una respuesta, un ajuste pedido) se revisa cuando el CI está en verde sobre ese commit, esté aprobado o no:
+Todo el código de un pull request de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. La de una parte corre **antes de publicarla**: ronin termina el código, lo revisa, corrige lo que encontró y lo analiza para quien lo va a revisar (los [hallazgos del diff](/ronin/guias/revisar-un-pr/)) y recién entonces sube la rama y abre el pull request, que llega revisado, con sus hallazgos y con el check `ronin/review` en verde. Lo que llega al repositorio después (una respuesta, un ajuste pedido) se revisa cuando el CI está en verde sobre ese commit, esté aprobado o no:
 
 1. Revisa el código con los mismos criterios.
 2. Corrige los hallazgos críticos e importantes, antes de publicar o en la rama del pull request. Los menores y lo que ya existía antes del pull request los deja.
