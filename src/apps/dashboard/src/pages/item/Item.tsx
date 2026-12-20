@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
 import { railKey, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
 import { decideAction, decideKey, useDecide, type DecideKind } from './Decide.js';
 import type { FilesKeys } from './files/Files.js';
 import { useFiles } from './files/model.js';
-import { FichaDialog } from './FichaDialog.js';
 import type { FichaKeys } from './Fichas.js';
 import type { FichaAsked } from './fichas.js';
 import { Head } from './Head.js';
@@ -18,6 +18,9 @@ import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
 import { menuActions } from './components/Actions/menu.js';
 import { specHeadActions } from '@apps/dashboard/src/lib/item.js';
+
+// The dialog of a ficha's action, its own file (#504).
+const FichaDialog = lazyNamed(() => import('./FichaDialog.js'), 'FichaDialog');
 
 // An item's page (#85): an issue's or a PR's, with its head, its activity
 // and its tabs (the issue, the PR, Archivos, Corridas; an exploration PR's
@@ -144,6 +147,8 @@ export function Item({ id }: { id: string }) {
       const { v, menu, asked, decide, review, fasked, pick } = live.current;
       if (!v || document.getElementById('keys-help')) return;
       if (shellLayer()) return;
+      // ronin's questions in the spec take their keys (1–N, ← →) while the focus is in them (#1219).
+      if (document.activeElement?.closest('.ask.qblock')) return;
       const taken = () => event.stopPropagation();
       // A finding's dialog: Escape closes it, unless it's sending; its text has the rest.
       if (fasked) {
@@ -343,7 +348,11 @@ export function Item({ id }: { id: string }) {
           }}
         />
       )}
-      {fasked && <FichaDialog key={`${fasked.action}:${fasked.ficha?.key ?? ''}`} v={v} asked={fasked} busy={fichaBusy} close={() => setFasked(null)} />}
+      {fasked && (
+        <Suspense fallback={null}>
+          <FichaDialog key={`${fasked.action}:${fasked.ficha?.key ?? ''}`} v={v} asked={fasked} busy={fichaBusy} close={() => setFasked(null)} />
+        </Suspense>
+      )}
     </>
   );
 }

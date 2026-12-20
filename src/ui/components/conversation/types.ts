@@ -37,6 +37,8 @@ export interface Message {
   status: MessageStatus;
   // What ronin does while it answers.
   steps?: string[];
+  // What ronin said between its steps (#1219): folded with them, apart from its answer.
+  said?: string;
   files?: MessageFile[];
   // After when, or under ronin's: what the message itself says of it («Prototipo 1 · v3»).
   note?: string;

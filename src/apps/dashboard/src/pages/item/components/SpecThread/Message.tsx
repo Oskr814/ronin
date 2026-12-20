@@ -10,6 +10,7 @@ import { MessageView, type ThreadParts } from '@ui/components/conversation/Threa
 import { PHRASES, Working as Doing } from '@ui/components/conversation/Working.js';
 import type { Message as ChatMessage } from '@ui/components/conversation/types.js';
 import { RONIN } from './model.js';
+import { Questions } from './Questions.js';
 import { Suggestions } from './Suggestions.js';
 
 // A message of the spec's conversation, in the conversation's chat (#841,
@@ -20,9 +21,17 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
   if (m.author !== RONIN && !m.text.trim() && !m.attachments.length) return null;
 
   const chips = changeChips(m.changed);
+  const open = last && session.status !== 'closed';
   const parts: ThreadParts = {
     when,
-    text: (c) => (c.text ? <Md text={c.text} repo={item.repo} /> : null),
+    // Its questions close the answer, inside it (#1219).
+    text: (c) =>
+      c.text || m.questions.length ? (
+        <>
+          {c.text && <Md text={c.text} repo={item.repo} />}
+          <Questions m={m} item={item} session={session} open={open} onLater={() => toSection(item.id, 'Preguntas abiertas')} />
+        </>
+      ) : null,
     working: (c) => <Working m={m} session={session} item={item} since={c.at} />,
     note: (c) => NOTES[c.status] ?? null,
     below: () => (
@@ -44,7 +53,7 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
             )}
           </div>
         )}
-        {last && session.status !== 'closed' && m.suggestions.length > 0 && <Suggestions m={m} item={item} session={session} />}
+        {open && !m.questions.length && m.suggestions.length > 0 && <Suggestions m={m} item={item} session={session} />}
       </>
     ),
   };
@@ -79,6 +88,8 @@ export function chatMessage(m: SpecMessage, session: Pick<SpecSession, 'id'>): C
     fromAgent: m.author === RONIN,
     at: m.createdAt,
     text: m.text,
+    // What it said between steps, folded with them (#1219).
+    ...(m.said ? { said: m.said } : {}),
     status: m.status,
     steps: m.steps,
     files: m.attachments.map((a, i) => ({

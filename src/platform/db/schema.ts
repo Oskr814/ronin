@@ -447,6 +447,10 @@ export interface SpecMessagesTable {
   status: string;
   steps: ColumnType<unknown, string | undefined, string>;
   suggestions: ColumnType<unknown, string | undefined, string>;
+  // Its questions and how many are left for after them (#1219), and what it said between steps.
+  questions: ColumnType<unknown, string | undefined, string>;
+  later: ColumnType<number, number | undefined, number>;
+  said: ColumnType<string, string | undefined, string>;
   changed: ColumnType<unknown, string | undefined, string>;
   created_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;
@@ -500,7 +504,7 @@ export interface ConversationsTable {
   title: string | null;
   created_at: ColumnType<Date, string | undefined, never>;
   active_at: Stamp;
-  // A spec's part that closed (0100, #1209): its last message then, and what came of it.
+  // A spec's part that closed (0101, #1209): its last message then, and what came of it.
   closed_at: ColumnType<Date | null, string | null | undefined, string | null>;
   closed_n: number | null;
   summary: string | null;

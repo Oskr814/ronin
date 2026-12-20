@@ -57,7 +57,7 @@ export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
         {m.team && who}
         {!ronin && parts.above?.(m)}
         <div className="bubble">{said}</div>
-        {ronin && m.status !== 'working' && <Steps steps={m.steps ?? []} />}
+        {ronin && m.status !== 'working' && <Steps steps={m.steps ?? []} said={m.said} />}
         {ronin && note && <div className="who">{note}</div>}
         {m.files && m.files.length > 0 && <Files files={m.files} />}
         {mine && who}
@@ -71,14 +71,16 @@ function Empty({ m }: { m: Message }) {
   return <span className="m">{m.fromAgent ? 'La respuesta se cortó antes de terminar.' : '(sin texto)'}</span>;
 }
 
-// What ronin did to answer, folded: «3 pasos», and the list when opened.
-export function Steps({ steps }: { steps: string[] }) {
-  if (!steps.length) return null;
+// What ronin did to answer, folded: «3 pasos», and the list when opened,
+// with what it said between them first (#1219).
+export function Steps({ steps, said }: { steps: string[]; said?: string | undefined }) {
+  if (!steps.length && !said) return null;
 
   return (
     <details className="cv-steps">
       <summary>{steps.length === 1 ? '1 paso' : `${steps.length} pasos`}</summary>
       <ul>
+        {said && <li className="said">{said}</li>}
         {steps.map((s, i) => (
           <li key={i}>{s}</li>
         ))}

@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { changed } from './store-sessions.js';
 import { RONIN } from './constants.js';
-import type { MessageStatus, SpecAttachment, SpecChange, SpecMessage, SpecOffered, SpecSession, SpecSuggestion } from './types.js';
+import type { MessageStatus, SpecAttachment, SpecChange, SpecMessage, SpecOffered, SpecQuestion, SpecSession, SpecSuggestion } from './types.js';
 
 // A spec session's messages (store.ts): the team's, queued for ronin's next turn, and ronin's answers.
 
@@ -14,6 +14,9 @@ type MessageRow = {
   status: string;
   steps: unknown;
   suggestions: unknown;
+  questions?: unknown;
+  later?: number;
+  said?: string;
   changed: unknown;
   created_at: Date;
   ended_at: Date | null;
@@ -31,6 +34,9 @@ function toMessage(row: MessageRow): SpecMessage {
     status: row.status as MessageStatus,
     steps: (row.steps ?? []) as string[],
     suggestions: (row.suggestions ?? []) as SpecSuggestion[],
+    questions: (row.questions ?? []) as SpecQuestion[],
+    later: row.later ?? 0,
+    said: row.said ?? '',
     changed: (row.changed ?? []) as SpecChange[],
     createdAt: row.created_at.toISOString(),
     endedAt: row.ended_at?.toISOString() ?? null,
@@ -85,6 +91,9 @@ export interface MessagePatch {
   status?: MessageStatus;
   steps?: string[];
   suggestions?: SpecSuggestion[];
+  questions?: SpecQuestion[];
+  later?: number;
+  said?: string;
   changed?: SpecChange[];
 }
 
@@ -95,6 +104,9 @@ export async function updateMessage(db: Db, session: Pick<SpecSession, 'id' | 'r
   if (patch.status && patch.status !== 'working' && patch.status !== 'queued' && patch.status !== 'taken' && patch.status !== 'told') set.ended_at = sql`now()`;
   if (patch.steps) set.steps = JSON.stringify(patch.steps);
   if (patch.suggestions) set.suggestions = JSON.stringify(patch.suggestions);
+  if (patch.questions) set.questions = JSON.stringify(patch.questions);
+  if (patch.later !== undefined) set.later = patch.later;
+  if (patch.said !== undefined) set.said = patch.said;
   if (patch.changed) set.changed = JSON.stringify(patch.changed);
   if (Object.keys(set).length === 0) return;
 

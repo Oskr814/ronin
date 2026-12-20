@@ -401,11 +401,14 @@ export class SpecConversation {
     const stoppedBy = result.interrupted ? this.stoppedBy : null;
     const answer = stoppedBy ? { text: this.live.text, suggestions: [], changed: [] } : readAnswer(result.reply);
     await updateMessage(db, session, n, {
-      // What it said between steps stays above its reply, as it was seen.
-      text: stoppedBy ? answer.text : [result.said, answer.text].filter(Boolean).join('\n\n'),
+      // What it said between steps goes apart (#1219): the page folds it with the steps.
+      text: answer.text,
+      said: stoppedBy ? '' : (result.said ?? ''),
       status: 'done',
       steps,
       suggestions: answer.suggestions,
+      questions: answer.questions ?? [],
+      later: answer.later ?? 0,
       changed: inside.length ? answer.changed : [],
     });
     await this.settle(answered);

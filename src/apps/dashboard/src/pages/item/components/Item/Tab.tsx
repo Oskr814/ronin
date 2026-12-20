@@ -2,8 +2,6 @@ import { Suspense, type MutableRefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
-import { ExplorationInventory } from '@apps/dashboard/src/pages/explorations/Inventory.js';
-import { ExplorationRuns } from '@apps/dashboard/src/pages/explorations/Runs.js';
 import { DocPage } from '@apps/dashboard/src/pages/item/Doc.js';
 import type { FichaKeys } from '@apps/dashboard/src/pages/item/Fichas.js';
 import type { FichaAsked } from '@apps/dashboard/src/pages/item/fichas.js';
@@ -21,9 +19,11 @@ import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
 import { DocBar } from './DocBar.js';
 import { ClosedLinked, LinkedPrList, LinkedPrTab } from './LinkedPrs.js';
 
-// Archivos and the fichas, each when it's first shown (#504).
+// Archivos, the fichas and an exploration's tabs, each when it's first shown (#504).
 const Files = lazyNamed(() => import('@apps/dashboard/src/pages/item/files/Files.js'), 'Files');
 const Fichas = lazyNamed(() => import('@apps/dashboard/src/pages/item/Fichas.js'), 'Fichas');
+const ExplorationInventory = lazyNamed(() => import('@apps/dashboard/src/pages/explorations/Inventory.js'), 'ExplorationInventory');
+const ExplorationRuns = lazyNamed(() => import('@apps/dashboard/src/pages/explorations/Runs.js'), 'ExplorationRuns');
 
 // The tab shown, under its row.
 export function Tab({
@@ -99,7 +99,11 @@ export function Tab({
             <RunSummary v={v} />
           </div>
         ) : null}
-        <div className="xpl-doc">{cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}</div>
+        <div className="xpl-doc">
+          <Suspense fallback={<Skeleton kind="list" />}>
+            {cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}
+          </Suspense>
+        </div>
       </div>
     );
   } else if (cur === 'prs' || cur.startsWith('pr:')) {
