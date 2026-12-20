@@ -10,6 +10,7 @@ import { delegatedIssues } from '@domains/model/ingest.js';
 import type { TickWork, TrackingIssue } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { targetOf, taskIssueOf, setState, trackingIssueOf, getSlices, prUrl } from '../work.js';
+import { publishWork } from './publish.js';
 
 // An issue delegated to ronin (see discoverDelegatedIssues below) and a
 // spec's tracking issue share the exact same slice-checklist machinery;
@@ -88,6 +89,8 @@ export async function startSlice(issue: TrackingIssue, index: number, title: str
     },
   };
   const result = await runAgentTask(task);
+  // What it left, ronin publishes (#1220); refused, the work is blocked with why.
+  if (!(await publishWork(issue))) return;
   if (!needsMoreInfo(result)) return;
 
   const slices = await getSlices(targetOf(issue)).catch(() => []);

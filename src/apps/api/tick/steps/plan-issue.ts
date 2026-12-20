@@ -26,6 +26,7 @@ import { targetOf, branchOf, nameOf, keyOf, taskIssueOf, prUrl, setState, finish
 import { followWorkBase } from '@domains/develop/base-landing.js';
 import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
+import { publishWork } from './publish.js';
 import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';
 
 // The spec files the work's issue links to (adoptSpecOrigin, addSpecLinks),
@@ -130,6 +131,10 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       if (!slice) throw new Error(`${nameOf(issue)}: el checklist no tiene la parte ${position}`);
       log.info(`${nameOf(issue)}: arrancando parte ${position} (${slice.title})`);
       await startSlice(issue, slice.index, slice.title);
+    },
+    publish: async () => {
+      log.info(`${nameOf(issue)}: publicando lo que dejó su corrida`);
+      await publishWork(issue);
     },
     plan: async () => {
       log.info(`${nameOf(issue)}: sin partes y con spec, corro su plan`);

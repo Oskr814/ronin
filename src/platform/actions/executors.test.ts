@@ -386,6 +386,57 @@ describe('git.push on its own branch', () => {
   });
 });
 
+describe('a change staged for ronin to publish (#1220)', () => {
+  async function staged() {
+    const t = await setup();
+    await git(t.repo, 'push', '-q', 'origin', 'HEAD~1:refs/heads/main');
+    await git(t.repo, 'fetch', '-q', 'origin');
+    const base = await git(t.repo, 'rev-parse', 'origin/main');
+    await git(t.clone, 'fetch', '-q', 'origin');
+    await git(t.clone, 'checkout', '-q', '-B', 'ronin/9/slice-1', base);
+    const scope: RunScope = {
+      ...t.scope,
+      headRef: 'ronin/9/slice-1',
+      startSha: base,
+      push: { mode: 'branch', baseSha: base, remoteSha: null },
+      allowed: ['git.push', 'pr.create'],
+      pr: { base: 'main', draft: false },
+    };
+    let commit: unknown = null;
+    let pr: unknown = null;
+    const stage = {
+      commit: vi.fn(async (c: unknown) => void (commit = c)),
+      change: vi.fn(async (c: unknown) => (commit ? ((pr = c), true) : false)),
+    };
+    return { ...t, scope, stage, kept: () => ({ commit, pr }) };
+  }
+
+  it('keeps the commit in ronin’s repo and its PR in ronin, and sends nothing to the repository', async () => {
+    // Arrange
+    const { origin, repo, clone, scope, checkout, stage, kept } = await staged();
+    const ask = { name: 'pr.create' as const, input: { title: 'Parte 1', body: 'Cuerpo' } };
+    const refused = executeAction(scope, checkout, ask, { stage });
+    await expect(refused).rejects.toThrow('primero sube el commit con git.push');
+    await writeFile(join(clone, 'b.txt'), 'uno\n');
+    await git(clone, 'add', '.');
+    await git(clone, 'commit', '-qm', 'parte');
+    const head = await git(clone, 'rev-parse', 'HEAD');
+    const opened = vi.spyOn(code, 'openChange');
+
+    // Act
+    const pushed = await executeAction(scope, checkout, { name: 'git.push', input: {} }, { stage });
+    const asked = await executeAction(scope, checkout, ask, { stage });
+
+    // Assert
+    expect(pushed).toMatchObject({ sha: head, staged: true });
+    expect(asked).toMatchObject({ staged: true });
+    expect(await git(repo, 'rev-parse', 'refs/ronin/staged/ronin/9/slice-1')).toBe(head);
+    expect(await git(origin, 'branch', '--list', 'ronin/9/slice-1')).toBe('');
+    expect(kept()).toEqual({ commit: { sha: head, branch: 'ronin/9/slice-1', lease: null }, pr: { title: 'Parte 1', body: 'Cuerpo' } });
+    expect(opened).not.toHaveBeenCalled();
+  });
+});
+
 describe('git.push fast-forward', () => {
   it('pushes new commits on top, and refuses rewriting what was there', async () => {
     const { origin, clone, scope: base, checkout } = await setup();

@@ -54,6 +54,8 @@ export interface TaskView {
   state: TaskState;
   // The state of its change; null without one.
   changeState: ChangeState | null;
+  // Its run left a change for ronin to publish (#1220).
+  staged?: boolean;
 }
 
 // `due`: to run, for the first time, after the quota cut it or because a
@@ -90,6 +92,8 @@ export type Count = 'attempts' | 'checks_pending';
 
 export type Action =
   | { kind: 'start_task'; position: number }
+  // What its tasks' runs left, published by ronin (#1220).
+  | { kind: 'publish' }
   | { kind: 'plan' }
   | { kind: 'finish' }
   // What it counts before blocking, as the tick does: the attempt that
@@ -105,6 +109,7 @@ export type Action =
 
 export interface Effects {
   startTask(position: number): Promise<void>;
+  publish(): Promise<void>;
   plan(): Promise<void>;
   finish(): Promise<void>;
   block(reason: BlockReason, change: string | null): Promise<void>;

@@ -1011,6 +1011,23 @@ export interface TasksTable {
   updated_at: Stamp;
 }
 
+// What a task's run left for ronin to publish (#1220): its commit, kept in
+// ronin's repo, and the pull request it opens on it (title and body, once
+// pr.create was asked). `lease`: what the branch had on the repository when
+// the run started, null when it wasn't there.
+export interface StagedChangesTable {
+  task_id: string;
+  branch: string;
+  base: string;
+  sha: string;
+  lease: string | null;
+  title: string | null;
+  body: string | null;
+  closes: ColumnType<boolean, boolean | undefined, boolean>;
+  staged_at: Created;
+  updated_at: Stamp;
+}
+
 export interface ExternalRefsTable {
   id: Id;
   entity_type: ModelEntity;
@@ -1206,6 +1223,7 @@ export interface Database {
   spec_sessions: SpecSessionsTable;
   follows: FollowsTable;
   spec_messages: SpecMessagesTable;
+  staged_changes: StagedChangesTable;
   spec_prototypes: SpecPrototypesTable;
   spec_prototype_asks: SpecPrototypeAsksTable;
   pr_presentations: PrPresentationsTable;

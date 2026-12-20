@@ -29,6 +29,9 @@ export async function execute(work: WorkSnapshot, actions: Action[], effects: Ef
       case 'start_task':
         await effects.startTask(action.position);
         break;
+      case 'publish':
+        await effects.publish();
+        break;
       case 'plan':
         await effects.plan();
         break;

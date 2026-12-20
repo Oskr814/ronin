@@ -67,6 +67,41 @@ describe('decide, with no change open', () => {
   });
 });
 
+describe('decide, with a change staged for ronin to publish (#1220)', () => {
+  it('publishes it before anything else, and starts no task meanwhile', () => {
+    // Arrange
+    const snapshot = work({ stackPrs: true, tasks: [task(1, { staged: true }), task(2)] });
+
+    // Act
+    const actions = decide(snapshot, LIMITS);
+
+    // Assert
+    expect(actions).toEqual([{ kind: 'publish' }]);
+  });
+
+  it('publishes it without quota too: it runs no agent', () => {
+    // Arrange
+    const snapshot = work({ quota: false, tasks: [task(1, { staged: true })] });
+
+    // Act
+    const actions = decide(snapshot, LIMITS);
+
+    // Assert
+    expect(actions).toEqual([{ kind: 'publish' }]);
+  });
+
+  it('publishes nothing of a paused work', () => {
+    // Arrange
+    const snapshot = work({ paused: true, tasks: [task(1, { staged: true })] });
+
+    // Act
+    const actions = decide(snapshot, LIMITS);
+
+    // Assert
+    expect(actions).toEqual([{ kind: 'wait', reason: 'paused' }]);
+  });
+});
+
 describe('decide, on the bottom change', () => {
   it.each<[string, Partial<ChangeView>, Partial<WorkSnapshot>, Action]>([
     ['waits while it is a draft', { draft: true, reviewDecision: 'changes_requested' }, {}, { kind: 'wait', reason: 'draft', change: KEY }],

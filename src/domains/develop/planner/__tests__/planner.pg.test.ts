@@ -8,6 +8,7 @@ import type { Action, Counters, PlannerDeps } from '../types.js';
 import { planWork } from '../planner.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
+import { stageChange, stageCommit, stagedOf } from '@domains/model/staged.js';
 
 // The planner against a real Postgres and the fake code host: what it reads
 // of a work and what it decides from it.
@@ -28,7 +29,19 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['events', 'blocks', 'commands', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const) {
+    for (const table of [
+      'events',
+      'blocks',
+      'commands',
+      'external_refs',
+      'staged_changes',
+      'tasks',
+      'changes',
+      'works',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const) {
       await db.deleteFrom(table).execute();
     }
 
@@ -120,6 +133,25 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     ]);
     expect(planned?.snapshot.changes).toEqual([expect.objectContaining({ key: ref.id, position: 1, checks: 'pending', attempts: 1, checksPendingCount: 4 })]);
     expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'checks_running', change: ref.id, count: 'checks_pending' }]);
+  });
+
+  it('keeps what a run staged, its pull request once asked for, and publishes it before starting the next task (#1220)', async () => {
+    // Arrange
+    await addTask(1, 'pending');
+    await addTask(2, 'pending');
+    const refused = await stageChange(db, REPO, 12, 0, { title: 'Parte 1', body: 'Cuerpo' });
+    await stageCommit(db, REPO, 12, 0, { sha: 'a1', branch: 'ronin/12/slice-1', base: 'main', lease: null, closes: false });
+    await stageCommit(db, REPO, 12, 0, { sha: 'b2', branch: 'ronin/12/slice-1', base: 'main', lease: null, closes: false });
+    const asked = await stageChange(db, REPO, 12, 0, { title: 'Parte 1', body: 'Cuerpo' });
+
+    // Act
+    const planned = await planWork(deps({ quota: async () => false }), 12);
+
+    // Assert
+    expect([refused, asked]).toEqual([false, true]);
+    expect(await stagedOf(db, work)).toEqual([expect.objectContaining({ position: 1, sha: 'b2', title: 'Parte 1', body: 'Cuerpo', lease: null })]);
+    expect(planned?.snapshot.tasks.map((t) => t.staged ?? false)).toEqual([true, false]);
+    expect(planned?.actions).toEqual([{ kind: 'publish' }]);
   });
 
   it('reads the pause a person put on the work, and starts nothing of it (#973)', async () => {

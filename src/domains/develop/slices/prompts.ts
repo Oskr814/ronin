@@ -10,6 +10,7 @@ import type { TaskIssue } from './types.js';
 import { runServices } from '@domains/runtime/services.js';
 import { withCodeKnowledge } from '@domains/knowledge/code.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { stageChange, stageCommit } from '@domains/model/staged.js';
 import { blockAnswers } from '@domains/model/block-detail.js';
 import { getDb } from '@platform/db/db.js';
 import { workBase } from '@domains/model/work-base.js';
@@ -120,20 +121,18 @@ function implementTask(task: {
     },
     ...(task.propose ? { propose: proposeFor(task.issue) } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
-    openChange: ({ title, body }) =>
-      modelWrites().openChange(task.issue.target, task.sliceIndex, {
-        // As the repository calls it, if the agent renamed it (#991).
-        branch: remoteBranchOf(task.branch),
-        base: stripOrigin(task.base),
-        title,
-        body,
-        draft: false,
-        closes: task.closes,
-      }),
+    // Its push and its PR stay in ronin until ronin publishes them (#1220,
+    // apps/api/tick/steps/publish.ts), with the branch as the repository
+    // calls it, if the agent renamed it (#991).
+    stage: {
+      commit: (c) =>
+        stageCommit(getDb(), activeRepo().productRepo, task.issue.target, task.sliceIndex, { ...c, base: stripOrigin(task.base), closes: task.closes }),
+      change: (c) => stageChange(getDb(), activeRepo().productRepo, task.issue.target, task.sliceIndex, c),
+    },
     prompt: [
       ...task.prompt,
       // What it needs from a person goes in its report, kept in ronin's block (#1189).
-      'Esta corrida pide estado: termina con result.report con status "done" si abriste el PR y no falta nada, o "needs-info" si te detuviste: con waitingFor "answer" y tus preguntas en questions si falta que alguien responda, o con waitingFor "task" si falta que alguien haga algo que tú no puedes. Nunca comentes en el issue.',
+      'Esta corrida pide estado: termina con result.report con status "done" si pediste el PR con pr.create y no falta nada, o "needs-info" si te detuviste: con waitingFor "answer" y tus preguntas en questions si falta que alguien responda, o con waitingFor "task" si falta que alguien haga algo que tú no puedes. Nunca comentes en el issue.',
       // Named once (#991): a branch already on the repository keeps its name.
       ...(remoteBranchOf(task.branch) === task.branch ? [`Nombre de la rama:\n${branchNameRule(task.branch, workKeyOf(task.issue))}`] : []),
       `Reglas de la descripción del PR (confiables, de ronin):\n${PR_BODY_RULE}`,
