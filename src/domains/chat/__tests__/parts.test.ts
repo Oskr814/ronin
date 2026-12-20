@@ -72,10 +72,18 @@ describe('what the agent hears of the page', () => {
 
 describe('the summary of a part that closed', () => {
   it('is asked for sealed, with what was said between marks', async () => {
-    const prepared = await summaryTask({ position: 1, title: 'Lista' }, 'ana-dev:\nDe a 20', '/wt', '/wt-out').prepare();
+    const prepared = await summaryTask(
+      { position: 1, title: 'Lista' },
+      'ana-dev:\nDe a 20',
+      ['- Aprobar el pull request #15: hecha'],
+      '/wt',
+      '/wt-out',
+    ).prepare();
 
     expect(prepared).toMatchObject({ checkout: { kind: 'dir', dir: '/wt' }, sealed: { outputDir: '/wt-out' } });
     expect(prepared.prompt).toContain('De a 20');
+    expect(prepared.prompt).toContain('La parte ya se aprobó y se mergeó');
+    expect(prepared.prompt).toContain('- Aprobar el pull request #15: hecha');
     expect(prepared.prompt).toContain('/wt-out/summary.md');
   });
 });

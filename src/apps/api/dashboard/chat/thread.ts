@@ -14,7 +14,8 @@ import { shown, withMarks, type Talk } from './talk.js';
 // One chat for a spec and its parts (#1209): each has its conversation, with
 // its branch, its sessions and its cards, and here they're read as one. The
 // page open says which one a message goes to. What was said in a closed part
-// folds into a line of its own; what's written there later goes with the rest.
+// folds into a line of its own; what's written there later is listed on its
+// page, and everywhere else folds with it: it isn't the work in progress.
 
 // A change asked from a closed part, for the one in progress (actions/part-change.ts).
 export const PART_CHANGE = 'part-change';
@@ -30,8 +31,15 @@ export async function threadPlace(db: Db, repo: string, items: string[]): Promis
   const spec = await threadOf(db, repo, items);
   const here = spec && partOf(spec, items);
 
-  return spec && here ? { spec, here, conversations: await conversationsOf(db, spec) } : null;
+  if (!spec || !here) return null;
+
+  const conversations = await conversationsOf(db, spec);
+
+  return { spec, here, conversations: conversations.map((c) => (isClosed(c.part) && c.part !== here ? { ...c, closedN: c.last } : c)) };
 }
+
+// The ones with something listed on this page: the rest are folded whole, and nothing in them is news here.
+export const listedIn = ({ here, conversations }: ThreadPlace) => conversations.filter((c) => !isClosed(c.part) || c.part === here);
 
 const keyOf = (part: SpecPart) => (part.position === null ? 'spec' : String(part.position));
 
@@ -98,13 +106,13 @@ export async function readPart(db: Db, repo: string, place: ThreadPlace, key: st
   return { summary: summary.join('\n\n') || null, messages, actions };
 }
 
-// What isn't folded, of every part, by when.
+// What isn't folded on this page, of every part, by when.
 export async function threadTalk(db: Db, place: ThreadPlace, login: string, before?: { conversation: string; n: number }): Promise<Talk> {
   const { conversations } = place;
   const { messages, more } = await listTogether(db, conversations, login, { ...(before ? { before } : {}) });
   const partsBy = new Map(conversations.map((c) => [c.id, c]));
   const [cards, marked] = await Promise.all([
-    Promise.all(conversations.map(async (c) => ({ c, cards: await listCards(db, c.id) }))),
+    Promise.all(listedIn(place).map(async (c) => ({ c, cards: await listCards(db, c.id) }))),
     Promise.all(conversations.map(async (c) => [c.id, await marksOfConversation(db, c.id)] as const)),
   ]);
   const marksBy = new Map(marked);

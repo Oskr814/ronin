@@ -187,7 +187,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     expect(views.map((v) => v.branch)).toEqual([null, null, null, 'ronin/214/slice-2', 'ronin/214/slice-2', null]);
   });
 
-  it('folds what was said before a part closed, and shows what is asked there later with the rest', async () => {
+  it('folds what was said before a part closed, and lists what is asked there later only on its page', async () => {
     // Arrange: a conversation of the first part from before it merged, and nobody noted that it closed.
     const { conversation } = await send(215, 'Muestra 20 pedidos por página');
     await db!.updateTable('conversations').set({ closed_at: null, closed_n: null }).execute();
@@ -196,7 +196,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     // Act
     const folded = await read(216);
     await send(218, '¿Y los cancelados?');
-    const asked = await read(216);
+    const asked = await read(215);
+    const elsewhere = await read(216);
     const unfolded = await readPart(216, '1');
 
     // Assert
@@ -207,7 +208,9 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
       ['¿Y los cancelados?', '1'],
     ]);
     expect(asked.messages[1]!.id).toBe(`${conversation}:2`);
-    expect(texts(unfolded)).toEqual(['Muestra 20 pedidos por página']);
+    expect(texts(elsewhere)).toEqual(['Agrega un filtro']);
+    expect(elsewhere.thread!.parts[1]!.messages).toBe(2);
+    expect(texts(unfolded)).toEqual(['Muestra 20 pedidos por página', '¿Y los cancelados?']);
   });
 
   it('reads the earlier messages by the first one shown, across its conversations', async () => {
@@ -221,6 +224,17 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     // Assert
     expect([last.messages.length, last.more, earlier.more]).toEqual([50, true, false]);
     expect([...texts(earlier), ...texts(last)]).toEqual(Array.from({ length: 60 }, (_, i) => `Mensaje ${i + 1}`));
+  });
+
+  it('is not unread for what was said in a closed part, except on its page', async () => {
+    // Arrange
+    await send(215, '¿Y los cancelados?', 'luis-qa');
+
+    // Act
+    const unread = await Promise.all([215, 216].map(async (n) => (await read(n)).unread));
+
+    // Assert
+    expect(unread).toEqual([true, false]);
   });
 
   it('is unread for who did not read any of them, and the choices of a session go to all', async () => {
@@ -267,10 +281,11 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
 
     // Act
     const left = await takeChatAction(card.id);
-    const before = texts(await read(216));
+    const before = [texts(await read(215)), texts(await read(216))];
     const done = await confirmChatAction(person, card.id);
     const again = await confirmChatAction(person, card.id);
     const view = await read(216);
+    const from = await read(215);
 
     // Assert
     expect(Object.fromEntries(offers)).toEqual({
@@ -279,11 +294,14 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
       'Que respete el stock': [],
     });
     expect(left).toMatchObject({ status: 'pending', card: { title: 'Cambio en la parte 2', button: 'Hacerlo en la parte 2' } });
-    expect(before).toHaveLength(3);
+    expect(before).toEqual([
+      ['Agrega el total de cada pedido', 'Otra cosa', 'Que respete el stock'],
+      ['Otra cosa', 'Que respete el stock'],
+    ]);
     expect([done.status, done.view.status, done.view.outcome, again.status]).toEqual([200, 'done', 'Pedido en la parte 2', 409]);
     expect(view.messages.at(-1)).toMatchObject({ text: 'Agrega el total de cada pedido', part: '2', mode: 'change', login: 'ana-dev' });
-    expect(view.messages).toHaveLength(4);
-    expect(view.actions).toMatchObject([{ id: card.id, conversation: asked.conversation, after: asked.n }]);
+    expect([view.messages.length, view.actions]).toEqual([3, []]);
+    expect(from.actions).toMatchObject([{ id: card.id, conversation: asked.conversation, after: asked.n }]);
   });
 
   it('is still one once the spec is done', async () => {

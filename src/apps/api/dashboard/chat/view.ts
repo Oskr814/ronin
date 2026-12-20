@@ -16,7 +16,7 @@ import { blockedOf } from './blocked.js';
 import { chatModelName, modelsOf } from './models.js';
 import { marksOfConversation } from '@domains/review/findings/answers.js';
 import { shown, withMarks, type Talk } from './talk.js';
-import { readMessageId, threadTalk, threadView, type ThreadPlace } from './thread.js';
+import { listedIn, readMessageId, threadTalk, threadView, type ThreadPlace } from './thread.js';
 import type { ChatOptions, ChatSessionView, ChatView } from './types.js';
 
 // A conversation as whoever asks sees it: its messages, their own session
@@ -119,7 +119,7 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
   const items = [...new Set([...(conversation?.items ?? []), ...(viewed.items ?? []), ...(thread ? [thread.spec.item] : [])])];
   const [talk, unread, frame, session, models, blocked] = await Promise.all([
     thread ? threadTalk(db, thread, login, readMessageId(before)) : talkOf(db, conversation, login, Number(before) || undefined),
-    thread ? unreadAmong(db, thread.conversations, login) : conversation ? unreadFor(db, conversation.id, login) : false,
+    thread ? unreadAmong(db, listedIn(thread), login) : conversation ? unreadFor(db, conversation.id, login) : false,
     thread && entry ? threadView(db, entry.productRepo, thread, login) : null,
     sessionOf(db, viewed, login, canWrite),
     modelsOf(entry),

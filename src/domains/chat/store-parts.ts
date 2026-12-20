@@ -8,13 +8,15 @@ import type { ChatMessage, Conversation } from './types.js';
 
 // The conversations of a spec and its parts, read as one chat (#1209). A
 // closed part's goes up to the message it had when it closed, folded; what
-// was written there later goes with the rest, by when.
+// was written there later is only listed on its own page (thread.ts).
 
 export interface PartConversation {
   id: string;
   part: SpecPart;
   // Its last message when it closed; null while it goes on.
   closedN: number | null;
+  // Its last message, with what was written there after it closed.
+  last: number;
   // What came of it; null while there's none, '' when it couldn't be made.
   summary: string | null;
 }
@@ -43,7 +45,7 @@ export async function conversationsOf(db: Db, thread: SpecThread): Promise<PartC
     const own = rows.filter((r, at) => part.items.includes(r.item) && rows.findIndex((o) => o.id === r.id && part.items.includes(o.item)) === at);
 
     // Closed, but nobody noted it yet: all it has is from before.
-    return own.map((r) => ({ id: r.id, part, closedN: isClosed(part) ? (r.closed_n ?? r.last ?? 0) : null, summary: r.summary }));
+    return own.map((r) => ({ id: r.id, part, closedN: isClosed(part) ? (r.closed_n ?? r.last ?? 0) : null, last: r.last ?? 0, summary: r.summary }));
   });
 }
 
