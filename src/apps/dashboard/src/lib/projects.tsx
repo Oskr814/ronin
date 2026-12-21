@@ -18,8 +18,6 @@ export const shortKey = (key: string) => key.replace(/^.*(#\d+)$/, '$1');
 export const projectRef = (p: Pick<Project, 'key' | 'title'>) => (p.key ? shortKey(p.key) : p.title);
 // «Épico de JIRA», «Milestone de GitHub».
 export const projectKindText = (p: Pick<Project, 'term' | 'trackerName'>) => `${capital(p.term.one)} de ${p.trackerName}`;
-// «del épico», «del milestone».
-export const ofProject = (p: Pick<Project, 'term'>) => (p.term.article === 'el' ? `del ${p.term.one}` : `de la ${p.term.one}`);
 
 // What the project has in the dashboard: its issues, and the issue of the
 // spec whose parts they are (#1141), which isn't one of them.
