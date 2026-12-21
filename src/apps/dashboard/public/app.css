@@ -14703,3 +14703,66 @@ table.fdiff tr.inctx.flash td {
     flex-basis: 100%;
   }
 }
+/* Touch (#1237): what's small to the eye is at least 36 px to the finger.
+   An invisible area around it (::before) takes the touch; what's seen and
+   the layout stay as they are. */
+@media (pointer: coarse) {
+  .chip-m .chip > button,
+  .head .state .chip > a,
+  .head .state a.chip:not(.decide),
+  .head .state button.chip:not(.decide),
+  .head .crumb .follow-icon,
+  .grp-add,
+  .slice-nav .gh,
+  .bar-s button,
+  .pd-filters button,
+  .aj-sw,
+  .reu-x {
+    position: relative;
+  }
+  .chip-m .chip > button::before,
+  .head .state .chip > a::before,
+  .head .state a.chip:not(.decide)::before,
+  .head .state button.chip:not(.decide)::before,
+  .head .crumb .follow-icon::before,
+  .follow-row .unfollow::before,
+  .grp-add::before,
+  .slice-nav .gh::before,
+  .bar-s button::before,
+  .pd-filters button::before,
+  .aj-sw::before,
+  .reu-x::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 36px);
+    height: max(100%, 36px);
+    transform: translate(-50%, -50%);
+    z-index: 1;
+  }
+  /* The tracker's ▾ beside its link: wide enough to aim at. */
+  .chip-m .chip > button {
+    padding: 0 var(--s-1);
+  }
+  /* A segmented control (7, 30, 90 días; the theme) and the Métricas tables' headers: as tall as a touch. */
+  .mt-seg button,
+  .aj-seg button,
+  .mt-ppl th button {
+    min-height: 36px;
+  }
+  /* A part's arrows, apart enough not to touch the other one. */
+  .slice-nav {
+    gap: var(--s-2);
+  }
+  /* The status bar, as tall as a touch. */
+  .shell {
+    grid-template-rows: minmax(0, 1fr) 36px;
+  }
+  .bar-s {
+    height: 36px;
+  }
+  .bar-s button {
+    height: 100%;
+  }
+}
