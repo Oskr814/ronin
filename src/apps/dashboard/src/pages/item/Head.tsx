@@ -348,9 +348,13 @@ export function Head({
             del pedido P-{d.pedido.number}
           </button>
         )}
+        {/* Its name cut with «…» on one line, how far it went always in sight; whole in the tooltip. */}
         {project && (
-          <button className="chip plain goped" title={project.title} onClick={() => shell.openProject(project.id)}>
-            {ofProject(project)} {projectRef(project)} · {progressText(project)}
+          <button className="chip plain goped cut" title={project.title} onClick={() => shell.openProject(project.id)}>
+            <span className="cut-t">
+              {ofProject(project)} {projectRef(project)}
+            </span>
+            <span>· {progressText(project)}</span>
           </button>
         )}
         <LinearChips v={v} />

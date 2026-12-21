@@ -8819,6 +8819,18 @@ button.chip[data-goped]:hover,
 button.chip.goped:hover {
   color: var(--ink);
 }
+/* A chip with a name that can be long (a project's title): the name is cut
+   with «…», on one line, and what follows it stays in sight. */
+.chip.cut {
+  min-width: 0;
+  max-width: 100%;
+}
+.chip.cut .cut-t {
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* meetings (#62) */
 /* The conversation over what ronin proposed (#841), as every conversation (#964). */
