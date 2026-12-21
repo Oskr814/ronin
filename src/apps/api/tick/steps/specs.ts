@@ -9,7 +9,7 @@ import { commentOnPr, markPrReady, mergeSpecPr } from '@domains/model/repo-code.
 import { readRepoIssue, setRepoIssueBody } from '@domains/model/repo-issues.js';
 import { handMergedToStart, readSpecPrs, specPathsOfPr, specPrsToStart, type SpecPr } from '@domains/spec/start.js';
 import { fetchOriginMain, readSpecFile, extractTitle } from '@domains/spec/spec-content.js';
-import { githubTaskIssue, sliceTask } from '@domains/develop/slices/prompts.js';
+import { githubTaskIssue, sliceTask, type SpecText } from '@domains/develop/slices/prompts.js';
 import type { TaskIssue } from '@domains/develop/slices/types.js';
 import { planBranch, issueFromSpecBranch, branchIdOf, specIdFromBranch } from '@domains/model/stack.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
@@ -273,10 +273,10 @@ export async function specPrNumbers(): Promise<number[]> {
 // Held while the plan runs: its worktree has no PR, and the tick's
 // sweepOrphanedWorktrees would otherwise take it from under it when an
 // event handler is the one running this.
-export async function runPlan(issue: TaskIssue, specPaths: string[]): Promise<void> {
+export async function runPlan(issue: TaskIssue, specPaths: string[], specFiles?: SpecText[]): Promise<void> {
   const locked = await tryLockResource(issueResource(issue.branch));
   try {
-    await runAgentTask(sliceTask({ type: 'plan', issue, specPaths }));
+    await runAgentTask(sliceTask({ type: 'plan', issue, specPaths, ...(specFiles?.length ? { specFiles } : {}) }));
   } finally {
     await removeBranchCheckout(planBranch(issue.branch));
     if (locked) await unlockResource(issueResource(issue.branch));

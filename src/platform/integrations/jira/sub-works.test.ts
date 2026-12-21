@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalRef } from '../contract/common.js';
-import type { TaskView } from '../contract/issues.js';
+import type { PlacedSpec, TaskView } from '../contract/issues.js';
+import { adfToMarkdown } from './adf.js';
 import { JiraClient } from './client.js';
 import { JiraIssues } from './issues.js';
 import { JiraSimulator } from './simulator.js';
@@ -120,5 +121,63 @@ describe('JiraIssues: the slices in an epic (#1002)', () => {
     await issues.reflectTasks(ref(work.id), [{ position: 1, title: 'La slice 1', state: 'pending', change: null }]);
 
     expect(sim.issues.size).toBe(before);
+  });
+});
+
+const spec: PlacedSpec = {
+  title: 'Exportar pedidos',
+  summary: 'Exportar a CSV.',
+  link: 'https://ronin.example.test/default/issues/APP-1',
+  files: [{ path: 'spec.md', content: '# Exportar pedidos\n\nR1. A CSV.' }],
+};
+
+describe('JiraIssues: a spec approved in ronin, in the epic of its parts (#1141)', () => {
+  it('makes the epic before the plan, with the spec as its description, and the parts go in it', async () => {
+    // Arrange
+    const { sim, issues, ref, epics, childrenOf } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
+
+    // Act
+    const placed = await issues.placeSpec(ref(work.id), spec);
+    await issues.placeSpec(ref(work.id), spec);
+    await issues.reflectTasks(ref(work.id), [task(1), task(2)]);
+
+    // Assert
+    const [epic] = epics();
+    expect(epics()).toHaveLength(1);
+    expect(placed).toEqual({ url: `${sim.site}/browse/${epic!.key}` });
+    expect(adfToMarkdown(epic!.description)).toBe('[El spec, aprobado en ronin](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.');
+    expect(work.parent).toBe(epic!.key);
+    expect(childrenOf(epic!.key).filter((c) => c.id !== work.id)).toHaveLength(2);
+  });
+
+  it("puts the spec after what a person wrote when the work's issue is an epic, once", async () => {
+    // Arrange
+    const { sim, issues, ref, epics } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos', description: 'Lo que pidió el equipo.' });
+    work.type = '1';
+
+    // Act
+    await issues.placeSpec(ref(work.id), spec);
+    await issues.placeSpec(ref(work.id), spec);
+
+    // Assert
+    expect(epics()).toHaveLength(1);
+    expect(adfToMarkdown(work.description)).toBe(
+      'Lo que pidió el equipo.\n\n## Spec\n\n[El spec, aprobado en ronin](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.',
+    );
+  });
+
+  it('closes the epic made for a spec planned in a single part when it merges', async () => {
+    // Arrange
+    const { sim, issues, ref, epics } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
+    await issues.placeSpec(ref(work.id), spec);
+
+    // Act
+    await issues.reflectTasks(ref(work.id), [task(1, 'merged')]);
+
+    // Assert
+    expect((await issues.get(ref(epics()[0]!.id))).status).toBe('closed');
   });
 });

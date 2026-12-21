@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.js';
-import { requestSpecPr, specKey, startSpec, type SpecConversation } from '@apps/dashboard/src/lib/spec.js';
+import { askOfSpecHead, specKey, startSpec, type SpecConversation } from '@apps/dashboard/src/lib/spec.js';
 import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
@@ -182,7 +182,7 @@ export function ActionDialog({
   };
   // A spec's conversation (#772): asked for, it shows in the issue's chat at
   // once, with ronin reading, and its draft in the Spec tab (#1086).
-  const toSpec = async (opens: 'spec' | 'spec-pr') => {
+  const toSpec = async (opens: 'spec' | 'spec-approve') => {
     close();
     if (opens === 'spec') showDoc(asked.item, 'spec');
     try {
@@ -194,8 +194,7 @@ export function ActionDialog({
       } else {
         const id = queryClient.getQueryData<SpecConversation>(specKey(asked.item))?.session?.id;
         if (!id) throw new Error('el spec ya no está en curso');
-        await requestSpecPr(id);
-        shell.toast(`Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en el chat.`);
+        shell.toast(await askOfSpecHead(id));
       }
       void queryClient.invalidateQueries({ queryKey: specKey(asked.item) });
       void reread(asked.item);

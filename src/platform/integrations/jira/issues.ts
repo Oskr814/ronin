@@ -11,10 +11,11 @@ import {
   type NewWork,
   type WorkComment,
   type WorkReflection,
+  type PlacedSpec,
   type TaskView,
   type WorkType,
 } from '../contract/issues.js';
-import { reflectJiraSubWorks } from './sub-works.js';
+import { placeJiraSpec, reflectJiraSubWorks, type JiraSubWorksCore } from './sub-works.js';
 import type { SubWorkRef } from '../contract/sub-works.js';
 import type { TrackerStatuses } from '../contract/states.js';
 import type { ProjectsRead } from '../contract/projects.js';
@@ -252,7 +253,16 @@ export class JiraIssues implements IssuesIntegration {
   // With the detail of every task, the issues of an epic (#1002, sub-works.ts).
   // Without it, JIRA doesn't show them (capabilities.tasks).
   reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
-    const core = {
+    return reflectJiraSubWorks(this.subWorksCore(), ref, tasks);
+  }
+
+  // The spec in the epic of its parts (sub-works.ts, #1141).
+  placeSpec(ref: ExternalRef, spec: PlacedSpec): Promise<{ url: string } | null> {
+    return placeJiraSpec(this.subWorksCore(), ref, spec);
+  }
+
+  private subWorksCore(): JiraSubWorksCore {
+    return {
       connectionId: this.connectionId,
       site: this.site,
       client: this.client,
@@ -261,8 +271,6 @@ export class JiraIssues implements IssuesIntegration {
       defaultType: () => this.workflow.typeFor(undefined),
       close: (r: ExternalRef, why: ClosedReason) => this.close(r, why, null),
     };
-
-    return reflectJiraSubWorks(core, ref, tasks);
   }
 
   async assign(ref: ExternalRef, who: IdentityRef | null): Promise<void> {

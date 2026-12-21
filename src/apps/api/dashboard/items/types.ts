@@ -34,7 +34,6 @@ export type ActionId =
   | 'retry-writes'
   | 'discard-writes'
   | 'live-edit'
-  | 'spec-pr'
   | 'link-pr'
   | 'replace-pr'
   | 'unlink-pr'
@@ -99,8 +98,8 @@ export interface ActionView {
   // Asked straight to ronin, without a comment on GitHub (#446).
   direct?: boolean;
   // Asked by a route of its own (#772): a spec's conversation (POST
-  // /api/spec), or its pull request.
-  opens?: 'spec' | 'spec-pr';
+  // /api/spec), its pull request, or approving one of the specs git (#1141).
+  opens?: 'spec' | 'spec-approve';
 }
 
 // An action before the list says where it goes and whether the chat asks

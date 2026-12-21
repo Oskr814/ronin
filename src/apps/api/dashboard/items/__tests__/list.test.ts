@@ -492,8 +492,8 @@ describe('buildItems — a spec under way (#772)', () => {
       { number: 406, title: 'Otro', url: 'u406' },
     ];
     const specs = [
-      { id: 'sp1', issue: '405', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false },
-      { id: 'sp2', issue: '406', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true },
+      { id: 'sp1', issue: '405', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false, local: false },
+      { id: 'sp2', issue: '406', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: false },
     ];
 
     // Act

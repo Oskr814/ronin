@@ -23,9 +23,17 @@ import { estimateWork } from '../autonomy/propose.js';
 // A GitHub issue of the repo, as a task's issue.
 export const githubTaskIssue = (number: number): TaskIssue => ({ number, target: number, branch: number, key: `${activeRepo().productRepo}#${number}` });
 
+// A file of a spec as ronin keeps it, by its path in the spec's folder.
+export interface SpecText {
+  path: string;
+  content: string;
+}
+
 export type SliceTask =
-  | { type: 'plan'; issue: TaskIssue; specPaths: string[] }
-  | { type: 'implement-slice'; issue: TaskIssue; sliceIndex: number; sliceTitle: string }
+  // `specFiles`: a spec of ronin's specs git (#1141), which isn't in the checkout.
+  | { type: 'plan'; issue: TaskIssue; specPaths: string[]; specFiles?: SpecText[] }
+  // `spec`: its spec approved in ronin (#1141), which isn't in the checkout, read when the run starts.
+  | { type: 'implement-slice'; issue: TaskIssue; sliceIndex: number; sliceTitle: string; spec?: () => Promise<SpecText[]> }
   | { type: 'fix-issue'; issue: TaskIssue; sliceIndex: number; sliceTitle: string }
   | { type: 'fix-e2e'; issue: TaskIssue; prNumber: number };
 
@@ -167,7 +175,9 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         propose: proposeFor(task.issue),
         prompt: [
           `Usa la skill ronin:plan-slices. Eres ronin, en ${inIssue(task.issue)}: el issue de seguimiento del spec.`,
-          `Los archivos del spec, dentro de este checkout:\n${task.specPaths.map((p) => `- ${p}`).join('\n')}`,
+          task.specFiles?.length
+            ? specFilesPrompt(task.specFiles)
+            : `Los archivos del spec, dentro de este checkout:\n${task.specPaths.map((p) => `- ${p}`).join('\n')}`,
         ].join('\n\n'),
       };
 
@@ -195,6 +205,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       worktreeBase = remoteBranchOf(worktreeBase);
       const branch = sliceBranch(task.issue.branch, task.sliceIndex);
       const detail = planned.find((s) => s.index === task.sliceIndex)?.detail;
+      const spec = (await task.spec?.()) ?? [];
 
       return implementTask({
         branch,
@@ -206,6 +217,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         prompt: [
           `Usa la skill ronin:implement. Eres ronin, en ${inIssue(task.issue)}, cuyo plan está partido en slices. Implementa esta slice, y solo esta: ${fence('SLICE', task.sliceTitle)}`,
           ...(detail ? [sliceDetailPrompt(detail)] : []),
+          ...(spec.length ? [specFilesPrompt(spec)] : []),
           ...(task.issue.number === null ? [await conversationOf(task.issue)] : []),
           `Trabajas en la rama "${remoteBranchOf(branch)}", sobre "${stripOrigin(worktreeBase)}". La descripción del PR no cierra el issue: ronin le pone en la primera línea la referencia al issue, y lo cierra cuando se mergea la última slice.`,
         ],
@@ -263,4 +275,13 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       };
     }
   }
+}
+
+// The files of a spec of the specs git (#1141), whole: they aren't in the
+// checkout. Data, as any spec: the skill says so.
+export function specFilesPrompt(files: SpecText[]): string {
+  return [
+    'Los archivos del spec, aprobado en ronin: no están en este checkout, van aquí enteros, cada uno entre marcas.',
+    ...files.map((f) => `${f.path}:\n${fenceBlock('SPEC_FILE', f.content)}`),
+  ].join('\n\n');
 }

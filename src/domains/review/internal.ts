@@ -69,7 +69,18 @@ async function previousReviewed(prNumber: number): Promise<string | undefined> {
 // (#508): the commit stays unreviewed, its status says until when, it runs
 // once the quota is back, and auto-merge waits for it. Either way it throws
 // the AgentQuotaError.
-export async function runInternalReview(issue: { number: number | null; key: string; workId?: string }, pr: ReviewedPr): Promise<void> {
+// The work a review is of: `spec`, the spec.md of its spec approved in
+// ronin (#1141), for the review's «Cubre:», since it isn't in the checkout.
+export interface ReviewedWork {
+  number: number | null;
+  key: string;
+  workId?: string;
+  spec?: Array<{ path: string; content: string }>;
+}
+
+const specOfWork = (issue: ReviewedWork) => (issue.spec?.length ? { spec: issue.spec } : {});
+
+export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Promise<void> {
   const head = pr.headRefOid;
   const waiting = await quotaWait();
   if (waiting) {
@@ -91,6 +102,7 @@ export async function runInternalReview(issue: { number: number | null; key: str
       canExecute: true,
       mentions: [],
       own: true,
+      ...specOfWork(issue),
     });
     const toAttend = toAttendOf(run.findings);
     log.metric('internal_review', {
@@ -154,7 +166,7 @@ const NOT_RUN = 'La review interna no corrió: se puede pedir de nuevo desde el 
 // once it's open (recordStagedReview). Without quota it throws, and the
 // change waits; any other failure doesn't hold it back: it goes out saying
 // the review didn't run, as one on a PR would.
-export async function reviewStaged(issue: { number: number | null; key: string; workId?: string }, staged: StagedChange): Promise<void> {
+export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): Promise<void> {
   const waiting = await quotaWait();
   if (waiting) throw waiting;
 
@@ -176,6 +188,7 @@ export async function reviewStaged(issue: { number: number | null; key: string; 
       canExecute: true,
       mentions: [],
       own: true,
+      ...specOfWork(issue),
     });
     const toAttend = toAttendOf(run.findings);
     log.metric('internal_review', { staged: true, findings: run.findings.length, toAttend: toAttend.length, agentMs: run.agentMs });

@@ -38,6 +38,7 @@ import {
 import { changeIdOf, closeChange, closedBy, createChange, createTask, lookupWork, refreshChange, taskAt, userOf, workOfChange } from './writes-rows.js';
 import {
   appendSpecLinks,
+  type SpecToPlace,
   enqueueDelegatedAssign,
   enqueueLinkChange,
   onTracker,
@@ -431,13 +432,12 @@ export class ModelWrites {
     return workOfChange(this.deps.db, this.deps.repo, prNumber);
   }
 
-  // A merged spec's links at the end of its work's issue (#501, B7c), under "## Spec", once; the work goes by its
-  // spec from now on, even if its plan is cut. Returns the issue's description, where a later plan reads the spec from.
-  async addSpecLinks(target: WorkTarget, links: string): Promise<string> {
+  // A merged spec's links at the end of its work's issue, once, after its project or epic (#501 B7c, #1141 `place`): the work goes by its spec from now on. Returns the issue's description.
+  async addSpecLinks(target: WorkTarget, links: string, place?: SpecToPlace): Promise<string> {
     const { work, issues } = await this.issuesOf(target, 'escribir en');
     await markPlanned(this.deps.db, work.id);
 
-    return appendSpecLinks(issues, { connectionId: work.connectionId, kind: 'work', id: work.externalId }, links);
+    return appendSpecLinks(issues, { connectionId: work.connectionId, kind: 'work', id: work.externalId }, links, place);
   }
 
   private async issuesOf(target: WorkTarget, what: string): Promise<{ work: WorkRef; issues: IssuesIntegration }> {

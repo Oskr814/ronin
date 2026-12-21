@@ -78,7 +78,7 @@ export function refTitle(r: RefShown): string {
   if (r.kind === 'comment') return r.said.at(-1)?.body ?? '';
   if (r.kind === 'code') return `${r.path}:${lines(r.from, r.to)}`;
   if (r.kind === 'finding') return `${r.title}\n${r.path}:${r.from}`;
-  if (r.kind === 'prototype') return 'Pedido en «Ajustar en vivo»';
+  if (r.kind === 'prototype') return 'Pedido en «Editar en vivo»';
 
   const from = [r.element?.component, r.element?.file].filter(Boolean).join(' · ');
 
