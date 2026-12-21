@@ -22,13 +22,19 @@ export function useKeepPlace(scroller: RefObject<HTMLElement | null>, first: unk
   }, [scroller]);
 }
 
-// How far the conversation's last message goes past what's in view, above the box.
+// What stays fixed at the conversation's foot: whatever follows its
+// messages, all of it (#1028). Over the box go the changes not sent yet and
+// what ronin is waiting for, so the box's own top is not where the view
+// ends: measured from there, the last message ended under the bar.
+const footOf = (chat: HTMLElement): Element | null => chat.nextElementSibling ?? chat.parentElement?.querySelector('.chat-composer') ?? null;
+
+// How far the conversation's last message goes past what's in view, above what's fixed at the foot.
 export function pastEnd(scroller: HTMLElement, chat: HTMLElement): number {
-  const box = chat.parentElement?.querySelector('.chat-composer');
+  const foot = footOf(chat);
   const last = chat.lastElementChild;
   if (!last) return 0;
 
-  const limit = Math.min(box?.getBoundingClientRect().top ?? Infinity, scroller.getBoundingClientRect().bottom);
+  const limit = Math.min(foot?.getBoundingClientRect().top ?? Infinity, scroller.getBoundingClientRect().bottom);
 
   return last.getBoundingClientRect().bottom - limit;
 }
@@ -37,7 +43,9 @@ export function pastEnd(scroller: HTMLElement, chat: HTMLElement): number {
 export const atEnd = (scroller: HTMLElement, chat: HTMLElement) => pastEnd(scroller, chat) <= 48;
 
 // Keeps the end of the conversation in view while it grows, if it was: one
-// who scrolled up to read stays where they are.
+// who scrolled up to read stays where they are. The foot growing (the bar
+// of changes not sent yet coming in when ronin leaves a commit, the box
+// taking more lines) covers the end too, so it's watched as well.
 export function followEnd(scroller: HTMLElement | null, chat: HTMLElement | null): (() => void) | undefined {
   if (!scroller || !chat || typeof ResizeObserver === 'undefined') return;
 
@@ -49,8 +57,11 @@ export function followEnd(scroller: HTMLElement | null, chat: HTMLElement | null
     const by = pastEnd(scroller, chat);
     if (pinned && by > 0) scroller.scrollTop += by + 8;
   });
+  const foot = footOf(chat);
+
   scroller.addEventListener('scroll', onScroll, { passive: true });
   grew.observe(chat);
+  if (foot) grew.observe(foot);
 
   return () => {
     scroller.removeEventListener('scroll', onScroll);
