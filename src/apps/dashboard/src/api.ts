@@ -27,6 +27,8 @@ export type Exploration = InferResponseType<(typeof client.api.items)[':id']['ex
 export type ItemRun = InferResponseType<(typeof client.api.items)[':id']['$get'], 200>['runs'][number];
 // What was asked of ronin from the tablero on the item (#446).
 export type ItemCommand = InferResponseType<(typeof client.api.items)[':id']['$get'], 200>['commands'][number];
+// The workspace's conversation an issue was created from, for whose it is (#1146).
+export type ItemOrigin = NonNullable<InferResponseType<(typeof client.api.items)[':id']['$get'], 200>['origin']>;
 // The run an item's page shows, as the shell reads it (shell/state.ts): its
 // lines without its start and end, and more as they come while it goes.
 export type ShownRun = { runId: string; summary: Run['summary']; lines: Run['lines'] };

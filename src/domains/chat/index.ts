@@ -19,6 +19,8 @@ export type { ChatAction, ChatActionCard, ChatActionStatus } from './actions/sto
 export { chatActionNews, startChatActions } from './actions/session.js';
 export type { ChatActions, ChatAsked } from './actions/session.js';
 export { TAKE_TIMEOUT_MS } from './actions/wait.js';
+// The workspace's conversation an issue was created from (#1146).
+export { chatOriginOf } from './actions/origin.js';
 export { dropAttachments, keepAttachments } from './attachments.js';
 export { sweepChatDirs, sweepChatFiles } from './cleanup.js';
 export { CHAT_EVENT, isCommand } from './constants.js';

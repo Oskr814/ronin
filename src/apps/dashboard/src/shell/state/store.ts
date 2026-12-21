@@ -58,6 +58,8 @@ export const SNAPSHOT_KEY = ['snapshot'];
 export const detailKey = (id: string) => ['item', id, 'detail'];
 export const runsKey = (id: string) => ['item', id, 'runs'];
 export const commandsKey = (id: string) => ['item', id, 'commands'];
+// The workspace's conversation it was created from, when it's the person's (#1146).
+export const originKey = (id: string) => ['item', id, 'origin'];
 export const runKey = (runId: string) => ['run', runId];
 export const EXPLORATIONS_KEY = ['explorations'];
 // `from`: how many lines the run had when it was read, where its stream starts.
