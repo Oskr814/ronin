@@ -17,7 +17,7 @@ import { repoAccount, repoAgent } from './repo-agent.js';
 import type { AgentIntegration, AgentTask as ContractTask, AgentWorkspace } from '../integrations/contract/agent.js';
 import { isIntegrationError } from '../integrations/contract/errors.js';
 import { RunRecord, type RunContext, type RunOutcome } from './run-record.js';
-import { config, agentModelFor, agentEffortFor } from '../config/config.js';
+import { config } from '../config/config.js';
 import { activeRepo, withActiveRepo } from './repo-context.js';
 import { log } from '../logger.js';
 import { recordAgentRun } from './metrics.js';
@@ -43,6 +43,7 @@ import { remoteBranchOf } from '../git/ronin-branch.js';
 import { AGENT_RUN_ENV, agentRunMark } from '../workers/process.js';
 import { killRunLeftovers } from './leftovers.js';
 import { workRunEntry } from './work-run.js';
+import { runModelFor, staleModelWait } from './run-model.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -117,6 +118,9 @@ export async function runAgentTask(task: AgentTask): Promise<string> {
 
 async function runTask(task: AgentTask): Promise<string> {
   await requireAgentQuota();
+  // Its level's model, gone from the account (#1137): it waits like the quota.
+  const stale = await staleModelWait(await runModelFor(task.type));
+  if (stale) throw stale;
 
   const prepared = await task.prepare();
   const { checkout } = prepared;
@@ -244,8 +248,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const tag = prepared.tag ?? issueNumber ?? prNumber ?? task.workKey;
   log.info(`starting ${task.type} for ${label} on branch ${branch}`);
   const start = Date.now();
-  const model = agentModelFor(task.type);
-  const effort = agentEffortFor(task.type);
+  // What goes to the agent (`asked`), and what the record says (#1137): the agent's name for it, and its level.
+  const { asked: model, model: named, effort, level } = await runModelFor(task.type);
   const group = currentRunGroup();
   // The run's own record, for the dashboard (run-record.ts).
   const context: RunContext = {
@@ -260,8 +264,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     ...(task.sliceIndex !== undefined ? { sliceIndex: task.sliceIndex, sliceTitle: task.sliceTitle } : {}),
     ...(instructions.used.length ? { instructions: instructions.used } : {}),
     ...(group ? { group } : {}),
-    ...(model ? { model } : {}),
+    ...(named || model ? { model: named || model } : {}),
     ...(effort ? { effort } : {}),
+    ...(level ? { level } : {}),
     account: repoAccount().account,
     ...(repoAccount().kind !== 'claude' ? { agent: repoAccount().kind } : {}),
     worktree: worktreeDir,

@@ -44,6 +44,7 @@ const ended: ItemRun = {
   worktree: '/w/r1',
   model: 'opus',
   effort: 'high',
+  level: 'advanced',
   startedAt: iso(11),
   endedAt: iso(1),
   state: 'ok',
@@ -143,7 +144,7 @@ describe("the chips of the head's state", () => {
     expect(container.querySelector('.hist h3')?.textContent).toBe('Última corrida');
     expect(facts(container.querySelector('.hist .kv')!)).toMatchObject({
       Tarea: 'Resolver issue',
-      Modelo: 'opus, high',
+      Modelo: 'opus · high (Avanzado)',
       Cuenta: 'cuenta-a',
       Duró: '10 min',
       Worktree: '/w/r1',

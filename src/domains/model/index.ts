@@ -38,7 +38,7 @@ export { listedProjects, projectById, projectItemId, touchOpened } from './proje
 export type { StoredProject } from './projects/store.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';
 export type { ResolveIssues } from './projects/sync.js';
-export { settleQuotaBlocks } from './quota-blocks.js';
+export { settleModelBlocks, settleQuotaBlocks } from './quota-blocks.js';
 export { Recorder } from './recorder.js';
 export { recordRelease, releasesOfPrs, requestsInRelease, settleRelease } from './releases.js';
 export type { PrRelease } from './releases.js';

@@ -40,6 +40,8 @@ export interface RunContext {
   group?: string;
   model?: string;
   effort?: string;
+  // ronin's level it ran at (#1137); none: a model chosen outside the levels, or a run from before.
+  level?: string;
   account: string;
   // Which agent ran it ('codex', #921); without it, Claude's.
   agent?: string;
@@ -90,6 +92,7 @@ export interface RunSummary {
   group?: string;
   model?: string;
   effort?: string;
+  level?: string;
   account: string;
   billing?: 'api';
   worktree: string;

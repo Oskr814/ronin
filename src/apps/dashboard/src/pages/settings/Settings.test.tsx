@@ -571,8 +571,8 @@ describe('Ajustes, in React', () => {
       const advanced = (await screen.findByLabelText('Modelo de Avanzado con Claude')) as HTMLSelectElement;
       await waitFor(() => expect([...advanced.options].map((o) => o.textContent)).toEqual(['Elegir un modelo', 'opus · Opus 9', 'Opus 8']));
       expect(advanced.querySelector('optgroup')!.label).toBe('Modelos anteriores');
-      expect(screen.getByText(/ya no está en la cuenta, según/).textContent).toBe(
-        'Un nivel tiene un modelo que ya no está en la cuenta, según Claude: haiku, sonnet. Elige otro.',
+      expect(screen.getByText(/en la cuenta, según/).textContent).toBe(
+        'haiku, sonnet ya no están en la cuenta, según Claude: las tareas de su nivel esperan hasta que elijas otro modelo. Las demás siguen.',
       );
       fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
       expect(await screen.findByText('Preguntándole a Claude, sin gastar cuota…')).toBeTruthy();

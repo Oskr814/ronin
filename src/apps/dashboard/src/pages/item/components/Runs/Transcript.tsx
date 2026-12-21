@@ -4,6 +4,7 @@ import { hhmm, isMobile } from '@apps/dashboard/src/lib/format.js';
 import { duration, Ending, RUN_STATE, RunDot, Since, Skeleton, Steps, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
 import { SHOWN } from './model.js';
+import { runModelText } from '@apps/dashboard/src/lib/levels.js';
 
 // One run's transcript, with the item's runs to pick another (a group's
 // steps under its pill). Whoever was reading further up stays there,
@@ -107,9 +108,7 @@ export function Transcript({ v }: { v: ItemView }) {
               <span>{RUN_STATE[loaded.summary.state]?.[2] ?? loaded.summary.state}</span>
             )}
             <span>{runNames.title(loaded.summary)}</span>
-            <span className="r">
-              {[loaded.summary.model, loaded.summary.effort, loaded.summary.account, loaded.summary.worktree].filter(Boolean).join('  ')}
-            </span>
+            <span className="r">{[runModelText(loaded.summary), loaded.summary.account, loaded.summary.worktree].filter(Boolean).join('  ')}</span>
           </div>
         </>
       )}

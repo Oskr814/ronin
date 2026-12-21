@@ -183,6 +183,8 @@ export interface RunsTable {
   grp: string | null;
   model: string | null;
   effort: string | null;
+  // ronin's level (#1137, migration 0107).
+  level: ColumnType<string | null, string | null | undefined, string | null>;
   account: string;
   worktree: string;
   host: string | null;

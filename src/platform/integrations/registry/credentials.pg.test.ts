@@ -2,7 +2,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { seal } from '@platform/crypto/sealed.js';
-import { claudeConnectionOf, codeCredential, migrateCredentials, openCredential, readiness, setConnectionCredential } from './credentials.js';
+import {
+  claudeConnectionOf,
+  codeCredential,
+  migrateCredentials,
+  openCredential,
+  readiness,
+  setConnectionCredential,
+  workspacesReadiness,
+} from './credentials.js';
 
 // The slug of the workspace these tests make (#662: none is special).
 const WORKSPACE_SLUG = 'default';
@@ -23,7 +31,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the integrations of a workspace', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['events', 'claude_account_tokens', 'workspace_agents', 'projects', 'workspaces', 'connections'] as const)
+    for (const table of [
+      'events',
+      'claude_account_tokens',
+      'agent_levels',
+      'agent_models',
+      'workspace_agents',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const)
       await db.deleteFrom(table).execute();
 
     const connection = async (integration: string, roles: Array<'issues' | 'code' | 'agent'>, config: Record<string, unknown>, kind: string) =>
@@ -103,6 +120,56 @@ describe.skipIf(!TEST_DATABASE_URL)('the integrations of a workspace', () => {
     expect(await codeCredential(db, KEY)).toBe('ghp_secreto');
     expect(events).toEqual([{ kind: 'connection.credential_set', payload: { by: 'ana-dev' } }]);
     expect(JSON.stringify(events)).not.toContain('ghp_secreto');
+  });
+
+  // #1137: the default agent says what model each level is before taking work.
+  describe('the levels of the default agent', () => {
+    const ready = async () => {
+      await setConnectionCredential(db, github, 'ghp_token', KEY, 'test');
+      await setConnectionCredential(db, claude, 'sk-ant-oat-token', KEY, 'test');
+      await db.updateTable('workspaces').set({ issues_connection_id: github, default_agent_connection_id: claude }).execute();
+    };
+    const level = (level: string, model: string) => ({ integration: 'claude', account: 'default', level, model, effort: 'medium', updated_by: 'test' });
+
+    it('takes no work while Rápido, Equilibrado or Avanzado has no model, and Ultra is optional', async () => {
+      await ready();
+      await db
+        .insertInto('agent_levels')
+        .values([level('fast', 'sonnet'), level('balanced', 'sonnet')])
+        .execute();
+
+      const without = await readiness(db, KEY, 'acme/tienda');
+      await db.insertInto('agent_levels').values(level('advanced', 'opus')).execute();
+      const mapped = await readiness(db, KEY, 'acme/tienda');
+
+      expect(without).toEqual({ ready: false, missing: ['levels'] });
+      expect(mapped).toEqual({ ready: true, missing: [] });
+    });
+
+    it('says which levels wait because the account no longer has their model, once the agent listed its models', async () => {
+      await ready();
+      await db
+        .insertInto('agent_levels')
+        .values([level('fast', 'sonnet'), level('balanced', 'sonnet'), level('advanced', 'opus-viejo')])
+        .execute();
+
+      const unread = (await workspacesReadiness(db, KEY))[0].waiting;
+      await db
+        .insertInto('agent_models')
+        .values({
+          integration: 'claude',
+          account: 'default',
+          models: JSON.stringify([{ value: 'sonnet' }, { value: 'opus' }]),
+          measured_at: new Date().toISOString(),
+          tried_at: new Date().toISOString(),
+        })
+        .execute();
+      const [after] = await workspacesReadiness(db, KEY);
+
+      expect(unread).toEqual([]);
+      expect(after.ready).toBe(true);
+      expect(after.waiting).toEqual([{ level: 'advanced', model: 'opus-viejo', integration: 'claude', account: 'default' }]);
+    });
   });
 
   describe('migrateCredentials', () => {

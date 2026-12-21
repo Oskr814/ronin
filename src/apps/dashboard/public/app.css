@@ -12035,6 +12035,10 @@ p.warnl {
   flex: 1;
   min-width: 0;
 }
+/* A level whose model is gone (#1137): its tasks wait, the rest go on. */
+.int-notice.levels-notice {
+  background: var(--warn-bg);
+}
 .int-missing {
   margin: 0 0 var(--s-5);
   padding: var(--s-3) var(--s-4);

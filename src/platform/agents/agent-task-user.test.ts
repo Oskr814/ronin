@@ -12,6 +12,7 @@ vi.mock('../config/config.js', () => ({
   config: { worktreeBaseRef: 'origin/main' },
   agentModelFor: () => undefined,
   agentEffortFor: () => undefined,
+  levelFor: () => 'balanced',
 }));
 vi.mock('./repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),

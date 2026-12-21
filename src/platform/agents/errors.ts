@@ -19,12 +19,17 @@ export class AgentQuotaError extends Error {
   readonly gated?: true;
   // Not the quota but the account's login, lost (#921, agent-login.ts):
   // it waits the same way, until someone signs it in again.
-  readonly reason?: 'login';
+  // Or the model of its level, no longer in the account (#1137,
+  // run-model.ts): it waits until someone chooses another one, as
+  // `resource` (model:<agent>:<account>:<model>), not the account's quota.
+  readonly reason?: 'login' | 'model';
   readonly hint?: string;
+  readonly resource?: string;
 
-  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean; reason?: 'login'; hint?: string } = {}) {
+  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean; reason?: 'login' | 'model'; hint?: string; resource?: string } = {}) {
     super(message);
     if (reset.reason) this.reason = reset.reason;
+    if (reset.resource) this.resource = reset.resource;
     if (reset.hint) this.hint = reset.hint;
     if (reset.resetAt) this.resetAt = reset.resetAt;
     if (reset.window) this.window = reset.window;

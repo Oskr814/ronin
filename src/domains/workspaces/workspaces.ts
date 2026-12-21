@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { Querier } from '@domains/model/work/types.js';
 import { missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
+import { seedClaudeLevels } from './claude-levels.js';
 
 // The workspaces of an installation (#501, the plan of 15 Nov): each one
 // with its repos and its integrations by role, so one installation serves
@@ -141,7 +142,10 @@ export async function createWorkspace(db: Querier, input: { name: unknown; slug:
       .values({ slug, name, code_connection_id: code.id, default_agent_connection_id: defaultAgent, issues_scope: '{}' })
       .returning('id')
       .executeTakeFirstOrThrow();
-    for (const agent of agents) await trx.insertInto('workspace_agents').values({ workspace_id: id, connection_id: agent.id }).execute();
+    for (const agent of agents) {
+      await trx.insertInto('workspace_agents').values({ workspace_id: id, connection_id: agent.id }).execute();
+      await seedClaudeLevels(trx, agent.id, by);
+    }
     await recordEvent(trx, { source: SOURCE }, { entity: { type: 'workspace', id }, kind: 'workspace.created', payload: { by, slug, name } });
   });
 }
@@ -252,6 +256,7 @@ async function addAgent(trx: Querier, workspaceId: string, connectionId: string,
     .executeTakeFirst();
   if (!added) return false;
 
+  await seedClaudeLevels(trx, connectionId, by);
   await trx
     .updateTable('workspaces')
     .set({ default_agent_connection_id: connectionId })

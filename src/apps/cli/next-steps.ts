@@ -32,6 +32,8 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
     agent: personal
       ? 'Conecta tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en Ajustes → Workspaces → el workspace → Claude (la cuenta default).'
       : 'Conecta un agente: el token de una cuenta de Claude en Ajustes → Workspaces → el workspace → Claude.',
+    levels:
+      'Elige qué modelo es cada nivel (Rápido, Equilibrado y Avanzado) del agente por defecto: en el tablero, Ajustes → Workspaces → el workspace → Agente y modelos.',
   };
 
   if (!missing.length)

@@ -1,4 +1,7 @@
 import { sql } from 'kysely';
+import { REQUIRED_LEVELS } from '@platform/config/levels.js';
+import { agentAccountOf } from '@platform/config/repos-store.js';
+import { staleLevelsOf, type StaleLevel } from '@platform/agents/stale-levels.js';
 import { seal, unseal } from '@platform/crypto/sealed.js';
 import type { Kysely } from 'kysely';
 import type { Database } from '@platform/db/schema.js';
@@ -24,7 +27,8 @@ import {
 // Until all three are there, ronin takes no work in the workspace
 // (readiness, the tick).
 
-export type Missing = 'key' | 'code' | 'issues' | 'agent';
+// `levels` (#1137): its default agent's account hasn't said which of its models is Rápido, Equilibrado or Avanzado.
+export type Missing = 'key' | 'code' | 'issues' | 'agent' | 'levels';
 
 export interface Readiness {
   ready: boolean;
@@ -58,6 +62,7 @@ const WORKSPACE_FIELDS = [
   'workspaces.issues_connection_id',
   'workspaces.code_connection_id',
   'workspaces.issues_scope',
+  'workspaces.default_agent_connection_id',
 ] as const;
 
 // The workspace a repo's project is in; without a repo, the only one there
@@ -140,7 +145,15 @@ export async function readinessBySlug(db: Querier, key: string, slug?: string | 
 async function readinessOf(
   db: Querier,
   key: string,
-  workspace: { id: string; code_connection_id: string | null; issues_connection_id: string | null; issues_scope?: unknown } | undefined,
+  workspace:
+    | {
+        id: string;
+        code_connection_id: string | null;
+        issues_connection_id: string | null;
+        issues_scope?: unknown;
+        default_agent_connection_id?: string | null;
+      }
+    | undefined,
 ): Promise<Readiness> {
   const missing: Missing[] = [];
   if (!key) missing.push('key');
@@ -167,8 +180,25 @@ async function readinessOf(
   // A Codex account's login is its CODEX_HOME's (#921), not a sealed
   // credential: a run without it says so (unauthorized).
   if (!agents.some((a) => a.integration === 'codex' || openCredential(a.credential_sealed, key))) missing.push('agent');
+  else if (await levelsMissing(db, workspace?.default_agent_connection_id ?? null)) missing.push('levels');
 
   return { ready: missing.length === 0, missing };
+}
+
+// Its default agent's account without a model for one of the required
+// levels (#1137): Ultra isn't one, it runs as Avanzado.
+async function levelsMissing(db: Querier, connectionId: string | null): Promise<boolean> {
+  const agent = await connectionRow(db, connectionId);
+  if (!agent) return false;
+
+  const mapped = await db
+    .selectFrom('agent_levels')
+    .select('level')
+    .where('integration', '=', agent.integration)
+    .where('account', '=', agentAccountOf(agent.integration, agent.config))
+    .execute();
+
+  return REQUIRED_LEVELS.some((level) => !mapped.some((m) => m.level === level));
 }
 
 // A Linear connection takes work once its key opens and the workspace chose
@@ -189,6 +219,8 @@ export interface WorkspaceReadiness extends Readiness {
   slug: string;
   name: string;
   repos: string[];
+  // The levels of its default agent whose model the account no longer has (#1137): their tasks wait.
+  waiting: StaleLevel[];
 }
 
 // Each workspace with repos, and what it still needs (#501, workspaces): the
@@ -217,6 +249,7 @@ export async function workspacesReadiness(db: Querier, key: string, repos?: stri
       name: workspace.name,
       repos,
       ...(await readinessOf(db, key, workspace)),
+      waiting: await staleLevelsOf(db, workspace.default_agent_connection_id),
     })),
   );
 }
