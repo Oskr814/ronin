@@ -2635,6 +2635,7 @@ details.ev-box .tc {
 }
 .ctx-pins {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   max-height: 30vh;
   overflow-y: auto;
@@ -2645,6 +2646,7 @@ details.ev-box .tc {
   display: flex;
   align-items: center;
   gap: var(--s-2);
+  min-width: 0;
   margin: 0;
   padding: var(--s-2) var(--s-3);
 }
@@ -2657,6 +2659,8 @@ details.ev-box .tc {
   margin: 0;
 }
 .ctx-pins .cv-card .who b {
+  /* A long message is cut with «…»: without it, it widens the card. */
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
