@@ -8,7 +8,8 @@ import { ISSUE_FIELDS, Q, type LinearIssueNode } from './queries.js';
 
 // A work's tasks as sub-issues of its Linear issue (#1002): each one made
 // once by its task's key (the marker at the end of its description), with
-// the issue as its parent, in the team; its title and detail follow the
+// the issue as its parent, in the team and in the issue's project (a
+// spec's, #1141); its title and detail follow the
 // task, with the sub-issues it needs and its change. Merged, it closes as
 // done; a sub-issue of a task that's gone closes as canceled. One a person
 // closed stays closed. A single task has none: it's the issue itself.
@@ -18,7 +19,7 @@ export interface LinearSubWorksCore {
   close(ref: ExternalRef, reason: ClosedReason, as: null): Promise<boolean>;
 }
 
-const CHILDREN = `query RoninChildren($id: String!) { issue(id: $id) { id children(first: 100) { nodes { ${ISSUE_FIELDS} } } } }`;
+const CHILDREN = `query RoninChildren($id: String!) { issue(id: $id) { id project { id } children(first: 100) { nodes { ${ISSUE_FIELDS} } } } }`;
 
 const OPEN_TYPES = new Set(['triage', 'backlog', 'unstarted', 'started']);
 
@@ -36,6 +37,7 @@ export async function reflectLinearSubWorks(
   if (staysWhole(tasks, children.some(isTaskChild))) return [];
 
   const parentId = data.issue?.id ?? parent.id;
+  const projectId = data.issue?.project?.id;
   const identifiers = new Map<number, string>();
   const made: SubWorkRef[] = [];
   const refOf = (n: LinearIssueNode): ExternalRef => ({ connectionId: core.connectionId, kind: 'work', id: n.id, url: n.url });
@@ -46,7 +48,7 @@ export async function reflectLinearSubWorks(
     let child = children.find((c) => (c.description ?? '').includes(marker));
     if (!child) {
       const created = await team.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
-        input: { teamId: team.teamId, parentId, title: task.title, description: withMarker(body, marker) },
+        input: { teamId: team.teamId, parentId, ...(projectId ? { projectId } : {}), title: task.title, description: withMarker(body, marker) },
       });
       child = created.issueCreate.issue;
     }
@@ -75,7 +77,9 @@ export async function linearChildren(client: LinearClient, parent: ExternalRef):
 }
 
 function childrenOf(client: LinearClient, parent: ExternalRef) {
-  return client.request<{ issue: { id: string; children: { nodes: LinearIssueNode[] } } | null }>('RoninChildren', CHILDREN, { id: parent.id });
+  return client.request<{ issue: { id: string; project?: { id: string } | null; children: { nodes: LinearIssueNode[] } } | null }>('RoninChildren', CHILDREN, {
+    id: parent.id,
+  });
 }
 
 // A sub-issue ronin made for a task: its marker's key starts with task:.

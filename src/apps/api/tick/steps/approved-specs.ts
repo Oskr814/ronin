@@ -19,6 +19,8 @@ import { conversationUrl, workTargetOf } from '@domains/spec/milestones.js';
 import type { SpecSession } from '@domains/spec/store.js';
 import { claim, issueUrl, setState, taskIssueOf } from '../work.js';
 import { runPlan } from './specs.js';
+import type { PlacedSpec } from '@platform/integrations/contract/issues.js';
+import { specText } from '@platform/integrations/contract/spec-text.js';
 
 export async function startApprovedSpecs(): Promise<TrackingIssue[]> {
   const db = getDb();
@@ -32,7 +34,7 @@ export async function startApprovedSpecs(): Promise<TrackingIssue[]> {
       const files = await approvedFiles(session);
       if (!files.length) throw new Error('el spec aprobado no tiene archivos en el repositorio de specs');
       const title = titleOf(files) ?? session.issueKey;
-      const task = await trackApproved(db, session);
+      const task = await trackApproved(db, session, files, title);
       // Before anything can start: a fix tried before the spec left its
       // task, and the planner would take it for the whole work (#1138).
       await modelWrites().awaitPlan(task.target);
@@ -62,16 +64,35 @@ export async function startApprovedSpecs(): Promise<TrackingIssue[]> {
   return started;
 }
 
+// What the project's one-line summary says: the first paragraph of «Lo que
+// se busca», or of the spec's first section, never the lines before it.
+function summaryOf(files: ApprovedFile[]): string {
+  const text = files.find((f) => f.path === 'spec.md')?.content ?? '';
+  const sections = text.split(/^##\s+/m).slice(1);
+  const section = sections.find((s) => /^lo que se busca/i.test(s)) ?? sections[0] ?? '';
+  const paragraph = section
+    .split(/\n\s*\n/)
+    .slice(1)
+    .find((p) => p.trim() && !/^\s*#/.test(p));
+
+  return paragraph?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
 const titleOf = (files: ApprovedFile[]) => /^#\s+(.+)$/m.exec(files.find((f) => f.path === 'spec.md')?.content ?? '')?.[1]?.trim();
 
-// The issue the work goes on: the one the spec came from, with a link to
-// the spec at the end of its description, which stays as the person wrote it.
-async function trackApproved(db: Db, session: SpecSession): Promise<TaskIssue> {
-  const link = conversationUrl(session);
+// The issue the work goes on: the one the spec came from, where the
+// tracker leaves the spec (#1141). In GitHub's, it's the parent of its
+// parts, with the spec at the end of its text; in Linear's, it goes into
+// the spec's project; in JIRA's, the spec's in the epic of its parts. Its
+// description stays as the person wrote it, with the link to the spec.
+async function trackApproved(db: Db, session: SpecSession, files: ApprovedFile[], title: string): Promise<TaskIssue> {
+  const link = conversationUrl(session) ?? '';
   const links = link ? `- [El spec, aprobado en ronin](${link})` : '';
+  const spec: PlacedSpec = { title, summary: summaryOf(files), link, files };
   if (session.issueNumber !== null) {
     const body = (await readRepoIssue(session.issueNumber)).body.trimEnd();
-    if (links && !body.includes(link!)) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${links}\n`);
+    const text = specText(spec);
+    if (text && !body.includes(text.split('\n')[0]!)) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${text}\n`);
     await adoptRepoIssue(db, activeRepo().productRepo, session.issueNumber, { origin: 'spec', by: session.approvedBy });
 
     return githubTaskIssue(session.issueNumber);
@@ -79,7 +100,7 @@ async function trackApproved(db: Db, session: SpecSession): Promise<TaskIssue> {
 
   const target = await workTargetOf(db, session);
   if (target === null || typeof target === 'number') throw new Error(`${session.issueKey} no está en el modelo: no se sabe dónde va su trabajo`);
-  if (links) await modelWrites().addSpecLinks(target, links);
+  if (links) await modelWrites().addSpecLinks(target, links, { spec, key: `spec:${session.id}` });
 
   return { number: null, target, branch: branchIdOf(session.issueKey), key: session.issueKey, ...(session.workId ? { workId: session.workId } : {}) };
 }

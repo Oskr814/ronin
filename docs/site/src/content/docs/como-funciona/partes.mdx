@@ -15,7 +15,7 @@ Un spec es para un cambio grande. ronin lo trocea en **partes**: unidades chicas
 
 2. **La señal de arranque.** Al spec de ronin, **Aprobar el spec** en el encabezado de su issue: queda fijo, y el trabajo arranca en el próximo tick. Al de un pull request, aprobarlo (**Aprobar** en el tablero, o *Approve* en GitHub) o mergearlo a mano, y al de una persona, marcarlo ***ready for review***: ronin lo marca en curso y lo mergea, porque es documentación: el gate de aprobación es para el código.
 
-3. **El issue de tracking.** El spec de ronin sigue en **el mismo issue de donde salió**: su descripción queda como la escribió la persona, con el enlace al spec al final. El de una persona abre un issue `[spec] …` nuevo.
+3. **El issue de tracking.** El spec de ronin sigue en **el mismo issue de donde salió**: su descripción queda como la escribió la persona, con el enlace al spec al final. Si se aprobó en ronin, el spec también queda en el tracker: al final del texto del issue en GitHub Issues, en un proyecto de Linear (con el issue y sus partes adentro) o en la descripción del épico de JIRA ([Un spec aprobado](/ronin/guias/darle-trabajo/#un-spec-aprobado)). El de una persona abre un issue `[spec] …` nuevo.
 
 4. **El plan:** un agente lee el spec (del repositorio de specs, si se aprobó en ronin) y el código, y divide el trabajo en partes, cada una con su detalle: lo que hace, sus criterios de aceptación, lo que toca, sus pruebas y de qué partes depende. ronin las guarda como las tareas del trabajo y crea en el tracker una por parte, con su detalle, sin tocar la descripción del issue:
 

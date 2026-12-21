@@ -123,7 +123,17 @@ El spec no va al repositorio del producto: ni rama, ni pull request, ni `docs/ro
 
 ### Un spec aprobado
 
-Al aprobarlo, el spec pasa a `main` del repositorio de specs y su conversación termina. En el próximo tick, ronin sigue en **el mismo issue**: agrega al final de la descripción el enlace al spec en ronin, sin tocar lo que escribió la persona, arma el plan leyendo el spec del repositorio de specs, crea una por parte en el tracker, con su detalle (un sub-issue en GitHub Issues y Linear, un issue del épico en JIRA), y abre un pull request por parte. Cada parte y su review interna reciben el `spec.md`, que no está en el repositorio del producto. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto. Sin cuota de Claude, el spec queda aprobado y el trabajo empieza cuando vuelve.
+Al aprobarlo, el spec pasa a `main` del repositorio de specs y su conversación termina. Enseguida, ronin sigue en **el mismo issue** y deja el spec en el tracker, donde se agrupan sus partes:
+
+| Tracker | Dónde queda el spec | Las partes |
+| --- | --- | --- |
+| GitHub Issues | Al final del texto del issue, con el enlace al spec en ronin | Sub-issues del issue |
+| Linear | Un proyecto nuevo con el título del spec, con `spec.md` y `design.md` como documentos; el issue pasa al proyecto | Sub-issues del issue, dentro del proyecto |
+| JIRA | La descripción del épico que ronin crea para las partes, con el issue adentro; si el issue ya es un épico, al final de su descripción | Issues del épico |
+
+En Linear, un issue que ya está en un proyecto del equipo se queda ahí, y ronin no crea otro: sus partes van a ese proyecto, y el spec queda enlazado desde el issue. En JIRA, un proyecto sin tipo épico no crea nada, igual que hoy. En todos, la descripción del issue queda como la escribió la persona, con el enlace al spec en ronin al final.
+
+Después, ronin arma el plan leyendo el spec del repositorio de specs, crea una por parte en el tracker, con su detalle, y abre un pull request por parte. Cada parte y su review interna reciben el `spec.md`, que no está en el repositorio del producto. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto. Sin cuota de Claude, el spec queda aprobado y el trabajo empieza cuando vuelve.
 
 Los specs que ya tenían su pull request antes de este cambio siguen como antes: se aprueban en su pull request (**Aprobar**, `A`, o *Approve* en GitHub), ronin lo mergea y sigue igual. Si lo cierras con **Cerrar** (`X`), su conversación termina y se puede volver a pedir el spec.
 

@@ -50,6 +50,16 @@ export interface Planning {
   people: Array<{ id: string; name: string }>;
 }
 
+// A spec approved in ronin (#1141), for the tracker to group its work by:
+// its title, a one-line summary, the link to its page in ronin and its
+// Markdown files (spec.md, design.md), by their path in its folder.
+export interface PlacedSpec {
+  title: string;
+  summary: string;
+  link: string;
+  files: Array<{ path: string; content: string }>;
+}
+
 export interface NewProject {
   name: string;
   // The one-line summary; `content`, its page.
@@ -297,6 +307,13 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // made once per key; a work moved to a cycle (already there: nothing).
   planning?(): Promise<Planning>;
   createProject?(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }>;
+  // A spec approved in ronin groups its work (#1141), once per key: Linear
+  // makes a project with the spec in its documents and moves the work's
+  // issue into it, where its parts go too; JIRA leaves the spec in the
+  // epic of its parts. Returns where the spec stays, or null when it
+  // doesn't group it (the issue is already in a project of the team's):
+  // the issue then links to the spec.
+  placeSpec?(ref: ExternalRef, spec: PlacedSpec, key: IdempotencyKey): Promise<{ url: string } | null>;
   setCycle?(ref: ExternalRef, cycleId: string): Promise<void>;
   // What its works went through, for Métricas (#839, activity.ts): the
   // scope's (a Linear team's), or `project`'s where the tracker has its
