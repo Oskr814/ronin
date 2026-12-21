@@ -137,7 +137,7 @@ En Linear, un issue que ya está en un proyecto del equipo se queda ahí, y roni
 
 Después, ronin arma el plan leyendo el spec del repositorio de specs, crea una por parte en el tracker, con su detalle, y abre un pull request por parte. Cada parte y su review interna reciben el `spec.md`, que no está en el repositorio del producto. Al mergearse la última, cierra el issue como completado. Si es el de un pedido del portal, recién ahí le llega a la persona que está resuelto. Sin cuota de Claude, el spec queda aprobado y el trabajo empieza cuando vuelve.
 
-Los specs que ya tenían su pull request antes de este cambio siguen como antes: se aprueban en su pull request (**Aprobar**, `A`, o *Approve* en GitHub), ronin lo mergea y sigue igual. Si lo cierras con **Cerrar** (`X`), su conversación termina y se puede volver a pedir el spec.
+Los specs que se estaban conversando cuando se instaló esta versión pasan a ronin con su borrador como estaba, y la conversación sigue igual. Si tenían su pull request draft, ronin lo cierra con un comentario que dice dónde sigue el spec (ver [Al desplegar](/ronin/operar/docker/#el-día-a-día)). Los que ya se habían aprobado y mergeado siguen con sus partes como estaban, leyendo el spec del repositorio.
 
 Al planear las partes, ronin deja también la propuesta técnica del trabajo entero, y el diff de cada parte se compara con ella al mergearse.
 

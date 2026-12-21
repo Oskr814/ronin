@@ -105,7 +105,7 @@ export function localOps(
   product: LiveCheckout,
   spec: LocalSpec,
   row: SpecSession,
-): Pick<SpecOps, 'snapshot' | 'changedPaths' | 'restore' | 'publish' | 'sync'> & { draft(tree: string, changedIn: Map<string, number>): Promise<DraftFile[]> } {
+): Pick<SpecOps, 'snapshot' | 'changedPaths' | 'restore' | 'publish'> & { draft(tree: string, changedIn: Map<string, number>): Promise<DraftFile[]> } {
   const c: LiveCheckout = { dir: spec.checkout.dir, repo: spec.repo, user: spec.checkout.user };
   const folder = folderInRepo(row.specDir);
   const split = (photo: string) => {
@@ -150,7 +150,5 @@ export function localOps(
 
       return head === from ? null : head;
     },
-    // Nobody else writes to the branch.
-    sync: async () => {},
   };
 }

@@ -10,7 +10,7 @@ import { issueOfItem } from '@apps/api/dashboard/items/service.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { AttachmentRefused, keepAttachments } from '@domains/spec/attachments.js';
 import { interruptAnswer, wake } from '@domains/spec/lifecycle.js';
-import { getSession, lastSessionOf, listMessages, requestPr, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
+import { getSession, lastSessionOf, listMessages, type SpecMessage, type SpecSession } from '@domains/spec/store.js';
 import { addMessage } from '@domains/spec/store-messages.js';
 import { isAskMark, listAsks } from '@domains/spec/prototype-asks.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
@@ -29,7 +29,6 @@ import { askMessages } from './spec/thread.js';
 //   POST /api/spec/<id>/messages { text?, files? } a message, for the next turn
 //   GET  /api/spec/<id>/files    the draft, with its patches (Archivos)
 //   GET  /api/spec/<id>/attachments/<n>/<i>  a file attached to a message
-//   POST /api/spec/<id>/pr       asks for its pull request: the process checks the spec first
 //   POST /api/spec/<id>/interrupt  stops the answer under way; the spec goes on (#931)
 //   GET  /api/spec/<id>/prototypes/<n>/patch  a prototype's draft change (#801)
 // Writing takes the repo's actions; reading, seeing the repo. The bodies
@@ -188,21 +187,6 @@ export function specRoutes() {
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "default-src 'none'",
         });
-      })
-      .post('/:id/pr', async (c) => {
-        const got = await seen(c);
-        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
-        const { db, session } = got;
-        const refused = refusal(c, c.env.access, session.repo, 'acciones');
-        if (refused) return refused;
-        if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
-        if (session.specRepo) return c.json({ error: 'este spec no abre un pull request: se aprueba desde su conversación' }, 409);
-        if (!session.files.length) return c.json({ error: 'ronin todavía no escribió el spec' }, 409);
-        if (!(await requestPr(db, session.id, c.env.session.login))) return c.json({ error: 'ya se pidió' }, 409);
-        await wake(db, session);
-        log.info(`tablero: ${c.env.session.login} pidió abrir el pull request del spec de ${session.issueKey}`);
-
-        return c.json({ ok: true }, 200);
       })
       // Approving one of the specs git (#1141): its pull request, before, was approved on it.
       .post('/:id/approve', async (c) => {

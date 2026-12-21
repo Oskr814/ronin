@@ -432,8 +432,7 @@ export class ModelWrites {
     return workOfChange(this.deps.db, this.deps.repo, prNumber);
   }
 
-  // A merged spec's links at the end of its work's issue (#501, B7c), under "## Spec", once, after an approved spec's project
-  // or epic (#1141, `place`); the work goes by its spec from now on, even if its plan is cut. Returns the issue's description, where a later plan reads the spec from.
+  // A merged spec's links at the end of its work's issue, once, after its project or epic (#501 B7c, #1141 `place`): the work goes by its spec from now on. Returns the issue's description.
   async addSpecLinks(target: WorkTarget, links: string, place?: SpecToPlace): Promise<string> {
     const { work, issues } = await this.issuesOf(target, 'escribir en');
     await markPlanned(this.deps.db, work.id);

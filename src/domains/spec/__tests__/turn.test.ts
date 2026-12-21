@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkText, introOf, liveNews, prBody, readAnswer, readerPrompt, specDirFor, splitWrites, turnText } from '../turn.js';
+import { introOf, liveNews, readAnswer, specDirFor, splitWrites, turnText } from '../turn.js';
 import type { SpecPrototype } from '../types.js';
 
 describe('what ronin reads of an answer', () => {
@@ -211,8 +211,7 @@ describe('the text of a turn', () => {
       repo: 'northwind/shoppingcart',
       issue,
       appName: 'webapp',
-      specDir: 'docs/ronin/specs/2026-11-24-descuentos',
-      branch: 'ronin/eng-12/spec',
+      specDir: '.ronin-spec/shoppingcart/2026-11-24-descuentos',
       base: 'main',
     });
 
@@ -220,8 +219,7 @@ describe('the text of a turn', () => {
     expect(intro).toContain('ronin:write-spec');
     expect(intro).toContain('<ISSUE>\nDescuentos\n\nPor volumen\n</ISSUE>');
     expect(intro).toContain('Ojo con los cupones');
-    expect(intro).toContain('docs/ronin/specs/2026-11-24-descuentos/');
-    expect(intro).toContain('los specs anteriores están en docs/ronin/specs/');
+    expect(intro).toContain('.ronin-spec/shoppingcart/2026-11-24-descuentos/');
   });
 
   it('tells the agent of a spec in the specs git that it reads the code and writes only the folder, with no branch (#1141)', () => {
@@ -234,47 +232,13 @@ describe('the text of a turn', () => {
       issue,
       appName: null,
       specDir: '.ronin-spec/shoppingcart/2026-12-21-descuentos',
-      branch: 'ronin/12/spec',
       base: 'main',
-      local: true,
     });
 
     // Assert
     expect(intro).toContain('El spec va en la carpeta .ronin-spec/shoppingcart/2026-12-21-descuentos/');
     expect(intro).toContain('no hagas commits ni ramas');
     expect(intro).toContain('los specs anteriores de este repositorio están en .ronin-spec/shoppingcart/');
-    expect(intro).not.toContain('ronin/12/spec');
-  });
-});
-
-describe("the reader's read", () => {
-  it('leaves the detail the code decides to whoever implements it', () => {
-    // Act
-    const prompt = readerPrompt('docs/ronin/specs/descuentos');
-
-    // Assert
-    expect(prompt).toContain('No reportes lo que decides tú al escribir el código');
-    expect(prompt).not.toContain('LECTURAS ANTERIORES');
-  });
-
-  it('gets the earlier reads, and only says what is new', () => {
-    // Act
-    const prompt = readerPrompt('docs/ronin/specs/descuentos', ['Arreglé el redondeo de R2.', 'Pregunté por el tope.']);
-
-    // Assert
-    expect(prompt).toContain('El spec ya se leyó 2 veces');
-    expect(prompt).toContain('Arreglé el redondeo de R2.');
-    expect(prompt).toContain('Reporta solo lo nuevo, y solo si bloquea.');
-  });
-
-  it('checks the spec before opening the pull request, leaving what needs a decision as open questions (#931)', () => {
-    // Act
-    const text = checkText({ by: 'ana-dev', findings: '[decisión] ¿Se acumula con los cupones?' });
-
-    // Assert
-    expect(text).toMatch(/^ana-dev pidió abrir el pull request del spec/);
-    expect(text).toContain('déjalo en las preguntas abiertas');
-    expect(text).toContain('¿Se acumula con los cupones?');
   });
 });
 
@@ -320,16 +284,6 @@ describe('a prototype in a spec (#801)', () => {
     expect(failed).toBe('El prototipo 3 no salió: la pantalla no existe.');
   });
 
-  it("puts the last prototype in the pull request's description, its pairs and its diff", () => {
-    const body = prBody({ summary: 'Resumen.', specDir: 'docs/ronin/specs/x', spec: '', prototype });
-
-    expect(body).toContain('## Prototipo\n\nEl total va junto al filtro.');
-    expect(body).toContain('<img src="https://img/antes-1.png" alt="Antes" width="720">');
-    expect(body).toContain('<img src="https://img/despues-1.png" alt="Con el total" width="320">');
-    expect(body).toContain('[El cambio en borrador](https://img/cambio.patch)');
-    expect(body).not.toContain('Mockup');
-  });
-
   it('reads a change to a prototype by its number (#931)', () => {
     // Act
     const asked = readAnswer('Lo pido.\n<!-- ronin:turn {"suggestions": [], "changed": [], "prototype": {"instruction": "En verde", "of": 2}} -->');
@@ -340,19 +294,17 @@ describe('a prototype in a spec (#801)', () => {
     expect(wrong.prototype).toEqual({ instruction: 'En verde' });
   });
 
-  it('tells the agent where a prototype in HTML is and its version, and the description of the pull request names its file (#931)', () => {
+  it('tells the agent where a prototype in HTML is and its version (#931)', () => {
     // Arrange
     const page = { ...prototype, fromN: null, shots: [], patch: null, patchUrl: null, version: 3, html: '<main></main>' };
 
     // Act
     const done = turnText({ messages: [], discarded: [], key: 'k1', specDir: 'docs/ronin/specs/x', prototypes: [page] });
     const failed = turnText({ messages: [], discarded: [], key: 'k1', specDir: 'docs/ronin/specs/x', prototypes: [{ ...page, error: 'no respondió' }] });
-    const body = prBody({ summary: 'Resumen.', specDir: 'docs/ronin/specs/x', spec: '', prototype: page });
 
     // Assert
     expect(done).toContain('El prototipo 2 quedó en su versión 3, en docs/ronin/specs/x/assets/prototipo-2.html');
     expect(done).toContain('pídelo con "of"');
     expect(failed).toContain('El último cambio al prototipo 2 no salió (no respondió): sigue en la versión 3.');
-    expect(body).toContain('En HTML, en `docs/ronin/specs/x/assets/prototipo-2.html`.');
   });
 });

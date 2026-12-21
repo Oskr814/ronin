@@ -54,7 +54,7 @@ function approvedIn(tracker: string): string {
 }
 
 // What the dialog says is done, and as whom.
-export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me: string; tracker: string; pr: string; repo: string; typed: string }): string {
+export function saidText(action: Action, { me, tracker, repo, typed }: { me: string; tracker: string; pr: string; repo: string; typed: string }): string {
   if (PAUSES.has(action.id))
     return pausing(action)
       ? `Como ${me}, lo pausas: ronin no empieza nada más de este trabajo hasta que alguien lo reanude. No se escribe nada en ${tracker}`
@@ -64,45 +64,43 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
   // work of another tracker (no number), never.
   return action.opens === 'spec'
     ? `Conversas con ronin en el chat del issue, como ${me}, y el borrador crece en la pestaña Spec: no se escribe nada en ${tracker}`
-    : action.opens === 'spec-pr'
-      ? `Se lo pides a ronin como ${me}: el ${pr} lo abre ronin, como draft`
-      : action.opens === 'spec-approve'
-        ? `Como ${me}, lo apruebas: queda fijo. ${approvedIn(tracker)}`
-        : action.target === undefined
-          ? action.id === 'link-pr'
-            ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. ronin no lo trabaja`
-            : action.id === 'replace-pr'
-              ? `Como ${me}, cierras el anterior en GitHub con un comentario que apunta al nuevo, y vinculas el nuevo a este issue y a ${tracker}`
-              : action.id === 'unlink-pr'
-                ? `Como ${me}, lo desvinculas y su enlace sale de ${tracker}`
-                : action.id === 'unblock'
-                  ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
-                  : action.id === 'assign'
-                    ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
-                    : FROM_TRACKER.has(action.id)
-                      ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
-                      : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
-          : action.id === 'assign'
+    : action.opens === 'spec-approve'
+      ? `Como ${me}, lo apruebas: queda fijo. ${approvedIn(tracker)}`
+      : action.target === undefined
+        ? action.id === 'link-pr'
+          ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. ronin no lo trabaja`
+          : action.id === 'replace-pr'
+            ? `Como ${me}, cierras el anterior en GitHub con un comentario que apunta al nuevo, y vinculas el nuevo a este issue y a ${tracker}`
+            : action.id === 'unlink-pr'
+              ? `Como ${me}, lo desvinculas y su enlace sale de ${tracker}`
+              : action.id === 'unblock'
+                ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
+                : action.id === 'assign'
+                  ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
+                  : FROM_TRACKER.has(action.id)
+                    ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
+                    : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
+        : action.id === 'assign'
+          ? typed
+            ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
+            : `Se lo delegas a ronin como ${me}, sin comentario`
+          : action.id === 'close-issue'
             ? typed
-              ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
-              : `Se lo delegas a ronin como ${me}, sin comentario`
-            : action.id === 'close-issue'
+              ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
+              : `Lo cierras como no planeado, como ${me}, sin comentario`
+            : action.id === 'finish-work' || action.id === 'discard-work'
               ? typed
-                ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
-                : `Lo cierras como no planeado, como ${me}, sin comentario`
-              : action.id === 'finish-work' || action.id === 'discard-work'
-                ? typed
-                  ? `Comentas en #${action.target} como ${me} y ${done}`
-                  : `Como ${me}, sin comentario, ${done}`
-                : action.id === 'rerun-checks'
-                  ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
-                  : action.id === 'retry-writes'
-                    ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
-                    : action.id === 'discard-writes'
-                      ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
-                      : action.direct
-                        ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
-                        : `Comentas en #${action.target} como ${me}`;
+                ? `Comentas en #${action.target} como ${me} y ${done}`
+                : `Como ${me}, sin comentario, ${done}`
+              : action.id === 'rerun-checks'
+                ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
+                : action.id === 'retry-writes'
+                  ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
+                  : action.id === 'discard-writes'
+                    ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
+                    : action.direct
+                      ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
+                      : `Comentas en #${action.target} como ${me}`;
 }
 
 // What starting from the branch picked means, after what the dialog says (#1040).
