@@ -86,33 +86,6 @@ describe("the chips of the head's state", () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("goes to its project with the project's name cut apart from how far it went, and its whole name in the tooltip", () => {
-    // Arrange
-    const title = 'Duplicar un pedido para que la copia siga su camino sin perder lo que ya tenía';
-    const project = {
-      id: 'project:7',
-      repo: 'acme/tienda',
-      kind: 'project',
-      term: { one: 'proyecto', many: 'proyectos', article: 'el', prefix: '' },
-      key: null,
-      title,
-      issues: [
-        { item: 'acme/tienda#41', done: false },
-        { item: 'tienda/PROJ-12', done: true },
-      ],
-      specs: [],
-    };
-
-    // Act
-    const { container } = show({ doc: 'issue' }, { projects: [project] } as unknown as Partial<Snapshot>);
-
-    // Assert
-    const chip = container.querySelector<HTMLButtonElement>('.head .chip.cut')!;
-    expect(chip.querySelector('.cut-t')?.textContent).toBe(`del proyecto ${title}`);
-    expect(chip.lastElementChild?.textContent).toBe('· 1 de 2 completados');
-    expect(chip.title).toBe(title);
-  });
-
   it("links to another tracker's work, with its state", () => {
     const work = {
       key: 'APP-30',

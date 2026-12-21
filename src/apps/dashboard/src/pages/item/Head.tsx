@@ -14,7 +14,6 @@ import { SliceCrumb, SliceNeeds } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
 import { githubUrl } from './components/Item/model.js';
 import { TrackerChip } from './components/Item/TrackerChips.js';
-import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding its PR
 // with what the item's list offers, reviewing a draft, the actions), and where it stands. An
@@ -145,8 +144,6 @@ export function Head({
   const sliced = sliceOfPage(snap, item.id);
   const spec = sliced?.issue;
   const slice = sliced?.slice;
-  // One of a tracker's project's issues (#954): the chip goes to the project.
-  const project = projectOfItem(snap, item.id);
   // Another slice of the same issue going on: its run hangs on the issue.
   const working = spec ? workingSlice(spec) : null;
   const other = working !== null && working !== slice?.index ? spec?.slices?.find((s) => s.index === working) : undefined;
@@ -346,15 +343,6 @@ export function Head({
         {d?.pedido && (
           <button className="chip plain goped" title={d.pedido.title} onClick={() => shell.openRequest(d.pedido!.number)}>
             del pedido P-{d.pedido.number}
-          </button>
-        )}
-        {/* Its name cut with «…» on one line, how far it went always in sight; whole in the tooltip. */}
-        {project && (
-          <button className="chip plain goped cut" title={project.title} onClick={() => shell.openProject(project.id)}>
-            <span className="cut-t">
-              {ofProject(project)} {projectRef(project)}
-            </span>
-            <span>· {progressText(project)}</span>
           </button>
         )}
         <LinearChips v={v} />
