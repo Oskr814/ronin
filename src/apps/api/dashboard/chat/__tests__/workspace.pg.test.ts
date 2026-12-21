@@ -31,9 +31,11 @@ vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
   repoApps: manifest.repoApps,
 }));
+// A tracker with types (#1260), when a test puts one: JIRA's, with its default.
+const tracker = vi.hoisted(() => ({ types: null as Array<{ id: string; name: string; default: boolean }> | null }));
 vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/model/tracker-work.js')>()),
-  otherTracker: async () => null,
+  otherTracker: async () => (tracker.types ? { issues: { workTypes: async () => tracker.types } } : null),
 }));
 
 // Acciones in the shop; the backoffice, only seen; the other workspace's, everything.
@@ -115,6 +117,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    tracker.types = null;
     const opened = await startConversation(db!, { workspaceId: workspace, owner: 'persona', repo: SHOP, text: 'Ideas para el envío' });
     conversation = opened.id;
     message = (await addMessage(db!, opened, { kind: 'person', author: 'persona', text: 'Ábrelos', status: 'taken' })).n;
@@ -217,6 +220,55 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       item: `${SHOP}#42`,
       text: 'Cada zona con su tarifa, editable.',
       app: 'web',
+    });
+  });
+
+  describe('in a tracker with types (#1260)', () => {
+    const TYPES = [
+      { id: '10001', name: 'Tarea', default: true },
+      { id: '10002', name: 'Historia', default: false },
+      { id: '10003', name: 'Error', default: false },
+      { id: '10004', name: 'Deuda técnica', default: false },
+    ];
+
+    beforeEach(() => {
+      tracker.types = TYPES;
+    });
+
+    it('creates it as the type the person said, matched by its name, and shows each one’s on the card', async () => {
+      // Arrange
+      const row = await asked('issues.create', {
+        issues: [issue('Envío gratis', { type: 'historia' }), issue('Limpiar tarifas', { type: 'DEUDA TECNICA' }), issue('Retiro')],
+      });
+
+      // Act
+      const confirmed = await confirm(row.id);
+
+      // Assert
+      expect(row.card?.text?.value).toContain('**1. Envío gratis** · Historia');
+      expect(row.card?.text?.value).toContain('**2. Limpiar tarifas** · Deuda técnica');
+      expect(row.card?.text?.value).toContain('**3. Retiro** · Tarea');
+      expect(confirmed.status).toBe(200);
+      expect(made.createIssueFor.mock.calls.map(([, , raw]) => (raw as { type?: string }).type)).toEqual(['10002', '10004', undefined]);
+    });
+
+    it('refuses a type the tracker doesn’t have, saying which there are', async () => {
+      // Act
+      const row = await asked('issues.create', { issues: [issue('Envío gratis', { type: 'épica' })] });
+
+      // Assert
+      expect(row).toMatchObject({ status: 'refused', error: '«Envío gratis»: no hay un tipo «épica»; los que hay: Tarea, Historia, Error, Deuda técnica.' });
+    });
+
+    it('refuses a type where issues have none', async () => {
+      // Arrange
+      tracker.types = null;
+
+      // Act
+      const row = await asked('issues.create', { issues: [issue('Envío gratis', { type: 'historia' })] });
+
+      // Assert
+      expect(row).toMatchObject({ status: 'refused', error: `«Envío gratis»: en ${SHOP} los issues no tienen tipo; pídelo sin \`type\`.` });
     });
   });
 

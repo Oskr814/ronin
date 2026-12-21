@@ -295,6 +295,13 @@ export const CHAT_ACTIONS = {
                 spec: z.boolean().optional().describe('true: al crearlo, ronin empieza su spec'),
                 app: app.optional(),
                 start: text.optional().describe('Con spec: su primer mensaje, lo que salió de la entrevista, a nombre de la persona'),
+                type: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(60)
+                  .optional()
+                  .describe('Solo si la persona lo dice: el tipo del tracker (en Jira: Tarea, Historia, Error…), por su nombre; sin él, el tipo por defecto'),
               })
               .strict(),
           )
