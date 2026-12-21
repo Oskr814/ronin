@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { FailedCheck } from '@platform/agents/failure-signature.js';
 import { config } from '@platform/config/config.js';
+import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import type { PullRequestStatus } from './types.js';
 import { sameIdentity, type Actor, type IdentityRef } from '@platform/integrations/contract/common.js';
 import type { ChangeStatus, ExternalChange } from '@platform/integrations/contract/code.js';
@@ -12,6 +13,7 @@ import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.j
 import { log } from '@platform/logger.js';
 import type { OwnApproval } from '@platform/state/local-state.js';
 import { isRoninBranch } from '@platform/git/ronin-branch.js';
+import { openChangeNumbers } from './open-changes.js';
 
 // What the tick and the work's flows read and write of the active repo's
 // pull requests, through its code integration (#970, stage 2): the same
@@ -76,13 +78,43 @@ export async function readPrStatus(number: number): Promise<PullRequestStatus> {
   return (await statusesOf(repo, [await repo.code.getChange(repo.change(number))]))[0]!;
 }
 
-// ronin's open pull requests (its branches, ronin/…, also under the name the repository's rules gave them, #991), in one listing.
+// ronin's open pull requests: the changes the model has open, read from the
+// code integration by number, of ronin's branches (ronin/…, also under the
+// name the repository's rules gave them, #991). Not a listing of every open
+// pull request of the repository: with thousands open, that took most of
+// the tick. One the model still has open that merged or closed meanwhile
+// comes out, and its flow moves it in the model (syncMergedSlices).
 export async function openRoninPrs(): Promise<PullRequestStatus[]> {
   const repo = await activeCode();
-  const listed = await repo.code.listChanges(repo.project, { state: 'open', branchMatch: isRoninBranch, first: LIST_LIMIT });
-  if (listed.length === LIST_LIMIT) log.error(`pull requests abiertos de ronin: llegó al límite de ${LIST_LIMIT}; puede haber más sin traer`);
+  const numbers = await openChangeNumbers(repo.project.repo);
+  if (numbers.length === 0) return [];
 
-  return statusesOf(repo, listed);
+  const changes = await readChanges(repo, numbers);
+  const open = changes.filter((c) => c.state === 'open' && isRoninBranch(c.branch));
+
+  return statusesOf(repo, open);
+}
+
+// The changes with those numbers, in one read; if one isn't there anymore
+// (a transferred repository), the others one by one, without it.
+async function readChanges(repo: RepoCode, numbers: number[]): Promise<ExternalChange[]> {
+  try {
+    return await repo.code.getChanges(numbers.map((n) => repo.change(n)));
+  } catch (error) {
+    if (!isIntegrationError(error, 'not_found')) throw error;
+  }
+
+  const read = await Promise.all(
+    numbers.map((n) =>
+      repo.code.getChange(repo.change(n)).catch((error: unknown) => {
+        if (!isIntegrationError(error, 'not_found')) throw error;
+        log.info(`pull request #${n}: el modelo lo tiene abierto y ya no está en ${repo.project.repo}`);
+        return null;
+      }),
+    ),
+  );
+
+  return read.filter((c): c is ExternalChange => c !== null);
 }
 
 // Every open pull request, whoever opened it, and whether it conflicts
