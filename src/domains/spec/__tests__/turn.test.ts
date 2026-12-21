@@ -223,6 +223,28 @@ describe('the text of a turn', () => {
     expect(intro).toContain('docs/ronin/specs/2026-11-24-descuentos/');
     expect(intro).toContain('los specs anteriores están en docs/ronin/specs/');
   });
+
+  it('tells the agent of a spec in the specs git that it reads the code and writes only the folder, with no branch (#1141)', () => {
+    // Arrange
+    const issue = { key: 'northwind/shoppingcart#12', url: null, title: 'Descuentos', body: 'Por volumen', comments: [] };
+
+    // Act
+    const intro = introOf({
+      repo: 'northwind/shoppingcart',
+      issue,
+      appName: null,
+      specDir: '.ronin-spec/shoppingcart/2026-12-21-descuentos',
+      branch: 'ronin/12/spec',
+      base: 'main',
+      local: true,
+    });
+
+    // Assert
+    expect(intro).toContain('El spec va en la carpeta .ronin-spec/shoppingcart/2026-12-21-descuentos/');
+    expect(intro).toContain('no hagas commits ni ramas');
+    expect(intro).toContain('los specs anteriores de este repositorio están en .ronin-spec/shoppingcart/');
+    expect(intro).not.toContain('ronin/12/spec');
+  });
 });
 
 describe("the reader's read", () => {

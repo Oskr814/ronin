@@ -119,10 +119,7 @@ export class SpecPullRequest {
   // An answer that changed the spec, on the pull request.
   async push(now: SpecSession, answer: ReadAnswer): Promise<void> {
     const { db, session, ops } = this.c;
-    const what = answer.changed
-      .map((c) => c.section || c.file)
-      .slice(0, 3)
-      .join(', ');
+    const what = changedOf(answer);
     try {
       const sha = await ops.publish(`docs(spec): ${what || 'cambios de la conversación'}`, now.headSha);
       if (!sha) return;
@@ -136,6 +133,13 @@ export class SpecPullRequest {
     }
   }
 }
+
+// What an answer changed, for its commit's message.
+export const changedOf = (answer: ReadAnswer) =>
+  answer.changed
+    .map((c) => c.section || c.file)
+    .slice(0, 3)
+    .join(', ');
 
 const firstHeading = (markdown: string) => /^#\s+(.+)$/m.exec(markdown)?.[1]?.trim().slice(0, 120) ?? '';
 // A title that already reads as a commit's («docs(spec): …»).

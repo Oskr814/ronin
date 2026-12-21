@@ -178,6 +178,7 @@ export function specRoutes() {
         const refused = refusal(c, c.env.access, session.repo, 'acciones');
         if (refused) return refused;
         if (session.status === 'closed') return c.json({ error: 'este spec ya terminó' }, 409);
+        if (session.specRepo) return c.json({ error: 'este spec no abre un pull request: se aprueba desde su conversación' }, 409);
         if (!session.files.length) return c.json({ error: 'ronin todavía no escribió el spec' }, 409);
         if (!(await requestPr(db, session.id, c.env.session.login))) return c.json({ error: 'ya se pidió' }, 409);
         await wake(db, session);

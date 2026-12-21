@@ -34,6 +34,7 @@ import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
 import { readyCheckout } from './checkout.js';
 import { opsOf } from './ops.js';
+import type { LocalSpec } from './local.js';
 import { SpecPrototyper } from './prototyper.js';
 import { pendingPrototypes } from './prototypes.js';
 import { addMessage, RONIN } from './store.js';
@@ -66,8 +67,9 @@ runWorker(`spec ${request.session}`, async () => {
 async function serve(db: Db, row: SpecSession): Promise<void> {
   let checkout: LiveCheckout;
   let base: string;
+  let local: LocalSpec | null;
   try {
-    ({ checkout, base } = await readyCheckout(db, row));
+    ({ checkout, base, local } = await readyCheckout(db, row));
   } catch (error) {
     const why = `no se pudo preparar el checkout: ${(error as Error).message.split('\n')[0]}`;
     log.error(`spec ${row.issueKey}: ${why}`);
@@ -86,13 +88,21 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
     by: { agent: repoAgent().kind, model: agentModelFor('write-spec') || null },
   });
   try {
-    await converse(db, row, checkout, base, home, acting);
+    await converse(db, row, checkout, base, home, acting, local);
   } finally {
     await acting.server.close();
   }
 }
 
-async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: string, home: string, acting: ChatActions): Promise<void> {
+async function converse(
+  db: Db,
+  row: SpecSession,
+  checkout: LiveCheckout,
+  base: string,
+  home: string,
+  acting: ChatActions,
+  local: LocalSpec | null,
+): Promise<void> {
   const agent = new TurnAgent(
     {
       cwd: checkout.dir,
@@ -116,7 +126,7 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
   const reader = (prompt: string) => readOnce({ cwd: checkout.dir, user: checkout.user, label: `spec ${row.issueKey} (lectura)` }, prompt);
   // The prototypes, in HTML, by an agent of their own (#931).
   let prototyper: SpecPrototyper | null = null;
-  const ops = opsOf(db, checkout, base, row, home, reader, (n) => prototyper?.request(n));
+  const ops = opsOf(db, checkout, base, row, home, reader, (n) => prototyper?.request(n), local);
   prototyper = new SpecPrototyper({
     db,
     session: row,
@@ -212,7 +222,16 @@ async function introFor(db: Db, row: SpecSession): Promise<string> {
   const [issue, instructions] = await Promise.all([issueTextOf(db, row), workspaceInstructions('write-spec')]);
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
 
-  return introOf({ repo: request.repo, issue, appName: row.appName, specDir: row.specDir, branch: row.branch, base, instructions: instructions.line });
+  return introOf({
+    repo: request.repo,
+    issue,
+    appName: row.appName,
+    specDir: row.specDir,
+    branch: row.branch,
+    base,
+    instructions: instructions.line,
+    local: row.specRepo !== null,
+  });
 }
 
 // What the repo's code integration calls a change, for the conversation (#611).

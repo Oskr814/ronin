@@ -191,7 +191,7 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
   // it open, the issue is like any with its pull request, and its spec ends
   // when it's merged.
   const pr: ListedAction[] =
-    open.prNumber === null && open.prState === null && open.drafted
+    !open.local && open.prNumber === null && open.prState === null && open.drafted
       ? [
           {
             id: 'spec-pr',

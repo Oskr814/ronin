@@ -1,4 +1,3 @@
-import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { DomainError } from '@platform/errors.js';
 import { log } from '@platform/logger.js';
@@ -17,7 +16,7 @@ import { start } from '@domains/spec/lifecycle.js';
 import { announce } from '@domains/spec/milestones.js';
 import { createSession, getSession, SpecTaken, type SpecSession } from '@domains/spec/store.js';
 import { addMessage } from '@domains/spec/store-messages.js';
-import { specDirFor } from '@domains/spec/turn.js';
+import { localSpecDir, specRepoOf } from '@domains/spec/local.js';
 import { issueOfItem } from '@apps/api/dashboard/items/service.js';
 import { forgetOpen, trackerIssue } from '@apps/api/dashboard/items/tracker.js';
 
@@ -78,7 +77,9 @@ export async function askSpec(db: Db, who: { login: string; access: Access }, as
       appName: (asked.app ?? '').trim() || null,
       requestedBy: login,
       branch: specBranch(issue),
-      specDir: specDirFor(config.specDir, found.title),
+      // In the workspace's specs git (#1141), with no branch nor pull request in the repo.
+      specDir: localSpecDir(repo, found.title),
+      specRepo: await specRepoOf(db, repo),
     });
   } catch (error) {
     if (error instanceof SpecTaken) throw new DomainError(error.message, { status: 409 });

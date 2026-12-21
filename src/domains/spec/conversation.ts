@@ -17,7 +17,7 @@ import {
 } from './store.js';
 import { readAnswer, splitWrites, turnText } from './turn.js';
 import type { ReadAnswer, SpecOps } from './types.js';
-import { CHECK_STEP, SpecPullRequest, type TurnOutcome } from './conversation/pull-request.js';
+import { changedOf, CHECK_STEP, SpecPullRequest, type TurnOutcome } from './conversation/pull-request.js';
 import { Inbox } from '@platform/agents/conversation/inbox.js';
 import type { LiveText } from '@platform/agents/conversation/live-text.js';
 import { newKey, teamMessage } from '@platform/agents/conversation/team-key.js';
@@ -240,6 +240,7 @@ export class SpecConversation {
       );
       for (let by = taken.at(-1)!.author; ;) {
         if (turn.outcome === 'answered' && turn.wrote && now.prState === 'open') await this.pr.push(now, turn.answer!);
+        if (turn.outcome === 'answered' && turn.wrote && session.specRepo) await this.commit(turn.answer!);
         if (turn.outcome === 'answered' && turn.answer?.prototype) await this.prototype(turn.answer.prototype, by);
         if (!turn.follow?.length) return turn.outcome;
         // What it didn't read while it answered, it answers now (#931).
@@ -430,6 +431,20 @@ export class SpecConversation {
       );
 
     return { outcome: 'answered', answer, wrote: inside.length > 0, ...(follows ? { follow: unheard } : {}) };
+  }
+
+  // An answer that changed a spec of the specs git (#1141): a commit on its
+  // branch, for the history in Archivos. One that can't be made goes with
+  // the next answer.
+  private async commit(answer: ReadAnswer): Promise<void> {
+    const { db, session, ops } = this.init;
+    try {
+      const now = (await getSession(db, session.id)) ?? session;
+      const sha = await ops.publish(changedOf(answer) || 'Cambios de la conversación', now.headSha);
+      if (sha) await updateSession(db, session.id, { headSha: sha });
+    } catch (error) {
+      log.error(`spec ${session.issueKey}: no se pudo guardar la versión del spec`, error);
+    }
   }
 
   private async notice(text: string): Promise<void> {

@@ -35,6 +35,7 @@ type SessionRow = {
   pr_state: string | null;
   pr_requested_by: string | null;
   head_sha: string | null;
+  spec_repo?: string | null;
   started_at: Date;
   active_at: Date;
   ended_at: Date | null;
@@ -65,6 +66,7 @@ function toSession(row: SessionRow): SpecSession {
     prState: row.pr_state as PrState | null,
     prRequestedBy: row.pr_requested_by,
     headSha: row.head_sha,
+    specRepo: row.spec_repo ?? null,
     agentMs: row.agent_ms,
     error: row.error,
     stoppedBy: row.stopped_by,
@@ -102,6 +104,7 @@ export async function createSession(db: Db, s: NewSession): Promise<SpecSession>
         requested_by: s.requestedBy,
         branch: s.branch,
         spec_dir: s.specDir,
+        spec_repo: s.specRepo ?? null,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -195,7 +198,7 @@ export async function claimStart(db: Db, id: string, from: { status: 'idle' } | 
 export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
   const rows = await db
     .selectFrom('spec_sessions as s')
-    .select(['s.id', 's.issue', 's.requested_by', 's.pr_number', 's.pr_state', 's.files'])
+    .select(['s.id', 's.issue', 's.requested_by', 's.pr_number', 's.pr_state', 's.files', 's.spec_repo'])
     .select((eb) =>
       eb
         .exists(
@@ -224,6 +227,7 @@ export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
     prNumber: r.pr_number,
     prState: r.pr_state as PrState | null,
     drafted: ((r.files ?? []) as unknown[]).length > 0,
+    local: r.spec_repo !== null,
   }));
 }
 
@@ -236,6 +240,8 @@ export async function requestPr(db: Db, id: string, by: string): Promise<boolean
     .where('status', '<>', 'closed')
     .where('pr_state', 'is', null)
     .where('pr_number', 'is', null)
+    // One of the specs git (#1141) has no pull request.
+    .where('spec_repo', 'is', null)
     .returning(['id', 'repo', 'issue'])
     .executeTakeFirst();
   if (row) changed(db, row);

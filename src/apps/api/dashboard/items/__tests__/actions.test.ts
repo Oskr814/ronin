@@ -216,11 +216,11 @@ describe('listActions', () => {
     // Arrange
     const talking = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
-      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: false }],
     });
     const linear = gh({
       issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
-      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false }],
+      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false, local: false }],
     });
 
     // Act
@@ -233,24 +233,31 @@ describe('listActions', () => {
     expect(ids(work)).toEqual(['explore', 'discard-work']);
   });
 
-  it('does not offer opening the pull request of a spec that has it open or asked for', () => {
+  it('does not offer opening the pull request of a spec that has it open, asked for, or in the specs git', () => {
     // Arrange
     const withPr = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
-      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: 212, prState: 'open', drafted: true }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: 212, prState: 'open', drafted: true, local: false }],
     });
     const asked = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
-      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: true, prNumber: null, prState: 'requested', drafted: true }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: true, prNumber: null, prState: 'requested', drafted: true, local: false }],
+    });
+    // In the workspace's specs git (#1141): it never has one.
+    const local = gh({
+      openIssues: [{ number: 901, title: '', url: '' }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: true }],
     });
 
     // Act
     const open = ids(listActions(NEW_REF, withPr, undefined, 'Oskr814', APPS));
     const opening = ids(listActions(NEW_REF, asked, undefined, 'Oskr814', APPS));
+    const inSpecsGit = ids(listActions(NEW_REF, local, undefined, 'Oskr814', APPS));
 
     // Assert
     expect(open).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
     expect(opening).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
+    expect(inSpecsGit).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
   });
 
   it("offers delegating, a spike and a spec in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {
@@ -307,7 +314,7 @@ describe('listActions', () => {
     const linear = gh({ issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'blocked' as const, slices: [] }] });
     const talking = gh({
       issues: linear.issues,
-      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false }],
+      specs: [{ id: 'sp2', issue: 'eng-12', requestedBy: 'ana-dev', working: true, prNumber: null, prState: null, drafted: false, local: false }],
     });
     const fixing = gh({ issues: [{ ...linear.issues[0], prs: [849] }] });
 

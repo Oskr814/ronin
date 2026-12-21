@@ -449,6 +449,35 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect((await listMessages(db, session.id)).at(-1)?.text).toBe('Commit sha1 en el pull request #212.');
   });
 
+  it('in the specs git, keeps each answer that changed the spec as a commit of its branch, with no pull request (#1141)', async () => {
+    // Arrange
+    const session = await createSession(db, newSession({ specRepo: '7' }));
+    await addMessage(db, session, { author: 'ana-dev', text: 'Agrega el riesgo de la app vieja', status: 'queued' });
+    await addMessage(db, session, { author: 'ana-dev', text: '¿Y el redondeo?', status: 'queued' });
+    const files = new Set<string>();
+    const ops = fakeOps(files);
+    const agent = new FakeAgent(
+      [
+        { reply: 'Agregado.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "design.md", "section": "Riesgos"}]} -->', writes: [`${DIR}/design.md`] },
+        { reply: 'Hacia arriba.\n<!-- ronin:turn {"suggestions": [], "changed": []} -->' },
+      ],
+      files,
+    );
+    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+
+    // Act
+    await conversation.turn();
+    await addMessage(db, session, { author: 'ana-dev', text: '¿Y el redondeo?', status: 'queued' });
+    await conversation.turn();
+
+    // Assert
+    expect(ops.synced).toBe(0);
+    expect(ops.pushed).toEqual(['Riesgos']);
+    expect((await getSession(db, session.id))?.headSha).toBe('sha1');
+    expect(agent.asked.join('\n')).not.toContain('pull request');
+    expect((await listMessages(db, session.id)).filter((m) => m.status === 'notice')).toEqual([]);
+  });
+
   it('lets one caller start the process of an idle session, or of an open one whose process is gone', async () => {
     // Arrange
     const idle = await createSession(db, newSession());

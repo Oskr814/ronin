@@ -457,6 +457,7 @@ export interface SpecSessionsTable {
   pr_state: string | null;
   pr_requested_by: string | null;
   head_sha: string | null;
+  spec_repo: string | null;
   started_at: ColumnType<Date, string | undefined, string>;
   active_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;

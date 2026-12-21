@@ -99,6 +99,8 @@ export interface SpecSession {
   prState: PrState | null;
   prRequestedBy: string | null;
   headSha: string | null;
+  // The workspace's specs git it writes to (#1141); null: a branch of the product repo and its pull request, as before.
+  specRepo: string | null;
   agentMs: number;
   error: string | null;
   stoppedBy: string | null;
@@ -118,6 +120,8 @@ export interface SpecView {
   prState: PrState | null;
   // Whether ronin wrote anything yet: the pull request opens on something.
   drafted: boolean;
+  // In the workspace's specs git (#1141): it has no pull request.
+  local: boolean;
 }
 
 // What the team changed live in a prototype (#931), with what ronin answered to each.
@@ -208,6 +212,7 @@ export interface NewSession {
   requestedBy: string;
   branch: string;
   specDir: string;
+  specRepo?: string | null;
 }
 
 export interface SessionPatch {

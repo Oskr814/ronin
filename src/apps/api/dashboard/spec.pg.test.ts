@@ -61,7 +61,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     await drop();
   });
 
-  it("start a spec with its first message, in the issue's folder and branch, and start its process", async () => {
+  it("start a spec with its first message, in its folder of the workspace's specs git, and start its process", async () => {
     // Arrange
     launched.length = 0;
 
@@ -72,7 +72,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { session: Record<string, unknown>; messages: Array<Record<string, unknown>> };
     expect(body.session).toMatchObject({ issue: '41', branch: 'ronin/41/spec', appName: 'webapp', requestedBy: 'ana-dev', status: 'starting' });
-    expect(String(body.session.specDir)).toMatch(/^docs\/ronin\/specs\/\d{4}-\d{2}-\d{2}-descuentos-por-volumen$/);
+    expect(String(body.session.specDir)).toMatch(/^\.ronin-spec\/shoppingcart\/\d{4}-\d{2}-\d{2}-descuentos-por-volumen$/);
+    expect(body.session.specRepo).toEqual(expect.any(String));
     expect(body.session).not.toHaveProperty('checkout');
     expect(body.messages).toEqual([expect.objectContaining({ author: 'ana-dev', text: 'Empieza por el carrito', status: 'queued' })]);
     expect(launched).toEqual([{ name: 'domains/spec/worker', request: { repo: REPO, session: body.session.id } }]);
@@ -223,7 +224,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(refused.status).toBe(409);
   });
 
-  it('ask for the pull request once there is a draft, and only once', async () => {
+  it('refuse the pull request of a spec in the specs git, which is approved from its conversation', async () => {
     // Arrange
     const started = (await (await call('/', json({ item: `${REPO}#46` }))).json()) as { session: { id: string } };
     const id = started.session.id;
@@ -236,13 +237,12 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
       files: [{ path: 'docs/ronin/specs/x/spec.md', status: 'added', additions: 3, deletions: 0, patch: '', changedIn: 2 }],
     });
     const asked = await call(`/${id}/pr`, { method: 'POST' }, 'luis-qa');
-    const again = await call(`/${id}/pr`, { method: 'POST' });
 
     // Assert
     expect(early.status).toBe(409);
-    expect(asked.status).toBe(200);
-    expect(again.status).toBe(409);
+    expect(asked.status).toBe(409);
+    expect(await asked.json()).toEqual({ error: 'este spec no abre un pull request: se aprueba desde su conversación' });
     const read = (await (await call(`/${id}`, { method: 'GET' })).json()) as { session: Record<string, unknown> };
-    expect(read.session).toMatchObject({ prState: 'requested', prRequestedBy: 'luis-qa', status: 'starting' });
+    expect(read.session).toMatchObject({ prState: null, prRequestedBy: null });
   });
 });
