@@ -94,6 +94,7 @@ describe('what the page offers in the chat', () => {
       { action: 'read.item', item: `${REPO}#51` },
       { action: 'read.diff', item: `${REPO}#51` },
       { action: 'read.checks', item: `${REPO}#51` },
+      { action: 'read.findings', item: `${REPO}#51` },
       { action: 'read.file', item: `${REPO}#51` },
       { action: 'read.repos', item: `${REPO}#51` },
       { action: 'read.files', item: `${REPO}#51` },
