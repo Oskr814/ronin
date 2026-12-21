@@ -30,6 +30,7 @@ import {
   viewOf,
   xplOfItem,
   xplRows,
+  withPagePreview,
   wordsOfRepo,
 } from './state.js';
 import type { ItemViewMode } from './state.js';
@@ -237,12 +238,12 @@ const detailOf = (q: { data?: ItemDetail; error: Error | null }) => ({ data: q.d
 export function useItem(key: string): ItemView | null {
   const version = useShellVersion();
   const snap = useSnapshot();
-  const item = itemOf(snap, key);
-  const detail = useQuery({ ...detailQuery(key), enabled: Boolean(item) && item!.kind !== 'other', refetchInterval: DETAIL_EVERY_MS });
-  const runs = useQuery({ ...runsQuery(key), enabled: Boolean(item) });
+  const listedItem = itemOf(snap, key);
+  const detail = useQuery({ ...detailQuery(key), enabled: Boolean(listedItem) && listedItem!.kind !== 'other', refetchInterval: DETAIL_EVERY_MS });
+  const runs = useQuery({ ...runsQuery(key), enabled: Boolean(listedItem) });
   // What was asked of ronin on it, read with its runs: whether its head has the preview's chip (#518, #1082).
   const commands = useQuery({ queryKey: commandsKey(key), queryFn: async () => itemCommands(key), enabled: false });
-  const listed = runs.data ?? (item?.lastRun ? [item.lastRun as ItemRun] : []);
+  const listed = runs.data ?? (listedItem?.lastRun ? [listedItem.lastRun as ItemRun] : []);
   const shown = listed.length ? listed[Math.min(S.runIdx[key] ?? 0, listed.length - 1)] : null;
   const run = useQuery({ ...runQuery(shown?.runId ?? ''), enabled: Boolean(shown) });
   const read = shown && run.data?.runId === shown.runId ? run.data : null;
@@ -254,8 +255,10 @@ export function useItem(key: string): ItemView | null {
     [key, followed?.runId, followed?.from],
   );
   return useMemo(() => {
-    if (!item) return null;
+    if (!listedItem) return null;
     const d = detail.data;
+    // Its preview's PR as its page read it: a part's issue's (#1002) isn't in the snapshot's item.
+    const item = withPagePreview(listedItem, snap, d?.preview?.prNumber);
     const exploration = xplOfItem(key, xplRows(snap));
     const tabs = d ? docTabsOf(item, d, Boolean(exploration), wordsOfRepo(item.repo)) : [];
     return {
@@ -272,9 +275,9 @@ export function useItem(key: string): ItemView | null {
       draftReview: Boolean(d) && reviewsDraft(item, d!),
       exploration,
     };
-    // `detail` and `listed` are read through detail.data, detail.error, runs.data and item.
+    // `detail` and `listed` are read through detail.data, detail.error, runs.data and listedItem.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, snap, key, item, detail.data, detail.error, runs.data, commands.data, read]);
+  }, [version, snap, key, listedItem, detail.data, detail.error, runs.data, commands.data, read]);
 }
 
 // An item shown outside of its page (a request's issue or PR, #158): what

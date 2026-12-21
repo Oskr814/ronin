@@ -36,9 +36,10 @@ export function itemOf(snap: Snapshot | null | undefined, id: string | null): It
 // A PR opened by its number (a slice's, openSlice) isn't an item of the
 // snapshot's, so it doesn't bring its preview: it takes it from the
 // snapshot's previews, the same one while the snapshot doesn't change.
+// `pr`: the PR whose preview it shows, the item's own by default.
 const previewed = new WeakMap<object, Item>();
-function withPreview(extra: Item, snap: Snapshot | null | undefined): Item {
-  const preview = snap?.previews.find((p) => p.repo === extra.repo && p.prNumber === extra.number);
+function withPreview(extra: Item, snap: Snapshot | null | undefined, pr = extra.number): Item {
+  const preview = pr === undefined ? undefined : snap?.previews.find((p) => p.repo === extra.repo && p.prNumber === pr);
   if (!preview) return extra;
 
   const known = previewed.get(preview);
@@ -49,6 +50,12 @@ function withPreview(extra: Item, snap: Snapshot | null | undefined): Item {
 
   return item;
 }
+
+// An item whose page reads its preview's PR (a part's tracker issue, #1002,
+// opened from its project or its spec): the snapshot doesn't list it, so it
+// takes that PR's preview from the snapshot's previews.
+export const withPagePreview = (item: Item, snap: Snapshot | null | undefined, pr: number | undefined): Item =>
+  item.preview || pr === undefined ? item : withPreview(item, snap, pr);
 export const itemById = (id: string | null): Item | undefined => itemOf(S.snap, id);
 // Not in the sidebar (a team issue nobody took, a closed one): known by its number.
 // Another tracker's work the sidebar doesn't have (a done one, opened from
