@@ -270,7 +270,7 @@ export const CHAT_ACTIONS = {
   // in its repo, and it says where it comes from (#1086).
   'issues.create': {
     summary:
-      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Con spec, al crearlo ronin empieza su spec.',
+      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Con spec, al crearlo ronin empieza su spec; con spike, lo investiga en solo lectura y agrega una sección de contexto al issue. Spec y spike no van juntos.',
     input: z
       .object({
         issues: z
@@ -293,8 +293,13 @@ export const CHAT_ACTIONS = {
                   .optional()
                   .describe('owner/repo: obligatorio si el workspace tiene más de un repositorio; en el chat de un ítem, el suyo'),
                 spec: z.boolean().optional().describe('true: al crearlo, ronin empieza su spec'),
+                spike: z.boolean().optional().describe('true: al crearlo, ronin lo investiga en solo lectura (spike); no va con spec'),
                 app: app.optional(),
-                start: text.optional().describe('Con spec: su primer mensaje, lo que salió de la entrevista, a nombre de la persona'),
+                start: text
+                  .optional()
+                  .describe(
+                    'Con spec: su primer mensaje, lo que salió de la entrevista, a nombre de la persona. Con spike: qué investigar, si la persona lo dijo',
+                  ),
                 type: z
                   .string()
                   .trim()

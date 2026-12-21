@@ -22,7 +22,8 @@ import { failureOf, GONE, NO_PERMISSION } from './check.js';
 
 // What the workspace's chat asks for (#1083), checked against Hoy's list
 // for who wrote the message: issues created as Nuevo issue does, each in
-// its repo, with its spec when ronin interviewed for one; and what needs
+// its repo, with its spec when ronin interviewed for one or its spike when
+// asked for (#1146); and what needs
 // someone, read with their access.
 
 export interface PlannedIssue {
@@ -30,8 +31,10 @@ export interface PlannedIssue {
   title: string;
   body: string;
   spec: boolean;
+  // A spike asked when creating it, as Nuevo issue's «Pedir un /spike» (#1146).
+  spike: boolean;
   app?: string;
-  // The spec's first message: what the interview said.
+  // The spec's first message: what the interview said. A spike's: what to look into.
   start?: string;
   // The tracker's type (#1260): the one asked for, or the default one,
   // shown on the card when the tracker has more than one. `asked`: the
@@ -43,16 +46,21 @@ export type WorkspaceChecked = { ok: true; headSha: null; repos: string[]; issue
 
 const NOT_OFFERED = 'Aquí no se ofrece eso.';
 const NO_ISSUES = 'Falta el issue que se crea.';
+const SPEC_OR_SPIKE = 'se pide un spec o un spike, no los dos.';
 
 interface AskedIssue {
   title: string;
   body: string;
   repo?: string;
   spec?: boolean;
+  spike?: boolean;
   app?: string;
   start?: string;
   type?: string;
 }
+
+// What's asked of ronin once it's created: as Nuevo issue's `after`.
+const afterOf = (issue: Pick<PlannedIssue, 'spec' | 'spike'>) => (issue.spec ? 'spec' : issue.spike ? 'spike' : 'none');
 
 // Without case or accents: «historia» is JIRA's «Historia».
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
@@ -81,12 +89,17 @@ async function planned(asked: AskedIssue, entries: RepoEntry[], may: string[]): 
   const entry = entries.find((e) => e.productRepo === repo);
   if (!entry || !may.includes(repo)) return `En ${repo} no se crean issues desde aquí: uno de ${may.join(', ')}.`;
 
-  // As Nuevo issue checks it, with its apps for a spec. A repo with no
-  // manifest yet has none, and its spec goes without one.
-  const apps = asked.spec ? await repoApps(entry) : [];
+  if (asked.spec && asked.spike) return `«${asked.title}»: ${SPEC_OR_SPIKE}`;
+
+  // As Nuevo issue checks it, with its apps for a spec or a spike. A repo
+  // with no manifest yet has none, and they go without one. Nuevo issue's
+  // rules say where a spike isn't asked: in personal mode, or with the
+  // workspace's issues in another tracker.
+  const after = afterOf({ spec: Boolean(asked.spec), spike: Boolean(asked.spike) });
+  const apps = after !== 'none' ? await repoApps(entry) : [];
   const app = apps.length ? (asked.app ?? (apps.length === 1 ? apps[0] : undefined)) : undefined;
   try {
-    parseNewIssue({ title: asked.title, body: asked.body, after: asked.spec ? 'spec' : 'none', app }, apps, {
+    parseNewIssue({ title: asked.title, body: asked.body, after, app }, apps, {
       personal: install().takes === 'delegated',
       tracker: Boolean(await otherTracker(repo)),
     });
@@ -103,6 +116,7 @@ async function planned(asked: AskedIssue, entries: RepoEntry[], may: string[]): 
     title: asked.title,
     body: asked.body,
     spec: Boolean(asked.spec),
+    spike: Boolean(asked.spike),
     ...(app ? { app } : {}),
     ...(asked.start ? { start: asked.start } : {}),
     ...(type ? { type } : {}),
@@ -199,13 +213,19 @@ async function plannedCard(db: Db, repos: string[], issues: PlannedIssue[]): Pro
       return [`**${issues.length > 1 ? `${i + 1}. ` : ''}${issue.title}**${tags}`, issue.body].join('\n\n');
     })
     .join('\n\n---\n\n');
-  const specs = issues.filter((i) => i.spec).map((i) => `Al crear «${i.title}», ronin empieza su spec${i.app ? ` en ${i.app}` : ''}.`);
+  const asks = issues.flatMap((i) => {
+    const inApp = i.app ? ` en ${i.app}` : '';
+    if (i.spec) return [`Al crear «${i.title}», ronin empieza su spec${inApp}.`];
+    if (i.spike) return [`Al crear «${i.title}», ronin lo investiga${inApp} en solo lectura y agrega una sección de contexto al issue.`];
+
+    return [];
+  });
 
   return {
     title: issues.length === 1 ? `Crear ${term.article} ${term.one}` : `Crear ${issues.length} ${term.many}`,
     button: 'Crear',
     text: { label: issues.length === 1 ? 'Título y descripción' : 'Títulos y descripciones', value },
-    notes: ['Se crean a tu nombre.', ...specs],
+    notes: ['Se crean a tu nombre.', ...asks],
   };
 }
 
@@ -288,9 +308,11 @@ async function createIssues(person: Person, row: ChatAction, issues: PlannedIssu
         const raw = {
           title: issue.title,
           body: issue.body,
-          after: issue.spec ? 'spec' : 'none',
+          after: afterOf(issue),
           key: keyOf(row, index),
           ...(issue.app ? { app: issue.app } : {}),
+          // The spike's focus goes with its command; a spec's, as its first message.
+          ...(issue.spike && issue.start ? { instruction: issue.start } : {}),
           ...(issue.type?.asked ? { type: issue.type.id } : {}),
         };
         const created = await createIssueFor(person.session, issue.entry, raw, wake, since);
