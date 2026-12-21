@@ -49,8 +49,8 @@ export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '
 // The classes of a finding's underline: its kind, and how it's seen.
 export const markClass = (f: Finding) => `fx fxk-${f.kind}${isDone(f) ? ' done' : ''}${f.status === 'stale' ? ' stale' : ''}`;
 
-// A line's HTML (highlight.js's, or its text escaped) with each mark's
-// characters in a span of their own. highlight.js's spans may cross a
+// A line's HTML (its colors, syntax.ts, or its text escaped) with each mark's
+// characters in a span of their own. The colors' spans may cross a
 // mark's edges: they're closed before it and opened again inside it, and
 // the other way round at its end, so the mark is one element.
 export function markHtml(html: string, marks: Mark[]): string {

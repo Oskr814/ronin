@@ -1,6 +1,6 @@
 import { Fragment, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { lineMark } from '@apps/dashboard/src/lib/chat/refs.js';
-import { highlightLines } from './syntax.js';
+import { highlightLines, useSyntax } from './syntax.js';
 import { hunksOf, MORE_LINES, type Line, type PrFile, type SeenThread, type Side } from './diff.js';
 import type { ComposerT, FilesCtx } from './types.js';
 import { FileThread } from './components/FileThread.js';
@@ -102,8 +102,9 @@ const MARK = { add: '+', del: '−', eq: ' ' };
 export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: PrFile; rows: Row[]; Composer: ComposerT }) {
   const cols = ctx.split ? 4 : 3;
   const c = ctx.comp;
-  // Its code in colors (#657), when its language is one of syntax.ts's.
-  const colors = useMemo(() => highlightLines(file.path, linesOf(rows)), [file.path, rows]);
+  // Its code in colors (#657), once its language's grammar is here (syntax.ts).
+  const colored = useSyntax(file.path);
+  const colors = useMemo(() => (colored ? highlightLines(file.path, linesOf(rows)) : new Map<string, string>()), [colored, file.path, rows]);
   // The findings on it (#1149), underlined on their piece of code, over the colors.
   const found = ctx.findings?.get(file.path);
   const code = (l: Line, cell: Side | 'both' = 'both') => {

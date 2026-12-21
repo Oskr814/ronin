@@ -76,14 +76,14 @@ describe("a line's HTML with its marks", () => {
   it('wraps the piece in one element, closing and opening the colors around it', () => {
     // Arrange
     const text = 'return total - discount;';
-    const html = '<span class="hljs-keyword">return</span> total - <span class="hljs-title">discount</span>;';
+    const html = '<span class="tk-keyword">return</span> total - <span class="tk-title">discount</span>;';
 
     // Act
     const out = markHtml(html, marksOf(text, [finding()]));
 
     // Assert
     expect(out).toBe(
-      '<span class="hljs-keyword">return</span> <span class="fx fxk-bug" id="fx-f1" data-fx="f1" tabindex="0">total - <span class="hljs-title">discount</span></span>;',
+      '<span class="tk-keyword">return</span> <span class="fx fxk-bug" id="fx-f1" data-fx="f1" tabindex="0">total - <span class="tk-title">discount</span></span>;',
     );
   });
 
@@ -102,7 +102,7 @@ describe("a line's HTML with its marks", () => {
   it('marks a resolved one as done, and splits a color crossing its start', () => {
     // Arrange
     const text = "const s = 'abc';";
-    const html = 'const s = <span class="hljs-string">&#x27;abc&#x27;</span>;';
+    const html = 'const s = <span class="tk-string">&#x27;abc&#x27;</span>;';
     const f = finding({ snippet: 'abc', status: 'resolved' });
 
     // Act
@@ -110,7 +110,7 @@ describe("a line's HTML with its marks", () => {
 
     // Assert
     expect(out).toBe(
-      'const s = <span class="hljs-string">&#x27;</span><span class="fx fxk-bug done" id="fx-f1" data-fx="f1" tabindex="0"><span class="hljs-string">abc</span></span><span class="hljs-string">&#x27;</span>;',
+      'const s = <span class="tk-string">&#x27;</span><span class="fx fxk-bug done" id="fx-f1" data-fx="f1" tabindex="0"><span class="tk-string">abc</span></span><span class="tk-string">&#x27;</span>;',
     );
   });
 });
