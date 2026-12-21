@@ -13816,6 +13816,19 @@ select.cv-pill {
   gap: var(--s-2);
   align-items: center;
 }
+/* What a send or a discard is doing: the spinner beside its words, on their line. */
+.ftool .cmt-acts .busy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ftool .cmt-acts .busy .dot.live {
+  margin: 0;
+}
 .ftool .cmt-acts .bad {
   max-width: 28ch;
   overflow: hidden;
