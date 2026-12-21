@@ -13,6 +13,7 @@ import { drawing } from './entries.js';
 import { followEnd, useKeepPlace } from './follow.js';
 import { useReadMark } from './read-mark.js';
 import { ToCurrent } from './ToCurrent.js';
+import { ChatOrigin, useChatOrigin } from './ChatOrigin.js';
 import { partHere, refOf } from './Where.js';
 import { AnalyzeSeed, Analyzing, NewCommits, ReviewFirst, useChatFindings } from './Findings.js';
 import { aroundSpec } from './spec-place.js';
@@ -71,10 +72,14 @@ export function ChatThread({
   const newCommits = fx.unanalyzed ? <NewCommits unanalyzed={fx.unanalyzed} onAsk={analyze} /> : null;
   // What's coming on ronin's own PR: its review, or the analysis it asked for itself (#1220).
   const coming = fx.reviewing ? <ReviewFirst /> : fx.analyzing ? <Analyzing row={fx.analyzing} /> : null;
+  // The person's conversation it was created from (#1146), first: only a line that leads there.
+  const from = useChatOrigin(item);
+  const origin = from && <ChatOrigin origin={from} />;
   // Blocked, ronin starts it saying so (#1085).
   if (!started && view.blocked)
     return (
       <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+        {origin}
         <BlockNotice block={view.blocked} />
       </Conversation>
     );
@@ -85,6 +90,7 @@ export function ChatThread({
         label="Mensajes con ronin"
         start={{
           title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?',
+          ...(origin ? { mark: origin } : {}),
           ...(coming || seed || newCommits ? { suggestions: coming ?? seed ?? newCommits } : {}),
         }}
         composer={box}
@@ -116,6 +122,7 @@ export function ChatThread({
 
   return (
     <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+      {origin}
       {view.thread && item && <ChatParts item={item} thread={view.thread} repo={repo} draw={unfolded} />}
       {view.thread && <ToCurrent thread={view.thread} />}
       {view.more && (

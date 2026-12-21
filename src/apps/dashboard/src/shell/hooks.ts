@@ -67,6 +67,8 @@ export interface ShellActions {
   // A portal request's page, or the list of them.
   openRequest(n: number): void;
   openRequests(): void;
+  // One of the person's own conversations in the workspace (#1146): on Hoy, with the chat shown.
+  openConversation(id: string): void;
   // A tracker's project (#954), by its id: `project:12`.
   openProject(id: string): void;
   // Reuniones (#62): the list, or a meeting's page.

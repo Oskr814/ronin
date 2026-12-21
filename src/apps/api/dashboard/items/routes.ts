@@ -7,6 +7,7 @@ import { repoGithub } from './github.js';
 import { itemRunKeys } from './list.js';
 import { getDb } from '@platform/db/db.js';
 import { listCommands } from '@platform/commands/store.js';
+import { chatOriginOf } from '@domains/chat/actions/origin.js';
 import { createIssueFor } from './create-issue.js';
 import { runChoicesOf } from '@domains/workspaces/run-choices.js';
 import { touchSeen } from '@domains/access/team.js';
@@ -144,7 +145,10 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
           ? keys.flatMap((key) => (key.startsWith(`${entry.productRepo}#`) ? [Number(key.slice(entry.productRepo.length + 1))] : [])).filter(Number.isInteger)
           : [];
         const commands = entry ? await listCommands(db, entry.productRepo, numbers) : [];
-        return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands }, 200);
+        // The workspace's conversation it was created from (#1146), only to whose it is.
+        const origin = entry ? await chatOriginOf(db, id, c.env.session.login) : null;
+
+        return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands, ...(origin ? { origin } : {}) }, 200);
       })
       .get('/:id/detail', async (c) => {
         const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);

@@ -1,4 +1,4 @@
-import type { ItemCommand, ItemDetail, ItemRun, ShownRun, Snapshot } from '@apps/dashboard/src/api.js';
+import type { ItemCommand, ItemDetail, ItemOrigin, ItemRun, ShownRun, Snapshot } from '@apps/dashboard/src/api.js';
 import {
   DETAIL_EVERY_MS,
   type Item,
@@ -7,6 +7,7 @@ import {
   detailKey,
   runsKey,
   commandsKey,
+  originKey,
   runKey,
   type ReadRun,
   type ItemViewMode,
@@ -56,8 +57,10 @@ async function readRuns(id: string): Promise<ItemRun[]> {
   let runs: ItemRun[];
   try {
     let commands: ItemCommand[] | undefined;
-    ({ runs, commands } = await api<{ runs: ItemRun[]; commands?: ItemCommand[] }>(`/api/items/${encodeURIComponent(id)}`));
+    let origin: ItemOrigin | undefined;
+    ({ runs, commands, origin } = await api<{ runs: ItemRun[]; commands?: ItemCommand[]; origin?: ItemOrigin }>(`/api/items/${encodeURIComponent(id)}`));
     queryClient.setQueryData(commandsKey(id), commands ?? []);
+    queryClient.setQueryData(originKey(id), origin ?? null);
   } catch (error) {
     if (error instanceof Unauthorized) showLogin(error);
     throw error;

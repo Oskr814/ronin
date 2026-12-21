@@ -10,14 +10,29 @@ import {
   openProject,
   openRequest,
   openRequests,
+  queryClient,
   openSettings,
   S,
   select,
   showLogin,
   toast,
   toggleKeysHelp,
+  toHome,
   Unauthorized,
 } from './state.js';
+import { chatKey } from '@apps/dashboard/src/lib/chat/api.js';
+import { openChat, revealChat, setWideShown } from './state/chat.js';
+
+// A workspace's conversation is shown where no item is open (#1078): on Hoy,
+// as if chosen in Conversaciones, with the chat shown.
+function openConversation(id: string) {
+  toHome();
+  openChat(id);
+  void queryClient.resetQueries({ queryKey: chatKey(null) });
+  // Hoy leaves the column its room.
+  setWideShown(false);
+  revealChat();
+}
 
 // What the pages ask of the shell (hooks.ts): to go places and to say things.
 export const shellActions: ShellActions = {
@@ -33,6 +48,7 @@ export const shellActions: ShellActions = {
   openMetrics: (tab) => openMetrics(tab),
   openRequest: (n) => openRequest(n),
   openRequests: () => openRequests(),
+  openConversation,
   openProject: (id) => openProject(id),
   openMeetings: () => openMeetings(),
   openMeeting: (n) => openMeeting(n),

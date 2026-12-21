@@ -23,7 +23,8 @@ export function Conversation({
   children?: ReactNode;
   composer?: ReactNode;
   // Nothing written yet: the title over the box, and what to start with.
-  start?: { title: string; suggestions?: ReactNode };
+  // `mark`: a line of the conversation's own under the title (#1146).
+  start?: { title: string; mark?: ReactNode; suggestions?: ReactNode };
   ref?: Ref<HTMLDivElement>;
 }) {
   const cls = `cv${start ? ' cv-new' : ''}${className ? ` ${className}` : ''}`;
@@ -31,7 +32,11 @@ export function Conversation({
     return (
       <section className={cls}>
         {head}
-        <h2>{start.title}</h2>
+        {/* One place with the title: the box keeps its own (its text, its error) when the first message comes. */}
+        <>
+          <h2>{start.title}</h2>
+          {start.mark}
+        </>
         {composer}
         {start.suggestions && <div className="spec-chips cv-seeds">{start.suggestions}</div>}
       </section>
