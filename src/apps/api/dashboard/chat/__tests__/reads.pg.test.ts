@@ -10,6 +10,7 @@ import type { Access } from '@domains/access/types.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { addMessage, openConversation } from '@domains/chat/store.js';
 import { askChatAction, getChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+import { resolveFinding, saveFindings } from '@domains/review/findings/store.js';
 
 // Reading another item or repository from the chat (#959), on a real
 // database: the API reads it with what who wrote the message sees in ronin,
@@ -242,6 +243,50 @@ describe.skipIf(!TEST_DATABASE_URL)('reading another item or repository from the
     expect(row).toMatchObject({ status: 'refused', error: 'Ese issue no está en el tracker de los workspaces que ve quien te escribió.' });
     expect(trackers.linear.search).toHaveBeenCalledWith('PAY-1', { first: 5 });
     expect(trackers.jira.search).not.toHaveBeenCalled();
+  });
+
+  it("reads the PR's pending findings, the gravest first, without the resolved ones or what marks the covered code", async () => {
+    // Arrange
+    const headSha = 'a'.repeat(40);
+    const finding = (kind: 'bug' | 'decision' | 'covered', title: string, snippet?: string) => ({
+      path: 'src/cart.ts',
+      from: 2,
+      kind,
+      title,
+      text: `${title}.`,
+      ...(snippet ? { snippet } : {}),
+    });
+    const saved = await saveFindings(db!, {
+      repo: REPO,
+      pr: 27,
+      headSha,
+      origin: 'reading',
+      findings: [
+        finding('decision', 'Envío fijo'),
+        finding('bug', 'El envío se suma dos veces'),
+        finding('covered', 'Cubre el total'),
+        finding('bug', 'Ya resuelto', 'envio'),
+      ],
+      lineText: () => 'envio',
+    });
+    await resolveFinding(db!, { repo: REPO, pr: 27, id: saved.ids[3]!, by: 'persona' });
+
+    // Act
+    const row = await asked('read.findings', { item: '#27' });
+    const hidden = await asked('read.findings', { item: `${HIDDEN}#27` });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'done', card: null });
+    expect(row.result).toEqual({
+      pr: 27,
+      head: headSha,
+      findings: [
+        { id: saved.ids[1], kind: 'bug', path: 'src/cart.ts', from: 2, to: 2, title: 'El envío se suma dos veces', text: 'El envío se suma dos veces.' },
+        { id: saved.ids[0], kind: 'decision', path: 'src/cart.ts', from: 2, to: 2, title: 'Envío fijo', text: 'Envío fijo.' },
+      ],
+      closed: 1,
+    });
+    expect(hidden).toMatchObject({ status: 'refused', error: 'Ese issue no tiene un pull request, o quien te escribió no lo ve en ronin.' });
   });
 
   it('reads a file of another repository the person sees, on its base or a ref', async () => {

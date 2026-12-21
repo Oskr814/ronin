@@ -6,6 +6,7 @@ import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { isTrackerKey } from '@platform/actions/catalog/chat.js';
 import { filesIn } from './repo-files.js';
 import { readChecks } from './checks.js';
+import { readFindings } from './findings.js';
 import { rootBranchOf } from '@apps/api/dashboard/items/actions/branches.js';
 import { filesContext, itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
@@ -18,7 +19,7 @@ import type { Discussion } from '@apps/api/dashboard/items/types.js';
 // the same reads as the page: an item or a repository they don't see in
 // ronin is one that isn't there. Nothing here writes.
 
-export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.checks', 'read.file', 'read.repos', 'read.files']);
+export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.checks', 'read.findings', 'read.file', 'read.repos', 'read.files']);
 
 export const isReadAction = (name: string) => READ_ACTIONS.has(name);
 
@@ -202,6 +203,8 @@ export async function readFor(
       return readDiff(person, itemId(row.input.item, row.repo), typeof row.input.path === 'string' ? row.input.path : undefined);
     case 'read.checks':
       return readChecks(person, itemId(row.input.item, row.repo));
+    case 'read.findings':
+      return readFindings(person, itemId(row.input.item, row.repo));
     case 'read.repos':
       return readRepos(person, row.repo);
     case 'read.files':
