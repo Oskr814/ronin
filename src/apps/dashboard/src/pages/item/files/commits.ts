@@ -127,13 +127,39 @@ export function takeCameFrom(item: string): CommitFrom | null {
 
 // The one chosen, while it's still there: sent or discarded, or gone with a
 // force-push, Archivos goes back to the whole PR. A range, while its ends are.
+// A commit can be chosen by its short SHA (the chat's line, the address):
+// it's the one that starts with it.
 export function useChosenCommit(item: string, view: CommitsView | undefined): string | null {
   const ref = useSyncExternalStore(subscribe, () => chosen.get(item) ?? null);
   if (!ref || !view) return null;
   if (ref === UNSENT) return view.unsent.length ? ref : null;
   if (RANGE.test(ref)) return rangeCommits(view, ref) ? ref : null;
 
-  return view.unsent.some((c) => c.sha === ref) || view.commits.some((c) => c.sha === ref) ? ref : null;
+  return fullSha(view, ref);
+}
+
+const SHORT_SHA = 7;
+
+// The commit's whole SHA, from it or from its first characters.
+export function fullSha(view: CommitsView, ref: string): string | null {
+  if (ref.length < SHORT_SHA) return null;
+
+  const found = [...view.unsent, ...view.commits].find((c) => c.sha === ref || c.sha.startsWith(ref));
+
+  return found?.sha ?? null;
+}
+
+// What the address asks Archivos to show: `?commit=unsent`, the
+// changes not sent yet, as the preview's chat links them, or `?commit=<sha>`.
+// Taken once, and out of the address, so going back doesn't choose it again.
+export function takeAddressCommit(item: string): void {
+  const url = new URL(location.href);
+  const ref = url.searchParams.get('commit');
+  if (!ref) return;
+
+  url.searchParams.delete('commit');
+  history.replaceState(history.state, '', url);
+  chooseCommit(item, ref, null);
 }
 
 // Where one is: its list, and its place in it.

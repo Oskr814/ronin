@@ -17,6 +17,8 @@ const arrived = new Map<string, FilesRead>();
 // The head each item showed last, and where the person's last visit was,
 // before this page was opened: kept while it is.
 const visited = new Map<string, string>();
+// The items whose next head is the person's own: the changes they sent.
+const expecting = new Set<string>();
 const since = new Map<string, string>();
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
@@ -50,7 +52,8 @@ export function keepShown(key: string, before: FilesRead | undefined, read: File
   const head = read.data.headSha;
   const first = opening.delete(key);
   const moved = !first && watching.has(key) && Boolean(before?.data.headSha) && Boolean(head) && head !== before!.data.headSha;
-  if (!moved) {
+  const own = moved && expecting.delete(key);
+  if (!moved || own) {
     if (arrived.delete(key)) tell();
     return { shown: read, fresh: false };
   }
@@ -60,6 +63,12 @@ export function keepShown(key: string, before: FilesRead | undefined, read: File
   if (fresh) tell();
 
   return { shown: before!, fresh };
+}
+
+// The person sent the changes asked of ronin: the head that brings them
+// shows as it arrives, without «Recargar». Another person's still waits.
+export function expectOwnHead(key: string): void {
+  expecting.add(key);
 }
 
 // The read that brought another head, taken to be shown (Recargar).
@@ -118,5 +127,6 @@ export function resetHeads(): void {
   arrived.clear();
   visited.clear();
   since.clear();
+  expecting.clear();
   tell();
 }

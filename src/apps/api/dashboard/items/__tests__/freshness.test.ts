@@ -75,12 +75,12 @@ describe('what the event bus changes on the dashboard', () => {
     expect(expired).toEqual(['repo acme/tienda', 'page acme/tienda#12 (waits)', 'files acme/tienda#12 (waits)', 'exploration acme/tienda#12 (waits)']);
   });
 
-  it("the companion's changes: the PR's files and commits, read on the next look (#1028)", () => {
+  it("the companion's changes: the PR's files, read again and waited for, and its commits (#1028)", () => {
     expired.length = 0;
 
     applyLiveEvent({ type: 'pr-changes', repo: 'acme/tienda', number: 12 });
 
-    expect(expired).toEqual(['files acme/tienda#12']);
+    expect(expired).toEqual(['files acme/tienda#12 (waits)']);
   });
 
   it('a command that failed, too: it may have left something', () => {

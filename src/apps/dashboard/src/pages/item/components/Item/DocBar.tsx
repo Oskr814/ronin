@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { isLocalSpec, specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -6,6 +7,7 @@ import { workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
 import { useExploration } from '@apps/dashboard/src/pages/item/fichas.js';
 import { runEntries, runsOf, type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { keptCount, unsentCount, usePrChanges } from '@apps/dashboard/src/pages/item/files/changes.js';
+import { chooseCommit, UNSENT } from '@apps/dashboard/src/pages/item/files/commits.js';
 
 // The item's tabs, with what each has, the keys they take and when GitHub was read.
 export function DocBar({ v }: { v: ItemPage }) {
@@ -17,7 +19,8 @@ export function DocBar({ v }: { v: ItemPage }) {
   const cur = v.doc;
   // ronin's commits not sent yet, or kept apart (#1028): on Archivos, as git marks them.
   const changes = usePrChanges(v.item.id, d.pr?.state === 'OPEN').data;
-  const ahead = unsentCount(changes) || keptCount(changes);
+  const unsent = unsentCount(changes);
+  const kept = unsent ? 0 : keptCount(changes);
   const count = (k: string) => {
     const doc = k === 'issue' ? (d.issue ?? workDoc(d.work)) : k === 'pr' ? d.pr : undefined;
     return doc ? doc.comments.length + (doc.reviews?.length ?? 0) + (doc.threads?.length ?? 0) : 0;
@@ -49,9 +52,9 @@ export function DocBar({ v }: { v: ItemPage }) {
             +{live}
           </span>
         ) : null}
-        {k === 'files' && ahead > 0 && (
-          <span className="ahead" title={unsentCount(changes) ? `Commits de ronin sin enviar: ${ahead}` : `Commits de ronin apartados en otra rama: ${ahead}`}>
-            ↑{ahead}
+        {k === 'files' && kept > 0 && (
+          <span className="ahead" title={`Commits de ronin apartados en otra rama: ${kept}`}>
+            ↑{kept}
           </span>
         )}
       </>
@@ -92,10 +95,26 @@ export function DocBar({ v }: { v: ItemPage }) {
   return (
     <div className="doctabs" role="tablist">
       {v.tabs.map(([k, label]) => (
-        <button key={k} className="doctab" role="tab" aria-selected={k === cur} onClick={() => showDoc(v.item.id, k)}>
-          {label}
-          {counter(k)}
-        </button>
+        <Fragment key={k}>
+          <button className="doctab" role="tab" aria-selected={k === cur} onClick={() => showDoc(v.item.id, k)}>
+            {label}
+            {counter(k)}
+          </button>
+          {k === 'files' && unsent > 0 && (
+            // Beside its tab, not in it: it opens Archivos on them.
+            <button
+              type="button"
+              className="ahead tab-ahead"
+              title={unsent === 1 ? 'Ver el cambio sin enviar' : `Ver los ${unsent} cambios sin enviar`}
+              onClick={() => {
+                chooseCommit(v.item.id, UNSENT, null);
+                showDoc(v.item.id, 'files');
+              }}
+            >
+              ↑{unsent}
+            </button>
+          )}
+        </Fragment>
       ))}
       <span className="keys">
         <kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint}{' '}

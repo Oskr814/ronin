@@ -134,7 +134,7 @@ describe('Archivos when commits arrive (#955)', () => {
     // Assert
     expect(counted).toBeTruthy();
     expect(items).toEqual(['Todos los commits', 'Desde tu última visita', 'Ordenar la lista', 'Empezar']);
-    expect(await screen.findByText('Desde tu última visita · 1 ▾')).toBeTruthy();
+    expect(await screen.findByText('Desde tu última visita · 1')).toBeTruthy();
     await waitFor(() => expect(asked).toEqual([`${H0}..${H1}`]));
     expect(screen.getByText('1 commit', { selector: '.subj' }).getAttribute('title')).toBe('Para comentar, en «Todos los commits».');
   });

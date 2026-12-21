@@ -1,5 +1,5 @@
 import { specOwnFiles } from '@apps/dashboard/src/lib/item.js';
-import { Suspense, type MutableRefObject } from 'react';
+import { Suspense, useEffect, type MutableRefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
@@ -13,7 +13,7 @@ import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
 import { Slices } from '@apps/dashboard/src/pages/item/components/Doc/Slices.js';
 import { SpecDraft } from '@apps/dashboard/src/pages/item/SpecDraft.js';
 import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js';
-import { useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
+import { takeAddressCommit, useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
 import type { ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { History } from '@apps/dashboard/src/pages/item/components/Runs/History.js';
 import { RunSummary } from '@apps/dashboard/src/pages/item/components/Runs/RunSummary.js';
@@ -49,6 +49,8 @@ export function Tab({
   // One of its PR's commits, or the ones not sent yet (#946).
   const commits = useCommits(v.item.id, v.doc === 'files' && Boolean(v.detail?.data?.pr) && !specOwnFiles(v.item, v.detail?.data));
   const commit = useChosenCommit(v.item.id, commits.data);
+  // A link that asks for a commit (the chat's, the preview's «Ver»).
+  useEffect(() => takeAddressCommit(v.item.id), [v.item.id]);
   if (!d)
     return (
       <div className="doc" id="doc">

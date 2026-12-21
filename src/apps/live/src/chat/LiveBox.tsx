@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Composer } from '@ui/components/conversation/Composer.js';
+import { Unsent } from '@ui/components/conversation/Unsent.js';
 import type { Pick } from '../frame.js';
 import { post, Refused, sendMessage, type LiveChatView, type Mode } from './api.js';
 import { PickButton, Picked } from './Panel.js';
@@ -75,21 +76,24 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
         live.held && <div className="lc-note">{live.held}. Mientras tanto, ronin responde preguntas.</div>
       )}
       {theirs && (
-        <div className="lc-unsent">
-          <b>{live.unsent.count === 1 ? '1 cambio sin enviar' : `${live.unsent.count} cambios sin enviar`}</b>
-          {live.dashboard && (
-            <a href={`${live.dashboard}?tab=files`} target="_blank" rel="noopener">
-              Ver ↗
-            </a>
-          )}
-          <span className="sp" />
+        <Unsent
+          count={live.unsent.count}
+          see={
+            // Archivos, in the dashboard, on the unsent ones.
+            live.dashboard && (
+              <a href={`${live.dashboard}?tab=files&commit=unsent`} target="_blank" rel="noopener">
+                Ver ↗
+              </a>
+            )
+          }
+        >
           <button type="button" className="btn-s" disabled={sending || working} onClick={() => void act(() => post('changes/discard'))}>
             Descartar
           </button>
           <button type="button" className="btn-s primary" disabled={sending || working} onClick={() => void act(() => post('changes/send'))}>
             Enviar
           </button>
-        </div>
+        </Unsent>
       )}
       <Composer
         text={draft}

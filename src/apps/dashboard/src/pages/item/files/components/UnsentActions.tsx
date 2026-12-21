@@ -3,6 +3,7 @@ import { ApiError } from '@apps/dashboard/src/api.js';
 import { useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { currentRound, useChangeAction, usePrChanges, type SendHow } from '../changes.js';
+import { expectOwnHead } from '../heads.js';
 import { SendBox } from './SendBox.js';
 
 // What's done with the changes asked of ronin not sent yet, from the top bar
@@ -27,6 +28,7 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
     setSending(true);
     try {
       await act(action);
+      if (action.action === 'send') expectOwnHead(item);
       setOpen(false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) shell.unauthorized(e.message);

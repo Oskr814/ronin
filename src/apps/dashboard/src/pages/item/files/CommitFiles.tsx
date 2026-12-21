@@ -47,12 +47,11 @@ function CommitNav({ item, view, refName }: { item: SnapshotItem; view: CommitsV
     </button>
   );
 
+  // The menu already says what it is: «Sin enviar · 2».
   if (refName === UNSENT)
     return (
       <>
-        <span className="subj" title={`No están en ${w.change.the}: no se comentan.`}>
-          {view.unsent.length === 1 ? 'El cambio pedido a ronin' : `Los ${view.unsent.length} cambios pedidos a ronin`}
-        </span>
+        <span className="sp" title={`No están en ${w.change.the}: no se comentan.`} />
         <UnsentActions item={item.id} repo={item.repo} />
         {back}
       </>
@@ -86,6 +85,11 @@ function CommitNav({ item, view, refName }: { item: SnapshotItem; view: CommitsV
       <button type="button" className="btn-s ico" title="Siguiente" aria-label="Siguiente" disabled={!next} onClick={() => next && go(next.sha)}>
         →
       </button>
+      {pushedOne && (
+        <span className="cmt-where" title="Para comentar, en «Todos los commits».">
+          en {w.change.the}
+        </span>
+      )}
       <span className="mono">{refName.slice(0, 7)}</span>
       <span
         className="subj"

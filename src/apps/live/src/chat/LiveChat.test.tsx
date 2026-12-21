@@ -267,4 +267,36 @@ describe('the chat of a live preview', () => {
     // Assert
     expect(sent[0]!.url).toBe('/__ronin/api/changes/send');
   });
+
+  it('takes to Archivos in the dashboard on the unsent ones, and on the commit of each change', async () => {
+    // Arrange
+    serve(
+      chatView(
+        {
+          messages: [
+            message({
+              id: '3',
+              n: 3,
+              author: 'ronin',
+              login: null,
+              fromAgent: true,
+              text: 'Listo.\n\nQuedó en el commit `bb8f6b5`, sin enviar: «Validar el límite».',
+              at: '2026-12-01T10:02:00Z',
+            }),
+          ],
+        },
+        { unsent: { count: 1, by: 'ana-dev' } },
+      ),
+    );
+
+    // Act
+    render(<LiveChat />);
+    const sha = await screen.findByRole('link', { name: 'bb8f6b5' });
+
+    // Assert
+    expect(screen.getByRole('link', { name: 'Ver ↗' }).getAttribute('href')).toBe(
+      'https://tablero.example.com/northwind/shoppingcart/pull/51?tab=files&commit=unsent',
+    );
+    expect(sha.getAttribute('href')).toBe('https://tablero.example.com/northwind/shoppingcart/pull/51?tab=files&commit=bb8f6b5');
+  });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { keepShown, resetHeads, takeArrived, watchHead } from './heads.js';
+import { expectOwnHead, keepShown, resetHeads, takeArrived, watchHead } from './heads.js';
 import type { FilesRead } from './model.js';
 
 // Which head Archivos shows (#955): another one, while it's shown, waits for Recargar.
@@ -40,6 +40,21 @@ describe('the head Archivos shows', () => {
     expect(away.shown.data.headSha).toBe('b');
     expect(opening.shown.data.headSha).toBe('c');
     expect(after.shown.data.headSha).toBe('c');
+  });
+
+  it('shows at once the head of the changes the person sent, and the next one waits again', () => {
+    // Arrange
+    watchHead(KEY, true);
+    expectOwnHead(KEY);
+
+    // Act
+    const sent = keepShown(KEY, read('a'), read('b'));
+    const another = keepShown(KEY, read('b'), read('c'));
+
+    // Assert
+    expect([sent.shown.data.headSha, sent.fresh]).toEqual(['b', false]);
+    expect(another.shown.data.headSha).toBe('b');
+    expect(takeArrived(KEY)?.data.headSha).toBe('c');
   });
 
   it('gives what arrived when Archivos stops being shown', () => {
