@@ -21,9 +21,13 @@ export const projectKindText = (p: Pick<Project, 'term' | 'trackerName'>) => `${
 // «del épico», «del milestone».
 export const ofProject = (p: Pick<Project, 'term'>) => (p.term.article === 'el' ? `del ${p.term.one}` : `de la ${p.term.one}`);
 
+// What the project has in the dashboard: its issues, and the issue of the
+// spec whose parts they are (#1141), which isn't one of them.
+export const projectItems = (p: Pick<Project, 'issues' | 'specs'>) => [...p.issues.map((i) => i.item), ...p.specs.map((s) => s.item)];
+
 // The project an issue is in, of the ones the sidebar has.
 export const projectOfItem = (snap: Snapshot | null | undefined, item: string): Project | undefined =>
-  (snap?.projects ?? []).find((p) => p.issues.some((i) => i.item === item));
+  (snap?.projects ?? []).find((p) => projectItems(p).includes(item));
 
 // The change of an issue to show: the last one still open, or the last one.
 export const openChanges = (i: ProjectIssue) => i.changes.filter((c) => c.state === 'open' || c.state === 'draft');

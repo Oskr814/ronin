@@ -2,11 +2,12 @@ import { useRepoColor, useSnapshot, useWords } from '@apps/dashboard/src/shell/h
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 import { projectKindText, shortKey } from '@apps/dashboard/src/lib/projects.js';
 import { ProgressRing } from '@ui/components/progress-ring/ProgressRing.js';
+import { openIssue } from '@apps/dashboard/src/shell/sidebar/ProjectRow.js';
 import { changesShown, type ProjectPage } from './model.js';
 
 // A project's head (#954): what it is in its tracker («Épico de JIRA»), its
 // title and its key, its state there, how many of its issues are done and
-// how many have a change open.
+// how many have a change open. One made for a spec (#1141) goes to its issue.
 export function Head({ p }: { p: ProjectPage }) {
   const repoColor = useRepoColor();
   const snap = useSnapshot();
@@ -35,6 +36,11 @@ export function Head({ p }: { p: ProjectPage }) {
       </div>
       <div className="state">
         {p.state ? <span className="chip plain">{p.state}</span> : null}
+        {p.specs.map((s) => (
+          <button key={s.item} className="chip plain goped" title={s.title} onClick={() => openIssue(p, s)}>
+            del spec {shortKey(s.key)}
+          </button>
+        ))}
         {running.map((i) => (
           <span key={i.item} className="chip run">
             ronin implementa {shortKey(i.key)}

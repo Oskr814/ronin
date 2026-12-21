@@ -54,6 +54,8 @@ Arriba, una pestaña por ficha abierta. Lo que se abre (desde la barra lateral, 
 
 Lo que agrupa issues en un tracker es, en ronin, una sola cosa: un **épico** en JIRA, un **proyecto** en Linear, y en GitHub un **milestone** o un **issue padre** con sub-issues (de cada issue, primero su padre y, si no tiene, su milestone). Su nombre sale de su tracker, y solo se ve en la cabecera de su página, en el tooltip de su ícono y en el buscador.
 
+El proyecto que ronin crea en Linear al aprobar un spec tiene adentro el issue del spec y sus partes. Sus issues son las partes: las cuenta, las lista y les pone su pull request; el issue del spec no es uno de ellos, ni sale en una fila suelta. En la cabecera de la página del proyecto, **del spec** y su código llevan al spec.
+
 Entra al tablero de tres maneras: buscándolo (su código, su nombre o su enlace), solo cuando ronin trabaja en uno de sus issues (en el tick siguiente), o con **Seguir**, que lo deja en *Siguiendo*.
 
 Su página dice qué es («Épico de JIRA»), su título y su código, su estado en el tracker, cuántos de sus issues están completados y cuántos tienen un pull request abierto. La pestaña **Issues** lista cada uno con su estado en el tracker, sus pull requests y qué hace ronin con él (un clic lo abre); la otra tiene su descripción. En la ficha de uno de sus issues, un chip lleva al épico o proyecto.

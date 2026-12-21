@@ -30,8 +30,8 @@ export function openNumbers(issue: ProjectIssue, item?: Item): number[] {
   return numbers;
 }
 
-// Opens one of its issues: known by its id, in the project's repo, with its title until its page reads it.
-export function openIssue(project: Project, issue: ProjectIssue) {
+// Opens one of its issues, or its spec's: known by its id, in the project's repo, with its title until its page reads it.
+export function openIssue(project: Pick<Project, 'repo'>, issue: Pick<ProjectIssue, 'item' | 'title'>) {
   knowItem(issue.item, 'issue', project.repo);
   const extra = S.extra[issue.item];
   if (extra && extra.title !== issue.title && !S.snap?.items.some((i) => i.id === issue.item)) S.extra[issue.item] = { ...extra, title: issue.title } as Item;

@@ -23,6 +23,7 @@ import { Following } from './Following.js';
 import { itemRef } from './itemText.js';
 import { ItemRow } from './ItemRow.js';
 import { isListed, listedProjects } from './listed.js';
+import { projectItems } from '@apps/dashboard/src/lib/projects.js';
 import { XplRow } from './XplRow.js';
 import { ProjectRow } from './ProjectRow.js';
 import { TrackerResults, useTrackerSearch } from './TrackerSearch.js';
@@ -107,14 +108,14 @@ export function Tree() {
   // The trackers' projects (#954), in their repo, with their issues under
   // them: an issue of one isn't a row of its own. Not while filtering.
   const projects = S.filter ? [] : listedProjects();
-  const inProject = new Set(projects.flatMap((p) => p.issues.map((i) => i.item)));
+  const inProject = new Set(projects.flatMap(projectItems));
   const projectShown = (p: (typeof projects)[number]) =>
     !q || `${p.title} ${p.key ?? ''}`.toLowerCase().includes(q) || p.issues.some((i) => `${i.title} ${i.key}`.toLowerCase().includes(q));
   // What the sidebar lists already: the trackers' search doesn't repeat it.
   const listedIds = new Set([
     ...snap.items.filter(shown).map((item) => item.id),
     ...(tracker?.queues ?? []).flatMap((queue) => queue.issues.map((issue) => trackerItemId(queue, issue))),
-    ...projects.flatMap((p) => [p.id, ...p.issues.map((i) => i.item)]),
+    ...projects.flatMap((p) => [p.id, ...projectItems(p)]),
   ]);
   // Corriendo ahora with nothing running (#1237): said as En cola says it, not as a search that found nothing.
   if (S.filter === 'running' && !q && !xpls.length && !snap.items.some(shown))
