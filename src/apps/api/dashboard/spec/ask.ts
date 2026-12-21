@@ -64,6 +64,11 @@ export async function askSpec(db: Db, who: { login: string; access: Access }, as
     });
     if (adopted) workId = await workIdOf(db, repo, issueNumber);
   }
+  // An issue just opened isn't in the page's list yet: its title, which names the spec's folder, is the model's.
+  if (!found.title && workId) {
+    const work = await db.selectFrom('works').select('title').where('id', '=', workId).executeTakeFirst();
+    found.title = work?.title ?? '';
+  }
 
   const specRepo = await specRepoOf(db, repo);
   let session: SpecSession;

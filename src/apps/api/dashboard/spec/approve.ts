@@ -10,6 +10,7 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { ApproveRefused, approveLocalSpec } from '@domains/spec/approve.js';
 import { openSessionOf, type SpecSession } from '@domains/spec/store.js';
 import { itemContext } from '@apps/api/dashboard/items/service.js';
+import { enqueue } from '@apps/api/jobs/store.js';
 
 // Aprobar el spec of the specs git (#1141), from its page's head or from a
 // card of the chat: the same, as the person.
@@ -23,6 +24,10 @@ export async function approveSpec(db: Db, who: { login: string; access: Access }
     throw error;
   }
 
+  // Its work starts on the repo's next tick: now, since nothing changed on GitHub for a probe to see.
+  await enqueue(db, 'tick', { repo: session.repo, dedupeKey: `tick:${session.repo}` }).catch((error) =>
+    log.error(`spec ${session.issueKey}: no se pudo poner el tick en cola, arranca en el próximo`, error),
+  );
   // Its issue's page and the sidebar: the spec ended, its work starts.
   notifyChange({ type: 'github', repo: session.repo });
   // The chat's cards that asked for it are done.
