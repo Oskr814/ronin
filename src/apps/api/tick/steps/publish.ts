@@ -10,7 +10,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import { recordStagedReview, reviewStaged } from '@domains/review/internal.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
-import { keepStagedPresentation, presentStaged } from '@domains/review/present/staged.js';
+import { keepStagedFindings, keepStagedPresentation, presentStaged } from '@domains/review/present/staged.js';
 import type { Presentation } from '@domains/review/present/types.js';
 import { keyOf, setState, targetOf } from '../work.js';
 import { approvedSpecOfIssue } from './approved-specs.js';
@@ -109,8 +109,10 @@ export async function publishStaged(issue: TrackingIssue, staged: StagedChange):
 // failed, the review didn't run), asked for now, as it was before.
 async function presented(pr: number, staged: StagedChange): Promise<void> {
   const made = staged.review?.sha === staged.sha && staged.presentation && 'data' in staged.presentation ? (staged.presentation.data as Presentation) : null;
-  if (made) await keepStagedPresentation(pr, staged, made);
-  else await presentOwnPr(pr, staged.sha);
+  if (made) return keepStagedPresentation(pr, staged, made);
+
+  if (staged.review?.sha === staged.sha) await keepStagedFindings(pr, staged);
+  await presentOwnPr(pr, staged.sha);
 }
 
 // What the repository said, for a person.

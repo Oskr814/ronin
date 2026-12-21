@@ -206,8 +206,9 @@ export function renderAgentPrompt(finding: ReviewFinding): string {
   return fenced(body, 'markdown', 4);
 }
 
-export function renderCombinedAgentPrompt(findings: ReviewFinding[]): string {
-  const sections = findings.map((f, i) => `## ${i + 1}. ${inline(f.title)}\n\n${agentPromptBody(f)}`);
+// `first`: the number of the first, when they follow another list (#1244).
+export function renderCombinedAgentPrompt(findings: ReviewFinding[], first = 1): string {
+  const sections = findings.map((f, i) => `## ${i + first}. ${inline(f.title)}\n\n${agentPromptBody(f)}`);
   const body = [
     `Hay ${findings.length} hallazgos de review en este pull request. Atiéndelos de a uno, en orden; cada uno indica si es un defecto, una decisión a confirmar o una mejora opcional.`,
     '',

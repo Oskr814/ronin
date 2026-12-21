@@ -37,6 +37,8 @@ Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisit
 
 - **«decision» en lugar de «bug».** Usa el tipo `"decision"`, con el título como una pregunta de sí o no, siempre que un test, un comentario del código, el título o la descripción del PR sugieran que el comportamiento es intencional (cita esa evidencia), o cuando hay más de un arreglo razonable. Nunca publiques un caso así como `"bug"`.
 
+- **El tipo para el tablero (`kind`),** en cada hallazgo, para quien lo revisa en ronin: `bug`, un error probable; `risk`, algo que puede fallar en un caso que el PR no cubre, o que quedó sin probar; `behavior`, algo que ya existía y ahora funciona distinto; `decision`, se eligió un camino y conviene saberlo (un hallazgo de tipo `"decision"` lleva siempre este); `assumption`, el código da por hecho algo que no comprueba; `shortcut`, algo hecho rápido que conviene volver a ver. En la review interna, ronin arregla los `bug` y `risk` críticos e importantes, elige en las decisiones y deja los `behavior`, `assumption` y `shortcut` para una persona, sin arreglarlos.
+
 - **Para decidir en un minuto.** Cada comentario lo lee alguien que tiene que aceptarlo o descartarlo en menos de un minuto, así que escribe para esa decisión. El título dice la consecuencia que vería un usuario o el negocio («Un usuario sin permiso puede borrar registros de otro»), no el mecanismo. Debajo, el comentario muestra solo el impacto: una o dos oraciones cortas y simples sobre qué mirar y por qué importa, que se entiendan sin abrir el código —sin rutas, identificadores, código ni jerga—. Dónde, cómo pasa y el arreglo van en sus propios campos, que quedan plegados.
 
 - **El origen,** en cada hallazgo, comparando con la base de merge:

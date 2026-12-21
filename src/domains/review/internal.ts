@@ -10,6 +10,14 @@ import { isRoninBranch } from '@platform/git/ronin-branch.js';
 import { getDb } from '@platform/db/db.js';
 import { markStagedReview, stagedById, type StagedChange } from '@domains/model/staged.js';
 import type { ReviewFinding } from './types.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import type { ActionInput } from '@platform/actions/catalog.js';
+import { lineTextIn } from './findings/anchor.js';
+import { openFindings, routeFindings, toFixFindings, type FindingOutcome, type Routed } from './findings/from-review.js';
+import { saveFindings } from './findings/store.js';
+import { branchFilesAt } from './present/local-files.js';
+import type { Finding } from './present/types.js';
+import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 
 // The internal review of ronin's own PRs (#194): all of their code is
 // written by AI, so before a person reviews one, the same review that ronin
@@ -114,27 +122,23 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
       agentMs: run.agentMs,
     });
 
+    const routed = routeFindings(toAttend);
     let ended = head;
-    if (toAttend.length > 0) {
-      await runAgentTask(
-        reviewTask({
-          type: 'fix-findings',
-          from: 'agent',
-          issueNumber: issue.number,
-          issueKey: issue.key,
-          ...(issue.workId ? { workId: issue.workId } : {}),
-          prNumber: pr.number,
-          findings: toAttend,
-        }),
-      );
+    let outcomes: FindingOutcome[] | undefined;
+    if (toFixFindings(routed).length > 0) {
+      outcomes = await attend(issue, routed, { prNumber: pr.number });
       const repo = await reviewCode();
       ended = (await repo.code.getChange(repo.change(pr.number))).headSha;
     }
+    // What's left for a person, on the PR's code (#1244): a failure here only costs showing them.
+    await keepOnPr(pr, routed, outcomes, { reviewed: head, ended }).catch((error) =>
+      log.error(`review interna pull request #${pr.number}: no se pudieron guardar sus hallazgos`, error),
+    );
     // Keeps the reviewed commit around for the next round, which is
     // incremental against it; a failure here only costs that.
     await pinReviewedSha(pr.number, ended).catch((error) => log.error(`review interna pull request #${pr.number}: no se pudo fijar el SHA revisado`, error));
     await setInternalReview(pr.number, { reviewed: ended });
-    await setReviewStatus(pr.number, 'success', summaryOf(toAttend.length), { sha: ended, context: STATUS_CONTEXT });
+    await setReviewStatus(pr.number, 'success', summaryOf(toFixFindings(routed).length), { sha: ended, context: STATUS_CONTEXT });
   } catch (error) {
     if (isQuotaWait(error)) {
       await postQuotaWait(pr.number, error, { sha: head, context: STATUS_CONTEXT });
@@ -193,28 +197,77 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
     const toAttend = toAttendOf(run.findings);
     log.metric('internal_review', { staged: true, findings: run.findings.length, toAttend: toAttend.length, agentMs: run.agentMs });
 
-    if (toAttend.length > 0) {
-      await runAgentTask(
-        reviewTask({
-          type: 'fix-findings',
-          from: 'agent',
-          issueNumber: issue.number,
-          issueKey: issue.key,
-          ...(issue.workId ? { workId: issue.workId } : {}),
-          prNumber: 0,
-          findings: toAttend,
-          staged: { taskId: staged.taskId, branch: staged.branch, sliceIndex: staged.position - 1 },
-        }),
-      );
-    }
+    const routed = routeFindings(toAttend);
+    const outcomes =
+      toFixFindings(routed).length > 0
+        ? await attend(issue, routed, { prNumber: 0, staged: { taskId: staged.taskId, branch: staged.branch, sliceIndex: staged.position - 1 } })
+        : undefined;
+    const ended = await stagedSha(staged);
+    // What's left for a person (#1244), kept with the change until its PR is open.
+    const { findings } = await leftOpen(staged.base, routed, outcomes, { reviewed: staged.sha, ended }).catch((error: unknown) => {
+      log.error(`review interna de ${staged.branch}: no se pudieron guardar sus hallazgos`, error);
 
-    await markStagedReview(getDb(), staged.taskId, { sha: await stagedSha(staged), failed: false, note: summaryOf(toAttend.length) });
+      return { findings: [] };
+    });
+
+    await markStagedReview(getDb(), staged.taskId, { sha: ended, failed: false, note: summaryOf(toFixFindings(routed).length), findings });
   } catch (error) {
     if (isQuotaWait(error)) throw error;
 
     log.error(`review interna de ${staged.branch} antes de publicarla`, error);
     await markStagedReview(getDb(), staged.taskId, { sha: await stagedSha(staged), failed: true, note: NOT_RUN });
   }
+}
+
+// ronin fixes what it can and chooses what it can (fix-findings), and says
+// what became of each finding by its number.
+async function attend(
+  issue: ReviewedWork,
+  routed: Routed,
+  on: { prNumber: number; staged?: { taskId: string; branch: string; sliceIndex: number } },
+): Promise<FindingOutcome[] | undefined> {
+  let report: ActionInput<'result.report'> | null = null;
+  await runAgentTask({
+    ...reviewTask({
+      type: 'fix-findings',
+      from: 'agent',
+      issueNumber: issue.number,
+      issueKey: issue.key,
+      ...(issue.workId ? { workId: issue.workId } : {}),
+      prNumber: on.prNumber,
+      findings: toFixFindings(routed),
+      ...(on.staged ? { staged: on.staged } : {}),
+    }),
+    onReport: (r) => {
+      report = r;
+    },
+  });
+
+  return (report as ActionInput<'result.report'> | null)?.findings;
+}
+
+// What's left open, on the commit the review ended on: its diff against the base, and the reviewed one's.
+async function leftOpen(
+  base: string,
+  routed: Routed,
+  outcomes: FindingOutcome[] | undefined,
+  at: { reviewed: string; ended: string },
+): Promise<{ findings: Finding[]; after: ChangedFile[] }> {
+  if (!toFixFindings(routed).length && !routed.tell.length) return { findings: [], after: [] };
+
+  const before = await branchFilesAt(base, at.reviewed);
+  const after = at.ended === at.reviewed ? before : await branchFilesAt(base, at.ended);
+
+  return { findings: openFindings(routed, outcomes, { before, after }), after };
+}
+
+async function keepOnPr(pr: ReviewedPr, routed: Routed, outcomes: FindingOutcome[] | undefined, at: { reviewed: string; ended: string }): Promise<void> {
+  const { findings, after } = await leftOpen(pr.baseRefName, routed, outcomes, at);
+  if (!findings.length) return;
+
+  const repo = activeRepo().productRepo;
+  const saved = await saveFindings(getDb(), { repo, pr: pr.number, headSha: at.ended, origin: 'run', findings, lineText: lineTextIn(after) });
+  log.info(`review interna ${repo}#${pr.number}: ${saved.added} hallazgos nuevos para una persona, ${saved.updated} al día`);
 }
 
 // The commit it has now: the fixes may have moved it.

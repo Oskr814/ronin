@@ -332,6 +332,25 @@ export const ACTIONS = {
         .max(5)
         .optional()
         .describe('Con needs-info y waitingFor answer: las preguntas para una persona'),
+      // What became of each finding of ronin's internal review (#1244): what
+      // wasn't fixed or dismissed stays open on the pull request for a person.
+      findings: z
+        .array(
+          z.object({
+            n: z.number().int().min(1).describe('El número del hallazgo en la lista de la corrida'),
+            outcome: z
+              .enum(['fixed', 'dismissed', 'decided', 'open'])
+              .describe(
+                'fixed: lo arreglaste; dismissed: no ocurre, o nadie lo querría distinto; decided: elegiste algo que una persona podría querer distinto; open: queda para una persona',
+              ),
+            note: z.string().trim().max(400).optional().describe('Con decided u open: qué elegiste o qué falta, y por qué, en una o dos frases'),
+            path: z.string().trim().min(1).max(500).optional().describe('Con decided u open: el archivo donde queda, en el commit que subiste'),
+            line: z.number().int().min(1).optional().describe('Con decided u open: su línea en ese commit'),
+          }),
+        )
+        .max(50)
+        .optional()
+        .describe('Con hallazgos de la review interna: uno por hallazgo de la lista'),
     }),
   },
   ...CHAT_ACTIONS,

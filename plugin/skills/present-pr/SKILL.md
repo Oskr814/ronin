@@ -22,7 +22,7 @@ Solo lees el clon de la rama. No cambias archivos y nunca escribes en GitHub. Lo
   - `docs`: la documentación;
   - `other`: lo demás.
   Un archivo con cambios triviales (solo imports, un renombre, una línea) puede ir sin resumen: el tablero los agrupa y los pliega solo.
-- **Los hallazgos:** lo que de verdad merece la atención de quien revisa, no todo lo que cambió. Hasta ocho, y mejor pocos, primero lo más grave. Quedan subrayados en el diff, sobre el trozo de código del que hablan, y se leen al pasar el mouse: cada uno es una frase corta, que se entiende sin leer los demás. Cada uno con su tipo, de lo más grave a lo más leve:
+- **Los hallazgos:** lo que de verdad merece la atención de quien revisa, no todo lo que cambió. Si la corrida dice que van sin hallazgos (un pull request de ronin, cuyos hallazgos deja su review interna), `findings` va vacío. Hasta ocho, y mejor pocos, primero lo más grave. Quedan subrayados en el diff, sobre el trozo de código del que hablan, y se leen al pasar el mouse: cada uno es una frase corta, que se entiende sin leer los demás. Cada uno con su tipo, de lo más grave a lo más leve:
   - `bug`: un posible error, algo que probablemente falla;
   - `risk`: un riesgo, algo que puede fallar en un caso que el pull request no cubre (también lo que quedó sin probar);
   - `behavior`: un cambio de comportamiento, algo que ya existía y ahora funciona distinto;

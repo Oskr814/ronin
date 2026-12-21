@@ -32,7 +32,7 @@ import { lineTextIn } from '../findings/anchor.js';
 import { saveFindings } from '../findings/store.js';
 import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
-import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
+import { claimPresentation, failPresentations, finishPresentation, roninLogin } from '../present/store.js';
 import type { PresentationRow } from '../present/types.js';
 import { analyzeNew, leftBy } from './follow-up.js';
 import { opening, presentText } from './prompts.js';
@@ -227,7 +227,12 @@ async function main(): Promise<void> {
           }
 
           // Its own diff, numbered: the opening goes without one.
-          let result = await say(presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed, focus: p.focus }), []);
+          // ronin's own, asked for after its internal review: its summary only, the findings are the review's (#1244).
+          const findings = !(p.source === 'run' && p.requestedBy === roninLogin());
+          let result = await say(
+            presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed, focus: p.focus, findings }),
+            [],
+          );
           let made;
           try {
             if (!result.ok) throw new Error(result.reply.split('\n')[0] || 'el agente no respondió');

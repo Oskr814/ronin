@@ -52,6 +52,13 @@ vi.mock('@domains/model/staged.js', () => ({
   markStagedReview: async (...args: unknown[]) => void staged.marked.push(args.slice(1)),
 }));
 
+// The branch's diff, from ronin's repo, and what's saved for a person (#1244).
+const PATCH = '@@ -1,1 +1,3 @@\n const a = 1;\n+const b = 2;\n+const c = 3;';
+const branchFilesAt = vi.fn(async (..._args: unknown[]) => [{ path: 'src/a.ts', status: 'modified', additions: 2, deletions: 0, patch: PATCH }]);
+vi.mock('../present/local-files.js', () => ({ branchFilesAt: (...args: unknown[]) => branchFilesAt(...args) }));
+const saveFindings = vi.fn(async (..._args: unknown[]) => ({ added: 1, updated: 0, kept: 0, skipped: 0, ids: ['f1'] }));
+vi.mock('../findings/store.js', () => ({ saveFindings: (...args: unknown[]) => saveFindings(...args) }));
+
 const { internalReviewDue, recordStagedReview, reviewStaged, runInternalReview } = await import('../internal.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
 
@@ -80,6 +87,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  runAgentTask.mockReset();
   repo = fakeRepo();
   opened = await openPr(repo, 'ronin/7/slice-1', { author: repo.code.actor.identity });
   pr = { number: opened.number, headRefName: 'ronin/7/slice-1', headRefOid: opened.head, baseRefName: 'main' };
@@ -154,17 +162,49 @@ describe('runInternalReview', () => {
 
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
-    expect(runAgentTask).toHaveBeenCalledWith({
-      type: 'fix-findings',
-      from: 'agent',
-      issueNumber: 7,
-      issueKey: 'acme/web#7',
-      prNumber: pr.number,
-      findings: [bug, decision],
-    });
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'fix-findings',
+        from: 'agent',
+        issueNumber: 7,
+        issueKey: 'acme/web#7',
+        prNumber: pr.number,
+        findings: [bug, decision],
+      }),
+    );
     expect(pinReviewedSha).toHaveBeenCalledWith(pr.number, fixed);
     expect(setInternalReview).toHaveBeenCalledWith(pr.number, { reviewed: fixed });
     expect(statuses().at(-1)).toEqual(['success', '2 hallazgos atendidos', fixed]);
+  });
+
+  it('leaves on the PR, on the commit it ends on, what it decided and what only a person judges (#1244)', async () => {
+    // Arrange
+    const decision = finding({ type: 'decision', title: '¿Así?', line: 2 });
+    reviewPr.mockResolvedValue({ findings: [decision, finding({ kind: 'assumption', title: 'Un supuesto', line: 3 })], scope: { mode: 'full' }, agentMs: 1 });
+    let fixed = '';
+    runAgentTask.mockImplementation(async (task: { onReport: (r: unknown) => void }) => {
+      fixed = repo.code.world.push(PROJECT, 'ronin/7/slice-1', { 'src/a.ts': 'const a = 2;\n' });
+      task.onReport({ summary: 'listo', findings: [{ n: 1, outcome: 'open', note: 'Falta saber el límite.' }] });
+    });
+
+    // Act
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
+
+    // Assert
+    expect(saveFindings).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        repo: 'northwind/shoppingcart',
+        pr: pr.number,
+        headSha: fixed,
+        origin: 'run',
+        findings: [
+          { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Falta saber el límite.' },
+          { path: 'src/a.ts', from: 3, to: 3, kind: 'assumption', title: 'Un supuesto', text: 'Falla.' },
+        ],
+      }),
+    );
+    expect(statuses().at(-1)).toEqual(['success', '1 hallazgo atendido', fixed]);
   });
 
   it('reviews only what changed since the last reviewed commit, when it is still around', async () => {
@@ -271,8 +311,46 @@ describe('the internal review of a staged change (#1220)', () => {
         staged: { taskId: '41', branch: 'ronin/7/slice-1', sliceIndex: 0 },
       }),
     );
-    expect(staged.marked).toEqual([['41', { sha: 'b2', failed: false, note: '1 hallazgo atendido' }]]);
+    expect(staged.marked).toEqual([['41', { sha: 'b2', failed: false, note: '1 hallazgo atendido', findings: [] }]]);
     expect(repo.code.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('keeps with the change what it left for a person: what it decided, and what only a person judges (#1244)', async () => {
+    // Arrange
+    const decision = finding({ type: 'decision', title: '¿Así?', line: 2 });
+    const shortcut = finding({ kind: 'shortcut', title: 'Un atajo', line: 3 });
+    reviewPr.mockResolvedValue({ findings: [finding(), decision, shortcut], scope: { mode: 'full' }, agentMs: 1 });
+    runAgentTask.mockImplementation(async (task: { onReport: (r: unknown) => void }) =>
+      task.onReport({
+        summary: 'listo',
+        findings: [
+          { n: 1, outcome: 'fixed' },
+          { n: 2, outcome: 'decided', note: 'Se dejó así: lo pide el issue.' },
+        ],
+      }),
+    );
+
+    // Act
+    await reviewStaged(ISSUE, STAGED);
+
+    // Assert
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ findings: [finding(), decision] }));
+    expect(branchFilesAt).toHaveBeenCalledWith('main', 'a1');
+    expect(branchFilesAt).toHaveBeenCalledWith('main', 'b2');
+    expect(staged.marked).toEqual([
+      [
+        '41',
+        {
+          sha: 'b2',
+          failed: false,
+          note: '2 hallazgos atendidos',
+          findings: [
+            { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Se dejó así: lo pide el issue.' },
+            { path: 'src/a.ts', from: 3, to: 3, kind: 'shortcut', title: 'Un atajo', text: 'Falla.' },
+          ],
+        },
+      ],
+    ]);
   });
 
   it('waits without quota, marking nothing, and goes out saying it did not run when it fails', async () => {

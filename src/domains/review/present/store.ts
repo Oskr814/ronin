@@ -1,8 +1,12 @@
+import { config } from '@platform/config/config.js';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { kindOf } from '../findings/types.js';
 import type { Presentation, PresentationRow, PresentationStatus, PresentationSource } from './types.js';
+
+// Who asks for ronin's own presentations: its PR's summary, without findings (#1244).
+export const roninLogin = () => config.githubLogin || 'ronin';
 
 // A PR's presentation (#479), one per head it was made at: asked from
 // Archivos, made by the PR's companion (#898, part 3), read by every screen

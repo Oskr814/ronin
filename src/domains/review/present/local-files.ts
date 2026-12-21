@@ -9,6 +9,17 @@ import type { ChangedFile, ChangedFileStatus } from '@platform/integrations/cont
 
 const STATUS: Record<string, ChangedFileStatus> = { A: 'added', D: 'removed', M: 'modified', T: 'changed', R: 'renamed', C: 'copied' };
 
+// A branch's files at a commit, against where it left its base: the diff a
+// PR on them shows. The base fetched first, the commit too if it isn't here.
+export async function branchFilesAt(base: string, sha: string): Promise<ChangedFile[]> {
+  const git = async (args: string[]) => (await host().exec('git', args, { cwd: activeRepo().productRepoPath })).stdout.trim();
+  await git(['fetch', '--quiet', 'origin', base]).catch(() => {});
+  if (!(await git(['cat-file', '-t', sha]).catch(() => ''))) await git(['fetch', '--quiet', 'origin', sha]).catch(() => {});
+  const mergeBase = await git(['merge-base', `origin/${base}`, sha]);
+
+  return localChangedFiles(mergeBase, sha);
+}
+
 export async function localChangedFiles(from: string, to: string): Promise<ChangedFile[]> {
   const git = async (args: string[]) => (await host().exec('git', args, { cwd: activeRepo().productRepoPath })).stdout;
   const names = (await git(['diff', '-z', '-M', '--name-status', from, to])).split('\0');

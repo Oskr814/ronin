@@ -31,7 +31,7 @@ export { parseLight } from './present/light.js';
 export { lastAnalyzed, lastAskedInChat, latestPresentation, requestPresentation, tellChatToo } from './present/store.js';
 export { commitsAfter } from './present/follow-up.js';
 export { presentOwnPr } from './present/own.js';
-export { keepStagedPresentation, presentStaged } from './present/staged.js';
+export { keepStagedFindings, keepStagedPresentation, presentStaged } from './present/staged.js';
 export type { Presentation, PresentationRow } from './present/types.js';
 export type { FindingAnswer, FindingKind, StoredFinding } from './findings/types.js';
 export { gravity } from './findings/types.js';
