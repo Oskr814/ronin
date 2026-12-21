@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
 import type { LinearStateType } from './queries.js';
+import { documentOp, type SimDocument } from './simulator-documents.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
 // tests (#501, §10): one organization with its teams, states, labels,
@@ -60,6 +61,7 @@ export class LinearSimulator {
     }
   >();
   readonly projects = new Map<string, SimProject>();
+  readonly documents = new Map<string, SimDocument[]>(); // by project (#1141)
   // The workspace's project statuses, as Linear has them by default.
   readonly projectStatuses = [
     { id: 'ps-planned', name: 'Planned', type: 'planned', position: 1 },
@@ -272,7 +274,8 @@ export class LinearSimulator {
       case 'RoninChildren': {
         const issue = this.issues.get(id);
         const children = [...this.issues.values()].filter((i) => i.parentId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-        return reply(200, { data: { issue: issue ? { id, children: { nodes: children.map((c) => this.node(c)) } } : null } });
+        const node = issue && { id, project: issue.projectId ? { id: issue.projectId } : null, children: { nodes: children.map((c) => this.node(c)) } };
+        return reply(200, { data: { issue: node ?? null } });
       }
       case 'RoninChanged': {
         const since = vars.since as string;
@@ -462,7 +465,9 @@ export class LinearSimulator {
           title?: string;
           description?: string;
           cycleId?: string;
+          projectId?: string; // a spec's project (#1141)
         };
+        if (input.projectId && !this.projects.has(input.projectId)) return notFound('Project');
         this.editIssue(id, input);
         return reply(200, { data: { issueUpdate: { success: true } } });
       }
@@ -485,7 +490,7 @@ export class LinearSimulator {
         return reply(200, { data: { issueLabelCreate: { issueLabel: label } } });
       }
       default:
-        return reply(400, { errors: [{ message: `operación desconocida: ${operation}` }] });
+        return reply(...(documentOp(this, operation, vars) ?? [400, { errors: [{ message: `operación desconocida: ${operation}` }] }]));
     }
   };
 }

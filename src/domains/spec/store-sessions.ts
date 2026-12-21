@@ -36,6 +36,9 @@ type SessionRow = {
   pr_requested_by: string | null;
   head_sha: string | null;
   spec_repo?: string | null;
+  approved_by?: string | null;
+  approved_at?: Date | null;
+  plan_state?: string | null;
   started_at: Date;
   active_at: Date;
   ended_at: Date | null;
@@ -67,6 +70,9 @@ function toSession(row: SessionRow): SpecSession {
     prRequestedBy: row.pr_requested_by,
     headSha: row.head_sha,
     specRepo: row.spec_repo ?? null,
+    approvedBy: row.approved_by ?? null,
+    approvedAt: row.approved_at?.toISOString() ?? null,
+    planState: (row.plan_state ?? null) as SpecSession['planState'],
     agentMs: row.agent_ms,
     error: row.error,
     stoppedBy: row.stopped_by,
@@ -229,24 +235,6 @@ export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
     drafted: ((r.files ?? []) as unknown[]).length > 0,
     local: r.spec_repo !== null,
   }));
-}
-
-// Someone asks for the pull request: once, while there's none and nobody asked.
-export async function requestPr(db: Db, id: string, by: string): Promise<boolean> {
-  const row = await db
-    .updateTable('spec_sessions')
-    .set({ pr_state: 'requested', pr_requested_by: by })
-    .where('id', '=', id)
-    .where('status', '<>', 'closed')
-    .where('pr_state', 'is', null)
-    .where('pr_number', 'is', null)
-    // One of the specs git (#1141) has no pull request.
-    .where('spec_repo', 'is', null)
-    .returning(['id', 'repo', 'issue'])
-    .executeTakeFirst();
-  if (row) changed(db, row);
-
-  return row !== undefined;
 }
 
 // The open sessions with a pull request: what the tick checks for its merge.

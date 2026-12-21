@@ -20,14 +20,20 @@ vi.mock('@platform/workers/worker-launch.js', () => ({
     return 1;
   },
 }));
+let justOpened: string | null = null;
 vi.mock('@domains/model/tracker-work.js', () => ({ adoptRepoIssue: async () => false }));
 vi.mock('@apps/api/dashboard/items/service.js', () => ({
   issueOfItem: async (_access: Access, id: string) => {
     const match = /^northwind\/shoppingcart#(\d+)$/.exec(id);
     if (!match) return null;
-    return { entry: { productRepo: REPO }, ref: { kind: 'issue', number: Number(match[1]) }, title: 'Descuentos por volumen', workId: null };
+    const number = Number(match[1]);
+    // #77: an issue just opened, not yet in the page's list, so without a title; the model has it.
+    if (number === 77) return { entry: { productRepo: REPO }, ref: { kind: 'issue', number }, title: '', workId: justOpened };
+    return { entry: { productRepo: REPO }, ref: { kind: 'issue', number }, title: 'Descuentos por volumen', workId: null };
   },
 }));
+
+const theDb = () => db!;
 
 const { specRoutes } = await import('./spec.js');
 const { specLiveRoutes } = await import('./spec-live.js');
@@ -77,6 +83,50 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(body.session).not.toHaveProperty('checkout');
     expect(body.messages).toEqual([expect.objectContaining({ author: 'ana-dev', text: 'Empieza por el carrito', status: 'queued' })]);
     expect(launched).toEqual([{ name: 'domains/spec/worker', request: { repo: REPO, session: body.session.id } }]);
+  });
+
+  it("name the folder of an issue just opened after its title in the model, which the page's list doesn't have yet", async () => {
+    // Arrange
+    const db = theDb();
+    const connection = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'github', name: 'github', roles: ['issues', 'code'], actor_profile: 'service_account', config: '{}' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const workspace = (
+      await db
+        .insertInto('workspaces')
+        .values({ slug: 'tienda', name: 'Tienda', issues_scope: '{}', issues_connection_id: connection, code_connection_id: connection })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow())
+      .id;
+    justOpened = (
+      await db
+        .insertInto('works')
+        .values({
+          workspace_id: workspace,
+          project_id: project,
+          key: `${REPO}#77`,
+          title: 'Prioridad en las tareas',
+          origin: 'spec',
+          state: 'new',
+          options: '{}',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+
+    // Act
+    const res = await call('/', json({ item: `${REPO}#77`, text: 'Arranca' }));
+
+    // Assert
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { session: Record<string, unknown> };
+    expect(String(body.session.specDir)).toMatch(/\/\d{4}-\d{2}-\d{2}-prioridad-las-tareas$/);
   });
 
   it('refuse a second spec on the same issue while one is open', async () => {
@@ -222,27 +272,5 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(await page.text()).toContain('<main>La lista</main>');
     expect(state).toMatchObject({ edits: false, closed: true });
     expect(refused.status).toBe(409);
-  });
-
-  it('refuse the pull request of a spec in the specs git, which is approved from its conversation', async () => {
-    // Arrange
-    const started = (await (await call('/', json({ item: `${REPO}#46` }))).json()) as { session: { id: string } };
-    const id = started.session.id;
-    const { updateSession } = await import('@domains/spec/store.js');
-
-    // Act
-    const early = await call(`/${id}/pr`, { method: 'POST' });
-    await updateSession(db!, id, {
-      status: 'idle',
-      files: [{ path: 'docs/ronin/specs/x/spec.md', status: 'added', additions: 3, deletions: 0, patch: '', changedIn: 2 }],
-    });
-    const asked = await call(`/${id}/pr`, { method: 'POST' }, 'luis-qa');
-
-    // Assert
-    expect(early.status).toBe(409);
-    expect(asked.status).toBe(409);
-    expect(await asked.json()).toEqual({ error: 'este spec no abre un pull request: se aprueba desde su conversación' });
-    const read = (await (await call(`/${id}`, { method: 'GET' })).json()) as { session: Record<string, unknown> };
-    expect(read.session).toMatchObject({ prState: null, prRequestedBy: null });
   });
 });

@@ -5,6 +5,7 @@ import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 import { itemById, queryClient, S } from '../state.js';
 import { chatShown, hideChat, newChat, showChat, toggleChatFull } from '../state/chat.js';
 import { ChatThread } from './ChatThread.js';
+import { SpecPins } from '@apps/dashboard/src/pages/item/components/SpecThread/Pins.js';
 import { ChatTitle } from './ChatTitle.js';
 import { Grip } from './Grip.js';
 import { History } from './History.js';
@@ -69,6 +70,7 @@ export function Context({ wide }: { wide: boolean }) {
             </svg>
           </button>
         </div>
+        {item && <SpecPins spec={spec} />}
         <div className="ctx-scroll" ref={scroller}>
           {error ? (
             <p className="ctx-err" role="alert">

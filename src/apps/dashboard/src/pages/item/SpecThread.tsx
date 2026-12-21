@@ -14,6 +14,7 @@ import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
 import { openQuestions } from './components/SpecThread/questions.js';
 import { PrototypePage } from './components/SpecThread/PrototypePage.js';
+import { isPinned } from './components/SpecThread/Pins.js';
 
 // A spec's conversation (#772), in the issue's conversation in the right
 // column (#1086): the column draws it among the issue's messages, in the
@@ -55,7 +56,8 @@ export function SpecMessages({
   const [loading, setLoading] = useState(false);
   const { session, messages } = spec;
   const inserted: Inserted[] = [
-    ...(spec.prototypes ?? []).map((p) => ({ at: p.createdAt, node: <PrototypeCard key={`p${p.n}`} p={p} session={session} /> })),
+    // One with a version is pinned above the chat (Pins.tsx): among the messages, only while it's made or if it didn't come out.
+    ...(spec.prototypes ?? []).filter((p) => !isPinned(p)).map((p) => ({ at: p.createdAt, node: <PrototypeCard key={`p${p.n}`} p={p} session={session} /> })),
     ...(spec.asks ?? []).map((m) => ({ at: m.at, node: <Ask key={m.id} m={m} item={item.id} repo={item.repo} /> })),
     ...among,
   ].sort((a, b) => a.at.localeCompare(b.at));

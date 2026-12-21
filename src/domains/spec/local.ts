@@ -36,6 +36,20 @@ export function localSpecDir(repo: string, title: string, today = new Date()): s
   return `${SPEC_MOUNT}/${name}/${folder}`;
 }
 
+// The folder, or the next free one (-2, -3…) when another spec of the
+// workspace has it: two specs in one folder would clash when approved.
+export async function freeSpecDir(db: Db, specRepo: string, dir: string): Promise<string> {
+  const taken = new Set(
+    (await db.selectFrom('spec_sessions').select('spec_dir').where('spec_repo', '=', specRepo).where('spec_dir', 'like', `${dir}%`).execute()).map(
+      (r) => r.spec_dir,
+    ),
+  );
+  let free = dir;
+  for (let n = 2; taken.has(free); n++) free = `${dir}-${n}`;
+
+  return free;
+}
+
 // The same folder in the specs git.
 export const folderInRepo = (specDir: string) => specDir.replace(new RegExp(`^${SPEC_MOUNT.replace('.', '\\.')}/`), '');
 
@@ -91,7 +105,7 @@ export function localOps(
   product: LiveCheckout,
   spec: LocalSpec,
   row: SpecSession,
-): Pick<SpecOps, 'snapshot' | 'changedPaths' | 'restore' | 'publish' | 'sync'> & { draft(tree: string, changedIn: Map<string, number>): Promise<DraftFile[]> } {
+): Pick<SpecOps, 'snapshot' | 'changedPaths' | 'restore' | 'publish'> & { draft(tree: string, changedIn: Map<string, number>): Promise<DraftFile[]> } {
   const c: LiveCheckout = { dir: spec.checkout.dir, repo: spec.repo, user: spec.checkout.user };
   const folder = folderInRepo(row.specDir);
   const split = (photo: string) => {
@@ -136,7 +150,5 @@ export function localOps(
 
       return head === from ? null : head;
     },
-    // Nobody else writes to the branch.
-    sync: async () => {},
   };
 }

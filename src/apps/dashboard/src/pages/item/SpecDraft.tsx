@@ -40,7 +40,14 @@ export function SpecDraft({ item, parts }: { item: SnapshotItem; parts?: ReactNo
   return (
     <div className="doc" id="doc">
       <div className="page spec-doc">
-        <p className="m">Borrador de ronin · se completa con la conversación{updated ? ` · actualizado ${when(updated)}` : ''}</p>
+        {session?.approvedAt ? (
+          // Approved in ronin (#1141): fixed, the plan its parts were made with.
+          <p className="m">
+            Aprobado por {session.approvedBy} {when(session.approvedAt)} · ya no cambia
+          </p>
+        ) : (
+          <p className="m">Borrador de ronin · se completa con la conversación{updated ? ` · actualizado ${when(updated)}` : ''}</p>
+        )}
         {parts}
         {sections.map((s) => (
           <section key={s.key} id={sectionAnchor(s.title)} className={s.changed ? 'chg' : undefined}>

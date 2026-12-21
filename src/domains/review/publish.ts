@@ -110,6 +110,7 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
         threadHistory: candidate.threadHistory,
         mentions: candidate.mentions,
         canExecute: candidate.canExecute,
+        ...(candidate.spec?.length ? { spec: candidate.spec } : {}),
         criteria,
         diff,
         outputPath,

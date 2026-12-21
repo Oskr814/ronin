@@ -110,6 +110,12 @@ vi.mock('@domains/spec/spec-content.js', async (importOriginal) => ({
   fetchOriginMain: async () => {},
   readSpecFile: async () => '# El total',
 }));
+// No spec of the specs git (#1141): the issues' specs are in the repo.
+vi.mock('@domains/spec/approve.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  approvedSpecOf: async () => null,
+  approvedWaiting: async () => [],
+}));
 vi.mock('@domains/spec/start.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readSpecPrs: (...args: unknown[]) => readSpecPrs(...args),

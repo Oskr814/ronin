@@ -23,7 +23,7 @@ export function PrototypePage({ p, session }: { p: SpecPrototype; session: SpecS
       {p.error && !going && <p className="bad">El último cambio no salió: {p.error}.</p>}
       <div className="pv-bar">
         <button type="button" className="btn-s" onClick={() => window.open(`/api/spec/${encodeURIComponent(session.id)}/prototypes/${p.n}/live`, '_blank')}>
-          {session.status === 'closed' ? 'Ver en vivo ↗' : 'Ajustar en vivo ↗'}
+          {session.status === 'closed' ? 'Ver en vivo ↗' : 'Editar en vivo ↗'}
         </button>
         {going && (
           <span className="typing">

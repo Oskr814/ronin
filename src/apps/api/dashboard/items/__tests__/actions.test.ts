@@ -216,7 +216,7 @@ describe('listActions', () => {
     // Arrange
     const talking = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
-      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: false }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: true }],
     });
     const linear = gh({
       issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
@@ -228,12 +228,27 @@ describe('listActions', () => {
     const work = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
 
     // Assert
-    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-pr', 'close-issue']);
-    expect(issue.find((a) => a.id === 'spec-pr')).toMatchObject({ opens: 'spec-pr', label: 'Abrir el pull request' });
+    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'approve-spec', 'close-issue']);
     expect(ids(work)).toEqual(['explore', 'discard-work']);
   });
 
-  it('does not offer opening the pull request of a spec that has it open, asked for, or in the specs git', () => {
+  it('offers approving a spec of the specs git with a draft, while ronin is not answering (#1141)', () => {
+    // Arrange
+    const spec = { id: 'sp1', issue: '901', requestedBy: 'ana-dev', prNumber: null, prState: null, local: true };
+    const at = (over: object) => gh({ openIssues: [{ number: 901, title: '', url: '' }], specs: [{ ...spec, working: false, drafted: true, ...over }] });
+
+    // Act
+    const ready = listActions(NEW_REF, at({}), undefined, 'Oskr814', APPS);
+    const answering = ids(listActions(NEW_REF, at({ working: true }), undefined, 'Oskr814', APPS));
+    const empty = ids(listActions(NEW_REF, at({ drafted: false }), undefined, 'Oskr814', APPS));
+
+    // Assert
+    expect(ready.find((a) => a.id === 'approve-spec')).toMatchObject({ opens: 'spec-approve', label: 'Aprobar el spec', place: 'head' });
+    expect(answering).not.toContain('approve-spec');
+    expect(empty).not.toContain('approve-spec');
+  });
+
+  it('does not offer opening the pull request of a spec that has it open, asked for, or in the specs git, which is approved instead', () => {
     // Arrange
     const withPr = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
@@ -257,7 +272,7 @@ describe('listActions', () => {
     // Assert
     expect(open).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
     expect(opening).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
-    expect(inSpecsGit).toEqual(['spike', 'prototype', 'explore', 'close-issue']);
+    expect(inSpecsGit).toEqual(['spike', 'prototype', 'explore', 'approve-spec', 'close-issue']);
   });
 
   it("offers delegating, a spike and a spec in a repo without apps, and the work's actions once the model has it (no label decides it, #970)", () => {

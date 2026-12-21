@@ -1,7 +1,8 @@
 import type { Db } from '@platform/db/db.js';
 import type { WorkState } from '@platform/db/schema.js';
 import { withWorkReference } from '@platform/integrations/contract/change-body.js';
-import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import type { IssuesIntegration, PlacedSpec } from '@platform/integrations/contract/issues.js';
+import { log } from '@platform/logger.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { Querier } from '@domains/model/work/types.js';
 import { enqueueWrite } from '@domains/model/outbox/outbox.js';
@@ -91,7 +92,22 @@ export async function writeSpecMilestone(db: Db, work: WorkRef, shown: WorkState
 }
 
 // A merged spec's links at the end of the issue, under "## Spec", once.
-export async function appendSpecLinks(issues: IssuesIntegration, ref: ExternalRef, links: string): Promise<string> {
+// A spec approved in ronin (#1141), for the tracker to group its work by,
+// once by its key.
+export interface SpecToPlace {
+  spec: PlacedSpec;
+  key: string;
+}
+
+export async function appendSpecLinks(issues: IssuesIntegration, ref: ExternalRef, links: string, place?: SpecToPlace): Promise<string> {
+  // First its project or epic (Linear's, JIRA's), with the spec in it; then
+  // the link in the issue. Linear, JIRA: the tracker that has it, where
+  // the spec stays; without it, the issue's link is enough.
+  if (place && issues.placeSpec) {
+    const placed = await issues.placeSpec(ref, place.spec, place.key);
+    if (placed) log.info(`spec ${ref.id}: el spec quedó en ${placed.url}`);
+  }
+
   const body = (await issues.get(ref)).body.trimEnd();
   if (body.includes(links.trim())) return body;
 

@@ -1,3 +1,4 @@
+import { isLocalSpec, specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
@@ -12,7 +13,7 @@ export function DocBar({ v }: { v: ItemPage }) {
   const session = useSession();
   const d = v.detail!.data!;
   const fichas = useExploration(v.item.id, Boolean(d.exploration)).data?.fichas.length ?? null;
-  const { data: spec } = useSpec(v.item.id, Boolean(v.item.spec));
+  const { data: spec } = useSpec(v.item.id, Boolean(v.item.spec) || isLocalSpec(d));
   const cur = v.doc;
   // ronin's commits not sent yet, or kept apart (#1028): on Archivos, as git marks them.
   const changes = usePrChanges(v.item.id, d.pr?.state === 'OPEN').data;
@@ -32,12 +33,12 @@ export function DocBar({ v }: { v: ItemPage }) {
       k === 'issue' || k === 'pr' ? count(k) || null : k === 'fichas' ? fichas : k === 'files' ? (v.files.data?.count ?? d.pr?.changedFiles ?? null) : null;
     // What a live edit session has unsaved (#752), next to the PR's.
     const live = k === 'files' ? v.item.preview?.live?.files : undefined;
-    // A spec's draft (#772): its files aren't in a pull request yet.
-    if (k === 'files' && !d.pr && v.item.spec)
+    // A spec's draft (#772): its files aren't in a pull request yet. One in ronin (#1141) never is: approved, it isn't a draft.
+    if (k === 'files' && ((!d.pr && v.item.spec) || specOwnFiles(v.item, d)))
       return (
         <>
           {spec?.session?.files.length ? <span className="c">{spec.session.files.length}</span> : null}
-          <span className="c drf">borrador</span>
+          {!spec?.session?.approvedAt && <span className="c drf">borrador</span>}
         </>
       );
     return (
@@ -61,7 +62,7 @@ export function DocBar({ v }: { v: ItemPage }) {
       <>
         <kbd>j</kbd> <kbd>k</kbd> otra ficha
       </>
-    ) : cur === 'files' && v.item.spec && !d.pr ? (
+    ) : cur === 'files' && ((v.item.spec && !d.pr) || specOwnFiles(v.item, d)) ? (
       <>
         <kbd>j</kbd> <kbd>k</kbd> otro archivo
       </>

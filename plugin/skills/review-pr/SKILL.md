@@ -27,7 +27,7 @@ Este checkout está exactamente en el commit que revisas, la cabeza del PR, con 
 
 ## Los requisitos del spec
 
-Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisitos de un spec en carpeta (`docs/ronin/specs/<carpeta>/spec.md` en este checkout). Léelos y comprueba que cada uno se cumple con su criterio de aceptación y tiene una prueba que lo ejercita. Lo que falte es un hallazgo, con el requisito en el título («R3 no tiene una prueba», «R1 no cubre la lista vacía»). Un PR sin esa línea se revisa como siempre.
+Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisitos de un spec en carpeta (`docs/ronin/specs/<carpeta>/spec.md` en este checkout o, si el spec se aprobó en ronin, el `spec.md` que trae el mensaje de la corrida). Léelos y comprueba que cada uno se cumple con su criterio de aceptación y tiene una prueba que lo ejercita. Lo que falte es un hallazgo, con el requisito en el título («R3 no tiene una prueba», «R1 no cubre la lista vacía»). Un PR sin esa línea se revisa como siempre.
 
 ## Los hallazgos
 

@@ -101,6 +101,10 @@ export interface SpecSession {
   headSha: string | null;
   // The workspace's specs git it writes to (#1141); null: a branch of the product repo and its pull request, as before.
   specRepo: string | null;
+  // Approved in ronin (#1141), and how its work's start went.
+  approvedBy: string | null;
+  approvedAt: string | null;
+  planState: 'waiting' | 'started' | 'blocked' | null;
   agentMs: number;
   error: string | null;
   stoppedBy: string | null;
@@ -130,8 +134,8 @@ export interface LiveAsks {
   asks: Array<{ author: string; text: string; reply: string | null }>;
 }
 
-// The checkout, as the conversation works on it (live-edit's checkout.ts
-// and branch.ts, as its user), and the pull request.
+// The checkout, as the conversation works on it, and the spec's clone of
+// the specs git (#1141).
 export interface SpecOps {
   snapshot(): Promise<string>;
   changedPaths(from: string, to: string): Promise<string[]>;
@@ -142,15 +146,10 @@ export interface SpecOps {
   hand(messages: SpecMessage[]): Promise<Map<string, string>>;
   // A file of the spec's folder, '' when it isn't there.
   read(file: string): Promise<string>;
-  // With the pull request open, a turn holds the branch and starts from
-  // what's on GitHub.
+  // A turn holds the issue while it writes.
   exclusive<T>(fn: () => Promise<T>): Promise<T>;
-  sync(): Promise<void>;
-  // The folder's changes as a commit, pushed: its SHA, or null when nothing changed.
+  // The folder's changes as a commit on the spec's branch: its SHA, or null when nothing changed.
   publish(message: string, expected: string | null): Promise<string | null>;
-  // What a reader who'll implement the spec finds in it; `earlier`, the
-  // answers to the earlier reads.
-  review(earlier: string[]): Promise<string>;
   // A prototype the agent asked for (#931), or a new version of prototype
   // `of`: on its way, or why not — another is still being made.
   prototype(input: { instruction: string; by: string; of?: number }): Promise<{ n: number } | { busy: number } | { unknown: number }>;
@@ -158,11 +157,6 @@ export interface SpecOps {
   untold(): Promise<SpecPrototype[]>;
   // The changes asked live to each prototype since the last answer (#931).
   untoldAsks(): Promise<LiveAsks[]>;
-  // The last prototype that came out, for the pull request's description.
-  lastPrototype(): Promise<SpecPrototype | null>;
-  openPr(input: { title: string; body: string }): Promise<{ number: number; url: string }>;
-  // The tracker's milestone once it's open (milestones.ts).
-  announce?(pr: { number: number; url: string; decisions: string }): Promise<void>;
 }
 
 export interface SpecDaemonRequest {

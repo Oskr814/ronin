@@ -14,6 +14,7 @@ import type { TickWork, TrackingIssue } from '@domains/model/types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { targetOf, taskIssueOf, setState, trackingIssueOf, getSlices, prUrl } from '../work.js';
 import { publishWork } from './publish.js';
+import { approvedSpecText } from '@domains/spec/approve.js';
 
 // An issue delegated to ronin (see discoverDelegatedIssues below) and a
 // spec's tracking issue share the exact same slice-checklist machinery;
@@ -23,7 +24,14 @@ import { publishWork } from './publish.js';
 export function agentTaskFor(issue: TrackingIssue, sliceIndex: number, sliceTitle: string): AgentTask {
   return issue.direct
     ? sliceTask({ type: 'fix-issue', issue: taskIssueOf(issue), sliceIndex, sliceTitle })
-    : sliceTask({ type: 'implement-slice', issue: taskIssueOf(issue), sliceIndex, sliceTitle });
+    : sliceTask({
+        type: 'implement-slice',
+        issue: taskIssueOf(issue),
+        sliceIndex,
+        sliceTitle,
+        // Its spec approved in ronin (#1141), which isn't in the checkout.
+        spec: () => approvedSpecText(activeRepo().productRepo, String(taskIssueOf(issue).branch)),
+      });
 }
 
 // Reads the RONIN_STATUS marker a 'fix-issue' run ends its response with

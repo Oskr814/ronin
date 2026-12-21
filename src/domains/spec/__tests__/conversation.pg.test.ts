@@ -3,18 +3,7 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import { CHECK_STEP, SpecConversation } from '../conversation.js';
 import { DIR, FakeAgent, fakeOps, newSession, PROTOTYPE, REPO } from './conversation-helpers.js';
-import {
-  addMessage,
-  claimStart,
-  createSession,
-  getSession,
-  listMessages,
-  openSessionOf,
-  requestPr,
-  SpecTaken,
-  updateMessage,
-  updateSession,
-} from '../store.js';
+import { addMessage, claimStart, createSession, getSession, listMessages, openSessionOf, SpecTaken, updateMessage, updateSession } from '../store.js';
 
 describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
   let db: Db;
@@ -215,62 +204,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(agent.asked[1]).toContain('Se descartó lo que escribiste fuera de la carpeta del spec: src/cart.ts.');
   });
 
-  it('asks the reader only when the pull request is asked for, never while it talks (#931)', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    const files = new Set<string>();
-    const ops = fakeOps(files);
-    const reads: string[][] = [];
-    ops.review = async (earlier: string[]) => {
-      reads.push(earlier);
-      return 'Nada que objetar.';
-    };
-    const ready = (text: string) => `${text}\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true, "title": "Descuentos"} -->`;
-    const agent = new FakeAgent(
-      [{ reply: 'Dejé el primer borrador.', writes: [`${DIR}/spec.md`] }, { reply: ready('No queda nada que decidir.') }, { reply: ready('Revisado.') }],
-      files,
-    );
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-    await addMessage(db, session, { author: 'ana-dev', text: 'Descuentos por volumen', status: 'queued' });
-
-    // Act
-    await conversation.turn();
-    await addMessage(db, session, { author: 'ana-dev', text: 'No se acumula', status: 'queued' });
-    await conversation.turn();
-    const talking = reads.length;
-    await requestPr(db, session.id, 'luis-qa');
-    await conversation.turn();
-
-    // Assert
-    expect(talking).toBe(0);
-    expect(reads).toEqual([[]]);
-    expect(agent.asked[2]).toMatch(/^luis-qa pidió abrir el pull request del spec/);
-    expect(ops.opened).toHaveLength(1);
-  });
-
-  it('gives the reader what the earlier checks answered, so it only says what is new', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    const n = await addMessage(db, session, { author: 'ronin', text: 'Arreglé el redondeo de R2.', status: 'done' });
-    await updateMessage(db, session, n, { steps: [CHECK_STEP] });
-    await requestPr(db, session.id, 'luis-qa');
-    const files = new Set<string>([`${DIR}/spec.md`]);
-    const ops = fakeOps(files);
-    const reads: string[][] = [];
-    ops.review = async (earlier: string[]) => {
-      reads.push(earlier);
-      return 'Nada que objetar.';
-    };
-    const agent = new FakeAgent([{ reply: 'Revisado.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' }], files);
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-
-    // Act
-    await conversation.turn();
-
-    // Assert
-    expect(reads).toEqual([['Arreglé el redondeo de R2.']]);
-  });
-
   it('keeps the messages queued without quota, and says until when once', async () => {
     // Arrange
     const session = await createSession(db, newSession());
@@ -323,30 +256,30 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect((await listMessages(db, session.id)).map((m) => m.status)).toEqual(['done', 'failed', 'done']);
   });
 
-  it('says a check an earlier process left cut was cut, and asks for the pull request again', async () => {
+  it('says a check an earlier process left cut was cut, and goes on with the next message', async () => {
     // Arrange
     const session = await createSession(db, newSession());
-    await requestPr(db, session.id, 'luis-qa');
-    await updateSession(db, session.id, { prState: 'opening' });
     const n = await addMessage(db, session, { author: 'ronin', text: '', status: 'working' });
     await updateMessage(db, session, n, { steps: [CHECK_STEP] });
-    const files = new Set<string>([`${DIR}/spec.md`]);
-    const agent = new FakeAgent([{ reply: 'Revisado.\n<!-- ronin:turn {"suggestions": [], "changed": [], "ready": true} -->' }], files);
-    const ops = fakeOps(files);
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
+    const conversation = new SpecConversation({
+      db,
+      session,
+      agent: new FakeAgent([], new Set()),
+      ops: fakeOps(new Set()),
+      intro: async () => 'INTRO',
+      quotaWait: async () => null,
+    });
 
     // Act
     await conversation.recover();
     const outcome = await conversation.turn();
 
     // Assert
-    expect(outcome).toBe('answered');
-    expect(agent.asked[0]).toContain('luis-qa pidió abrir el pull request del spec');
+    expect(outcome).toBe('nothing');
     expect((await listMessages(db, session.id))[0]).toMatchObject({
       status: 'failed',
       text: 'La revisión se cortó porque ronin se reinició: vuelve a empezar.',
     });
-    expect(ops.opened).toHaveLength(1);
   });
 
   it('gives an answer that fails as failed, and leaves the messages answered', async () => {
@@ -365,88 +298,6 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     const [mine, ronin] = await listMessages(db, session.id);
     expect(mine!.status).toBe('done');
     expect(ronin).toMatchObject({ status: 'failed', text: expect.stringContaining('No se pudo responder: claude terminó (código 1).') });
-  });
-
-  it('opens the pull request someone asked for once the check finds nothing to decide, with the decisions in its description', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    await requestPr(db, session.id, 'luis-qa');
-    const files = new Set<string>([`${DIR}/spec.md`]);
-    const ops = fakeOps(files);
-    const agent = new FakeAgent(
-      [
-        {
-          reply:
-            'Agregué el redondeo a R2.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "spec.md", "section": "R2"}], "ready": true, "title": "Descuentos por volumen en el carrito"} -->',
-        },
-      ],
-      files,
-    );
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-
-    // Act
-    const outcome = await conversation.turn();
-
-    // Assert
-    expect(outcome).toBe('answered');
-    expect(agent.asked[0]).toContain('luis-qa pidió abrir el pull request del spec');
-    expect(agent.asked[0]).toContain('[menor] R2 no dice el redondeo.');
-    expect(ops.pushed).toEqual(['docs(spec): Descuentos por volumen en el carrito']);
-    expect(ops.opened[0]!.title).toBe('Descuentos por volumen en el carrito');
-    expect(ops.opened[0]!.body).toContain('Hoy no hay descuentos.');
-    expect(ops.opened[0]!.body).toContain('## Decisiones\n\n- ¿Por cliente? → Sí. — ana-dev');
-    expect(ops.opened[0]!.body).not.toContain('Preguntas abiertas');
-    expect(ops.opened[0]!.body).not.toContain('## Prototipo');
-    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open', headSha: 'sha1' });
-    expect((await listMessages(db, session.id)).at(-1)?.text).toContain('luis-qa abrió el pull request #212 (draft)');
-  });
-
-  it('opens the pull request all the same when the check leaves something to decide, and asks it', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    await requestPr(db, session.id, 'luis-qa');
-    const files = new Set<string>();
-    const ops = fakeOps(files);
-    const agent = new FakeAgent(
-      [{ reply: '¿El descuento se acumula con los cupones?\n<!-- ronin:turn {"suggestions": ["Sí", "No"], "changed": [], "ready": false} -->' }],
-      files,
-    );
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-
-    // Act
-    await conversation.turn();
-
-    // Assert
-    expect(ops.opened).toHaveLength(1);
-    expect(await getSession(db, session.id)).toMatchObject({ prNumber: 212, prState: 'open' });
-    expect((await listMessages(db, session.id)).at(-2)).toMatchObject({
-      text: '¿El descuento se acumula con los cupones?',
-      suggestions: [{ text: 'Sí' }, { text: 'No' }],
-    });
-  });
-
-  it('with the pull request open, starts each turn from the branch and pushes what the answer changed', async () => {
-    // Arrange
-    const session = await createSession(db, newSession());
-    await updateSession(db, session.id, { prNumber: 212, prState: 'open', headSha: 'sha0' });
-    await addMessage(db, session, { author: 'ana-dev', text: 'Agrega el riesgo de la app vieja', status: 'queued' });
-    const files = new Set<string>();
-    const ops = fakeOps(files);
-    const agent = new FakeAgent(
-      [{ reply: 'Agregado.\n<!-- ronin:turn {"suggestions": [], "changed": [{"file": "design.md", "section": "Riesgos"}]} -->', writes: [`${DIR}/design.md`] }],
-      files,
-    );
-    const conversation = new SpecConversation({ db, session, agent, ops, intro: async () => 'INTRO', quotaWait: async () => null });
-
-    // Act
-    await conversation.turn();
-
-    // Assert
-    expect(ops.synced).toBe(1);
-    expect(agent.asked[0]).toContain('El pull request del spec ya está abierto, #212');
-    expect(ops.pushed).toEqual(['docs(spec): Riesgos']);
-    expect((await getSession(db, session.id))?.headSha).toBe('sha1');
-    expect((await listMessages(db, session.id)).at(-1)?.text).toBe('Commit sha1 en el pull request #212.');
   });
 
   it('in the specs git, keeps each answer that changed the spec as a commit of its branch, with no pull request (#1141)', async () => {

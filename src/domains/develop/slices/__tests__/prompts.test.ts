@@ -325,6 +325,36 @@ describe('the branch name', () => {
   });
 });
 
+describe('a spec approved in ronin (#1141), which is not in the checkout', () => {
+  it('goes whole to the plan, each file between marks', async () => {
+    // Arrange
+    const specFiles = [
+      { path: 'spec.md', content: '# Descuentos\n\nR1. Por cliente.' },
+      { path: 'design.md', content: '# Cómo' },
+    ];
+
+    // Act
+    const { prompt } = await buildTask({ type: 'plan', issue: githubTaskIssue(228), specPaths: [], specFiles });
+
+    // Assert
+    expect(prompt).toContain('aprobado en ronin: no están en este checkout');
+    expect(prompt).toContain('spec.md:\n<<<SPEC_FILE_START>>>\n# Descuentos\n\nR1. Por cliente.\n<<<SPEC_FILE_END>>>');
+    expect(prompt).toContain('design.md:\n<<<SPEC_FILE_START>>>\n# Cómo\n<<<SPEC_FILE_END>>>');
+    expect(prompt).not.toContain('dentro de este checkout:');
+  });
+
+  it('goes with each part, for its requirements', async () => {
+    // Arrange
+    const spec = async () => [{ path: 'spec.md', content: 'R1. Por cliente.' }];
+
+    // Act
+    const task = await buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Add foo', spec });
+
+    // Assert
+    expect(task.prompt).toContain('<<<SPEC_FILE_START>>>\nR1. Por cliente.\n<<<SPEC_FILE_END>>>');
+  });
+});
+
 describe('runAgentTask — agent-notes reminder', () => {
   it('is NOT included for plan', async () => {
     const { prompt } = await buildTask({ type: 'plan', issue: githubTaskIssue(228), specPaths: ['docs/ronin/specs/foo.md'] });
