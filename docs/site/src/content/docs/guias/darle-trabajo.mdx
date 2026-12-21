@@ -22,9 +22,11 @@ ronin lo lee entero, con sus comentarios, y:
 
 2. **Rama base** dice de qué rama parte ronin: la principal, si no la cambias. Para una tarea que depende de otra que todavía está en revisión, elige la rama de ese pull request. Ver [Partir de otra rama](#partir-de-otra-rama).
 
-3. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
+3. **Modelo** dice con qué agente y qué nivel lo corre ronin: el del workspace, si no lo cambias. Ver [Elegir el modelo](#elegir-el-modelo).
 
-4. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
+4. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
+
+5. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
 
 </Steps>
 
@@ -47,6 +49,15 @@ Con otra rama base:
 - Cuando la rama base llega a la principal (se mergea su pull request, la principal ya tiene su último commit o la rama se borra), ronin pasa el pull request a la principal y lo rebasa, como **Resolver conflictos**, y lo dice en el pull request. Si git no puede solo, un agente resuelve los conflictos. Desde ahí sigue como cualquier otro.
 
 La rama base se elige al delegar: no se cambia después.
+
+### Elegir el modelo
+
+El campo **Modelo** del diálogo de **Delegar a ronin** empieza en *Por defecto*: el nivel y el agente del workspace (ver [Agente y modelos](/ronin/operar/ajustes/#agente-y-modelos)). Para un trabajo más difícil, o uno que no necesita tanto, se elige otro:
+
+- **Un nivel de uno de los agentes** del workspace (Rápido, Equilibrado, Avanzado o Ultra, de Claude o de Codex). Debajo se ve con qué modelo y esfuerzo corre en esa cuenta. Ultra avisa que gasta mucha cuota. Las excepciones del workspace con ese agente siguen valiendo: una tarea que corre en Rápido, como el mensaje de un commit, sigue en Rápido.
+- **Otro modelo de la cuenta,** fuera de los niveles (*Otros modelos de Claude*, *Otros modelos de Codex*): todas las tareas del trabajo corren con él, con el esfuerzo que trae el modelo.
+
+Lo elegido vale para todo el trabajo: el plan, cada parte, sus reintentos y sus reviews. La cuota que se mira antes de cada corrida es la de esa cuenta. Delegarlo otra vez sin elegir vuelve al del workspace.
 
 ### Darle forma antes de delegarlo
 

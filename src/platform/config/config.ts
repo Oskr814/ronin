@@ -406,11 +406,14 @@ export function levelFor(taskType: string): Level {
 
 const modelFor = (taskType: string) => modelOfLevel(levelFor(taskType), currentRepo()?.agent?.levels);
 
+// A model chosen outside the levels, for a work (work-run.ts), goes over them, at its own effort.
 export function agentModelFor(taskType: string): string {
-  return modelFor(taskType).model || config.agentModel;
+  return currentRepo()?.agent?.model || modelFor(taskType).model || config.agentModel;
 }
 
 export function agentEffortFor(taskType: string): string {
+  if (currentRepo()?.agent?.model) return '';
+
   return modelFor(taskType).effort ?? config.agentEffort;
 }
 

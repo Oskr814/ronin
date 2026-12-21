@@ -6854,6 +6854,10 @@ button.brow:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Ultra, chosen to delegate (#1137): it spends a lot of quota. */
+.dlg .base-line.warn {
+  color: var(--warn);
+}
 .dlg:has(.combo) #dlg-said {
   min-height: calc(3 * 1.5em);
 }
