@@ -52,14 +52,13 @@ const ended: ItemRun = {
 } as ItemRun;
 
 describe("the chips of the head's state", () => {
-  it('links to GitHub: the issue, or the change', () => {
-    const issue = show().container.querySelector('.head a.chip')!;
-    const ofIssue = [issue.textContent, issue.getAttribute('href')];
-    cleanup();
-    const change = show({ item: { kind: 'pr', number: 42 } }).container.querySelector('.head a.chip')!;
+  it("doesn't link to GitHub: the item's tab does", () => {
+    // Act
+    const { container } = show({ doc: 'issue' });
 
-    expect(ofIssue).toEqual(['GitHub ↗', 'https://github.com/acme/tienda/issues/41']);
-    expect(change.getAttribute('href')).toBe('https://github.com/acme/tienda/pull/42');
+    // Assert
+    expect(chips(container)).not.toContain('GitHub ↗');
+    expect(screen.getByRole('link', { name: 'Issue #41 ↗' }).getAttribute('href')).toBe('https://github.com/acme/tienda/issues/41');
   });
 
   it('links to Linear, with its state and who has it in the dropdown, and its project and cycle as chips', () => {
@@ -118,6 +117,20 @@ describe("the chips of the head's state", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain('test');
     expect(rows[1]).toContain('lint');
+  });
+
+  it('says whether the checks are running in place of when the last run was', () => {
+    // Arrange
+    const checks = [{ name: 'test', outcome: 'pending' }];
+    const pr = { number: 42, author: 'ronin-bot', isDraft: false, reviewDecision: '', checks };
+
+    // Act
+    const { container } = show({ item: { kind: 'pr', number: 42, pr } as ItemRead['item'], runs: [ended] });
+    const shown = chips(container);
+
+    // Assert
+    expect(shown).toContain('checks corriendo ▾');
+    expect(shown.some((c) => c?.startsWith('última corrida'))).toBe(false);
   });
 
   it('says when the last run was, and opens Corridas with its detail and the last 14 days', () => {
@@ -230,7 +243,7 @@ describe('the notices under the head', () => {
     expect(said).not.toContain('esperando review en #42');
   });
 
-  it("says which part of a spec waits for a review, and leaves that part's checks and preview to its page (#1231)", () => {
+  it('says which part of a spec waits for a review and how its checks go, and leaves its preview to its page (#1231)', () => {
     // Arrange
     const slices = [
       { index: 0, title: 'Modelo', prNumber: 40, status: 'merged' },
@@ -240,7 +253,7 @@ describe('the notices under the head', () => {
       status: 'waiting' as const,
       note: 'esperando review en #42',
       slices,
-      pr: { ...itemRead().snap.items[0]!.pr!, checks: [{ name: 'ci', state: 'SUCCESS' }] },
+      pr: { ...itemRead().snap.items[0]!.pr!, checks: [{ name: 'ci', outcome: 'pending' }] },
     };
 
     // Act
@@ -249,7 +262,7 @@ describe('the notices under the head', () => {
 
     // Assert
     expect(shown).toContain('la parte 2 espera tu review');
-    expect(shown.some((c) => c?.includes('checks'))).toBe(false);
+    expect(shown).toContain('parte 2: checks corriendo ▾');
     expect(container.querySelector('#pvchip')).toBeNull();
   });
 

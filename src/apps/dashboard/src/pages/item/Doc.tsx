@@ -103,6 +103,7 @@ function DiscussionPage({
   const session = useSession();
   const w = useWords()(item.repo);
   const other = (tab === 'issue') !== (item.kind === 'issue');
+  const words = tab === 'pr' ? w.change : w.issue;
   useShellVersion();
   const asked = useAsked(item.id, doc.number);
   // What was just written here counts too: the first comment of an issue shows at once.
@@ -114,7 +115,7 @@ function DiscussionPage({
           <a className="other" href={doc.url} target="_blank" rel="noopener">
             {doc.title}{' '}
             <span className="m">
-              {capital((tab === 'pr' ? w.change : w.issue).one)} {(tab === 'pr' ? w.change : w.issue).ref(doc.number)} ↗
+              {capital(words.one)} {words.ref(doc.number)} ↗
             </span>
           </a>
         )}
@@ -122,6 +123,12 @@ function DiscussionPage({
           <Avatar login={doc.author} />
           <b>{doc.author}</b>
           <span>{when(doc.createdAt)}</span>
+          {/* Its own tab's link, where the head's chip was: the other's has it in its title. */}
+          {!other && (
+            <a className="m" href={doc.url} target="_blank" rel="noopener">
+              {capital(words.one)} {words.ref(doc.number)} ↗
+            </a>
+          )}
         </div>
         {tab === 'pr' && <PrState doc={doc} />}
         {tab === 'pr' && sameLogin(doc.author, d.ronin) ? (

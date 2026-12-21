@@ -1,20 +1,9 @@
-import { type ItemDetail, type SnapshotItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { type ItemDetail, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { shortKey } from '@apps/dashboard/src/lib/projects.js';
-import { capital } from '@apps/dashboard/src/lib/words.js';
 import { ChipMenu } from './ChipMenu.js';
-import { githubUrl } from './model.js';
 
-// Where the item is outside of ronin, at the end of its head's state: on
-// GitHub, and in its tracker with how it stands there.
-
-export function GithubChip({ item }: { item: SnapshotItem }) {
-  const w = useWords()(item.repo);
-  const url = githubUrl(item);
-  if (!url) return null;
-  const words = item.kind === 'pr' ? w.change : w.issue;
-
-  return <LinkChip label="GitHub" href={url} title={`${capital(words.one)} ${words.ref(item.number ?? '')}`} />;
-}
+// Where the item is outside of ronin, at the end of its head's state: in
+// its tracker, with how it stands there. GitHub's link is in its tab (Doc.tsx).
 
 const LinkChip = ({ label, href, title }: { label: string; href: string; title?: string }) => (
   <a className="chip plain" href={href} title={title} target="_blank" rel="noopener">
