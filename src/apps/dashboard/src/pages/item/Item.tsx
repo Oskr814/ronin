@@ -17,7 +17,7 @@ import { PreviewChip } from './components/Head/PreviewChip.js';
 import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
 import { menuActions } from './components/Actions/menu.js';
-import { specHeadActions } from '@apps/dashboard/src/lib/item.js';
+import { specHeadActions, specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 
 // The dialog of a ficha's action, its own file (#504).
 const FichaDialog = lazyNamed(() => import('./FichaDialog.js'), 'FichaDialog');
@@ -36,8 +36,9 @@ export function Item({ id }: { id: string }) {
   const session = useSession();
   const view = useItem(id);
   // Archivos is read when shown, or when the review panel or a decision ask.
-  // A spec's draft (#772) is its own Archivos: there's no pull request to read.
-  const draft = Boolean(view?.item.spec) && !view?.detail?.data?.pr;
+  // A spec's draft (#772) is its own Archivos: there's no pull request to
+  // read. One in ronin (#1141), always.
+  const draft = (Boolean(view?.item.spec) && !view?.detail?.data?.pr) || Boolean(view && specOwnFiles(view.item, view.detail?.data));
   const files = useFiles(id, view?.view === 'ficha' && view.doc === 'files' && !draft);
   const v: ItemPage | null = view && { ...view, files: files.view };
   const filesKeys = useRef<FilesKeys | null>(null);

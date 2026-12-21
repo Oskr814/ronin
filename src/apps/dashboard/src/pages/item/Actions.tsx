@@ -182,7 +182,7 @@ export function ActionDialog({
   };
   // A spec's conversation (#772): asked for, it shows in the issue's chat at
   // once, with ronin reading, and its draft in the Spec tab (#1086).
-  const toSpec = async (opens: 'spec' | 'spec-pr' | 'spec-approve') => {
+  const toSpec = async (opens: 'spec' | 'spec-approve') => {
     close();
     if (opens === 'spec') showDoc(asked.item, 'spec');
     try {
@@ -194,7 +194,7 @@ export function ActionDialog({
       } else {
         const id = queryClient.getQueryData<SpecConversation>(specKey(asked.item))?.session?.id;
         if (!id) throw new Error('el spec ya no está en curso');
-        shell.toast(await askOfSpecHead(opens, id, pr));
+        shell.toast(await askOfSpecHead(id));
       }
       void queryClient.invalidateQueries({ queryKey: specKey(asked.item) });
       void reread(asked.item);

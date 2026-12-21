@@ -144,12 +144,9 @@ export interface IntroInput {
   issue: IssueText;
   appName: string | null;
   specDir: string;
-  branch: string;
   base: string;
   // What the workspace's team added to the skill (#739).
   instructions?: string | null;
-  // The spec goes to the workspace's specs git (#1141), not to a branch of this repo.
-  local?: boolean;
 }
 
 // Before the first message: who ronin is here, the issue, and where the
@@ -164,9 +161,7 @@ export function introOf(input: IntroInput): string {
     fenced('ISSUE', `${issue.title}\n\n${issue.body}`),
     ...(said ? [fenced('COMENTARIOS', said)] : []),
     input.appName ? `El área o la aplicación que toca: ${fenced('APP', input.appName)} Búscala en la estructura del repositorio.` : '',
-    input.local
-      ? `El spec va en la carpeta ${input.specDir}/ (spec.md, design.md y assets/, como dice la skill). Solo escribes ahí: lo que escribas fuera de esa carpeta se descarta. Esa carpeta es de un repositorio de specs aparte, que ronin versiona: no hagas commits ni ramas. El resto de este checkout es el código del repositorio, en "${input.base}", para leerlo; los specs anteriores de este repositorio están en ${input.specDir.replace(/\/[^/]+$/, '')}/.`
-      : `El spec va en la carpeta ${input.specDir}/ (spec.md, design.md y assets/, como dice la skill). Solo escribes ahí: lo que escribas fuera de esa carpeta se descarta. Trabajas en la rama "${input.branch}", sobre "${input.base}"; los specs anteriores están en ${input.specDir.replace(/\/[^/]+$/, '')}/.`,
+    `El spec va en la carpeta ${input.specDir}/ (spec.md, design.md y assets/, como dice la skill). Solo escribes ahí: lo que escribas fuera de esa carpeta se descarta. Esa carpeta es de un repositorio de specs aparte, que ronin versiona: no hagas commits ni ramas. El resto de este checkout es el código del repositorio, en "${input.base}", para leerlo; los specs anteriores de este repositorio están en ${input.specDir.replace(/\/[^/]+$/, '')}/.`,
     input.instructions ?? '',
   ]
     .filter(Boolean)
@@ -180,8 +175,6 @@ export interface TurnInput {
   intro?: string;
   // A process that took up the agent's session after the last one ended.
   resumed?: boolean;
-  // The spec's pull request, once it's open: what changes goes to it.
-  pr?: { number: number; change: string };
   // The prototypes that ended since the last answer (#801, #931).
   prototypes?: SpecPrototype[];
   // What the team changed live in each prototype since the last answer (#931).
@@ -249,10 +242,6 @@ export function turnText(input: TurnInput): string {
   if (input.newKey) parts.push(keyIntro(input.key, !input.intro));
   if (input.acts && (input.intro || input.newKey)) parts.push(ACTS_TEXT);
   if (input.resumed) parts.push('(Retomas la conversación donde quedó: los archivos del spec siguen como los dejaste.)');
-  if (input.pr)
-    parts.push(
-      `(El ${input.pr.change} del spec ya está abierto, #${input.pr.number}: lo que cambies va en un commit nuevo. No digas que falta abrirlo; termina cuando alguien lo apruebe y se mergee.)`,
-    );
   if (input.discarded.length)
     parts.push(`Se descartó lo que escribiste fuera de la carpeta del spec: ${input.discarded.join(', ')}. Escribe solo dentro de la carpeta del spec.`);
   for (const p of input.prototypes ?? []) parts.push(prototypeNews(p, input.specDir ?? ''));
@@ -268,44 +257,6 @@ export function turnText(input: TurnInput): string {
   return parts.join('\n\n');
 }
 
-// What a reader who'll implement the spec finds in it, read by another
-// agent. Only what the team has to choose or what's wrong in the spec: the
-// detail the code decides (a file, a test, a line) is the implementer's,
-// and writing it down only gave the next read more to find. `earlier`: the
-// answers to the earlier reads, so a read doesn't open again what they
-// settled and only says what's new; without them, every read found another
-// layer and the spec never came out ready.
-export function readerPrompt(specDir: string, earlier: string[] = []): string {
-  return [
-    `Eres quien va a implementar un spec que escribió otra persona, y lo lees antes de que se apruebe. Está en la carpeta ${specDir}/ de este checkout: spec.md (el qué, con requisitos R1…) y design.md (el cómo, con los pull requests en que se parte). Lee los dos y el código que citan; solo lees.`,
-    'Busca solo lo que te impediría implementarlo sin preguntarle al equipo: un requisito ambiguo o sin criterio de aceptación, un comportamiento que nadie decidió, una contradicción entre los dos archivos o con el código.',
-    'No reportes lo que decides tú al escribir el código: nombres de archivos, de pruebas o de mocks, números de línea, en qué archivo va algo, cómo se arma una prueba, la redacción. El spec dice el qué y el cómo a grandes rasgos; ese detalle lo pone el pull request. Si dudas de si algo bloquea, no lo reportes.',
-    ...(earlier.length
-      ? [
-          `El spec ya se leyó ${earlier.length === 1 ? 'una vez' : `${earlier.length} veces`}, y lo que se encontró ya se atendió (abajo, las respuestas). Lo que está en Decisiones está decidido: no lo vuelvas a abrir ni lo repitas. Reporta solo lo nuevo, y solo si bloquea.`,
-          fenced('LECTURAS ANTERIORES', earlier.join('\n\n---\n\n')),
-        ]
-      : []),
-    'Responde con una lista corta, un punto por problema, cada uno empezando por [menor] (un error del spec que se arregla sin preguntarle a nadie: una contradicción, un requisito que ningún pull request cubre) o por [decisión] (alguien del equipo tiene que elegir). Si no encuentras nada, responde «Nada que objetar.». Sin introducción.',
-  ].join('\n\n');
-}
-
-// The turn that checks the spec with what the reader found, when someone
-// asked for the pull request (#931: only then, so the conversation never
-// waits for it). The pull request opens whatever it finds.
-export function checkText(input: { by: string; findings: string }): string {
-  const { by, findings } = input;
-
-  return [
-    `${by} pidió abrir el pull request del spec. Antes, revísalo:`,
-    '1. **Cobertura:** cada requisito de spec.md lo cubre algún pull request de design.md (su «Cubre: R…»), y cada pull request cubre algún requisito. Arregla lo que falte.',
-    '2. **Lo que encontró quien lo va a implementar,** entre marcas: arregla en los archivos lo [menor], y anótalo en Decisiones solo si cambia lo que hace la aplicación (no el detalle de implementación); lo que pida una [decisión] no lo decidas: déjalo en las preguntas abiertas.',
-    fenced('LECTURA', findings || 'Nada que objetar.'),
-    'El pull request se abre después de tu respuesta, quede o no algo por decidir: no lo frenes. Lo que pida una decisión déjalo en las preguntas abiertas del spec, que van en la descripción del pull request. Responde corto: qué arreglaste y, si quedan puntos abiertos, cuáles son, cuál conviene cerrar antes de mergear y por qué, con la pregunta del más importante; la conversación sigue abierta hasta el merge.',
-    'En el bloque del final agrega `"ready": true` si no queda nada que decidir o `"ready": false` si queda algo, y `"title"`: el título del pull request, en español, como el de un commit.',
-  ].join('\n\n');
-}
-
 // A section of a Markdown file by its heading (## …), without the heading; '' when it isn't there.
 export function sectionOf(markdown: string, heading: RegExp): string {
   const lines = markdown.split('\n');
@@ -317,39 +268,4 @@ export function sectionOf(markdown: string, heading: RegExp): string {
     .slice(start + 1, end < 0 ? undefined : end)
     .join('\n')
     .trim();
-}
-
-// The pull request's description, from the spec: what it is, its decisions,
-// what's still open, and the last prototype when there's one (#801).
-export function prBody(input: { summary: string; specDir: string; spec: string; prototype?: SpecPrototype | null; note?: string }): string {
-  const decisions = sectionOf(input.spec, /^decisiones/i);
-  const open = sectionOf(input.spec, /^preguntas abiertas/i);
-
-  return [
-    input.summary.trim(),
-    `El spec está en \`${input.specDir}/\`: \`spec.md\` (el qué, con los requisitos) y \`design.md\` (el cómo, con los pull requests en que se parte).`,
-    ...(decisions ? [`## Decisiones\n\n${decisions}`] : []),
-    ...(open && !/^[-*\s]*(ninguna|nada)\.?$/i.test(open) ? [`## Preguntas abiertas\n\n${open}`] : []),
-    ...(input.prototype ? [prototypeSection(input.prototype, input.specDir)] : []),
-    ...(input.note ? [input.note] : []),
-  ].join('\n\n');
-}
-
-// The prototype in the pull request's description: its file (#931), or the
-// pairs and the diff of one made on the app (#801).
-function prototypeSection(p: SpecPrototype, specDir: string): string {
-  if (p.html !== null) return ['## Prototipo', '', p.message ?? '', '', `En HTML, en \`${specDir}/assets/prototipo-${p.n}.html\`.`].join('\n');
-
-  const img = (s: SpecPrototype['shots'][number]) =>
-    `<img src="${s.url}" alt="${(s.note ?? (s.kind === 'antes' ? 'Antes' : 'Después')).replace(/"/g, "'")}" width="${s.viewport === 'mobile' ? 320 : 720}">`;
-  const lines = ['## Prototipo', '', p.message ?? p.summary ?? ''];
-  const before = p.shots.filter((s) => s.kind === 'antes');
-  const after = p.shots.filter((s) => s.kind === 'despues');
-  for (let i = 0; i < Math.max(before.length, after.length); i++) {
-    if (before[i]) lines.push('', `**Antes**${before[i].note ? `: ${before[i].note}` : ''}`, '', img(before[i]));
-    if (after[i]) lines.push('', `**Después**${after[i].note ? `: ${after[i].note}` : ''}`, '', img(after[i]));
-  }
-  if (p.patchUrl) lines.push('', `[El cambio en borrador](${p.patchUrl}), para quien lo implemente.`);
-
-  return lines.join('\n');
 }

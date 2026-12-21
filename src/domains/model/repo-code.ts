@@ -287,16 +287,6 @@ export async function mergeSpecPr(number: number): Promise<void> {
   await repo.code.merge(repo.change(number), null);
 }
 
-// The pull request ronin opens of a branch already pushed; opening it again
-// returns the one open. Its number and its URL.
-export async function openPr(input: { branch: string; base: string; title: string; body: string; draft: boolean }): Promise<{ number: number; url: string }> {
-  const repo = await activeCode();
-  const ref = await repo.code.openChange({ project: repo.project, ...input, body: signedFor(repo.code, input.body) });
-  const opened = await repo.code.getChange(ref);
-
-  return { number: opened.number, url: opened.url };
-}
-
 // Whether the account is the connection's own: ronin's. Without an identity
 // of its own, the configured login.
 function isRonin(code: { actor: Actor }, who: IdentityRef | null): boolean {

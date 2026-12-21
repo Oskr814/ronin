@@ -20,7 +20,7 @@ import type { ActionId } from '@apps/api/dashboard/items/types.js';
 const everyNameIsThePages: ChatActionId extends ActionId | WorkspaceActionId ? true : false = true;
 
 const CHAT_IDS = [...new Set(CHAT_ACTION_NAMES.flatMap((name) => CHAT_ACTION_OF[name]?.action ?? []))];
-const OTHERS: ActionId[] = ['discard-writes', 'live-edit', 'spec-pr'];
+const OTHERS: ActionId[] = ['discard-writes', 'live-edit'];
 
 // The lists that tell whether a name follows its own id: none, each id alone,
 // each pair, all but one and all. Not every list there could be: those are

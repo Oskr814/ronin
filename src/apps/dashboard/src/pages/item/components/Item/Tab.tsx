@@ -1,3 +1,4 @@
+import { specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 import { Suspense, type MutableRefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
@@ -46,7 +47,7 @@ export function Tab({
   // A live edit session's changes (#752), or the PR's.
   const source = useFilesSource(v.item);
   // One of its PR's commits, or the ones not sent yet (#946).
-  const commits = useCommits(v.item.id, v.doc === 'files' && Boolean(v.detail?.data?.pr));
+  const commits = useCommits(v.item.id, v.doc === 'files' && Boolean(v.detail?.data?.pr) && !specOwnFiles(v.item, v.detail?.data));
   const commit = useChosenCommit(v.item.id, commits.data);
   if (!d)
     return (
@@ -70,7 +71,7 @@ export function Tab({
     </div>
   );
   if (cur === 'spec') body = <SpecDraft item={v.item} parts={<Slices item={v.item} />} />;
-  else if (cur === 'files' && !d.pr && v.item.spec) body = <SpecFiles item={v.item} />;
+  else if (cur === 'files' && ((!d.pr && v.item.spec) || specOwnFiles(v.item, d))) body = <SpecFiles item={v.item} />;
   else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
   else if (cur === 'files' && commit && commits.data) body = <CommitFiles item={v.item} view={commits.data} refName={commit} />;
   else if (cur === 'files')

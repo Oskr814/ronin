@@ -273,26 +273,4 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(state).toMatchObject({ edits: false, closed: true });
     expect(refused.status).toBe(409);
   });
-
-  it('refuse the pull request of a spec in the specs git, which is approved from its conversation', async () => {
-    // Arrange
-    const started = (await (await call('/', json({ item: `${REPO}#46` }))).json()) as { session: { id: string } };
-    const id = started.session.id;
-    const { updateSession } = await import('@domains/spec/store.js');
-
-    // Act
-    const early = await call(`/${id}/pr`, { method: 'POST' });
-    await updateSession(db!, id, {
-      status: 'idle',
-      files: [{ path: 'docs/ronin/specs/x/spec.md', status: 'added', additions: 3, deletions: 0, patch: '', changedIn: 2 }],
-    });
-    const asked = await call(`/${id}/pr`, { method: 'POST' }, 'luis-qa');
-
-    // Assert
-    expect(early.status).toBe(409);
-    expect(asked.status).toBe(409);
-    expect(await asked.json()).toEqual({ error: 'este spec no abre un pull request: se aprueba desde su conversación' });
-    const read = (await (await call(`/${id}`, { method: 'GET' })).json()) as { session: Record<string, unknown> };
-    expect(read.session).toMatchObject({ prState: null, prRequestedBy: null });
-  });
 });

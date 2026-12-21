@@ -30,8 +30,8 @@ import { issueTextOf } from './issue.js';
 import { claimStart, getSession, hasQueued, SPEC_EVENT, updateSession, type SpecSession } from './store.js';
 import { introOf } from './turn.js';
 import { homeDirFor } from './paths.js';
-import { readOnce } from './reader.js';
 import { cleanUp } from './cleanup.js';
+import { migrateLegacySpec } from './migrate.js';
 import { readyCheckout } from './checkout.js';
 import { opsOf } from './ops.js';
 import type { LocalSpec } from './local.js';
@@ -65,9 +65,11 @@ runWorker(`spec ${request.session}`, async () => {
 });
 
 async function serve(db: Db, row: SpecSession): Promise<void> {
+  // One of before #1141 that the script didn't move yet: moved now, and it goes on.
+  if (!row.specRepo) row = await migrated(db, row);
   let checkout: LiveCheckout;
   let base: string;
-  let local: LocalSpec | null;
+  let local: LocalSpec;
   try {
     ({ checkout, base, local } = await readyCheckout(db, row));
   } catch (error) {
@@ -94,15 +96,7 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
   }
 }
 
-async function converse(
-  db: Db,
-  row: SpecSession,
-  checkout: LiveCheckout,
-  base: string,
-  home: string,
-  acting: ChatActions,
-  local: LocalSpec | null,
-): Promise<void> {
+async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: string, home: string, acting: ChatActions, local: LocalSpec): Promise<void> {
   const agent = new TurnAgent(
     {
       cwd: checkout.dir,
@@ -123,10 +117,9 @@ async function converse(
     undefined,
     { idleMs: IDLE_MS },
   );
-  const reader = (prompt: string) => readOnce({ cwd: checkout.dir, user: checkout.user, label: `spec ${row.issueKey} (lectura)` }, prompt);
   // The prototypes, in HTML, by an agent of their own (#931).
   let prototyper: SpecPrototyper | null = null;
-  const ops = opsOf(db, checkout, base, row, home, reader, (n) => prototyper?.request(n), local);
+  const ops = opsOf(db, checkout, row, home, (n) => prototyper?.request(n), local);
   prototyper = new SpecPrototyper({
     db,
     session: row,
@@ -218,6 +211,16 @@ async function converse(
   }
 }
 
+async function migrated(db: Db, row: SpecSession): Promise<SpecSession> {
+  try {
+    await migrateLegacySpec(db, row);
+  } catch (error) {
+    log.error(`spec ${row.issueKey}: no se pudo migrar al git de specs`, error);
+  }
+
+  return (await getSession(db, row.id)) ?? row;
+}
+
 async function introFor(db: Db, row: SpecSession): Promise<string> {
   const [issue, instructions] = await Promise.all([issueTextOf(db, row), workspaceInstructions('write-spec')]);
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
@@ -227,10 +230,8 @@ async function introFor(db: Db, row: SpecSession): Promise<string> {
     issue,
     appName: row.appName,
     specDir: row.specDir,
-    branch: row.branch,
     base,
     instructions: instructions.line,
-    local: row.specRepo !== null,
   });
 }
 
