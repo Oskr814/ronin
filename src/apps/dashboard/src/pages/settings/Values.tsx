@@ -1,14 +1,10 @@
-import { TIER_NAME } from './tiers.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { typeName } from '@apps/dashboard/src/lib/runs.js';
 import { Fixed, onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
-import { settings, word, type AgentModel, type Page, type Setting, type Task, type Value } from './model.js';
-import { EffortSelect, ModelSelect, modelName, staleModels } from './components/Models/ModelSelect.js';
+import { settings, word, type Page, type Setting, type Value } from './model.js';
 
-// The sections made of settings (General, Exploración, Previews, and the
-// task types' models in Integraciones):
+// The sections made of settings (General, Exploración, Previews):
 // each one's value is the dashboard's or the default (#840: .env doesn't set
 // them), and saving one takes effect right away, without restarting.
 
@@ -109,97 +105,6 @@ export function General({ d }: { d: Page }) {
         {row('tick.concurrency')}
       </Sec>
       <Sec title="Chat con ronin">{row('chat.maxLive')}</Sec>
-    </>
-  );
-}
-
-function TaskRow({ t, models }: { t: Task; models: AgentModel[] | null | undefined }) {
-  const shell = useShell();
-  const queryClient = useQueryClient();
-  const change = useChange();
-  const fallback = (def: string | null, name = def) => (def ? `${name} (por defecto)` : `Nivel ${TIER_NAME[t.tier].toLowerCase()}`);
-  const save = (field: 'model' | 'effort') => (value: string | null) =>
-    change(async () => {
-      const { tareas } = (await ok(client.api.settings.tasks.$post({ json: { task: t.task, [field]: value } }))) as { tareas: Task[] };
-      queryClient.setQueryData<Page>(['settings'], (p) => p && { ...p, tareas });
-      shell.toast('Guardado. Vale desde la próxima corrida.');
-    });
-  return (
-    <tr>
-      <td>
-        {typeName(t.task)}
-        <small className="mono">{t.task}</small>
-      </td>
-      <td>{TIER_NAME[t.tier]}</td>
-      <td>
-        <ModelSelect
-          models={models}
-          value={t.model}
-          empty={fallback(t.defaultModel, t.defaultModel ? modelName(models, t.defaultModel) : null)}
-          label={`Modelo de ${t.task}`}
-          onChange={(value) => void save('model')(value)}
-          data-ajtask={t.task}
-          data-f="model"
-        />
-      </td>
-      <td>
-        <EffortSelect
-          models={models}
-          model={t.model || t.defaultModel || ''}
-          value={t.effort}
-          empty={fallback(t.defaultEffort)}
-          label={`Esfuerzo de ${t.task}`}
-          onChange={(value) => void save('effort')(value)}
-          data-ajtask={t.task}
-          data-f="effort"
-        />
-      </td>
-    </tr>
-  );
-}
-
-// The task types' own models, in Integraciones → Claude (#501; it was the
-// section Agentes). Each run reads them when it starts. The model of each
-// level is the workspace's (Ajustes → Workspaces). `models`: the account's
-// (#1019), what the selectors offer; without them, ronin's names.
-export function AgentModels({ d, models }: { d: Page; models?: AgentModel[] | null }) {
-  const stale = staleModels(
-    models,
-    d.tareas.map((t) => t.model),
-  );
-  return (
-    <>
-      <details className="aj-sec aj-adv" open={stale.length > 0 || undefined}>
-        <summary>
-          <h2>Avanzado: por tipo de tarea</h2>
-        </summary>
-        <p className="aj-d">
-          Cada tarea corre con el modelo de su nivel, que elige cada workspace en <SectionLink to="workspaces">Workspaces</SectionLink>. Aquí se le puede dar
-          uno propio, que gana sobre su nivel. Un repositorio puede tener los suyos en <SectionLink to="repos">Repositorios</SectionLink>.
-        </p>
-        {stale.length ? (
-          <div className="int-missing" role="status">
-            Un tipo de tarea tiene un modelo que ya no está en la cuenta, según Claude: {stale.join(', ')}. Elige otro.
-          </div>
-        ) : null}
-        <div className="aj-card">
-          <table className="aj-tbl aj-tasks">
-            <thead>
-              <tr>
-                <th>Tarea</th>
-                <th>Nivel</th>
-                <th>Modelo</th>
-                <th>Esfuerzo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.tareas.map((t) => (
-                <TaskRow key={t.task} t={t} models={models} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
     </>
   );
 }

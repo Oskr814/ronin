@@ -163,33 +163,19 @@ describe('loadRepos', () => {
     await expect(loadRepos()).rejects.toThrow('tiene el repositorio "a/b" duplicado');
   });
 
-  it('keeps a valid agent block and rejects a malformed one', async () => {
-    const agent = { model: 'sonnet', effort: '', models: { 'external-review': 'opus' } };
-    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent }]));
-    expect((await loadRepos())[0].agent).toEqual(agent);
-
-    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { modle: 'sonnet' } }]));
-    await expect(loadRepos()).rejects.toThrow(/campos desconocidos: modle/);
-
-    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { models: { 'fix-review': 3 } } }]));
-    await expect(loadRepos()).rejects.toThrow(/agent\.models/);
-  });
-
-  // The workspace's levels (#739) reach the entry as agent.tiers: a saved
-  // level can't leave every request on a 500.
-  it('keeps the fast and normal levels and rejects a malformed one', async () => {
-    const agent = { tiers: { fast: { model: 'sonnet' }, normal: { effort: 'high' } } };
+  // #1137: a repo's block keeps its reviewers' model; what it had before
+  // (its own models and levels) went to its workspace and isn't read.
+  it("keeps an agent block's reviewers' model and its workspace's levels, and rejects a malformed one", async () => {
+    const agent = { model: 'sonnet', tiers: { fast: { model: 'haiku' } }, reviewWorkerModel: 'haiku', level: 'advanced', tasks: { plan: 'fast' } };
     writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent }]));
 
-    const loaded = await loadRepos();
+    expect((await loadRepos())[0].agent).toEqual({ reviewWorkerModel: 'haiku', level: 'advanced', tasks: { plan: 'fast' } });
 
-    expect(loaded[0].agent).toEqual(agent);
+    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { level: 'turbo' } }]));
+    await expect(loadRepos()).rejects.toThrow(/agent\.level/);
 
-    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { tiers: { slow: {} } } }]));
-    await expect(loadRepos()).rejects.toThrow(/nivel desconocido: slow/);
-
-    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { tiers: { fast: { model: 3 } } } }]));
-    await expect(loadRepos()).rejects.toThrow(/agent\.tiers\.fast\.model/);
+    writeFile(reposConfigPath, JSON.stringify([{ productRepo: 'a/b', productRepoPath: '/tmp/a', agent: { reviewWorkerModel: 3 } }]));
+    await expect(loadRepos()).rejects.toThrow(/agent\.reviewWorkerModel/);
   });
 
   // #508: the API fallback is gone. A configuration that still has it loads

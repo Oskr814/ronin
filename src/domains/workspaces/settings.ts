@@ -1,22 +1,11 @@
 import { claudeModel } from '@platform/integrations/claude/model-name.js';
-import { tierOf } from '@platform/config/tiers.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { linearKey, teamPeople, teamPeopleById } from '@platform/linear/linear-api.js';
 import { linearKeyEnv } from '@platform/linear/key-env.js';
 import { getDb } from '@platform/db/db.js';
-import {
-  applySettings,
-  EFFORTS,
-  invalidValue,
-  MODELS,
-  settingDef,
-  settingsView,
-  TASK_TYPES,
-  type SettingsFile,
-  type SettingValue,
-} from '@platform/config/settings.js';
+import { applySettings, EFFORTS, invalidValue, MODELS, settingDef, settingsView, type SettingValue } from '@platform/config/settings.js';
 import {
   recordChange,
   readSettingsLog as readRegistroStore,
@@ -25,12 +14,10 @@ import {
   updateSettings,
   type SettingsLogEntry,
 } from '@platform/config/settings-store.js';
-import { taskDefaultEffort, taskDefaultModel } from '@platform/config/config.js';
 import { sendMail } from '@platform/notify/notifier.js';
 import { notificationsOf } from '../access/users.js';
 import { profileOf } from '../access/profile.js';
 import { readMember } from '../access/team-store.js';
-import { anyModelChoices } from './agent-models.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
@@ -141,7 +128,6 @@ export async function settingsPageView(login: string, admin: boolean, entries: R
     ...(admin
       ? {
           valores: settingsView(await currentSettings()),
-          tareas: tasksView(await currentSettings()),
           fixed: { previewPortRange: config.previewPortRange, runnerId: config.runnerId, githubLogin: config.githubLogin },
           agente: { models: MODELS, efforts: EFFORTS, model: claudeModel(config.agentModel), effort: config.agentEffort },
           portal: { url: config.portal.url },
@@ -162,20 +148,6 @@ const SECTION: Record<string, string> = {
   preview: 'Previews',
 };
 const sectionOf = (key: string) => SECTION[key.split('.')[0]] ?? 'General';
-
-// Per task type: what's chosen here, and what it'd be without it.
-function tasksView(file: SettingsFile) {
-  return TASK_TYPES.map((task) => ({
-    task,
-    // Its level (#739): what it runs with when nothing more specific says.
-    tier: tierOf(task),
-    model: file.tasks?.[task]?.model ?? '',
-    effort: file.tasks?.[task]?.effort ?? '',
-    // A size of ronin's, in the Claude page's names (#1048).
-    defaultModel: claudeModel(taskDefaultModel(task)) ?? null,
-    defaultEffort: taskDefaultEffort(task) ?? null,
-  }));
-}
 
 // POST /api/settings/values: saves one, applies it to this process's config
 // right away, and records it.
@@ -211,40 +183,6 @@ export async function setValue(login: string, body: Record<string, unknown>): Pr
 // GET /api/settings/log: the last ones, newest first.
 export function readSettingsLog(): Promise<SettingsLogEntry[]> {
   return readRegistroStore();
-}
-
-// POST /api/settings/tasks { task, model?, effort? }: a task type's own model
-// or effort; null goes back to its level's (Ajustes → Workspaces) or its default.
-export async function setTask(login: string, body: Record<string, unknown>): Promise<unknown> {
-  const task = typeof body.task === 'string' ? body.task : '';
-  if (!TASK_TYPES.includes(task)) throw new SettingsError('Ese tipo de tarea no existe.');
-  const changes: Array<{ what: string; from: string; to: string }> = [];
-  // A task type runs in every workspace: any account's models (#1019), ronin's names until one is read.
-  const choices = await anyModelChoices();
-  await updateSettings(login, (file) => {
-    const tasks = { ...(file.tasks ?? {}) };
-    const choice = { ...(tasks[task] ?? {}) };
-    for (const [field, allowed] of [
-      ['model', choices.models],
-      ['effort', choices.efforts],
-    ] as const) {
-      if (body[field] === undefined) continue;
-      const value = body[field] === null ? '' : String(body[field]);
-      if (value && !allowed.includes(value)) throw new SettingsError(field === 'model' ? 'Ese modelo no existe.' : 'Ese esfuerzo no existe.');
-      const before = choice[field] ?? '';
-      if (value) choice[field] = value;
-      else delete choice[field];
-      if (before !== value)
-        changes.push({ what: `Agentes · ${task} · ${field === 'model' ? 'modelo' : 'esfuerzo'}`, from: before || 'sin elegir', to: value || 'sin elegir' });
-    }
-    if (Object.keys(choice).length) tasks[task] = choice;
-    else delete tasks[task];
-    file.values ??= {};
-    file.tasks = tasks;
-  });
-  applySettings(config as unknown as Record<string, unknown>, await currentSettings());
-  for (const change of changes) await record({ login, ...change });
-  return { tareas: tasksView(await currentSettings()) };
 }
 
 // GET /api/settings/connections, Ajustes → Instalación: what ronin itself

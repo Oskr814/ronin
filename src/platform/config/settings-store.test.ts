@@ -13,7 +13,7 @@ const entry = (n: number) => ({
 
 // Ajustes in Postgres (#235, stage 2; only there since #831).
 describe('settings-store', () => {
-  const db = useTestDb(['settings', 'task_settings', 'settings_log']);
+  const db = useTestDb(['settings', 'settings_log']);
 
   it('reads nothing changed at first, then what was saved, and forgets what was taken out', async () => {
     expect(await readSettings()).toEqual({ values: {} });
@@ -21,19 +21,15 @@ describe('settings-store', () => {
       file.values['portal.dailyLimit'] = 7;
       file.values['explore.timezone'] = 'America/Tegucigalpa';
       file.values['preview.prepareData'] = false;
-      file.tasks = { 'fix-issue': { model: 'sonnet' }, spike: { effort: 'low' } };
     });
     expect(await readSettings()).toEqual({
       values: { 'portal.dailyLimit': 7, 'explore.timezone': 'America/Tegucigalpa', 'preview.prepareData': false },
-      tasks: { 'fix-issue': { model: 'sonnet' }, spike: { effort: 'low' } },
     });
     await updateSettings('persona', (file) => {
       delete file.values['portal.dailyLimit'];
-      file.tasks = { 'fix-issue': { model: 'haiku', effort: 'high' } };
     });
     const after = await readSettings();
     expect(after.values).toEqual({ 'explore.timezone': 'America/Tegucigalpa', 'preview.prepareData': false });
-    expect(after.tasks).toEqual({ 'fix-issue': { model: 'haiku', effort: 'high' } });
   });
 
   it('changes nothing when the change throws', async () => {

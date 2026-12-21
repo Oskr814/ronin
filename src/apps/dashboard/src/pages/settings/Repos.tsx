@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { Agents } from './components/Repo/Agents.js';
 import { AppCard } from './components/Repo/AppCard.js';
 import { Crumbs } from './components/Repo/Crumbs.js';
 import { Deploys } from './components/Repo/Deploys.js';
@@ -328,8 +327,6 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
         />
       </Sec>
       <Deploys repo={repo} r={r} w={w} save={save} />
-      {/* In a workspace, its Claude page has them (#713). */}
-      {workspace ? null : <Agents d={d} r={r} save={save} />}
     </>
   );
 }

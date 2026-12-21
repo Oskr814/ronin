@@ -221,6 +221,28 @@ export interface ClaudeAccountProfilesTable {
   read_at: ColumnType<Date, string, string>;
 }
 
+// ronin's levels (#1137) in each agent account: the model and effort of each.
+export interface AgentLevelsTable {
+  integration: string;
+  account: string;
+  level: string;
+  model: string;
+  effort: string | null;
+  updated_by: string;
+  updated_at: Stamp;
+}
+
+// A workspace's exceptions (#1137): a task type that runs with another level
+// when an agent runs it. A null level takes away the one ronin gives it.
+export interface TaskLevelsTable {
+  workspace_id: string;
+  integration: string;
+  task_type: string;
+  level: string | null;
+  updated_by: string;
+  updated_at: Stamp;
+}
+
 export interface AgentModelsTable {
   integration: string;
   account: string;
@@ -902,6 +924,8 @@ export interface WorkspacesTable {
   // The model and effort of its runs (#713), over the general ones: with
   // Claude, and under `codex`, with Codex, in its models (#1019).
   agent: ColumnType<AgentLevels & { codex?: AgentLevels }, string | undefined, string>;
+  // The level its tasks run with (#1137), save the exceptions (task_levels).
+  default_level: ColumnType<string, string | undefined, string>;
   created_at: Created;
 }
 
@@ -1212,6 +1236,8 @@ export interface Database {
   claude_usage_history: ClaudeUsageHistoryTable;
   quotas: QuotasTable;
   agent_models: AgentModelsTable;
+  agent_levels: AgentLevelsTable;
+  task_levels: TaskLevelsTable;
   claude_account_profiles: ClaudeAccountProfilesTable;
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;

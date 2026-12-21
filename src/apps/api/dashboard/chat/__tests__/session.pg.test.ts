@@ -84,8 +84,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the person's choice for their session of th
     expect(res.status).toBe(200);
     expect(chosen).toEqual({ conversation: view.id, session: expect.objectContaining({ mode: 'ask', model: 'haiku', effort: 'high' }) });
     expect(view.session).toMatchObject({ model: 'haiku', effort: 'high' });
-    // ronin's default, by Claude's name.
-    expect(theirs.session.model).toBe('opus');
+    // ronin's level for the chat (#1137), Equilibrado, by Claude's name.
+    expect(theirs.session.model).toBe('sonnet');
   });
 
   it("changes the effort alone, and keeps it when the new model takes it, or else the model's own", async () => {

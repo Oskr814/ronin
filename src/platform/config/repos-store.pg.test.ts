@@ -50,9 +50,11 @@ if (TEST_DATABASE_URL) {
     expect(repos).toEqual([entry('acme/tienda', { concurrency: 2 })]);
   });
 
-  // #713: each repo runs on its workspace's agent, with its model and effort.
-  it("runs each repo on its workspace's default agent, with the workspace's model and effort over its own", async () => {
-    await seed([entry('acme/tienda', { claudeConfigDir: '/claude/acme', agent: { model: 'haiku', effort: 'low' } }), entry('acme/web')]);
+  // #713, #1137: each repo runs on its workspace's agent, with the workspace's
+  // level and exceptions in that account's levels; of its own block, only its reviewers' model.
+  it("runs each repo on its workspace's default agent, with its levels and exceptions", async () => {
+    // Arrange
+    await seed([entry('acme/tienda', { claudeConfigDir: '/claude/acme', agent: { reviewWorkerModel: 'haiku' } }), entry('acme/web')]);
     const { id: agent } = await db
       .insertInto('connections')
       .values({
@@ -64,18 +66,36 @@ if (TEST_DATABASE_URL) {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    await db
+    const { id: workspace } = await db
       .updateTable('workspaces')
-      .set({ default_agent_connection_id: agent, agent: JSON.stringify({ model: 'opus' }) })
+      .set({ default_agent_connection_id: agent, default_level: 'advanced' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('agent_levels')
+      .values({ integration: 'claude', account: 'equipo', level: 'advanced', model: 'opus', effort: 'high', updated_by: 'test' })
+      .execute();
+    await db
+      .insertInto('task_levels')
+      .values({ workspace_id: workspace, integration: 'claude', task_type: 'plan', level: 'fast', updated_by: 'test' })
+      .execute();
+    await db
+      .insertInto('task_levels')
+      .values({ workspace_id: workspace, integration: 'codex', task_type: 'plan', level: 'ultra', updated_by: 'test' })
       .execute();
 
+    // Act
     const repos = await loadRepos();
 
+    // Assert
+    const levels = { level: 'advanced', levels: { advanced: { model: 'opus', effort: 'high' } }, tasks: { plan: 'fast' } };
     expect(repos.map((r) => [r.productRepo, r.claudeConfigDir, r.agent])).toEqual([
-      ['acme/tienda', '/claude/equipo', { model: 'opus', effort: 'low' }],
-      ['acme/web', '/claude/equipo', { model: 'opus' }],
+      ['acme/tienda', '/claude/equipo', { reviewWorkerModel: 'haiku', ...levels }],
+      ['acme/web', '/claude/equipo', levels],
     ]);
-    await db.updateTable('workspaces').set({ default_agent_connection_id: null, agent: '{}' }).execute();
+    await db.deleteFrom('task_levels').execute();
+    await db.deleteFrom('agent_levels').execute();
+    await db.updateTable('workspaces').set({ default_agent_connection_id: null, default_level: 'balanced' }).execute();
     await db.deleteFrom('connections').where('id', '=', agent).execute();
   });
 

@@ -2,7 +2,6 @@ import { sql } from 'kysely';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { Querier } from '@domains/model/work/types.js';
 import { missingWorkspace, workspaceBySlug } from '@platform/integrations/registry/credentials.js';
-import type { AgentLevels } from '@platform/db/schema.js';
 
 // The workspaces of an installation (#501, the plan of 15 Nov): each one
 // with its repos and its integrations by role, so one installation serves
@@ -29,9 +28,6 @@ export interface WorkspaceView {
   repos: string[];
   // `account`: the account it is (Claude's or Codex's, `integration`), for the dashboard to match its card.
   agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
-  // The model and effort of its runs (#713), the deep level's, and its fast
-  // and normal levels' (#739); none: the general ones.
-  agent: AgentLevels & { codex?: AgentLevels };
   issues: string | null;
   code: string | null;
 }
@@ -65,7 +61,6 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     agents: agents
       .filter((a) => a.workspace_id === w.id)
       .map((a) => ({ id: a.id, name: a.name, integration: a.integration, account: a.account, default: a.id === w.default_agent_connection_id })),
-    agent: w.agent ?? {},
     issues: nameOf(w.issues_connection_id),
     code: nameOf(w.code_connection_id),
   }));
@@ -289,57 +284,6 @@ export async function setDefaultAgent(db: Querier, slug: string, connectionId: s
     );
   });
   return true;
-}
-
-// The model and effort of a workspace's runs (#713); null takes one back to
-// the general. `kind`: the agent they're for (#1019): Claude's at the top,
-// Codex's under `codex`, each in its own models, so changing the default
-// agent doesn't hand one the other's.
-export async function setWorkspaceAgentSettings(
-  db: Querier,
-  slug: string,
-  change: { model?: string | null; effort?: string | null; tiers?: Partial<Record<'fast' | 'normal', { model?: string | null; effort?: string | null }>> },
-  by: string,
-  kind: 'claude' | 'codex' = 'claude',
-): Promise<{ before: AgentLevels; after: AgentLevels }> {
-  const workspace = await need(db, slug);
-  const stored = (await db.selectFrom('workspaces').select('agent').where('id', '=', workspace.id).executeTakeFirstOrThrow()).agent ?? {};
-  const { codex, ...claude } = stored;
-  const before: AgentLevels = (kind === 'codex' ? codex : claude) ?? {};
-  const after: AgentLevels = { ...before, ...(before.tiers ? { tiers: { ...before.tiers } } : {}) };
-  for (const key of ['model', 'effort'] as const) {
-    if (change[key] === undefined) continue;
-    if (change[key] === null) delete after[key];
-    else after[key] = change[key];
-  }
-  for (const [tier, choice] of Object.entries(change.tiers ?? {}) as Array<['fast' | 'normal', { model?: string | null; effort?: string | null }]>) {
-    const now = { ...(after.tiers?.[tier] ?? {}) };
-    for (const key of ['model', 'effort'] as const) {
-      if (choice[key] === undefined) continue;
-      if (choice[key] === null) delete now[key];
-      else now[key] = choice[key];
-    }
-    const tiers = { ...(after.tiers ?? {}) };
-    if (Object.keys(now).length) tiers[tier] = now;
-    else delete tiers[tier];
-    if (Object.keys(tiers).length) after.tiers = tiers;
-    else delete after.tiers;
-  }
-  const codexAfter = kind === 'codex' ? after : codex;
-  const saved = { ...(kind === 'codex' ? claude : after), ...(codexAfter && Object.keys(codexAfter).length ? { codex: codexAfter } : {}) };
-  await db.transaction().execute(async (trx) => {
-    await trx
-      .updateTable('workspaces')
-      .set({ agent: JSON.stringify(saved) })
-      .where('id', '=', workspace.id)
-      .execute();
-    await recordEvent(
-      trx,
-      { source: SOURCE },
-      { entity: { type: 'workspace', id: workspace.id }, kind: 'workspace.agent_settings', payload: { by, ...saved } },
-    );
-  });
-  return { before, after };
 }
 
 // An agent of the installation in or out of a workspace. Out, it stops being

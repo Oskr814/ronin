@@ -36,17 +36,13 @@ describe('applySettings', () => {
     expect(config.portal.dailyLimit).toBe(5);
   });
 
-  it('ignores a key that is no longer a setting, and keeps only valid task choices', () => {
+  it('ignores a key that is no longer a setting', () => {
     const config: Record<string, unknown> = { dashboard: {}, portal: {} };
 
-    applySettings(config, {
-      values: { 'agent.model': 'haiku', 'retry.e2e': 9 },
-      tasks: { plan: { model: 'sonnet', effort: 'nope' }, inventada: { model: 'opus' } },
-    });
+    applySettings(config, { values: { 'agent.model': 'haiku', 'retry.e2e': 9 } });
 
     expect(config).not.toHaveProperty('agentModel');
     expect(config).not.toHaveProperty('e2eRetryLimit');
-    expect(config.taskOverrides).toEqual({ plan: { model: 'sonnet' } });
   });
 });
 

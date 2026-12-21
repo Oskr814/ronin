@@ -2,7 +2,7 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { loadRepos } from '@platform/config/repos.js';
-import { settingsPageView, connectionsView, readSettingsLog, setTask, setValue, testMail } from './settings.js';
+import { settingsPageView, connectionsView, readSettingsLog, setValue, testMail } from './settings.js';
 import {
   chooseGithubIssues,
   chooseLinearIssues,
@@ -31,7 +31,6 @@ import {
   removeWorkspace,
   removeWorkspaceClaude,
   workspaceAgent,
-  workspaceAgentSettings,
   workspacesView,
 } from './manage.js';
 import {
@@ -45,6 +44,7 @@ import {
 } from './codex-accounts.js';
 import { accountsView, probeAccountQuota, removeAccountToken, setAccountToken } from './claude-accounts.js';
 import { agentModelsView, askAgentModels } from './agent-models.js';
+import { modelsPageView, setAgentLevel, setTaskLevel, setWorkspaceLevel } from './model-levels.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
@@ -99,7 +99,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/codex/login     { account }: `codex login --device-auth` for its Codex (#1019, workspaces/codex-accounts.ts)
 //   POST /workspaces/<slug>/codex           { account }: a Codex account already signed in; …/codex/remove takes it out
 //   GET  /codex                   the installation's Codex accounts; GET|POST /codex/<account>/login[/cancel], POST /codex/<account>/quota
-//   POST /workspaces/<slug>/agent           { agent?, model?, effort?, tiers? }: its runs' (#713), null for the general; agent 'codex': with Codex (#1019)
+//   GET|POST /workspaces/<slug>/models      its Agente y modelos (#1137): its level; POST …/models/task an exception (workspaces/model-levels.ts)
 //   GET  /workspaces/<slug>/skills          ronin's skills and the workspace's instructions for each, every version (#739); POST { skill, text } adds one
 //   GET|POST /workspaces/<slug>/autonomy  its Autonomía (#739): develop/autonomy/routes.ts, mounted next to these
 //   GET  /workspaces/<slug>/access          its Acceso: access/routes.ts, mounted next to these
@@ -113,8 +113,8 @@ const inWorkspace = zValidator(
 //   POST /accounts/<account>/token/remove   takes it out
 //   GET  /models                  the models of each agent account (#1019, workspaces/agent-models.ts)
 //   POST /models/<integration>/<account>    asks an account's models again
+//   POST /models/<integration>/<account>/levels  { level, model, effort? }: a level of the account (#1137)
 //   Usuarios, Mi perfil, the person's emails and «Mis cuentas»: access/routes.ts, mounted next to these
-//   POST /tasks                   a task type's model and effort
 //   POST /values                  one setting's value
 // Each body is checked by its service, which says what's wrong in words.
 
@@ -231,8 +231,12 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/skills', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await saveSkillInstruction(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )
-      .post('/workspaces/:slug/agent', workspaces, onlyJson, json(), anyObject(), async (c) =>
-        c.json(await workspaceAgentSettings(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      .get('/workspaces/:slug/models', workspaces, async (c) => c.json(await modelsPageView(c.req.param('slug') ?? ''), 200))
+      .post('/workspaces/:slug/models', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setWorkspaceLevel(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
+      )
+      .post('/workspaces/:slug/models/task', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setTaskLevel(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )
       .post('/workspaces/:slug/agents', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await workspaceAgent(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
@@ -266,8 +270,9 @@ export function settingsRoutes() {
       .post('/models/:integration/:account', accounts, onlyJson, async (c) =>
         c.json(await askAgentModels(c.env.session.login, c.req.param('integration'), c.req.param('account')), 200),
       )
-
-      .post('/tasks', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setTask(c.env.session.login, c.req.valid('json')), 200))
+      .post('/models/:integration/:account/levels', workspaces, onlyJson, json(), anyObject(), async (c) =>
+        c.json(await setAgentLevel(c.env.session.login, c.req.param('integration'), c.req.param('account'), c.req.valid('json')), 200),
+      )
       .post('/values', onlyJson, json(), anyObject(), settings, async (c) => c.json(await setValue(c.env.session.login, c.req.valid('json')), 200))
   );
 }

@@ -83,27 +83,23 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
     expect(Object.keys((await file())[0].portal.apps)).toEqual(['tienda']);
   });
 
-  it('turns nightly exploration, deploys, Linear and the agents on and off', async () => {
+  it('turns nightly exploration, deploys and Linear on and off', async () => {
     await edit({ app: { id: 'backoffice', explore: true } });
     await edit({ deploy: { on: true, selective: true } });
     await edit({ linear: 'LINEAR_API_KEY_NORTHWIND' });
     await edit({ app: { id: 'backoffice', project: 'Mejoras de backoffice' } });
-    await edit({ agent: { model: 'sonnet' } });
     expect((await file())[0]).toMatchObject({
       explore: ['backoffice'],
       deploy: { selective: true },
       linear: { apiKeyEnv: 'LINEAR_API_KEY_NORTHWIND', explorationProject: { backoffice: 'Mejoras de backoffice' } },
-      agent: { model: 'sonnet' },
     });
     await edit({ app: { id: 'backoffice', explore: false } });
     await edit({ deploy: { on: false } });
     await edit({ linear: null });
-    await edit({ agent: { model: null } });
     const sc = (await file())[0];
     expect(sc.explore).toBeUndefined();
     expect(sc.deploy).toBeUndefined();
     expect(sc.linear).toBeUndefined();
-    expect(sc.agent).toBeUndefined();
   });
 
   it('turns the bitácora off in the portal and on in the previews, app by app (#437)', async () => {
@@ -170,7 +166,6 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
   it("refuses what isn't valid, and writes nothing then", async () => {
     const before = await file();
     await expect(edit({ linear: 'LINEAR_API_KEY_NO_EXISTE' })).rejects.toThrow(/no está en .env/);
-    await expect(edit({ agent: { model: 'gpt' } })).rejects.toThrow(/modelo/);
     await expect(edit({ baseRef: 'rama con espacios' })).rejects.toThrow(/rama base/);
     await expect(edit({ notifyTo: ['ana@x.com', 'otro@x.com'] })).rejects.toThrow(/solo se quitan/);
     await expect(editRepo('jefa', 'otro/repo', { baseRef: 'x' }, await loadRepos())).rejects.toThrow(/no está en ronin/);

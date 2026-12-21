@@ -127,13 +127,3 @@ export function codexLevelChoices(list: readonly AgentModel[] | null | undefined
 
   return { models: list.map((m) => m.value), efforts: efforts.length ? efforts : CODEX_EFFORTS };
 }
-
-// Several accounts' together (a choice that isn't any one account's: a task type's).
-export function anyChoices(lists: Array<{ integration: string; models: readonly AgentModel[] }>): ModelChoices {
-  const read = lists.filter((l) => l.models.length > 0);
-  if (!read.length) return { models: MODELS, efforts: EFFORTS };
-
-  const each = read.map((l) => modelChoices(l.integration, l.models));
-
-  return { models: [...new Set(each.flatMap((c) => c.models))], efforts: [...new Set(each.flatMap((c) => c.efforts))] };
-}

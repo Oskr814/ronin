@@ -26,9 +26,6 @@ export type SettingValue = number | boolean | string;
 // (domains/workspaces/agent-models.ts), and here only that it's a name.
 export const MODELS = ['opus', 'sonnet', 'haiku'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const MODEL_NAME = /^[A-Za-z0-9][\w.:[\]-]{0,99}$/;
-// Every effort an agent takes: Claude's, and Codex's (none, minimal).
-const ANY_EFFORT = ['none', 'minimal', ...EFFORTS];
 
 const validTimezone = (value: string) => {
   try {
@@ -70,8 +67,8 @@ export const SETTINGS: SettingDef[] = [
 
 export const settingDef = (key: string) => SETTINGS.find((s) => s.key === key);
 
-// The task types a run can be (agent-task.ts's `type`), for their own model
-// and effort, chosen here.
+// The task types a run can be (agent-task.ts's `type`): what a workspace
+// can give a level of its own (#1137, Ajustes → Agente y modelos).
 export const TASK_TYPES = [
   'plan',
   'implement-slice',
@@ -110,8 +107,6 @@ export const TASK_TYPES = [
 
 export interface SettingsFile {
   values: Record<string, SettingValue>;
-  // Per task type, its own model and effort.
-  tasks?: Record<string, { model?: string; effort?: string }>;
 }
 
 // Why a value can't be saved, or null if it can.
@@ -151,15 +146,6 @@ export function applySettings(target: Record<string, unknown>, file: SettingsFil
     const { value } = resolve(def, file);
     holder[def.path[def.path.length - 1]] = def.type === 'text' ? (value as string).trim() : value;
   }
-  // Per task type: read by agentModelFor / agentEffortFor (config.ts).
-  const tasks: Record<string, { model?: string; effort?: string }> = {};
-  for (const [task, choice] of Object.entries(file.tasks ?? {})) {
-    if (!TASK_TYPES.includes(task) || !choice || typeof choice !== 'object') continue;
-    const model = typeof choice.model === 'string' && MODEL_NAME.test(choice.model) ? choice.model : undefined;
-    const effort = typeof choice.effort === 'string' && ANY_EFFORT.includes(choice.effort) ? choice.effort : undefined;
-    if (model || effort) tasks[task] = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
-  }
-  target.taskOverrides = tasks;
 }
 
 export type SettingSource = 'tablero' | 'defecto';
