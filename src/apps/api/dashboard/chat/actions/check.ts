@@ -67,7 +67,9 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
   if (!listed) return { ok: false, why: why(row.action) };
 
   const pr = ctx.detail.pr?.number;
-  const needsFiles = ON_COMMIT.has(row.action) || row.action === 'resolve-thread';
+  // Approving a spec of the specs git (#1141): on its page there's no pull request, nor its commit.
+  const onCommit = ON_COMMIT.has(row.action) && !(row.action === 'approve-spec' && listed.opens === 'spec-approve');
+  const needsFiles = onCommit || row.action === 'resolve-thread';
   const files = needsFiles ? await filesContext(person.access, row.item) : null;
   if (needsFiles && !files) return { ok: false, why: GONE };
 
@@ -107,7 +109,7 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
     listed,
     actions,
     pr,
-    headSha: ON_COMMIT.has(row.action) ? files!.files.headSha : null,
+    headSha: onCommit ? files!.files.headSha : null,
     ctx,
     ...(app ? { app } : {}),
     ...(replies ? { replies } : {}),

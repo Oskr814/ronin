@@ -12,7 +12,6 @@ export {
   lastSessionOf,
   openSessionOf,
   openSessions,
-  requestPr,
   sessionsWithPr,
   specViews,
   SpecTaken,

@@ -11,13 +11,13 @@ Un spec es para un cambio grande. ronin lo trocea en **partes**: unidades chicas
 
 <Steps>
 
-1. **El spec es un pull request** en el repositorio del producto, con un `.md` en `docs/ronin/specs/`, entregado a ronin. El que escribe ronin sale de un issue, y queda entregado al abrirlo. Asignarle a `ronin-agent` el de una persona ya no se lo pasa ([#970](https://github.com/Oskr814/ronin/issues/970)): siguen los que estaban asignados cuando se actualizó ronin.
+1. **El spec.** El que escribe ronin conversando contigo sale de un issue y se guarda en el repositorio de specs de ronin, no en el del producto ([Dónde se guarda el spec](/ronin/guias/darle-trabajo/#dónde-se-guarda-el-spec)). Los de antes, y el de una persona, son un pull request en el repositorio del producto, con un `.md` en `docs/ronin/specs/`. Asignarle a `ronin-agent` el de una persona ya no se lo pasa ([#970](https://github.com/Oskr814/ronin/issues/970)): siguen los que estaban asignados cuando se actualizó ronin.
 
-2. **La señal de arranque.** Al spec de ronin, **aprobarlo** (**Aprobar** en el tablero, o *Approve* en GitHub), o mergearlo a mano: arranca igual, sin volver a mergearlo. Al de una persona, marcarlo ***ready for review***. ronin lo marca en curso y lo mergea, porque es documentación: el gate de aprobación es para el código.
+2. **La señal de arranque.** Al spec de ronin, **Aprobar el spec** en el encabezado de su issue: queda fijo, y el trabajo arranca en el próximo tick. Al de un pull request, aprobarlo (**Aprobar** en el tablero, o *Approve* en GitHub) o mergearlo a mano, y al de una persona, marcarlo ***ready for review***: ronin lo marca en curso y lo mergea, porque es documentación: el gate de aprobación es para el código.
 
-3. **El issue de tracking.** El spec de ronin sigue en **el mismo issue de donde salió**: su descripción queda como la escribió la persona, con los enlaces al spec al final. El de una persona abre un issue `[spec] …` nuevo.
+3. **El issue de tracking.** El spec de ronin sigue en **el mismo issue de donde salió**: su descripción queda como la escribió la persona, con el enlace al spec al final. Si se aprobó en ronin, el spec también queda en el tracker: al final del texto del issue en GitHub Issues, en un proyecto de Linear (con el issue y sus partes adentro) o en la descripción del épico de JIRA ([Un spec aprobado](/ronin/guias/darle-trabajo/#un-spec-aprobado)). El de una persona abre un issue `[spec] …` nuevo.
 
-4. **El plan:** un agente lee el spec y el código, y divide el trabajo en partes, cada una con su detalle: lo que hace, sus criterios de aceptación, lo que toca, sus pruebas y de qué partes depende. ronin las guarda como las tareas del trabajo y crea en el tracker una por parte, con su detalle, sin tocar la descripción del issue:
+4. **El plan:** un agente lee el spec (del repositorio de specs, si se aprobó en ronin) y el código, y divide el trabajo en partes, cada una con su detalle: lo que hace, sus criterios de aceptación, lo que toca, sus pruebas y de qué partes depende. ronin las guarda como las tareas del trabajo y crea en el tracker una por parte, con su detalle, sin tocar la descripción del issue:
 
    - **GitHub Issues y Linear:** un sub-issue del issue.
    - **JIRA:** un issue dentro de un épico. Si el issue del trabajo es un épico, van en él; si no, ronin crea un épico con su título y pone el issue dentro, salvo que ya esté en otro. El épico que creó ronin se cierra con la última parte. En un proyecto sin tipo épico, las partes se ven solo en el tablero.

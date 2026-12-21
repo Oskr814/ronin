@@ -4,7 +4,11 @@ import { readPrStatus } from '@domains/model/repo-code.js';
 import { readRepoIssue } from '@domains/model/repo-issues.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask } from '@domains/develop/slices/prompts.js';
+import { sliceTask, type SpecText } from '@domains/develop/slices/prompts.js';
+import { getDb } from '@platform/db/db.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { approvedFiles, approvedSpecOf } from '@domains/spec/approve.js';
+import { approvedSpecOfIssue } from './approved-specs.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
 import type { PullRequestStatus, StackedPr, TrackingIssue } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
@@ -39,9 +43,24 @@ export async function specPathsOfIssue(issue: TrackingIssue): Promise<string[]> 
   return specPathsOf(body ?? '');
 }
 
+// Its spec, for the plan: the one approved in the specs git (#1141), read
+// from there, or the files its issue links to in the repo.
+export async function specOfIssue(issue: TrackingIssue): Promise<{ paths: string[]; files: SpecText[] }> {
+  if (issue.direct) return { paths: [], files: [] };
+
+  const approved = await approvedSpecOf(getDb(), activeRepo().productRepo, String(taskIssueOf(issue).branch));
+  if (approved) return { paths: [], files: await approvedFiles(approved) };
+
+  return { paths: await specPathsOfIssue(issue), files: [] };
+}
+
 // Whether the issue comes from a spec whose plan can run again.
 function hasSpec(issue: TrackingIssue): () => Promise<boolean> {
-  return async () => (await specPathsOfIssue(issue)).length > 0;
+  return async () => {
+    const spec = await specOfIssue(issue);
+
+    return spec.paths.length > 0 || spec.files.length > 0;
+  };
 }
 
 // Why the planner blocks, in the words the tick uses for each case
@@ -139,7 +158,8 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     plan: async () => {
       log.info(`${nameOf(issue)}: sin partes y con spec, corro su plan`);
       await modelWrites().awaitPlan(targetOf(issue));
-      await runPlan(taskIssueOf(issue), await specPathsOfIssue(issue));
+      const spec = await specOfIssue(issue);
+      await runPlan(taskIssueOf(issue), spec.paths, spec.files);
     },
     finish: async () => {
       log.info(`${nameOf(issue)}: todas las partes mergeadas, done`);
@@ -158,7 +178,15 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     internalReview: async (change) => {
       const pr = await prOf(change);
       try {
-        await runInternalReview({ number: issue.number, key: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) }, pr);
+        await runInternalReview(
+          {
+            number: issue.number,
+            key: keyOf(issue),
+            ...(issue.workId ? { workId: issue.workId } : {}),
+            ...(await approvedSpecOfIssue(issue)),
+          },
+          pr,
+        );
       } catch (error) {
         if (isQuotaWait(error)) {
           await modelWrites().quotaWait(targetOf(issue), error, pr.number);

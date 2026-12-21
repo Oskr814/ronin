@@ -28,7 +28,7 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 4. **Implementa** con las convenciones del repo (su CLAUDE.md o AGENTS.md), incluidos sus requisitos de tests. Solo los archivos que hacen falta para esto. No toques el issue: es del supervisor.
 
-   Si la slice termina con requisitos del spec entre paréntesis («(R1, R2)»), léelos en el `spec.md` de la carpeta del spec que enlaza el issue: cada uno se cumple con su criterio de aceptación y tiene una prueba. En la descripción del PR va una línea «Cubre: R1, R2».
+   Si la slice termina con requisitos del spec entre paréntesis («(R1, R2)»), léelos en el `spec.md` del spec (en la carpeta que enlaza el issue o, si el spec se aprobó en ronin, en el mensaje de la corrida): cada uno se cumple con su criterio de aceptación y tiene una prueba. En la descripción del PR va una línea «Cubre: R1, R2».
 
 5. **Prueba** lo que tocaste con los tests que corresponden. No tienes Docker: los servicios de los tests te los da ronin, con el compose de la rama base.
    - Una base de datos u otro servicio: `ronin-act services.up --json '{"services":["postgres"]}'` devuelve en qué puerto de localhost quedó cada uno; apunta los tests ahí (variables de entorno o el `.env` del checkout, sin commitearlo).

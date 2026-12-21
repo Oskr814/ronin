@@ -159,17 +159,15 @@ describe('the pull requests of the active repo', () => {
     expect(state.exhausted).toEqual([REPO]);
   });
 
-  it('opens a pull request once per branch, a draft out of draft, and lists the files it touches', async () => {
+  it('takes a pull request out of draft, and lists the files it touches', async () => {
     // Arrange
-    repo.code.world.push(repo.project, 'ronin/9/spec', { 'docs/ronin/specs/total.md': '# Total' }, { from: 'main' });
+    const ref = await repo.open({ branch: 'ronin/9/spec', files: { 'docs/ronin/specs/total.md': '# Total' }, draft: true, number: 9 });
+    const opened = { number: Number(ref.id.split('#').pop()) };
 
     // Act
-    const opened = await code.openPr({ branch: 'ronin/9/spec', base: 'main', title: 'Spec', body: 'El spec.', draft: true });
-    const again = await code.openPr({ branch: 'ronin/9/spec', base: 'main', title: 'Spec', body: 'El spec.', draft: true });
     await code.markPrReady(opened.number);
 
     // Assert
-    expect(again).toEqual(opened);
     expect((await repo.code.getChange(repo.change(opened.number))).draft).toBe(false);
     expect(await code.prFileStatuses(opened.number)).toEqual([{ path: 'docs/ronin/specs/total.md', added: true }]);
   });

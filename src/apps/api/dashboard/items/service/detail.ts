@@ -126,13 +126,14 @@ export async function detail(access: Access, id: string, login: string) {
 
 // Its spec (#1086), going on or ended: the page opens on its draft, also once
 // it's approved and the issue is an epic. Null for one that never had one.
-export async function specOf(db: Db, repo: string, ref: ItemRef): Promise<{ id: string; status: string; outcome: string | null } | null> {
+// `local`: in the workspace's specs git (#1141), without a pull request.
+export async function specOf(db: Db, repo: string, ref: ItemRef): Promise<{ id: string; status: string; outcome: string | null; local: boolean } | null> {
   const issue = specIssueOf(ref);
   if (issue === null) return null;
 
   const session = await lastSessionOf(db, repo, issue);
 
-  return session ? { id: session.id, status: session.status, outcome: session.outcome ?? null } : null;
+  return session ? { id: session.id, status: session.status, outcome: session.outcome ?? null, local: session.specRepo !== null } : null;
 }
 
 // A work's pull requests linked by hand (#945, #956), each with what

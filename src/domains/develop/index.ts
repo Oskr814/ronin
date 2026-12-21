@@ -22,6 +22,7 @@ export { failureOf } from './planner/snapshot.js';
 export type { BlockReason, Effects, Failure, PlannerDeps } from './planner/types.js';
 export { commandTask } from './prompts.js';
 export { githubTaskIssue, sliceTask } from './slices/prompts.js';
+export type { SpecText } from './slices/prompts.js';
 export type { TaskIssue } from './slices/types.js';
 export { findIssueCommands, findWorkExplores } from './spike.js';
 export type { ExploreCandidate, PrototypeCandidate, SpecCandidate, SpikeCandidate } from './types.js';

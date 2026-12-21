@@ -78,6 +78,8 @@ export interface ReviewCandidate {
   // One of ronin's own PRs, reviewed internally (#194, internal.ts): the
   // review prompt says so, and nothing of it is published.
   own?: boolean;
+  // The spec.md of its work, approved in ronin (#1141): it isn't in the checkout.
+  spec?: Array<{ path: string; content: string }>;
   // A change ronin staged and hasn't published (#1220): no PR yet, prNumber
   // is 0, and its commit is already in ronin's repo. `run`: the work and
   // the part its run is recorded under, since it has no PR.

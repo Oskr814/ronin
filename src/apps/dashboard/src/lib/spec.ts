@@ -80,9 +80,16 @@ export async function sendSpecMessage(id: string, text: string, files: File[]): 
   await post(`/api/spec/${encodeURIComponent(id)}/messages`, body);
 }
 
-// Asks for its pull request: ronin checks the spec first, and opens it if nothing is left to decide.
-export async function requestSpecPr(id: string): Promise<void> {
-  await post(`/api/spec/${encodeURIComponent(id)}/pr`, '{}');
+// Approves one of the specs git (#1141): it stays as it is, and its work starts.
+export async function approveSpec(id: string): Promise<void> {
+  await post(`/api/spec/${encodeURIComponent(id)}/approve`, '{}');
+}
+
+// What the head of a spec's issue asks for (#1086, #1141), and what's said once it's done.
+export async function askOfSpecHead(id: string): Promise<string> {
+  await approveSpec(id);
+
+  return 'Listo: el spec quedó aprobado. ronin arma sus partes y empieza la primera.';
 }
 
 // Stops the answer under way (#931): what it wrote stays, and the spec goes on.
@@ -125,4 +132,31 @@ export function useSpecFiles(id: string | undefined) {
 // The answer of ronin's that changed the draft last: what Archivos marks.
 export function lastAnswerN(messages: SpecMessage[]): number | null {
   return messages.findLast((m) => m.author === 'ronin' && m.status === 'done' && m.changed.length > 0)?.n ?? null;
+}
+
+// Its versions in the specs git (#1141), the newest first: each answer that
+// changed it. Under its files' key, so a new answer reads them again.
+export type SpecVersion = InferResponseType<(typeof client.api.spec)[':id']['history']['$get'], 200>['versions'][number];
+
+export function useSpecVersions(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...specFilesKey(id ?? ''), 'history'],
+    queryFn: async () => (await raw<{ versions: SpecVersion[] }>(ok(client.api.spec[':id'].history.$get({ param: { id: id! } })))).versions,
+    enabled: Boolean(id) && enabled,
+  });
+}
+
+// What one version changed: a commit never changes.
+export function useSpecVersionFiles(id: string, sha: string | null) {
+  return useQuery({
+    queryKey: ['spec-version', id, sha],
+    queryFn: async () =>
+      (
+        await raw<{ files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string }> }>(
+          ok(client.api.spec[':id'].history[':sha'].$get({ param: { id, sha: sha! } })),
+        )
+      ).files,
+    enabled: Boolean(sha),
+    staleTime: Infinity,
+  });
 }

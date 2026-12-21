@@ -1,7 +1,8 @@
 import type { ExternalRef } from '../contract/common.js';
-import type { ClosedReason, TaskView } from '../contract/issues.js';
+import type { ClosedReason, PlacedSpec, TaskView } from '../contract/issues.js';
 import { hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
-import { adfToMarkdown, markdownToAdf } from './adf.js';
+import { specText } from '../contract/spec-text.js';
+import { adfToMarkdown, markdownToAdf, type AdfNode } from './adf.js';
 import type { JiraClient } from './client.js';
 import { quoted, searchIssues } from './search.js';
 import { PROPERTY, type JiraIssueNode } from './types.js';
@@ -30,7 +31,7 @@ export interface JiraSubWorksCore {
 interface ParentNode {
   id: string;
   key: string;
-  fields: { summary: string; issuetype?: { hierarchyLevel?: number }; parent?: { key: string } | null };
+  fields: { summary: string; issuetype?: { hierarchyLevel?: number }; parent?: { key: string } | null; description?: AdfNode | null };
 }
 
 export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
@@ -41,14 +42,18 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
 
   const parent = await core.client.request<ParentNode>('GET', `/rest/api/3/issue/${encodeURIComponent(ref.id)}?fields=summary,issuetype,parent`);
   const own = parent.fields.issuetype?.hierarchyLevel !== 1;
+  const refOf = (id: string): ExternalRef => ({ connectionId: core.connectionId, kind: 'work', id });
   const found = own ? await madeEpic(core, parent, epicType) : parent.key;
   const children = found ? await issuesOf(core, `parent = ${quoted(found)} ORDER BY created ASC`) : [];
-  if (staysWhole(tasks, children.some(isTaskChild))) return [];
+  if (staysWhole(tasks, children.some(isTaskChild))) {
+    // A spec's epic made before its plan (placeJiraSpec) closes with its only task.
+    if (own && found && tasks.every((t) => t.state === 'merged')) await core.close(refOf(found), 'completed', null);
+    return [];
+  }
 
   const epic = found ?? (await makeEpic(core, parent, epicType));
   const keys = new Map<number, string>();
   const made: SubWorkRef[] = [];
-  const refOf = (id: string): ExternalRef => ({ connectionId: core.connectionId, kind: 'work', id });
 
   for (const task of [...tasks].sort((a, b) => a.position - b.position)) {
     const key = subWorkKey(task);
@@ -69,6 +74,33 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
   if (own && tasks.every((t) => t.state === 'merged')) await core.close(refOf(epic), 'completed', null);
 
   return made;
+}
+
+// A spec approved in ronin, in the epic of its parts (#1141): the one ronin
+// makes for the work, made now if it isn't yet, with the spec as its
+// description. An issue that's an epic itself keeps what a person wrote,
+// with the spec after it. A project without an epic type: nothing.
+export async function placeJiraSpec(core: JiraSubWorksCore, ref: ExternalRef, spec: PlacedSpec): Promise<{ url: string } | null> {
+  const epicType = await core.epicType();
+  if (!epicType) return null;
+
+  const work = await core.client.request<ParentNode>('GET', `/rest/api/3/issue/${encodeURIComponent(ref.id)}?fields=summary,issuetype,parent,description`);
+  const text = specText(spec);
+  if (work.fields.issuetype?.hierarchyLevel === 1) {
+    const body = adfToMarkdown(work.fields.description).trimEnd();
+    if (!body.includes(`(${spec.link})`)) await setDescription(core, work.id, `${body ? `${body}\n\n` : ''}## Spec\n\n${text}`);
+    return { url: `${core.site}/browse/${work.key}` };
+  }
+
+  const epic = (await madeEpic(core, work, epicType)) ?? (await makeEpic(core, work, epicType));
+  const now = await core.client.request<ParentNode>('GET', `/rest/api/3/issue/${encodeURIComponent(epic)}?fields=summary,description`);
+  if (adfToMarkdown(now.fields.description) !== adfToMarkdown(markdownToAdf(text))) await setDescription(core, epic, text);
+
+  return { url: `${core.site}/browse/${epic}` };
+}
+
+function setDescription(core: JiraSubWorksCore, issue: string, text: string) {
+  return core.client.request('PUT', `/rest/api/3/issue/${encodeURIComponent(issue)}`, { fields: { description: markdownToAdf(text) } });
 }
 
 // An issue ronin made for a task.

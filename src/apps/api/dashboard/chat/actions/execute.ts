@@ -1,6 +1,7 @@
 import { getDb } from '@platform/db/db.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { askSpec } from '@apps/api/dashboard/spec/ask.js';
+import { approveSpec, localSpecOfItem } from '@apps/api/dashboard/spec/approve.js';
 import { commentFor, decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { runReplies } from './replies.js';
@@ -19,8 +20,15 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
   switch (row.action) {
     // Aprobar does what the button does: with ronin's PRs, it asks for the merge too.
     case 'approve':
-    case 'approve-spec':
       return decideFor(person, item, { decision: 'approve', ...(headSha ? { headSha } : {}) }, wake);
+    // One of the specs git (#1141) has no pull request: approved in ronin.
+    case 'approve-spec': {
+      const db = getDb();
+      const local = await localSpecOfItem(db, person.access, item);
+      if (local) return approveSpec(db, { login: person.session.login, access: person.access }, local);
+
+      return decideFor(person, item, { decision: 'approve', ...(headSha ? { headSha } : {}) }, wake);
+    }
     case 'merge':
       return decideFor(person, item, { decision: 'merge', ...(headSha ? { headSha } : {}) }, wake);
     // Its issue stays open (#1081, doubt 5).
