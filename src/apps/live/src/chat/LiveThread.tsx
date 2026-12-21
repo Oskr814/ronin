@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { linkCommit } from '@ui/components/conversation/commit-link.js';
 import { asMessage, interleave, waitNote } from '@ui/components/conversation/entries.js';
 import { refLabel, refTitle, type RefShown } from '@ui/components/conversation/ref-label.js';
 import { MessageView, Thread, type ThreadParts } from '@ui/components/conversation/Thread.js';
@@ -56,7 +57,8 @@ export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = n
   const parts: ThreadParts = {
     when: time,
     note: waitNote,
-    text: (m) => (m.text ? <Text text={m.text} /> : null),
+    // A change's commit opens in the dashboard, in Archivos.
+    text: (m) => (m.text ? <Text text={dashboard ? linkCommit(m.text, (sha) => `${dashboard}?tab=files&commit=${sha}`) : m.text} /> : null),
     // Its text so far (#1121), as the answer keeps it every so often, and what it's doing under it.
     working: (m) => (
       <>

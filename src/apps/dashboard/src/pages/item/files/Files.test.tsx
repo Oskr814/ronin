@@ -959,7 +959,7 @@ describe('Archivos, with the files far from the view', () => {
 
     // Assert
     expect(items).toEqual(['Todos los commits', 'Poner 5', 'Agregar el orden', 'Ordenar la lista']);
-    expect(await screen.findByText('Commit 2 de 2 ▾')).toBeTruthy();
+    expect(await screen.findByText('Commit 2 de 2')).toBeTruthy();
     expect(screen.getByText('Agregar el orden', { selector: '.subj' }).getAttribute('title')).toContain('Para comentar, en «Todos los commits».');
     await waitFor(() => expect(document.querySelectorAll('.fcard')).toHaveLength(1));
     expect(screen.queryByRole('button', { name: 'Comentar el archivo' })).toBeNull();
@@ -997,7 +997,7 @@ describe('Archivos, with the files far from the view', () => {
 
     // Act
     fireEvent.click(mark);
-    const opened = await screen.findByText('Sin enviar · 1 de 1 ▾');
+    const opened = await screen.findByText('Sin enviar · 1 de 1');
     scrolled.mockClear();
     fireEvent.keyDown(document, { key: 'Escape' });
 
@@ -1006,5 +1006,38 @@ describe('Archivos, with the files far from the view', () => {
     expect(opened).toBeTruthy();
     expect(await screen.findByText('0 / 2 vistos')).toBeTruthy();
     await waitFor(() => expect(scrolled.mock.contexts).toContain(document.querySelector('.dthread[data-change="9"]')));
+  });
+
+  it("opens the unsent ones from the ↑ beside Archivos' tab", async () => {
+    // Arrange
+    const sha = 'c0ffee'.padEnd(40, '0');
+    const ready = detail({ ...PR, pr: { ...PR.pr!, isDraft: false } });
+    changes = [
+      {
+        id: '9',
+        status: 'done',
+        commitSha: sha,
+        subject: 'Poner 5',
+        request: 'Que c sea 5',
+        askedBy: 'carla-dev',
+        askedAt: at,
+        files: ['web/src/Lista.tsx'],
+      },
+    ];
+    commits = { ...ONE_COMMIT, unsent: [{ sha, subject: 'Poner 5', by: 'carla-dev', at, files: 1 }] };
+    COMMIT_FILES.unsent = [
+      { path: 'web/src/Lista.tsx', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3,1 +3,1 @@\n-const c = 4;\n+const c = 5;' },
+    ];
+    show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
+    const ahead = await screen.findByRole('button', { name: '↑1' });
+
+    // Act
+    fireEvent.click(ahead);
+    const opened = await screen.findByText('Sin enviar · 1');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Assert
+    expect(ahead.title).toBe('Ver el cambio sin enviar');
+    expect(opened).toBeTruthy();
   });
 });

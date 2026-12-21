@@ -606,21 +606,21 @@ textarea::placeholder {
   color: var(--muted);
   font-size: 12.5px;
 }
-.lc-unsent {
+.cv-unsent {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   font-size: 12px;
   color: var(--muted);
 }
-.lc-unsent b {
+.cv-unsent b {
   color: var(--warn);
   font-weight: 600;
 }
-.lc-unsent a {
+.cv-unsent a {
   color: var(--muted);
 }
-.lc-unsent .sp {
+.cv-unsent .sp {
   flex: 1;
 }
 .lc .chat-composer {

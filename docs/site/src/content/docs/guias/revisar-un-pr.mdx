@@ -114,18 +114,22 @@ En el árbol, cada archivo lleva el sello de ronin con cuántas preguntas y pedi
 
 Lo que se le preguntó o pidió a ronin queda en el chat del pull request: su historial es la lista. Los cambios sin enviar se envían o se descartan desde la barra de arriba de *Archivos*.
 
-Un archivo con commits de ronin sin enviar lleva en el árbol **↑N**, como marca git los commits que todavía no se subieron, y un clic ahí abre el primero. La pestaña *Archivos* lleva la misma marca con el total.
+Un archivo con commits de ronin sin enviar lleva en el árbol **↑N**, como marca git los commits que todavía no se subieron, y un clic ahí abre el primero. Al lado de la pestaña *Archivos* va la misma marca con el total, y un clic ahí abre *Archivos* con todos los cambios sin enviar.
+
+El chat los muestra igual en el tablero y en la preview: sobre la caja, **N cambios sin enviar** con **Ver**, que abre *Archivos* en ellos, y **Descartar** y **Enviar**. El SHA de «Quedó en el commit …», al final de cada respuesta que cambió algo, abre ese commit en *Archivos*.
+
+Al enviarlos, *Archivos* muestra el pull request con ellos en cuanto se suben, sin **Recargar**.
 
 ### Ver un commit
 
 *Archivos* muestra todo el pull request. Si tiene más de un commit, o cambios pedidos al compañero sin enviar, el menú **Todos los commits** de la barra elige qué ver:
 
 - **Desde tu última visita**, si llegaron commits desde la última vez que viste *Archivos*: lo que cambiaron, todos juntos.
-- **Sin enviar**, primero: los cambios pedidos al compañero que están en el taller y todavía no se enviaron, todos juntos o uno por uno. Es lo que ya muestra la preview.
-- **Los del pull request**, del más nuevo al más viejo.
+- **Todos los cambios sin enviar**, con más de uno: los cambios pedidos al compañero que están en el taller y todavía no se enviaron, en un solo diff, como quedarían al enviarlos. Es lo que ya muestra la preview.
+- **Los commits, en una línea,** como los dibuja git: arriba los sin enviar, con la línea punteada y su **↑N**, uno por uno; después, dónde termina el pull request («El pull request llega hasta …»), y debajo los suyos, del más nuevo al más viejo.
 - **Con más de 10 commits,** el menú trae arriba un filtro por título, SHA o autor.
 
-Con un commit elegido, el árbol y los diffs muestran solo lo que cambió ese commit, y la barra de arriba, que se queda al bajar, dice cuál es. **←** y **→** pasan al commit de al lado, y **✕** o `Esc` vuelven al pull request entero; si el commit se abrió desde el hilo de un pedido, vuelven a ese hilo. En uno sin enviar, la misma barra tiene **Descartar** y **Enviar…**. Un commit se ve sin comentarios ni *Visto*: sus líneas no son las del último commit, que es donde va un comentario, y los cambios sin enviar no están en GitHub. GitHub lista hasta 250 commits de un pull request.
+Con un commit elegido, el árbol y los diffs muestran solo lo que cambió ese commit, y la barra de arriba, que se queda al bajar, dice cuál es, y de uno del pull request, que es suyo. **←** y **→** pasan al commit de al lado, y **✕** o `Esc` vuelven al pull request entero; si el commit se abrió desde el hilo de un pedido, vuelven a ese hilo. En uno sin enviar, la misma barra tiene **Descartar** y **Enviar…**. Un commit se ve sin comentarios ni *Visto*: sus líneas no son las del último commit, que es donde va un comentario, y los cambios sin enviar no están en GitHub. GitHub lista hasta 250 commits de un pull request.
 
 ### Commits nuevos
 

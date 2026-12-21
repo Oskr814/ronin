@@ -246,6 +246,8 @@ function listenLive() {
   // A change asked of a PR's companion, made, sent or discarded (#898, part 6).
   stream.addEventListener('pr-changes', () => {
     void queryClient.invalidateQueries({ queryKey: ['pr-changes'] });
+    // Sent, they're the PR's: its files, without waiting for the next read.
+    void queryClient.invalidateQueries({ queryKey: ['item-files'] });
   });
   stream.addEventListener('reconnected', again);
   stream.addEventListener('ready', () => {

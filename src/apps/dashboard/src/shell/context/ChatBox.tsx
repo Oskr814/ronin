@@ -8,6 +8,7 @@ import { chatStarted } from '../state/chat.js';
 import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
 import { chatDraft, draftFills, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
 import { ChatMeta } from './ChatMeta.js';
+import { ChatUnsent } from './ChatUnsent.js';
 import { RefChips } from './RefChips.js';
 import { slashItems, slashKey, slashMatches, slashOf, SlashMenu, type SessionAsk, type SlashItem } from './Slash.js';
 
@@ -134,6 +135,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   return (
     <div className="ctx-foot">
       {view.session.waiting && <p className="ctx-wait">{view.session.waiting}</p>}
+      {item && <ChatUnsent item={item} />}
       <SlashMenu list={listed} at={Math.min(slashAt, Math.max(0, listed.length - 1))} onPick={pick} />
       <Composer
         id="chat-text"

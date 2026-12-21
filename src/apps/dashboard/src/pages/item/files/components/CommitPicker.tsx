@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ago } from '@ui/time.js';
-import { Dot } from '@apps/dashboard/src/lib/runs.js';
+import { Chevron } from '@ui/components/Chevron.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { chooseCommit, FILTER_FROM, matches, placeOf, rangeCommits, UNSENT, useChosenCommit, useCommits } from '../commits.js';
@@ -10,10 +10,13 @@ import { useSinceRange } from '../heads.js';
 // person's last visit (#955), one of its commits, or the changes asked of
 // ronin not sent yet, one or together. Without more than one commit to
 // choose from, nothing.
+// The commits go as a line, as git draws them: the unsent ones on top, with
+// a dashed rail, where the PR ends, and the PR's under it. The ways of
+// seeing several together go first, off the line: they aren't commits.
 
-function Item({ on, title, k, small, pick }: { on: boolean; title: string; k: string; small: string; pick: () => void }) {
+function Item({ on, title, k, small, pick, row }: { on: boolean; title: string; k: string; small: string; pick: () => void; row?: boolean }) {
   return (
-    <button type="button" role="menuitemradio" aria-checked={on} onClick={pick}>
+    <button type="button" role="menuitemradio" className={row ? 'row' : undefined} aria-checked={on} onClick={pick}>
       <b>{title}</b>
       <span className="k">{k}</span>
       <small>{small}</small>
@@ -76,6 +79,7 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
   const unsentShown = [...unsent].reverse().filter((c) => matches(q, c.subject, c.sha, c.by));
   const pushedShown = [...commits].reverse().filter((c) => matches(q, c.subject, c.sha, c.author));
   const files = (n: number) => `${n} ${n === 1 ? 'archivo' : 'archivos'}`;
+  const head = commits.at(-1);
 
   return (
     <span className="cmt-pick" ref={box}>
@@ -89,11 +93,11 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
           setOpen(!open);
         }}
       >
-        {place?.unsent && <Dot cls="warn" />}
-        {label} ▾
+        {label}
+        <Chevron open={open} />
       </button>
       {open && (
-        <div className="menu" role="menu" aria-label="Qué commits">
+        <div className="menu tl" role="menu" aria-label="Qué commits">
           {filter && (
             <div className="cmt-qbox">
               <input
@@ -107,7 +111,24 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
               />
             </div>
           )}
-          {!q && <Item on={!ref} title="Todos los commits" k={String(commits.length)} small="Lo que está en GitHub" pick={() => pick(null)} />}
+          {!q && (
+            <Item
+              on={!ref}
+              title="Todos los commits"
+              k={String(commits.length)}
+              small={`${capital(w.change.the)} como está en GitHub`}
+              pick={() => pick(null)}
+            />
+          )}
+          {!q && unsent.length > 1 && (
+            <Item
+              on={ref === UNSENT}
+              title="Todos los cambios sin enviar"
+              k={String(unsent.length)}
+              small="En un solo diff, como quedarían al enviarlos"
+              pick={() => pick(UNSENT)}
+            />
+          )}
           {!q && since && sinceRef && (
             <Item
               on={ref === sinceRef}
@@ -118,22 +139,14 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
             />
           )}
           {unsentShown.length > 0 && (
-            <>
+            <div className="tlg unsent">
               <h4>
-                <span className="chip warn">sin enviar</span> En el taller, ya en la preview
+                <span className="ahead">↑{unsent.length}</span> Sin enviar, en el taller y la preview
               </h4>
-              {!q && unsent.length > 1 && (
-                <Item
-                  on={ref === UNSENT}
-                  title={`Los ${unsent.length} sin enviar`}
-                  k={String(unsent.length)}
-                  small="Lo que se enviaría"
-                  pick={() => pick(UNSENT)}
-                />
-              )}
               {unsentShown.map((c) => (
                 <Item
                   key={c.sha}
+                  row
                   on={ref === c.sha}
                   title={c.subject}
                   k={c.sha.slice(0, 7)}
@@ -141,17 +154,23 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
                   pick={() => pick(c.sha)}
                 />
               ))}
-            </>
+            </div>
+          )}
+          {unsentShown.length > 0 && pushedShown.length > 0 && head && (
+            <div className="tl-edge">
+              {capital(w.change.the)} llega hasta <span className="mono">{head.sha.slice(0, 7)}</span>
+            </div>
           )}
           {pushedShown.length > 0 && (
-            <>
+            <div className="tlg">
               <h4>
-                {capital(w.change.of)}
+                En {w.change.the}
                 {filter ? ', el más nuevo primero' : ''}
               </h4>
               {pushedShown.map((c) => (
                 <Item
                   key={c.sha}
+                  row
                   on={ref === c.sha}
                   title={c.subject}
                   k={c.sha.slice(0, 7)}
@@ -160,7 +179,7 @@ export function CommitPicker({ item, repo }: { item: string; repo: string }) {
                 />
               ))}
               {data.more && !q && <p className="m cmt-more">GitHub muestra solo los primeros {commits.length} commits.</p>}
-            </>
+            </div>
           )}
           {q && !unsentShown.length && !pushedShown.length && <p className="none m cmt-more">Ningún commit coincide.</p>}
         </div>

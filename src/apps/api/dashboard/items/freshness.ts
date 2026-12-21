@@ -103,9 +103,10 @@ export function applyLiveEvent(event: LiveEvent): void {
   const repo = event.repo;
   if (!repo) return;
   // The changes asked of a PR's companion moved (#1028): one sent pushed,
-  // and the PR's commits and files are read again on the next look.
+  // and the PR's commits and files are read again. The page asks for them
+  // on this same event, and waits for that read: not the one from before.
   if (event.type === 'pr-changes' && typeof event.number === 'number') {
-    expireFiles(repo, event.number);
+    expireFiles(repo, event.number, { wait: true });
     expireCommits(repo, event.number);
     return;
   }
