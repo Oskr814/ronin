@@ -14565,3 +14565,100 @@ table.fdiff tr.inctx.flash td {
 .ask-pill:hover svg {
   stroke: var(--run);
 }
+
+/* What doesn't fit on a phone (#1237). */
+/* What scrolls sideways says so: its edge fades where there's more (the
+   tabs, the runs, the Métricas tables). Without scroll-driven animations it
+   stays as it was. */
+@property --more-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --more-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes more-sideways {
+  0% {
+    --more-l: 0px;
+    --more-r: 32px;
+  }
+  8%,
+  92% {
+    --more-l: 32px;
+    --more-r: 32px;
+  }
+  100% {
+    --more-l: 32px;
+    --more-r: 0px;
+  }
+}
+.doctabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+@supports (animation-timeline: scroll()) {
+  .doctabs,
+  .runs,
+  .mt-scroll {
+    animation: more-sideways linear both;
+    animation-timeline: scroll(self inline);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--more-l), #000 calc(100% - var(--more-r)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--more-l), #000 calc(100% - var(--more-r)), transparent);
+  }
+}
+/* A request's state, under its title. */
+.pd-st {
+  margin-top: var(--s-2);
+}
+.pd-st .chip {
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  .pd-st.only-m {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+  }
+  /* Archivos: the file's name keeps the line; its buttons go under it when they don't fit. */
+  .fcard > header {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: var(--s-1);
+  }
+  .fcard > header .p {
+    flex: 1 1 auto;
+    max-width: calc(100% - 16px - var(--s-2));
+  }
+  /* Hoy, «Últimas 12 horas»: the repo's name over its bars, the whole width for them. */
+  .lane,
+  .axis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lane .nm {
+    padding-top: var(--s-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .axis > span:first-child {
+    display: none;
+  }
+}
+/* The status bar, in a narrow window too: the host's meters go, and the
+   menus (previews, the runner) go first, so the quotas are what gives way. */
+@media (max-width: 1100px) {
+  /* The requests' table: where it would go past the page, without the issue and the last movement (they're on the request's page). */
+  .pd-t .hide-n {
+    display: none;
+  }
+  .bar-s .host {
+    display: none;
+  }
+  .bar-s .bar-m {
+    order: -1;
+    flex: none;
+  }
+}
