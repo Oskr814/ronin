@@ -79,6 +79,22 @@ function reported(o: FindingOutcome | undefined, d: ReviewDiffs): { path: string
   return { path: o.path, from: o.line, to: o.line };
 }
 
+// Whether anything may be left open, and on which files: without, no diff is read (#1244).
+export function filesLeft(r: Routed, outcomes: FindingOutcome[] | undefined): string[] {
+  const byN = new Map((outcomes ?? []).map((o) => [o.n, o]));
+  const paths = new Set<string>();
+  toFixFindings(r).forEach((f, i) => {
+    const o = byN.get(i + 1);
+    if (o ? o.outcome !== 'decided' && o.outcome !== 'open' : !r.decide.includes(f)) return;
+
+    paths.add(f.path);
+    if (o?.path) paths.add(o.path);
+  });
+  for (const f of r.tell) paths.add(f.path);
+
+  return [...paths];
+}
+
 // The findings left open on the commit the review ended on, for its PR.
 export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, d: ReviewDiffs): Finding[] {
   const byN = new Map((outcomes ?? []).map((o) => [o.n, o]));

@@ -312,6 +312,8 @@ describe('the internal review of a staged change (#1220)', () => {
       }),
     );
     expect(staged.marked).toEqual([['41', { sha: 'b2', failed: false, note: '1 hallazgo atendido', findings: [] }]]);
+    // Nothing left open: no diff is read, however big the change.
+    expect(branchFilesAt).not.toHaveBeenCalled();
     expect(repo.code.setStatus).not.toHaveBeenCalled();
   });
 
@@ -335,8 +337,8 @@ describe('the internal review of a staged change (#1220)', () => {
 
     // Assert
     expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ findings: [finding(), decision] }));
-    expect(branchFilesAt).toHaveBeenCalledWith('main', 'a1');
-    expect(branchFilesAt).toHaveBeenCalledWith('main', 'b2');
+    expect(branchFilesAt).toHaveBeenCalledWith('main', 'a1', ['src/a.ts']);
+    expect(branchFilesAt).toHaveBeenCalledWith('main', 'b2', ['src/a.ts']);
     expect(staged.marked).toEqual([
       [
         '41',

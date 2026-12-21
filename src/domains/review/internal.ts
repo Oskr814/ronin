@@ -13,7 +13,7 @@ import type { ReviewFinding } from './types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ActionInput } from '@platform/actions/catalog.js';
 import { lineTextIn } from './findings/anchor.js';
-import { openFindings, routeFindings, toFixFindings, type FindingOutcome, type Routed } from './findings/from-review.js';
+import { filesLeft, openFindings, routeFindings, toFixFindings, type FindingOutcome, type Routed } from './findings/from-review.js';
 import { saveFindings } from './findings/store.js';
 import { branchFilesAt } from './present/local-files.js';
 import type { Finding } from './present/types.js';
@@ -253,10 +253,12 @@ async function leftOpen(
   outcomes: FindingOutcome[] | undefined,
   at: { reviewed: string; ended: string },
 ): Promise<{ findings: Finding[]; after: ChangedFile[] }> {
-  if (!toFixFindings(routed).length && !routed.tell.length) return { findings: [], after: [] };
+  // Only the files of what's left: the diff of a whole change can be huge.
+  const paths = filesLeft(routed, outcomes);
+  if (!paths.length) return { findings: [], after: [] };
 
-  const before = await branchFilesAt(base, at.reviewed);
-  const after = at.ended === at.reviewed ? before : await branchFilesAt(base, at.ended);
+  const before = await branchFilesAt(base, at.reviewed, paths);
+  const after = at.ended === at.reviewed ? before : await branchFilesAt(base, at.ended, paths);
 
   return { findings: openFindings(routed, outcomes, { before, after }), after };
 }

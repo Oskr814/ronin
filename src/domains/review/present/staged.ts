@@ -75,7 +75,7 @@ export async function keepStagedFindings(pr: number, staged: Pick<StagedChange, 
   const findings = reviewFindingsOf(staged);
   if (!findings.length) return;
 
-  const files = await branchFilesAt(staged.base, staged.sha);
+  const files = await branchFilesAt(staged.base, staged.sha, [...new Set(findings.map((f) => f.path))]);
   await saveFindings(getDb(), { repo: activeRepo().productRepo, pr, headSha: staged.sha, origin: 'run', findings, lineText: lineTextIn(files) });
 }
 

@@ -11,19 +11,21 @@ const STATUS: Record<string, ChangedFileStatus> = { A: 'added', D: 'removed', M:
 
 // A branch's files at a commit, against where it left its base: the diff a
 // PR on them shows. The base fetched first, the commit too if it isn't here.
-export async function branchFilesAt(base: string, sha: string): Promise<ChangedFile[]> {
+// `paths`: only those files, for a diff that may be huge (#1244).
+export async function branchFilesAt(base: string, sha: string, paths?: string[]): Promise<ChangedFile[]> {
   const git = async (args: string[]) => (await host().exec('git', args, { cwd: activeRepo().productRepoPath })).stdout.trim();
   await git(['fetch', '--quiet', 'origin', base]).catch(() => {});
   if (!(await git(['cat-file', '-t', sha]).catch(() => ''))) await git(['fetch', '--quiet', 'origin', sha]).catch(() => {});
   const mergeBase = await git(['merge-base', `origin/${base}`, sha]);
 
-  return localChangedFiles(mergeBase, sha);
+  return localChangedFiles(mergeBase, sha, paths);
 }
 
-export async function localChangedFiles(from: string, to: string): Promise<ChangedFile[]> {
+export async function localChangedFiles(from: string, to: string, paths?: string[]): Promise<ChangedFile[]> {
   const git = async (args: string[]) => (await host().exec('git', args, { cwd: activeRepo().productRepoPath })).stdout;
-  const names = (await git(['diff', '-z', '-M', '--name-status', from, to])).split('\0');
-  const counts = (await git(['diff', '-z', '-M', '--numstat', from, to])).split('\0');
+  const only = paths ? ['--', ...paths] : [];
+  const names = (await git(['diff', '-z', '-M', '--name-status', from, to, ...only])).split('\0');
+  const counts = (await git(['diff', '-z', '-M', '--numstat', from, to, ...only])).split('\0');
   const files: ChangedFile[] = [];
 
   for (let i = 0, j = 0; i < names.length - 1;) {
