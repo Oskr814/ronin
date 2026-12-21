@@ -18,10 +18,10 @@ export function Table({ shown }: { shown: Row[] }) {
         <tr>
           <th></th>
           <th>Pedido</th>
-          <th>Estado</th>
+          <th className="hide-m">Estado</th>
           <th className="hide-m">Espera a</th>
-          <th className="hide-m">GitHub</th>
-          <th className="hide-m">Último movimiento</th>
+          <th className="hide-m hide-n">GitHub</th>
+          <th className="hide-m hide-n">Último movimiento</th>
         </tr>
       </thead>
       <tbody>
@@ -46,8 +46,12 @@ export function Table({ shown }: { shown: Row[] }) {
                 {p.priority ? ` · ${impactLine(p.priority)}` : ''}
               </small>
               <Mini p={p} />
+              {/* On a phone (#1237) the state goes under the title: its own column pushed the page sideways. */}
+              <span className="only-m pd-st">
+                <StatusChip p={p} />
+              </span>
             </td>
-            <td>
+            <td className="hide-m">
               <StatusChip p={p} />
             </td>
             <td className="hide-m">
@@ -60,11 +64,11 @@ export function Table({ shown }: { shown: Row[] }) {
                 </span>
               )}
             </td>
-            <td className="hide-m pd-gh">
+            <td className="hide-m hide-n pd-gh">
               {p.issue ? `#${p.issue}` : p.work ? p.work.key : <span className="m">—</span>}
               {p.pr ? ` · ${capital(words(p.repo).change.one)} ${words(p.repo).change.ref(p.pr)}` : ''}
             </td>
-            <td className="hide-m m">{ago(p.lastAt, now)}</td>
+            <td className="hide-m hide-n m">{ago(p.lastAt, now)}</td>
           </tr>
         ))}
       </tbody>
