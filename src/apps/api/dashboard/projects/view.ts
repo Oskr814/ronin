@@ -91,24 +91,25 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
         state: p.stateName,
         open: p.open,
         followed: Boolean(p.followed),
-        issues: p.children
-          .filter((c) => !specOf(p, c, parts))
-          .map((c) => {
-            const part = parts.get(`${p.connectionId}|${c.ref.id}`);
+        issues: inOrder(
+          p.children.filter((c) => !specOf(p, c, parts)),
+          (c) => parts.get(`${p.connectionId}|${c.ref.id}`),
+        ).map((c) => {
+          const part = parts.get(`${p.connectionId}|${c.ref.id}`);
 
-            return {
-              item: workItemId(c.key, where.slug),
-              key: c.key,
-              title: c.title,
-              url: c.url,
-              state: c.stateName,
-              open: c.open,
-              done: c.done,
-              inRonin: Boolean(part) || refs.has(`${p.connectionId}|${c.ref.id}`),
-              // A part's PR is linked in the tracker to its spec's issue: ronin's model says which is its.
-              changes: c.changes.length || !part?.change ? c.changes : [part.change],
-            };
-          }),
+          return {
+            item: workItemId(c.key, where.slug),
+            key: c.key,
+            title: c.title,
+            url: c.url,
+            state: c.stateName,
+            open: c.open,
+            done: c.done,
+            inRonin: Boolean(part) || refs.has(`${p.connectionId}|${c.ref.id}`),
+            // A part's PR is linked in the tracker to its spec's issue: ronin's model says which is its.
+            changes: c.changes.length || !part?.change ? c.changes : [part.change],
+          };
+        }),
         specs: p.children.filter((c) => specOf(p, c, parts)).map((c) => ({ item: workItemId(c.key, where.slug), key: c.key, title: c.title })),
         readAt: p.readAt.toISOString(),
       },
@@ -120,7 +121,28 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
 // tasks, with its work's issue and its PR.
 interface Part {
   spec: string;
+  // Its place in the spec, from 0.
+  position: number;
   change: ProjectChange | null;
+}
+
+// The order the tracker gives isn't one (Linear's project gives the newest
+// first): a spec's parts go by their place in it, first; the rest, as they
+// were made, by the number of their key (SAN-21 before SAN-22, #41 before #42).
+function inOrder<C extends { key: string }>(children: C[], partOf: (c: C) => Part | undefined): C[] {
+  const numberOf = (key: string) => Number(/(\d+)$/.exec(key)?.[1] ?? Infinity);
+  const rank = (c: C) => {
+    const part = partOf(c);
+
+    return part ? [0, part.spec, part.position] : [1, '', numberOf(c.key)];
+  };
+
+  return [...children].sort((a, b) => {
+    const [ga, sa, na] = rank(a);
+    const [gb, sb, nb] = rank(b);
+
+    return Number(ga) - Number(gb) || String(sa).localeCompare(String(sb)) || Number(na) - Number(nb) || a.key.localeCompare(b.key);
+  });
 }
 
 // Whether the child is the issue of a spec whose parts are in the project.
@@ -144,7 +166,16 @@ async function partsOf(db: Db, projects: StoredProject[]): Promise<Map<string, P
     )
     .leftJoin('changes', 'changes.id', 'tasks.change_id')
     .leftJoin('external_refs as pr', (join) => join.onRef('pr.entity_id', '=', 'changes.id').on('pr.entity_type', '=', 'change').on('pr.kind', '=', 'change'))
-    .select(['part.connection_id', 'part.external_id', 'spec.external_id as spec', 'changes.state', 'changes.draft', 'pr.external_id as pr', 'pr.url'])
+    .select([
+      'part.connection_id',
+      'part.external_id',
+      'spec.external_id as spec',
+      'tasks.position',
+      'changes.state',
+      'changes.draft',
+      'pr.external_id as pr',
+      'pr.url',
+    ])
     .where('part.entity_type', '=', 'task')
     .where('part.kind', '=', 'work')
     .where('part.connection_id', 'in', [...new Set(projects.map((p) => p.connectionId))])
@@ -159,7 +190,7 @@ async function partsOf(db: Db, projects: StoredProject[]): Promise<Map<string, P
           ? { url: r.url, number, state: r.state === 'open' && r.draft ? 'draft' : r.state, author: null }
           : null;
 
-      return [`${r.connection_id}|${r.external_id}`, { spec: r.spec, change }];
+      return [`${r.connection_id}|${r.external_id}`, { spec: r.spec, position: r.position, change }];
     }),
   );
 }
