@@ -72,6 +72,7 @@ export function detail(over: Partial<ItemDetail> = {}): ItemDetail {
   return {
     ref: { kind: 'issue', number: 41, pr: 42 },
     ronin: 'ronin-bot',
+    roninBot: true,
     fetchedAt: iso(2),
     exploration: false,
     pedido: null,

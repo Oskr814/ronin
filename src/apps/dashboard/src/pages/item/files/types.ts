@@ -58,6 +58,8 @@ export interface FilesCtx {
   findings?: Map<string, Finding[]>;
   data: PrFiles;
   ronin: string | undefined;
+  // Whose comments get «bot»: ronin's login, unless it's a person's own account.
+  bot: string | undefined;
   review: PendingReview | null;
   comp: Composing | null;
   box: RefObject<HTMLTextAreaElement | null>;

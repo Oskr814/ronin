@@ -3,6 +3,7 @@ import type { Access } from '@domains/access/types.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { listRequests } from '@domains/portal/requests.js';
 import { requestBehind } from '@domains/portal/close-note.js';
+import { roninIsPerson } from '@domains/workspaces/integrations.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
 import { can } from '@domains/access/team.js';
 import { log } from '@platform/logger.js';
@@ -107,13 +108,16 @@ export async function mustOffer(ctx: ListedItem, viewer: Viewer, id: DecideId): 
 export async function detail(access: Access, id: string, login: string) {
   const ctx = await itemContext(access, id);
   if (!ctx) return null;
-  // `ronin`: its login, so the page can tell its comments apart. `exploration`:
+  // `ronin`: its login, so the page can tell its comments apart, and
+  // `roninBot`, whether they get «bot»: not when the account is a person's
+  // own, who writes from it too. `exploration`:
   // an exploration PR, whose page has its findings to review (#93).
   const ref = ctx.ref;
   const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
   return {
     ref: ctx.ref,
     ronin: config.githubLogin,
+    roninBot: !(await roninIsPerson(getDb(), config.githubLogin)),
     ...ctx.detail,
     exploration: Boolean(pr && isExplorationPr(pr)),
     linked: linkedOf(ctx),

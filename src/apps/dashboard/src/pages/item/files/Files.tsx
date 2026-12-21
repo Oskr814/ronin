@@ -180,6 +180,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     item: v.item,
     data,
     ronin: v.detail?.data?.ronin,
+    bot: v.detail?.data?.roninBot ? v.detail.data.ronin : undefined,
     review: review0,
     comp,
     box: composer.box,

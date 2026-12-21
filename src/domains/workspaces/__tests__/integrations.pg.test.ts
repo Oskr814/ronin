@@ -31,7 +31,7 @@ vi.mock('@platform/integrations/github/rest.js', () => ({
     }),
 }));
 
-const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, setCodeToken } = await import('../integrations.js');
+const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, roninIsPerson, setCodeToken } = await import('../integrations.js');
 const { addRepoTo, addWorkspace, connectWorkspaceClaude, removeRepoFrom, removeWorkspace, removeWorkspaceClaude, workspaceAgent, workspacesView } =
   await import('../manage.js');
 
@@ -139,6 +139,18 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await setCodeToken('jefa', { token: 'ghp_de_ronin' });
     const view = (await integrationsView()) as { code: { identity: unknown } };
     expect(view.code.identity).toEqual({ kind: 'service', login: 'ronin-bot' });
+  });
+
+  // An account of the team set in `.env`: what that person writes isn't marked as ronin's.
+  it("tells a person's account from a bot's", async () => {
+    // Arrange
+    at.team = { ana: { role: 'admin' } };
+
+    // Act
+    const [ana, bot, app] = await Promise.all([roninIsPerson(db, 'Ana'), roninIsPerson(db, 'ronin-bot'), roninIsPerson(db, 'ronin[bot]')]);
+
+    // Assert
+    expect([ana, bot, app]).toEqual([true, false, false]);
   });
 
   // #610: neither App nor token, to choose again; nothing brings the old one back.
