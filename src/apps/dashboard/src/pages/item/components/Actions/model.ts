@@ -44,6 +44,15 @@ export function previewText(action: Action, typed: string, app: string): string 
   ).replace('{app}', app);
 }
 
+// Where an approved spec goes in its tracker (#1141): what groups its parts, with the spec in it.
+function approvedIn(tracker: string): string {
+  if (/linear/i.test(tracker))
+    return 'ronin crea un proyecto en Linear con el spec en sus documentos, pasa el issue al proyecto y arma ahí sus partes, una por sub-issue';
+  if (/jira/i.test(tracker)) return 'ronin crea en JIRA el épico de sus partes, con el spec en su descripción, y arma sus partes en él';
+
+  return `ronin deja el spec al final del issue y arma sus partes en ${tracker}, una por sub-issue`;
+}
+
 // What the dialog says is done, and as whom.
 export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me: string; tracker: string; pr: string; repo: string; typed: string }): string {
   if (PAUSES.has(action.id))
@@ -58,7 +67,7 @@ export function saidText(action: Action, { me, tracker, pr, repo, typed }: { me:
     : action.opens === 'spec-pr'
       ? `Se lo pides a ronin como ${me}: el ${pr} lo abre ronin, como draft`
       : action.opens === 'spec-approve'
-        ? `Como ${me}, lo apruebas: queda fijo, y ronin arma sus partes en ${tracker}`
+        ? `Como ${me}, lo apruebas: queda fijo. ${approvedIn(tracker)}`
         : action.target === undefined
           ? action.id === 'link-pr'
             ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. ronin no lo trabaja`

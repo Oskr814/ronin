@@ -3,6 +3,7 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { specVersionFiles, specVersions } from './history.js';
 export { ApproveRefused, approveLocalSpec, approvedFiles, approvedSpecOf, approvedSpecText, approvedWaiting, setPlanState } from './approve.js';
 export type { ApprovedFile } from './approve.js';
 export { AttachmentRefused, keepAttachments, refusalOf } from './attachments.js';

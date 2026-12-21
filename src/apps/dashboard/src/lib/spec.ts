@@ -143,3 +143,30 @@ export function useSpecFiles(id: string | undefined) {
 export function lastAnswerN(messages: SpecMessage[]): number | null {
   return messages.findLast((m) => m.author === 'ronin' && m.status === 'done' && m.changed.length > 0)?.n ?? null;
 }
+
+// Its versions in the specs git (#1141), the newest first: each answer that
+// changed it. Under its files' key, so a new answer reads them again.
+export type SpecVersion = InferResponseType<(typeof client.api.spec)[':id']['history']['$get'], 200>['versions'][number];
+
+export function useSpecVersions(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...specFilesKey(id ?? ''), 'history'],
+    queryFn: async () => (await raw<{ versions: SpecVersion[] }>(ok(client.api.spec[':id'].history.$get({ param: { id: id! } })))).versions,
+    enabled: Boolean(id) && enabled,
+  });
+}
+
+// What one version changed: a commit never changes.
+export function useSpecVersionFiles(id: string, sha: string | null) {
+  return useQuery({
+    queryKey: ['spec-version', id, sha],
+    queryFn: async () =>
+      (
+        await raw<{ files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string }> }>(
+          ok(client.api.spec[':id'].history[':sha'].$get({ param: { id, sha: sha! } })),
+        )
+      ).files,
+    enabled: Boolean(sha),
+    staleTime: Infinity,
+  });
+}

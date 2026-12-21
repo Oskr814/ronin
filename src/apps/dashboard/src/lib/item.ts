@@ -32,6 +32,10 @@ export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w
   // its conversation is the column's. One stopped deleted its draft.
   const specked = (d?.spec && d.spec.outcome !== 'stopped') || item.spec;
   const spec: Array<[string, string]> = item.kind === 'issue' && specked ? [['spec', 'Spec']] : [];
+  // A spec in ronin (#1141) is its page: its text, its files with their
+  // versions and its runs. Its parts' pull requests are their parts' pages;
+  // with one part, its pull request is reviewed here, as before.
+  if (spec.length && specOwnFiles(item, d)) return [...spec, ['files', 'Archivos'], ...last];
   // A spec with parts (#1231) is the spec: each part's PR, its files and its preview are its part's page.
   if (spec.length && (item.slices?.length ?? 0) > 1)
     return [...spec, ...(d?.issue || d?.work || !d?.pr ? [['issue', 'Issue'] as [string, string]] : []), ...last];
@@ -96,6 +100,13 @@ export function hasPreview(item: Item, runs: ItemRun[], commands: ItemCommand[],
     runs.some((run) => isPreviewRun(run) && (run.state === 'running' || recent(run.endedAt ?? run.startedAt)))
   );
 }
+
+// A spec of the workspace's specs git (#1141), talked over or approved: one stopped has nothing left.
+export const isLocalSpec = (d: ItemDetail | undefined | null) => Boolean(d?.spec?.local && d.spec.outcome !== 'stopped');
+
+// Whether Archivos is the spec's files: one in ronin without a pull request
+// of its own here, before its parts or with two or more (#1231).
+export const specOwnFiles = (item: Item, d: ItemDetail | undefined | null) => isLocalSpec(d) && (!d?.pr || (item.slices?.length ?? 0) > 1);
 
 // The tab shown: the one chosen, while the page has it, or the first.
 export function docOf(tabs: Array<[string, string]>, chosen: string | undefined): string | null {

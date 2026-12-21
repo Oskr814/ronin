@@ -2628,6 +2628,51 @@ details.ev-box .tc {
 .shell.chat-over .chat-grip {
   display: none;
 }
+/* A spec's prototypes (#1141), pinned between the buttons and what
+   scrolls: always in view, each with its button to open it. */
+.ctx:has(> .ctx-pins) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.ctx-pins {
+  display: grid;
+  gap: var(--s-2);
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+.ctx-pins .cv-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+}
+.ctx-pins .cv-card .who {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+  margin: 0;
+}
+.ctx-pins .cv-card .who b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ctx-pins .cv-card .who span {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ctx-pins .cv-acts {
+  flex: none;
+  margin: 0;
+}
+.ctx-pins .btn-s {
+  min-height: 36px;
+}
 /* Its buttons, in a row of their own above what scrolls: a long answer
    goes under the row, never under the buttons. */
 .ctx-tools {
@@ -6102,7 +6147,8 @@ table.fdiff td.asked {
     overflow: visible;
   }
   .ftool {
-    position: static;
+    /* It goes by, but above the files: its menus (commits, versions) open over them. */
+    position: relative;
     padding: var(--s-2) var(--s-4);
   }
   .ftool .seg {

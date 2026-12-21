@@ -30,7 +30,7 @@ describe.skipIf(!TEST_DATABASE_URL)("an issue's spec on its page", () => {
     const spec = await specOf(db, REPO, { kind: 'issue', number: 501 });
 
     // Assert
-    expect(spec).toEqual({ id: session.id, status: 'closed', outcome: 'merged' });
+    expect(spec).toEqual({ id: session.id, status: 'closed', outcome: 'merged', local: false });
   });
 
   it('is none for an issue without one, or a pull request', async () => {

@@ -8,6 +8,7 @@ import { useRef } from 'react';
 import type { ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { ChatThread } from '@apps/dashboard/src/shell/context/ChatThread.js';
 import { Item } from './Item.js';
+import { SpecPins } from './components/SpecThread/Pins.js';
 import type { SpecShown } from './SpecThread.js';
 import { detail, itemRead, NOW } from './test-view.js';
 
@@ -208,6 +209,7 @@ function Column({ id, spec, chat: view }: { id: string; spec: SpecShown; chat: C
 
   return (
     <aside className="ctx">
+      <SpecPins spec={spec} />
       <div className="ctx-scroll" ref={scroller}>
         <ChatThread item={id} view={view} shown scroller={scroller} spec={spec} />
       </div>
@@ -317,7 +319,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(answer?.querySelector('.typing')).not.toBeNull();
   });
 
-  it('shows each prototype after the answer that asked for it: one made on the app with its pairs (#801), one in HTML while it is written and then its page (#931)', () => {
+  it('shows each prototype after the answer that asked for it: one made on the app with its pairs (#801), one in HTML while it is written (#931); once written, pinned above the chat (#1141)', () => {
     // Arrange
     const prototype = (over: Record<string, unknown>) => ({
       n: 1,
@@ -351,18 +353,18 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     const order = [...container.querySelectorAll('.chat .msg, .chat .spec-proto')].map(
       (e) => e.getAttribute('data-n') ?? `p${e.getAttribute('data-prototype')}`,
     );
-    expect(order).toEqual(['1', '2', 'p1', '3', 'p2', 'p3']);
+    expect(order).toEqual(['1', '2', 'p1', '3', 'p2']);
     const done = container.querySelector('[data-prototype="1"]')!;
     expect(done.textContent).toContain('El teléfono va en una columna nueva.');
     expect(done.querySelectorAll('.pd-pair img')).toHaveLength(2);
     expect(done.querySelector('a.link')?.getAttribute('href')).toBe('/api/spec/sp1/prototypes/1/patch');
     expect(container.querySelector('[data-prototype="2"] .spec-working')).not.toBeNull();
-    const page = container.querySelector('[data-prototype="3"]')!;
-    expect(page.querySelector('.who')?.textContent).toContain('v2');
+    const page = container.querySelector('.ctx-pins [data-prototype="3"]')!;
+    expect(page.querySelector('.who')?.textContent).toContain('La lista con la columna Teléfono.');
     expect(page.querySelector('iframe')).toBeNull();
     expect(page.textContent).toContain('ronin lo cambia');
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Ajustar en vivo ↗' }));
+    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Editar en vivo ↗' }));
     expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/3/live', '_blank');
   });
 
@@ -390,7 +392,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ver en vivo ↗' }));
 
     // Assert
-    expect(screen.queryByRole('button', { name: 'Ajustar en vivo ↗' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar en vivo ↗' })).toBeNull();
     expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/1/live', '_blank');
   });
 

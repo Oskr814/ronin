@@ -14,6 +14,7 @@ import { getSession, lastSessionOf, listMessages, requestPr, type SpecMessage, t
 import { addMessage } from '@domains/spec/store-messages.js';
 import { isAskMark, listAsks } from '@domains/spec/prototype-asks.js';
 import { getPrototype, listPrototypes, viewOf } from '@domains/spec/prototypes.js';
+import { specVersionFiles, specVersions } from '@domains/spec/history.js';
 import { limited, readForm } from './form.js';
 import { askSpec, MAX_SPEC_TEXT as MAX_TEXT } from './spec/ask.js';
 import { approveSpec } from './spec/approve.js';
@@ -142,6 +143,22 @@ export function specRoutes() {
         if (!got) return c.json({ error: 'no existe ese spec' }, 404);
 
         return c.json({ base: got.session.baseSha, specDir: got.session.specDir, files: got.session.files }, 200);
+      })
+      // Its versions in the specs git (#1141), the newest first, and what one changed.
+      .get('/:id/history', async (c) => {
+        const got = await seen(c);
+        if (!got) return c.json({ error: 'no existe ese spec' }, 404);
+
+        return c.json({ versions: await specVersions(got.session) }, 200);
+      })
+      .get('/:id/history/:sha', async (c) => {
+        const got = await seen(c);
+        const sha = c.req.param('sha');
+        if (!got || !/^[0-9a-f]{40}$/.test(sha)) return c.json({ error: 'no existe ese spec' }, 404);
+        const files = await specVersionFiles(got.session, sha);
+        if (!files) return c.json({ error: 'esa versión no es del spec' }, 404);
+
+        return c.json({ files }, 200);
       })
       // A prototype's draft change (#801), as text: the whole change from the base.
       .get('/:id/prototypes/:n/patch', async (c) => {
