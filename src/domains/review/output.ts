@@ -19,6 +19,7 @@ export const FINDINGS_JSON_CONTRACT = `{
       "type": "bug" | "decision" | "improvement",
       "severity": "critical" | "important" | "minor",
       "kind": "bug" | "risk" | "behavior" | "decision" | "assumption" | "shortcut",   // what it is for whoever reviews it in ronin
+      "focus": true,                     // optional: only when it's about what the person asked to look at above all
       "category": "short free text, e.g. Concurrencia",
       "title": "the consequence, not the mechanism, in one sentence (max 90 chars)",
       "origin": { "kind": "new" | "worsened" | "preexisting", "note": "one line: what the PR changed about it (required for worsened and preexisting)" },
@@ -158,6 +159,7 @@ function parseFinding(raw: unknown, mentionIds: Set<number>, allowVerified: bool
     severity: origin?.kind === 'preexisting' ? 'minor' : oneOf(raw.severity, SEVERITIES, 'severity'),
     // Lenient: one without it, or with another, is told by its type (kindOfReview).
     ...(KINDS.includes(raw.kind as ReviewKind) ? { kind: raw.kind as ReviewKind } : {}),
+    ...(raw.focus === true ? { focus: true } : {}),
     category: str(raw.category, 'category', LIMITS.category),
     title: str(raw.title, 'title', LIMITS.title),
     ...(origin != null ? { origin } : {}),

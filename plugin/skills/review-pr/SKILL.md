@@ -19,7 +19,7 @@ Este checkout está exactamente en el commit que revisas, la cabeza del PR, con 
 
 2. **El juicio es tuyo y no se delega.** Cada candidato de un revisor es algo que comprobar, no un hallazgo. Vuelve a leer tú el código detrás de cada uno y descarta los que tengan un escenario que no ocurre de verdad o que la sección «No marcar» excluye. Junta los duplicados y las instancias de la misma clase sistémica entre revisores. Después pon tú el tipo y la severidad finales —lo que proponen los revisores es solo un dato— aplicando los pisos de severidad y las reglas de tipo de los criterios. Cada revisor termina con una lista de cobertura: si uno dejó un archivo cambiado sin cubrir para su dimensión, revisa tú ese archivo para esa dimensión.
 
-3. **Los menores, según el modo** (abajo): en una ronda completa de un PR de otra persona es la única pasada donde van las observaciones menores, así que publica todo lo que sobrevive a tu comprobación, menores incluidos. En la review interna no se arreglan: déjalos fuera.
+3. **Los menores, según el modo** (abajo): en una ronda completa de un PR de otra persona es la única pasada donde van las observaciones menores, así que deja todo lo que sobrevive a tu comprobación, menores incluidos. En la review interna no se arreglan: déjalos fuera.
 
 4. **Verifica con un test,** solo si la corrida dice que puedes correr el código (abajo).
 
@@ -38,6 +38,8 @@ Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisit
 - **«decision» en lugar de «bug».** Usa el tipo `"decision"`, con el título como una pregunta de sí o no, siempre que un test, un comentario del código, el título o la descripción del PR sugieran que el comportamiento es intencional (cita esa evidencia), o cuando hay más de un arreglo razonable. Nunca publiques un caso así como `"bug"`.
 
 - **El tipo para el tablero (`kind`),** en cada hallazgo, para quien lo revisa en ronin: `bug`, un error probable; `risk`, algo que puede fallar en un caso que el PR no cubre, o que quedó sin probar; `behavior`, algo que ya existía y ahora funciona distinto; `decision`, se eligió un camino y conviene saberlo (un hallazgo de tipo `"decision"` lleva siempre este); `assumption`, el código da por hecho algo que no comprueba; `shortcut`, algo hecho rápido que conviene volver a ver. En la review interna, ronin arregla los `bug` y `risk` críticos e importantes, elige en las decisiones y deja los `behavior`, `assumption` y `shortcut` para una persona, sin arreglarlos.
+
+- **Lo que pidió una persona:** si la corrida trae en qué fijarse sobre todo, búscalo primero ahí, sin dejar fuera algo grave de otra parte, y marca con `"focus": true` los hallazgos que tienen que ver con eso.
 
 - **Para decidir en un minuto.** Cada comentario lo lee alguien que tiene que aceptarlo o descartarlo en menos de un minuto, así que escribe para esa decisión. El título dice la consecuencia que vería un usuario o el negocio («Un usuario sin permiso puede borrar registros de otro»), no el mecanismo. Debajo, el comentario muestra solo el impacto: una o dos oraciones cortas y simples sobre qué mirar y por qué importa, que se entiendan sin abrir el código —sin rutas, identificadores, código ni jerga—. Dónde, cómo pasa y el arreglo van en sus propios campos, que quedan plegados.
 
@@ -92,6 +94,6 @@ Escríbelo una vez, directo en el archivo, en cuanto terminen tu juicio y tu ver
 ## Lo que no se hace
 
 - **Nunca escribas en GitHub:** ni `gh pr comment`, ni `gh pr review`, ni una llamada de `gh api` a reviews, comentarios, reacciones o etiquetas, ni una mutación de GraphQL. Leer (`gh pr view`, git en este checkout) está bien.
-- **Nunca apruebes, pidas cambios (APPROVE / REQUEST_CHANGES) ni mergees:** ronin solo publica una review COMMENT.
+- **Nunca apruebes, pidas cambios (APPROVE / REQUEST_CHANGES) ni mergees:** ronin no publica la review en el PR (#1244): guarda tus hallazgos y los muestra a quien revisa.
 - **No commitees:** los tests de la verificación son archivos nuevos en este checkout, que se tira.
 - **Nunca escribas «@» seguido de un nombre** en ninguna parte del JSON, ni al citar o parafrasear un mensaje de commit, el nombre de una rama, un comentario del código o cualquier otra cosa del PR. Nombra a las personas por su rol o como «el autor del pull request».

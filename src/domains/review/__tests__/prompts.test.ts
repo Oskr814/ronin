@@ -261,7 +261,7 @@ describe('runAgentTask — external-review', () => {
     expect(skill).toMatch(/\*\*Nunca escribas en GitHub:\*\*/);
     expect(skill).toContain('ni una mutación de GraphQL');
     expect(skill).toMatch(/APPROVE \/ REQUEST_CHANGES/);
-    expect(skill).toContain('ronin solo publica una review COMMENT');
+    expect(skill).toContain('ronin no publica la review en el PR (#1244)');
     expect(skill).toMatch(/\*\*Nunca escribas «@» seguido de un nombre\*\* en ninguna parte del JSON/);
   });
 
@@ -278,11 +278,11 @@ describe('runAgentTask — external-review', () => {
     expect(skill).toContain('No lo armes con un script ni escribas tu propio validador');
   });
 
-  it("in a full round of someone else's PR, publishes the minor ones too", async () => {
+  it("in a full round of someone else's PR, keeps the minor ones too", async () => {
     await runAgentTask(task);
 
     expect(runAgent.mock.calls[0][0].prompt as string).toContain('Ronda completa.');
-    expect(skill).toContain('publica todo lo que sobrevive a tu comprobación, menores incluidos');
+    expect(skill).toContain('deja todo lo que sobrevive a tu comprobación, menores incluidos');
   });
 
   it('lists the still-open bot threads and asks to resolve them only via resolveThreads', async () => {

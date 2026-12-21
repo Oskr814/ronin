@@ -2,7 +2,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { claimPresentation, failPresentations, finishPresentation, lastAskedInChat, latestPresentation, requestPresentation, tellChatToo } from '../store.js';
+import {
+  claimAnalysis,
+  claimPresentation,
+  failPresentations,
+  finishPresentation,
+  lastAskedInChat,
+  latestPresentation,
+  releaseAnalysis,
+  requestPresentation,
+  tellChatToo,
+  waitingAnalyses,
+} from '../store.js';
 import type { Presentation } from '../types.js';
 
 const DATA: Presentation = { summary: ['Pagina los pedidos.'], files: [], findings: [], questions: [], dropped: [] };
@@ -125,5 +136,44 @@ describe.skipIf(!TEST_DATABASE_URL)('a PR’s presentations', () => {
     const read = await latestPresentation(db, HEAD.repo, HEAD.pr, HEAD.headSha);
 
     expect(read?.data?.findings.map((f) => f.kind)).toEqual(['decision', 'decision', 'risk', 'risk']);
+  });
+
+  it('leaves the review’s analyses to the tick: the companion neither takes nor fails them (#1244)', async () => {
+    // Arrange
+    await requestPresentation(db, { ...HEAD, by: 'ana-dev', source: 'review', focus: 'los permisos' });
+
+    // Act
+    const companion = await claimPresentation(db, HEAD.repo, HEAD.pr);
+    await failPresentations(db, HEAD.repo, HEAD.pr, 'el compañero se fue');
+    const waiting = await waitingAnalyses(db, HEAD.repo);
+
+    // Assert
+    expect(companion).toBeNull();
+    expect(waiting).toMatchObject([{ headSha: HEAD.headSha, status: 'pending', source: 'review', focus: 'los permisos' }]);
+  });
+
+  it('gives an analysis to one process only, and takes it back to waiting without quota (#1244)', async () => {
+    // Arrange
+    await requestPresentation(db, { ...HEAD, by: 'ana-dev', source: 'review' });
+
+    // Act
+    const first = await claimAnalysis(db, HEAD);
+    const second = await claimAnalysis(db, HEAD);
+    await releaseAnalysis(db, HEAD);
+    const again = await waitingAnalyses(db, HEAD.repo);
+
+    // Assert
+    expect(first).toMatchObject({ status: 'running' });
+    expect(second).toBeNull();
+    expect(again).toHaveLength(1);
+  });
+
+  it('starts the automatic review’s as being made (#1244)', async () => {
+    // Act
+    const { row } = await requestPresentation(db, { ...HEAD, by: 'ronin', source: 'review', again: true, running: true });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'running', source: 'review' });
+    expect(await waitingAnalyses(db, HEAD.repo)).toEqual([]);
   });
 });

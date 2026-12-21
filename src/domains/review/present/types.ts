@@ -67,8 +67,10 @@ export interface Presentation {
 
 export type PresentationStatus = 'pending' | 'running' | 'ready' | 'failed';
 
-// From the workshop's session, which wrote the code, or ronin's reading of someone else's.
-export type PresentationSource = 'run' | 'reading';
+// From the workshop's session, which wrote the code, or ronin's reading of
+// someone else's; `review`, an analysis made by the review (#1244), which
+// the tick runs, not the companion.
+export type PresentationSource = 'run' | 'reading' | 'review';
 
 export interface PresentationRow {
   repo: string;

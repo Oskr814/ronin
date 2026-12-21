@@ -95,6 +95,17 @@ export function filesLeft(r: Routed, outcomes: FindingOutcome[] | undefined): st
   return [...paths];
 }
 
+// A finding of a review that publishes nothing (#1244), as the tablero shows it: on its lines of the head.
+export const shownOf = (f: ReviewFinding): Finding => ({
+  path: f.path,
+  from: f.startLine ?? f.line,
+  to: f.line,
+  kind: kindOfReview(f),
+  title: f.title,
+  text: f.impact,
+  ...(f.focus ? { focus: true } : {}),
+});
+
 // The findings left open on the commit the review ended on, for its PR.
 export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, d: ReviewDiffs): Finding[] {
   const byN = new Map((outcomes ?? []).map((o) => [o.n, o]));
