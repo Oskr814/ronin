@@ -88,7 +88,6 @@ export {
   markPrReady,
   mergeApprovedPr,
   mergeSpecPr,
-  openPr,
   openPrs,
   openRoninPrs,
   othersOpenThreads,

@@ -9,6 +9,7 @@ import {
   type IssuesCapabilities,
   type IssuesIntegration,
   type NewProject,
+  type PlacedSpec,
   type NewWork,
   type Planning,
   type WorkComment,
@@ -19,6 +20,7 @@ import {
 import { linearChildren, reflectLinearSubWorks } from './sub-works.js';
 import type { SubWorkRef } from '../contract/sub-works.js';
 import { uploadImage } from './upload.js';
+import { createLinearProject, placeLinearSpec, type LinearProjectDeps } from './spec.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
 import { teamWorkActivity } from './activity.js';
@@ -57,7 +59,6 @@ import { mappedState, statusesOf } from './states.js';
 
 // A project's summary in the planning a meeting reads, and Linear's limit on it.
 const DESCRIPTION_MAX = 300;
-const PROJECT_SUMMARY_MAX = 255;
 
 export interface LinearIssuesOptions {
   connectionId: string;
@@ -368,35 +369,18 @@ export class LinearIssues implements IssuesIntegration {
     };
   }
 
-  // In the team, in the workspace's first backlog status, with the key's
-  // marker on its page: one already made with it is the one returned.
-  async createProject(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }> {
-    const marker = markerOf(key);
-    const made = (await this.planningNodes()).projects.nodes.find((p) => (p.content ?? '').includes(marker));
-    if (made) return { id: made.id, url: made.url };
+  // In the team, once by the key's marker on its page (spec.ts).
+  createProject(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }> {
+    return createLinearProject(this.projectDeps(), project, key);
+  }
 
-    const { projectStatuses } = await this.client.request<{ projectStatuses: { nodes: Array<{ id: string; type: string; position: number }> } }>(
-      'RoninProjectStatuses',
-      Q.statuses,
-    );
-    const backlog = projectStatuses.nodes.filter((s) => s.type === 'backlog').sort((a, b) => a.position - b.position)[0];
-    const summary = project.description.replace(/\s+/g, ' ').trim();
-    const data = await this.client.request<{ projectCreate: { success: boolean; project: { id: string; url: string } | null } }>(
-      'RoninProjectCreate',
-      Q.project,
-      {
-        input: {
-          name: project.name,
-          description: summary.length > PROJECT_SUMMARY_MAX ? `${summary.slice(0, PROJECT_SUMMARY_MAX - 1)}…` : summary,
-          content: withMarker(project.content, marker),
-          teamIds: [this.teamId],
-          ...(backlog ? { statusId: backlog.id } : {}),
-          ...(project.leadId ? { leadId: project.leadId } : {}),
-        },
-      },
-    );
-    if (!data.projectCreate.success || !data.projectCreate.project) throw new IntegrationError('invalid', 'Linear no creó el proyecto');
-    return data.projectCreate.project;
+  // A project of the spec's, with its documents and the issue in it (spec.ts, #1141).
+  placeSpec(ref: ExternalRef, spec: PlacedSpec, key: IdempotencyKey): Promise<{ url: string } | null> {
+    return placeLinearSpec(this.projectDeps(), ref, spec, key);
+  }
+
+  private projectDeps(): LinearProjectDeps {
+    return { client: this.client, teamId: this.teamId, planning: () => this.planningNodes(), projectOf: (r) => this.projects.of(r) };
   }
 
   async setCycle(ref: ExternalRef, cycleId: string): Promise<void> {
