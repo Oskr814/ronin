@@ -103,7 +103,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the project routes', () => {
     expect(tracker.reads).toBe(0);
   });
 
-  it("counts a spec's parts as its issues, not the spec's own issue, and gives each part its PR (#1141)", async () => {
+  it("counts a spec's parts as its issues in the spec's order, not the spec's own issue, and gives each part its PR (#1141)", async () => {
     // Arrange: the project Linear made for the spec, with the spec's issue moved in and its two parts.
     const child = (id: string, key: string, done: boolean, changes: ExternalProject['children'][number]['changes'] = []) => ({
       ref: { connectionId: conn, kind: 'work' as const, id },
@@ -171,12 +171,26 @@ describe.skipIf(!TEST_DATABASE_URL)('the project routes', () => {
     const { project: view } = await (await call(`/${saved.id}`)).json();
 
     // Assert
-    expect(view.issues.map((i: { key: string }) => i.key)).toEqual(['PROJ-13', 'PROJ-12']);
+    expect(view.issues.map((i: { key: string }) => i.key)).toEqual(['PROJ-12', 'PROJ-13']);
     expect(view.issues).toEqual([
-      expect.objectContaining({ key: 'PROJ-13', inRonin: true, changes: [{ url: pr(42, 'open').url, number: 42, state: 'open', author: null }] }),
       expect.objectContaining({ key: 'PROJ-12', inRonin: true, changes: [{ url: pr(41, 'merged').url, number: 41, state: 'merged', author: null }] }),
+      expect.objectContaining({ key: 'PROJ-13', inRonin: true, changes: [{ url: pr(42, 'open').url, number: 42, state: 'open', author: null }] }),
     ]);
     expect(view.specs).toEqual([{ item: 'tienda/PROJ-11', key: 'PROJ-11', title: 'Título de PROJ-11' }]);
+  });
+
+  it('lists the issues as they were made, whatever order the tracker gives them in', async () => {
+    // Arrange: the tracker gives the newest first.
+    const [first] = tracker.epic!.children;
+    const child = (id: string, key: string) => ({ ...first, ref: { ...first.ref, id }, key });
+    tracker.epic = { ...tracker.epic!, children: [child('110', 'SAN-110'), child('22', 'SAN-22'), child('9', 'SAN-9')] };
+    const saved = await saveProject(db!, { workspaceId: workspace, repo: REPO }, tracker.epic);
+
+    // Act
+    const { project } = await (await call(`/${saved.id}`)).json();
+
+    // Assert
+    expect(project.issues.map((i: { key: string }) => i.key)).toEqual(['SAN-9', 'SAN-22', 'SAN-110']);
   });
 
   it('reads it again when the last read is older than a minute', async () => {
