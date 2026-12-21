@@ -28,17 +28,29 @@ export function itemOf(snap: Snapshot | null | undefined, id: string | null): It
   if (listed) return listed;
 
   const extra = S.extra[id];
-  if (!extra || extra.kind !== 'pr') return extra;
+  if (!extra) return extra;
 
-  return withPreview(extra, snap);
+  const pr = extra.kind === 'pr' ? extra.number : slicePrOf(snap, id);
+  return pr === undefined ? extra : withPreview(extra, pr, snap);
 }
 
-// A PR opened by its number (a slice's, openSlice) isn't an item of the
-// snapshot's, so it doesn't bring its preview: it takes it from the
-// snapshot's previews, the same one while the snapshot doesn't change.
+// A slice's issue in another tracker (#1002), opened from its work: its PR.
+function slicePrOf(snap: Snapshot | null | undefined, id: string): number | undefined {
+  for (const work of snap?.items ?? []) {
+    const slice = work.slices?.find((s) => s.issue?.id === id);
+    if (slice) return slice.prNumber ?? undefined;
+  }
+
+  return undefined;
+}
+
+// A PR opened by its number (a slice's, openSlice), or a slice's issue in
+// another tracker (openSliceOf), isn't an item of the snapshot's, so it
+// doesn't bring its preview: it takes its PR's from the snapshot's previews,
+// the same one while the snapshot doesn't change.
 const previewed = new WeakMap<object, Item>();
-function withPreview(extra: Item, snap: Snapshot | null | undefined): Item {
-  const preview = snap?.previews.find((p) => p.repo === extra.repo && p.prNumber === extra.number);
+function withPreview(extra: Item, pr: number, snap: Snapshot | null | undefined): Item {
+  const preview = snap?.previews.find((p) => p.repo === extra.repo && p.prNumber === pr);
   if (!preview) return extra;
 
   const known = previewed.get(preview);
