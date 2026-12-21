@@ -57,10 +57,21 @@ function withPreview(extra: Item, snap: Snapshot | null | undefined, pr = extra.
 export const withPagePreview = (item: Item, snap: Snapshot | null | undefined, pr: number | undefined): Item =>
   item.preview || pr === undefined ? item : withPreview(item, snap, pr);
 export const itemById = (id: string | null): Item | undefined => itemOf(S.snap, id);
+// The repo of a tracker's issue the snapshot has: a part of one of its
+// items' specs (#1002), or an issue or spec of one of its projects.
+export function repoInSnapshot(snap: Snapshot | null | undefined, id: string): string | undefined {
+  const owner = snap?.items?.find((item) => item.slices?.some((slice) => slice.issue?.id === id));
+  if (owner) return owner.repo;
+
+  return snap?.projects?.find((p) => p.issues.some((i) => i.item === id) || p.specs.some((s) => s.item === id))?.repo;
+}
+
 // Not in the sidebar (a team issue nobody took, a closed one): known by its number.
 // Another tracker's work the sidebar doesn't have (a done one, opened from
-// its request or from Siguiendo): by its id, in `repo` when it's known, or
-// in its workspace's first repo; the server finds it by the id anyway.
+// its request, from Siguiendo or from a link): by its id, in `repo` when
+// it's known, in the snapshot's or, until its page reads the one the model
+// has (readDetail), in its workspace's first repo; the server finds it by
+// the id anyway.
 export function knowItem(id: string, kind: 'issue' | 'pr', repo?: string) {
   if (itemById(id)) return;
   const n = /^(.+)#(\d+)$/.exec(id);
@@ -70,7 +81,7 @@ export function knowItem(id: string, kind: 'issue' | 'pr', repo?: string) {
   }
   const work = /^([a-z0-9-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/.exec(id);
   const home = work && S.snap?.workspaces?.list.find((w) => w.slug === work[1] || w.aliases?.includes(work[1]));
-  const where = repo ?? home?.repos[0] ?? S.snap?.repos[0];
+  const where = repo ?? repoInSnapshot(S.snap, id) ?? home?.repos[0] ?? S.snap?.repos[0];
   if (work && where) S.extra[id] = { id, repo: where, key: work[2], kind: 'issue', title: work[2], status: 'open', runs: 0, listed: false } as unknown as Item;
 }
 // The open issues of a workspace's other tracker that ronin doesn't have
