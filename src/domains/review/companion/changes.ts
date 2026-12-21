@@ -8,6 +8,7 @@ import type { LiveCheckout } from '@platform/git/live-checkout.js';
 import { bringCommits, discardCommits, dropBranch, dropEdits, keepCommits, SendRefused, sendCommits, undoCommit } from '@platform/git/workshop-commits.js';
 import { log } from '@platform/logger.js';
 import { commitAsked, markChanges, settleChanges } from './commit.js';
+import { branchSubjects, subjectRule } from '@platform/git/commit-style.js';
 import { changeReply, changeText, hookText } from './prompts.js';
 import {
   broughtBack,
@@ -71,6 +72,7 @@ export function changeHandlers(deps: ChangeDeps) {
             c,
             prFiles.find((f) => f.path === c.path),
             undone,
+            subjectRule(await branchSubjects(reading.dir, branch)),
           ),
           (path) => edited.add(path),
         );

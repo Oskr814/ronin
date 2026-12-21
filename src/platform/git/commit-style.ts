@@ -45,7 +45,9 @@ export function languageOf(subjects: string[]): CommitLanguage {
 }
 
 export async function repoCommitConvention(dir: string, ref: string): Promise<CommitConvention> {
-  const { stdout } = await host().exec('git', ['log', '--format=%s', `-${HISTORY_SIZE}`, ref], { cwd: dir }).catch(() => ({ stdout: '' }));
+  const { stdout } = await host()
+    .exec('git', ['log', '--format=%s', `-${HISTORY_SIZE}`, ref], { cwd: dir })
+    .catch(() => ({ stdout: '' }));
   const subjects = stdout.split('\n').filter((s) => s.trim());
   return { style: styleOf(subjects), language: languageOf(subjects), examples: subjects.slice(0, 15) };
 }
@@ -63,7 +65,44 @@ const MAX_SUBJECT = 100;
 // Whether a subject someone wrote for us is usable: one line, the expected
 // prefix, short, with something after the prefix.
 export function acceptSubject(raw: string, prefix: string): string | undefined {
-  const line = raw.trim().replace(/^["'`]+|["'`]+$/g, '').split('\n').map((l) => l.trim()).filter(Boolean).pop() ?? '';
+  const line =
+    raw
+      .trim()
+      .replace(/^["'`]+|["'`]+$/g, '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .pop() ?? '';
   if (!line.startsWith(prefix) || line.length > MAX_SUBJECT || line.length <= prefix.length + 3) return undefined;
   return line;
+}
+
+// The subjects of a branch's last commits, for an agent that writes the
+// subject of a commit ronin makes (a change asked in the chat or of the PR's
+// companion): it can't run `git log`. ronin's own of those are left out, so a
+// subject that came out wrong isn't copied; past the branch's own, the log
+// goes on into its base. `origin/<branch>` when the clone has it.
+const OWN_BODIES = ['desde el chat de ronin', 'desde el tablero de ronin'];
+const BRANCH_EXAMPLES = 10;
+
+export async function branchSubjects(dir: string, branch: string): Promise<string[]> {
+  const log = (ref: string) =>
+    host().exec('git', ['log', '--format=%s', '--no-merges', '--invert-grep', ...OWN_BODIES.map((b) => `--grep=${b}`), `-${BRANCH_EXAMPLES}`, ref, '--'], {
+      cwd: dir,
+    });
+  const { stdout } = await log(`origin/${branch}`)
+    .catch(() => log('HEAD'))
+    .catch(() => ({ stdout: '' }));
+
+  return stdout.split('\n').filter((s) => s.trim());
+}
+
+// How the agent writes that subject: like the branch's.
+export function subjectRule(subjects: string[]): string {
+  if (!subjects.length) return 'El asunto, en una frase corta.';
+
+  return [
+    'El asunto se escribe como los commits de la rama: el mismo formato (el prefijo, como `feat:` o `fix(scope):`, y la clave del ticket si la llevan), el mismo idioma y las mismas mayúsculas. Los últimos:',
+    ...subjects.map((s) => `- ${s}`),
+  ].join('\n');
 }

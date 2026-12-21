@@ -57,7 +57,7 @@ export function presentText(o: { headSha: string; cloneAt: string | null; files:
 // A change asked of the companion (#898, part 6): this time it edits the
 // clone, and ronin commits what it wrote. Its reply ends with the commit's
 // subject (changeReply reads it).
-export function changeText(c: StoredChange, file: ChangedFile | undefined, undone: string[]): string {
+export function changeText(c: StoredChange, file: ChangedFile | undefined, undone: string[], subjects: string): string {
   const where = c.path ? ` sobre \`${c.path}\`${c.from && c.to ? (c.from === c.to ? `, línea ${c.to}` : `, líneas ${c.from}–${c.to}`) : ''}` : '';
 
   return [
@@ -88,8 +88,9 @@ export function changeText(c: StoredChange, file: ChangedFile | undefined, undon
       'Si lo que se pide es un dato de la preview (un registro, un estado, un flag en la base), ajústalo en su base con `ronin-act app.exec`, como dice la skill.',
       'Si es una pregunta, contéstala sin cambiar nada, directo: no digas que no cambiaste nada ni que es una pregunta.',
       'Si el pedido no se entiende, no conviene o ya está hecho, no cambies nada y explica por qué.',
-      'Responde en español, corto: si cambiaste algo, qué y dónde, qué pruebas corriste y si pasan, y termina con una línea `Commit: <asunto del commit>`, en el estilo de los commits de la rama.',
+      'Responde en español, corto: si cambiaste algo, qué y dónde, qué pruebas corriste y si pasan, y termina con una línea `Commit: <asunto del commit>`.',
     ].join(' '),
+    subjects,
   ]
     .filter(Boolean)
     .join('\n\n');

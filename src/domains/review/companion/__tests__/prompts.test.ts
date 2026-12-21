@@ -80,15 +80,19 @@ const C: StoredChange = {
 describe('a change asked of the companion', () => {
   it('asks it to edit, says what was undone, and wants the commit subject last', () => {
     // Act
-    const text = changeText(C, { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+const x = 40;' } as ChangedFile, [
-      'El botón en naranja',
-    ]);
+    const text = changeText(
+      C,
+      { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+const x = 40;' } as ChangedFile,
+      ['El botón en naranja'],
+      'El asunto se escribe como los commits de la rama:\n- feat: PYT-1 cobrar con tarjeta',
+    );
 
     // Assert
     expect(text).toMatch(/Cambio que pide ana-dev sobre `src\/a.ts`, línea 3/);
     expect(text).toMatch(/deshizo[\s\S]*- El botón en naranja/);
     expect(text).toMatch(/Esta vez sí cambias archivos/);
     expect(text).toMatch(/`Commit: <asunto del commit>`/);
+    expect(text).toContain('- feat: PYT-1 cobrar con tarjeta');
     expect(text).toMatch(/Si es una pregunta, contéstala sin cambiar nada, directo/);
     expect(text).toMatch(/ajústalo en su base con `ronin-act app.exec`/);
     expect(text).toMatch(/Para borrar un archivo, corre `git rm <ruta>`/);
