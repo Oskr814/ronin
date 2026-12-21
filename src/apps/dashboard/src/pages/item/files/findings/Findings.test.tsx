@@ -114,7 +114,8 @@ describe('the findings in Archivos (#1149)', () => {
     // Arrange
     show();
 
-    // Act
+    // Act: once the colors are here (the grammar comes on its own).
+    await waitFor(() => expect(document.querySelector('.hl .tk-keyword')).toBeTruthy());
     const bug = await mark('f1');
     const risk = await mark('f2');
 

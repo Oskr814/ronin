@@ -4967,8 +4967,8 @@ table.fdiff td.n {
   user-select: none;
   white-space: nowrap;
 }
-/* The code's colors in Archivos (#657): highlight.js's classes, with
-   GitHub's colors (Primer, #1077), and so the rows (added, removed, a
+/* The code's colors in Archivos (#657): the classes of syntax/theme.ts
+   (Shiki), with GitHub's colors (Primer, #1077), and so the rows (added, removed, a
    hunk's head). */
 :root,
 :root[data-theme='dark'] {
@@ -4980,8 +4980,6 @@ table.fdiff td.n {
   --syn-title: #d2a8ff;
   --syn-type: #ffa657;
   --syn-tag: #7ee787;
-  --syn-attr: #79c0ff;
-  --syn-meta: #ffa657;
   --diff-add: #2ea04326;
   --diff-add-n: #3fb9504d;
   --diff-del: #f851491a;
@@ -4998,8 +4996,6 @@ table.fdiff td.n {
   --syn-title: #8250df;
   --syn-type: #953800;
   --syn-tag: #116329;
-  --syn-attr: #0550ae;
-  --syn-meta: #953800;
   --diff-add: #dafbe1;
   --diff-add-n: #aceebb;
   --diff-del: #ffebe9;
@@ -5007,41 +5003,31 @@ table.fdiff td.n {
   --diff-hunk: #ddf4ff;
   --diff-hunk-ink: #59636e;
 }
-.hl :is(.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-doctag) {
+.hl .tk-keyword {
   color: var(--syn-keyword);
 }
-.hl :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag, .hljs-symbol) {
+.hl .tk-string {
   color: var(--syn-string);
 }
-.hl :is(.hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-bullet) {
+.hl .tk-number {
   color: var(--syn-number);
 }
-.hl :is(.hljs-comment, .hljs-quote) {
+.hl .tk-comment {
   color: var(--syn-comment);
 }
-.hl :is(.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class) {
+.hl .tk-title {
   color: var(--syn-title);
 }
-.hl :is(.hljs-type, .hljs-class .hljs-title, .hljs-title.class_) {
+.hl .tk-type {
   color: var(--syn-type);
 }
-.hl .hljs-name {
+.hl .tk-tag {
   color: var(--syn-tag);
 }
-.hl :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-template-variable) {
-  color: var(--syn-attr);
-}
-.hl :is(.hljs-meta, .hljs-deletion, .hljs-link) {
-  color: var(--syn-meta);
-}
-/* The code inside a string (`${…}`), and a tag's signs: as the rest of the code. */
-.hl :is(.hljs-subst, .hljs-tag) {
-  color: var(--syn-ink);
-}
-.hl .hljs-emphasis {
+.hl .tk-i {
   font-style: italic;
 }
-.hl .hljs-strong {
+.hl .tk-b {
   font-weight: 600;
 }
 table.fdiff td.c {
