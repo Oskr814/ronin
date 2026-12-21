@@ -147,7 +147,6 @@ describe("the scripted claude reads ronin's live prompts", () => {
       issue: { key: '#7', url: null, title: 'Descuento', body: 'Un descuento en el carrito.', comments: [] },
       appName: null,
       specDir: 'docs/specs/2026-12-16-descuento',
-      branch: 'ronin/spec-7',
       base: 'main',
     });
 

@@ -123,10 +123,10 @@ export type ItemAction = NonNullable<ItemDetail['actions']>[number];
 // What the page's head offers on its PR (#1081): the item's list, the one
 // the chat reads, with what it draws there (approving, asking for changes,
 // merging, closing).
-// A spec's own, at the head of its issue while it goes on (#1086): opening
-// its pull request, or approving one of the specs git (#1141). It asks, as
-// the menu does, by a route of its own (`opens`); it decides no PR.
-const specHead = (a: ItemAction) => a.opens === 'spec-pr' || a.opens === 'spec-approve';
+// A spec's own, at the head of its issue while it goes on (#1086, #1141):
+// approving it. It asks, as the menu does, by a route of its own (`opens`);
+// it decides no PR.
+const specHead = (a: ItemAction) => a.opens === 'spec-approve';
 export const headActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head' && !specHead(a));
 export const specHeadActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head' && specHead(a));
 

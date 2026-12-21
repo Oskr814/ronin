@@ -155,6 +155,16 @@ Recrea primero `ronin`, que vuelve en segundos, y después `runner`. El runner s
 
 Si el cambio es solo de la API (el tablero, el portal, los webhooks), alcanza con `scripts/deploy.sh api`, que no toca la cola. `scripts/deploy.sh runner` despliega solo el runner. En `compose.yml`, la API es el servicio `ronin`.
 
+<Aside title="Los specs en curso, al pasar a la versión que los guarda en ronin">
+Desde [#1141](https://github.com/Oskr814/ronin/issues/1141), el spec ya no va en una rama ni en un pull request del repositorio del producto. Después de desplegar esa versión, los que se estaban conversando se pasan a ronin una vez, en el runner:
+
+```bash
+docker compose exec runner node dist/apps/cli/specs.js migrate
+```
+
+Dice qué hizo con cada uno: su borrador pasa al repositorio de specs, su pull request draft se cierra con un comentario y su rama se borra. Uno que está respondiendo se deja: se vuelve a correr cuando termine. Si un spec vuelve a hablar antes de correrlo, ronin lo pasa solo.
+</Aside>
+
 <Aside type="caution" title="No despliegues los dos con un solo docker compose up -d">
 `docker compose up -d` crea todos los contenedores antes de arrancar ninguno: el `ronin` nuevo queda esperando, sin arrancar, a que el runner viejo termine de esperar a sus trabajos, y la API se cae todo ese rato. `scripts/deploy.sh` los recrea por separado (`docker compose up -d --no-deps ronin` y después `runner`).
 </Aside>

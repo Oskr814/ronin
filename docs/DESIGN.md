@@ -31,7 +31,9 @@ Hacia dónde va la arquitectura del sistema (Postgres, cola de trabajos, Docker,
 - **En el tablero** (`docTabsOf`, con `detail.spec.local`): su página es *Spec*, *Archivos* y *Corridas*, también con dos o más partes (con una, su pull request se revisa ahí, como antes: `specOwnFiles`); *Archivos* son sus archivos por su ruta en la carpeta, con sus versiones (`GET /api/spec/:id/history` y `/history/:sha`, `domains/spec/history.ts`: los commits de su rama mientras se conversa, de `main` aprobado). Sus prototipos con versión van fijos arriba del chat (`SpecPins`), con **Editar en vivo**.
 - **Las partes y su review** reciben el `spec.md` en su mensaje (`approvedSpecText`, leído en `apps/`, que lo pasa a `develop` y `review`): no está en su checkout.
 
-Lo que sigue describe los specs de antes de #1141 y los de una persona.
+Los que se conversaban al desplegar #1141 se migran (`domains/spec/migrate.ts`, `node dist/apps/cli/specs.js migrate` en el runner, o su proceso al volver): su borrador pasa a su rama del git de specs en un commit, su PR draft se cierra con un comentario y su rama en el repo se borra. La conversación ya no abre ni empuja un PR (`checkout.ts` y `ops.ts` solo trabajan con el git de specs).
+
+Lo que sigue describe los specs de antes de #1141, que solo quedan aprobados con sus partes en curso, y los de una persona.
 
 El spec es un **PR contra el repo del producto** (ej. `contoso`), con el archivo `.md` en `docs/ronin/specs/` — sin frontmatter, un doc markdown normal, igual que los specs ya existentes en el repo.
 

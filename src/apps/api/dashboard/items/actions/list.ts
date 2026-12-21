@@ -73,8 +73,6 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   'close-pr': 'head',
   'resolve-thread': 'thread',
   'reply-comment': 'thread',
-  // A spec going on, at the head of its issue (#1086).
-  'spec-pr': 'head',
   comment: 'composer',
 };
 
@@ -114,7 +112,6 @@ const CONFIRM: Record<ActionId, boolean> = {
   'retry-writes': true,
   'discard-writes': true,
   'live-edit': true,
-  'spec-pr': true,
   'link-pr': true,
   'replace-pr': true,
   'unlink-pr': true,
@@ -187,22 +184,7 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
 
   // Nor unblocking it: its single fix would run alongside the spec.
   const kept = actions.filter((a) => a.id !== 'spec' && a.id !== 'assign' && a.id !== 'unblock');
-  // Its pull request, once there's a draft and nobody asked for it yet; with
-  // it open, the issue is like any with its pull request, and its spec ends
-  // when it's merged.
-  const pr: ListedAction[] =
-    !open.local && open.prNumber === null && open.prState === null && open.drafted
-      ? [
-          {
-            id: 'spec-pr',
-            label: 'Abrir el pull request',
-            command: 'abrir el pull request',
-            opens: 'spec-pr',
-            help: 'ronin revisa el spec (que cada requisito lo cubra un pull request, y lo lee alguien que lo va a implementar) y abre un pull request draft con el spec como está. Si algo pide una decisión, te lo pregunta antes. La conversación sigue: lo que cambie después va en un commit nuevo.',
-            preview: '',
-          },
-        ]
-      : [];
+  const pr: ListedAction[] = [];
   // One of the specs git (#1141) is approved here, once there's a draft
   // and ronin isn't answering: its branch goes to the workspace's specs
   // and its work starts.

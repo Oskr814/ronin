@@ -64,7 +64,6 @@ describe('the live answers of the scripted claude', () => {
       issue: { key: '#7', title: 'Descuento en el carrito', body: 'Mostrar el descuento.', url: null, comments: [] },
       appName: null,
       specDir: 'docs/specs/descuento',
-      branch: 'ronin/spec-7',
       base: 'main',
     });
 

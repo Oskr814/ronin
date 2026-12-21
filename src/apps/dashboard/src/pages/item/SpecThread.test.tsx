@@ -566,7 +566,7 @@ describe("a spec's draft and its pull request", () => {
     expect(container.querySelector('.doctab .c.drf')?.textContent).toBe('borrador');
   });
 
-  it('asks for the pull request from the head of the issue, as the list offers it (#1086)', async () => {
+  it('approves it from the head of the issue, as the list offers it (#1086, #1141)', async () => {
     // Arrange
     const head = (id: string, label: string) => ({
       id,
@@ -583,19 +583,19 @@ describe("a spec's draft and its pull request", () => {
       { files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] },
       'issue',
       [],
-      [head('spec-pr', 'Abrir el pull request')],
+      [head('spec-approve', 'Aprobar el spec')],
     );
     // Together in .hbtns, so they drop below the title all at once when it has no room.
     const buttons = [...container.querySelectorAll('.head .hbtns [data-action]')].map((b) => [b.textContent, b.className]);
 
     // Act
-    fireEvent.click(within(container.querySelector('.head') as HTMLElement).getByRole('button', { name: 'Abrir el pull request' }));
+    fireEvent.click(within(container.querySelector('.head') as HTMLElement).getByRole('button', { name: 'Aprobar el spec' }));
     fireEvent.click(document.getElementById('dlg-yes')!);
 
     // Assert
-    expect(buttons).toEqual([['Abrir el pull request', 'btn-s primary']]);
+    expect(buttons).toEqual([['Aprobar el spec', 'btn-s primary']]);
     expect(container.querySelector('.chat-composer .btn-s')).toBeNull();
-    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/pr']));
+    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/approve']));
   });
 
   it('says where what changes goes once the pull request is open, without the button', () => {

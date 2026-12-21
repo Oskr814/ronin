@@ -34,7 +34,6 @@ export type ActionId =
   | 'retry-writes'
   | 'discard-writes'
   | 'live-edit'
-  | 'spec-pr'
   | 'link-pr'
   | 'replace-pr'
   | 'unlink-pr'
@@ -100,7 +99,7 @@ export interface ActionView {
   direct?: boolean;
   // Asked by a route of its own (#772): a spec's conversation (POST
   // /api/spec), its pull request, or approving one of the specs git (#1141).
-  opens?: 'spec' | 'spec-pr' | 'spec-approve';
+  opens?: 'spec' | 'spec-approve';
 }
 
 // An action before the list says where it goes and whether the chat asks

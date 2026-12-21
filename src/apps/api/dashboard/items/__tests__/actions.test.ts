@@ -216,7 +216,7 @@ describe('listActions', () => {
     // Arrange
     const talking = gh({
       openIssues: [{ number: 901, title: '', url: '' }],
-      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: false }],
+      specs: [{ id: 'sp1', issue: '901', requestedBy: 'ana-dev', working: false, prNumber: null, prState: null, drafted: true, local: true }],
     });
     const linear = gh({
       issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
@@ -228,8 +228,7 @@ describe('listActions', () => {
     const work = listActions(WORK_REF, linear, { fetchedAt: '', work: WORK_DOC }, 'Oskr814', APPS);
 
     // Assert
-    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'spec-pr', 'close-issue']);
-    expect(issue.find((a) => a.id === 'spec-pr')).toMatchObject({ opens: 'spec-pr', label: 'Abrir el pull request' });
+    expect(ids(issue)).toEqual(['spike', 'prototype', 'explore', 'approve-spec', 'close-issue']);
     expect(ids(work)).toEqual(['explore', 'discard-work']);
   });
 

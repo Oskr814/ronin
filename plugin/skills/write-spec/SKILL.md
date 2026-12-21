@@ -45,7 +45,7 @@ Por ejemplo, después de que alguien pide que los puntos de la tienda se muestre
 > ¿Dónde se sugiere el tramo de Pago?
 > El pago solo existe al final de la compra, cuando no conviene interrumpir.
 
-Y no: el flag encendido y el apagado, uno por uno; el campo nuevo del diseño y lo que sale de él; de dónde se tomaron los permisos; «Queda una pregunta abierta. Conviene cerrarla antes de mergear porque…».
+Y no: el flag encendido y el apagado, uno por uno; el campo nuevo del diseño y lo que sale de él; de dónde se tomaron los permisos; «Queda una pregunta abierta. Conviene cerrarla antes de aprobarlo porque…».
 
 ## Comentarios en el borrador
 
