@@ -4531,6 +4531,9 @@ details.sec li {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
+  /* rows that fill the screen and no more: with auto rows, a tall image
+     (a phone screenshot) set the row's height and went past the bottom */
+  grid-auto-rows: minmax(0, 1fr);
   gap: var(--s-4);
   padding: 0 var(--s-4) var(--s-4);
 }
@@ -4544,6 +4547,8 @@ details.sec li {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* a cell as big as the box, so the image's max-height: 100% holds */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
 }
 .lightbox img {
@@ -8249,8 +8254,8 @@ button.brow:hover {
 .pd-thumbs img {
   width: 128px;
   height: 80px;
-  object-fit: cover;
-  object-position: top left;
+  /* whole, even when it's tall: cover left a phone screenshot as a strip */
+  object-fit: contain;
   border-radius: 6px;
   border: 1px solid var(--rule);
   display: block;
