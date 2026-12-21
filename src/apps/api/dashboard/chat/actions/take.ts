@@ -13,6 +13,7 @@ import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
 import { isPartChange, partChangeCard } from './part-change.js';
 import { isVars, varsCard } from './vars.js';
+import { READ_PREVIEW, readPreview } from './preview-read.js';
 import { runChatAction } from './execute.js';
 import { isReadAction, readFor } from './reads.js';
 import { allPending, repliesText } from './replies.js';
@@ -63,6 +64,14 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
   const person = await personOf(row.askedBy);
   if (row.name === 'page.actions') {
     const read = await pageActions(person, row);
+
+    return 'why' in read
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: read.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { result: read.result });
+  }
+  // The page's preview: its link and how it is, where Levantar la preview is offered.
+  if (row.name === READ_PREVIEW) {
+    const read = await readPreview(db, person, row);
 
     return 'why' in read
       ? moveChatAction(db, row.id, ['asking'], 'refused', { error: read.why })
@@ -149,7 +158,15 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
   }
 
   // At once: what has no card can be undone and publishes no text.
-  return atOnce(db, row, (running) => runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) }));
+  return atOnce(db, row, async (running) => {
+    const done = await runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) });
+    if (row.name !== 'preview.up') return done;
+
+    // What read.preview says, once asked: on its way, or up already with its link.
+    const read = await readPreview(db, person, row).catch(() => null);
+
+    return read && 'result' in read ? { ...done, ...read.result } : done;
+  });
 }
 
 // Held, with a card without a button that says when it goes, and the

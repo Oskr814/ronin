@@ -108,6 +108,8 @@ const DONE_STEPS: Record<string, string> = {
   'read.file': 'Leyó un archivo de otro repositorio',
   'read.repos': 'Miró qué repositorios hay en ronin',
   'read.files': 'Buscó en los archivos de otro repositorio',
+  // Offered with Levantar la preview: its action is the page's, its step its own.
+  'read.preview': 'Miró la preview',
 };
 
 // page.actions too needs an item to read: the API leaves it when there's one.
@@ -227,7 +229,8 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       log.info(`[${opts.label}] pidió ${action.name} para ${asked.by} (${row.id})`);
 
       const ended = await waitChatAction(db, row.id, opts.wait);
-      if (ended.status === 'done' && DONE_STEPS[id]) opts.onDone?.(DONE_STEPS[id]);
+      const step = DONE_STEPS[action.name] ?? DONE_STEPS[id];
+      if (ended.status === 'done' && step) opts.onDone?.(step);
 
       return answerOf(ended);
     },
