@@ -5,7 +5,8 @@ import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
-import { runExternalReview } from '@domains/review/publish.js';
+import { analyzeAsked, reviewExternal } from '@domains/review/analyze.js';
+import { waitingAnalyses } from '@domains/review/present/store.js';
 import { findPrsNeedingReview } from '@domains/review/external.js';
 import { setReviewStatus } from '@domains/review/code.js';
 import type { ReviewCandidate, TrustedFixCandidate } from '@domains/review/types.js';
@@ -34,11 +35,17 @@ export async function processExternalReviewCandidate(candidate: ReviewCandidate)
 
   try {
     await setReviewStatus(candidate.prNumber, 'pending', 'ronin está revisando el pull request…', { sha: candidate.headSha });
-    // The agent only writes findings.json; validating and publishing it
-    // happens in domains/review/publish.ts. See
-    // docs/DESIGN.md §4.1.
-    await runExternalReview(candidate);
-    await setReviewStatus(candidate.prNumber, 'success', 'Review posteada', { sha: candidate.headSha });
+    // The agent only writes findings.json; ronin keeps what it found, and
+    // publishes nothing on the PR (#1244): see domains/review/analyze.ts.
+    const shown = await reviewExternal(candidate);
+    await setReviewStatus(
+      candidate.prNumber,
+      'success',
+      shown ? `Revisado: ${shown === 1 ? '1 hallazgo' : `${shown} hallazgos`} en ronin` : 'Revisado: sin hallazgos',
+      {
+        sha: candidate.headSha,
+      },
+    );
     await setLastReviewedSha(candidate.prNumber, candidate.headSha);
   } catch (error) {
     if (isQuotaWait(error)) {
@@ -113,10 +120,39 @@ export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
     log.info(`tick: findPrsNeedingReview falló, reintentando en el próximo tick: ${(error as Error).message}`);
     return [];
   }
+  const analyses = await analysisJobs(only);
+  // One asked for is made by its own job: the automatic one waits for the next head.
+  const asked = new Set(analyses.map((j) => j.prNumber));
+
   return [
     ...trustedFixCandidates.map((c) => prJob('fix-findings', c.prNumber, () => processTrustedFixCandidate(c))),
-    ...reviewCandidates.map((c) => prJob('external-review', c.prNumber, () => processExternalReviewCandidate(c))),
+    ...analyses.map((j) => j.job),
+    ...reviewCandidates.filter((c) => !asked.has(c.prNumber)).map((c) => prJob('external-review', c.prNumber, () => processExternalReviewCandidate(c))),
   ];
+}
+
+// What a person asked to analyze in the chat or Archivos (#1244): the
+// review, on any PR, ronin's own too. Without quota it waits, asked.
+async function analysisJobs(only?: number[]): Promise<Array<{ prNumber: number; job: TickJob }>> {
+  const rows = await waitingAnalyses(getDb(), activeRepo().productRepo).catch((error: unknown) => {
+    log.error('tick: no se pudieron leer los análisis pedidos', error);
+
+    return [];
+  });
+
+  return rows
+    .filter((row) => !only || only.includes(row.pr))
+    .map((row) => ({
+      prNumber: row.pr,
+      job: prJob('external-review', row.pr, async () => {
+        if (await quotaWait()) return;
+
+        await analyzeAsked(row).catch((error: unknown) => {
+          if (isQuotaWait(error)) logQuotaWait(`análisis del pull request #${row.pr}`, error);
+          else log.error(`análisis del pull request #${row.pr}`, error);
+        });
+      }),
+    }));
 }
 
 // In personal mode (#503) the review's flow doesn't run, but what the dev
@@ -126,16 +162,18 @@ export async function externalReviewJobs(only?: number[]): Promise<TickJob[]> {
 export async function askedExternalJobs(only?: number[]): Promise<TickJob[]> {
   const db = getDb();
   const waiting = (await waitingNumbers(db, activeRepo().productRepo, TABLERO_MENTION_KINDS)).filter((n) => !only || only.includes(n));
-  if (!waiting.length) return [];
+  // What's asked to analyze, too: the review doesn't run on its own here, but asked for, it does.
+  const analyses = (await analysisJobs(only)).map((j) => j.job);
+  if (!waiting.length) return analyses;
 
   let trustedFixCandidates: TrustedFixCandidate[];
   try {
     ({ trustedFixCandidates } = await findPrsNeedingReview(waiting));
   } catch (error) {
     log.info(`tick: no se pudieron leer los pedidos del tablero en los pull requests ${waiting.join(', ')}: ${(error as Error).message}`);
-    return [];
+    return analyses;
   }
-  return trustedFixCandidates.map((c) => prJob('fix-findings', c.prNumber, () => processTrustedFixCandidate(c)));
+  return [...analyses, ...trustedFixCandidates.map((c) => prJob('fix-findings', c.prNumber, () => processTrustedFixCandidate(c)))];
 }
 
 export async function runExternalReviews(): Promise<void> {

@@ -150,8 +150,13 @@ vi.mock('@platform/commands/mentions.js', async (importOriginal) => ({
   tableroMentions: (_repo: string, number: number) => tableroMentions(number),
 }));
 
+// The review of someone else's PR (#1244): kept in ronin, nothing published.
 const runExternalReview = vi.fn();
-vi.mock('@domains/review/publish.js', () => ({ runExternalReview }));
+vi.mock('@domains/review/analyze.js', () => ({ reviewExternal: runExternalReview, analyzeAsked: vi.fn() }));
+vi.mock('@domains/review/present/store.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/review/present/store.js')>()),
+  waitingAnalyses: async () => [],
+}));
 // The review's statuses go through the code integration (#970, domains/review/code.ts).
 vi.mock('@domains/review/code.js', () => ({ setReviewStatus: (...args: unknown[]) => setReviewStatus(...args) }));
 const sweepAutoMerge = vi.fn(async () => {});

@@ -3,13 +3,10 @@ import { dirname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from './prompts.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
-import type { RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { loadReviewCriteria } from './criteria.js';
 import type { ReviewCriteria, ExternalReviewOutput, ReviewFinding, ReviewMode, ClosingState, RenderContext, ReviewCandidate, ReviewThread } from './types.js';
-import { reviewCode } from './code.js';
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import { parseReviewOutput } from './output.js';
 import {
   applyScopeRules,
@@ -21,7 +18,6 @@ import {
   isOnChangedCode,
   placeFindings,
 } from './scope.js';
-import { pinReviewedSha } from '@platform/git/worktree.js';
 import { neutralizeMentions, renderClosing, renderFindingComment, renderReviewSummary, reviewMarker } from './render.js';
 import { githubWeb } from '@platform/integrations/github/web.js';
 
@@ -32,8 +28,8 @@ import { githubWeb } from '@platform/integrations/github/web.js';
 // See docs/DESIGN.md §4.1.
 
 export interface RunExternalReviewOptions {
-  // Render everything into this Markdown file instead of publishing.
-  dryRun?: { outFile: string };
+  // Render everything into this Markdown file, as it was published before #1244.
+  dryRun: { outFile: string };
 }
 
 // Outside the worktree on purpose: runAgentTask deletes the external
@@ -111,6 +107,8 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
         mentions: candidate.mentions,
         canExecute: candidate.canExecute,
         ...(candidate.spec?.length ? { spec: candidate.spec } : {}),
+        ...(candidate.focus ? { focus: candidate.focus } : {}),
+        ...(candidate.byRonin ? { byRonin: true } : {}),
         criteria,
         diff,
         outputPath,
@@ -164,7 +162,10 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
   }
 }
 
-export async function runExternalReview(candidate: ReviewCandidate, opts: RunExternalReviewOptions = {}): Promise<void> {
+// The review rendered as GitHub would have shown it, to a file
+// (scripts/review-dry-run.ts): since #1244 nothing is published, and the
+// review's findings go to ronin (analyze.ts).
+export async function runExternalReview(candidate: ReviewCandidate, opts: RunExternalReviewOptions): Promise<void> {
   const { criteria, scope, output, findings: kept, dropped, droppedByScope, droppedAsDuplicate, prepMs, agentMs, agentStart } = await reviewPr(candidate);
   // What was already there before the PR isn't its to fix: not published.
   // The minor ones go in one collapsed list in the review body, without a
@@ -209,7 +210,6 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
     droppedByScope: droppedByScope.length,
     droppedAsDuplicate: droppedAsDuplicate.length,
     resolved: resolvedIds.size,
-    dryRun: opts.dryRun != null,
     // Where the time went: preparing (git, criteria) vs. the agent run vs.
     // validating and rendering up to here. Publishing is not included.
     prepMs,
@@ -217,78 +217,21 @@ export async function runExternalReview(candidate: ReviewCandidate, opts: RunExt
     postAgentMs: Date.now() - agentStart - agentMs,
   });
 
-  if (opts.dryRun) {
-    await writeDryRun(opts.dryRun.outFile, {
-      candidate,
-      scope,
-      body,
-      comments,
-      placed,
-      minor,
-      resolveThreads: output.resolveThreads,
-      replies,
-      dropped,
-      droppedByScope: [
-        ...droppedByScope.map((d) => `${d.finding.title} — ${d.reason}`),
-        ...droppedAsDuplicate.map((d) => `${d.finding.title} — repite el thread ${d.threadId}`),
-      ],
-    });
-    return;
-  }
-
-  // Resolutions first, so the review that follows already reflects them.
-  // One failing mutation is logged and must not stop the review itself.
-  const code = await reviewCode();
-  const change = code.change(candidate.prNumber);
-  for (const r of output.resolveThreads) {
-    try {
-      const thread = candidate.openThreads.find((t) => t.id === r.threadId)!;
-      await code.code.resolveThread(change, thread.ref, true, null);
-    } catch (error) {
-      log.error(`external-review pull request #${candidate.prNumber}: no se pudo resolver el thread ${r.threadId}`, error);
-    }
-  }
-  // Only a comment, never an approval or a request for changes: a bot
-  // review never gates the merge
-  // (docs/superpowers/specs/2026-08-20-external-pr-review-design.md, "Nunca
-  // APPROVE ni REQUEST_CHANGES"). Pinned to the exact commit reviewed; the
-  // last reviewed SHA is read back from the marker in its body.
-  await code.code.review(
-    change,
-    {
-      verdict: 'comment',
-      body: signedAs(code.code.actor, body),
-      commitSha: candidate.headSha,
-      comments: comments.map((c) => ({
-        path: c.path,
-        lines: { side: 'head', line: c.line, ...(c.startLine != null && c.startLine < c.line ? { startLine: c.startLine } : {}) },
-        body: signedAs(code.code.actor, c.body),
-      })),
-    },
-    null,
-  );
-  for (const reply of replies) await replyToMention(code, candidate.prNumber, reply);
-  // Keeps the reviewed commit around for the next incremental review; the
-  // review is already published, so a failure here only costs that.
-  await pinReviewedSha(candidate.prNumber, candidate.headSha).catch((error) =>
-    log.error(`external-review pull request #${candidate.prNumber}: no se pudo fijar el SHA revisado`, error),
-  );
-}
-
-// Where the mention was left: in its thread for one on the diff, or as a
-// comment of the PR otherwise (a review's own text has no thread to reply in).
-async function replyToMention(code: RepoCode, prNumber: number, reply: ExternalReviewOutput['mentionReplies'][number]): Promise<void> {
-  const change = code.change(prNumber);
-  const body = signedAs(code.code.actor, reply.body);
-  if (reply.kind === 'review') {
-    const thread = await code.code.threadOf(change, code.code.commentRef(code.project, reply.commentId, true));
-    if (thread) {
-      await code.code.reply(change, thread.ref, body, null);
-      return;
-    }
-  }
-
-  await code.code.comment(change, body, `review-reply:${prNumber}:${reply.kind}:${reply.commentId}`);
+  await writeDryRun(opts.dryRun.outFile, {
+    candidate,
+    scope,
+    body,
+    comments,
+    placed,
+    minor,
+    resolveThreads: output.resolveThreads,
+    replies,
+    dropped,
+    droppedByScope: [
+      ...droppedByScope.map((d) => `${d.finding.title} — ${d.reason}`),
+      ...droppedAsDuplicate.map((d) => `${d.finding.title} — repite el thread ${d.threadId}`),
+    ],
+  });
 }
 
 async function writeDryRun(

@@ -78,6 +78,10 @@ export interface ReviewCandidate {
   // One of ronin's own PRs, reviewed internally (#194, internal.ts): the
   // review prompt says so, and nothing of it is published.
   own?: boolean;
+  // Asked for in ronin (#1244): what the person asked to look at above all,
+  // and whether ronin opened the PR (a person can ask on ronin's own too).
+  focus?: string;
+  byRonin?: boolean;
   // The spec.md of its work, approved in ronin (#1141): it isn't in the checkout.
   spec?: Array<{ path: string; content: string }>;
   // A change ronin staged and hasn't published (#1220): no PR yet, prNumber
@@ -153,6 +157,8 @@ export interface ReviewFinding {
   severity: FindingSeverity;
   // Absent in a review written before #1244: kindOfReview derives it.
   kind?: ReviewKind;
+  // About what the person asked to look at above all (#1244).
+  focus?: boolean;
   category: string;
   title: string;
   origin?: { kind: FindingOrigin; note?: string };

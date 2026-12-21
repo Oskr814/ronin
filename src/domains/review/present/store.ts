@@ -92,20 +92,30 @@ const at = (db: Db, k: Key) => db.updateTable('pr_presentations').where('repo', 
 // `since` (part 4): the head of the analysis before, to read only what came after.
 export async function requestPresentation(
   db: Db,
-  k: Key & { by: string; source: PresentationSource; again?: boolean; focus?: string | null; askedIn?: string | null; since?: string | null },
+  k: Key & {
+    by: string;
+    source: PresentationSource;
+    again?: boolean;
+    focus?: string | null;
+    askedIn?: string | null;
+    since?: string | null;
+    running?: boolean;
+  },
 ): Promise<{ row: PresentationRow; existing: boolean }> {
   const current = await getPresentation(db, k);
   const busy = current && (current.status === 'pending' || current.status === 'running');
   if (current && (busy || (current.status === 'ready' && !k.again))) return { row: current, existing: true };
 
   const asked = { focus: k.focus ?? null, asked_in: k.askedIn ?? null, since: k.since ?? null };
+  // `running`: one made right away by whoever asks (the automatic review, #1244).
+  const status = k.running ? 'running' : 'pending';
   const row = await db
     .insertInto('pr_presentations')
-    .values({ ...asked, repo: k.repo, pr: k.pr, head_sha: k.headSha, status: 'pending', source: k.source, requested_by: k.by })
+    .values({ ...asked, repo: k.repo, pr: k.pr, head_sha: k.headSha, status, source: k.source, requested_by: k.by })
     .onConflict((oc) =>
       oc.columns(['repo', 'pr', 'head_sha']).doUpdateSet({
         ...asked,
-        status: 'pending',
+        status,
         source: k.source,
         data: null,
         error: null,
@@ -145,7 +155,8 @@ export async function latestPresentation(db: Db, repo: string, pr: number, headS
   return row ? toPresentation(row) : null;
 }
 
-// The companion takes the PR's newest one asked for, if it waits, now being made.
+// The companion takes the PR's newest one asked for, if it waits, now being
+// made. Not one the review makes (#1244): the tick takes those.
 export async function claimPresentation(db: Db, repo: string, pr: number): Promise<PresentationRow | null> {
   const row = await db
     .updateTable('pr_presentations')
@@ -153,6 +164,7 @@ export async function claimPresentation(db: Db, repo: string, pr: number): Promi
     .where('repo', '=', repo)
     .where('pr', '=', pr)
     .where('status', '=', 'pending')
+    .where((eb) => eb.or([eb('source', 'is', null), eb('source', '!=', 'review')]))
     .where('requested_at', '>', sql<Date>`now() - ${`${STALE_MS / 1000} seconds`}::interval`)
     .where(
       'head_sha',
@@ -174,6 +186,32 @@ export async function claimPresentation(db: Db, repo: string, pr: number): Promi
   return row ? told(db, toPresentation(row)) : null;
 }
 
+// One taken back to waiting (no quota): the next tick makes it.
+export async function releaseAnalysis(db: Db, k: Key): Promise<void> {
+  await at(db, k).set({ status: 'pending' }).where('status', '=', 'running').where('source', '=', 'review').execute();
+}
+
+// The analyses a person asked for that the review makes (#1244), waiting for the tick.
+export async function waitingAnalyses(db: Db, repo: string): Promise<PresentationRow[]> {
+  const rows = await db
+    .selectFrom('pr_presentations')
+    .select(COLUMNS)
+    .where('repo', '=', repo)
+    .where('status', '=', 'pending')
+    .where('source', '=', 'review')
+    .orderBy('requested_at')
+    .execute();
+
+  return rows.map(toPresentation);
+}
+
+// One of them, taken to be made: null if another process took it.
+export async function claimAnalysis(db: Db, k: Key): Promise<PresentationRow | null> {
+  const row = await at(db, k).set({ status: 'running' }).where('status', '=', 'pending').where('source', '=', 'review').returning(COLUMNS).executeTakeFirst();
+
+  return row ? told(db, toPresentation(row)) : null;
+}
+
 // What's still waiting when the companion can't go on: each fails, with why.
 export async function failPresentations(db: Db, repo: string, pr: number, error: string): Promise<void> {
   const rows = await db
@@ -182,6 +220,8 @@ export async function failPresentations(db: Db, repo: string, pr: number, error:
     .where('repo', '=', repo)
     .where('pr', '=', pr)
     .where('status', 'in', ['pending', 'running'])
+    // The review's (#1244) aren't the companion's: the tick makes them.
+    .where((eb) => eb.or([eb('source', 'is', null), eb('source', '!=', 'review')]))
     .returning(COLUMNS)
     .execute();
   for (const row of rows) told(db, toPresentation(row));

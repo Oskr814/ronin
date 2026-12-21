@@ -5,41 +5,22 @@ description: "Cómo revisa ronin los pull requests de las personas, qué muestra
 
 import { Aside } from '@astrojs/starlight/components';
 
-ronin revisa los pull requests que abren las personas en los repositorios que atiende: los que no están en draft y no abrió él. Los revisa cuando llegan y otra vez con cada commit nuevo, solo sobre lo que cambió desde la última vuelta. Mencionarlo en el pull request también le pide otra mirada.
+ronin revisa los pull requests que abren las personas en los repositorios que atiende: los que no están en draft y no abrió él. Los revisa cuando llegan y otra vez con cada commit nuevo, solo sobre lo que cambió desde la última vuelta. También se le pide desde el chat del pull request: **Analizar este pull request**, en cualquier pull request, también uno de ronin.
 
-## Qué publica
+## Dónde queda
 
-Una sola review de tipo comentario: nunca aprueba ni pide cambios, eso queda para las personas.
+Desde #1244, la review **no publica nada en GitHub**: ni review, ni comentarios, ni respuestas. Lo que encuentra queda en ronin, como [hallazgos subrayados en Archivos](/ronin/guias/revisar-un-pr/), y el chat del pull request lo cuenta. En GitHub solo queda el check `ronin/review`: «Revisado: 2 hallazgos en ronin» o «Revisado: sin hallazgos».
 
-- **Un comentario por hallazgo** crítico o importante, en su línea.
-- **Los menores**, sin comentario propio: en el cuerpo de la review, en una lista plegada, una línea cada uno con su enlace.
-- **Lo que el pull request no puede anclar en una línea** (un hallazgo en un archivo que no toca), también en el cuerpo de la review.
-- **Cuando no hay nada nuevo**, un *LGTM*, o la lista de lo que sigue abierto. Si confirma que un hallazgo anterior ya se corrigió, resuelve su hilo.
+- **Cada hallazgo** queda sobre sus líneas, con su tipo: *posible error*, *riesgo*, *cambio de comportamiento*, *decisión*, *supuesto* o *atajo*. Los menores también.
+- **Lo que ya existía** antes del pull request, y que el pull request no toca, no se muestra: no le toca a ese pull request.
+- **Con cada commit nuevo**, la review lee solo lo que cambió; los hallazgos que ya había siguen a su línea, y quedan desactualizados si su línea cambió.
 
-Lo que ya existía antes del pull request y el pull request no toca no se publica: no le toca a ese pull request.
-
-## Qué muestra un hallazgo
-
-A la vista, solo lo que hay que revisar:
-
-- **El título**, con la consecuencia: 🐞 un defecto, 💡 una mejora, o una pregunta cuando es una decisión a confirmar; y la severidad: 🔴 crítico, 🟠 importante, 🟡 menor.
-- **Una o dos frases simples** sobre qué mirar y por qué importa, sin rutas ni código. Si el problema ya existía y el pull request lo empeora, lo dicen.
-- **En una decisión**, cómo descartarla: si es intencional, se resuelve el hilo.
-
-Por ejemplo (datos inventados):
-
-> ### 🐞🟠 El total del pedido no descuenta el cupón
->
-> Revisa que el total de un pedido con cupón muestre el descuento: hoy el cliente paga el precio completo.
->
-> ▸ Detalle
-
-Plegado en **Detalle** está todo lo demás: el tipo, la severidad y la categoría, de dónde viene (lo introduce el pull request o lo empeora), cómo pasa paso a paso, dónde (los archivos y las líneas), la corrección y su sugerencia de código, cómo se verificó (con el test que falla, si lo corrió) y un prompt para pasárselo a un agente.
+Más adelante, un hallazgo confirmado de un pull request externo se va a poder publicar en el pull request.
 
 ## Cómo se atiende
 
-- **Corregirlo** en un commit: en la vuelta siguiente, ronin lo confirma y resuelve el hilo.
-- **Una decisión intencional:** resolver el hilo.
+- **Corregirlo** en un commit: en la vuelta siguiente, su línea cambia y el hallazgo queda desactualizado.
+- **Una decisión intencional,** o algo que no aplica: **Resolver** en su tarjeta.
 - **Que lo corrija ronin:** se le pide al compañero desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero), si lo pide alguien del equipo.
 
 ## Los pull requests de ronin
