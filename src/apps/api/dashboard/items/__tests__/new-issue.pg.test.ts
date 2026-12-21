@@ -96,6 +96,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a new issue in a workspace with Linear's is
     expect(github.createIssue).not.toHaveBeenCalled();
   });
 
+  // #1137: with the agent and level chosen in Nuevo issue.
+  it('delegates it with the agent and level chosen', async () => {
+    // Arrange
+    const tracker = (await otherTracker(REPO))!;
+    const issue = parseNewIssue({ title: 'El total', after: 'assign' }, [], { tracker: true });
+    const codex = (
+      await db
+        .insertInto('connections')
+        .values({ integration: 'codex', name: 'Codex', roles: ['agent'], credential_kind: 'subscription', config: JSON.stringify({ account: 'equipo' }) })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+
+    // Act
+    await createInTracker(entry, tracker, 'ana', issue, creationKey('ana', 'dialogo-run'), { agent: codex, level: 'fast' });
+
+    // Assert
+    expect(await db.selectFrom('works').select(['state', 'agent_connection_id', 'options']).execute()).toEqual([
+      { state: 'ready', agent_connection_id: codex, options: expect.objectContaining({ run: { level: 'fast' } }) },
+    ]);
+  });
+
   it('makes a spec of it a work of origin spec, not delegated, and queues nothing: the dashboard asks for its spec next (#772)', async () => {
     // Arrange
     const tracker = (await otherTracker(REPO))!;

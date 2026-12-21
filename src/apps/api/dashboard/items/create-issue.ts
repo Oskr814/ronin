@@ -9,7 +9,9 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { delegateIssue } from './actions.js';
 import { expireGithub, repoGithub, updateGithub } from './github.js';
 import { repoLinear } from './linear.js';
-import { createFromDashboard, createInTracker, creationKey, parseNewIssue, type AfterCreate } from './new-issue.js';
+import { createFromDashboard, createInTracker, creationKey, NewIssueError, parseNewIssue, type AfterCreate } from './new-issue.js';
+import { checkRunChoice } from '@domains/workspaces/run-choices.js';
+import type { RunChoice } from '@domains/model/work-run.js';
 import type { Wake } from './types.js';
 
 // What «Nuevo issue» does (#100), for its route and for the workspace's
@@ -37,6 +39,7 @@ export async function createIssueFor(
   since?: Date,
 ): Promise<CreatedIssue> {
   const personal = install().takes === 'delegated';
+  const run = await runToDelegate(entry.productRepo, raw);
   const tracker = await otherTracker(entry.productRepo);
   const apps = await repoApps(entry);
   if (tracker) {
@@ -46,7 +49,7 @@ export async function createIssueFor(
     // And its types, only when one was chosen (#1022).
     const types = raw.type ? await tracker.issues.workTypes?.() : undefined;
     const issue = parseNewIssue(raw, apps, { planning, types, personal, tracker: true });
-    const created = await createInTracker(entry, tracker, session.login, issue, creationKey(session.login, raw.key));
+    const created = await createInTracker(entry, tracker, session.login, issue, creationKey(session.login, raw.key), run);
     if (issue.after !== 'none')
       await wake(entry.productRepo, [issueResource(branchIdOf(created.key))], issue.after === 'assign' ? ['assign', 'issues'] : ['issue-commands']).catch(
         (error) => log.error(`tablero: no se pudo arrancar ${created.key} enseguida; lo toma el próximo tick`, error),
@@ -61,7 +64,7 @@ export async function createIssueFor(
   const issue = parseNewIssue(raw, apps, { planning: linear?.planning, personal });
   // Delegated as from the issue's Acciones (B5c), and started now.
   const delegate = async (number: number) => {
-    await delegateIssue(entry, number, session.login);
+    await delegateIssue(entry, number, session.login, undefined, run);
     await wake(entry.productRepo, [issueResource(number)], ['assign', 'issues']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${number}; lo toma el próximo tick`, error),
     );
@@ -75,4 +78,20 @@ export async function createIssueFor(
   expireGithub(entry.productRepo);
 
   return { ...created, after: issue.after, ...(issue.app ? { app: issue.app } : {}) };
+}
+
+// The agent and level, or model, it's delegated with (#1137), as Delegar a
+// ronin's: one its workspace offers. Without one, or not delegating, the workspace's.
+async function runToDelegate(repo: string, raw: Record<string, unknown>): Promise<RunChoice | undefined> {
+  const asked = raw.run as Record<string, unknown> | undefined;
+  if (raw.after !== 'assign' || !asked || typeof asked !== 'object') return undefined;
+
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+  const agent = text(asked.agent);
+  const level = text(asked.level);
+  const model = text(asked.model);
+  const checked = agent ? await checkRunChoice(repo, { agent, ...(level ? { level } : {}), ...(model ? { model } : {}) }) : null;
+  if (!checked) throw new NewIssueError('Ese modelo no está disponible para este repositorio. Vuelve a elegirlo.');
+
+  return checked;
 }

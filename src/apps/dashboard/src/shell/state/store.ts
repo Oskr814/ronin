@@ -40,6 +40,8 @@ export interface NewIssue {
   cycleId: string;
   // The tracker's type (#1022): its default, preselected.
   type: string;
+  // What it's delegated with (#1137, lib/run-pick.tsx); null: the workspace's.
+  run: { agent: string; level: string } | { agent: string; model: string } | null;
   tab: 'write' | 'preview';
   sending: boolean;
   error: string | null;
