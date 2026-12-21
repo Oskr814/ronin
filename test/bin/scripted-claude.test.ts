@@ -33,7 +33,7 @@ describe('the outputs of the scripted claude', () => {
     await play('review-pr', `Usa la skill ronin:review-pr.\nTu salida: ${output}, con esta forma:\n{}`);
 
     const parsed = parseReviewOutput(readFileSync(output, 'utf8'), { mentionIds: new Set(), openThreadIds: new Set() });
-    expect(parsed).toEqual({ output: { findings: [], resolveThreads: [], mentionReplies: [] }, dropped: [] });
+    expect(parsed).toEqual({ output: { findings: [], resolveThreads: [], resolveFindings: [], mentionReplies: [] }, dropped: [] });
   });
 
   it('writes a resolution that the conflicts parser reads as resolved', async () => {

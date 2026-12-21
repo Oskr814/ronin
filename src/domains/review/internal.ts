@@ -15,6 +15,7 @@ import type { ActionInput } from '@platform/actions/catalog.js';
 import { lineTextIn } from './findings/anchor.js';
 import { filesLeft, openFindings, routeFindings, toFixFindings, type FindingOutcome, type Routed } from './findings/from-review.js';
 import { saveFindings } from './findings/store.js';
+import { closeResolved, knownAt } from './analyze.js';
 import { branchFilesAt } from './present/local-files.js';
 import type { Finding } from './present/types.js';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
@@ -67,9 +68,18 @@ export async function internalReviewDue(pr: Pick<ReviewedPr, 'number' | 'headRef
 // looks at what changed since.
 async function previousReviewed(prNumber: number): Promise<string | undefined> {
   const sha = (await getInternalReviews()).reviewed[prNumber];
-  if (!sha) return undefined;
+
+  return sha ? availableSha(sha) : undefined;
+}
+
+async function availableSha(sha: string): Promise<string | undefined> {
   if (await isCommitAvailable(sha)) return sha;
-  await fetchCommit(sha);
+  try {
+    await fetchCommit(sha);
+  } catch {
+    // Not there to fetch: the round reads the whole change.
+  }
+
   return (await isCommitAvailable(sha)) ? sha : undefined;
 }
 
@@ -99,12 +109,16 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
   await setReviewStatus(pr.number, 'pending', 'ronin está revisando su propio código…', { sha: head, context: STATUS_CONTEXT });
   try {
     const previousSha = await previousReviewed(pr.number);
+    // Incremental, with the findings it shows (#1256): the ones the new commits fixed close.
+    const key = { repo: activeRepo().productRepo, pr: pr.number, headSha: head };
+    const known = previousSha ? await knownAt({ baseRefName: pr.baseRefName, headSha: head }, key) : [];
     const run = await reviewPr({
       prNumber: pr.number,
       headRefName: pr.headRefName,
       headSha: head,
       baseRefName: pr.baseRefName,
       ...(previousSha ? { previousSha } : {}),
+      ...(known.length ? { known } : {}),
       threadHistory: [],
       openThreads: [],
       canExecute: true,
@@ -122,6 +136,9 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
       agentMs: run.agentMs,
     });
 
+    await closeResolved({ known }, run, key).catch((error) =>
+      log.error(`review interna pull request #${pr.number}: no se pudieron cerrar los hallazgos resueltos`, error),
+    );
     const routed = routeFindings(toAttend);
     let ended = head;
     let outcomes: FindingOutcome[] | undefined;
@@ -162,6 +179,9 @@ const summaryOf = (attended: number) =>
 
 const NOT_RUN = 'La review interna no corrió: se puede pedir de nuevo desde el tablero';
 
+// On a published pull request while ronin reviews what it'll push (#1256).
+export const REVIEWING_STAGED = 'Revisando antes de subir los cambios…';
+
 // The internal review of a change ronin staged and hasn't published
 // (#1220): the same review, on its commit in ronin's repo, and the fixes in
 // the branch's workshop, which resumes the conversation of the run that
@@ -175,6 +195,14 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
   if (waiting) throw waiting;
 
   try {
+    // On a published pull request (#1256): only what came after what it has,
+    // with the findings it shows, to say which ones the new commits fixed.
+    const onPr = staged.prNumber;
+    // Its pull request says so meanwhile, on what it has now.
+    if (onPr && staged.lease) await setReviewStatus(onPr, 'pending', REVIEWING_STAGED, { sha: staged.lease, context: STATUS_CONTEXT });
+    const since = onPr && staged.lease ? await availableSha(staged.lease) : undefined;
+    const known =
+      onPr && since ? await knownAt({ baseRefName: staged.base, headSha: staged.sha }, { repo: activeRepo().productRepo, pr: onPr, headSha: staged.sha }) : [];
     const run = await reviewPr({
       prNumber: 0,
       staged: true,
@@ -187,6 +215,9 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
       headRefName: staged.branch,
       headSha: staged.sha,
       baseRefName: staged.base,
+      ...(onPr ? { onPr } : {}),
+      ...(since ? { previousSha: since } : {}),
+      ...(known.length ? { known } : {}),
       threadHistory: [],
       openThreads: [],
       canExecute: true,
@@ -200,7 +231,10 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
     const routed = routeFindings(toAttend);
     const outcomes =
       toFixFindings(routed).length > 0
-        ? await attend(issue, routed, { prNumber: 0, staged: { taskId: staged.taskId, branch: staged.branch, sliceIndex: staged.position - 1 } })
+        ? await attend(issue, routed, {
+            prNumber: onPr ?? 0,
+            staged: { taskId: staged.taskId, branch: staged.branch, sliceIndex: staged.position - 1, ...(onPr ? { onPr: true } : {}) },
+          })
         : undefined;
     const ended = await stagedSha(staged);
     // What's left for a person (#1244), kept with the change until its PR is open.
@@ -210,7 +244,15 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
       return { findings: [] };
     });
 
-    await markStagedReview(getDb(), staged.taskId, { sha: ended, failed: false, note: summaryOf(toFixFindings(routed).length), findings });
+    // What the new commits fixed, closed once they're on the pull request (publish.ts).
+    const resolved = run.output.resolveFindings.map((r) => r.findingId);
+    await markStagedReview(getDb(), staged.taskId, {
+      sha: ended,
+      failed: false,
+      note: summaryOf(toFixFindings(routed).length),
+      findings,
+      ...(resolved.length ? { resolved } : {}),
+    });
   } catch (error) {
     if (isQuotaWait(error)) throw error;
 
@@ -224,7 +266,7 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
 async function attend(
   issue: ReviewedWork,
   routed: Routed,
-  on: { prNumber: number; staged?: { taskId: string; branch: string; sliceIndex: number } },
+  on: { prNumber: number; staged?: { taskId: string; branch: string; sliceIndex: number; onPr?: boolean } },
 ): Promise<FindingOutcome[] | undefined> {
   let report: ActionInput<'result.report'> | null = null;
   await runAgentTask({

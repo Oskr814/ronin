@@ -393,6 +393,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // fully swallowed: a cleanup failure must never mask the real error nor
     // turn a successful review into a failed task.
     await server?.close();
+    // Answers held for a commit the run never made go out now (#1256).
+    await stage?.finish?.().catch((error) => log.error(`${task.type} for ${label}: no se pudieron enviar sus respuestas`, error));
     const left = killRunLeftovers(mark);
     if (left.length) log.info(`${task.type} for ${label}: se cerraron ${left.length} proceso(s) que el agente dejó corriendo`);
     await services?.close().catch((cleanupError) => log.error(`${task.type}: no se pudieron bajar los servicios de ${label}`, cleanupError));

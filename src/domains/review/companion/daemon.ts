@@ -28,13 +28,10 @@ import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
 import { log } from '@platform/logger.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { BEAT_MS } from './launch.js';
-import { lineTextIn } from '../findings/anchor.js';
-import { saveFindings } from '../findings/store.js';
 import { numberedDiff } from '../present/diff.js';
 import { parseLight } from '../present/light.js';
-import { claimPresentation, failPresentations, finishPresentation, roninLogin } from '../present/store.js';
+import { claimPresentation, failPresentations, finishPresentation } from '../present/store.js';
 import type { PresentationRow } from '../present/types.js';
-import { analyzeNew, leftBy } from './follow-up.js';
 import { opening, presentText } from './prompts.js';
 import { companionAges, requeue, stampCompanion } from './store.js';
 import type { CompanionRequest } from './types.js';
@@ -200,39 +197,8 @@ async function main(): Promise<void> {
 
           const resumed = Boolean(reading.resume);
           const source = p.source === 'run' && resumed ? 'run' : 'reading';
-          // Only the commits after the last analysis (part 4), if that one's head is still in the PR.
-          const since = p.since;
-          const followed = since
-            ? await analyzeNew(
-                {
-                  db,
-                  repo,
-                  pr,
-                  prFiles,
-                  cloneAt: at,
-                  resumed,
-                  origin: source,
-                  commits: () => code.code.changeCommits(change),
-                  compare: (from, to) => code.code.compareFiles(code.project, from, to),
-                  say: (text) => say(text, []),
-                },
-                { ...p, since },
-              )
-            : null;
-          if (followed) {
-            await finishPresentation(db, key, { data: followed, source });
-            log.info(`compañero ${repo}#${pr}: analizó lo nuevo hasta ${p.headSha.slice(0, 7)}`);
-
-            return;
-          }
-
-          // Its own diff, numbered: the opening goes without one.
-          // ronin's own, asked for after its internal review: its summary only, the findings are the review's (#1244).
-          const findings = !(p.source === 'run' && p.requestedBy === roninLogin());
-          let result = await say(
-            presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed, focus: p.focus, findings }),
-            [],
-          );
+          // Its summary and files only: the findings are the review's (#1244).
+          let result = await say(presentText({ headSha: p.headSha, cloneAt: at, files: prFiles, diff: numberedDiff(prFiles), resumed }), []);
           let made;
           try {
             if (!result.ok) throw new Error(result.reply.split('\n')[0] || 'el agente no respondió');
@@ -244,18 +210,8 @@ async function main(): Promise<void> {
           }
           if (made.dropped.length) log.info(`compañero ${repo}#${pr}: la presentación dejó fuera ${made.dropped.join('; ')}`);
 
-          // Anchored on their lines (#1149): what was already found is kept, not found again. Saved
-          // before it's done, so what ronin says in the chat when it ends counts them (part 3).
-          const saved = await saveFindings(db, { repo, pr, headSha: p.headSha, origin: source, findings: made.findings, lineText: lineTextIn(prFiles) }).catch(
-            (error: unknown) => log.error(`compañero ${repo}#${pr}: no se pudieron guardar los hallazgos`, error),
-          );
-          if (saved)
-            log.info(
-              `compañero ${repo}#${pr}: hallazgos ${saved.added} nuevos, ${saved.updated} al día, ${saved.kept} ya resueltos, ${saved.skipped} sin líneas`,
-            );
-
-          await finishPresentation(db, key, { data: { ...made, ...(saved ? leftBy(made.findings, saved.ids) : {}) }, source });
-          log.info(`compañero ${repo}#${pr}: presentó ${p.headSha.slice(0, 7)} (${made.findings.length} hallazgos)`);
+          await finishPresentation(db, key, { data: { ...made, findings: [] }, source });
+          log.info(`compañero ${repo}#${pr}: presentó ${p.headSha.slice(0, 7)}`);
         } catch (error) {
           log.error(`compañero ${repo}#${pr}: no pudo presentar`, error);
           await finishPresentation(db, key, { error: (error as Error).message.split('\n')[0].slice(0, 300) });

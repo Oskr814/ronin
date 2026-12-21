@@ -42,6 +42,7 @@ export const FINDINGS_JSON_CONTRACT = `{
     }
   ],
   "resolveThreads": [{ "threadId": "id of one of your open threads listed above", "reason": "what code change addressed it" }],
+  "resolveFindings": [{ "findingId": "id of one of the open findings listed above", "reason": "what code change fixed it" }],
   "mentionReplies": [{ "commentId": 123, "kind": "issue" | "review" | "review-body", "body": "your reply" }]
 }`;
 
@@ -251,7 +252,7 @@ function parseSuggestion(raw: unknown, startLine: number, line: number): ReviewF
 
 export function parseReviewOutput(
   raw: string,
-  ctx: { mentionIds: Set<number>; openThreadIds: Set<string>; allowVerified?: boolean },
+  ctx: { mentionIds: Set<number>; openThreadIds: Set<string>; knownFindingIds?: Set<string>; allowVerified?: boolean },
 ): { output: ExternalReviewOutput; dropped: Array<{ index: number; reason: string }> } {
   const parsed: unknown = JSON.parse(raw);
   if (!isObject(parsed)) throw new Error('findings.json no contiene un objeto JSON');
@@ -291,5 +292,15 @@ export function parseReviewOutput(
     }
   }
 
-  return { output: { findings, resolveThreads, mentionReplies }, dropped };
+  const resolveFindings: ExternalReviewOutput['resolveFindings'] = [];
+  for (const entry of asArray(parsed.resolveFindings)) {
+    const id = isObject(entry) && typeof entry.findingId === 'string' ? entry.findingId : null;
+    if (id && ctx.knownFindingIds?.has(id) && !resolveFindings.some((r) => r.findingId === id)) {
+      resolveFindings.push({ findingId: id, reason: optStr(isObject(entry) ? entry.reason : undefined, LIMITS.reason) ?? '' });
+    } else {
+      dropped.push({ index: -1, reason: `resolveFindings: hallazgo ajeno o inválido (${isObject(entry) ? String(entry.findingId) : '?'})` });
+    }
+  }
+
+  return { output: { findings, resolveThreads, resolveFindings, mentionReplies }, dropped };
 }

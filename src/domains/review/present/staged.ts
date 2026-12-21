@@ -9,7 +9,7 @@ import { isQuotaWait } from '@platform/quotas/gate.js';
 import { markStagedPresentation, type StagedChange } from '@domains/model/staged.js';
 import { lineTextIn } from '../findings/anchor.js';
 import { saveFindings } from '../findings/store.js';
-import { leftBy } from '../companion/follow-up.js';
+import { leftBy } from '../findings/from-review.js';
 import { presentText } from '../companion/prompts.js';
 import { numberedDiff } from './diff.js';
 import { parseLight } from './light.js';
@@ -48,7 +48,7 @@ export async function presentStaged(issue: { number: number | null; key: string;
         forkSession: true,
         prompt: [
           `Eres ronin, en la rama "${staged.branch}" de ${activeRepo().productRepo}, que escribiste tú y que ronin todavía no publicó: su pull request se abre después de esto, con lo que respondas, para quien lo va a revisar.`,
-          presentText({ headSha: staged.sha, cloneAt: staged.sha, files, diff: numberedDiff(files), resumed: true, findings: false }),
+          presentText({ headSha: staged.sha, cloneAt: staged.sha, files, diff: numberedDiff(files), resumed: true }),
         ].join('\n\n'),
       }),
     });

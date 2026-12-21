@@ -74,6 +74,7 @@ async function setup(): Promise<StagedChange> {
     closes: false,
     review: null,
     presentation: null,
+    prNumber: null,
   };
 }
 

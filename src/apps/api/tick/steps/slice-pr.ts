@@ -13,6 +13,9 @@ import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
 import { config } from '@platform/config/config.js';
 import { withDashboardFooter } from '@platform/integrations/contract/change-body.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { stagedOnPr } from '@domains/model/staged.js';
+import { REVIEWING_STAGED } from '@domains/review/internal.js';
+import { getDb } from '@platform/db/db.js';
 import { noteMergedChange } from '@domains/develop/autonomy/outcomes.js';
 import { changeAutonomyStep, settleShadowOnMerge } from '@domains/develop/autonomy/changes.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -116,7 +119,9 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
         ...(generalComments.length ? { generalComments } : {}),
       }),
     );
-    await setRoninStatus(pr.number, 'success', 'Pedidos atendidos');
+    // Its commit waits for the review (#1256): the pull request says so until it goes out.
+    if (await stagedOnPr(getDb(), activeRepo().productRepo, pr.number)) await setRoninStatus(pr.number, 'pending', REVIEWING_STAGED);
+    else await setRoninStatus(pr.number, 'success', 'Pedidos atendidos');
     for (const m of asked) await settleTableroMention(m);
     // `pr` was read before a claude -p run that can take up to 30 minutes
     // and may itself push a commit, so its checks/review fields can be stale

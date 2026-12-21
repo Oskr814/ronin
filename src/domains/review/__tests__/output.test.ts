@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseReviewOutput, LIMITS } from '../output.js';
 
-const ctx = { mentionIds: new Set([111]), openThreadIds: new Set(['T1']) };
+const ctx = { mentionIds: new Set([111]), openThreadIds: new Set(['T1']), knownFindingIds: new Set(['k1']) };
 
 function finding(overrides: Record<string, unknown> = {}) {
   return {
@@ -35,7 +35,7 @@ describe('parseReviewOutput — top level', () => {
 
   it('treats missing arrays as empty', () => {
     const { output, dropped } = parse({});
-    expect(output).toEqual({ findings: [], resolveThreads: [], mentionReplies: [] });
+    expect(output).toEqual({ findings: [], resolveThreads: [], resolveFindings: [], mentionReplies: [] });
     expect(dropped).toEqual([]);
   });
 
@@ -166,6 +166,21 @@ describe('parseReviewOutput — findings', () => {
 });
 
 describe('parseReviewOutput — threads and mention replies', () => {
+  it('only closes findings ronin listed as open, once each (#1244)', () => {
+    // Act
+    const { output, dropped } = parse({
+      resolveFindings: [
+        { findingId: 'k1', reason: 'ya valida' },
+        { findingId: 'k1', reason: 'otra vez' },
+        { findingId: 'k9', reason: 'x' },
+      ],
+    });
+
+    // Assert
+    expect(output.resolveFindings).toEqual([{ findingId: 'k1', reason: 'ya valida' }]);
+    expect(dropped).toHaveLength(2);
+  });
+
   it("only resolves the bot's own open threads", () => {
     const { output, dropped } = parse({
       resolveThreads: [

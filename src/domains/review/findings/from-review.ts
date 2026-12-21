@@ -130,3 +130,11 @@ export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, 
 
   return left;
 }
+
+// The findings it left open, by their ids, and those about what the person asked to look at.
+export function leftBy(findings: Array<{ focus?: boolean }>, ids: Array<string | null>): { left: string[]; onFocus: string[] } {
+  const left = [...new Set(ids.filter((id): id is string => id !== null))];
+  const onFocus = [...new Set(ids.filter((id, i): id is string => id !== null && findings[i]?.focus === true))];
+
+  return { left, onFocus };
+}

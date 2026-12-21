@@ -7,6 +7,7 @@ import {
   claimPresentation,
   failPresentations,
   finishPresentation,
+  lastAnalyzed,
   lastAskedInChat,
   latestPresentation,
   releaseAnalysis,
@@ -175,5 +176,18 @@ describe.skipIf(!TEST_DATABASE_URL)('a PR’s presentations', () => {
     // Assert
     expect(row).toMatchObject({ status: 'running', source: 'review' });
     expect(await waitingAnalyses(db, HEAD.repo)).toEqual([]);
+  });
+
+  it('knows the head of the last analysis made', async () => {
+    // Arrange
+    await requestPresentation(db, { ...HEAD, headSha: 'aaa', by: 'ana-dev', source: 'reading' });
+    await db.updateTable('pr_presentations').set({ status: 'ready', finished_at: new Date().toISOString() }).execute();
+    await requestPresentation(db, { ...HEAD, headSha: 'bbb', by: 'ana-dev', source: 'reading', since: 'aaa' });
+
+    // Act
+    const last = await lastAnalyzed(db, HEAD.repo, HEAD.pr);
+
+    // Assert
+    expect(last).toBe('aaa');
   });
 });

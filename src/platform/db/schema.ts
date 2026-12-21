@@ -1066,6 +1066,12 @@ export interface StagedChangesTable {
   review_findings: ColumnType<unknown, string | null | undefined, string | null>;
   // Its presentation, on the reviewed commit: { data } or { error }.
   presentation: ColumnType<unknown, string | null | undefined, string | null>;
+  // On a pull request already published (#1256): its number, and the ids of
+  // the findings the review of the new commits said they fixed.
+  pr_number: number | null;
+  review_resolved: ColumnType<unknown, string | null | undefined, string | null>;
+  // What the run answered on the pull request, sent once the commit is on it.
+  held: ColumnType<unknown, string | null | undefined, string | null>;
   staged_at: Created;
   updated_at: Stamp;
 }
