@@ -1,6 +1,7 @@
 import type { ItemView } from '@apps/dashboard/src/shell/hooks.js';
 import { duration, runSlice, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { runsOf } from '@apps/dashboard/src/pages/item/model.js';
+import { runModelText } from '@apps/dashboard/src/lib/levels.js';
 import { totalsOf } from './model.js';
 
 // At the top of the Corridas tab: the run shown (the latest, unless another
@@ -24,10 +25,7 @@ export function RunSummary({ v }: { v: ItemView }) {
         {run.model ? (
           <>
             <dt>Modelo</dt>
-            <dd>
-              {run.model}
-              {run.effort ? `, ${run.effort}` : ''}
-            </dd>
+            <dd>{runModelText(run)}</dd>
           </>
         ) : null}
         <dt>Cuenta</dt>

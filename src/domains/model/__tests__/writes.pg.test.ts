@@ -9,7 +9,7 @@ import { InvalidMoveError } from '@domains/model/work/states.js';
 import type { CodeIntegration } from '@platform/integrations/contract/code.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { ModelWrites } from '../writes.js';
-import { settleQuotaBlocks } from '../quota-blocks.js';
+import { settleModelBlocks, settleQuotaBlocks } from '../quota-blocks.js';
 
 const blocks = vi.hoisted(() => ({ value: {} as Record<string, { reason: string; url: string; at: string; prUrl?: string }> }));
 vi.mock('@platform/state/local-state.js', () => ({ getBlocks: async () => blocks.value }));
@@ -954,6 +954,29 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
         expect.objectContaining({ reason: 'quota_exhausted', due: true }),
         expect.objectContaining({ reason: 'quota_exhausted', back: true }),
       ]);
+    });
+
+    // #1137: its level's model is gone from the account.
+    it('waits on the model until another one is chosen for the account, not when its quota comes back', async () => {
+      const gone = new AgentQuotaError(
+        'gpt-grande ya no está en la cuenta de Codex personal: las tareas de nivel Avanzado esperan a que se elija otro modelo.',
+        {
+          resetAt: RESET,
+          gated: true,
+          reason: 'model',
+          resource: 'model:codex:personal:gpt-grande',
+        },
+      );
+      await model.quotaWait(12, gone);
+      const [block] = await quotaBlocks();
+
+      const quota = await settleQuotaBlocks(db, { source: 'tick', at: new Date('2026-11-14T17:00:00Z') }, async (resource) => !resource.startsWith('model:'));
+      const other = await settleModelBlocks(db, { source: 'dashboard' }, 'codex', 'otra');
+      const chosen = await settleModelBlocks(db, { source: 'dashboard' }, 'codex', 'personal');
+
+      expect(block).toMatchObject({ detail: gone.message, unblock: { resolveAt: RESET, resource: 'model:codex:personal:gpt-grande' } });
+      expect([quota, other, chosen]).toEqual([0, 0, 1]);
+      expect(await db.selectFrom('blocks').select('entity_id').where('resolved_at', 'is', null).execute()).toEqual([]);
     });
   });
 

@@ -10,7 +10,7 @@ import { openSettings, S } from './state.js';
 
 // The integration's page when only that is missing.
 const pageOf = (missing: readonly string[]) =>
-  (missing.length === 1 ? ({ agent: 'claude', code: 'github' } as Record<string, string>)[missing[0]] : undefined) ?? null;
+  (missing.length === 1 ? ({ agent: 'claude', code: 'github', levels: 'modelos' } as Record<string, string>)[missing[0]] : undefined) ?? null;
 
 export function IntegrationsNotice() {
   const state = S.snap?.integrations;

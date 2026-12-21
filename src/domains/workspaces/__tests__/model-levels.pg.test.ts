@@ -11,7 +11,7 @@ vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: () => undef
 const { seedWorkspace } = await import('@domains/workspaces/testing.js');
 const { modelsPageView, setAgentLevel, setTaskLevel, setWorkspaceLevel } = await import('../model-levels.js');
 const { recordAgentModels } = await import('@platform/agents/agent-models.js');
-const { useCodexAgent } = await import('../connections.js');
+const { useClaudeAgent, useCodexAgent } = await import('../connections.js');
 const { loadRepos } = await import('@platform/config/repos.js');
 const { readSettingsLog } = await import('../settings.js');
 
@@ -27,6 +27,8 @@ let seeded = false;
 beforeEach(async () => {
   if (!seeded) await seedWorkspace(db(), ENTRIES);
   seeded = true;
+  // Without the levels a Claude account gets when it joins (claude-levels.ts): each test maps its own.
+  await db().deleteFrom('agent_levels').execute();
   await db().updateTable('workspaces').set({ default_level: 'balanced' }).execute();
   await recordAgentModels('claude', 'northwind', { models: CLAUDE }, NOW);
 });
@@ -54,6 +56,38 @@ describe('the levels of an agent account', () => {
     });
     expect(entry!.agent).toEqual({ levels: { fast: { model: 'haiku' }, balanced: { model: 'sonnet', effort: 'medium' } } });
     expect((await readSettingsLog()).at(0)).toMatchObject({ what: 'Agente y modelos · northwind · Equilibrado', from: 'sin elegir', to: 'sonnet · medium' });
+  });
+});
+
+// So a workspace doesn't stop taking work when it gets a new Claude account.
+describe('a Claude account that joins a workspace', () => {
+  it('gets the levels ronin ran with, keeping the ones it had', async () => {
+    // Arrange
+    await db()
+      .insertInto('connections')
+      .values({
+        integration: 'claude',
+        name: 'Claude segunda',
+        roles: ['agent'],
+        credential_kind: 'subscription',
+        config: JSON.stringify({ account: 'segunda' }),
+      })
+      .execute();
+    await db()
+      .insertInto('agent_levels')
+      .values({ integration: 'claude', account: 'segunda', level: 'fast', model: 'haiku', effort: null, updated_by: 'jefa' })
+      .execute();
+
+    // Act
+    await useClaudeAgent(db(), 'jefa', 'default', 'segunda');
+    const levels = await db().selectFrom('agent_levels').select(['integration', 'account', 'level', 'model', 'effort']).orderBy(['account', 'level']).execute();
+
+    // Assert
+    expect(levels).toEqual([
+      { integration: 'claude', account: 'segunda', level: 'advanced', model: 'opus', effort: 'high' },
+      { integration: 'claude', account: 'segunda', level: 'balanced', model: 'sonnet', effort: 'medium' },
+      { integration: 'claude', account: 'segunda', level: 'fast', model: 'haiku', effort: null },
+    ]);
   });
 });
 

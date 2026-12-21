@@ -38,9 +38,11 @@ export async function blockOnQuota(trx: Querier, ctx: EventContext, on: BlockedT
     on,
     reason: BLOCK_QUOTA,
     detail:
-      error.reason === 'login'
-        ? `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} perdió su sesión`
-        : `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
+      error.reason === 'model'
+        ? error.message
+        : error.reason === 'login'
+          ? `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} perdió su sesión`
+          : `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
     unblock: { resolveAt, resource: wait.resource, ...(error.window ? { window: error.window } : {}), ...(estimated ? { estimated: true } : {}) },
     payload: { ...(wait.change ? { change: wait.change } : {}), cut: !error.gated },
   });
@@ -71,6 +73,25 @@ export async function settleQuotaBlocks(trx: Querier, ctx: EventContext, hasQuot
     const on = { type: block.entity_type, id: block.entity_id };
     if (await resolveBlock(trx, ctx, on, BLOCK_QUOTA, { payload: { back: true } })) resolved++;
   }
+
+  return resolved;
+}
+
+// Another model chosen for a level of an agent account (#1137): what
+// waited on a model of that account (run-model.ts) goes on at once, not
+// when its retry comes. If it's still not there, it waits again.
+export async function settleModelBlocks(trx: Querier, ctx: EventContext, integration: string, account: string): Promise<number> {
+  const open = await trx
+    .selectFrom('blocks')
+    .select(['entity_type', 'entity_id'])
+    .where('reason', '=', BLOCK_QUOTA)
+    .where('resolved_at', 'is', null)
+    .where(sql<string>`unblock->>'resource'`, 'like', `model:${integration}:${account}:%`)
+    .execute();
+
+  let resolved = 0;
+  for (const block of open)
+    if (await resolveBlock(trx, ctx, { type: block.entity_type, id: block.entity_id }, BLOCK_QUOTA, { payload: { model: true } })) resolved++;
 
   return resolved;
 }

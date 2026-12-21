@@ -9,6 +9,7 @@ import { type Entry, entryRun, runEntries, runsOf, runNames } from '@apps/dashbo
 import { CommandRow } from '@apps/dashboard/src/pages/item/Commands.js';
 import { totalsOf } from './model.js';
 import { RunSummary } from './RunSummary.js';
+import { runModelText } from '@apps/dashboard/src/lib/levels.js';
 
 // The day a run started: today, yesterday or its date.
 function dayOf(iso: string): string {
@@ -79,7 +80,7 @@ export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
       <span className="m">
         {run.state === 'running'
           ? 'en curso'
-          : [hhmm(run.startedAt), run.durationMs !== undefined ? duration(run.durationMs) : null, run.model].filter(Boolean).join(' · ')}
+          : [hhmm(run.startedAt), run.durationMs !== undefined ? duration(run.durationMs) : null, runModelText(run)].filter(Boolean).join(' · ')}
       </span>
     </button>
   );

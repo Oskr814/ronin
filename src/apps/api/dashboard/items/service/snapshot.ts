@@ -100,7 +100,7 @@ async function integrations(
   const none = readinessMemo.value.list.length === 0;
   if (!all.length) return { ...base, workspaces: [], list, none };
   const workspaces = all.map((w) => ({ ...w, repos: w.repos.filter((r) => repos.includes(r)) })).filter((w) => w.repos.length);
-  const order = ['key', 'code', 'issues', 'agent'];
+  const order = ['key', 'code', 'issues', 'agent', 'levels'];
   const missing = [...new Set(workspaces.flatMap((w) => w.missing))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   return { ready: workspaces.every((w) => w.ready), missing, workspaces, list, none };
 }

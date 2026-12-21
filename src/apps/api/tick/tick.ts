@@ -101,6 +101,7 @@ const MISSING_TEXT: Record<Missing, string> = {
   code: 'una conexión de código con su credencial',
   issues: 'una integración de issues elegida',
   agent: 'un agente con su credencial',
+  levels: 'el modelo de cada nivel de su agente',
 };
 
 async function integrationsReady(): Promise<boolean> {
@@ -367,7 +368,7 @@ export async function tick(opts: { repo?: string } = {}): Promise<void> {
 async function settleModelQuotas(): Promise<void> {
   const db = getDb();
 
-  const resolved = await settleQuotaBlocks(db, { source: 'tick' }, async (resource) => (await canLaunch(resource)).ok);
+  const resolved = await settleQuotaBlocks(db, { source: 'tick' }, async (resource) => !resource.startsWith('model:') && (await canLaunch(resource)).ok);
   if (resolved > 0) log.info(`modelo: ${resolved} bloqueo(s) de cuota resueltos, la cuota volvió`);
 }
 

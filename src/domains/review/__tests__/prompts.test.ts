@@ -18,6 +18,7 @@ vi.mock('@platform/config/config.js', () => ({
   },
   agentModelFor: (taskType: string) => `model-for-${taskType}`,
   agentEffortFor: (taskType: string) => `effort-for-${taskType}`,
+  levelFor: () => 'balanced',
   reviewWorkerModel: () => 'sonnet',
 }));
 

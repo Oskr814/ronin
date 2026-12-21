@@ -20,6 +20,8 @@ let seeded = false;
 beforeEach(async () => {
   if (!seeded) await seedWorkspace(db(), [{ productRepo: REPO, productRepoPath: '/sc', claudeConfigDir: '/home/x/.claude-northwind' }]);
   seeded = true;
+  // Without the levels a Claude account gets when it joins (claude-levels.ts): each test maps its own.
+  await db().deleteFrom('agent_levels').execute();
   await recordAgentModels(
     'claude',
     'northwind',

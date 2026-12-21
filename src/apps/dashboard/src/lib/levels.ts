@@ -24,4 +24,13 @@ export function modelOfLevel(levels: LevelMap | undefined, level: Level): LevelM
   return levels?.[level] ?? (level === 'ultra' ? (levels?.advanced ?? null) : null);
 }
 
+// What a run went with (#1137): its model and effort, and the level they came from.
+export function runModelText(run: { model?: string; effort?: string; level?: string }): string {
+  if (!run.model) return '';
+
+  const level = run.level ? LEVEL_NAME[run.level as Level] : undefined;
+
+  return `${run.model}${run.effort ? ` · ${run.effort}` : ''}${level ? ` (${level})` : ''}`;
+}
+
 export const levelModelText = (m: LevelModel | null) => (m ? `${m.model}${m.effort ? ` · ${m.effort}` : ''}` : 'sin elegir');

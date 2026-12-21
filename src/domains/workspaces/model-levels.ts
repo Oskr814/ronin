@@ -7,6 +7,7 @@ import { DEFAULT_LEVEL, isLevel, LEVEL_NAME, missingLevels, RONIN_TASK_LEVELS, t
 import { listWorkspaces } from './workspaces.js';
 import { accountModelChoices } from './agent-models.js';
 import { record, SettingsError } from './settings.js';
+import { settleModelBlocks } from '@domains/model/quota-blocks.js';
 
 // Ajustes → Agente y modelos of a workspace (#1137), admins only:
 //   GET  /api/settings/workspaces/<slug>/models          its agents with their levels, its level and its exceptions
@@ -203,6 +204,8 @@ export async function setAgentLevel(login: string, integration: string, account:
     .values({ integration, account, level, ...values })
     .onConflict((oc) => oc.columns(['integration', 'account', 'level']).doUpdateSet(values))
     .execute();
+  // What waited on a model of the account that's gone goes on now.
+  await settleModelBlocks(getDb(), { source: 'dashboard' }, integration, account);
   const shown = (m?: { model: string; effort?: string | null }) => (m ? `${m.model}${m.effort ? ` · ${m.effort}` : ''}` : 'sin elegir');
   if (shown(before) !== shown({ model, effort })) {
     await record({ login, what: `${WHAT} · ${account} · ${LEVEL_NAME[level]}`, from: shown(before), to: shown({ model, effort }) });

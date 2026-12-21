@@ -59,7 +59,8 @@ export function AccountLevels({
     >
       {stale.length ? (
         <div className="int-missing" role="status">
-          Un nivel tiene un modelo que ya no está en la cuenta, según {agent}: {stale.join(', ')}. Elige otro.
+          {stale.join(', ')} ya no {stale.length > 1 ? 'están' : 'está'} en la cuenta, según {agent}: las tareas de su nivel esperan hasta que elijas otro
+          modelo. Las demás siguen.
         </div>
       ) : null}
       {LEVELS.map((level) => {

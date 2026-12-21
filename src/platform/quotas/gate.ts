@@ -122,6 +122,7 @@ export function resumeText(iso: string | undefined, now = new Date()): string {
 // For a status on GitHub or a line in a log: what the work waits on.
 export function quotaWaitText(error: AgentQuotaError, now = new Date()): string {
   if (error.reason === 'login') return `Espera que se vuelva a iniciar sesión en el agente: se vuelve a probar ${resumeText(error.resetAt, now)}`;
+  if (error.reason === 'model') return `Espera que se elija otro modelo para su nivel: se vuelve a probar ${resumeText(error.resetAt, now)}`;
 
   return `Espera cuota del agente: se retoma ${resumeText(error.resetAt, now)}`;
 }
@@ -132,6 +133,7 @@ export function logQuotaWait(what: string, error: AgentQuotaError): void {
   if (error.gated) return;
 
   if (error.reason === 'login') log.info(`${what}: el agente no tiene sesión; se vuelve a probar ${resumeText(error.resetAt)}`);
+  else if (error.reason === 'model') log.info(`${what}: ${error.message}`);
   else log.info(`${what}: se agotó la cuota del agente; se retoma ${resumeText(error.resetAt)}`);
 }
 

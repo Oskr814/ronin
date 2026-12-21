@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testSnapshot } from '@apps/dashboard/src/test-shell.js';
 import { IntegrationsNotice } from './IntegrationsNotice.js';
+import { LevelsNotice } from './LevelsNotice.js';
 import { S } from './state.js';
 
 // The dashboard is in a workspace (#662: none is the default one).
@@ -80,5 +81,44 @@ describe('the notice of the missing integrations', () => {
 
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: true, missing: [] }) });
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+// #1137: a level whose model is gone from its account waits; the rest go on.
+describe('the notice of the levels that wait', () => {
+  const waiting = (admin: boolean) =>
+    snap(admin, {
+      ready: true,
+      missing: [],
+      workspaces: [
+        {
+          slug: 'web',
+          name: 'Web',
+          repos: [],
+          ready: true,
+          missing: [],
+          waiting: [{ level: 'advanced', model: 'gpt-grande', integration: 'codex', account: 'personal' }],
+        },
+      ],
+    });
+
+  it('says which tasks wait and why, and takes an admin to Agente y modelos', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(history, 'pushState');
+
+    showPage(<LevelsNotice />, { snap: waiting(true) });
+    fireEvent.click(screen.getByText('Elegir otro modelo'));
+
+    expect(screen.getByRole('status').textContent).toBe(
+      'Las tareas de nivel Avanzado esperan en Web: gpt-grande ya no está en la cuenta de Codex. Las demás siguen.Elegir otro modelo',
+    );
+    expect([S.aj.sec, S.aj.workspace, S.aj.integration]).toEqual(['workspaces', 'web', 'modelos']);
+  });
+
+  it('tells the rest whom to ask', () => {
+    showPage(<LevelsNotice />, { snap: waiting(false) });
+
+    expect(screen.getByRole('status').textContent).toContain('Un administrador elige otro modelo en Ajustes → Workspaces → Agente y modelos.');
+    expect(screen.queryByText('Elegir otro modelo')).toBeNull();
   });
 });

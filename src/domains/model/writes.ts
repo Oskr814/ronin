@@ -388,7 +388,7 @@ export class ModelWrites {
         { type: 'work', id: work.id },
         {
           account: repoAccount().account,
-          resource: repoAgentResource(),
+          resource: error.resource ?? repoAgentResource(),
           error,
           ...(prNumber !== undefined ? { change: refKey(this.deps.repo, prNumber) } : {}),
         },

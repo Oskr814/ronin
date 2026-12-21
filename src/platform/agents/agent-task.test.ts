@@ -10,6 +10,7 @@ vi.mock('../config/config.js', () => ({
   config: { worktreeBaseRef: 'origin/main' },
   agentModelFor: (taskType: string) => `model-for-${taskType}`,
   agentEffortFor: (taskType: string) => `effort-for-${taskType}`,
+  levelFor: () => 'balanced',
 }));
 
 const activeRepo = vi.fn();
