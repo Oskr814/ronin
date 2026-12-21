@@ -82,6 +82,9 @@ export interface ReviewCandidate {
   // and whether ronin opened the PR (a person can ask on ronin's own too).
   focus?: string;
   byRonin?: boolean;
+  // In an incremental round, the findings it left open before (#1244): the
+  // review says which ones the new commits fixed, and those close.
+  known?: KnownFinding[];
   // The spec.md of its work, approved in ronin (#1141): it isn't in the checkout.
   spec?: Array<{ path: string; content: string }>;
   // A change ronin staged and hasn't published (#1220): no PR yet, prNumber
@@ -177,9 +180,21 @@ export interface ReviewFinding {
   mentionId?: number;
 }
 
+// One of the findings ronin already shows on the PR, as the review reads it.
+export interface KnownFinding {
+  id: string;
+  kind: string;
+  path: string;
+  line: number;
+  lineText: string;
+  title: string;
+}
+
 export interface ExternalReviewOutput {
   findings: ReviewFinding[];
   resolveThreads: Array<{ threadId: string; reason: string }>;
+  // Of the findings already in ronin (#1244), the ones the new commits fixed.
+  resolveFindings: Array<{ findingId: string; reason: string }>;
   mentionReplies: Array<{ commentId: number; kind: CommentKind; body: string }>;
 }
 

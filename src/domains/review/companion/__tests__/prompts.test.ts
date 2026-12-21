@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
-import { changeReply, changeText, followUpText, hookText, opening, presentText } from '../prompts.js';
+import { changeReply, changeText, hookText, opening, presentText } from '../prompts.js';
 import type { StoredChange } from '../changes-store.js';
 
 const FILE = { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3 +3 @@\n-const x = 30;\n+const x = 40;' } as never;
@@ -40,65 +40,16 @@ describe('asking the companion to present its PR', () => {
     expect(open).toMatch(/con el diff que viene abajo/);
   });
 
-  it('asks to look first at what the person asked for in the chat, and to mark the findings about it (#1149)', () => {
+  it("asks for its summary and files, without findings: they are the review's (#1244)", () => {
     // Arrange
     const base = { headSha: 'abc1234', cloneAt: 'abc1234', files: [], diff: '', resumed: false };
 
     // Act
-    const asked = presentText({ ...base, focus: 'las validaciones\n de los cupones' });
-    const plain = presentText(base);
+    const text = presentText(base);
 
     // Assert
-    expect(asked).toContain('La persona pidió fijarse sobre todo en: las validaciones de los cupones.');
-    expect(asked).toContain('"focus": true');
-    expect(plain).not.toMatch(/fijarse sobre todo/);
-    expect(plain).not.toContain('\n\n\n');
-  });
-});
-
-describe('asking the companion to analyze only the new commits (#1149, part 4)', () => {
-  it('brings the findings already there, with their ids, and only the diff of the new commits', () => {
-    // Arrange
-    const known = [
-      {
-        id: 'f1',
-        kind: 'bug',
-        status: 'open',
-        path: 'src/cart.ts',
-        lineFrom: 3,
-        lineText: '  if (cupon) aplicar();',
-        title: 'El cupón',
-        text: 'No se valida.',
-      },
-      {
-        id: 'f2',
-        kind: 'risk',
-        status: 'resolved',
-        path: 'src/cart.ts',
-        lineFrom: 9,
-        lineText: 'return total;',
-        title: 'El total',
-        text: 'Puede ser negativo.',
-      },
-    ];
-
-    // Act
-    const text = followUpText({
-      headSha: 'bbb2222999',
-      since: 'aaa1111999',
-      commits: 2,
-      cloneAt: 'bbb2222999',
-      diff: '+3 if (cupon && valido)',
-      known,
-      resumed: false,
-    });
-
-    // Assert
-    expect(text).toContain('desde el último análisis (aaa1111) llegaron 2 commits, hasta bbb2222');
-    expect(text).toContain('- id `f1` · bug · abierto · src/cart.ts:3 `if (cupon) aplicar();`\n  El cupón: No se valida.');
-    expect(text).toContain('resuelto por una persona');
-    expect(text).toContain('+3 if (cupon && valido)');
-    expect(text).not.toMatch(/Ojo: el clon/);
+    expect(text).not.toMatch(/hallazgos/);
+    expect(text).not.toContain('\n\n\n');
   });
 });
 

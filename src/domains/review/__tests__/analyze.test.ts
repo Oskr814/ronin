@@ -20,7 +20,15 @@ vi.mock('../present/local-files.js', () => ({
   branchFilesAt: async () => [{ path: 'src/a.ts', status: 'modified', additions: 2, deletions: 0, patch: PATCH }],
 }));
 const saveFindings = vi.fn(async (..._args: unknown[]) => ({ added: 2, updated: 0, kept: 0, skipped: 0, ids: ['f1', 'f2'] }));
-vi.mock('../findings/store.js', () => ({ saveFindings: (...args: unknown[]) => saveFindings(...args) }));
+const known = vi.hoisted(() => ({ findings: [] as Array<Record<string, unknown>> }));
+const reanchor = vi.fn(async (..._args: unknown[]) => 0);
+const followUp = vi.fn(async (_db: unknown, a: { said: { fixed: string[] } }) => ({ fixed: a.said.fixed, still: [] }));
+vi.mock('../findings/store.js', () => ({
+  saveFindings: (...args: unknown[]) => saveFindings(...args),
+  listFindings: async () => known.findings,
+  reanchor: (...args: unknown[]) => reanchor(...args),
+  followUp: (db: unknown, a: { said: { fixed: string[] } }) => followUp(db, a),
+}));
 
 const store = vi.hoisted(() => ({ claimed: true, finished: [] as unknown[][], requested: [] as unknown[][], released: 0 }));
 vi.mock('../present/store.js', () => ({
@@ -41,6 +49,8 @@ vi.mock('../code.js', () => ({
 
 const { analyzeAsked, reviewExternal } = await import('../analyze.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
+
+const NO_OUTPUT = { findings: [], resolveThreads: [], resolveFindings: [], mentionReplies: [] };
 
 const finding = (over: Partial<ReviewFinding>): ReviewFinding => ({
   path: 'src/a.ts',
@@ -75,6 +85,7 @@ const ROW: PresentationRow = {
 beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(store, { claimed: true, finished: [], requested: [], released: 0 });
+  known.findings = [];
   getChange.mockResolvedValue({ branch: 'feature/x', base: 'main', fromFork: false, author: { login: 'ana-dev' } });
 });
 
@@ -82,6 +93,7 @@ describe('analyzeAsked', () => {
   it('runs the review with what to look at, and keeps every kind of finding but what was there before (#1244)', async () => {
     // Arrange
     reviewPr.mockResolvedValue({
+      output: NO_OUTPUT,
       findings: [
         finding({ title: 'Un supuesto', kind: 'assumption', focus: true }),
         finding({ title: 'Viejo', origin: { kind: 'preexisting', note: 'ya estaba' } }),
@@ -118,7 +130,7 @@ describe('analyzeAsked', () => {
 
   it('reads only what came after the analysis before, and says how many commits it read', async () => {
     // Arrange
-    reviewPr.mockResolvedValue({ findings: [] });
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [] });
 
     // Act
     await analyzeAsked({ ...ROW, since: 'h1' });
@@ -126,6 +138,27 @@ describe('analyzeAsked', () => {
     // Assert
     expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ previousSha: 'h1' }));
     expect(store.finished[0]![1]).toMatchObject({ data: { commits: 2, fixed: [], still: [], left: [] } });
+  });
+
+  it('closes the findings the new commits fixed, and tells the review which ones are open (#1256)', async () => {
+    // Arrange
+    const open = { path: 'src/a.ts', lineFrom: 2, lineText: 'const b = 2;', kind: 'risk', title: 'Sin validar' };
+    known.findings = [
+      { ...open, id: 'k1', status: 'open' },
+      { ...open, id: 'k2', status: 'stale' },
+      { ...open, id: 'k3', status: 'fixed' },
+      { ...open, id: 'k4', status: 'open', kind: 'covered' },
+    ];
+    reviewPr.mockResolvedValue({ output: { ...NO_OUTPUT, resolveFindings: [{ findingId: 'k1', reason: 'ya valida' }] }, findings: [] });
+
+    // Act
+    await analyzeAsked({ ...ROW, since: 'h1' });
+
+    // Assert
+    expect(reanchor).toHaveBeenCalledWith({}, expect.objectContaining({ headSha: 'h2' }));
+    expect(reviewPr.mock.calls[0]![0].known.map((f: { id: string }) => f.id)).toEqual(['k1', 'k2']);
+    expect(followUp).toHaveBeenCalledWith({}, expect.objectContaining({ headSha: 'h2', said: { fixed: ['k1'], still: [] } }));
+    expect(store.finished[0]![1]).toMatchObject({ data: { commits: 2, fixed: ['k1'], still: ['k2'] } });
   });
 
   it('does nothing with one another process took', async () => {
@@ -156,7 +189,7 @@ describe('analyzeAsked', () => {
   it('on ronin’s own PR, says so to the review and leaves the automatic one alone', async () => {
     // Arrange
     getChange.mockResolvedValue({ branch: 'ronin/7/slice-1', base: 'main', fromFork: false, author: { login: 'ronin-bot' } });
-    reviewPr.mockResolvedValue({ findings: [] });
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [] });
 
     // Act
     await analyzeAsked(ROW);
@@ -181,7 +214,7 @@ describe('reviewExternal', () => {
 
   it('keeps what it found as an analysis under ronin’s name, publishing nothing, and pins the head', async () => {
     // Arrange
-    reviewPr.mockResolvedValue({ findings: [finding({ title: 'Un error', severity: 'important' })] });
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [finding({ title: 'Un error', severity: 'important' })] });
 
     // Act
     const shown = await reviewExternal(CANDIDATE);

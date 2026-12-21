@@ -109,6 +109,7 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
         ...(candidate.spec?.length ? { spec: candidate.spec } : {}),
         ...(candidate.focus ? { focus: candidate.focus } : {}),
         ...(candidate.byRonin ? { byRonin: true } : {}),
+        ...(candidate.previousSha && candidate.known?.length ? { known: candidate.known } : {}),
         criteria,
         diff,
         outputPath,
@@ -131,6 +132,7 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
     const { output, dropped } = parseReviewOutput(raw, {
       mentionIds: new Set(candidate.mentions.map((m) => m.id)),
       openThreadIds: new Set(candidate.openThreads.map((t) => t.id)),
+      knownFindingIds: new Set(candidate.previousSha ? (candidate.known ?? []).map((f) => f.id) : []),
       allowVerified: candidate.canExecute,
     });
     for (const d of dropped)
