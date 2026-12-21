@@ -9380,6 +9380,76 @@ button.chip.goped:hover {
   width: 100%;
   min-width: 0;
 }
+/* Ajustes → Agente y modelos (#1137): the exceptions, their search and their form. */
+.lvx-search {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-2);
+}
+.lvx-search > .aj-in {
+  width: 100%;
+}
+.lvx-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.lvx-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.lvx-results li:first-child {
+  border-top: 0;
+}
+.lvx-adding,
+.lvx-row.editing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.lvx-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.lvx-acts {
+  display: flex;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+.lvx-clash {
+  flex-basis: 100%;
+  color: var(--warn);
+}
+.lvx-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+.lvx-now {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.lvx-model,
+.lvx-now small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
 .aj-ro {
   font:
     12.5px 'JetBrains Mono',
@@ -9738,6 +9808,12 @@ select.aj-in {
 .aj-tabs {
   margin: var(--s-3) 0 var(--s-4);
   align-self: flex-start;
+  /* Five tabs on a phone (#1137): each on one line, and the row scrolls within itself. */
+  max-width: 100%;
+  overflow-x: auto;
+}
+.aj-tabs button {
+  white-space: nowrap;
 }
 /* A token to paste, and its button (TokenField.tsx). */
 .aj-token {

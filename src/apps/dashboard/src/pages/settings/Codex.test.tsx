@@ -16,7 +16,6 @@ const PAGE = {
   notificaciones: [],
   linear: [],
   valores: [],
-  tareas: [],
   fixed: {},
   agente: { models: ['opus', 'sonnet', 'haiku'], efforts: ['low', 'medium', 'high'], model: 'opus', effort: 'high' },
   portal: { url: '' },
@@ -50,6 +49,7 @@ let agents: Array<typeof CLAUDE> = [CLAUDE];
 let accounts: CodexAccount[] = [];
 let login: Record<string, unknown> = {};
 let models: unknown = { lists: [] };
+let levels: Record<string, unknown> = {};
 const calls: Array<{ path: string; body: unknown }> = [];
 
 beforeEach(() => {
@@ -57,6 +57,7 @@ beforeEach(() => {
   agents = [CLAUDE];
   accounts = [];
   models = { lists: [] };
+  levels = {};
   vi.stubGlobal('confirm', () => true);
   vi.stubGlobal(
     'fetch',
@@ -77,6 +78,15 @@ beforeEach(() => {
       if (/^\/api\/settings\/codex\/[^/]+\/login(\/cancel)?$/.test(path)) return json(login);
       if (path === '/api/settings/codex/equipo/quota') return json({ accounts });
       if (path === '/api/settings/models') return json(models);
+      if (path === '/api/settings/workspaces/default/models')
+        return json({
+          slug: 'default',
+          name: 'Northwind',
+          level: 'balanced',
+          agents: agents.map((a) => ({ ...a, levels: a.integration === 'codex' ? levels : {}, missing: [] })),
+          exceptions: [],
+          tasks: [],
+        });
       return json(workspaces);
     }),
   );
@@ -240,73 +250,40 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     expect(there.closest('.aj-row')!.textContent).toBe(words);
   });
 
-  // An empty fast or normal level runs on the account's small model (#1048).
-  const lunaList = (small: string | null) => {
-    const at = new Date().toISOString();
-    const luna = { value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: ['low', 'high'] };
-    const mini = { value: 'gpt-9-luna-mini', name: 'GPT-9-Luna mini', efforts: ['low'] };
-
-    return { lists: [{ integration: 'codex', account: 'equipo', models: [luna, mini], measuredAt: at, triedAt: at, error: null, small }] };
-  };
-  const emptyOption = (tier: string) => (screen.getByLabelText(`Modelo del nivel ${tier} en Northwind`) as HTMLSelectElement).options[0].textContent;
-
-  it('says an empty fast or normal level runs on the small model of the account', async () => {
-    // Arrange
-    agents = [CLAUDE, CODEX];
-    accounts = [account()];
-    models = lunaList('gpt-9-luna-mini');
-
-    // Act
-    show({ integration: 'codex' });
-    await screen.findByRole('option', { name: 'Por defecto (GPT-9-Luna)' });
-
-    // Assert
-    expect([emptyOption('rápido'), emptyOption('normal')]).toEqual(['Por defecto (GPT-9-Luna mini)', 'Por defecto (GPT-9-Luna mini)']);
-  });
-
-  it('says each task chooses when the account has no small model', async () => {
-    // Arrange
-    agents = [CLAUDE, CODEX];
-    accounts = [account()];
-    models = lunaList(null);
-
-    // Act
-    show({ integration: 'codex' });
-    await screen.findByRole('option', { name: 'Por defecto (GPT-9-Luna)' });
-
-    // Assert
-    expect(emptyOption('rápido')).toBe('El de cada tarea');
-  });
-
-  // The models of each level, of the ones the account has (#1019).
+  // The levels of the account (#1137): which of its models each one is.
   it("chooses each level's model from the account's list, and its effort from the model's", async () => {
     // Arrange
     agents = [CLAUDE, CODEX];
     accounts = [account()];
+    levels = { fast: { model: 'gpt-9-luna', effort: 'low' }, balanced: { model: 'gpt-9-luna' } };
     const luna = { value: 'gpt-9-luna', name: 'GPT-9-Luna', default: true, efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
     const sol = { value: 'gpt-8-sol', name: 'GPT-8-Sol', efforts: ['low'] };
     const at = new Date().toISOString();
     models = { lists: [{ integration: 'codex', account: 'equipo', models: [luna, sol], measuredAt: at, triedAt: at, error: null }] };
     show({ integration: 'codex' });
-    const deep = (await screen.findByRole('option', { name: 'Por defecto (GPT-9-Luna)' })).closest('select')!;
-    const fast = screen.getByLabelText('Modelo del nivel rápido en Northwind') as HTMLSelectElement;
+    const fast = (await screen.findByLabelText('Modelo de Rápido con Codex')) as HTMLSelectElement;
+    await waitFor(() => expect(fast.options.length).toBe(3));
 
     // Act
     fireEvent.change(fast, { target: { value: 'gpt-8-sol' } });
 
     // Assert
-    expect([...deep.options].map((o) => o.textContent)).toEqual(['Por defecto (GPT-9-Luna)', 'GPT-9-Luna', 'GPT-8-Sol']);
-    expect([...(screen.getByLabelText('Esfuerzo del nivel profundo en Northwind') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
-      'Por defecto (high)',
+    expect([...(screen.getByLabelText('Modelo de Avanzado con Codex') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
+      'Elegir un modelo',
+      'GPT-9-Luna',
+      'GPT-8-Sol',
+    ]);
+    expect([...(screen.getByLabelText('Esfuerzo de Equilibrado con Codex') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
+      'El del modelo',
       'low',
       'medium',
       'high',
     ]);
-    expect(screen.getByText(/Los que tiene la cuenta, según Codex/)).toBeTruthy();
+    expect(screen.getByText(/Falta elegir el modelo de Avanzado/)).toBeTruthy();
     // They're read with Actualizar, in Uso ahora: the row has no button of its own.
     expect(document.querySelector('[data-ajmodelsread]')).toBeNull();
     await waitFor(() =>
-      expect(calls).toEqual([{ path: '/api/settings/workspaces/default/agent', body: { agent: 'codex', tiers: { fast: { model: 'gpt-8-sol' } } } }]),
+      expect(calls).toEqual([{ path: '/api/settings/models/codex/equipo/levels', body: { level: 'fast', model: 'gpt-8-sol', effort: null } }]),
     );
   });
 });

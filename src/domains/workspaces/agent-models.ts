@@ -3,16 +3,7 @@ import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { loadRepos } from '@platform/config/repos.js';
-import {
-  agentModelsOf,
-  anyChoices,
-  codexLevelChoices,
-  listAgentModels,
-  modelChoices,
-  type AgentModelsView,
-  type ModelChoices,
-} from '@platform/agents/agent-models.js';
-import { listWorkspaces } from './workspaces.js';
+import { agentModelsOf, codexLevelChoices, listAgentModels, modelChoices, type AgentModelsView, type ModelChoices } from '@platform/agents/agent-models.js';
 import { SettingsError } from '@platform/config/settings-store.js';
 
 // The models of the agent accounts in Ajustes (#1019), admins only:
@@ -108,23 +99,11 @@ export async function askAgentModels(login: string, integration: string, account
   return { askedAt: now.toISOString() };
 }
 
-// What a workspace's runs may be given, with that agent: Claude's (its
-// page) or Codex's (its page, #1019), its account's list when there is one.
-export async function workspaceModelChoices(slug: string, kind: AgentKind = 'claude'): Promise<ModelChoices> {
-  const w = (await listWorkspaces(getDb())).find((x) => x.slug === slug);
-  const agents = w?.agents.filter((a) => a.integration === kind) ?? [];
-  const mine = agents.find((a) => a.default) ?? agents[0];
-  const list = mine?.account ? await agentModelsOf(kind, mine.account) : null;
-
-  return kind === 'codex' ? codexLevelChoices(list?.models) : modelChoices('claude', list?.models);
-}
-
-// What a repo's runs may be given: its account's list.
+// What a level of an account may be given (#1137): its models, as its
+// list says them. A Codex account's go to codex as they are; without a list
+// yet, Claude's take ronin's names.
 export async function accountModelChoices(integration: string, account: string): Promise<ModelChoices> {
-  return modelChoices(integration, (await agentModelsOf(integration, account))?.models);
-}
+  const list = (await agentModelsOf(integration, account))?.models;
 
-// What a task type may be given, in every workspace: any account's.
-export async function anyModelChoices(): Promise<ModelChoices> {
-  return anyChoices(await listAgentModels());
+  return integration === 'codex' ? codexLevelChoices(list) : modelChoices('claude', list);
 }

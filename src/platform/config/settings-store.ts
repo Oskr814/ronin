@@ -28,16 +28,9 @@ const emptySettings = (): SettingsFile => ({ values: {} });
 // Also for a process that lives for days and reads them again (the runner's
 // scheduler): `conn` is the database it already has.
 export async function readFromDb(conn: Pick<Db, 'selectFrom'>): Promise<SettingsFile> {
-  const [values, tasks] = await Promise.all([
-    conn.selectFrom('settings').select(['key', 'value']).execute(),
-    conn.selectFrom('task_settings').select(['task_type', 'model', 'effort']).execute(),
-  ]);
-  return {
-    values: Object.fromEntries(values.map((r) => [r.key, r.value as SettingValue])),
-    ...(tasks.length
-      ? { tasks: Object.fromEntries(tasks.map((r) => [r.task_type, { ...(r.model ? { model: r.model } : {}), ...(r.effort ? { effort: r.effort } : {}) }])) }
-      : {}),
-  };
+  const values = await conn.selectFrom('settings').select(['key', 'value']).execute();
+
+  return { values: Object.fromEntries(values.map((r) => [r.key, r.value as SettingValue])) };
 }
 
 // The dashboard's values. A database that doesn't answer is "nothing
@@ -78,17 +71,6 @@ export function updateSettings<R>(by: string, fn: (file: SettingsFile) => R | Pr
         }
         const goneValues = Object.keys(before.values).filter((key) => !(key in (file.values ?? {})));
         if (goneValues.length) await trx.deleteFrom('settings').where('key', 'in', goneValues).execute();
-        for (const [task, choice] of Object.entries(file.tasks ?? {})) {
-          if (same(before.tasks?.[task], choice)) continue;
-          const row = { model: choice.model ?? null, effort: choice.effort ?? null, updated_by: by, updated_at: now };
-          await trx
-            .insertInto('task_settings')
-            .values({ task_type: task, ...row })
-            .onConflict((oc) => oc.column('task_type').doUpdateSet(row))
-            .execute();
-        }
-        const goneTasks = Object.keys(before.tasks ?? {}).filter((task) => !(task in (file.tasks ?? {})));
-        if (goneTasks.length) await trx.deleteFrom('task_settings').where('task_type', 'in', goneTasks).execute();
         return result;
       }),
   );

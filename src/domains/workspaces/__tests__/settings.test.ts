@@ -33,7 +33,7 @@ vi.mock('@platform/linear/linear-api.js', () => ({
   teamPeople: (...a: unknown[]) => teamPeople(...a),
 }));
 
-const { SettingsError, settingsPageView, linearTeams, readSettingsLog, setTask, setValue } = await import('../settings.js');
+const { SettingsError, settingsPageView, linearTeams, readSettingsLog, setValue } = await import('../settings.js');
 const { saveNotifications, saveProfile } = await import('@domains/access/profile.js');
 const { seedTeam } = await import('@domains/access/testing.js');
 const { readSettings } = await import('@platform/config/settings-store.js');
@@ -133,24 +133,6 @@ describe('saveNotifications', () => {
     await expect(saveNotifications('ana-dev', { repo: BM.productRepo, event: 'bloqueo', on: true }, [sc])).rejects.toThrow(/no está entre los que ves/);
     await expect(saveNotifications('ana-dev', { repo: sc.productRepo, event: 'todo', on: true }, [sc])).rejects.toThrow(/no existe/);
     expect((await readSettingsLog())[0]).toMatchObject({ what: `Notificaciones · ${sc.productRepo} · propuestas de una reunión`, from: 'sí', to: 'no' });
-  });
-});
-
-describe('setTask', () => {
-  it('gives a task type its own model, applies it and records it; null goes back', async () => {
-    const out = (await setTask('admin1', { task: 'write-update', model: 'sonnet' })) as {
-      tareas: Array<{ task: string; model: string; defaultModel: string | null }>;
-    };
-    expect(out.tareas.find((t) => t.task === 'write-update')).toMatchObject({ model: 'sonnet', defaultModel: 'haiku' });
-    expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({ 'write-update': { model: 'sonnet' } });
-    await setTask('admin1', { task: 'write-update', model: null });
-    expect((config as unknown as { taskOverrides: unknown }).taskOverrides).toEqual({});
-    await expect(setTask('admin1', { task: 'otra', model: 'opus' })).rejects.toThrow(/tipo de tarea/);
-    await expect(setTask('admin1', { task: 'plan', model: 'gpt' })).rejects.toThrow(/modelo/);
-    expect((await readSettingsLog()).map((e) => `${e.what}: ${e.from} → ${e.to}`)).toEqual([
-      'Agentes · write-update · modelo: sonnet → sin elegir',
-      'Agentes · write-update · modelo: sin elegir → sonnet',
-    ]);
   });
 });
 

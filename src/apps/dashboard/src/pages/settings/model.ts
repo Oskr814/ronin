@@ -1,6 +1,6 @@
 import type { TrackerStates } from './states-model.js';
-import type { Tier } from './tiers.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
+import type { Level, LevelMap } from '@apps/dashboard/src/lib/levels.js';
 import { short } from '@ui/time.js';
 
 // Ajustes' words, and the shapes of what /api/settings answers (its
@@ -19,16 +19,6 @@ export interface Setting {
   max?: number;
 }
 
-export interface Task {
-  task: string;
-  // Its level (#739).
-  tier: Tier;
-  model: string;
-  effort: string;
-  defaultModel: string | null;
-  defaultEffort: string | null;
-}
-
 export interface Notifications {
   repo: string;
   events: string[];
@@ -44,7 +34,6 @@ export interface Page {
   // (`key` its slug), or per repo where the workspace has none.
   linear: Array<{ key: string; name: string; repos: string[]; team: string; workspace?: string | null; people: Array<{ id: string; name: string }> }>;
   valores: Setting[];
-  tareas: Task[];
   fixed: { previewPortRange: string; runnerId: string; githubLogin: string };
   // The models and efforts a run can take, and the ones a workspace that
   // doesn't choose runs its deep level with (#840: in the code).
@@ -122,18 +111,10 @@ export interface WorkspaceRow {
   name: string;
   repos: string[];
   agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
-  // The model and effort of its runs (#713); none: the general ones. With
-  // Codex, its own, in its models (#1019).
-  agent?: AgentLevels & { codex?: AgentLevels };
   issues: string | null;
   code: string | null;
   ready: boolean | null;
   missing: string[];
-}
-export interface AgentLevels {
-  model?: string;
-  effort?: string;
-  tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>>;
 }
 export interface Workspaces {
   db: boolean;
@@ -313,7 +294,6 @@ export interface Repo {
   apps: RepoApp[];
   linear: { apiKeyEnv: string; connected: boolean; projects: string[] } | null;
   deploy: { prerelease: boolean; selective: boolean; auto: string | null } | null;
-  agent: { model: string; effort: string };
   autoMerge: boolean;
   mergeAsAdmin: boolean;
   knowledgeCode: boolean;
@@ -474,4 +454,29 @@ export function portalStatus(u: PortalUser): [string, string] {
   if (u.disabled) return ['idle', 'desactivada'];
   if (!u.hasPassword) return u.link && Date.parse(u.link.expiresAt) > Date.now() ? ['warn', 'invitada'] : ['crit', 'invitación vencida'];
   return ['ok', 'activa'];
+}
+
+// Ajustes → Workspaces → <workspace> → Agente y modelos (#1137).
+export interface ModelsPageAgent {
+  id: string;
+  name: string;
+  integration: string;
+  account: string;
+  default: boolean;
+  levels: LevelMap;
+  missing: Level[];
+}
+export interface TaskLevel {
+  task: string;
+  integration: string;
+  level: Level;
+  ronin: boolean;
+}
+export interface ModelsPage {
+  slug: string;
+  name: string;
+  level: Level;
+  agents: ModelsPageAgent[];
+  exceptions: TaskLevel[];
+  tasks: string[];
 }

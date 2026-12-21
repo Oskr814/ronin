@@ -145,7 +145,7 @@ src/
 
 | Hoy | En la base |
 |---|---|
-| Ajustes | `settings` (clave, valor, quién y cuándo), `task_settings` |
+| Ajustes | `settings` (clave, valor, quién y cuándo), `agent_levels` (el modelo de cada nivel de cada cuenta de un agente), `task_levels` (las excepciones de nivel de un workspace) |
 | Repos atendidos (`repos.json`) | `repos` (y sus bloques `portal`, `deploy`, `agent`) |
 | Despliegues | `deploys`, `deploy_picks` |
 | Reuniones | `meetings`, `meeting_items` (las notas originales, como archivo) |

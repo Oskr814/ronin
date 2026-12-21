@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
 import type { SettingsView } from '@apps/dashboard/src/shell/hooks.js';
@@ -37,7 +37,6 @@ const PAGE = {
       setting('portal.remindHours', 12),
       setting('portal.expireHours', 24),
     ],
-    tareas: [],
     fixed: { previewPortRange: '20000-20999', runnerId: 'runner-1', githubLogin: 'ronin-bot' },
     agente: { models: ['opus', 'sonnet', 'haiku'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], model: 'opus', effort: 'high' },
     portal: { url: 'https://portal.example.com' },
@@ -139,6 +138,26 @@ const WORKSPACES = {
   agents: [{ id: '7', name: 'Claude · acme' }],
 };
 
+// Ajustes → Workspaces → Agente y modelos (#1137): Claude · acme with its levels, one exception of ronin's.
+const MODELS_PAGE = {
+  slug: 'default',
+  name: 'Northwind',
+  level: 'balanced',
+  agents: [
+    {
+      id: '7',
+      name: 'Claude · acme',
+      integration: 'claude',
+      account: 'acme',
+      default: true,
+      levels: { fast: { model: 'haiku' }, balanced: { model: 'sonnet', effort: 'medium' }, advanced: { model: 'opus', effort: 'high' } },
+      missing: [],
+    },
+  ],
+  exceptions: [{ task: 'chat', integration: 'claude', level: 'balanced', ronin: true }],
+  tasks: ['chat', 'fix-issue', 'review-pr'],
+};
+
 // Ajustes → Workspaces → Skills (#739): one skill, and an instruction for every run.
 const SKILLS = {
   all: { skill: '*', versions: [{ workspace: 'contoso', skill: '*', version: 1, text: 'Responde corto.', by: 'ana-dev', at: new Date().toISOString() }] },
@@ -197,6 +216,7 @@ beforeEach(() => {
           body ? { ...SKILLS, all: { skill: '*', versions: [{ ...SKILLS.all.versions[0], version: 2, text: body.text }, ...SKILLS.all.versions] } } : SKILLS,
         );
       if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
       if (path === '/api/settings/workspaces/contoso/autonomy') return json(AUTONOMY);
       if (path === '/api/settings/workspaces/contoso/repos/add')
         return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
@@ -338,6 +358,7 @@ describe('Ajustes, in React', () => {
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
       if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
       return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [out] } : PAGE.admin);
     });
 
@@ -366,6 +387,7 @@ describe('Ajustes, in React', () => {
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
       if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+      if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
       return json(path === '/api/settings/accounts' ? { ...ACCOUNTS, cuentas: [probed ? back : out] } : PAGE.admin);
     });
     const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
@@ -493,22 +515,28 @@ describe('Ajustes, in React', () => {
     });
 
     // #713: the workspace's agent runs its repos' tasks, with its model.
-    it("sets the model of a workspace's runs on its Claude page, over the default one", async () => {
+    it('sets the level of its tasks, and adds an exception, on its Agente y modelos page (#1137)', async () => {
+      // Arrange
       who = 'admin';
-      show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
+      show({ section: 'workspaces', workspace: 'default', integration: 'modelos' });
+      const level = await screen.findByRole('group', { name: 'Nivel por defecto de Northwind' });
 
-      const model = (await screen.findByLabelText('Modelo del nivel profundo en Northwind')) as HTMLSelectElement;
-      expect(model.value).toBe('');
-      expect(screen.getByRole('option', { name: 'Por defecto (opus)' })).toBeTruthy();
-      expect(screen.getByText('Sin token: no corre tareas hasta que pegues el suyo.')).toBeTruthy();
-      fireEvent.change(model, { target: { value: 'sonnet' } });
+      // Act
+      fireEvent.click(within(level).getByRole('button', { name: 'Avanzado' }));
+      fireEvent.change(screen.getByLabelText('Buscar en el catálogo de tareas'), { target: { value: 'fix' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Elegir' }));
+      fireEvent.change(screen.getByLabelText('Nivel'), { target: { value: 'fast' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
 
-      await waitFor(() => expect(calls).toHaveLength(1));
-      expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { model: 'sonnet' } });
-      // The fast and normal levels (#739), each its own.
-      fireEvent.change(screen.getByLabelText('Modelo del nivel rápido en Northwind'), { target: { value: 'sonnet' } });
-      await waitFor(() => expect(calls).toHaveLength(2));
-      expect(calls[1]).toEqual({ path: '/api/settings/workspaces/default/agent', body: { tiers: { fast: { model: 'sonnet' } } } });
+      // Assert
+      expect(screen.getByText(/Hoy es Equilibrado · sonnet · medium/)).toBeTruthy();
+      expect(document.querySelector('[data-ajexception="chat|claude"]')!.textContent).toContain('de ronin');
+      await waitFor(() =>
+        expect(calls).toEqual([
+          { path: '/api/settings/workspaces/default/models', body: { level: 'advanced' } },
+          { path: '/api/settings/workspaces/default/models/task', body: { task: 'fix-issue', integration: 'claude', level: 'fast' } },
+        ]),
+      );
     });
 
     // #1019: the models the account has, read without spending quota, and Actualizar.
@@ -522,7 +550,6 @@ describe('Ajustes, in React', () => {
       ];
       const read = { integration: 'claude', account: 'acme', models, measuredAt: '2026-12-14T09:00:00.000Z', triedAt: '2026-12-14T09:00:00.000Z', error: null };
       const again = { ...read, measuredAt: '2026-12-14T10:00:03.000Z', triedAt: '2026-12-14T10:00:03.000Z' };
-      const saved = { ...WORKSPACES, workspaces: [{ ...WORKSPACES.workspaces[0], agent: { tiers: { fast: { model: 'sonnet' } } } }, WORKSPACES.workspaces[1]] };
       let asked = false;
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const path = new URL(String(input), 'http://x').pathname;
@@ -534,17 +561,18 @@ describe('Ajustes, in React', () => {
         }
         if (path === '/api/settings/models') return json({ lists: [asked ? again : read] });
         if (path === '/api/settings/integrations') return json(INTEGRATIONS);
-        if (path === '/api/settings/workspaces') return json(saved);
+        if (path === '/api/settings/workspaces') return json(WORKSPACES);
+        if (path === '/api/settings/workspaces/default/models') return json(MODELS_PAGE);
         if (path === '/api/settings/accounts') return json(ACCOUNTS);
         return json(PAGE.admin);
       });
       const shell = show({ section: 'workspaces', workspace: 'default', integration: 'claude' });
 
-      const deep = (await screen.findByRole('option', { name: 'Por defecto (opus · Opus 9)' })).closest('select')!;
-      expect([...deep.options].map((o) => o.textContent)).toEqual(['Por defecto (opus · Opus 9)', 'opus · Opus 9', 'Opus 8']);
-      expect(deep.querySelector('optgroup')!.label).toBe('Modelos anteriores');
-      expect(screen.getByText(/ya no está entre los modelos de la cuenta, según/).textContent).toBe(
-        'sonnet ya no está entre los modelos de la cuenta, según Claude. Elige otro.',
+      const advanced = (await screen.findByLabelText('Modelo de Avanzado con Claude')) as HTMLSelectElement;
+      await waitFor(() => expect([...advanced.options].map((o) => o.textContent)).toEqual(['Elegir un modelo', 'opus · Opus 9', 'Opus 8']));
+      expect(advanced.querySelector('optgroup')!.label).toBe('Modelos anteriores');
+      expect(screen.getByText(/ya no está en la cuenta, según/).textContent).toBe(
+        'Un nivel tiene un modelo que ya no está en la cuenta, según Claude: haiku, sonnet. Elige otro.',
       );
       fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
       expect(await screen.findByText('Preguntándole a Claude, sin gastar cuota…')).toBeTruthy();
@@ -614,6 +642,7 @@ describe('Ajustes, in React', () => {
       expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
         ['General', 'false'],
         ['Acceso', 'true'],
+        ['Agente y modelos', 'false'],
         ['Skills', 'false'],
         ['Autonomía', 'false'],
       ]);
@@ -739,6 +768,7 @@ describe('Ajustes, in React', () => {
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
         if (path === '/api/settings/workspaces') return json(WORKSPACES);
         if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
+        if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
         return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
       });
 

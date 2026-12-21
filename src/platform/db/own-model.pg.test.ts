@@ -271,7 +271,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const staged = await import('./migrations/0102_staged_changes.js');
     const stagedReview = await import('./migrations/0103_staged_review.js');
     const stagedPresentation = await import('./migrations/0104_staged_presentation.js');
+    const modelLevels = await import('./migrations/0106_model_levels.js');
 
+    await changingSchema(() => modelLevels.down(db as never));
     await changingSchema(() => stagedPresentation.down(db as never));
     await changingSchema(() => stagedReview.down(db as never));
     await changingSchema(() => staged.down(db as never));
@@ -300,6 +302,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await changingSchema(() => staged.up(db as never));
     await changingSchema(() => stagedReview.up(db as never));
     await changingSchema(() => stagedPresentation.up(db as never));
+    await changingSchema(() => modelLevels.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
     // Twenty-six schema changes: with the whole suite at once, more than the default 5 s.

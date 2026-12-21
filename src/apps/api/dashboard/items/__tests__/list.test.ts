@@ -190,22 +190,6 @@ describe('buildItems', () => {
     expect(itemRunKeys('tienda/ENG-12', github({ issues: [work] }))).toEqual(['tienda/ENG-12', 'work:77']);
   });
 
-  it("gives a slice's issue in another tracker its PR's runs and commands: its preview's, a review's (#1002)", () => {
-    const sliceIssue = { id: 'tienda/ENG-13', key: 'ENG-13', url: 'https://linear.app/northwind/issue/ENG-13', tracker: 'linear' };
-    const slices = [
-      { index: 0, title: 'Con su PR', prNumber: 41, checked: false, issue: sliceIssue },
-      { index: 1, title: 'Sin PR', prNumber: null, checked: false, issue: { ...sliceIssue, id: 'tienda/ENG-14', key: 'ENG-14' } },
-    ];
-    const work = { id: 'tienda/ENG-12', key: 'ENG-12', workId: '77', title: 'El total', url: 'u', status: 'in-progress' as const, slices };
-    const gh = github({ issues: [work] as never });
-
-    const withPr = itemRunKeys('tienda/ENG-13', gh);
-    const withoutPr = itemRunKeys('tienda/ENG-14', gh);
-
-    expect(withPr).toEqual(['tienda/ENG-13', `${REPO}#41`]);
-    expect(withoutPr).toEqual(['tienda/ENG-14']);
-  });
-
   it("shows a work of another tracker with its spec's PR before it has slices (#772)", () => {
     const work = {
       id: 'tienda/ENG-12',

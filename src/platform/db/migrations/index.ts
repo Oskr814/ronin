@@ -103,6 +103,7 @@ import * as m0101 from './0101_chat_parts.js';
 import * as m0102 from './0102_staged_changes.js';
 import * as m0103 from './0103_staged_review.js';
 import * as m0104 from './0104_staged_presentation.js';
+import * as m0106 from './0106_model_levels.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -213,4 +214,5 @@ export const migrations: Record<string, Migration> = {
   '0102_staged_changes': m0102,
   '0103_staged_review': m0103,
   '0104_staged_presentation': m0104,
+  '0106_model_levels': m0106,
 };

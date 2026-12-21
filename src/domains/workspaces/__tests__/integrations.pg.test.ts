@@ -32,17 +32,8 @@ vi.mock('@platform/integrations/github/rest.js', () => ({
 }));
 
 const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, setCodeToken } = await import('../integrations.js');
-const {
-  addRepoTo,
-  addWorkspace,
-  connectWorkspaceClaude,
-  removeRepoFrom,
-  removeWorkspace,
-  removeWorkspaceClaude,
-  workspaceAgent,
-  workspaceAgentSettings,
-  workspacesView,
-} = await import('../manage.js');
+const { addRepoTo, addWorkspace, connectWorkspaceClaude, removeRepoFrom, removeWorkspace, removeWorkspaceClaude, workspaceAgent, workspacesView } =
+  await import('../manage.js');
 
 const KEY = 'clave-de-las-conexiones';
 const mutable = config as unknown as { connectionsKey: string; mode: string; githubToken: string };
@@ -254,8 +245,8 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     expect(at.log.map((l) => l.what)).toEqual(['Workspaces · Contoso', 'Workspaces · acme/web', 'Workspaces · acme/web', 'Workspaces · Contoso']);
   });
 
-  // #713: a workspace's agent runs its repos' tasks, with its model and effort.
-  it('chooses which of its agents runs its tasks, and its model and effort, each in the Registro', async () => {
+  // #713: a workspace's agent runs its repos' tasks.
+  it('chooses which of its agents runs its tasks, in the Registro', async () => {
     const agent = async (account: string) =>
       (
         await db
@@ -275,39 +266,13 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     await workspaceAgent('ana-dev', 'default', { connection: dos, on: true });
 
     await workspaceAgent('ana-dev', 'default', { connection: dos, default: true });
-    const view = (await workspaceAgentSettings('ana-dev', 'default', { model: 'sonnet', effort: null })) as {
-      workspaces: Array<{ agents: Array<{ name: string; default: boolean }>; agent: unknown }>;
-    };
-    const refused = await workspaceAgentSettings('ana-dev', 'default', { model: 'gpt' }).catch((error: Error) => error.message);
+    const view = (await workspacesView()) as { workspaces: Array<{ agents: Array<{ name: string; default: boolean }> }> };
 
     expect(view.workspaces[0].agents.map((a) => [a.name, a.default])).toEqual([
       ['Claude · dos', true],
       ['Claude · uno', false],
     ]);
-    expect(view.workspaces[0].agent).toEqual({ model: 'sonnet' });
-    expect(refused).toBe('Ese modelo no existe.');
-    expect(at.log.slice(-2).map((l) => [l.what, l.to])).toEqual([
-      ['Workspaces · default · agente por defecto', 'Claude · dos'],
-      [
-        'Workspaces · default · modelo',
-        'profundo: sonnet, esfuerzo general · normal: modelo general, esfuerzo general · rápido: modelo general, esfuerzo general',
-      ],
-    ]);
-
-    // The fast and normal levels (#739): each its own, and null takes one back.
-    const tiered = (await workspaceAgentSettings('ana-dev', 'default', {
-      tiers: { fast: { model: 'haiku', effort: 'low' }, normal: { effort: 'medium' } },
-    })) as {
-      workspaces: Array<{ agent: unknown }>;
-    };
-    const back = (await workspaceAgentSettings('ana-dev', 'default', { tiers: { fast: { model: null, effort: null } } })) as {
-      workspaces: Array<{ agent: unknown }>;
-    };
-    const bad = await workspaceAgentSettings('ana-dev', 'default', { tiers: { slow: {} } }).catch((error: Error) => error.message);
-
-    expect(tiered.workspaces[0].agent).toEqual({ model: 'sonnet', tiers: { fast: { model: 'haiku', effort: 'low' }, normal: { effort: 'medium' } } });
-    expect(back.workspaces[0].agent).toEqual({ model: 'sonnet', tiers: { normal: { effort: 'medium' } } });
-    expect(bad).toBe('Ese nivel no existe.');
+    expect(at.log.at(-1)).toMatchObject({ what: 'Workspaces · default · agente por defecto', to: 'Claude · dos' });
   });
 
   // #713: a workspace's Claude is its token, into the account that runs its tasks or a new one.

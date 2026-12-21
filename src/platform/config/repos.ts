@@ -1,4 +1,5 @@
 import type { RepoEntry, AgentDefaults, DeployConfig, PortalRepoConfig } from '../agents/repo-context.js';
+import { isLevel, type Level, type LevelMap } from './levels.js';
 import { log } from '../logger.js';
 import { getDb } from '../db/db.js';
 import { reposInDb } from './repos-store.js';
@@ -259,36 +260,24 @@ function warnApiFallback(repo: unknown): void {
 const isStringMap = (value: unknown): value is Record<string, string> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((v) => typeof v === 'string');
 
-// An empty string is allowed everywhere, like in the env vars: "whatever the
-// Claude config of this account says".
+// An entry's `agent` (#1137): its workspace's level, its exceptions and its
+// account's levels, put there from the database (repos-store.ts), and the
+// reviewers' model. What a repo's block had before (its own model, effort,
+// levels and models per task) went to its workspace, and isn't read.
 function validateAgent(agent: unknown, where: string): AgentDefaults {
   if (typeof agent !== 'object' || agent === null || Array.isArray(agent)) throw new Error(`${where} debe ser un objeto`);
-  const { model, effort, tiers, models, efforts, reviewWorkerModel, ...rest } = agent as Record<string, unknown>;
-  const unknownKeys = Object.keys(rest);
-  if (unknownKeys.length > 0)
-    throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: model, effort, tiers, models, efforts, reviewWorkerModel)`);
-  for (const [name, value] of Object.entries({ model, effort, reviewWorkerModel })) {
-    if (value !== undefined && typeof value !== 'string') throw new Error(`${where}.${name} debe ser un string si está presente`);
-  }
-  for (const [name, value] of Object.entries({ models, efforts })) {
-    if (value !== undefined && !isStringMap(value)) throw new Error(`${where}.${name} debe ser un objeto de tipo de tarea → string`);
-  }
-  if (tiers !== undefined) validateTiers(tiers, `${where}.tiers`);
+  const { level, levels, tasks, reviewWorkerModel } = agent as Record<string, unknown>;
+  if (reviewWorkerModel !== undefined && typeof reviewWorkerModel !== 'string')
+    throw new Error(`${where}.reviewWorkerModel debe ser un string si está presente`);
+  if (level !== undefined && !isLevel(level)) throw new Error(`${where}.level no es un nivel de ronin`);
+  const isObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (levels !== undefined && !isObject(levels)) throw new Error(`${where}.levels debe ser un objeto`);
+  if (tasks !== undefined && !isObject(tasks)) throw new Error(`${where}.tasks debe ser un objeto`);
 
-  return agent as AgentDefaults;
-}
-
-// The workspace's fast and normal levels (#739): { fast?, normal? }, each
-// { model?, effort? }.
-function validateTiers(tiers: unknown, where: string): void {
-  if (typeof tiers !== 'object' || tiers === null || Array.isArray(tiers)) throw new Error(`${where} debe ser un objeto`);
-  for (const [tier, choice] of Object.entries(tiers)) {
-    if (tier !== 'fast' && tier !== 'normal') throw new Error(`${where} tiene un nivel desconocido: ${tier} (válidos: fast, normal)`);
-    if (typeof choice !== 'object' || choice === null || Array.isArray(choice)) throw new Error(`${where}.${tier} debe ser un objeto`);
-    const { model, effort, ...rest } = choice as Record<string, unknown>;
-    if (Object.keys(rest).length > 0) throw new Error(`${where}.${tier} tiene campos desconocidos: ${Object.keys(rest).join(', ')} (válidos: model, effort)`);
-    for (const [name, value] of Object.entries({ model, effort })) {
-      if (value !== undefined && typeof value !== 'string') throw new Error(`${where}.${tier}.${name} debe ser un string si está presente`);
-    }
-  }
+  return {
+    ...(isLevel(level) ? { level } : {}),
+    ...(levels ? { levels: levels as LevelMap } : {}),
+    ...(tasks ? { tasks: tasks as Record<string, Level | null> } : {}),
+    ...(typeof reviewWorkerModel === 'string' ? { reviewWorkerModel } : {}),
+  };
 }

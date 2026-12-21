@@ -1,5 +1,6 @@
 import { WorkspaceSkills } from './Skills.js';
 import { WorkspaceAutonomy } from './Autonomy.js';
+import { WorkspaceModels } from './WorkspaceModels.js';
 import { useEffect, useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
@@ -141,11 +142,13 @@ export function WorkspaceList({ data }: { data: Data }) {
 
 // A workspace's tabs (#713): General, its integrations (its repos are its
 // code's), its name and Borrar; Acceso, who works in it; Skills; and
-// Autonomía, how much review each scope of its apps needs (#739). At
+// Agente y modelos, what its tasks run with (#1137); Autonomía, how much
+// review each scope of its apps needs (#739). At
 // /ajustes/workspaces/<slug>[/acceso]; an old /general is General.
 export const TABS = [
   ['', 'General'],
   ['acceso', 'Acceso'],
+  ['modelos', 'Agente y modelos'],
   ['skills', 'Skills'],
   ['autonomia', 'Autonomía'],
 ] as const;
@@ -162,7 +165,8 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
     if (moved) shell.openSettings('workspaces', page ? `${moved.slug}/${page}` : moved.slug);
   }, [moved, page, shell]);
   const name = w?.name ?? slug;
-  const tab = page === null || TAB_IDS.includes(page) ? (page === 'acceso' || page === 'skills' || page === 'autonomia' ? page : '') : null;
+  const tab =
+    page === null || TAB_IDS.includes(page) ? (page === 'acceso' || page === 'modelos' || page === 'skills' || page === 'autonomia' ? page : '') : null;
   const integration = page && tab === null ? PAGES[page] : null;
   const crumbs = (
     <div className="aj-crumbs">
@@ -261,6 +265,8 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       {tabs}
       {tab === 'acceso' ? (
         <WorkspaceAccess data={data} slug={slug} />
+      ) : tab === 'modelos' ? (
+        <WorkspaceModels data={data} slug={slug} />
       ) : tab === 'skills' ? (
         <WorkspaceSkills slug={slug} />
       ) : tab === 'autonomia' ? (

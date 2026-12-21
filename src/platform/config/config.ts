@@ -1,4 +1,4 @@
-import { CODEX_TIER_DEFAULTS, TIER_DEFAULTS, tierOf } from './tiers.js';
+import { DEFAULT_LEVEL, levelOfTask, modelOfLevel, type Level } from './levels.js';
 import { resolve } from 'node:path';
 import { currentRepo } from '../agents/repo-context.js';
 import { applySettings } from './settings.js';
@@ -348,7 +348,6 @@ export const config = {
   },
   // Per task type, the model and effort chosen in Ajustes → Workspaces (#174),
   // put in place by applySettings below.
-  taskOverrides: {} as Record<string, { model?: string; effort?: string }>,
 } as const;
 
 // The values changed in Ajustes win over .env (platform/config/settings.ts). Applied
@@ -389,110 +388,39 @@ Object.defineProperties(config, {
 export const defaultGithubToken = () => githubDefaults.token;
 export const defaultGithubLogin = () => githubDefaults.login;
 
-// Per task type, the model a run uses when its env var isn't set — anything
-// not listed falls back to config.agentModel.
-const TASK_MODEL_DEFAULTS: Record<string, string> = {
-  // Reading routes and pages into a list: checked by parseDiscoveredFunctions
-  // and merged by code, so a mid-size model is enough.
-  'explore-inventory': 'medium',
-  // Classifying a handful of review comments; the supervisor applies them.
-  'explore-feedback': 'medium',
-  // One screenshot of a draft change on the running app.
-  'explore-redo-after': 'medium',
-  // Reading a PR and its seeds, then a few API calls or inserts, checked by
-  // reading them back.
-  'prepare-preview-data': 'medium',
-  // Reading the base seed once per hash into a catalog every later preview
-  // trusts: it has to get the cases right.
-  'preview-seed-catalog': 'medium',
-  // A failed step and its log into a fixed manifest, tried right after.
-  'preview-app-manifest': 'medium',
-  // A yes/no on a preview's new commits, before paying for the run above.
-  'preview-data-delta': 'small',
-  // The portal interview's answers, read against the analysis already made
-  // (#225): no code to read, and the person is waiting on the page.
-  'portal-interview': 'medium',
-};
-
-// The effort a task type runs with when nothing more specific says.
-const TASK_EFFORT_DEFAULTS: Record<string, string> = {
-  'portal-interview': 'low',
-  // A few queries and API calls following the PR's testing steps: with high
-  // effort each of its ~16 turns took ~3.6 s, and the preview waits on them.
-  'prepare-preview-data': 'medium',
-};
-
-// Most specific first: the active repo's own per-task value (its `agent`
-// block in repos.json, for an account with tighter limits), then the one
-// chosen in Ajustes (#174), then the
-// workspace's choice for the task's level (#739), then TASK_MODEL_DEFAULTS
-// and the level's default, then the repo's default, then the global one. Empty
-// means "whatever the Claude config says" at every level.
 // How many agent tasks run at once in the active repo: its own
 // `concurrency` in repos.json, or General's.
 export function concurrencyFor(): number {
   return currentRepo()?.concurrency ?? config.tickConcurrency;
 }
 
-// The workspace's choice for the task's level (#739): above the code's
-// defaults, which before it the workspace's general model never beat.
-const tierChoice = (taskType: string) => {
-  const tier = tierOf(taskType);
+// What a task runs with (#1137): its level in the workspace (the
+// workspace's exception for it with its agent, ronin's own, or the
+// workspace's level), in its agent account's models. An account that
+// hasn't mapped that level runs it with ronin's size for it.
+export function levelFor(taskType: string): Level {
+  const agent = currentRepo()?.agent;
 
-  return tier === 'deep' ? undefined : currentRepo()?.agent?.tiers?.[tier];
-};
+  return levelOfTask(taskType, agent?.tasks, agent?.level);
+}
 
-// A task type's own choice (Ajustes → Claude, Avanzado) names Claude's
-// models and efforts: in a workspace that runs on Codex (#1019), what Codex
-// doesn't take gives way to its level's, chosen on its page.
-const CLAUDE_MODEL = /^(opus|sonnet|haiku|fable)$|^claude-/i;
-const CODEX_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
-const taskOverride = (taskType: string) => {
-  const own = config.taskOverrides[taskType];
-  if (!own || !currentRepo()?.codex) return own;
-
-  return {
-    ...(own.model && !CLAUDE_MODEL.test(own.model) ? { model: own.model } : {}),
-    ...(own.effort && CODEX_EFFORTS.includes(own.effort) ? { effort: own.effort } : {}),
-  };
-};
-
-// The levels' defaults of the workspace's agent: Codex's own (#1048).
-const levelDefaults = (taskType: string) => (currentRepo()?.codex ? CODEX_TIER_DEFAULTS : TIER_DEFAULTS)[tierOf(taskType)];
+const modelFor = (taskType: string) => modelOfLevel(levelFor(taskType), currentRepo()?.agent?.levels);
 
 export function agentModelFor(taskType: string): string {
-  return (
-    currentRepo()?.agent?.models?.[taskType] ??
-    taskOverride(taskType)?.model ??
-    tierChoice(taskType)?.model ??
-    TASK_MODEL_DEFAULTS[taskType] ??
-    levelDefaults(taskType).model ??
-    defaultAgentModel()
-  );
+  return modelFor(taskType).model || config.agentModel;
 }
 
 export function agentEffortFor(taskType: string): string {
-  return (
-    currentRepo()?.agent?.efforts?.[taskType] ??
-    taskOverride(taskType)?.effort ??
-    tierChoice(taskType)?.effort ??
-    TASK_EFFORT_DEFAULTS[taskType] ??
-    levelDefaults(taskType).effort ??
-    defaultAgentEffort()
-  );
+  return modelFor(taskType).effort ?? config.agentEffort;
 }
 
-// What a task type runs with when nothing more specific says, for Ajustes:
-// its own default.
-export const taskDefaultModel = (taskType: string) => TASK_MODEL_DEFAULTS[taskType];
-export const taskDefaultEffort = (taskType: string) => TASK_EFFORT_DEFAULTS[taskType];
-
+// The workspace's own level's, for what runs outside a task type.
 export function defaultAgentModel(): string {
-  return currentRepo()?.agent?.model ?? config.agentModel;
+  return modelOfLevel(currentRepo()?.agent?.level ?? DEFAULT_LEVEL, currentRepo()?.agent?.levels).model || config.agentModel;
 }
 
 export function defaultAgentEffort(): string {
-  return currentRepo()?.agent?.effort ?? config.agentEffort;
+  return modelOfLevel(currentRepo()?.agent?.level ?? DEFAULT_LEVEL, currentRepo()?.agent?.levels).effort ?? config.agentEffort;
 }
 
 export function reviewWorkerModel(): string {

@@ -33,32 +33,6 @@ describe('itemOf', () => {
 
     expect(itemOf(snap, slicePr.id)).toBe(slicePr);
   });
-
-  it("gives a slice's issue in another tracker, opened from its work, its PR's preview", () => {
-    const sliceIssue = {
-      id: 'northwind/ENG-12',
-      repo: REPO,
-      key: 'ENG-12',
-      kind: 'issue',
-      title: 'ENG-12',
-      status: 'open',
-      runs: 0,
-      listed: false,
-    } as unknown as Item;
-    const work = {
-      id: `${REPO}#590`,
-      repo: REPO,
-      kind: 'issue',
-      slices: [{ index: 0, title: 'Parte', prNumber: 601, status: 'open', issue: { id: sliceIssue.id, key: 'ENG-12', url: null } }],
-    };
-    S.extra = { [sliceIssue.id]: sliceIssue };
-    const snap = { items: [work], previews: [preview] } as unknown as Snapshot;
-
-    const item = itemOf(snap, sliceIssue.id);
-
-    expect(item?.preview).toEqual(preview);
-    expect(itemOf(snap, sliceIssue.id)).toBe(item);
-  });
 });
 
 describe('capabilitiesOfRepo', () => {

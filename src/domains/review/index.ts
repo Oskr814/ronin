@@ -34,6 +34,7 @@ export { presentOwnPr } from './present/own.js';
 export { keepStagedPresentation, presentStaged } from './present/staged.js';
 export type { Presentation, PresentationRow } from './present/types.js';
 export type { FindingAnswer, FindingKind, StoredFinding } from './findings/types.js';
+export { gravity } from './findings/types.js';
 export { reviewTask } from './prompts.js';
 export { runExternalReview } from './publish.js';
 export type { ReviewCandidate, TrustedFixCandidate } from './types.js';

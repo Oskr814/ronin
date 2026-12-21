@@ -151,9 +151,6 @@ export function itemRunKeys(id: string, gh: RepoGithub | undefined): string[] {
     const own = issueRunKeys(gh!.repo, { id, ...(work.workId ? { workId: work.workId } : {}), slices: work.slices });
     return [...new Set([...own, ...(work.prs ?? []).map((pr) => `${gh!.repo}#${pr}`)])];
   }
-  // A slice's issue in another tracker (#1002): its own, and its PR's (its preview, a review).
-  const slice = gh?.issues.flatMap((i) => i.slices).find((s) => s.issue?.id === id);
-  if (slice) return slice.prNumber !== null ? [id, `${gh!.repo}#${slice.prNumber}`] : [id];
   const number = Number(/#(\d+)$/.exec(id)?.[1] ?? NaN);
   if (!gh || `${gh.repo}#${number}` !== id) return [id];
   const own = gh.issues.find((i) => i.number === number);

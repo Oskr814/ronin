@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import { refreshBranchNames } from '../git/branch-names.js';
+import type { Level, LevelMap } from '../config/levels.js';
 
 export interface RepoEntry {
   productRepo: string;
@@ -28,9 +29,8 @@ export interface RepoEntry {
   // `code`: the runs that change code read and write it, and the repo's own
   // (#442, off by default).
   knowledge?: { portalOff?: string[]; previews?: string[]; code?: boolean };
-  // Model/effort defaults for the Claude account this entry runs under
-  // (claudeConfigDir), for when that account can't afford the global ones —
-  // see config.ts's agentModelFor for how they combine with the env vars.
+  // The models its tasks run with (#1137): its workspace's levels and
+  // exceptions, with its agent's models. See config.ts's agentModelFor.
   agent?: AgentDefaults;
   // Linear (#101): the env var holding the workspace's API key, for projects
   // and cycles (platform/linear/linear-api.ts). Absent: nothing is read from Linear.
@@ -108,16 +108,12 @@ export interface PortalRepoConfig {
 }
 
 export interface AgentDefaults {
-  // Replace the default model and effort for this repo.
-  model?: string;
-  effort?: string;
-  // Its workspace's choice for the fast and normal levels (#739); the deep
-  // one is model/effort above.
-  tiers?: Partial<Record<'fast' | 'normal', { model?: string; effort?: string }>>;
-  // Per task type ("external-review", "fix-review", …): win over everything,
-  // the one chosen in Ajustes included.
-  models?: Record<string, string>;
-  efforts?: Record<string, string>;
+  // The levels of its workspace's agent account (#1137): each one's model and effort.
+  levels?: LevelMap;
+  // Its workspace's level, and the levels it gives some task types with
+  // that agent (null: it took ronin's own away).
+  level?: Level;
+  tasks?: Record<string, Level | null>;
   // Replaces the reviewers' default model (also the self-review subagent).
   reviewWorkerModel?: string;
 }

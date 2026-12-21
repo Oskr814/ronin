@@ -5,19 +5,16 @@ import { AccountCards, PLANS_LEAD } from '@apps/dashboard/src/pages/settings/Acc
 import type { Page } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
-import { TIER_HELP, TIER_NAME } from '@apps/dashboard/src/pages/settings/tiers.js';
-import { AgentModels } from '@apps/dashboard/src/pages/settings/Values.js';
-import { EffortSelect, ModelSelect, modelName } from '../Models/ModelSelect.js';
-import { ModelsRow, StaleModels } from '../Models/ModelsRow.js';
-import { useAgentModels } from '../Models/useAgentModels.js';
 import { DefaultAgent } from './DefaultAgent.js';
+import { AccountLevels } from '../Models/AccountLevels.js';
+import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModels.js';
 import { Missing } from './Missing.js';
 import { keyOf, queryOf } from './query.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 
 // The workspace's Claude: which accounts run its tasks (each one's token is
 // the installation's, shared by every workspace that uses it), and the models.
-export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string }) {
+export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
   const shell = useShell();
   const change = useChange();
   const queryClient = useQueryClient();
@@ -56,17 +53,9 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
       await after(await ok(client.api.settings.workspaces[':slug'].claude.remove.$post({ param: { slug } })));
       shell.toast('Listo: sin cuenta de Claude, ronin no toma trabajo en este workspace.');
     });
-  const setAgent = (json: {
-    model?: string | null;
-    effort?: string | null;
-    tiers?: Partial<Record<'fast' | 'normal', { model?: string | null; effort?: string | null }>>;
-  }) =>
-    change(async () => {
-      queryClient.setQueryData(['settings', 'workspaces'], await ok(client.api.settings.workspaces[':slug'].agent.$post({ param: { slug }, json })));
-    });
-  const { model, effort } = d.agente;
-  // The models the account has, as ronin read them last (#1019).
-  const list = useAgentModels('claude', mine?.account);
+  // Its levels (#1137): this account's, as Agente y modelos shows them.
+  const page = useModelsPage(slug);
+  const levels = page.data?.agents?.find((a) => a.integration === 'claude' && a.account === mine?.account)?.levels;
   const tokenInput = <TokenField label="Token de Claude" placeholder="sk-ant-oat…" data-intclaudetoken onSave={(el) => void connect(el)} />;
   return (
     <>
@@ -108,54 +97,8 @@ export function Claude({ d, data, slug }: { d: Page; data: Data; slug: string })
         )}
       </Sec>
       <DefaultAgent data={data} slug={slug} />
-      {w ? (
-        <StaleModels list={list} values={[w.agent?.model ?? '', w.agent?.tiers?.normal?.model ?? '', w.agent?.tiers?.fast?.model ?? '']} agent="Claude" />
-      ) : null}
-      {w ? (
-        <Sec
-          title={`Modelo en ${w.name}`}
-          lead="Los modelos que la cuenta tiene, según Claude. Cada tarea corre con el de su nivel. Vacío: el que ronin trae, para el profundo y para cada tarea de los otros."
-        >
-          {mine?.account ? <ModelsRow integration="claude" account={mine.account} agent="Claude" list={list} /> : null}
-          {(['deep', 'normal', 'fast'] as const).map((tier) => {
-            const now = tier === 'deep' ? w.agent : w.agent?.tiers?.[tier];
-            const name = `del nivel ${TIER_NAME[tier].toLowerCase()} en ${w.name}`;
-            const data = (key: string) => ({ 'data-ajwsmodel': tier === 'deep' ? key : `${tier}.${key}` });
-            const set = (key: 'model' | 'effort') => (value: string | null) =>
-              void setAgent(tier === 'deep' ? { [key]: value } : { tiers: { [tier]: { [key]: value } } });
-            return (
-              <Row
-                key={tier}
-                label={TIER_NAME[tier]}
-                desc={TIER_HELP[tier]}
-                ctl={
-                  <span className="aj-ctl-pair">
-                    <ModelSelect
-                      models={list?.models}
-                      value={now?.model ?? ''}
-                      empty={tier === 'deep' ? `Por defecto (${modelName(list?.models, model)})` : 'El de cada tarea'}
-                      label={`Modelo ${name}`}
-                      onChange={set('model')}
-                      {...data('model')}
-                    />
-                    <EffortSelect
-                      models={list?.models}
-                      model={now?.model || (tier === 'deep' ? model : '')}
-                      value={now?.effort ?? ''}
-                      empty={tier === 'deep' ? `Por defecto (${effort})` : 'El de cada tarea'}
-                      label={`Esfuerzo ${name}`}
-                      onChange={set('effort')}
-                      {...data('effort')}
-                    />
-                  </span>
-                }
-              />
-            );
-          })}
-        </Sec>
-      ) : null}
+      {mine?.account && levels ? <AccountLevels integration="claude" account={mine.account} levels={levels} onSaved={() => page.refetch()} /> : null}
       {mine?.account ? <AccountCards d={data.accounts} only={[mine.account]} tokens={false} /> : null}
-      <AgentModels d={d} models={list?.models} />
     </>
   );
 }
