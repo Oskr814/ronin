@@ -109,6 +109,16 @@ describe("the chat's actions", () => {
     expect(Object.keys(CHAT_ACTION_OF)).toEqual(CHAT_ACTION_NAMES);
   });
 
+  it('offer reading the preview only where Levantar la preview is offered', () => {
+    // Act
+    const without = chatActionsFor(['approve']);
+    const offered = chatActionsFor(['preview']);
+
+    // Assert
+    expect(without).not.toContain('read.preview');
+    expect(offered).toEqual(expect.arrayContaining(['preview.up', 'read.preview']));
+  });
+
   it('delegate an issue named by its key or owner/repo#N, or the page’s without one', async () => {
     // Act
     const own = await validateAction(chat, 'work.delegate', { text: 'Con envío' });

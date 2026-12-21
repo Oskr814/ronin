@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { hasMention } from '../mention.js';
 import { app, text } from './chat/fields.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
+import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js';
 
 // What ronin may ask for from the chat (#1081): the same as the buttons of
 // the item's page, never more. A session asks with `ronin-act`; the API
@@ -178,6 +179,7 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  ...PREVIEW_READ_ACTIONS,
   'preview.vars': {
     summary:
       'Pide las variables de entorno que le faltan a la preview del pull request, solo por su nombre. Queda una tarjeta con un campo enmascarado para cada una: la persona escribe ahí los valores, que van directo a la preview. Nunca los ves, y no los pidas en un mensaje.',
@@ -424,6 +426,7 @@ export const CHAT_ACTION_OF = {
   'preview.up': { action: 'preview', card: false },
   // Offered to the chat only (#1209): apps/api/dashboard/chat/actions/part-change.ts.
   'part.change': { action: 'part-change', card: true },
+  ...PREVIEW_READ_ACTION_OF,
   // Offered to the chat only, like pr.analyze: the page has its own form (#1162).
   'preview.vars': { action: 'preview-vars', card: true },
   'preview.down': { action: 'preview-stop', card: false },

@@ -6,6 +6,7 @@ import { CHAT_ACTION_OF, type ChatActionName } from '@platform/actions/catalog/c
 import type { Access } from '@domains/access/types.js';
 import { addMessage, openConversation } from '@domains/chat/store.js';
 import { askChatAction, getChatAction, moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+import { createCommand, finishCommand } from '@platform/commands/store.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
 // What the API does with what a session of the chat asks for (#1081), on a
@@ -32,6 +33,8 @@ const page = vi.hoisted(() => ({
   threads: [] as Array<{ id: string; isResolved: boolean }>,
   files: [] as object[],
   acting: new Set<string>(),
+  // The preview of its PR, as the page reads it: null without one.
+  preview: null as 'up' | 'paused' | null,
 }));
 const accessOf = vi.hoisted(() => (login: string, acciones?: boolean): Access => ({
   admin: false,
@@ -49,7 +52,30 @@ vi.mock('@apps/api/dashboard/items/service.js', () => {
 
   return {
     itemContext: async (_: Access, id: string) =>
-      mine(id) ? { entry, ref: { kind: 'pr', number: 27, issue: 12 }, gh: undefined, detail: { pr: { number: 27 } } } : null,
+      mine(id)
+        ? {
+            entry,
+            ref: { kind: 'pr', number: 27, issue: 12 },
+            gh: {
+              previews: page.preview
+                ? [
+                    {
+                      prNumber: 27,
+                      appName: 'web',
+                      url: 'https://previews.example.com:20001',
+                      sha: 'b8e3781',
+                      startedAt: '2026-12-21T10:00:00.000Z',
+                      ...(page.preview === 'paused' ? { paused: { at: '2026-12-21T12:00:00.000Z', by: 'ttl' } } : {}),
+                    },
+                  ]
+                : [],
+            },
+            detail: {
+              pr: { number: 27 },
+              ...(page.preview ? { preview: { prNumber: 27, users: [], ...(page.preview === 'paused' ? { paused: true } : {}) } } : {}),
+            },
+          }
+        : null,
     filesContext: async (_: Access, id: string) =>
       mine(id) ? { entry, prNumber: 27, files: { headSha: page.head, threads: page.threads, files: page.files } } : null,
     offeredTo: async () => ({ actions: page.actions, why: () => page.why }),
@@ -122,7 +148,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    Object.assign(page, { actions: [], head: HEAD, threads: [], acting: new Set(['persona', 'otra']) });
+    Object.assign(page, { actions: [], head: HEAD, threads: [], acting: new Set(['persona', 'otra']), preview: null });
+    await db!.deleteFrom('commands').execute();
     n++;
     const opened = await openConversation(db!, REPO, { item: `${REPO}#${1000 + n}`, kind: 'change', related: [] });
     conversation = opened.id;
@@ -246,6 +273,65 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
       { action: 'preview', app: 'admin' },
       { action: 'preview-stop', app: 'web' },
     ]);
+  });
+
+  it("reads the preview's link, app, commit and since when it's up, where Levantar la preview is offered", async () => {
+    // Arrange
+    offer('preview');
+    page.preview = 'up';
+
+    // Act
+    const row = await asked('read.preview');
+
+    // Assert
+    expect(row.status).toBe('done');
+    expect(row.result).toEqual({
+      preview: { pr: 27, status: 'up', app: 'web', url: 'https://previews.example.com:20001', sha: 'b8e3781', since: '2026-12-21T10:00:00.000Z' },
+    });
+  });
+
+  it('says a preview is on its way, paused without its link, or that it failed and why', async () => {
+    // Arrange
+    offer('preview');
+    const { command } = await createCommand(db!, { repo: REPO, number: 27, kind: 'preview', args: { app: 'web' }, requestedBy: 'persona' });
+
+    // Act
+    const starting = await asked('read.preview');
+    await finishCommand(db!, command.id, { error: 'Falta la variable API_TOKEN' });
+    const failed = await asked('read.preview');
+    page.preview = 'paused';
+    const paused = await asked('read.preview');
+
+    // Assert
+    expect(starting.result).toMatchObject({ preview: { pr: 27, status: 'starting', app: 'web' } });
+    expect(failed.result).toMatchObject({ preview: { status: 'failed', error: 'Falta la variable API_TOKEN' } });
+    expect(paused.result).toMatchObject({ preview: { status: 'paused', since: '2026-12-21T12:00:00.000Z' } });
+    expect((paused.result as { preview: object }).preview).not.toHaveProperty('url');
+  });
+
+  it("doesn't read the preview where the page doesn't offer Levantar la preview", async () => {
+    // Arrange
+    offer('approve');
+    page.preview = 'up';
+
+    // Act
+    const row = await asked('read.preview');
+
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: 'La página no lo ofrece ahora.' });
+  });
+
+  it('answers preview.up with how the preview is, its link when it is up', async () => {
+    // Arrange
+    offer('preview');
+    page.preview = 'up';
+
+    // Act
+    const row = await asked('preview.up', { text: 'Un pedido vencido' });
+
+    // Assert
+    expect(row.status).toBe('done');
+    expect(row.result).toMatchObject({ preview: { status: 'up', url: 'https://previews.example.com:20001' } });
   });
 
   it('brings a preview up from scratch only when the person asks for it (#1073)', async () => {
