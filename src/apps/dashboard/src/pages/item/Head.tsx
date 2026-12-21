@@ -13,7 +13,7 @@ import { ChecksChip } from './components/Item/ChecksChip.js';
 import { SliceCrumb, SliceNeeds } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
 import { githubUrl } from './components/Item/model.js';
-import { GithubChip, TrackerChip } from './components/Item/TrackerChips.js';
+import { TrackerChip } from './components/Item/TrackerChips.js';
 import { ofProject, progressText, projectOfItem, projectRef } from '@apps/dashboard/src/lib/projects.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding its PR
@@ -221,7 +221,7 @@ export function Head({
   // Its PR waits for a review (the list's note says so, #1231): said as who it waits for, its number is its tab's.
   const reviewing = pr?.number ?? (item.kind === 'pr' ? item.number : undefined);
   const waitsReview = reviewing !== undefined && item.note === `esperando review en #${reviewing}` && item.status !== 'running' && !item.paused;
-  // A spec with parts (#1231): its PR is its part's, whose page tells its checks and its review. Its own says which part waits.
+  // A spec with parts (#1231): its PR is its part's, whose page tells its review. Its own says which part waits, and its checks with the part's number.
   const parts = item.kind === 'issue' && groupSlices(item).length > 0;
   const waiting = parts && pr ? item.slices?.find((s) => s.prNumber === pr.number) : undefined;
   // Whether it merges on its own once ready, which the PR's tab no longer says (#1231).
@@ -355,7 +355,7 @@ export function Head({
         )}
         <LinearChips v={v} />
         <Chips chips={chips} />
-        {!parts && <ChecksChip item={item} prefix={ofPr} />}
+        <ChecksChip item={item} prefix={waiting ? `parte ${waiting.index + 1}: ` : ofPr} />
         <Chips chips={reviewed} />
         {decides && pending > 0 && <span className="chip run">✎ {pending} en Archivos</span>}
         {facts.map((f, i) => (
@@ -363,7 +363,6 @@ export function Head({
         ))}
         {run}
         {!parts && preview}
-        <GithubChip item={item} />
         <TrackerChip item={item} d={d} />
       </div>
       <DecidedNote id={item.id} repo={item.repo} />
