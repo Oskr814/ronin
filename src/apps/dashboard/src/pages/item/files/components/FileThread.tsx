@@ -59,7 +59,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
           <div>
             <header>
               <b>{x.author || 'alguien'}</b>
-              {sameLogin(x.author, ctx.ronin) && <span className="botl">bot</span>}
+              {sameLogin(x.author, ctx.bot) && <span className="botl">bot</span>}
               {isSending(x) ? (
                 <span className="chip idle">enviando…</span>
               ) : (

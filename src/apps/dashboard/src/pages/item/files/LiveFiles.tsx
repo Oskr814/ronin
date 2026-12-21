@@ -178,6 +178,7 @@ export function DraftFiles({
     readOnly: true,
     data: { pr: item.number ?? 0, author: '', headSha: base, files: [], threads: [] } as PrFiles,
     ronin: undefined,
+    bot: undefined,
     review: null,
     comp: null,
     box,

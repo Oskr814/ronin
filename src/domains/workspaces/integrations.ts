@@ -118,6 +118,17 @@ export async function personOfGithub(db: Db, githubLogin: string): Promise<strin
   return connected?.external_id ?? null;
 }
 
+// Whether ronin's GitHub account is a person's own: personal mode, or a
+// token of someone on the team set in `.env` (Ajustes refuses one, #617).
+// Then what they write themselves comes from the same account, and the page
+// doesn't mark it as ronin's.
+export async function roninIsPerson(db: Db, login: string): Promise<boolean> {
+  if (install().ownAccount) return true;
+  if (!login || login.endsWith('[bot]')) return false;
+
+  return Boolean(await personOfGithub(db, login).catch(() => null));
+}
+
 export async function identityOf(db: Db, app: { slug: string } | null, login: string | null): Promise<Identity> {
   if (app) return { kind: 'app', login: botLogin(app.slug) };
   const person = login ? await personOfGithub(db, login) : null;

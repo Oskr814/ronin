@@ -370,6 +370,29 @@ describe('Archivos', () => {
     expect(posted[1]).toEqual([FILES, { action: 'resolve', threadId: 'T1', resolved: true }]);
   });
 
+  it("marks ronin's comments as a bot's, unless its account is a person's own", async () => {
+    // Arrange
+    const comments = files.threads[0]!.comments;
+    files.threads[0]!.comments = [...comments, { ...comments[0]!, id: 'C12', author: 'ronin-bot', body: 'Porque lo pide el issue.' }];
+    const own = itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: detail({ ...PR, roninBot: false }), doc: 'files', me: 'carla-dev' });
+
+    try {
+      // Act
+      show(person());
+      await screen.findByText('Porque lo pide el issue.');
+      const asBot = document.querySelectorAll('.botl').length;
+      cleanup();
+      show(own);
+      await screen.findByText('Porque lo pide el issue.');
+
+      // Assert
+      expect(asBot).toBe(1);
+      expect(document.querySelector('.botl')).toBeNull();
+    } finally {
+      files.threads[0]!.comments = comments;
+    }
+  });
+
   it("doesn't offer resolving a thread when the item's list doesn't (#1081)", async () => {
     // Arrange
     const read = itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: { ...PR, actions: [] }, doc: 'files', me: 'carla-dev' });
