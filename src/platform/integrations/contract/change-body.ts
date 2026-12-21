@@ -51,8 +51,8 @@ export function closingRefs(body: string): string[] {
 // a spike in its body or a run that stopped to ask in a comment.
 export const QUESTIONS_SECTION = 'Preguntas';
 
-// What the «Preguntas» section of a PR body says, up to the next section or
-// the footer, without its hidden options; empty when there is none.
+// What the «Preguntas» section of a PR body says, up to the next section, the
+// folded «Cómo probar» (its steps are numbered too) or the footer, without its hidden options; empty when there is none.
 export function openQuestions(body: string): string {
   return visibleMarkdown(questionsSection(body));
 }
@@ -76,7 +76,9 @@ function questionsSection(body: string): string {
   const start = lines.findIndex((l) => new RegExp(`^##[ \\t]+${QUESTIONS_SECTION}[ \\t]*$`).test(l));
   if (start === -1) return '';
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => /^##[ \t]/.test(l) || l.startsWith(HELP_FOOTER_MARKER));
+  // Only that block: another folded one may have questions after it, and auto-merge waits for them.
+  const testSteps = (i: number) => /^<details>\s*<summary>Cómo probar<\/summary>/.test(rest.slice(i, i + 2).join('\n'));
+  const end = rest.findIndex((l, i) => /^##[ \t]/.test(l) || l.startsWith(HELP_FOOTER_MARKER) || testSteps(i));
   return (end === -1 ? rest : rest.slice(0, end)).join('\n');
 }
 

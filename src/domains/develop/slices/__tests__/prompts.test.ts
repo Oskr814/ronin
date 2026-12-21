@@ -301,6 +301,14 @@ describe('sliceTask — implementing with the skill (#257)', () => {
   });
 });
 
+// #740: an issue's images go where the PR says what it delivers, or where its template asks for them.
+it("puts the issue's images under «Qué entrega»", async () => {
+  const { prompt } = await buildTask({ type: 'fix-issue', issue: githubTaskIssue(228), sliceIndex: 0, sliceTitle: 'Fix foo' });
+
+  expect(prompt).toContain('bajo "## Qué entrega" (o la sección de capturas del template del repositorio)');
+  expect(prompt).not.toContain('## Qué cambió');
+});
+
 // #991: the agent names the branch as the repository's rules ask, once.
 describe('the branch name', () => {
   it("asks to follow the repository's rules while the branch has only ronin's name", async () => {

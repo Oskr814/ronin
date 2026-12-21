@@ -41,13 +41,13 @@ export const COMMIT_STYLE_RULE =
   '("git log --format=%s -20 <base branch>") and its CLAUDE.md or AGENTS.md, and match them — format (e.g. "type(scope): description"), scope names and language. ' +
   'The PR title follows the same format as a commit subject, since a squash merge turns it into the commit on the base branch.';
 
-// The body of a PR ronin opens: the same sections every time, so a reviewer
-// can decide from the description alone (#195) and the dashboard can find
-// each one by its heading. A repo with its own PR template gets that instead
-// (#990): the agent fills it and only adds «Cómo probar», which the preview
-// needs, and what ronin decided or asks; the dashboard shows such a body as
-// it is (PrBody.tsx).
-export const PR_BODY_SECTIONS = ['Qué se pidió', 'Qué cambió', 'Cómo se verificó', 'Decisiones propias', 'Fuera de alcance'] as const;
+// The body of a PR ronin opens: a first introduction to it (#740), what it
+// delivers and what a person should look at, not what the diff already shows.
+// Always under the same headings, so the dashboard can find each one
+// (PrBody.tsx). A repo with its own PR template gets that instead (#990),
+// filled just as briefly: the agent only adds what's for a person to look at
+// and «Cómo probar», which the preview needs.
+export const PR_BODY_SECTIONS = ['Qué entrega', 'Para revisar', 'Fuera de alcance', 'Cómo se verificó'] as const;
 
 // How to try the PR (#193), collapsed at the end of «Cómo se verificó»: the
 // description stays short for whoever decides, and the preview's agents
@@ -56,25 +56,28 @@ export const PR_BODY_SECTIONS = ['Qué se pidió', 'Qué cambió', 'Cómo se ver
 export const TEST_STEPS_TITLE = 'Cómo probar';
 
 export const PR_BODY_RULE =
-  'Unless this repo has a pull request template (see the end of these rules), write the PR body in Spanish with exactly these sections, in this order, each as a "## " heading spelled exactly like this — the dashboard finds them by heading: ' +
-  '"## Qué se pidió" (what was asked — the issue, or this slice of the spec — in two or three sentences); ' +
-  '"## Qué cambió" (the changes, as a short list someone can follow without reading the diff); ' +
-  '"## Cómo se verificó" (each check you actually ran and its result — tests, a build, the app opened in a preview — and, said plainly, what you did not verify; ' +
+  'The PR body is a first introduction to the pull request, not its documentation: whoever opens it understands in a minute what it delivers and what to look at; the detail is already in the diff and the commits. These rules hold for any body, with a template of the repo or without it: ' +
+  `about 1,500 characters at most, and a small change much less, not counting "${TEST_STEPS_TITLE}" nor the fixed text of a template. ` +
+  'No file paths, and no inventories of classes, functions, migrations or tests: name something of the code only when the change cannot be understood without it. ' +
+  'Say each thing once, and do not repeat what the issue or the spec already says. What you leave out is left out: do not fold it nor move it to another section. ' +
+  'Unless this repo has a pull request template (see the end of these rules), write it in Spanish with these sections, in this order, each as a "## " heading spelled exactly like this — the dashboard finds them by heading; the first and the last always go, and of the other two leave out a section with nothing to say: ' +
+  '"## Qué entrega" (what can be done now or what behaves differently, as whoever uses it would tell it: one or two sentences and, if needed, a list of up to 5 points); ' +
+  '"## Para revisar" (only what a person may want different: a behavior the request did not settle, a risk, something to confirm; one line each, with the reason; minor implementation choices do not go); ' +
+  '"## Fuera de alcance" (what you noticed but left alone on purpose, e.g. the same problem somewhere else; one line each); ' +
+  '"## Cómo se verificó" (one or two lines with what you actually ran and its result, and always say what you did not verify; ' +
   `it ends with how to try the change, collapsed: a line "<details><summary>${TEST_STEPS_TITLE}</summary>", a blank line, "**Datos:**" and a list of what has to exist first — records, their states and how many, e.g. "un cliente con más de 12 catálogos, 3 vencidos" ("Los del seed base." if nothing else) —, "**Pasos:**" and a numbered list where each step says with which role, on which screen or path, what to do and what should be seen, and a last line "</details>"; ` +
   'if there is nothing to try in the app (a refactor, a script, the CI), only "No hay nada que probar en la aplicación: <why>." inside it; invented data only, the preview prepares exactly these; ' +
   // #898, part 5b: the preview runs it as is, without an agent (domains/previews/preview/script.ts).
   'when "Datos" asks for more than the base seed and the app\'s ronin.app.json loads its seed with SQL (seed steps that run psql, mysql or sqlite3 in a compose service), add before "</details>" a line "**Script de datos:**" and an ```sql block that inserts exactly those Datos on top of the freshly seeded base, which the preview runs once, as is: ' +
   'its first two lines "-- servicio: <the compose service of those seed steps>" and "-- comando: <the same client and arguments those steps use, without -f, with no shell, no quotes and no $>", ' +
   'then one transaction (BEGIN; … COMMIT;) that looks up the seeded records it builds on by a natural key (a name, an email), never a hardcoded id, copies the shape of seed rows with INSERT … SELECT where it can, so required and computed columns stay right, and uses dates relative to now(); read the seed files and migrations for the tables and columns; ' +
-  'leave it out when the base seed is enough or the seed is not loaded with SQL); ' +
-  '"## Decisiones propias" (every choice the request did not settle and you made on your own, each with the reason; "Ninguna." if there were none); ' +
-  '"## Fuera de alcance" (what you noticed but left alone on purpose, e.g. the same problem somewhere else; "Nada." if nothing). ' +
-  'No other sections, and no closing reference ("Closes #N", "Fixes #N"): ronin puts the line that ties the PR to its issue on top. Screenshots go under "## Qué cambió". ' +
+  'leave it out when the base seed is enough or the seed is not loaded with SQL). ' +
+  'No other sections, and no closing reference ("Closes #N", "Fixes #N"): ronin puts the line that ties the PR to its issue on top. Screenshots go under "## Qué entrega". ' +
   // The tone of what people read (#611, AGENTS.md «El tono»).
   'People read it: impersonal first and, when you address someone, «tú» without voseo; whole words («repositorio», «aplicación», «pull request»), never «repo», «app» or «PR». ' +
   // #990: a repo that asks for its own template gets it.
-  `If this repo has a pull request template on the base branch (.github/pull_request_template.md, pull_request_template.md or docs/pull_request_template.md, in any case; one of the files in .github/PULL_REQUEST_TEMPLATE/, the default or the one that fits the change; or .gitlab/merge_request_templates/Default.md), fill that template instead of ronin's sections: keep its headings, their order, its checklists and its language, and put in its sections what they ask for — what was asked, what changed (screenshots included), how it was verified and what was not —; tick a checklist item only if it is true, and a section that does not apply says so briefly. Leave out its placeholders for the issue reference: ronin still puts that line on top. ` +
-  `Of ronin's sections add only these, after the template: "## Decisiones propias" when you made a choice the request did not settle (each with the reason; leave it out if there were none), and, last of all, the collapsed "<details><summary>${TEST_STEPS_TITLE}</summary>" block exactly as described above, with its Datos, Pasos and data script, since the preview reads it.`;
+  `If this repo has a pull request template on the base branch (.github/pull_request_template.md, pull_request_template.md or docs/pull_request_template.md, in any case; one of the files in .github/PULL_REQUEST_TEMPLATE/, the default or the one that fits the change; or .gitlab/merge_request_templates/Default.md), fill that template instead of ronin's sections: keep its headings, their order, its checklists and its language, and put in its sections what they ask for — what was asked, what changed (screenshots included), how it was verified and what was not —; tick a checklist item only if it is true, and a section that does not apply says so briefly. Inside each section follow the same rules on length and content as above: a template asking what changed or how to run it is not a request for detail, one asking what was requested gets a single sentence, and one asking how to run or test it points to the "${TEST_STEPS_TITLE}" block instead of repeating it. If no section of the template is about verification, say what you did not verify under "## Para revisar". Leave out its placeholders for the issue reference: ronin still puts that line on top. ` +
+  `Of ronin's sections add only these, after the template and in Spanish whatever the template's language: "## Para revisar", if there is something for it, and, last of all, the collapsed "<details><summary>${TEST_STEPS_TITLE}</summary>" block exactly as described above, with its Datos, Pasos and data script, since the preview reads it.`;
 
 // The name of a branch ronin opens a PR from (#991): the one the
 // repository's rules ask for, which the agent gives it before its first

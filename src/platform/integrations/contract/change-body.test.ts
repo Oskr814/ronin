@@ -54,6 +54,21 @@ describe('openQuestions', () => {
 });
 
 describe('questionsIn', () => {
+  // #740: in a repo with a template, the questions go right before the folded block.
+  it('stops at the folded «Cómo probar», whose steps are not questions', () => {
+    const body = '## Preguntas\n1. ¿Se cobra el envío?\n\n<details><summary>Cómo probar</summary>\n\n**Pasos:**\n1. Abrir /pedidos.\n\n</details>';
+
+    expect(questionsIn(body)).toEqual([{ text: '¿Se cobra el envío?', options: [] }]);
+    expect(openQuestions(body)).toBe('1. ¿Se cobra el envío?');
+  });
+
+  it('goes on after any other folded block, so no open question is lost', () => {
+    const body =
+      '## Preguntas\n<details>\n<summary>Contexto</summary>\n\nAlgo.\n\n</details>\n\n1. ¿Se cobra el envío?\n\n<details>\n<summary>Cómo probar</summary>\n\n1. Abrir /pedidos.\n\n</details>';
+
+    expect(questionsIn(body)).toEqual([{ text: '¿Se cobra el envío?', options: [] }]);
+  });
+
   it('reads each question with the options hidden under it', () => {
     const body = [
       '## Preguntas',

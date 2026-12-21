@@ -5,28 +5,29 @@ description: "Leer la descripción por secciones y aprobar, pedir cambios, merge
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Un pull request que abrió ronin se decide leyendo su descripción, no recorriendo el diff línea por línea. Siempre tiene las mismas secciones (salvo que el repositorio tenga su template, [ver abajo](#si-el-repositorio-tiene-su-template)), y la pestaña **Descripción** del tablero las muestra por separado. Si le pides un cambio y cambia el código, ronin también pone al día la descripción, para que siga contando el pull request como está:
+Un pull request que abrió ronin se decide leyendo su descripción, no recorriendo el diff línea por línea. Es una primera introducción, corta: qué entrega, qué conviene mirar y cómo se verificó; el detalle está en el diff. Tiene siempre las mismas secciones (salvo que el repositorio tenga su template, [ver abajo](#si-el-repositorio-tiene-su-template)), y la pestaña **Descripción** del tablero las muestra por separado. Si le pides un cambio y cambia el código, ronin también pone al día la descripción, para que siga contando el pull request como está:
 
 | Sección | Qué dice |
 |---|---|
-| **Qué se pidió** | El pedido, con sus palabras. |
-| **Qué cambió** | El cambio, con capturas cuando se ve. |
-| **Cómo se verificó** | Lo que probó y lo que no. Al final, plegado, **Cómo probar**: los datos que hacen falta y los pasos para probarlo, con qué rol, en qué pantalla y qué se debería ver, y a veces el script SQL que deja esos datos en la preview. |
-| **Decisiones propias** | Lo que el pedido no definía y ronin decidió por su cuenta, con el porqué. |
+| **Qué entrega** | Qué se puede hacer ahora o qué se comporta distinto, con capturas cuando se ve. |
+| **Para revisar** | Solo lo que alguien podría querer distinto: un comportamiento que el pedido no definía, un riesgo, algo por confirmar. Si no hay nada, no aparece. |
 | **Preguntas** | Solo si su review interna dejó un bloqueo real, algo que tiene que decidir una persona. El tablero las pone arriba de la ficha (ver [Las preguntas](#las-preguntas)); mientras quede alguna, el auto-merge espera. |
-| **Fuera de alcance** | Lo que vio y dejó para otro pull request. |
+| **Fuera de alcance** | Lo que vio y dejó para otro pull request. Si no hay nada, no aparece. |
+| **Cómo se verificó** | Lo que probó, en una o dos líneas, y siempre lo que no. Al final, plegado, **Cómo probar**: los datos que hacen falta y los pasos para probarlo, con qué rol, en qué pantalla y qué se debería ver, y a veces el script SQL que deja esos datos en la preview. |
 
-![La pestaña del pull request en el tablero, con la descripción por secciones y las decisiones propias destacadas](../../../assets/capturas/pr-descripcion.png)
+Un pull request abierto antes de este formato conserva sus secciones (**Qué se pidió**, **Qué cambió**, **Decisiones propias**).
+
+![La pestaña del pull request en el tablero, con la descripción por secciones y lo que hay para revisar destacado](../../../assets/capturas/pr-descripcion.png)
 
 <Aside type="tip" title="Lo que más vale mirar">
-Las **decisiones propias** van destacadas. Si una no te convence, es lo primero que conviene cambiar: pídeselo al compañero en [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero).
+**Para revisar** va destacada. Si algo de ahí no te convence, es lo primero que conviene cambiar: pídeselo al compañero en [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero).
 </Aside>
 
 Los comentarios debajo se leen como en GitHub: el markdown, las tablas y lo que va en `<details>`. Las imágenes de Sonar (el badge del quality gate y sus iconos) las trae ronin, sin abrir la CSP, y quedan en la misma línea que su texto. Cualquier otra imagen de afuera sale como un enlace `[imagen]`. Una review que solo trae un comentario HTML (el marcador de un bot) no se muestra: en GitHub tampoco se ve. Para otro host, `DASHBOARD_MD_IMAGE_HOSTS` en [Variables de entorno](/ronin/referencia/entorno/#servidor-y-tablero).
 
 ## Si el repositorio tiene su template
 
-Si el repositorio tiene un template de pull request (`.github/pull_request_template.md`, uno de `.github/PULL_REQUEST_TEMPLATE/` o, en GitLab, `.gitlab/merge_request_templates/Default.md`), ronin lo llena en lugar de usar sus secciones: con sus títulos, su orden, su checklist y su idioma. Después del template suma solo lo suyo: **Decisiones propias**, si decidió algo por su cuenta; **Preguntas**, si las hay, y al final, plegado, **Cómo probar**, que la preview usa para preparar sus datos. La pestaña **Descripción** muestra ese cuerpo tal como está.
+Si el repositorio tiene un template de pull request (`.github/pull_request_template.md`, uno de `.github/PULL_REQUEST_TEMPLATE/` o, en GitLab, `.gitlab/merge_request_templates/Default.md`), ronin lo llena en lugar de usar sus secciones: con sus títulos, su orden, su checklist y su idioma, y con lo que va en cada sección igual de corto. Después del template suma solo lo suyo: **Para revisar**, si hay algo; **Preguntas**, si las hay, y al final, plegado, **Cómo probar**, que la preview usa para preparar sus datos. La pestaña **Descripción** muestra ese cuerpo tal como está.
 
 ## Las preguntas
 

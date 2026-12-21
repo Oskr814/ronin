@@ -159,3 +159,26 @@ describe('buildTask — resolve-conflicts', () => {
     expect(skill).toContain('para que sobrevivan las dos intenciones');
   });
 });
+
+describe('the sections the skills write in a PR body (#740)', () => {
+  const read = (name: string) => readFileSync(`plugin/skills/${name}/SKILL.md`, 'utf8');
+
+  it('leave what a person may want different under «Para revisar»', () => {
+    expect(read('implement')).toContain('«## Para revisar»');
+    expect(read('implement')).not.toContain('Decisiones propias');
+    expect(read('fix-findings')).toContain('«## Para revisar»');
+    expect(read('fix-findings')).toContain('si el PR ya tiene «## Decisiones propias», ahí');
+  });
+
+  it('put the questions before «Cómo se verificó»', () => {
+    expect(read('fix-findings')).toContain('justo antes de «## Cómo se verificó»');
+  });
+
+  it('say where «Para revisar» goes when the body has none yet', () => {
+    expect(read('fix-findings')).toContain('si no existe, créala justo después de «## Qué entrega»');
+  });
+
+  it('keep the description short when they update it', () => {
+    expect(read('fix-findings')).toContain('igual de corta');
+  });
+});

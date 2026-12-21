@@ -25,7 +25,7 @@ export const sameLogin = (a: string | null | undefined, b: string | null | undef
 export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w: Words = wordsOf(undefined)): Array<[string, string]> {
   const last: Array<[string, string]> = d?.exploration && app ? [] : [['corridas', 'Corridas']];
   // Archivos: the PR's "Files changed" (#111), an issue's moving PR's.
-  // An issue with a PR opens on the PR, what was done (its "Qué se pidió" says what was asked).
+  // An issue with a PR opens on the PR, what it delivers.
   // Without an issue or a work to show (a change of a work of a tracker the
   // workspace no longer uses, #1001), the page has no Issue tab.
   // An issue with a spec opens on its draft (#1086), going on or approved;

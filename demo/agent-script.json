@@ -11,7 +11,7 @@
       "src/pedidos/lista.ts": "import type { Estado, Pedido } from './pedido.js';\n\nexport function listaDePedidos(pedidos: Pedido[], estado?: Estado): Pedido[] {\n  return pedidos.filter((pedido) => !estado || pedido.estado === estado).sort((a, b) => b.numero - a.numero);\n}\n"
     },
     "title": "La lista de pedidos se filtra por estado",
-    "body": "## Qué cambió\n\nLa lista de pedidos recibe un estado opcional: sin estado muestra todos los pedidos y, con uno, solo los de ese estado.\n\n## Cómo probarlo\n\n1. Abrir la lista de pedidos: aparecen todos.\n2. Elegir el estado «enviado»: quedan solo los pedidos enviados.",
+    "body": "## Qué entrega\n\nLa lista de pedidos se puede filtrar por estado.\n\n- Sin elegir un estado, muestra todos los pedidos, como hasta ahora.\n- El orden no cambia: los más nuevos primero.\n\n## Para revisar\n\n- Se filtra por un solo estado a la vez: el pedido no decía si hacía falta elegir varios.\n\n## Cómo se verificó\n\nLos tests de la lista pasan. Sin probar: una lista con miles de pedidos.\n\n<details><summary>Cómo probar</summary>\n\n**Datos:**\n- Los del seed base.\n\n**Pasos:**\n1. Abrir la lista de pedidos: aparecen todos.\n2. Elegir el estado «enviado»: quedan solo los pedidos enviados.\n\n</details>",
     "summary": "Abrí el pull request de {branch}: la lista de pedidos se filtra por estado."
   },
   "fix-findings": {

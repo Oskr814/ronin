@@ -163,6 +163,31 @@ describe('an item’s page', () => {
     expect(container.querySelector('.psec.decis h3')?.textContent).toBe('Preguntas');
   });
 
+  // #740: the sections of a short description; an older PR keeps its own.
+  it('shows what the PR delivers and what to look at, which stands out', () => {
+    const body = '## Qué entrega\nEl teléfono en la ficha.\n\n## Para revisar\n- Se ve también en el listado.\n\n## Cómo se verificó\nTests.';
+    const { container } = show({
+      detail: detail({
+        pr: doc({
+          number: 42,
+          title: 'Teléfono en la ficha',
+          author: 'ronin-bot',
+          url: 'https://github.com/acme/tienda/pull/42',
+          body,
+          mergeable: 'MERGEABLE',
+          baseRefName: 'main',
+          headRefName: 'ronin/41/slice-1',
+          isDraft: false,
+          reviewDecision: '',
+          decisions: [],
+        }),
+      }),
+    });
+
+    expect([...container.querySelectorAll('.psec h3')].map((h) => h.textContent)).toEqual(['Qué entrega', 'Para revisar', 'Cómo se verificó']);
+    expect(container.querySelector('.psec.decis h3')?.textContent).toBe('Para revisar');
+  });
+
   it('puts the questions under the head, answered with their options or in words, and warns on approving', async () => {
     const questions = [
       { text: '¿Va también en el listado?', options: ['Sí, en las dos', 'No, solo en la ficha'] },
