@@ -1,4 +1,5 @@
 import { stagedRef } from '@platform/actions/executors.js';
+import { replayHeld } from '@platform/actions/stage.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { getDb } from '@platform/db/db.js';
 import { host } from '@platform/host/host.js';
@@ -86,6 +87,9 @@ export async function publishStaged(issue: TrackingIssue, staged: StagedChange):
   if (staged.prNumber !== null) {
     log.info(`${nameOf(issue)}: subidos los commits revisados de la parte ${staged.position} a #${staged.prNumber}`);
     await onPublished(staged.prNumber, staged).catch((error) => log.error(`${nameOf(issue)}: no se pudo dejar la review de #${staged.prNumber}`, error));
+    // What its runs answered there, now that the commit is on it.
+    if (staged.held?.length)
+      await replayHeld(staged.held).catch((error) => log.error(`${nameOf(issue)}: no se pudieron enviar las respuestas de #${staged.prNumber}`, error));
   } else if (staged.title !== null) {
     const opened = await modelWrites().openChange(targetOf(issue), staged.position - 1, {
       branch,
