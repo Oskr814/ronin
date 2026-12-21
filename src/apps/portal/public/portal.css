@@ -1504,6 +1504,9 @@ textarea,
   z-index: 60;
   background: rgba(10, 12, 18, 0.85);
   display: grid;
+  /* a cell as big as the screen, so the image's max-height: 100% holds:
+     with an auto row, a tall image (a phone screenshot) went past the bottom */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 24px;
   cursor: zoom-out;
