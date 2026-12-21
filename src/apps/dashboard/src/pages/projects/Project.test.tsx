@@ -6,6 +6,7 @@ import { ProjectRow } from '@apps/dashboard/src/shell/sidebar/ProjectRow.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
 import { Project } from './Project.js';
+import { projectOfItem } from '@apps/dashboard/src/lib/projects.js';
 
 // A tracker's project (#954): its row in the sidebar, with its issues under
 // it, and its page.
@@ -47,6 +48,17 @@ const PROJECT = {
     }),
     issue(23),
   ],
+  specs: [] as unknown[],
+};
+// The project made for a spec (#1141): its parts are its issues, and the spec's own issue isn't one.
+const SPEC_PROJECT = {
+  ...PROJECT,
+  id: 'project:5',
+  kind: 'project',
+  key: null,
+  title: 'Checkout en un paso',
+  issues: [issue(31, { state: 'Done', open: false, done: true, inRonin: true }), issue(32, { inRonin: true })],
+  specs: [{ item: 'tienda/SAN-30', key: 'SAN-30', title: 'Checkout en un paso' }],
 };
 const snap = () => testSnapshot({ projects: [PROJECT] } as unknown as Partial<Snapshot>);
 
@@ -91,6 +103,39 @@ describe('ProjectRow', () => {
     expect(page).toEqual(['proyecto', 'project:4']);
     await waitFor(() => expect(S.sel).toBe('tienda/SAN-23'));
     expect(S.extra['tienda/SAN-23']).toMatchObject({ repo: 'acme/tienda', title: 'Paso 23' });
+  });
+});
+
+describe('a spec’s project', () => {
+  it('counts its parts, not the spec’s issue, which isn’t one of its rows but still finds the project', async () => {
+    // Arrange
+    const project = SPEC_PROJECT as unknown as Snapshot['projects'][number];
+    const spec = { id: 'tienda/SAN-30', repo: REPO, key: 'SAN-30', kind: 'issue', title: 'Checkout en un paso', status: 'waiting', runs: 0, listed: true };
+
+    // Act
+    showPage(<ProjectRow project={project} />, { snap: testSnapshot({ projects: [project], items: [spec] } as unknown as Partial<Snapshot>) });
+
+    // Assert
+    expect(document.querySelector('.item.proj .ring-c')?.getAttribute('title')).toBe('1 de 2 completados');
+    expect([...document.querySelectorAll('.proj-kids .kid')].map((k) => k.getAttribute('data-id'))).toEqual(['tienda/SAN-31', 'tienda/SAN-32']);
+    expect(projectOfItem(S.snap, 'tienda/SAN-30')?.id).toBe('project:5');
+  });
+
+  it('goes from its page to the spec’s issue', async () => {
+    // Arrange
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    showPage(<Project id="project:5" />, {
+      snap: testSnapshot({ projects: [SPEC_PROJECT] } as unknown as Partial<Snapshot>),
+      data: [[['project', 'project:5'], { ...SPEC_PROJECT, body: '' }]],
+    });
+
+    // Act
+    fireEvent.click(await screen.findByText('del spec SAN-30'));
+
+    // Assert
+    expect(document.querySelector('.head .state')?.textContent).toContain('1 / 2 completados');
+    await waitFor(() => expect(S.sel).toBe('tienda/SAN-30'));
   });
 });
 

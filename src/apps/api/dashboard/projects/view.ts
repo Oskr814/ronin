@@ -40,7 +40,17 @@ export interface ProjectView {
   open: boolean;
   followed: boolean;
   issues: ProjectIssueView[];
+  // The issue of a spec of ronin's whose parts are its issues (#1002,
+  // #1141): Linear moves it into the project made for the spec. It's not
+  // one of its issues (the parts are), and its PRs are its parts'.
+  specs: ProjectSpecView[];
   readAt: string;
+}
+
+export interface ProjectSpecView {
+  item: string;
+  key: string;
+  title: string;
 }
 
 export async function projectViews(db: Db, projects: Array<StoredProject & { followed?: boolean }>): Promise<ProjectView[]> {
@@ -60,6 +70,7 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
       .execute(),
     roninWorks(db, projects),
   ]);
+  const parts = await partsOf(db, projects);
 
   return projects.flatMap((p) => {
     const where = workspaces.find((w) => String(w.id) === p.id);
@@ -80,21 +91,77 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
         state: p.stateName,
         open: p.open,
         followed: Boolean(p.followed),
-        issues: p.children.map((c) => ({
-          item: workItemId(c.key, where.slug),
-          key: c.key,
-          title: c.title,
-          url: c.url,
-          state: c.stateName,
-          open: c.open,
-          done: c.done,
-          inRonin: refs.has(`${p.connectionId}|${c.ref.id}`),
-          changes: c.changes,
-        })),
+        issues: p.children
+          .filter((c) => !specOf(p, c, parts))
+          .map((c) => {
+            const part = parts.get(`${p.connectionId}|${c.ref.id}`);
+
+            return {
+              item: workItemId(c.key, where.slug),
+              key: c.key,
+              title: c.title,
+              url: c.url,
+              state: c.stateName,
+              open: c.open,
+              done: c.done,
+              inRonin: Boolean(part) || refs.has(`${p.connectionId}|${c.ref.id}`),
+              // A part's PR is linked in the tracker to its spec's issue: ronin's model says which is its.
+              changes: c.changes.length || !part?.change ? c.changes : [part.change],
+            };
+          }),
+        specs: p.children.filter((c) => specOf(p, c, parts)).map((c) => ({ item: workItemId(c.key, where.slug), key: c.key, title: c.title })),
         readAt: p.readAt.toISOString(),
       },
     ];
   });
+}
+
+// A part of a spec of ronin's (#1002): the tracker's issue of one of its
+// tasks, with its work's issue and its PR.
+interface Part {
+  spec: string;
+  change: ProjectChange | null;
+}
+
+// Whether the child is the issue of a spec whose parts are in the project.
+function specOf(p: StoredProject, c: StoredProject['children'][number], parts: Map<string, Part>): boolean {
+  return p.children.some((other) => parts.get(`${p.connectionId}|${other.ref.id}`)?.spec === c.ref.id);
+}
+
+// Their issues that are parts of a spec: `<connection>|<external id>`.
+async function partsOf(db: Db, projects: StoredProject[]): Promise<Map<string, Part>> {
+  const ids = [...new Set(projects.flatMap((p) => p.children.map((c) => c.ref.id)))];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .selectFrom('external_refs as part')
+    .innerJoin('tasks', 'tasks.id', 'part.entity_id')
+    .innerJoin('external_refs as spec', (join) =>
+      join
+        .onRef('spec.entity_id', '=', 'tasks.work_id')
+        .onRef('spec.connection_id', '=', 'part.connection_id')
+        .on('spec.entity_type', '=', 'work')
+        .on('spec.kind', '=', 'work'),
+    )
+    .leftJoin('changes', 'changes.id', 'tasks.change_id')
+    .leftJoin('external_refs as pr', (join) => join.onRef('pr.entity_id', '=', 'changes.id').on('pr.entity_type', '=', 'change').on('pr.kind', '=', 'change'))
+    .select(['part.connection_id', 'part.external_id', 'spec.external_id as spec', 'changes.state', 'changes.draft', 'pr.external_id as pr', 'pr.url'])
+    .where('part.entity_type', '=', 'task')
+    .where('part.kind', '=', 'work')
+    .where('part.connection_id', 'in', [...new Set(projects.map((p) => p.connectionId))])
+    .where('part.external_id', 'in', ids)
+    .execute();
+
+  return new Map(
+    rows.map((r) => {
+      const number = Number(/#(\d+)$/.exec(r.pr ?? '')?.[1]);
+      const change: ProjectChange | null =
+        r.state && r.pr && r.url && Number.isInteger(number)
+          ? { url: r.url, number, state: r.state === 'open' && r.draft ? 'draft' : r.state, author: null }
+          : null;
+
+      return [`${r.connection_id}|${r.external_id}`, { spec: r.spec, change }];
+    }),
+  );
 }
 
 // Which of their issues are works of ronin's: `<connection>|<external id>`.

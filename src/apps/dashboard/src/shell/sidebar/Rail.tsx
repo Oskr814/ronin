@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ProjectIcon } from '@apps/dashboard/src/lib/projects.js';
+import { ProjectIcon, projectItems } from '@apps/dashboard/src/lib/projects.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { AJ_SECTIONS, goHome, openProject, openSettings, repoShort, S, select, toggleRail } from '../state.js';
 import { currentWorkspace, initials, workspaceColor } from '../workspace.js';
@@ -35,7 +35,7 @@ function Pages() {
 
 function Work({ repo }: { repo: string }) {
   const projects = listedProjects();
-  const inProject = new Set(projects.flatMap((p) => p.issues.map((i) => i.item)));
+  const inProject = new Set(projects.flatMap(projectItems));
   const own = projects.filter((p) => p.repo === repo);
   const items = S.snap!.items.filter((item) => item.repo === repo && isListed(item) && !inProject.has(item.id));
   if (!own.length && !items.length) return null;
@@ -46,7 +46,7 @@ function Work({ repo }: { repo: string }) {
         <RailButton
           key={p.id}
           name={p.title}
-          on={(S.page === 'proyecto' && S.proj === p.id) || p.issues.some((i) => i.item === S.sel)}
+          on={(S.page === 'proyecto' && S.proj === p.id) || projectItems(p).includes(S.sel ?? '')}
           go={() => openProject(p.id)}
         >
           <ProjectIcon label={capital(p.term.one)} />

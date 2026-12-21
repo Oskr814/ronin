@@ -46,7 +46,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the project routes', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['follows', 'tracker_projects', 'external_refs', 'works', 'projects', 'workspaces', 'connections'] as const)
+    for (const table of ['follows', 'tracker_projects', 'external_refs', 'tasks', 'changes', 'works', 'projects', 'workspaces', 'connections'] as const)
       await db!.deleteFrom(table).execute();
     conn = (
       await db!
@@ -99,7 +99,75 @@ describe.skipIf(!TEST_DATABASE_URL)('the project routes', () => {
     const { project } = await res.json();
     expect(project).toMatchObject({ id: `project:${saved.id}`, tracker: 'jira', kind: 'epic', key: 'SAN-20', body: 'Todo en una pantalla', followed: false });
     expect(project.issues).toEqual([expect.objectContaining({ item: 'tienda/SAN-21', key: 'SAN-21', done: true, inRonin: false })]);
+    expect(project.specs).toEqual([]);
     expect(tracker.reads).toBe(0);
+  });
+
+  it("counts a spec's parts as its issues, not the spec's own issue, and gives each part its PR (#1141)", async () => {
+    // Arrange: the project Linear made for the spec, with the spec's issue moved in and its two parts.
+    const child = (id: string, key: string, done: boolean, changes: ExternalProject['children'][number]['changes'] = []) => ({
+      ref: { connectionId: conn, kind: 'work' as const, id },
+      key,
+      title: `Título de ${key}`,
+      url: `https://tracker.example.com/${key}`,
+      stateName: done ? 'Done' : 'In Review',
+      open: !done,
+      done,
+      changes,
+    });
+    const pr = (n: number, state: 'open' | 'merged') => ({ url: `https://github.com/${REPO}/pull/${n}`, number: n, state, author: 'ronin-agent' });
+    tracker.epic = {
+      ...tracker.epic!,
+      kind: 'project',
+      key: null,
+      children: [child('p2', 'PROJ-13', false), child('p1', 'PROJ-12', true), child('s', 'PROJ-11', false, [pr(42, 'open'), pr(41, 'merged')])],
+    };
+    const saved = await saveProject(db!, { workspaceId: workspace, repo: REPO }, tracker.epic);
+    const project = (await db!.insertInto('projects').values({ workspace_id: workspace, repo: REPO }).returning('id').executeTakeFirstOrThrow()).id;
+    const work = (
+      await db!
+        .insertInto('works')
+        .values({ workspace_id: workspace, project_id: project, title: 'Checkout en un paso', origin: 'spec', state: 'in_review', key: 'PROJ-11' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    const changes = await db!
+      .insertInto('changes')
+      .values([
+        { project_id: project, work_id: work, branch: 'feat/proj-11-api', state: 'merged' },
+        { project_id: project, work_id: work, branch: 'feat/proj-11-web', state: 'open' },
+      ])
+      .returning('id')
+      .execute();
+    const tasks = await db!
+      .insertInto('tasks')
+      .values([
+        { work_id: work, position: 1, title: 'API', state: 'merged', change_id: changes[0].id },
+        { work_id: work, position: 2, title: 'Web', state: 'in_review', change_id: changes[1].id },
+      ])
+      .returning('id')
+      .execute();
+    await db!
+      .insertInto('external_refs')
+      .values([
+        { entity_type: 'work', entity_id: work, connection_id: conn, kind: 'work', external_id: 's' },
+        { entity_type: 'task', entity_id: tasks[0].id, connection_id: conn, kind: 'work', external_id: 'p1' },
+        { entity_type: 'task', entity_id: tasks[1].id, connection_id: conn, kind: 'work', external_id: 'p2' },
+        { entity_type: 'change', entity_id: changes[0].id, connection_id: conn, kind: 'change', external_id: `${REPO}#41`, url: pr(41, 'merged').url },
+        { entity_type: 'change', entity_id: changes[1].id, connection_id: conn, kind: 'change', external_id: `${REPO}#42`, url: pr(42, 'open').url },
+      ])
+      .execute();
+
+    // Act
+    const { project: view } = await (await call(`/${saved.id}`)).json();
+
+    // Assert
+    expect(view.issues.map((i: { key: string }) => i.key)).toEqual(['PROJ-13', 'PROJ-12']);
+    expect(view.issues).toEqual([
+      expect.objectContaining({ key: 'PROJ-13', inRonin: true, changes: [{ url: pr(42, 'open').url, number: 42, state: 'open', author: null }] }),
+      expect.objectContaining({ key: 'PROJ-12', inRonin: true, changes: [{ url: pr(41, 'merged').url, number: 41, state: 'merged', author: null }] }),
+    ]);
+    expect(view.specs).toEqual([{ item: 'tienda/PROJ-11', key: 'PROJ-11', title: 'Título de PROJ-11' }]);
   });
 
   it('reads it again when the last read is older than a minute', async () => {
