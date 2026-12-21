@@ -8,6 +8,7 @@ import { itemRunKeys } from './list.js';
 import { getDb } from '@platform/db/db.js';
 import { listCommands } from '@platform/commands/store.js';
 import { createIssueFor } from './create-issue.js';
+import { runChoicesOf } from '@domains/workspaces/run-choices.js';
 import { touchSeen } from '@domains/access/team.js';
 import { NO_SCOPE } from '@domains/access/workspace-scope.js';
 import { refusal, visibleRepos, visibleRuns } from '@domains/access/visible.js';
@@ -110,6 +111,15 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
         const { after: _after, app: _app, ...created } = await createIssueFor(c.env.session, entry, c.req.valid('json'), wake);
 
         return c.json(created, 200);
+      })
+      // What Nuevo issue offers to delegate it with (#1137): as Delegar a ronin, of the repo.
+      .get('/repos/:owner/:name/run-choices', async (c) => {
+        const repo = repoParam(c);
+        if (!(await visibleRepos(c.env.access)).some((r) => r.productRepo === repo)) return c.json({ error: 'ese repositorio no está en ronin' }, 404);
+        const refused = refusal(c, c.env.access, repo, 'acciones');
+        if (refused) return refused;
+
+        return c.json(await runChoicesOf(repo), 200);
       })
   );
 }

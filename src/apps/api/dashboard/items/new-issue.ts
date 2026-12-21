@@ -12,6 +12,7 @@ import type { IssuesIntegration } from '@platform/integrations/contract/issues.j
 import { createCommand } from '@platform/commands/store.js';
 import { createTrackerWork } from '@domains/model/tracker-work.js';
 import { workItemId } from '@domains/model/keys.js';
+import type { RunChoice } from '@domains/model/work-run.js';
 
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
 // whoever is logged in (#93), by the issues contract (#970), never through Linear — with the two-way sync
@@ -178,6 +179,7 @@ export async function createInTracker(
   login: string,
   issue: NewIssue,
   key: string,
+  run?: RunChoice,
 ): Promise<{ id: string; key: string; url: string; workId: string }> {
   const repo = entry.productRepo;
   const planning = tracker.issues.capabilities.planning;
@@ -199,7 +201,10 @@ export async function createInTracker(
   if (issue.after === 'assign') {
     // Once: a retry finds it already delegated (or being worked).
     const { state } = await tracker.db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
-    if (state === 'new') await withActiveRepo(entry, () => modelWrites('dashboard').delegate(work.ref, login));
+    if (state === 'new')
+      await withActiveRepo(entry, () =>
+        run ? modelWrites('dashboard').delegate(work.ref, login, { run }) : modelWrites('dashboard').delegate(work.ref, login),
+      );
   }
 
   const { slug } = await tracker.db

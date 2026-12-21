@@ -772,6 +772,65 @@ describe('the shell, in React', () => {
     await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste #9 y se lo delegaste a ronin.'));
   });
 
+  // #1137: as Delegar a ronin, Nuevo issue chooses what the work runs with.
+  it('delegates the new issue with the level or model chosen, and sends none by default', async () => {
+    // Arrange
+    const before = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'http://x').pathname;
+      if (path === '/api/repos/acme/tienda/run-choices')
+        return new Response(
+          JSON.stringify({
+            level: 'balanced',
+            agents: [
+              {
+                id: '9',
+                integration: 'codex',
+                account: 'equipo',
+                default: true,
+                levels: {
+                  fast: { model: 'gpt-9-luna-mini', effort: 'low' },
+                  balanced: { model: 'gpt-9-luna-mini', effort: 'medium' },
+                  advanced: { model: 'gpt-9-luna', effort: 'high' },
+                  ultra: null,
+                },
+                others: [],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      return before(input, init);
+    });
+    const { container } = await open('/');
+    const doc = container.ownerDocument;
+    fireEvent.click(container.querySelector('[data-new="acme/tienda"]')!);
+    await waitFor(() => expect(doc.getElementById('ni-title')).not.toBeNull());
+    fireEvent.change(doc.getElementById('ni-title')!, { target: { value: 'El cupón no se aplica' } });
+    const hidden = doc.getElementById('dlg-run');
+
+    // Act
+    fireEvent.click(doc.querySelector('[name="ni-after"][value="assign"]')!);
+    const select = await waitFor(() => {
+      const found = doc.getElementById('dlg-run') as HTMLSelectElement | null;
+      expect(found).not.toBeNull();
+
+      return found!;
+    });
+    const byDefault = doc.getElementById('dlg-run-line')!.textContent;
+    fireEvent.change(select, { target: { value: '9|fast' } });
+    const fast = doc.getElementById('dlg-run-line')!.textContent;
+    await act(async () => {
+      fireEvent.click(doc.getElementById('ni-yes')!);
+    });
+
+    // Assert
+    expect(hidden).toBeNull();
+    expect([byDefault, fast]).toEqual(['gpt-9-luna-mini · medium', 'gpt-9-luna-mini · low']);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(JSON.parse(posts[0].body!)).toMatchObject({ after: 'assign', run: { agent: '9', level: 'fast' } });
+  });
+
   it('reads the open item’s commands again when the stream says one changed in its repo (#446)', async () => {
     const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];
     vi.stubGlobal(

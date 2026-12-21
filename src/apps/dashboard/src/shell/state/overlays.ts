@@ -58,6 +58,7 @@ export function openNewIssue(repo: string, prefill: { title?: string; body?: str
     after: 'none',
     app: apps[0] ?? '',
     instruction: '',
+    run: null,
     projectId: '',
     cycleId: '',
     type: trackerOfRepo(repo)?.types?.find((t) => t.default)?.id ?? '',
@@ -103,6 +104,7 @@ export async function sendNewIssue() {
         after: n.after,
         key: n.key,
         ...(command ? { app: n.app, instruction: n.instruction } : {}),
+        ...(n.after === 'assign' && n.run ? { run: n.run } : {}),
         ...(n.projectId ? { projectId: n.projectId } : {}),
         ...(n.cycleId ? { cycleId: n.cycleId } : {}),
         // Only where there was a type to choose: otherwise, the tracker's default.

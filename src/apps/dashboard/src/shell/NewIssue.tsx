@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Words } from '../lib/words.js';
 import { useWords } from './hooks.js';
 import { TrackerFields } from './NewIssueFields.js';
+import { RunPick } from '../lib/run-pick.js';
 import { changed, closeNewIssue, linearRepos, md, repoShort, S, sendNewIssue, trackerOfRepo } from './state.js';
 
 // A new issue (#100): created on GitHub as the person (never through
@@ -123,6 +124,11 @@ export function NewIssue() {
               </label>
             ))}
           </fieldset>
+          {n.after === 'assign' ? (
+            <div className="ni-run">
+              <RunPick key={n.repo} repo={n.repo} onPick={(run) => set({ run })} />
+            </div>
+          ) : null}
           <div className="ni-cmd" id="ni-cmd" hidden={!command}>
             {apps.length > 0 && (
               <label className="field">

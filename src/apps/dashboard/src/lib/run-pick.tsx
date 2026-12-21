@@ -8,6 +8,7 @@ import { AGENT_NAME, LEVEL_NAME, LEVELS, levelModelText, type Level, type LevelM
 // workspace's agent and level; or another level of one of its agents, or a
 // model of their accounts outside the levels, at the model's own effort.
 // Every run of the work goes with it: its plan, its parts, their reviews.
+// In the item's Acciones (`item`) and in Nuevo issue, before it exists (only `repo`).
 
 export type PickedRun = { agent: string; level: Level } | { agent: string; model: string };
 
@@ -30,13 +31,18 @@ const parse = (value: string): PickedRun | null => {
   return model ? { agent: model[1], model: model[2] } : null;
 };
 
-export function RunPick({ item, repo, onPick }: { item: string; repo: string; onPick: (run: PickedRun | null) => void }) {
-  const { data } = useQuery({
-    queryKey: ['run-choices', item, repo],
-    queryFn: async () =>
-      (await ok(client.api.items[':id']['run-choices'].$get({ param: itemParam(item), query: { repo } }))) as { level: Level; agents: RunAgentChoice[] },
-    staleTime: 60_000,
-  });
+type RunChoices = { level: Level; agents: RunAgentChoice[] };
+
+const choicesOf = async (item: string | undefined, repo: string): Promise<RunChoices> => {
+  if (item) return (await ok(client.api.items[':id']['run-choices'].$get({ param: itemParam(item), query: { repo } }))) as RunChoices;
+
+  const [owner, name] = repo.split('/');
+
+  return (await ok(client.api.repos[':owner'][':name']['run-choices'].$get({ param: { owner: owner!, name: name! } }))) as RunChoices;
+};
+
+export function RunPick({ item, repo, onPick }: { item?: string; repo: string; onPick: (run: PickedRun | null) => void }) {
+  const { data } = useQuery({ queryKey: ['run-choices', item ?? '', repo], queryFn: () => choicesOf(item, repo), staleTime: 60_000 });
   const [value, setValue] = useState('');
   const picked = parse(value);
 

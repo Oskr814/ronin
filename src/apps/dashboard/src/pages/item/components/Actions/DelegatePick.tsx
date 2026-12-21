@@ -1,5 +1,5 @@
 import { BaseBranchPick, type PickedBase } from './BaseBranchPick.js';
-import { RunPick, type PickedRun } from './RunPick.js';
+import { RunPick, type PickedRun } from '@apps/dashboard/src/lib/run-pick.js';
 
 export type { PickedBase, PickedRun };
 
