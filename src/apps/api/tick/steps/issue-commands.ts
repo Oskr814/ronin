@@ -58,7 +58,7 @@ export async function processSpikeCandidate(candidate: SpikeCandidate): Promise<
   } finally {
     // 'spike' never opens a PR (see domains/develop/prompts.ts) so it never goes through
     // the merge-time worktree cleanup below — same reasoning as
-    // discoverAssignedSpecs's own cleanup of planBranch.
+    // runPlan's own cleanup of planBranch.
     await removeBranchCheckout(spikeBranch(candidate.issueNumber)).catch(() => {});
   }
 }

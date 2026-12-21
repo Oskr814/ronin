@@ -107,7 +107,7 @@ export async function sendMail(mail: Mail, fromName = 'ronin'): Promise<void> {
 // so a caller's own escalation bookkeeping (attempt counters, the
 // model's block) still runs even if Gmail itself is unreachable.
 // Discovered live: an earlier version let a transport failure here escape
-// call sites that have no safety net of their own (discoverAssignedSpecs/
+// call sites that have no safety net of their own (startApprovedSpecs/
 // discoverDelegatedIssues in tick.ts, which run outside runIssueStep) —
 // aborting the entire tick over a failed *notification about* an unrelated
 // failure, instead of just failing to send one email.

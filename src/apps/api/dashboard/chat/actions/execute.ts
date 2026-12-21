@@ -21,13 +21,13 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
     // Aprobar does what the button does: with ronin's PRs, it asks for the merge too.
     case 'approve':
       return decideFor(person, item, { decision: 'approve', ...(headSha ? { headSha } : {}) }, wake);
-    // One of the specs git (#1141) has no pull request: approved in ronin.
+    // A spec has no pull request (#1141): approved in ronin.
     case 'approve-spec': {
       const db = getDb();
       const local = await localSpecOfItem(db, person.access, item);
-      if (local) return approveSpec(db, { login: person.session.login, access: person.access }, local);
+      if (!local) throw new Error('chat: el spec ya no está en conversación');
 
-      return decideFor(person, item, { decision: 'approve', ...(headSha ? { headSha } : {}) }, wake);
+      return approveSpec(db, { login: person.session.login, access: person.access }, local);
     }
     case 'merge':
       return decideFor(person, item, { decision: 'merge', ...(headSha ? { headSha } : {}) }, wake);

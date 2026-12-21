@@ -4,7 +4,6 @@ import { showCommand } from './Commands.js';
 import { changed, reviewed, unreviewed, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { checksChip, itemParam, oneOr, type ItemPage } from './model.js';
 import { questionsOf } from './Questions.js';
-import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
 // Deciding a PR (#195): its page asks what's decided, not how to review it:
@@ -17,7 +16,7 @@ import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 export type DecideKind = 'approve' | 'close' | 'merge';
 
 // The list's action behind each kind.
-const LISTED: Record<DecideKind, string[]> = { approve: ['approve', 'approve-spec'], close: ['close-pr'], merge: ['merge'] };
+const LISTED: Record<DecideKind, string[]> = { approve: ['approve'], close: ['close-pr'], merge: ['merge'] };
 export const decideAction = (v: ItemPage, kind: DecideKind) => v.detail?.data?.actions?.find((a) => LISTED[kind].includes(a.id));
 
 export interface Deciding {
@@ -33,7 +32,6 @@ export interface Deciding {
 // under the head.
 interface Decided {
   kind: DecideKind;
-  spec: boolean;
   sending: boolean;
 }
 export const deciding = (id: string) => Boolean(decided.get(id)?.sending);
@@ -46,9 +44,7 @@ export function useDecide(v: ItemPage | null) {
   const [focusText, setFocusText] = useState(0);
   const open = (kind: DecideKind) => {
     if (!v || deciding(v.item.id) || !decideAction(v, kind)) return;
-    // Closing a spec usually drops that spec, not what its issue asks for.
-    const spec = Boolean(v.detail?.data?.pr && isSpecPr(v.detail.data.pr));
-    const next = p?.kind === kind ? null : { kind, text: '', closeIssue: !spec, sending: false, error: null };
+    const next = p?.kind === kind ? null : { kind, text: '', closeIssue: true, sending: false, error: null };
     setP(next);
     // The pending comments it carries.
     if (next && !v.files.data) v.files.load();
@@ -63,10 +59,9 @@ export function useDecide(v: ItemPage | null) {
     const id = v.item.id;
     const given = p;
     const shown = clickTimer('decision');
-    const spec = Boolean(v.detail?.data?.pr && isSpecPr(v.detail.data.pr));
     const w = words(v.item.repo);
     const prNumber = v.files.data?.pr ?? v.detail?.data?.pr?.number;
-    decided.set(id, { kind: given.kind, spec, sending: true });
+    decided.set(id, { kind: given.kind, sending: true });
     if (given.kind === 'approve' && prNumber !== undefined) reviewed(id, prNumber, 'APPROVED');
     setP(null);
     changed();
@@ -88,11 +83,9 @@ export function useDecide(v: ItemPage | null) {
       changed();
       shell.toast(
         given.kind === 'approve'
-          ? spec
-            ? 'Aprobaste el spec: ronin lo mergea y arranca las partes.'
-            : sent.approvedHere
-              ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
-              : `Aprobaste ${w.change.the}.`
+          ? sent.approvedHere
+            ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
+            : `Aprobaste ${w.change.the}.`
           : given.kind === 'merge'
             ? `Mergeaste ${w.change.the}.`
             : `Cerraste ${w.change.the}${sent.issueUrl ? ' y su issue' : ''}.`,
@@ -120,14 +113,7 @@ export function DecidedNote({ id, repo }: { id: string; repo: string }) {
   const done = decided.get(id);
   if (!done?.sending) return null;
 
-  const going =
-    done.kind === 'approve'
-      ? done.spec
-        ? 'Aprobando el spec…'
-        : `Aprobando ${w.change.the}…`
-      : done.kind === 'merge'
-        ? `Mergeando ${w.change.the}…`
-        : `Cerrando ${w.change.the}…`;
+  const going = done.kind === 'approve' ? `Aprobando ${w.change.the}…` : done.kind === 'merge' ? `Mergeando ${w.change.the}…` : `Cerrando ${w.change.the}…`;
   return <div className="decided pending">{going}</div>;
 }
 
@@ -191,7 +177,6 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [decide.focusText]);
-  const spec = isSpecPr(pr);
   const err = p.error ? <p className="bad">{p.error}</p> : null;
   const footer = (keys: string, cls: string, label: string, disabled = false) => (
     <footer>
@@ -233,25 +218,6 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
         </div>
         {err}
         {footer('↵', 'primary', decideAction(v, 'merge')?.label ?? 'Mergear', !sha)}
-      </div>
-    );
-  }
-  // A spec: approving it is the go. ronin merges it and plans the slices on its issue.
-  if (p.kind === 'approve' && spec) {
-    return (
-      <div className="drop ok" role="dialog" aria-label="Aprobar el spec">
-        <div className="dt">
-          Lo apruebas como <b>{me}</b>. ronin lo mergea{pr.isDraft ? ' (lo saca de draft antes)' : ''}, arma el plan en este issue y abre {w.change.a} por
-          parte.
-          {n > 0 && (
-            <p className="warnbox">
-              {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero ronin no{' '}
-              {n === 1 ? 'lo atiende' : 'los atiende'}: un cambio se le pide al compañero, en Archivos.
-            </p>
-          )}
-        </div>
-        {err}
-        {footer('↵', 'ok-solid', 'Aprobar el spec')}
       </div>
     );
   }
@@ -323,11 +289,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           <input type="checkbox" id="dissue" checked={p.closeIssue} onChange={(e) => decide.setP({ ...p, closeIssue: e.target.checked })} />
           <span>
             Cerrar también {w.issue.the} {w.issue.ref(issue)} <kbd>I</kbd>
-            <small>
-              {spec
-                ? 'Si queda abierto, sigue como estaba: se puede volver a pedir el /spec.'
-                : `Si queda abierto, ronin lo bloquea y avisa: se queda sin ${w.change.one} para seguir.`}
-            </small>
+            <small>{`Si queda abierto, ronin lo bloquea y avisa: se queda sin ${w.change.one} para seguir.`}</small>
           </span>
         </label>
       )}

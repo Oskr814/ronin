@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { autoMergeOf, autoMergePrs, importAutoMerge, importSpecStates, setAutoMergeFlag, setSpecPrState, specPrStateOf, specPrStates } from '../pr-flags.js';
+import { autoMergeOf, autoMergePrs, importAutoMerge, setAutoMergeFlag } from '../pr-flags.js';
 
 // What ronin decides about a pull request outside the code contract (#970):
 // its auto-merge and a spec's state, by repo and number, in place of the
@@ -32,47 +32,15 @@ describe.skipIf(!TEST_DATABASE_URL)("a pull request's flags in the model", () =>
     expect(await autoMergeOf(db, REPO, 99)).toBe(false);
   });
 
-  it("keeps a spec's state apart from its auto-merge, and forgets it", async () => {
-    // Arrange
-    await setSpecPrState(db, REPO, 10, 'ready');
-    await setSpecPrState(db, REPO, 20, 'ready');
-
-    // Act
-    await setSpecPrState(db, REPO, 20, 'in-progress');
-    await setSpecPrState(db, REPO, 21, 'ready');
-    await setSpecPrState(db, REPO, 21, null);
-
-    // Assert
-    expect(await specPrStates(db, REPO)).toEqual(
-      new Map([
-        [10, 'ready'],
-        [20, 'in-progress'],
-      ]),
-    );
-    expect(await autoMergeOf(db, REPO, 10)).toBe(true);
-    expect(await specPrStateOf(db, REPO, 21)).toBeNull();
-  });
-
   it('brings what the labels said, never over what the model already decided', async () => {
     // Arrange
     await setAutoMergeFlag(db, REPO, 30, false, null);
-    await setSpecPrState(db, REPO, 31, 'done');
 
     // Act
     await importAutoMerge(db, REPO, [30, 32]);
-    await importSpecStates(
-      db,
-      REPO,
-      new Map([
-        [31, 'ready'],
-        [32, 'blocked'],
-      ]),
-    );
 
     // Assert
     expect(await autoMergeOf(db, REPO, 30)).toBe(false);
     expect(await autoMergeOf(db, REPO, 32)).toBe(true);
-    expect(await specPrStateOf(db, REPO, 31)).toBe('done');
-    expect(await specPrStateOf(db, REPO, 32)).toBe('blocked');
   });
 });

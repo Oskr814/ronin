@@ -13,15 +13,9 @@ import { issueResource, prResource } from '@platform/locks/locks.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 import { FIX_COMMENTS } from '@platform/commands/mentions.js';
 import { recordOwnApproval } from '@platform/state/local-state.js';
-import { specIdFromBranch } from '@domains/model/stack.js';
 import { autoMergeDirect } from './actions.js';
-import { isSpecPr } from './actions/decide.js';
 import { sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { mergeAsPerson } from '@domains/develop/merge.js';
-import { addMessage } from '@domains/spec/store-messages.js';
-import { openSessionOf } from '@domains/spec/store.js';
-import { wake as wakeSpec } from '@domains/spec/lifecycle.js';
-import { conversationUrl } from '@domains/spec/milestones.js';
 
 // What's decided about a PR ronin opened, from its page (#195), as whoever
 // is logged in, through the code contract (#970): merge it, ask ronin for
@@ -242,7 +236,7 @@ function whereOf(body: Record<string, unknown>, files: PrFiles): string {
 }
 
 export function decidable(pr: Pick<Discussion, 'state' | 'isDraft' | 'headRefName'>): boolean {
-  return pr.state === 'OPEN' && (!pr.isDraft || isSpecPr(pr));
+  return pr.state === 'OPEN' && !pr.isDraft;
 }
 
 const PENDING_DECISIONS = ['approve', 'close', 'notes'];
@@ -303,24 +297,6 @@ export async function runDecision(
     return sent;
   }
 
-  // What's asked of a spec from Archivos is one more message of its
-  // conversation (#831).
-  async function toSpec(text: string): Promise<{ url?: string }> {
-    const db = getDb();
-    const issue = specIdFromBranch(pr.headRefName ?? '');
-    const open = issue !== null ? await openSessionOf(db, repo, String(issue)) : null;
-    if (!open) throw new DecisionError('este spec no tiene una conversación abierta en ronin');
-
-    if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
-
-    await addMessage(db, open, { author: session.login, text, status: 'queued' });
-    await wakeSpec(db, open);
-    log.info(`tablero: ${session.login} mandó un ajuste a la conversación del spec ${repo}#${issue}`);
-    const url = conversationUrl(open);
-
-    return url ? { url } : {};
-  }
-
   // Every note, a comment of one review of the person's (one pending review,
   // sent at once); without pending reviews, each a comment on the diff. A
   // review half made goes: it would stay pending, theirs to find.
@@ -363,9 +339,6 @@ export async function runDecision(
         // Theirs, and ronin writes as them: the connection's account is theirs.
         const own = sameIdentity(files.authorRef ?? null, w!.as) && sameIdentity(w!.as, w!.repo.code.actor.identity);
         const sent: { url?: string } = own ? await approveHere(w!, pending, wrote) : await wrote(send(w!, pending, 'approve'));
-        // A spec: the approval is the go — ronin merges it and starts its
-        // slices (discoverAssignedSpecs), no /auto-merge.
-        if (isSpecPr(pr)) return sent;
         // Approved in ronin: merged once ready, by the sweep of what's
         // approved there (no label, #592); tried now, the tick tries again.
         if (own) {
@@ -384,13 +357,11 @@ export async function runDecision(
         const text = textOf(body);
         if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
         const asked = `${whereOf(body, files)}\n\n${text}`;
-        if (isSpecPr(pr)) return toSpec(asked);
         return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
       }
       case 'answer': {
         const text = textOf(body);
         if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
-        if (isSpecPr(pr)) return toSpec(text);
         return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
       }
       case 'notes': {
@@ -402,8 +373,6 @@ export async function runDecision(
         if (!asked.length) return sent;
 
         const text = notesRequest(session.login, asked);
-        // A spec's go to its conversation (#844), like any adjustment of it.
-        if (isSpecPr(pr)) return { ...sent, ...(await toSpec(text)) };
         return { ...sent, ...(await askRonin(repo, target, session.login, 'adjust', text, wake, botLogin)) };
       }
       case 'close': {

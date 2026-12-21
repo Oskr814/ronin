@@ -12,7 +12,7 @@ import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
 import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
 import { checkBase } from '../actions/branches.js';
 import { checkRun, type AskedRun } from '../actions/run-choice.js';
-import { isApproved, isSpecPr, type DecideId } from '../actions/decide.js';
+import { isApproved, type DecideId } from '../actions/decide.js';
 import { runLinkAction } from '../actions/link.js';
 import { runDecision } from '../decision.js';
 import { addDetailComment, expireDetails, refIssue, refNumbers } from '../detail.js';
@@ -22,7 +22,7 @@ import { expireItem } from '../freshness.js';
 import { expireGithub, mergedOnGithub } from '../github.js';
 import { runPendingAction } from '../tracker.js';
 import { NO_ITEM, NO_PR } from '../routes/shared.js';
-import type { Discussion, ItemRef, Wake, WorkItemRef } from '../types.js';
+import type { ItemRef, Wake, WorkItemRef } from '../types.js';
 import { filesContext, itemContext } from './context.js';
 import { actionsOf, mustOffer } from './detail.js';
 
@@ -57,10 +57,10 @@ async function settled(repo: string, pages: string[], action: string, by: string
 }
 
 // The decision as the item's list names it; null for the ones that aren't in it.
-export function listedAs(decision: unknown, pr: Discussion): DecideId | null {
+export function listedAs(decision: unknown): DecideId | null {
   if (decision === 'merge') return 'merge';
   if (decision === 'close') return 'close-pr';
-  if (decision === 'approve') return isSpecPr(pr) ? 'approve-spec' : 'approve';
+  if (decision === 'approve') return 'approve';
 
   return null;
 }
@@ -72,7 +72,7 @@ export async function decideFor(person: Person, id: string, given: Record<string
   mayAct(person, ctx.entry.productRepo);
 
   // Approving, merging and closing are in the item's list (#1081): what it doesn't offer them isn't done.
-  const asked = listedAs(given.decision, ctx.detail.pr);
+  const asked = listedAs(given.decision);
   if (asked) await mustOffer(ctx, viewerOf(person), asked);
 
   const repo = ctx.entry.productRepo;
@@ -126,7 +126,7 @@ const VERDICTS = new Map<unknown, DecideId>([
 async function mustOfferReview(person: Person, id: string, verdict: DecideId): Promise<void> {
   const ctx = await itemContext(person.access, id);
   const pr = ctx?.detail.pr;
-  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || isSpecPr(pr) || (verdict === 'approve' && isApproved(pr))))) return;
+  if (!ctx || !pr || (pr.state === 'OPEN' && (pr.isDraft || (verdict === 'approve' && isApproved(pr))))) return;
 
   await mustOffer(ctx, viewerOf(person), verdict);
 }

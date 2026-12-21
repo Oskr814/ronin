@@ -22,18 +22,7 @@ export { linkPr, LinkError, linkedPrEnded, linkedPrMoved, openLinkedPrs, replace
 export { blockAnswers } from './block-detail.js';
 export { BLOCK_LABELED, GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
-export {
-  autoMergeOf,
-  autoMergePrs,
-  importAutoMerge,
-  importSpecStates,
-  setAutoMergeFlag,
-  setSpecPrState,
-  specPrStateOf,
-  specPrStates,
-  specTaken,
-} from './pr-flags.js';
-export type { SpecPrState } from './pr-flags.js';
+export { autoMergeOf, autoMergePrs, importAutoMerge, setAutoMergeFlag } from './pr-flags.js';
 export { listedProjects, projectById, projectItemId, touchOpened } from './projects/store.js';
 export type { StoredProject } from './projects/store.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';
@@ -45,13 +34,11 @@ export type { PrRelease } from './releases.js';
 export {
   baseBranchFor,
   branchIdOf,
-  issueFromSpecBranch,
   planBranch,
   prsForIssue,
   sliceBranch,
   sliceIndexFromBranch,
   specBranch,
-  specIdFromBranch,
   spikeBranch,
   toStackedPrs,
   workBranchOf,
@@ -85,9 +72,7 @@ export {
   commentOnPr,
   decisionWithoutRule,
   failedChecksOf,
-  markPrReady,
   mergeApprovedPr,
-  mergeSpecPr,
   openPrs,
   openRoninPrs,
   othersOpenThreads,

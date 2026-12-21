@@ -81,7 +81,6 @@ const setPrBody = vi.fn();
 const setRoninStatus = vi.fn();
 const failedChecksOf = vi.fn();
 const othersOpenThreads = vi.fn();
-const mergeSpecPr = vi.fn();
 const issueBody = vi.fn(async (..._args: unknown[]) => '');
 const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
 const repoIssueComments = vi.fn();
@@ -93,8 +92,6 @@ vi.mock('@domains/model/repo-code.js', () => ({
   setRoninStatus: (...args: unknown[]) => setRoninStatus(...args),
   failedChecksOf: (...args: unknown[]) => failedChecksOf(...args),
   othersOpenThreads: (...args: unknown[]) => othersOpenThreads(...args),
-  mergeSpecPr: (...args: unknown[]) => mergeSpecPr(...args),
-  markPrReady: async () => {},
   commentOnPr: async () => {},
 }));
 vi.mock('@domains/model/repo-issues.js', () => ({
@@ -102,24 +99,11 @@ vi.mock('@domains/model/repo-issues.js', () => ({
   setRepoIssueBody: (...args: unknown[]) => setIssueBody(...args),
   repoIssueComments: (...args: unknown[]) => repoIssueComments(...args),
 }));
-const readSpecPrs = vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []);
-const specPathsOfPr = vi.fn();
-// The spec's file on the main branch, without git.
-vi.mock('@domains/spec/spec-content.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  fetchOriginMain: async () => {},
-  readSpecFile: async () => '# El total',
-}));
 // No spec of the specs git (#1141): the issues' specs are in the repo.
 vi.mock('@domains/spec/approve.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   approvedSpecOf: async () => null,
   approvedWaiting: async () => [],
-}));
-vi.mock('@domains/spec/start.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  readSpecPrs: (...args: unknown[]) => readSpecPrs(...args),
-  specPathsOfPr: (...args: unknown[]) => specPathsOfPr(...args),
 }));
 
 // Done-ness lives in the local state now (processed-comments.ts, tested on
@@ -144,19 +128,6 @@ vi.mock('@platform/state/local-state.js', () => ({
   getOwnApprovals: async () => ({}),
   labelsImported: async () => true,
   markLabelsImported: vi.fn(),
-}));
-
-// The spec PRs handed to ronin, and their state, in the model (#970).
-const specFlags = vi.hoisted(() => new Map<number, string>());
-const setSpecPrState = vi.fn(async (_db: unknown, _repo: string, pr: number, state: string | null) => {
-  if (state) specFlags.set(pr, state);
-  else specFlags.delete(pr);
-});
-vi.mock('@domains/model/pr-flags.js', () => ({
-  specPrStates: async () => new Map(specFlags),
-  setSpecPrState: (...args: [unknown, string, number, string | null]) => setSpecPrState(...args),
-  importSpecStates: vi.fn(),
-  specTaken: (state: string | undefined) => state === 'in-progress' || state === 'blocked' || state === 'done',
 }));
 
 const worktreeDirFor = vi.fn();
@@ -386,16 +357,12 @@ vi.mock('./planner-deps.js', async (importOriginal) => ({
 const {
   planIssue,
   trackingIssueOf,
-  discoverAssignedSpecs,
-  trackSpec,
   specPathsOf,
   specPathsOfIssue,
   runScoped,
   runIssueStep,
   finishClosedIssues,
   finishMergedWorks,
-  adoptSpecOrigin,
-  primarySpecPath,
   agentTaskFor,
   needsMoreInfo,
   discoverDelegatedIssues,
@@ -404,7 +371,6 @@ const {
   askedExternalJobs,
   runExternalReviews,
   processSpikeCandidate,
-  renderTrackingIssueBody,
   cycleFirst,
 } = await import('./tick.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
@@ -868,27 +834,6 @@ describe('processTrustedFixCandidate', () => {
   });
 });
 
-describe('renderTrackingIssueBody', () => {
-  it('links spec files against the global default branch when the active repo has no override', async () => {
-    const body = await renderTrackingIssueBody(['docs/ronin/specs/foo.md']);
-
-    expect(body).toContain('https://github.com/contoso/contoso/blob/main/docs/ronin/specs/foo.md');
-  });
-
-  it("links spec files against the active repo's own worktreeBaseRef override, not the global default", async () => {
-    activeRepo.mockReturnValue({
-      productRepo: 'northwind/shoppingcart',
-      productRepoPath: '/tmp/repo',
-      worktreeBasePath: '/tmp/worktrees',
-      worktreeBaseRef: 'origin/develop',
-    });
-
-    const body = await renderTrackingIssueBody(['docs/ronin/specs/foo.md']);
-
-    expect(body).toContain('https://github.com/northwind/shoppingcart/blob/develop/docs/ronin/specs/foo.md');
-  });
-});
-
 // Wiring coverage for the extraction in final review Fix 4: external review
 // used to live inline in tickOneRepo, after an early `return` on an
 // unrelated openRoninPrs failure — untestable on its own, and
@@ -1096,30 +1041,6 @@ describe('runIssueStep', () => {
   });
 });
 
-describe('primarySpecPath — which file is the spec', () => {
-  it("takes a spec folder's spec.md, whatever the order, and otherwise the file under specs/", () => {
-    // Act
-    const folder = primarySpecPath(['docs/ronin/specs/2026-11-24-descuentos/design.md', 'docs/ronin/specs/2026-11-24-descuentos/spec.md']);
-    const single = primarySpecPath(['docs/ronin/notas.md', 'docs/ronin/specs/2026-10-23-direcciones-design.md']);
-
-    // Assert
-    expect(folder).toBe('docs/ronin/specs/2026-11-24-descuentos/spec.md');
-    expect(single).toBe('docs/ronin/specs/2026-10-23-direcciones-design.md');
-  });
-});
-
-describe('adoptSpecOrigin — the issue a /spec came from', () => {
-  it("keeps the person's description and adds the spec's links at the end, without a label (#970)", async () => {
-    issueBody.mockResolvedValueOnce('Quiero guardar varias direcciones.\n');
-    const issue = await adoptSpecOrigin(300, ['docs/ronin/specs/2026-10-23-direcciones-design.md']);
-    expect(issue).toEqual({ number: 300, url: 'https://github.com/contoso/contoso/issues/300' });
-    expect(setIssueBody).toHaveBeenCalledWith(
-      300,
-      'Quiero guardar varias direcciones.\n\n## Spec\n\n- [docs/ronin/specs/2026-10-23-direcciones-design.md](https://github.com/contoso/contoso/blob/main/docs/ronin/specs/2026-10-23-direcciones-design.md)\n',
-    );
-  });
-});
-
 // #508: without quota nothing starts and nothing counts; a run the limit
 // cuts waits the same way.
 describe('without Claude quota', () => {
@@ -1175,160 +1096,9 @@ describe('without Claude quota', () => {
 
     expect(addReaction).not.toHaveBeenCalled();
   });
-
-  it("a spec isn't merged while the quota is out: it waits ready", async () => {
-    // Arrange
-    specFlags.clear();
-    specFlags.set(40, 'ready');
-    readSpecPrs.mockResolvedValueOnce([{ number: 40, state: 'OPEN', isDraft: false, headRefName: 'spec/x' }]);
-    gate.wait = out();
-
-    // Act
-    const started = await discoverAssignedSpecs();
-
-    // Assert
-    expect(started).toEqual([]);
-    expect(readSpecPrs).toHaveBeenLastCalledWith([40]);
-    expect(specFlags.get(40)).toBe('ready');
-  });
-
-  it('takes a spec merged by hand even while the quota is out, without merging it again', async () => {
-    // Arrange
-    specFlags.clear();
-    readSpecPrs.mockResolvedValueOnce([
-      { number: 41, state: 'MERGED', isDraft: false, headRefName: 'ronin/9/spec' },
-      { number: 42, state: 'OPEN', isDraft: true, headRefName: 'ronin/8/spec' },
-    ]);
-    specPathsOfPr.mockRejectedValueOnce(new Error('cut here'));
-    gate.wait = out();
-    setSpecPrState.mockClear();
-
-    // Act
-    await discoverAssignedSpecs([41, 42]);
-
-    // Assert
-    expect(setSpecPrState).toHaveBeenNthCalledWith(1, ingest.db, 'contoso/contoso', 41, 'in-progress');
-    expect(specPathsOfPr).toHaveBeenCalledWith(41);
-    expect(mergeSpecPr).not.toHaveBeenCalled();
-  });
-
-  // #970: which spec PRs were handed to ronin, and whether one already started, is the model's.
-  it("reads nothing on GitHub while no spec is handed to ronin, and never one that's taken", async () => {
-    // Arrange
-    specFlags.clear();
-    specFlags.set(43, 'done');
-    readSpecPrs.mockClear();
-
-    // Act
-    await discoverAssignedSpecs([43]);
-
-    // Assert
-    expect(readSpecPrs).not.toHaveBeenCalled();
-  });
-
-  it('drops the fix tried before the spec and unblocks its work before anything starts, and then plans', async () => {
-    // Arrange
-    specFlags.clear();
-    model.writes.length = 0;
-    gate.wait = null;
-    let before: string[] = [];
-    runAgentTask.mockImplementationOnce(async () => {
-      before = model.writes.map((w) => w.split(' ')[0]!);
-      return 'ok';
-    });
-    const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
-    (model as { workOfChange?: unknown }).workOfChange = { workId: '7', ref, key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' };
-    readSpecPrs.mockResolvedValueOnce([{ number: 45, state: 'MERGED', isDraft: false, headRefName: 'ronin/eng-12/spec' }]);
-    specPathsOfPr.mockResolvedValueOnce(['docs/ronin/specs/a.md']);
-
-    // Act
-    await discoverAssignedSpecs([45]);
-    delete (model as { workOfChange?: unknown }).workOfChange;
-
-    // Assert
-    expect(before).toEqual(['addSpecLinks', 'awaitPlan', 'state', 'claim', 'unblock']);
-    expect(runAgentTask).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'plan', specPaths: ['docs/ronin/specs/a.md'] }));
-    expect(specFlags.get(45)).toBe('done');
-  });
-
-  it('forgets a spec PR handed to ronin that was closed without merging', async () => {
-    // Arrange
-    specFlags.clear();
-    specFlags.set(44, 'ready');
-    readSpecPrs.mockResolvedValueOnce([{ number: 44, state: 'CLOSED', isDraft: false, headRefName: 'ronin/7/spec' }]);
-
-    // Act
-    await discoverAssignedSpecs();
-
-    // Assert
-    expect(specFlags.has(44)).toBe(false);
-  });
 });
 
 // #501, B7c: the issue a merged spec's work goes on.
-describe('trackSpec', () => {
-  beforeEach(() => {
-    model.writes.length = 0;
-    activeRepo.mockReturnValue({ productRepo: 'acme/product', worktreeBaseRef: 'origin/main' });
-  });
-  afterEach(() => {
-    delete (model as { workOfChange?: unknown }).workOfChange;
-  });
-
-  it("takes a Linear work's spec to its work, with the spec's links on its issue there", async () => {
-    const ref = { connectionId: 'conn-linear', kind: 'work', id: 'uuid-12' };
-    (model as { workOfChange?: unknown }).workOfChange = { workId: '7', ref, key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' };
-
-    const tracked = await trackSpec({ number: 41, headRefName: 'ronin/eng-12/spec' }, ['docs/ronin/specs/a.md'], 'El total');
-
-    expect(tracked).toEqual({ task: { number: null, target: ref, branch: 'eng-12', key: 'ENG-12', workId: '7' }, url: 'https://linear.app/x/issue/ENG-12' });
-    expect(model.writes).toEqual([
-      expect.stringMatching(
-        /^addSpecLinks \[object Object\] - \[docs\/ronin\/specs\/a\.md\]\(https:\/\/github\.com\/acme\/product\/blob\/main\/docs\/ronin\/specs\/a\.md\)/,
-      ),
-    ]);
-  });
-
-  it("puts a /spec's GitHub issue in the model as the spec's work (#838)", async () => {
-    trackers.adoptRepoIssue.mockClear();
-
-    const tracked = await trackSpec({ number: 41, headRefName: 'ronin/12/spec' }, ['docs/ronin/specs/a.md'], 'El total');
-
-    expect(tracked.task.number).toBe(12);
-    expect(trackers.adoptRepoIssue).toHaveBeenCalledWith(ingest.db, 'acme/product', 12, { origin: 'spec', by: null });
-  });
-
-  it("makes a spec a person wrote a work of the workspace's tracker, in the model (#838)", async () => {
-    const ref = { connectionId: 'c1', kind: 'work', id: 'acme/product#88' };
-    trackers.createTrackerWork.mockResolvedValueOnce({ id: '9', work: { ref, key: '#88', url: 'https://github.com/acme/product/issues/88' }, created: true });
-
-    const tracked = await trackSpec({ number: 41, headRefName: 'docs/total' }, ['docs/ronin/specs/a.md'], 'El total');
-
-    expect(tracked).toEqual({ task: expect.objectContaining({ number: 88 }), url: 'https://github.com/acme/product/issues/88' });
-    expect(trackers.createTrackerWork).toHaveBeenCalledWith({}, 'acme/product', { title: '[spec] El total', body: expect.any(String) }, 'spec:pr-41', {
-      origin: 'spec',
-      by: null,
-    });
-  });
-
-  it('with Linear, the spec a person wrote is a Linear work', async () => {
-    const ref = { connectionId: 'c2', kind: 'work', id: 'uuid-13' };
-    trackers.repoTracker.mockResolvedValueOnce({ db: {}, connectionId: 'c2', integration: 'linear', issues: {} });
-    trackers.createTrackerWork.mockResolvedValueOnce({ id: '10', work: { ref, key: 'ENG-13', url: 'https://linear.app/x/issue/ENG-13' }, created: true });
-
-    const tracked = await trackSpec({ number: 42, headRefName: 'docs/total' }, ['docs/ronin/specs/a.md'], 'El total');
-
-    expect(tracked).toEqual({ task: { number: null, target: ref, branch: 'eng-13', key: 'ENG-13', workId: '10' }, url: 'https://linear.app/x/issue/ENG-13' });
-    expect(trackers.createTrackerWork).toHaveBeenLastCalledWith(
-      {},
-      'acme/product',
-      expect.objectContaining({ title: '[spec] El total' }),
-      'spec:pr-42',
-      expect.anything(),
-    );
-  });
-});
-
 describe('specPathsOf', () => {
   it('reads the spec files its issue links to, on any base branch', () => {
     const body =

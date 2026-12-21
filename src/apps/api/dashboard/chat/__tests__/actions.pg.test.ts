@@ -102,7 +102,7 @@ const CARDS: Array<[ChatActionName, Record<string, unknown>]> = [
   ['work.delegate', { text: 'Empieza por el cupón' }],
   ['spec.approve', {}],
 ];
-const ON_COMMIT = new Set(['approve', 'approve-spec', 'request-changes', 'merge']);
+const ON_COMMIT = new Set(['approve', 'request-changes', 'merge']);
 
 describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () => {
   let drop: () => Promise<void>;
@@ -471,22 +471,19 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     expect(acts.decideFor).not.toHaveBeenCalled();
   });
 
-  it.each(['pr.approve', 'pr.request-changes', 'pr.merge', 'spec.approve'] as ChatActionName[])(
-    'leaves %s stale when new commits came after it was asked',
-    async (name) => {
-      // Arrange
-      offer(CHAT_ACTION_OF[name]!.action);
-      const card = await asked(name, name === 'pr.request-changes' ? { body: 'Falta un test' } : {});
-      page.head = 'b'.repeat(40);
+  it.each(['pr.approve', 'pr.request-changes', 'pr.merge'] as ChatActionName[])('leaves %s stale when new commits came after it was asked', async (name) => {
+    // Arrange
+    offer(CHAT_ACTION_OF[name]!.action);
+    const card = await asked(name, name === 'pr.request-changes' ? { body: 'Falta un test' } : {});
+    page.head = 'b'.repeat(40);
 
-      // Act
-      const confirmed = await click(card.id, 'confirm');
+    // Act
+    const confirmed = await click(card.id, 'confirm');
 
-      // Assert
-      expect(confirmed).toMatchObject({ status: 409, body: { status: 'stale', error: 'Llegaron commits nuevos desde que se pidió: no se hizo nada.' } });
-      expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
-    },
-  );
+    // Assert
+    expect(confirmed).toMatchObject({ status: 409, body: { status: 'stale', error: 'Llegaron commits nuevos desde que se pidió: no se hizo nada.' } });
+    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+  });
 
   it('does a close or a delegation on a newer commit: they don’t depend on it', async () => {
     // Arrange

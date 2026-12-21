@@ -19,7 +19,7 @@ import { repliesOf, type Replies } from './replies.js';
 // of the list's).
 
 // The ones that act on the commit the person saw: another one, and the card is stale.
-export const ON_COMMIT = new Set(['approve', 'approve-spec', 'request-changes', 'merge']);
+export const ON_COMMIT = new Set(['approve', 'request-changes', 'merge']);
 
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 
@@ -67,8 +67,7 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
   if (!listed) return { ok: false, why: why(row.action) };
 
   const pr = ctx.detail.pr?.number;
-  // Approving a spec of the specs git (#1141): on its page there's no pull request, nor its commit.
-  const onCommit = ON_COMMIT.has(row.action) && !(row.action === 'approve-spec' && listed.opens === 'spec-approve');
+  const onCommit = ON_COMMIT.has(row.action);
   const needsFiles = onCommit || row.action === 'resolve-thread';
   const files = needsFiles ? await filesContext(person.access, row.item) : null;
   if (needsFiles && !files) return { ok: false, why: GONE };

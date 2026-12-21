@@ -40,7 +40,6 @@ import { slowDiscovery, timedPart } from './discovery-timing.js';
 import { host } from '@platform/host/host.js';
 import { install } from '@platform/config/reach.js';
 import { branchOf } from './work.js';
-import { discoverAssignedSpecs, specPrNumbers } from './steps/specs.js';
 import { startApprovedSpecs } from './steps/approved-specs.js';
 import { discoverDelegatedIssues } from './steps/assign.js';
 import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
@@ -55,7 +54,7 @@ import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
 // What the tick exports, from the module of each step.
 export { type Flow, type Scope } from './scope.js';
 export { type TickJob } from './jobs.js';
-export { adoptSpecOrigin, discoverAssignedSpecs, primarySpecPath, renderTrackingIssueBody, specPathsOf, trackSpec } from './steps/specs.js';
+export { specPathsOf } from './steps/specs.js';
 export { agentTaskFor, discoverDelegatedIssues, needsMoreInfo } from './steps/assign.js';
 export { askedExternalJobs, externalReviewJobs, processExternalReviewCandidate, processTrustedFixCandidate, runExternalReviews } from './steps/review.js';
 export { branchOf, nameOf, targetOf, trackingIssueOf } from './work.js';
@@ -142,7 +141,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     'assign',
     async () => {
       justStarted = [
-        ...(personal ? [] : await discoverAssignedSpecs(await specPrNumbers())),
         // Approved in ronin (#1141): asked for, in either mode.
         ...(await startApprovedSpecs()),
         ...(await discoverDelegatedIssues()),
@@ -244,7 +242,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       await part('ingest', () => ingestOutside().catch((error) => log.error('modelo: no se pudo leer lo que cambió en los issues', error)));
       inProgress = await part('inProgress', () => inProgressIssues());
       // Merge in whatever this same run just moved to in-progress
-      // (discoverAssignedSpecs/discoverDelegatedIssues above), so a
+      // (startApprovedSpecs/discoverDelegatedIssues above), so a
       // freshly-assigned issue starts this tick and not the next one.
       // By its branch: a work of another tracker (Linear, its issue synced
       // to GitHub) comes from the model without a number, and the spec that

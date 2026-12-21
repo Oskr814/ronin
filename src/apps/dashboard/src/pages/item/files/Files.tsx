@@ -6,9 +6,7 @@ import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import type { ItemPage } from '../model.js';
-import { isSpecPr } from '@apps/dashboard/src/lib/item.js';
-import { useSpec } from '@apps/dashboard/src/lib/spec.js';
-import { CommentsBar, PrCommentsBar } from './DraftComments.js';
+import { PrCommentsBar } from './DraftComments.js';
 import type { Review } from '../Review.js';
 import { BIG_DIFF_LINES, pendingOf, type PrFile } from './diff.js';
 import { filesCaps, filesKey, reloadFiles, type FilesRead, type PrFiles } from './model.js';
@@ -56,9 +54,6 @@ export interface FilesKeys {
 export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null> }) {
   const w = useWords()(v.item.repo);
   const key = v.item.id;
-  // A spec's PR while its conversation goes on: its Markdown takes comments to ronin (#772).
-  const spec = useSpec(v.item.id, Boolean(v.item.spec)).data?.session;
-  const specOpen = spec && spec.status !== 'closed' && spec.prState === 'open' && canDo(v.item.repo, 'acciones') ? spec.id : null;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [cur, setCur] = useViewState<string | null>(`files:${key}:cur`, null);
   const [fold, setFold] = useViewState<Record<string, boolean>>(`files:${key}:fold`, {});
@@ -86,9 +81,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const api = useFilesApi(key);
   // The PR's companion (#898): what was asked of it, and Archivos keeping it up while it's open.
   const asked = usePrQuestions(key, true).data;
-  // Only where a question can be asked: the PR open, not a draft nor a spec's, and the person allowed.
+  // Only where a question can be asked: the PR open, not a draft, and the person allowed.
   const pr = v.detail?.data?.pr;
-  const companionOn = Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && !isSpecPr(pr) && !specOpen && canDo(v.item.repo, 'acciones'));
+  const companionOn = Boolean(pr && pr.state === 'OPEN' && !pr.isDraft && canDo(v.item.repo, 'acciones'));
   useWatch(key, companionOn);
   // The changes asked of it (part 6). With the questions, what was asked of ronin (#960):
   // counted by file in the tree, listed behind the toolbar's «ronin · N», marked on their lines.
@@ -196,11 +191,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     openComposer: composer.openComposer,
     focus: composer.focus,
     send: composer.send,
-    // On an open PR that isn't a draft (a spec's goes through its review), for whoever may ask ronin.
-    askRonin:
-      canDo(v.item.repo, 'acciones') && v.detail?.data?.pr?.state === 'OPEN' && !v.detail.data.pr.isDraft && !isSpecPr(v.detail.data.pr)
-        ? composer.askRonin
-        : null,
+    // On an open PR that isn't a draft, for whoever may ask ronin.
+    askRonin: canDo(v.item.repo, 'acciones') && v.detail?.data?.pr?.state === 'OPEN' && !v.detail.data.pr.isDraft ? composer.askRonin : null,
     resolve,
     resolvable: Boolean(v.detail?.data?.actions?.some((a) => a.id === 'resolve-thread')),
     deletePending,
@@ -213,12 +205,11 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     setViewed: markViewed,
   };
   // Any other PR the person can comment on: what they select gets the same menu (#796).
-  const notesOn = !specOpen && Boolean(live.askRonin);
+  const notesOn = Boolean(live.askRonin);
   const ctx: FilesCtx = {
     ...live,
     ...calls,
     askRonin: live.askRonin ? calls.askRonin : null,
-    ...(specOpen ? { specSession: specOpen } : {}),
     ...(notesOn ? { notesOn } : {}),
     ...(asked?.length ? { asked } : {}),
     ...(changes?.changes?.length ? { changes: changes.changes } : {}),
@@ -280,7 +271,6 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
               />
             ))}
           </div>
-          {specOpen && <CommentsBar item={v.item.id} session={specOpen} />}
           {notesOn && <PrCommentsBar item={v.item.id} />}
         </div>
         {!isMobile() && (

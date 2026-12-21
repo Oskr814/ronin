@@ -113,11 +113,10 @@ describe('merging, in the list', () => {
     expect([waiting, without].map(Boolean)).toEqual([false, true]);
   });
 
-  it("is not for a spec, nor when it can't be told", async () => {
-    const spec = await merging({ headRefName: 'ronin/12/spec' });
+  it("is not offered when it can't be told", async () => {
     state.fail = true;
     const unknown = await merging();
 
-    expect([spec, unknown]).toEqual([undefined, undefined]);
+    expect(unknown).toBeUndefined();
   });
 });

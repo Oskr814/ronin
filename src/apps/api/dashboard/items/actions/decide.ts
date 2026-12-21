@@ -1,4 +1,3 @@
-import { specIdFromBranch } from '@domains/model/stack.js';
 import type { MergeReadiness } from '@domains/develop/merge.js';
 import { sameIdentity, type IdentityRef } from '@platform/integrations/contract/common.js';
 import type { Discussion, ListedAction } from '../types.js';
@@ -8,7 +7,7 @@ import type { Discussion, ListedAction } from '../types.js';
 // like the rest, so the page, what runs it and the chat go by the same rules.
 // Running them is decision.ts and files-actions.ts.
 
-export type DecideId = 'approve' | 'approve-spec' | 'request-changes' | 'merge' | 'close-pr' | 'resolve-thread' | 'reply-comment';
+export type DecideId = 'approve' | 'request-changes' | 'merge' | 'close-pr' | 'resolve-thread' | 'reply-comment';
 
 export interface ActionPerson {
   // With the repo's `acciones` permission.
@@ -19,11 +18,6 @@ export interface ActionPerson {
   // The account ronin writes with: theirs too in a personal install.
   ronin: IdentityRef | null;
 }
-
-// A spec ronin wrote (/spec), on any tracker: its branch is
-// ronin/<issue>/spec, with the work's key for one that isn't GitHub's
-// (ronin/eng-12/spec).
-export const isSpecPr = (pr: Pick<Discussion, 'headRefName'>) => specIdFromBranch(pr.headRefName ?? '') !== null;
 
 const isOwn = (pr: Discussion, person: ActionPerson) => sameIdentity(pr.authorRef ?? null, person.identity);
 
@@ -51,14 +45,9 @@ export function refusalOf(id: DecideId, pr: Discussion, person: ActionPerson, ex
     return pr.comments.length || pr.reviews?.some((r) => r.body) || pr.threads?.length ? null : 'El pull request no tiene comentarios que responder.';
   if (exploration) return 'Una exploración se aprueba desde sus fichas.';
 
-  const spec = isSpecPr(pr);
-  if (id === 'approve-spec' && !spec) return 'El pull request no es un spec.';
-  if ((id === 'approve' || id === 'request-changes') && spec)
-    return 'El pull request es un spec: se aprueba como spec, y los cambios se piden en su conversación.';
-  if (id === 'merge' && spec) return 'El pull request es un spec: al aprobarlo, ronin lo mergea.';
-  if (pr.isDraft && !spec) return 'El pull request todavía es un borrador.';
-  if ((id === 'approve' || id === 'approve-spec') && !canApprove(pr, person)) return 'No puedes aprobar tu propio pull request.';
-  if ((id === 'approve' || id === 'approve-spec') && isApproved(pr)) return 'El pull request ya está aprobado.';
+  if (pr.isDraft) return 'El pull request todavía es un borrador.';
+  if (id === 'approve' && !canApprove(pr, person)) return 'No puedes aprobar tu propio pull request.';
+  if (id === 'approve' && isApproved(pr)) return 'El pull request ya está aprobado.';
   if (id === 'request-changes' && isOwn(pr, person)) return 'No puedes pedir cambios en tu propio pull request.';
   if (id === 'merge' && !merge?.ready) return merge?.why ?? 'Todavía no se sabe si el pull request está listo para mergear.';
 
@@ -69,7 +58,6 @@ type Written = Pick<ListedAction, 'label' | 'command' | 'help' | 'text'>;
 
 const WRITTEN: Record<DecideId, Written> = {
   approve: { label: 'Aprobar', command: 'aprobar', help: 'Queda tu aprobación, con tu revisión pendiente si la hay.' },
-  'approve-spec': { label: 'Aprobar el spec', command: 'aprobar el spec', help: 'ronin lo mergea y empieza sus partes.' },
   'request-changes': {
     label: 'Pedir cambios',
     command: 'pedir cambios',
@@ -87,7 +75,7 @@ const WRITTEN: Record<DecideId, Written> = {
   'reply-comment': { label: 'Publicar', command: 'responder', help: 'Las respuestas salen a tu nombre.' },
 };
 
-const ORDER: DecideId[] = ['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment'];
+const ORDER: DecideId[] = ['approve', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment'];
 
 // Approving asks ronin for the merge too, but for one that can't be merged.
 function helpOf(id: DecideId, pr: Discussion): string {
