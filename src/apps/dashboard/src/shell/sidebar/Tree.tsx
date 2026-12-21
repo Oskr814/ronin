@@ -116,6 +116,18 @@ export function Tree() {
     ...(tracker?.queues ?? []).flatMap((queue) => queue.issues.map((issue) => trackerItemId(queue, issue))),
     ...projects.flatMap((p) => [p.id, ...p.issues.map((i) => i.item)]),
   ]);
+  // Corriendo ahora with nothing running (#1237): said as En cola says it, not as a search that found nothing.
+  if (S.filter === 'running' && !q && !xpls.length && !snap.items.some(shown))
+    return (
+      <div className="tree" id="tree">
+        <div className="grp">
+          <span>Agentes trabajando</span>
+          <span className="n">0</span>
+        </div>
+        <div className="grp-empty">Ningún agente trabajando ahora.</div>
+      </div>
+    );
+
   return (
     <div className="tree" id="tree">
       {S.filter !== 'running' && <Following q={q} />}

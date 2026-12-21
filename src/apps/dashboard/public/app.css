@@ -14662,3 +14662,44 @@ table.fdiff tr.inctx.flash td {
     flex: none;
   }
 }
+/* On a phone (#1237). */
+/* A proposed title that doesn't fit ends in «…», not cut mid-word. */
+.reu-ti {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reu-ti:focus {
+  text-overflow: clip;
+}
+@media (max-width: 760px) {
+  /* Volver stays over what goes by under it: the meeting's bar to approve. */
+  .back {
+    z-index: 4;
+  }
+  /* That bar, short: what it creates, and its two buttons side by side. */
+  .reu-approve {
+    row-gap: var(--s-2);
+  }
+  .reu-approve .sum {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .reu-approve .sum small {
+    display: none;
+  }
+  .reu-approve .btn-s {
+    flex: 1;
+  }
+  /* Terminar la revisión: the title on its line, who and on what under it. */
+  .rpanel header {
+    flex-wrap: wrap;
+  }
+  .rpanel header h2 {
+    white-space: nowrap;
+  }
+  .rpanel header .m {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

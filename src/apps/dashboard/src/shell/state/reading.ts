@@ -43,6 +43,8 @@ async function readDetail(id: string): Promise<ItemDetail> {
     const path = itemPath(id);
     if (S.sel === id && location.pathname !== path && !path.startsWith('/exploraciones/')) history.replaceState(null, '', `${path}${location.search}`);
   }
+  // Another tracker's work known by its key (a part's page, #1237): its title, for the tab and Volver.
+  if (extra && !doc && d.work?.title) extra.title = d.work.title;
   return d;
 }
 export const detailQuery = (id: string) => ({ queryKey: detailKey(id), queryFn: () => readDetail(id), staleTime: DETAIL_EVERY_MS });

@@ -292,6 +292,23 @@ describe('the shell, in React', () => {
     expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
   });
 
+  // #1237: a part's issue, which the list doesn't have, known by its key until its page reads it.
+  it("titles another tracker's work the list doesn't have with the title its page read, not its key", async () => {
+    snap = { ...SNAP, workspaces: { current: 'tienda', list: [{ slug: 'tienda', name: 'Tienda', repos: ['acme/tienda'] }] } };
+    const listed = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input).endsWith('/api/items/tienda%2FENG-40/detail')
+        ? new Response(JSON.stringify({ work: { tracker: 'Linear', key: 'ENG-40', title: 'Guardar la fecha límite', body: '', url: '', status: 'open' } }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : listed(input, init),
+    );
+
+    await open('/tienda/issues/ENG-40');
+
+    await waitFor(() => expect(document.querySelector('#back')?.textContent).toBe('Guardar la fecha límite'));
+  });
+
   // #662: a workspace whose slug changed; a link with the old one opens the work, at the path it has now.
   it("opens another tracker's work from a link with its workspace's old slug, at its path now", async () => {
     const work = {
@@ -338,6 +355,16 @@ describe('the shell, in React', () => {
     fireEvent.click(container.querySelectorAll('.open-n')[1]);
     await waitFor(() => expect(location.pathname).toBe('/acme/web/issues/77'));
     expect(page()).toBe('item');
+  });
+
+  it('says no agent is working in Corriendo ahora when nothing runs, as En cola says it (#1237)', async () => {
+    snap = { ...SNAP, items: ITEMS.map((item) => ({ ...item, status: item.status === 'running' ? 'open' : item.status })) };
+    const { container } = await open('/');
+
+    fireEvent.click(screen.getByText('Corriendo ahora'));
+
+    expect(container.querySelector('.tree .grp')?.textContent).toBe('Agentes trabajando0');
+    expect(container.querySelector('.tree .grp-empty')?.textContent).toBe('Ningún agente trabajando ahora.');
   });
 
   it('lists what the person follows atop the sidebar, opens it and stops following it', async () => {
