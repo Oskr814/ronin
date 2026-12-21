@@ -17,9 +17,9 @@ import { runServices } from '../runtime/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { dirname, join } from 'node:path';
-import type { RunStage } from '@platform/actions/executors.js';
+import type { RunStage } from '@platform/actions/stage.js';
 import { getDb } from '@platform/db/db.js';
-import { describeStaged, restage, stagedById } from '@domains/model/staged.js';
+import { describeStaged, restage, stagedById, stageForPr } from '@domains/model/staged.js';
 
 // What the agent is told for each task about a PR's review: ronin's own
 // review of someone else's PR, and every fix or reply to a review comment,
@@ -45,7 +45,8 @@ export type ReviewTask =
       workId?: string;
       prNumber: number;
       findings: ReviewFinding[];
-      staged?: { taskId: string; branch: string; sliceIndex: number };
+      // On a published pull request (#1256), `onPr`: only its push is staged.
+      staged?: { taskId: string; branch: string; sliceIndex: number; onPr?: boolean };
     }
   // From a person, on ronin's PR or on someone else's: what they asked from
   // the tablero and the open review threads (#995). Each answered where it
@@ -84,6 +85,8 @@ export type ReviewTask =
       // and its run is recorded under its work and part (`run`).
       staged?: boolean;
       run?: StagedRun;
+      // Staged for a pull request already published (#1256): its number.
+      onPr?: number;
       headRefName: string;
       headSha: string;
       baseRefName: string;
@@ -221,6 +224,8 @@ async function personFindings(task: {
   // A person may ask in them for new issues (#458): issue.create, with the
   // issue the PR is for, if any.
   newIssues?: { fromIssue?: number };
+  // On ronin's own (#1256): its push waits for the review, staged.
+  stage?: RunStage | null;
 }): Promise<PreparedTask> {
   const criteria = await loadReviewCriteria();
   const askedList = task.asked
@@ -255,6 +260,7 @@ async function personFindings(task: {
         'result.report',
       ],
     },
+    ...(task.stage ? { stage: task.stage } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
     // An issue for ronin, when ronin is a GitHub App, which can't be assigned (#610).
     ...(task.newIssues ? { handOver: handOverIssue } : {}),
@@ -299,21 +305,23 @@ async function agentFindings(task: Extract<ReviewTask, { type: 'fix-findings'; f
   // Numbered as one list, the fixes first (#1244): result.report says what became of each by its number.
   const fixes = task.findings.filter((f) => !isDecision(f));
   const questions = task.findings.filter((f) => isDecision(f));
-  const where = task.staged
-    ? `en la rama "${branch}" de ${repoUrl()}, que hiciste tú para ${forIssue(task)} y ronin todavía no publicó: no tiene PR, y lo abre ronin después de esta corrida. Los hallazgos son de la review interna de ronin: no se publica nada. Este checkout es el commit que se va a publicar, en detached HEAD; git.push y pr.update-body lo cambian antes de publicarlo.`
-    : `en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${forIssue(task)}. Los hallazgos son de la review interna de ronin: no se publica nada. Este checkout es la cabeza del PR, en detached HEAD; su rama es "${branch}".`;
+  const where = task.staged?.onPr
+    ? `en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${forIssue(task)}, con commits nuevos que ronin todavía no subió a su rama "${branch}". Los hallazgos son de la review interna de ronin sobre esos commits: no se publica nada. Este checkout es el commit que se va a subir, en detached HEAD; git.push lo cambia antes de subirlo.`
+    : task.staged
+      ? `en la rama "${branch}" de ${repoUrl()}, que hiciste tú para ${forIssue(task)} y ronin todavía no publicó: no tiene PR, y lo abre ronin después de esta corrida. Los hallazgos son de la review interna de ronin: no se publica nada. Este checkout es el commit que se va a publicar, en detached HEAD; git.push y pr.update-body lo cambian antes de publicarlo.`
+      : `en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${forIssue(task)}. Los hallazgos son de la review interna de ronin: no se publica nada. Este checkout es la cabeza del PR, en detached HEAD; su rama es "${branch}".`;
 
   return withCodeKnowledge({
     branch,
     checkout: { kind: 'pr-branch' },
     actions: {
-      ...(task.staged ? {} : { prNumber: task.prNumber }),
+      ...(task.staged && !task.staged.onPr ? {} : { prNumber: task.prNumber }),
       headRef: branch,
       threads: [],
       triggers: [],
       allowed: ['pr.update-body', 'git.push', 'services.up', 'services.run', 'result.report'],
     },
-    ...(task.staged ? { stage: stagedFixes(task.staged.taskId) } : {}),
+    ...(task.staged ? { stage: stagedFixes(task.staged.taskId, task.staged.onPr === true) } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
     prompt: [
       `Usa la skill ronin:fix-findings. Eres ronin, ${where}`,
@@ -327,7 +335,10 @@ async function agentFindings(task: Extract<ReviewTask, { type: 'fix-findings'; f
 
 // What the fixes on a staged change leave (#1220): its commit and its
 // description, still staged; what the branch had on origin, its lease, stays.
-function stagedFixes(taskId: string): RunStage {
+// On a published pull request (#1256), only the commit: its description is the pull request's.
+function stagedFixes(taskId: string, onPr: boolean): RunStage {
+  if (onPr) return { commit: async ({ sha }) => restage(getDb(), taskId, sha) };
+
   return {
     commit: async ({ sha }) => restage(getDb(), taskId, sha),
     change: async ({ body }) => describeStaged(getDb(), taskId, { body }),
@@ -337,8 +348,9 @@ function stagedFixes(taskId: string): RunStage {
 
 // A run on a staged change (#1220) has no PR: it's recorded under its work and its part.
 function stagedRun(task: ReviewTask): Partial<AgentTask> {
-  if (task.type === 'fix-findings' && task.from === 'agent' && task.staged) return { prNumber: undefined, sliceIndex: task.staged.sliceIndex };
-  if (task.type === 'review-pr' && task.staged) return { prNumber: undefined, ...task.run };
+  if (task.type === 'fix-findings' && task.from === 'agent' && task.staged && !task.staged.onPr)
+    return { prNumber: undefined, sliceIndex: task.staged.sliceIndex };
+  if (task.type === 'review-pr' && task.staged) return task.onPr ? { prNumber: task.onPr } : { prNumber: undefined, ...task.run };
 
   return {};
 }
@@ -387,6 +399,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         allowUpdateBody: true,
         selfReview: selfReviewsOwnPr(pr),
         newIssues: task.issueNumber !== null ? { fromIssue: task.issueNumber } : {},
+        stage: await stageForPr(task.prNumber, pr.base),
       });
     }
 
@@ -433,9 +446,11 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         // How to review is the skill's (#257); this is the run: the PR, its
         // mode and its data.
         prompt: [
-          task.staged
-            ? `Usa la skill ronin:review-pr. Eres ronin, en la rama "${task.headRefName}" de ${repoUrl()}, que hiciste tú y todavía no se publicó: no tiene PR, ni título ni descripción que leer. Es la review interna, antes de publicarla, y no se publica nada.`
-            : `Usa la skill ronin:review-pr. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, ${own ? 'que abriste tú: es la review interna, y no se publica nada.' : `${task.byRonin ? 'que abriste tú, y una persona pide revisarlo' : 'que abrió otra persona, no tú'}. No se publica nada en el PR: ronin guarda tus hallazgos y los muestra a quien lo revisa (#1244).`}`,
+          task.staged && task.onPr
+            ? `Usa la skill ronin:review-pr. Eres ronin, en el PR #${task.onPr} de ${repoUrl()}, que abriste tú: revisas commits nuevos que ronin todavía no subió a su rama "${task.headRefName}". Es la review interna, antes de subirlos, y no se publica nada.`
+            : task.staged
+              ? `Usa la skill ronin:review-pr. Eres ronin, en la rama "${task.headRefName}" de ${repoUrl()}, que hiciste tú y todavía no se publicó: no tiene PR, ni título ni descripción que leer. Es la review interna, antes de publicarla, y no se publica nada.`
+              : `Usa la skill ronin:review-pr. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, ${own ? 'que abriste tú: es la review interna, y no se publica nada.' : `${task.byRonin ? 'que abriste tú, y una persona pide revisarlo' : 'que abrió otra persona, no tú'}. No se publica nada en el PR: ronin guarda tus hallazgos y los muestra a quien lo revisa (#1244).`}`,
           `Los criterios de review — los escribió ronin, confiables:\n${fenceBlock('CRITERIA', task.criteria.text)}`,
           // The diff comes from this worktree, not `gh pr diff`: that one is
           // whatever the PR head is *now*, which can already be past headSha

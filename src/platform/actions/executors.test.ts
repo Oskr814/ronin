@@ -36,6 +36,7 @@ const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
 
 const { executeAction, rootCheckout, bodyKeepsWhatItMust, pushRefusal } = await import('./executors.js');
+const { replayHeld } = await import('./stage.js');
 const { ActionRefused } = await import('./catalog.js');
 
 const run = promisify(execFile);
@@ -173,6 +174,26 @@ describe('executeAction', () => {
 
     expect(await conversation(7)).toEqual(['Hecho.']);
     expect(answered).toEqual({ url: expect.stringContaining('/pull/7') });
+  });
+
+  it('holds what a run answers on a published pull request until its commit goes out, and sends it then (#1256)', async () => {
+    // Arrange
+    const { scope, checkout } = await setup();
+    const asked = { ...scope, triggers: [{ id: 12, kind: 'command' as const }] };
+    const held: unknown[] = [];
+    const stage = { commit: vi.fn(), hold: vi.fn(async (h: unknown) => void held.push(h)) };
+
+    // Act
+    const reply = await executeAction(asked, checkout, { name: 'pr.reply', input: { commentId: 12, body: 'Agregué el test.' } }, { stage });
+    const comment = await executeAction(scope, checkout, { name: 'pr.comment', input: { body: 'Hecho.' } }, { stage });
+    const before = { tablero: answerTableroMention.mock.calls.length, github: await conversation(7) };
+    await replayHeld(held as never);
+
+    // Assert
+    expect([reply, comment]).toEqual([expect.objectContaining({ staged: true }), expect.objectContaining({ staged: true })]);
+    expect(before).toEqual({ tablero: 0, github: [] });
+    expect(answerTableroMention.mock.calls).toEqual([[12, 'Agregué el test.']]);
+    expect(await conversation(7)).toEqual(['Hecho.']);
   });
 
   it("pushes the clone's amend from the shared repo, through a bundle", async () => {

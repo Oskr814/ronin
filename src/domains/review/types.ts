@@ -92,6 +92,8 @@ export interface ReviewCandidate {
   // the part its run is recorded under, since it has no PR.
   staged?: boolean;
   run?: StagedRun;
+  // A staged commit for a pull request ronin already published (#1256): its number.
+  onPr?: number;
 }
 
 // Who a run on a staged change is for (#1220): its work and its part.

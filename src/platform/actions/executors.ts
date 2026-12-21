@@ -12,6 +12,7 @@ import type { TechnicalProposal } from '../agents/scope.js';
 import { queueLinearAssignment } from '../linear/linear-assign.js';
 import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
+import type { RunStage } from './stage.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
 import { pushTarget } from './push-target.js';
 import { githubWeb } from '@platform/integrations/github/web.js';
@@ -125,19 +126,6 @@ export type RunPropose = (proposal: TechnicalProposal) => Promise<void>;
 // integration, with the line that ties it to the work on top, and written
 // in the model.
 export type RunOpenChange = (input: { title: string; body: string }) => Promise<{ number: number; url: string }>;
-
-// A change ronin publishes itself, once it's reviewed (#1220): git.push
-// leaves the commit in ronin's repo (stagedRef) and pr.create its title and
-// description, and neither goes to the repository. `change` is false while
-// there's no commit to open it on.
-export interface RunStage {
-  commit(input: { sha: string; branch: string; lease: string | null }): Promise<void>;
-  // Its title and description; only the description, from pr.update-body.
-  change(input: { title?: string; body: string }): Promise<boolean>;
-  // The description it has, for pr.update-body: in a run that fixes what
-  // the review found on it, before it's published.
-  body?(): Promise<string | null>;
-}
 
 // Where ronin's repo keeps a staged commit, by the branch it goes to.
 export const stagedRef = (branch: string) => `refs/ronin/staged/${branch}`;
@@ -291,6 +279,13 @@ export async function executeAction(
   action: ValidAction,
   { services, app, knowledge, tasks, propose, openChange, stage, comment, handOver }: RunTools = {},
 ): Promise<ActionResult> {
+  // What it answers on a published pull request waits for its commit (#1256).
+  if (stage?.hold && (action.name === 'pr.reply' || action.name === 'pr.comment' || action.name === 'pr.resolve-thread')) {
+    await stage.hold({ action, prNumber: prNumberOf(scope), triggers: scope.triggers });
+    // tone: keep, an answer to the agent.
+    return { staged: true, note: 'sale cuando ronin suba tu commit al pull request, después de revisarlo' };
+  }
+
   switch (action.name) {
     case 'pr.reply': {
       // A request from the tablero (#446) is answered there, not on GitHub.
@@ -324,7 +319,7 @@ export async function executeAction(
     }
     case 'pr.update-body': {
       // Staged (#1220): the description ronin opens it with.
-      if (stage) {
+      if (stage?.change) {
         const current = await stage.body?.();
         // tone: keep, an answer to the agent.
         if (current === null || current === undefined) throw new ActionRefused('esta corrida todavía no tiene un PR que describir');
@@ -343,7 +338,7 @@ export async function executeAction(
     case 'pr.create': {
       const pr = scope.pr!;
       // Staged (#1220): ronin opens it when it publishes the commit.
-      if (stage) {
+      if (stage?.change) {
         // tone: keep, an answer to the agent.
         if (!(await stage.change({ title: action.input.title, body: action.input.body }))) throw new ActionRefused('primero sube el commit con git.push');
         // tone: keep, an answer to the agent.
@@ -422,6 +417,8 @@ export async function executeAction(
       if (stage) {
         await rootGit(checkout.repo, ['update-ref', stagedRef(branch), sha]);
         await stage.commit({ sha, branch, lease: scope.push?.mode === 'branch' ? scope.push.remoteSha : scope.startSha! });
+        // tone: keep, an answer to the agent.
+        if (!stage.change) return { sha, staged: true, note: 'ronin lo sube al pull request después de revisarlo, al terminar la corrida' };
         return { sha, staged: true, note: 'ronin sube la rama cuando la publique, al terminar la corrida' };
       }
       // Leased on the commit the run started from: if someone pushed to the

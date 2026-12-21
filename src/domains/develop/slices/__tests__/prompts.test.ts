@@ -22,6 +22,7 @@ const openChange = vi.fn();
 const stageCommit = vi.fn(async (..._args: unknown[]) => {});
 const stageChange = vi.fn(async (..._args: unknown[]) => true);
 vi.mock('@domains/model/staged.js', () => ({
+  stageForPr: async () => null,
   stageCommit: (...args: unknown[]) => stageCommit(...args),
   stageChange: (...args: unknown[]) => stageChange(...args),
 }));
@@ -170,7 +171,7 @@ describe('sliceTask — implementing with the skill (#257)', () => {
 
     // Act
     await slice.stage!.commit({ sha: 'a1', branch: 'ronin/228/slice-1', lease: null });
-    await slice.stage!.change({ title: 'Slice 1', body: 'Cuerpo' });
+    await slice.stage!.change!({ title: 'Slice 1', body: 'Cuerpo' });
     await fix.stage!.commit({ sha: 'b2', branch: 'ronin/229/slice-1', lease: null });
 
     // Assert
