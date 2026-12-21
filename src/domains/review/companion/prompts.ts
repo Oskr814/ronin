@@ -37,6 +37,7 @@ export function opening(o: Opening): string {
 const MAX_FILES = 20_000;
 
 // `focus`: what the person asked to look at above all, in the chat (#1149, part 3).
+// `findings: false`: ronin's own PR, whose findings its internal review leaves (#1244).
 export function presentText(o: {
   headSha: string;
   cloneAt: string | null;
@@ -44,6 +45,7 @@ export function presentText(o: {
   diff: string;
   resumed: boolean;
   focus?: string | null;
+  findings?: boolean;
 }): string {
   const stale =
     o.cloneAt && !o.cloneAt.startsWith(o.headSha) && !o.headSha.startsWith(o.cloneAt)
@@ -57,8 +59,10 @@ export function presentText(o: {
       : 'Lo escribió otra persona: es tu lectura del cambio, sin atribuirle intenciones al autor que el código o la descripción no digan.',
     `Sus ${o.files.length} archivos, todos:\n\`\`\`\n${clip(o.files.map((f) => `${f.path} (${f.status}, +${f.additions} −${f.deletions})`).join('\n'), MAX_FILES)}\n\`\`\``,
     `El diff, con el número de cada línea antes y después (puede venir recortado: lee del clon lo que falte):\n\`\`\`\n${clip(o.diff, MAX_DIFF)}\n\`\`\``,
-    'Hasta 8 hallazgos, de lo más grave a lo más leve (`bug`, `risk`, `behavior`, `decision`, `assumption`, `shortcut`), cada uno sobre sus líneas del diff, con el trozo exacto de la primera en `snippet` y una frase corta.',
-    o.focus
+    o.findings === false
+      ? 'Esta vez sin hallazgos: los deja la review interna de ronin. `findings` va vacío.'
+      : 'Hasta 8 hallazgos, de lo más grave a lo más leve (`bug`, `risk`, `behavior`, `decision`, `assumption`, `shortcut`), cada uno sobre sus líneas del diff, con el trozo exacto de la primera en `snippet` y una frase corta.',
+    o.focus && o.findings !== false
       ? `La persona pidió fijarse sobre todo en: ${o.focus.replace(/\s+/g, ' ').trim()}. Busca primero ahí, sin dejar fuera algo grave de otra parte, y marca con \`"focus": true\` los hallazgos que tienen que ver con eso. Si nada de eso merece un hallazgo, no lo inventes.`
       : '',
     `Responde solo con el objeto JSON de la skill, sin nada antes ni después. No cambies archivos.${stale}`,

@@ -1,4 +1,4 @@
-import type { FindingType, FindingSeverity, ReviewFinding, Scenario, FindingOrigin, ExternalReviewOutput } from './types.js';
+import type { FindingType, FindingSeverity, ReviewKind, ReviewFinding, Scenario, FindingOrigin, ExternalReviewOutput } from './types.js';
 
 // Contract between the external-review agent and the supervisor: the agent
 // writes one JSON object of this shape, the supervisor validates it here and
@@ -18,6 +18,7 @@ export const FINDINGS_JSON_CONTRACT = `{
       "startLine": 120,                  // optional, for a multi-line range (max 10 lines for a replace suggestion)
       "type": "bug" | "decision" | "improvement",
       "severity": "critical" | "important" | "minor",
+      "kind": "bug" | "risk" | "behavior" | "decision" | "assumption" | "shortcut",   // what it is for whoever reviews it in ronin
       "category": "short free text, e.g. Concurrencia",
       "title": "the consequence, not the mechanism, in one sentence (max 90 chars)",
       "origin": { "kind": "new" | "worsened" | "preexisting", "note": "one line: what the PR changed about it (required for worsened and preexisting)" },
@@ -72,6 +73,7 @@ const MAX_SUGGESTION_SPAN = 10;
 
 const TYPES: readonly FindingType[] = ['bug', 'decision', 'improvement'];
 const SEVERITIES: readonly FindingSeverity[] = ['critical', 'important', 'minor'];
+const KINDS: readonly ReviewKind[] = ['bug', 'risk', 'behavior', 'decision', 'assumption', 'shortcut'];
 
 class InvalidField extends Error {}
 
@@ -154,6 +156,8 @@ function parseFinding(raw: unknown, mentionIds: Set<number>, allowVerified: bool
     // A problem the PR found but did not touch is context, not a reason to
     // block it — whatever the agent proposed.
     severity: origin?.kind === 'preexisting' ? 'minor' : oneOf(raw.severity, SEVERITIES, 'severity'),
+    // Lenient: one without it, or with another, is told by its type (kindOfReview).
+    ...(KINDS.includes(raw.kind as ReviewKind) ? { kind: raw.kind as ReviewKind } : {}),
     category: str(raw.category, 'category', LIMITS.category),
     title: str(raw.title, 'title', LIMITS.title),
     ...(origin != null ? { origin } : {}),

@@ -124,6 +124,11 @@ export type FindingType = 'bug' | 'decision' | 'improvement';
 
 export type FindingSeverity = 'critical' | 'important' | 'minor';
 
+// What a finding is for whoever reviews it in ronin (#1244): the kinds of
+// the tablero's findings (findings/types.ts), without «covered». The type
+// and severity above say what ronin publishes or fixes; this, how it's shown.
+export type ReviewKind = 'bug' | 'risk' | 'behavior' | 'decision' | 'assumption' | 'shortcut';
+
 // Whether the PR brought the problem in. It is the first thing a reader
 // needs to accept or dismiss a finding, so it is a field, not prose.
 export type FindingOrigin = 'new' | 'worsened' | 'preexisting';
@@ -146,6 +151,8 @@ export interface ReviewFinding {
   startLine?: number;
   type: FindingType;
   severity: FindingSeverity;
+  // Absent in a review written before #1244: kindOfReview derives it.
+  kind?: ReviewKind;
   category: string;
   title: string;
   origin?: { kind: FindingOrigin; note?: string };

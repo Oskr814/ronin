@@ -22,13 +22,21 @@ export interface StagedChange {
   body: string | null;
   closes: boolean;
   // Its internal review, done on this commit (#1220): null until it ran.
-  review: { sha: string; failed: boolean; note: string } | null;
+  // `findings`: what it left open for a person (#1244), the review domain's Findings.
+  review: StagedReview | null;
   // Its presentation, on the commit the review ended on: what Archivos
   // shows (the review domain's Presentation), or why it couldn't be made.
   presentation: StagedPresentation | null;
 }
 
 export type StagedPresentation = { data: unknown } | { error: string };
+
+export interface StagedReview {
+  sha: string;
+  failed: boolean;
+  note: string;
+  findings?: unknown[];
+}
 
 async function taskIdOf(db: Db, repo: string, target: WorkTarget, index: number): Promise<string> {
   const work = await lookupWork(db, repo, target);
@@ -84,10 +92,17 @@ export async function restage(db: Db, taskId: string, sha: string): Promise<void
 }
 
 // What its internal review ended on, and what the pull request's status will say.
-export async function markStagedReview(db: Db, taskId: string, review: { sha: string; failed: boolean; note: string }): Promise<void> {
+export async function markStagedReview(db: Db, taskId: string, review: StagedReview): Promise<void> {
   await db
     .updateTable('staged_changes')
-    .set({ reviewed_sha: review.sha, review_failed: review.failed, review_note: review.note, presentation: null, updated_at: sql`now()` })
+    .set({
+      reviewed_sha: review.sha,
+      review_failed: review.failed,
+      review_note: review.note,
+      review_findings: review.findings?.length ? JSON.stringify(review.findings) : null,
+      presentation: null,
+      updated_at: sql`now()`,
+    })
     .where('task_id', '=', taskId)
     .execute();
 }
@@ -131,7 +146,15 @@ function fromRow(r: Row): StagedChange {
     title: r.title,
     body: r.body,
     closes: r.closes,
-    review: r.reviewed_sha === null ? null : { sha: r.reviewed_sha, failed: r.review_failed, note: r.review_note ?? '' },
+    review:
+      r.reviewed_sha === null
+        ? null
+        : {
+            sha: r.reviewed_sha,
+            failed: r.review_failed,
+            note: r.review_note ?? '',
+            ...(Array.isArray(r.review_findings) && r.review_findings.length ? { findings: r.review_findings as unknown[] } : {}),
+          },
     presentation: (r.presentation as StagedPresentation | null) ?? null,
   };
 }

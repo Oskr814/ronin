@@ -47,7 +47,9 @@ vi.mock('./approved-specs.js', () => ({ approvedSpecOfIssue: async () => ({}) })
 
 const presentStaged = vi.fn(async (..._args: unknown[]) => {});
 const keepStagedPresentation = vi.fn(async (..._args: unknown[]) => {});
+const keepStagedFindings = vi.fn(async (..._args: unknown[]) => {});
 vi.mock('@domains/review/present/staged.js', () => ({
+  keepStagedFindings: (...args: unknown[]) => keepStagedFindings(...args),
   presentStaged: (...args: unknown[]) => presentStaged(...args),
   keepStagedPresentation: (...args: unknown[]) => keepStagedPresentation(...args),
 }));
@@ -177,10 +179,10 @@ describe('publishing what a run staged (#1220)', () => {
     expect(presentOwnPr).not.toHaveBeenCalled();
   });
 
-  it('opens one whose presentation could not be made, and asks for it then, as before', async () => {
+  it('opens one whose presentation could not be made, keeps what its review left, and asks for it then, as before', async () => {
     // Arrange
     const { staged } = await setup();
-    const review = { sha: staged.sha, failed: false, note: 'Sin hallazgos para atender' };
+    const review = { sha: staged.sha, failed: false, note: 'Sin hallazgos para atender', findings: [{ path: 'a.ts', from: 1, to: 1, kind: 'decision' }] };
 
     // Act
     const done = await publishStaged(ISSUE, { ...staged, review, presentation: { error: 'el agente no respondió' } });
@@ -188,6 +190,7 @@ describe('publishing what a run staged (#1220)', () => {
     // Assert
     expect(done).toBe(true);
     expect(keepStagedPresentation).not.toHaveBeenCalled();
+    expect(keepStagedFindings).toHaveBeenCalledWith(52, expect.objectContaining({ review }));
     expect(presentOwnPr).toHaveBeenCalledWith(52, staged.sha);
   });
 
