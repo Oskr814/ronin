@@ -180,7 +180,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   const err = p.error ? <p className="bad">{p.error}</p> : null;
   const footer = (keys: string, cls: string, label: string, disabled = false) => (
     <footer>
-      <span className="m">
+      <span className="m kbd-hint">
         <kbd>{keys}</kbd> {p.kind === 'close' ? 'cierra' : 'confirma'} · <kbd>Esc</kbd>
       </span>
       <button className="btn-s" onClick={decide.close}>

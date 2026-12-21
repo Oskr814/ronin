@@ -49,7 +49,7 @@ export function Lightbox({
         <b>{f.id}</b>
         <span className="m">{f.titulo}</span>
         {f.antes.length > 1 && (
-          <span className="m keys">
+          <span className="m keys kbd-hint">
             <kbd>←</kbd> <kbd>→</kbd> otra captura del antes
           </span>
         )}

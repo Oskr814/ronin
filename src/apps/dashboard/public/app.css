@@ -14766,3 +14766,11 @@ table.fdiff tr.inctx.flash td {
     height: 100%;
   }
 }
+/* A screen that's touched (#1237): no keyboard shortcuts, nor the hints that tell them. */
+@media (pointer: coarse) {
+  kbd,
+  .kbd-hint,
+  .doctabs .keys {
+    display: none;
+  }
+}

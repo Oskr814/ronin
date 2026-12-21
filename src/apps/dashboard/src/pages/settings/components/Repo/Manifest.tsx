@@ -251,7 +251,9 @@ export function ManifestCard({ r }: { r: Repo }) {
             {view.error ? (
               <span className="bad">{view.error}</span>
             ) : (
-              <span>Ctrl+Enter lo guarda. Las previews que ya están arriba siguen con el anterior.</span>
+              <span>
+                <span className="kbd-hint">Ctrl+Enter lo guarda. </span>Las previews que ya están arriba siguen con el anterior.
+              </span>
             )}
             <button className="btn-s" onClick={() => setView(null)}>
               Cancelar

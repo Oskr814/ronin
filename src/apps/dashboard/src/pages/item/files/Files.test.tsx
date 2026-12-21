@@ -249,6 +249,19 @@ describe('Archivos, its tree (#1077)', () => {
 });
 
 describe('Archivos', () => {
+  it('on a touch screen, the comment box says no keyboard shortcut (#1237)', async () => {
+    // Arrange
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    show(person());
+    await screen.findByText('0 / 2 vistos');
+
+    // Act
+    fireEvent.click(document.querySelectorAll('.fcard')[0].querySelectorAll('tr.ln.add td.fl')[0]);
+
+    // Assert
+    expect(document.getElementById('fcbox')?.getAttribute('placeholder')).toMatch(/^Comentario como [^.]+\.$/);
+  });
+
   it('comments a range of lines at once, with a suggestion', async () => {
     show(person());
     await screen.findByText('0 / 2 vistos');
