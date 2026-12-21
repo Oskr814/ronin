@@ -33,6 +33,10 @@ export interface PlannedIssue {
   app?: string;
   // The spec's first message: what the interview said.
   start?: string;
+  // The tracker's type (#1260): the one asked for, or the default one,
+  // shown on the card when the tracker has more than one. `asked`: the
+  // person said it, and it goes with the issue.
+  type?: { id: string; name: string; asked: boolean };
 }
 
 export type WorkspaceChecked = { ok: true; headSha: null; repos: string[]; issues: PlannedIssue[] } | { ok: false; why: string };
@@ -47,6 +51,28 @@ interface AskedIssue {
   spec?: boolean;
   app?: string;
   start?: string;
+  type?: string;
+}
+
+// Without case or accents: «historia» is JIRA's «Historia».
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+
+// The type the chat asked for, by name, among the tracker's (#1260); the
+// default when none was asked and there's a choice.
+async function typeOf(asked: AskedIssue, repo: string): Promise<PlannedIssue['type'] | string> {
+  const tracker = await otherTracker(repo);
+  const types = (await tracker?.issues.workTypes?.()) ?? [];
+  if (!asked.type) {
+    const fallback = types.length > 1 ? types.find((t) => t.default) : undefined;
+
+    return fallback ? { id: fallback.id, name: fallback.name, asked: false } : undefined;
+  }
+  if (!types.length) return `«${asked.title}»: en ${repo} los issues no tienen tipo; pídelo sin \`type\`.`;
+
+  const found = types.find((t) => plain(t.name) === plain(asked.type!) || t.id === asked.type);
+  if (!found) return `«${asked.title}»: no hay un tipo «${asked.type}»; los que hay: ${types.map((t) => t.name).join(', ')}.`;
+
+  return { id: found.id, name: found.name, asked: true };
 }
 
 async function planned(asked: AskedIssue, entries: RepoEntry[], may: string[]): Promise<PlannedIssue | string> {
@@ -69,7 +95,18 @@ async function planned(asked: AskedIssue, entries: RepoEntry[], may: string[]): 
     throw error;
   }
 
-  return { entry, title: asked.title, body: asked.body, spec: Boolean(asked.spec), ...(app ? { app } : {}), ...(asked.start ? { start: asked.start } : {}) };
+  const type = await typeOf(asked, repo);
+  if (typeof type === 'string') return type;
+
+  return {
+    entry,
+    title: asked.title,
+    body: asked.body,
+    spec: Boolean(asked.spec),
+    ...(app ? { app } : {}),
+    ...(asked.start ? { start: asked.start } : {}),
+    ...(type ? { type } : {}),
+  };
 }
 
 export async function checkWorkspaceAction(row: ChatAction, person: Person, db: Db = getDb()): Promise<WorkspaceChecked> {
@@ -156,7 +193,11 @@ async function plannedCard(db: Db, repos: string[], issues: PlannedIssue[]): Pro
   const term = await termOf(db, issues);
   const where = repos.length > 1;
   const value = issues
-    .map((issue, i) => [`**${issues.length > 1 ? `${i + 1}. ` : ''}${issue.title}**${where ? ` · ${issue.entry.productRepo}` : ''}`, issue.body].join('\n\n'))
+    .map((issue, i) => {
+      const tags = [...(issue.type ? [issue.type.name] : []), ...(where ? [issue.entry.productRepo] : [])].map((t) => ` · ${t}`).join('');
+
+      return [`**${issues.length > 1 ? `${i + 1}. ` : ''}${issue.title}**${tags}`, issue.body].join('\n\n');
+    })
     .join('\n\n---\n\n');
   const specs = issues.filter((i) => i.spec).map((i) => `Al crear «${i.title}», ronin empieza su spec${i.app ? ` en ${i.app}` : ''}.`);
 
@@ -250,6 +291,7 @@ async function createIssues(person: Person, row: ChatAction, issues: PlannedIssu
           after: issue.spec ? 'spec' : 'none',
           key: keyOf(row, index),
           ...(issue.app ? { app: issue.app } : {}),
+          ...(issue.type?.asked ? { type: issue.type.id } : {}),
         };
         const created = await createIssueFor(person.session, issue.entry, raw, wake, since);
         one = { index, id: created.id, ref: refOf(created), title: issue.title, url: created.url };
