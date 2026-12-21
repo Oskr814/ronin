@@ -179,6 +179,9 @@ const summaryOf = (attended: number) =>
 
 const NOT_RUN = 'La review interna no corrió: se puede pedir de nuevo desde el tablero';
 
+// On a published pull request while ronin reviews what it'll push (#1256).
+export const REVIEWING_STAGED = 'Revisando antes de subir los cambios…';
+
 // The internal review of a change ronin staged and hasn't published
 // (#1220): the same review, on its commit in ronin's repo, and the fixes in
 // the branch's workshop, which resumes the conversation of the run that
@@ -195,6 +198,8 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
     // On a published pull request (#1256): only what came after what it has,
     // with the findings it shows, to say which ones the new commits fixed.
     const onPr = staged.prNumber;
+    // Its pull request says so meanwhile, on what it has now.
+    if (onPr && staged.lease) await setReviewStatus(onPr, 'pending', REVIEWING_STAGED, { sha: staged.lease, context: STATUS_CONTEXT });
     const since = onPr && staged.lease ? await availableSha(staged.lease) : undefined;
     const known =
       onPr && since ? await knownAt({ baseRefName: staged.base, headSha: staged.sha }, { repo: activeRepo().productRepo, pr: onPr, headSha: staged.sha }) : [];

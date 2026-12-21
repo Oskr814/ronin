@@ -1070,6 +1070,8 @@ export interface StagedChangesTable {
   // the findings the review of the new commits said they fixed.
   pr_number: number | null;
   review_resolved: ColumnType<unknown, string | null | undefined, string | null>;
+  // What the run answered on the pull request, sent once the commit is on it.
+  held: ColumnType<unknown, string | null | undefined, string | null>;
   staged_at: Created;
   updated_at: Stamp;
 }

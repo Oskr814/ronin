@@ -53,6 +53,11 @@ vi.mock('@domains/review/present/staged.js', () => ({
   presentStaged: (...args: unknown[]) => presentStaged(...args),
   keepStagedPresentation: (...args: unknown[]) => keepStagedPresentation(...args),
 }));
+const replayHeld = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('@platform/actions/stage.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  replayHeld: (...args: unknown[]) => replayHeld(...args),
+}));
 const followUp = vi.fn(async (_db: unknown, a: { said: { fixed: string[] } }) => ({ fixed: a.said.fixed, still: [] }));
 vi.mock('@domains/review/findings/store.js', () => ({ followUp: (db: unknown, a: { said: { fixed: string[] } }) => followUp(db, a) }));
 const presentOwnPr = vi.fn(async (..._args: unknown[]) => {});
@@ -129,7 +134,8 @@ describe('publishing what a run staged (#1220)', () => {
     const base = await git(repoPath, 'rev-parse', 'HEAD');
     await git(repoPath, 'push', '-q', 'origin', `${base}:refs/heads/ronin/9/slice-1`);
     const review = { sha, failed: false, note: 'Sin hallazgos para atender', resolved: ['k1'] };
-    const onPr = { ...staged, title: null, body: null, lease: base, prNumber: 52, review };
+    const answer = { action: { name: 'pr.comment' as const, input: { body: 'Hecho.' } }, prNumber: 52, triggers: [] };
+    const onPr = { ...staged, title: null, body: null, lease: base, prNumber: 52, review, held: [answer] };
 
     // Act
     const done = await publishStaged(ISSUE, onPr);
@@ -142,6 +148,7 @@ describe('publishing what a run staged (#1220)', () => {
     expect(keepStagedFindings).toHaveBeenCalledWith(52, onPr);
     expect(followUp).toHaveBeenCalledWith({}, expect.objectContaining({ pr: 52, headSha: sha, said: { fixed: ['k1'], still: [] } }));
     expect(presentOwnPr).toHaveBeenCalledWith(52, sha);
+    expect(replayHeld).toHaveBeenCalledWith([answer]);
     expect(dropStaged).toHaveBeenCalledWith({}, '41');
   });
 

@@ -1,5 +1,5 @@
 import { sql } from 'kysely';
-import type { RunStage } from '@platform/actions/executors.js';
+import { replayHeld, type HeldAnswer, type RunStage } from '@platform/actions/stage.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import type { WorkTarget } from './types.js';
@@ -30,8 +30,10 @@ export interface StagedChange {
   // shows (the review domain's Presentation), or why it couldn't be made.
   presentation: StagedPresentation | null;
   // A commit for a pull request already published (#1256): its number.
-  // ronin pushes it there, reviewed, and opens nothing.
+  // ronin pushes it there, reviewed, and opens nothing; then what its runs
+  // answered on it (`held`) goes out.
   prNumber: number | null;
+  held?: HeldAnswer[];
 }
 
 export type StagedPresentation = { data: unknown } | { error: string };
@@ -98,16 +100,58 @@ export async function stageOnPr(
 // The push of a run on a pull request ronin published (#1256), staged
 // for the review before it goes out: null when the pull request is no
 // task's, and the run pushes as before.
+// What it answers there waits with the commit; with no commit by the end
+// of the run, it goes out then.
 export async function stageForPr(prNumber: number, base: string): Promise<RunStage | null> {
   const repo = activeRepo().productRepo;
-  if (!(await taskOfPr(getDb(), repo, prNumber))) return null;
+  const taskId = await taskOfPr(getDb(), repo, prNumber);
+  if (!taskId) return null;
+
+  let pending: HeldAnswer[] = [];
+  let committed = false;
+  const keep = async () => {
+    if (!pending.length) return;
+    await holdOnStaged(getDb(), taskId, pending);
+    pending = [];
+  };
 
   return {
     commit: async (c) => {
       // tone: keep, an answer to the agent.
       if (!(await stageOnPr(getDb(), repo, prNumber, { ...c, base }))) throw new Error(`el pull request #${prNumber} ya no es de un trabajo`);
+      committed = true;
+      await keep();
+    },
+    hold: async (answer) => {
+      pending.push(answer);
+      if (committed) await keep();
+    },
+    finish: async () => {
+      if (committed || !pending.length) return;
+      const answers = pending;
+      pending = [];
+      await replayHeld(answers);
     },
   };
+}
+
+// Answers of a run, after the ones already held.
+async function holdOnStaged(db: Db, taskId: string, answers: HeldAnswer[]): Promise<void> {
+  await db
+    .updateTable('staged_changes')
+    .set({ held: sql`coalesce(held, '[]'::jsonb) || ${JSON.stringify(answers)}::jsonb`, updated_at: sql`now()` })
+    .where('task_id', '=', taskId)
+    .execute();
+}
+
+// Whether a commit waits to go out to this pull request.
+export async function stagedOnPr(db: Db, repo: string, prNumber: number): Promise<boolean> {
+  const taskId = await taskOfPr(db, repo, prNumber);
+  if (!taskId) return false;
+
+  const row = await db.selectFrom('staged_changes').select('task_id').where('task_id', '=', taskId).where('pr_number', '=', prNumber).executeTakeFirst();
+
+  return Boolean(row);
 }
 
 // The task whose change a pull request of the repository is.
@@ -215,6 +259,7 @@ function fromRow(r: Row): StagedChange {
           },
     presentation: (r.presentation as StagedPresentation | null) ?? null,
     prNumber: r.pr_number,
+    ...(Array.isArray(r.held) && r.held.length ? { held: r.held as HeldAnswer[] } : {}),
   };
 }
 

@@ -12,6 +12,7 @@ import type { TechnicalProposal } from '../agents/scope.js';
 import { queueLinearAssignment } from '../linear/linear-assign.js';
 import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
+import type { RunStage } from './stage.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
 import { pushTarget } from './push-target.js';
 import { githubWeb } from '@platform/integrations/github/web.js';
@@ -125,20 +126,6 @@ export type RunPropose = (proposal: TechnicalProposal) => Promise<void>;
 // integration, with the line that ties it to the work on top, and written
 // in the model.
 export type RunOpenChange = (input: { title: string; body: string }) => Promise<{ number: number; url: string }>;
-
-// A change ronin publishes itself, once it's reviewed (#1220): git.push
-// leaves the commit in ronin's repo (stagedRef) and pr.create its title and
-// description, and neither goes to the repository. `change` is false while
-// there's no commit to open it on. Without `change`, a commit for a pull
-// request already published (#1256): only the push waits for the review.
-export interface RunStage {
-  commit(input: { sha: string; branch: string; lease: string | null }): Promise<void>;
-  // Its title and description; only the description, from pr.update-body.
-  change?(input: { title?: string; body: string }): Promise<boolean>;
-  // The description it has, for pr.update-body: in a run that fixes what
-  // the review found on it, before it's published.
-  body?(): Promise<string | null>;
-}
 
 // Where ronin's repo keeps a staged commit, by the branch it goes to.
 export const stagedRef = (branch: string) => `refs/ronin/staged/${branch}`;
@@ -292,6 +279,13 @@ export async function executeAction(
   action: ValidAction,
   { services, app, knowledge, tasks, propose, openChange, stage, comment, handOver }: RunTools = {},
 ): Promise<ActionResult> {
+  // What it answers on a published pull request waits for its commit (#1256).
+  if (stage?.hold && (action.name === 'pr.reply' || action.name === 'pr.comment' || action.name === 'pr.resolve-thread')) {
+    await stage.hold({ action, prNumber: prNumberOf(scope), triggers: scope.triggers });
+    // tone: keep, an answer to the agent.
+    return { staged: true, note: 'sale cuando ronin suba tu commit al pull request, después de revisarlo' };
+  }
+
   switch (action.name) {
     case 'pr.reply': {
       // A request from the tablero (#446) is answered there, not on GitHub.

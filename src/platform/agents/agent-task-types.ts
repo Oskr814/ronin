@@ -1,5 +1,6 @@
 import type { ActionInput, RunScope } from '../actions/catalog.js';
-import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunStage, RunTasks } from '../actions/executors.js';
+import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
+import type { RunStage } from '../actions/stage.js';
 import type { AgentUser } from './agent-user.js';
 
 // What a feature hands agent-task.ts to run: where it runs, its prompt and

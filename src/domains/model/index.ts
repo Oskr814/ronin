@@ -99,6 +99,7 @@ export {
   stageChange,
   stageCommit,
   stageForPr,
+  stagedOnPr,
   stagedById,
   stagedFor,
   stagedOf,

@@ -17,7 +17,7 @@ import { runServices } from '../runtime/services.js';
 import { withCodeKnowledge } from '../knowledge/code.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { dirname, join } from 'node:path';
-import type { RunStage } from '@platform/actions/executors.js';
+import type { RunStage } from '@platform/actions/stage.js';
 import { getDb } from '@platform/db/db.js';
 import { describeStaged, restage, stagedById, stageForPr } from '@domains/model/staged.js';
 
