@@ -13936,8 +13936,10 @@ select.cv-pill {
   gap: var(--s-2);
   align-items: center;
 }
-/* What a send or a discard is doing: the spinner beside its words, on their line. */
-.ftool .cmt-acts .busy {
+/* What a send or a discard is doing (files/components/Busy.tsx): the spinner
+   beside its words, on their line, in Archivos' bar, the chat's and the box
+   that sends them. */
+.busy {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -13946,8 +13948,33 @@ select.cv-pill {
   font-size: 12.5px;
   white-space: nowrap;
 }
-.ftool .cmt-acts .busy .dot.live {
+.busy .dot.live {
   margin: 0;
+}
+/* In a box's foot, where the buttons were, not on a line of its own. */
+.dfoot > .busy {
+  flex-basis: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+/* What's done with the unsent ones, and back to the whole PR (Volver): one
+   row, as tall as a touch, even on a phone. */
+.ftool .cmt-end {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+}
+/* What failed gives way first, cut with «…». */
+.ftool .cmt-end .cmt-acts,
+.ftool .cmt-acts .bad {
+  min-width: 0;
+}
+.ftool .cmt-acts > .btn-s,
+.ftool .cmt-end > .btn-s {
+  min-height: 36px;
+  white-space: nowrap;
 }
 .ftool .cmt-acts .bad {
   max-width: 28ch;

@@ -57,6 +57,8 @@ let presentation: unknown = null;
 // What was asked of the PR's companion, and the changes it made (#898).
 let questions: unknown[] = [];
 let changes: unknown[] = [];
+// Whose the unsent ones are: nobody's, unless a test says.
+let owner: string | null = null;
 // The PR's commits, and the unsent ones (#946): one, without a menu, unless a test says.
 const ONE_COMMIT = { commits: [{ sha: 'a'.repeat(40), subject: 'Ordenar la lista', author: 'beto-dev', date: at }], unsent: [], more: false };
 let commits: unknown = ONE_COMMIT;
@@ -72,6 +74,7 @@ beforeEach(() => {
   asked = [];
   questions = [];
   changes = [];
+  owner = null;
   setChatRefs('acme/tienda#50', []);
   keepDraft('acme/tienda#50', '');
   mine = { viewed: [], review: null };
@@ -89,7 +92,7 @@ beforeEach(() => {
       if (url.includes('/commits/files')) return json({ files: COMMIT_FILES[new URL(url, 'http://x').searchParams.get('ref') ?? ''] ?? [] });
       // The PR's companion (#898): Archivos says it's open, and what was asked of it.
       if (url.endsWith('/files/watch')) return json({ ok: true });
-      if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner: null, kept: null });
+      if (url.endsWith('/changes') && (!init?.method || init.method === 'GET')) return json({ changes, actions: [], owner, kept: null });
       if (url.endsWith('/files/questions') && (!init?.method || init.method === 'GET')) return json({ questions });
       if (url.endsWith('/changes') && init?.method === 'POST') {
         posted.push([url, JSON.parse(String(init.body ?? 'null'))]);
@@ -1064,16 +1067,21 @@ describe('Archivos, with the files far from the view', () => {
     COMMIT_FILES.unsent = [
       { path: 'web/src/Lista.tsx', status: 'modified', additions: 1, deletions: 1, patch: '@@ -3,1 +3,1 @@\n-const c = 4;\n+const c = 5;' },
     ];
+    owner = 'carla-dev';
     show(itemRead({ item: { id: 'acme/tienda#50', number: 50, kind: 'pr' }, detail: ready, doc: 'files', me: 'carla-dev' }));
     const ahead = await screen.findByRole('button', { name: '↑1' });
 
     // Act
     fireEvent.click(ahead);
     const opened = await screen.findByText('Sin enviar · 1');
-    fireEvent.keyDown(document, { key: 'Escape' });
+    const end = [...document.querySelectorAll('.ftool .cmt-end button')].map((b) => b.textContent);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
 
     // Assert
     expect(ahead.title).toBe('Ver el cambio sin enviar');
     expect(opened).toBeTruthy();
+    expect(end).toEqual(['Descartar', 'Enviar…', 'Volver']);
+    expect(await screen.findByText('0 / 2 vistos')).toBeTruthy();
+    expect(screen.queryByText('Sin enviar · 1')).toBeNull();
   });
 });

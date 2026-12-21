@@ -12,7 +12,7 @@ import { chooseCommit, placeOf, rangeCommits, UNSENT, useCommitFiles, type Commi
 // where a comment goes; the unsent ones aren't on GitHub.
 // One bar on top (#1028), the toolbar's, which stays while scrolling: the
 // menu, the one before and after, what it is, what's done with the unsent
-// ones, and back to the whole PR (✕ or Esc).
+// ones, and back to the whole PR (Volver or Esc).
 
 const asDraft = (f: { path: string; status: string; additions: number; deletions: number; patch?: string }): DraftFile => ({
   path: f.path,
@@ -41,9 +41,10 @@ function CommitNav({ item, view, refName }: { item: SnapshotItem; view: CommitsV
 
     return () => document.removeEventListener('keydown', key);
   }, [item.id]);
+  // A word, not ✕: as tall as the buttons beside it (#1262).
   const back = (
-    <button type="button" className="btn-s ico" title="Ver todos los commits (Esc)" aria-label="Ver todos los commits" onClick={() => go(null)}>
-      ✕
+    <button type="button" className="btn-s" title="Ver todos los commits (Esc)" onClick={() => go(null)}>
+      Volver
     </button>
   );
 
@@ -52,8 +53,10 @@ function CommitNav({ item, view, refName }: { item: SnapshotItem; view: CommitsV
     return (
       <>
         <span className="sp" title={`No están en ${w.change.the}: no se comentan.`} />
-        <UnsentActions item={item.id} repo={item.repo} />
-        {back}
+        <span className="cmt-end">
+          <UnsentActions item={item.id} repo={item.repo} />
+          {back}
+        </span>
       </>
     );
 
@@ -65,7 +68,7 @@ function CommitNav({ item, view, refName }: { item: SnapshotItem; view: CommitsV
         <span className="subj" title="Para comentar, en «Todos los commits».">
           {since.length === 1 ? '1 commit' : `${since.length} commits`}
         </span>
-        {back}
+        <span className="cmt-end">{back}</span>
       </>
     );
 
@@ -97,8 +100,10 @@ function CommitNav({ item, view, refName }: { item: SnapshotItem; view: CommitsV
       >
         {subject}
       </span>
-      {unsentOne && <UnsentActions item={item.id} repo={item.repo} />}
-      {back}
+      <span className="cmt-end">
+        {unsentOne && <UnsentActions item={item.id} repo={item.repo} />}
+        {back}
+      </span>
     </>
   );
 }
