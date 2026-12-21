@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
-import { capabilitiesOfRepo, itemOf } from './items.js';
+import { capabilitiesOfRepo, itemOf, withPagePreview } from './items.js';
 import { S, type Item } from './store.js';
 
 // A slice's PR opened on its own page (openSlice) is an item of S.extra, not
@@ -32,6 +32,50 @@ describe('itemOf', () => {
     ]);
 
     expect(itemOf(snap, slicePr.id)).toBe(slicePr);
+  });
+});
+
+// A part's tracker issue (#1002), opened from its project: the snapshot
+// doesn't list it, and its page reads its PR. Invented key.
+const partIssue = {
+  id: 'tienda/PROJ-12',
+  repo: REPO,
+  key: 'PROJ-12',
+  kind: 'issue',
+  title: 'PROJ-12',
+  status: 'open',
+  runs: 0,
+  listed: false,
+} as unknown as Item;
+
+describe('withPagePreview', () => {
+  it("gives a part's issue the preview of the PR its page read", () => {
+    // Arrange
+    const snap = snapWith([preview]);
+
+    // Act
+    const item = withPagePreview(partIssue, snap, 601);
+
+    // Assert
+    expect(item.preview).toEqual(preview);
+    expect(item.id).toBe(partIssue.id);
+    expect(withPagePreview(partIssue, snap, 601)).toBe(item);
+  });
+
+  it('leaves it as it is without a PR read, without a preview of that PR, or with its own', () => {
+    // Arrange
+    const snap = snapWith([{ ...preview, prNumber: 600 }]);
+    const own = { ...partIssue, preview: { ...preview, prNumber: 599 } } as unknown as Item;
+
+    // Act
+    const unread = withPagePreview(partIssue, snap, undefined);
+    const other = withPagePreview(partIssue, snap, 601);
+    const kept = withPagePreview(own, snapWith([preview]), 601);
+
+    // Assert
+    expect(unread).toBe(partIssue);
+    expect(other).toBe(partIssue);
+    expect(kept).toBe(own);
   });
 });
 
