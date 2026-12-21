@@ -251,7 +251,7 @@ export function CommentsBar({ item, session }: { item: string; session: string }
         para ronin, en {files.size === 1 ? [...files][0] : 'el borrador'}
       </span>
       <span className="end">
-        <span className="m">
+        <span className="m kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>
         </span>
         <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
@@ -324,7 +324,7 @@ export function PrCommentsBar({ item }: { item: string }) {
         para tu review{toRonin ? `, ${toRonin === 1 ? 'uno' : toRonin} para ronin` : ''}
       </span>
       <span className="end">
-        <span className="m">
+        <span className="m kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>
         </span>
         <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>

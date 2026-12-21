@@ -5,6 +5,8 @@ export const DAY_MS = 24 * 60 * 60_000;
 export const pct = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
 export const isMobile = () => matchMedia('(max-width: 760px)').matches;
+// A screen that's touched, where the keyboard's shortcuts don't apply (#1237).
+export const isTouch = () => typeof matchMedia === 'function' && Boolean(matchMedia('(pointer: coarse)')?.matches);
 
 // A moment, and its time of day, as app.js writes them.
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' }) : '');

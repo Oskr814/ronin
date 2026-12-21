@@ -1,6 +1,7 @@
 import { useMarkdown, useSession } from '@apps/dashboard/src/shell/hooks.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { addChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
+import { isTouch } from '@apps/dashboard/src/lib/format.js';
 import type { PrFile } from '../diff.js';
 import type { FilesCtx } from '../types.js';
 import { filesCaps } from '../model.js';
@@ -103,7 +104,7 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
           id="fcbox"
           ref={ctx.box}
           rows={4}
-          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} como ${session.me}. Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : canReview ? 'empieza una revisión' : 'lo envía'}.`}
+          placeholder={`${c.reply ? 'Respuesta' : 'Comentario'} como ${session.me}.${isTouch() ? '' : ` Ctrl+Enter ${c.edit ? 'lo guarda' : ctx.review ? 'lo suma a tu revisión' : canReview ? 'empieza una revisión' : 'lo envía'}.`}`}
           value={c.text}
           onChange={(e) => ctx.setComp({ ...c, text: e.target.value })}
           onKeyDown={(e) => {
