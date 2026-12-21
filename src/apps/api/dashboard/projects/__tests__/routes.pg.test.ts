@@ -123,11 +123,20 @@ describe.skipIf(!TEST_DATABASE_URL)('the project routes', () => {
       children: [child('p2', 'PROJ-13', false), child('p1', 'PROJ-12', true), child('s', 'PROJ-11', false, [pr(42, 'open'), pr(41, 'merged')])],
     };
     const saved = await saveProject(db!, { workspaceId: workspace, repo: REPO }, tracker.epic);
-    const project = (await db!.insertInto('projects').values({ workspace_id: workspace, repo: REPO }).returning('id').executeTakeFirstOrThrow()).id;
+    const project = (await db!.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow())
+      .id;
     const work = (
       await db!
         .insertInto('works')
-        .values({ workspace_id: workspace, project_id: project, title: 'Checkout en un paso', origin: 'spec', state: 'in_review', key: 'PROJ-11' })
+        .values({
+          workspace_id: workspace,
+          project_id: project,
+          title: 'Checkout en un paso',
+          origin: 'spec',
+          state: 'in_review',
+          key: 'PROJ-11',
+          options: '{}',
+        })
         .returning('id')
         .executeTakeFirstOrThrow()
     ).id;
