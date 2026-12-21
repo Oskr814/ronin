@@ -3,10 +3,10 @@ import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
 import type { TurnResult } from '@platform/integrations/contract/agent.js';
 import type { Access } from '@domains/access/types.js';
-import { chatActionNews, startChatActions, WAITING, type ChatActions } from '@domains/chat/actions/session.js';
+import { chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
 import { getChatAction, type ChatAction } from '@domains/chat/actions/store.js';
 import { SpecConversation, type SpecAgent } from '@domains/spec/conversation.js';
-import { createSession, listMessages, type SpecSession } from '@domains/spec/store.js';
+import { createSession, type SpecSession } from '@domains/spec/store.js';
 import { fakeOps, newSession } from '@domains/spec/__tests__/conversation-helpers.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
@@ -18,7 +18,6 @@ import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
 const REPO = 'northwind/shoppingcart';
 const ISSUE = `${REPO}#12`;
-const PR = `${REPO}#27`;
 const HEAD = 'b'.repeat(40);
 const ANA = 'persona';
 let db: Db | null = null;
@@ -199,38 +198,6 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
 
     return Promise.all(rows.map(async (r) => (await getChatAction(db!, r.id))!));
   };
-
-  it('leaves Aprobar el spec as a card in the issue’s conversation, and confirming it approves as the button does', async () => {
-    // Arrange
-    const heard: Array<Record<string, unknown>> = [];
-    const agent = new ActingAgent([asking('spec.approve', heard), async () => {}]);
-    const conversation = conversationOf(agent);
-    await write('Está bien así: apruébalo');
-
-    // Act
-    await conversation.turn();
-    const [card] = await cardsOf();
-    const pending = card!.status;
-    const confirmed = await click(card!.id, 'confirm');
-    await write('¿Ya quedó?');
-    await conversation.turn();
-
-    // Assert
-    const answer = (await listMessages(db!, session.id)).find((m) => m.author === 'ronin')!;
-    expect(heard).toEqual([{ ok: true, status: 'waiting', done: false, message: WAITING }]);
-    expect(pending).toBe('pending');
-    expect(card).toMatchObject({ item: PR, action: 'approve-spec', askedBy: ANA, headSha: HEAD, messageN: null, spec: { session: session.id, n: answer.n } });
-    expect(card!.card?.title).toBe('Aprobar el spec del pull request #27');
-    expect(confirmed).toMatchObject({ status: 200, body: { status: 'done', spec: { session: session.id, after: answer.n } } });
-    expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ session: { login: ANA, token: 't' } }),
-      PR,
-      { decision: 'approve', headSha: HEAD },
-      undefined,
-    );
-    expect(agent.asked[0]).toContain('`spec.approve`');
-    expect(agent.asked[1]).toContain('La tarjeta «Aprobar el spec del pull request #27» se confirmó y se hizo.');
-  });
 
   it('refuses it when who wrote has no permission any more, and leaves no card', async () => {
     // Arrange

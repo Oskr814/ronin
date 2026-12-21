@@ -22,17 +22,8 @@ const mergeAsPerson = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}))
 vi.mock('@domains/develop/merge.js', () => ({ mergeAsPerson }));
 vi.mock('@platform/state/local-state.js', () => ({ recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...args) }));
 
-// A spec's conversation (#831): the database is there only for those tests.
-const DB = { name: 'db' };
 const getDb = vi.fn();
-const openSessionOf = vi.fn();
-const addMessage = vi.fn();
-const wakeSpec = vi.fn();
 vi.mock('@platform/db/db.js', () => ({ getDb: () => getDb() }));
-vi.mock('@domains/spec/store.js', () => ({ openSessionOf: (...args: unknown[]) => openSessionOf(...args) }));
-vi.mock('@domains/spec/store-messages.js', () => ({ addMessage: (...args: unknown[]) => addMessage(...args) }));
-vi.mock('@domains/spec/lifecycle.js', () => ({ wake: (...args: unknown[]) => wakeSpec(...args) }));
-vi.mock('@domains/spec/milestones.js', () => ({ conversationUrl: () => 'https://ronin.example.com/acme/product/issues/912' }));
 
 // What's asked of ronin goes to it as a command (#446, the only way since #831).
 const createCommand = vi.fn();
@@ -88,9 +79,6 @@ beforeEach(async () => {
   recordOwnApproval.mockReset().mockResolvedValue(undefined);
   sweepOwnApproved.mockReset().mockResolvedValue(undefined);
   getDb.mockReset().mockReturnValue(null);
-  openSessionOf.mockReset().mockResolvedValue(null);
-  addMessage.mockReset().mockResolvedValue(3);
-  wakeSpec.mockReset().mockResolvedValue(true);
   createCommand.mockReset().mockResolvedValue({ command: { id: 'C1' }, existing: false });
   autoMergeDirect.mockReset().mockResolvedValue({ id: 'AM' });
 });
@@ -100,63 +88,6 @@ describe('decidable', () => {
     expect(decidable(PR)).toBe(true);
     expect(decidable({ ...PR, state: 'MERGED' })).toBe(false);
     expect(decidable({ ...PR, isDraft: true })).toBe(false);
-  });
-
-  it('is for the spec ronin wrote even while an older one is still a draft: approving it is the go', () => {
-    expect(decidable({ ...PR, isDraft: true, headRefName: 'ronin/912/spec' })).toBe(true);
-    expect(decidable({ ...PR, isDraft: true, headRefName: 'ronin/912/slice-1' })).toBe(false);
-  });
-});
-
-describe('runDecision on a spec ronin wrote', () => {
-  const SPEC = { headRefName: 'ronin/912/spec' };
-
-  it('approves it and nothing else: the approval is what starts it, without /auto-merge', async () => {
-    // Act
-    const done = await run({ decision: 'approve' }, SPEC);
-
-    // Assert
-    expect(await reviewsSent()).toEqual([{ by: 'oskr814', state: 'approved', commitSha: FILES.headSha }]);
-    expect(await commentsSent()).toEqual([]);
-    expect(done).toEqual({ url: expect.any(String) });
-    expect(autoMergeDirect).not.toHaveBeenCalled();
-  });
-
-  describe('what is asked of it goes to its conversation', () => {
-    const OPEN = { id: 's1', repo: 'acme/product', issue: '912', item: 'acme/product#912', status: 'idle' };
-    beforeEach(() => {
-      getDb.mockReturnValue(DB);
-      openSessionOf.mockResolvedValue(OPEN);
-    });
-
-    it('as a message of the person, and wakes it', async () => {
-      const done = await run({ decision: 'answer', text: 'Suma los clientes sin pedidos' }, SPEC);
-
-      expect(openSessionOf).toHaveBeenCalledWith(DB, 'acme/product', '912');
-      expect(addMessage).toHaveBeenCalledWith(DB, OPEN, { author: 'oskr814', text: 'Suma los clientes sin pedidos', status: 'queued' });
-      expect(wakeSpec).toHaveBeenCalledWith(DB, OPEN);
-      expect(done).toEqual({ url: 'https://ronin.example.com/acme/product/issues/912' });
-      expect(await reviewsSent()).toEqual([]);
-      expect(await commentsSent()).toEqual([]);
-    });
-
-    it("also the one of another tracker's work, by its key", async () => {
-      // Act
-      await run({ decision: 'answer', text: 'Suma los clientes sin pedidos' }, { headRefName: 'ronin/eng-12/spec' });
-
-      // Assert
-      expect(openSessionOf).toHaveBeenCalledWith(DB, 'acme/product', 'eng-12');
-      expect(addMessage).toHaveBeenCalledOnce();
-      expect(createCommand).not.toHaveBeenCalled();
-    });
-
-    it('not without a conversation open, nor empty', async () => {
-      openSessionOf.mockResolvedValueOnce(null);
-
-      await expect(run({ decision: 'answer', text: 'Otra sección' }, SPEC)).rejects.toThrow('este spec no tiene una conversación abierta en ronin');
-      await expect(run({ decision: 'answer', text: '' }, SPEC)).rejects.toThrow('elige o escribe al menos una respuesta');
-      expect(addMessage).not.toHaveBeenCalled();
-    });
   });
 });
 

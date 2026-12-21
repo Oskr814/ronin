@@ -159,17 +159,16 @@ describe('the pull requests of the active repo', () => {
     expect(state.exhausted).toEqual([REPO]);
   });
 
-  it('takes a pull request out of draft, and lists the files it touches', async () => {
+  it('lists the files a pull request touches', async () => {
     // Arrange
-    const ref = await repo.open({ branch: 'ronin/9/spec', files: { 'docs/ronin/specs/total.md': '# Total' }, draft: true, number: 9 });
+    const ref = await repo.open({ branch: 'ronin/9/slice-1', files: { 'docs/total.md': '# Total' }, number: 9 });
     const opened = { number: Number(ref.id.split('#').pop()) };
 
     // Act
-    await code.markPrReady(opened.number);
+    const files = await code.prFileStatuses(opened.number);
 
     // Assert
-    expect((await repo.code.getChange(repo.change(opened.number))).draft).toBe(false);
-    expect(await code.prFileStatuses(opened.number)).toEqual([{ path: 'docs/ronin/specs/total.md', added: true }]);
+    expect(files).toEqual([{ path: 'docs/total.md', added: true }]);
   });
 
   it("lists the open threads someone else opened, by their refs, leaving out ronin's and the resolved", async () => {

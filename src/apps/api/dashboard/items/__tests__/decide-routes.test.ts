@@ -67,13 +67,11 @@ beforeEach(() => {
 });
 
 describe('the decisions, by the list', () => {
-  it('runs the ones the list offers, a spec approved as such', async () => {
+  it('runs the ones the list offers', async () => {
     const approved = await decide({ decision: 'approve' });
-    item.pr = { ...PR, headRefName: 'ronin/eng-12/spec', isDraft: true };
-    const spec = await decide({ decision: 'approve' });
 
-    expect([approved.status, spec.status]).toEqual([200, 200]);
-    expect(runDecision).toHaveBeenCalledTimes(2);
+    expect(approved.status).toBe(200);
+    expect(runDecision).toHaveBeenCalledOnce();
   });
 
   it("refuses with the reason what it doesn't, before noting anything for the portal", async () => {
@@ -92,13 +90,10 @@ describe('the decisions, by the list', () => {
     expect(runDecision).not.toHaveBeenCalled();
   });
 
-  it('leaves to the merge whether the PR is ready, and refuses the rest here', async () => {
+  it('leaves to the merge whether the PR is ready', async () => {
     const asked = await decide({ decision: 'merge' });
-    item.pr = { ...PR, headRefName: 'ronin/12/spec' };
-    const spec = await decide({ decision: 'merge' });
 
     expect(asked.status).toBe(200);
-    expect(spec).toEqual({ status: 409, body: { error: 'El pull request es un spec: al aprobarlo, ronin lo mergea.' } });
     expect(runDecision).toHaveBeenCalledOnce();
   });
 

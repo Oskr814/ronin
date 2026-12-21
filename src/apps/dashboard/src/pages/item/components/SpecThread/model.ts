@@ -2,12 +2,11 @@ import { answering, type SpecMessage, type SpecSession } from '@apps/dashboard/s
 
 export const RONIN = 'ronin';
 
-export function status(session: SpecSession, messages: SpecMessage[], ref: (n: number) => string): string {
+export function status(session: SpecSession, messages: SpecMessage[]): string {
   if (session.status === 'closed') return session.outcome === 'merged' ? 'mergeado' : session.outcome === 'failed' ? 'no se pudo' : 'detenido';
-  if (session.prState === 'requested' || session.prState === 'opening') return 'ronin lo revisa para abrirlo';
   if (answering(messages)) return 'ronin responde';
 
-  return session.prNumber ? ref(session.prNumber) : 'borrador';
+  return 'borrador';
 }
 
 // The answer whose suggestions are buttons: ronin's last, while nobody has written after it.

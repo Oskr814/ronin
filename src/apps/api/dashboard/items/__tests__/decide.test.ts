@@ -49,11 +49,6 @@ describe('decideActions', () => {
     expect(ids({ authorRef: PERSON }, PERSONAL)).toEqual(['approve', 'close-pr']);
   });
 
-  it('offers a spec to be approved as such, also as a draft and on any tracker', () => {
-    expect(ids({ headRefName: 'ronin/12/spec', isDraft: true })).toEqual(['approve-spec', 'close-pr']);
-    expect(ids({ headRefName: 'ronin/eng-12/spec' })).toEqual(['approve-spec', 'close-pr']);
-  });
-
   it('offers resolving while a thread is open, on a draft too', () => {
     expect(ids({ isDraft: true, threads: [thread(true), thread(false)] })).toEqual(['resolve-thread', 'reply-comment']);
     expect(ids({ isDraft: true, threads: [thread(true)] })).toEqual(['reply-comment']);
@@ -87,7 +82,6 @@ describe('refusalOf', () => {
     expect(refusalOf('close-pr', pr({ isDraft: true }), TEAM)).toBe('El pull request todavía es un borrador.');
     expect(refusalOf('approve', pr({ authorRef: PERSON }), TEAM)).toBe('No puedes aprobar tu propio pull request.');
     expect(refusalOf('request-changes', pr({ authorRef: PERSON }), PERSONAL)).toBe('No puedes pedir cambios en tu propio pull request.');
-    expect(refusalOf('approve-spec', pr(), TEAM)).toBe('El pull request no es un spec.');
   });
 
   it("doesn't offer approving one already approved, unless someone asks for changes (#1170)", () => {
@@ -108,6 +102,5 @@ describe('refusalOf', () => {
     expect(refusalOf('merge', pr(), TEAM, false, waiting)).toBe(waiting.why);
     expect(refusalOf('merge', pr(), TEAM)).toBe('Todavía no se sabe si el pull request está listo para mergear.');
     expect(refusalOf('merge', pr({ authorRef: PERSON }), TEAM, false, ready)).toBeNull();
-    expect(refusalOf('merge', pr({ headRefName: 'ronin/12/spec' }), TEAM, false, ready)).toBe('El pull request es un spec: al aprobarlo, ronin lo mergea.');
   });
 });

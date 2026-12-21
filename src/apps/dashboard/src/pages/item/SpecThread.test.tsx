@@ -597,15 +597,6 @@ describe("a spec's draft and its pull request", () => {
     expect(container.querySelector('.chat-composer .btn-s')).toBeNull();
     await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/approve']));
   });
-
-  it('says where what changes goes once the pull request is open, without the button', () => {
-    // Act
-    const { container } = show(answered, { prNumber: 212, prState: 'open', files: [{ path: 'a', status: 'added', additions: 1, deletions: 0, changedIn: 2 }] });
-
-    // Assert
-    expect(screen.queryByRole('button', { name: 'Abrir el pull request' })).toBeNull();
-    expect(container.querySelector('.chat-composer .r > .m')?.textContent).toBe('Lo que cambie va al pull request #212 en un commit nuevo');
-  });
 });
 
 describe("comments on a spec's draft (#772)", () => {
@@ -627,51 +618,6 @@ describe("comments on a spec's draft (#772)", () => {
     expect((posted[0]![1] as FormData).get('text')).toBe(
       'Comentarios en el borrador (1):\n\n**Pregunta** · `design.md` · línea 1\n> # Diseño\n\n¿Hace falta un diagrama?',
     );
-  });
-
-  it('asks from the formatted Markdown of its pull request while the conversation goes on', async () => {
-    // Arrange
-    served = { prNumber: 212, prState: 'open' };
-    const shown = itemRead({
-      doc: 'files',
-      item: {
-        spec: { id: 'sp1', working: false },
-        pr: { number: 212, title: 'docs(spec): Teléfono', url: '', author: 'ronin-bot', isDraft: true, reviewDecision: '', checks: [] },
-      },
-      detail: detail({
-        ref: { kind: 'issue', number: 41, pr: 212 },
-        pr: { ...detail().pr!, number: 212, headRefName: 'ronin/41/spec', isDraft: true },
-      } as never),
-    });
-    const { container } = showPage(<Item id={shown.id} />, {
-      shell: testShell(),
-      snap: shown.snap,
-      data: [...shown.data, [specKey(shown.id), { session: { ...session, prNumber: 212, prState: 'open' }, messages: answered }]],
-    });
-    // A Markdown shows its diff first: «Vista» renders it.
-    fireEvent.click(await screen.findByRole('button', { name: 'Vista' }));
-    const p = await waitFor(() => {
-      const el = container.querySelector('.fcard .md-file p');
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    const range = document.createRange();
-    range.selectNodeContents(p);
-    // jsdom doesn't measure: where the menu goes doesn't matter here.
-    range.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
-
-    // Act
-    fireEvent.mouseUp(p);
-    fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Y en la lista?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar comentario' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar a ronin' }));
-
-    // Assert
-    await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/messages']));
-    expect((posted[0]![1] as FormData).get('text')).toContain('¿Y en la lista?');
   });
 
   it("doesn't show the empty first message of a spec asked for without where to start", () => {

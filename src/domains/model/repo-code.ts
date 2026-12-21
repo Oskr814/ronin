@@ -160,13 +160,6 @@ export async function setPrBody(number: number, body: string): Promise<void> {
   await repo.code.updateChange(repo.change(number), { body: signedFor(repo.code, body) });
 }
 
-// A draft out of draft: a draft doesn't merge.
-export async function markPrReady(number: number): Promise<void> {
-  const repo = await activeCode();
-
-  await repo.code.updateChange(repo.change(number), { draft: false });
-}
-
 // Closed without merging; one already closed stays so.
 export async function closePr(number: number): Promise<void> {
   const repo = await activeCode();
@@ -277,14 +270,6 @@ export async function decisionWithoutRule(number: number): Promise<'approved' | 
   if (standing.includes('changes_requested')) return 'changes_requested';
 
   return standing.includes('approved') ? 'approved' : null;
-}
-
-// A spec's pull request, without the approval gate: it's documentation,
-// and a person already said it's ready (docs/DESIGN.md §1).
-export async function mergeSpecPr(number: number): Promise<void> {
-  const repo = await activeCode();
-
-  await repo.code.merge(repo.change(number), null);
 }
 
 // Whether the account is the connection's own: ronin's. Without an identity

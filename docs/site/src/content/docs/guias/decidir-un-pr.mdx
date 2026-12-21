@@ -31,7 +31,7 @@ Si el repositorio tiene un template de pull request (`.github/pull_request_templ
 
 ## Las preguntas
 
-Si la descripción tiene preguntas, la ficha las muestra debajo del encabezado, en todas las pestañas, con las respuestas que sugiere ronin como botones. Se elige una, o **Otra respuesta** para escribir la tuya, y **Mandar** se las pasa a ronin directo, como un pedido bajo la actividad del ítem (en el pull request de un spec, a su conversación). ronin aplica las respuestas, saca las preguntas y, con el commit nuevo, vuelve a pasar la review interna.
+Si la descripción tiene preguntas, la ficha las muestra debajo del encabezado, en todas las pestañas, con las respuestas que sugiere ronin como botones. Se elige una, o **Otra respuesta** para escribir la tuya, y **Mandar** se las pasa a ronin directo, como un pedido bajo la actividad del ítem. ronin aplica las respuestas, saca las preguntas y, con el commit nuevo, vuelve a pasar la review interna.
 
 No hace falta contestarlas todas a la vez: las que no respondiste quedan. Mientras quede alguna, el pull request no se mergea solo, aunque lo apruebes: **Aprobar** te lo avisa.
 
@@ -78,5 +78,3 @@ Mientras escribes el motivo de un cierre, el texto no se pierde con los refresco
 |---|---|
 | `I` | Marca o desmarca *Cerrar también el issue* |
 | `Ctrl ↵` | Cierra |
-
-En el pull request de un spec que escribió ronin (el de [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec)), la barra cambia un poco: **Aprobar** no pide el auto-merge, porque aprobarlo es la señal para que ronin lo mergee y arranque las partes. Lo que se le pide al spec va a su conversación, en el chat del issue: ronin contesta ahí, y cada respuesta que cambia el spec es un commit nuevo. **Cerrar** deja el issue como estaba, y termina su conversación. Ver [Un spec que escribió ronin](/ronin/guias/darle-trabajo/#un-spec-que-escribió-ronin).

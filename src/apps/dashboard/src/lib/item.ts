@@ -114,10 +114,6 @@ export function docOf(tabs: Array<[string, string]>, chosen: string | undefined)
   return tabs.some(([k]) => k === chosen) ? chosen! : tabs[0][0];
 }
 
-// A spec ronin wrote (/spec): its branch is ronin/<issue>/spec, as
-// domains/items/decision.ts's isSpecPr reads it.
-export const isSpecPr = (pr: { headRefName?: string }) => /^ronin\/\d+\/spec$/.test(pr.headRefName ?? '');
-
 export type ItemAction = NonNullable<ItemDetail['actions']>[number];
 
 // What the page's head offers on its PR (#1081): the item's list, the one
@@ -132,6 +128,6 @@ export const specHeadActions = (d: ItemDetail | null | undefined): ItemAction[] 
 
 // A draft, which the list doesn't decide: its page keeps the review panel
 // (#111), on a PR's page and on its issue's. An exploration PR has its own
-// approval (#93), and a spec's draft is approved as a spec.
+// approval (#93).
 export const reviewsDraft = (item: Item, d: ItemDetail) =>
-  (item.kind === 'pr' || item.kind === 'issue') && !d.exploration && d.pr?.state === 'OPEN' && d.pr.isDraft === true && !isSpecPr(d.pr);
+  (item.kind === 'pr' || item.kind === 'issue') && !d.exploration && d.pr?.state === 'OPEN' && d.pr.isDraft === true;

@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { type SnapshotItem, useSession, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { type SnapshotItem, useSession } from '@apps/dashboard/src/shell/hooks.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { answering, showEarlier, type SpecConversation, type SpecPrototype, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
@@ -52,7 +52,6 @@ export function SpecMessages({
   // Before the earlier ones come in above: where the column keeps what was being read (#1121).
   beforeEarlier?: () => void;
 }) {
-  const w = useWords()(item.repo);
   const [loading, setLoading] = useState(false);
   const { session, messages } = spec;
   const inserted: Inserted[] = [
@@ -76,7 +75,7 @@ export function SpecMessages({
         <span>
           <b>{session.requestedBy}</b> pidió un spec{session.appName ? ` · aplicación ${session.appName}` : ''} · {when(session.startedAt)}
         </span>
-        <span className="c">{status(session, messages, w.change.ref)}</span>
+        <span className="c">{status(session, messages)}</span>
       </div>
       {spec.earlier > 0 && (
         <button type="button" className="spec-earlier" disabled={loading} onClick={() => void earlier()}>
@@ -106,7 +105,6 @@ export function SpecComposer({ item, spec }: { item: SnapshotItem; spec: SpecSho
       session={session}
       answering={answering(messages)}
       working={messages.some((m) => m.author === 'ronin' && m.status === 'working')}
-      held={session.prState === 'requested' || session.prState === 'opening'}
       questions={openQuestions(messages, lastAnswer(messages))}
     />
   );

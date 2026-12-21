@@ -236,16 +236,3 @@ export async function specViews(db: Db, repo: string): Promise<SpecView[]> {
     local: r.spec_repo !== null,
   }));
 }
-
-// The open sessions with a pull request: what the tick checks for its merge.
-export async function sessionsWithPr(db: Db, repo: string): Promise<SpecSession[]> {
-  const rows = await db
-    .selectFrom('spec_sessions')
-    .selectAll()
-    .where('repo', '=', repo)
-    .where('status', '<>', 'closed')
-    .where('pr_number', 'is not', null)
-    .execute();
-
-  return rows.map((row) => toSession(row as SessionRow));
-}

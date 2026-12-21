@@ -5,17 +5,6 @@
 export * from './types.js';
 export * from './constants.js';
 // changed() stays out: it's what the sessions and the messages share.
-export {
-  claimStart,
-  createSession,
-  getSession,
-  lastSessionOf,
-  openSessionOf,
-  openSessions,
-  sessionsWithPr,
-  specViews,
-  SpecTaken,
-  updateSession,
-} from './store-sessions.js';
+export { claimStart, createSession, getSession, lastSessionOf, openSessionOf, openSessions, specViews, SpecTaken, updateSession } from './store-sessions.js';
 export type { NewSession, SessionPatch } from './types.js';
 export * from './store-messages.js';

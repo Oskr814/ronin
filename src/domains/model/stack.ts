@@ -28,36 +28,15 @@ export function planBranch(issueNumber: BranchId): string {
 // The 'spike' task's branch — same reasoning as planBranch: only ever
 // rewrites the issue body (see domains/develop/prompts.ts), never opens a PR, so its
 // caller (processSpikeCandidate in tick.ts) is responsible for cleaning up
-// the worktree itself, same as discoverAssignedSpecs does for planBranch.
+// the worktree itself, same as runPlan does for planBranch.
 export function spikeBranch(issueNumber: BranchId): string {
   return `ronin/${issueNumber}/spike`;
 }
 
-// The 'write-spec' task's branch: it does open a PR (the spec, as a draft),
-// but that PR is a spec PR — merged by discoverAssignedSpecs once a human
-// marks it ready — never a slice of a tracking issue.
+// A spec conversation's branch name, kept in its session: since #1141 its
+// files go to the specs git, and this branch is never pushed nor opened as a PR.
 export function specBranch(issueNumber: BranchId): string {
   return `ronin/${issueNumber}/spec`;
-}
-
-const SPEC_BRANCH_RE = /^ronin\/(\d+)\/spec$/;
-
-// The issue a spec PR ronin wrote (/spec) came from, by its branch; null
-// for any other branch, a spec a person wrote included.
-export function issueFromSpecBranch(branch: string): number | null {
-  const match = SPEC_BRANCH_RE.exec(branch);
-  return match ? Number(match[1]) : null;
-}
-
-const ANY_SPEC_BRANCH_RE = /^ronin\/([a-z0-9-]+)\/spec$/;
-
-// Whose a spec PR ronin wrote is, by its branch, on any tracker (#501, B7c):
-// the GitHub issue's number (ronin/552/spec) or the work's key in lowercase
-// (ronin/eng-12/spec); null for any other branch.
-export function specIdFromBranch(branch: string): BranchId | null {
-  const id = ANY_SPEC_BRANCH_RE.exec(branch)?.[1];
-  if (id === undefined) return null;
-  return /^\d+$/.test(id) ? Number(id) : id;
 }
 
 const SLICE_BRANCH_RE = /^ronin\/[a-z0-9-]+\/slice-(\d+)$/;
