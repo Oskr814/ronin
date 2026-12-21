@@ -14774,3 +14774,38 @@ table.fdiff tr.inctx.flash td {
     display: none;
   }
 }
+/* The chat's button, out of the way (#1237, shell/context/ChatOpen.tsx): it
+   hides while the page scrolls down, and comes back when it scrolls up or
+   reaches its end. */
+.chat-open {
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+.chat-open.away {
+  transform: translateY(calc(100% + var(--s-7)));
+  opacity: 0;
+  pointer-events: none;
+}
+.chat-open.away:focus-visible {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-open {
+    transition: none;
+  }
+}
+/* What scrolls leaves it room at its end: the document on a phone, the
+   page's own scroller elsewhere. */
+@media (max-width: 760px) {
+  .shell:has(> .chat-open) > .center {
+    padding-bottom: var(--s-7);
+  }
+}
+@media (min-width: 761px) {
+  .shell:has(> .chat-open) :is(.doc:not(.review), .pd-body, .fdiffs, .today) {
+    padding-bottom: var(--s-7);
+  }
+}

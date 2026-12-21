@@ -4,6 +4,7 @@ import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 import { itemById, queryClient, S } from '../state.js';
 import { chatShown, hideChat, newChat, showChat, toggleChatFull } from '../state/chat.js';
+import { ChatOpen } from './ChatOpen.js';
 import { ChatThread } from './ChatThread.js';
 import { SpecPins } from '@apps/dashboard/src/pages/item/components/SpecThread/Pins.js';
 import { ChatTitle } from './ChatTitle.js';
@@ -15,7 +16,7 @@ import { History } from './History.js';
 // row of their own on the right, above what scrolls, with the column's
 // background: without an item, the person's conversations in the workspace
 // and a new one. Hidden, a button on the right edge shows it again, with a
-// dot when there's something to read.
+// dot when there's something to read, out of the way of the page (ChatOpen).
 // What it had before is where it belongs: an item's links, checks, runs,
 // slices and notices on its page (pages/item), a project's issues on
 // theirs, the runner and the previews in the status bar, and the person's
@@ -81,14 +82,7 @@ export function Context({ wide }: { wide: boolean }) {
           )}
         </div>
       </aside>
-      {!shown && (
-        <button type="button" className="chat-open" title="Mostrar el chat (.)" aria-label="Mostrar el chat" onClick={() => showChat(wide)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 5h16v11H9l-5 4z" />
-          </svg>
-          {data?.unread && <i className="unr" title="Hay mensajes sin leer" />}
-        </button>
-      )}
+      {!shown && <ChatOpen unread={Boolean(data?.unread)} where={`${S.page ?? ''}|${item ?? ''}`} onOpen={() => showChat(wide)} />}
     </>
   );
 }
