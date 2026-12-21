@@ -116,6 +116,8 @@ export async function detail(access: Access, id: string, login: string) {
   const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
   return {
     ref: ctx.ref,
+    // Its repo, from the model: a tracker's issue opened by its id doesn't say it.
+    repo: ctx.entry.productRepo,
     ronin: config.githubLogin,
     roninBot: !(await roninIsPerson(getDb(), config.githubLogin)),
     ...ctx.detail,

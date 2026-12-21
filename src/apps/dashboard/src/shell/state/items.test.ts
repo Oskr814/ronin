@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
-import { capabilitiesOfRepo, itemOf, withPagePreview } from './items.js';
-import { S, type Item } from './store.js';
+import { capabilitiesOfRepo, itemOf, knowItem, withPagePreview } from './items.js';
+import { S, SNAPSHOT_KEY, queryClient, type Item } from './store.js';
 
 // A slice's PR opened on its own page (openSlice) is an item of S.extra, not
 // of the snapshot: its preview comes from the snapshot's previews. Invented repo.
@@ -76,6 +76,64 @@ describe('withPagePreview', () => {
     expect(unread).toBe(partIssue);
     expect(other).toBe(partIssue);
     expect(kept).toBe(own);
+  });
+});
+
+// A part's tracker issue opened by a link: the sidebar's workspace has
+// other repos before its own (alphabetical), and the snapshot knows which
+// one it's in. Invented repos and keys.
+describe('knowItem', () => {
+  const OTHER = 'northwind/backoffice';
+  const workspaces = { current: 'tienda', list: [{ slug: 'tienda', name: 'Tienda', repos: [OTHER, REPO] }] };
+  const slice = { title: 'Parte 2', status: 'in_review', prNumber: 601, issue: { id: 'tienda/PROJ-13', key: 'PROJ-13', url: '' } };
+
+  beforeEach(() => {
+    S.extra = {};
+  });
+
+  it("places a part's issue in its spec's repo, from the snapshot's items", () => {
+    // Arrange
+    queryClient.setQueryData(SNAPSHOT_KEY, {
+      items: [{ id: `${REPO}#600`, repo: REPO, slices: [slice] }],
+      projects: [],
+      previews: [preview],
+      repos: [OTHER, REPO],
+      workspaces,
+    } as unknown as Snapshot);
+
+    // Act
+    knowItem('tienda/PROJ-13', 'issue');
+
+    // Assert
+    expect(S.extra['tienda/PROJ-13']?.repo).toBe(REPO);
+    expect(withPagePreview(S.extra['tienda/PROJ-13']!, S.snap, 601).preview).toEqual(preview);
+  });
+
+  it("places a project's issue in its project's repo", () => {
+    // Arrange
+    const project = { repo: REPO, issues: [{ item: 'tienda/PROJ-14' }], specs: [{ item: 'tienda/PROJ-10' }] };
+    queryClient.setQueryData(SNAPSHOT_KEY, { items: [], projects: [project], previews: [], repos: [OTHER, REPO], workspaces } as unknown as Snapshot);
+
+    // Act
+    knowItem('tienda/PROJ-14', 'issue');
+    knowItem('tienda/PROJ-10', 'issue');
+
+    // Assert
+    expect(S.extra['tienda/PROJ-14']?.repo).toBe(REPO);
+    expect(S.extra['tienda/PROJ-10']?.repo).toBe(REPO);
+  });
+
+  it("keeps the repo it's given, and without one known, its workspace's first", () => {
+    // Arrange
+    queryClient.setQueryData(SNAPSHOT_KEY, { items: [], projects: [], previews: [], repos: [OTHER, REPO], workspaces } as unknown as Snapshot);
+
+    // Act
+    knowItem('tienda/PROJ-15', 'issue', REPO);
+    knowItem('tienda/PROJ-16', 'issue');
+
+    // Assert
+    expect(S.extra['tienda/PROJ-15']?.repo).toBe(REPO);
+    expect(S.extra['tienda/PROJ-16']?.repo).toBe(OTHER);
   });
 });
 

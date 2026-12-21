@@ -34,8 +34,12 @@ async function readDetail(id: string): Promise<ItemDetail> {
     if (error instanceof Unauthorized) showLogin(error);
     throw error;
   }
-  // One opened by its number takes its kind and title from GitHub.
+  // One opened by its number takes its kind and title from GitHub, and
+  // its repo from the model: a tracker's issue opened by a link was only
+  // placed in one (knowItem).
   const extra = S.extra[id] as (Item & { url?: string }) | undefined;
+  if (extra && d.repo) extra.repo = d.repo;
+
   const ref = (d as { ref?: { kind: 'issue' | 'pr' } }).ref;
   const doc = extra && (ref?.kind === 'pr' ? d.pr : d.issue);
   if (extra && doc) {
