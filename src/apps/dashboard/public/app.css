@@ -13960,11 +13960,16 @@ select.cv-pill {
 /* What's done with the unsent ones, and back to the whole PR (Volver): one
    row, as tall as a touch, even on a phone. */
 .ftool .cmt-end {
+  position: relative;
   display: flex;
   gap: var(--s-2);
   align-items: center;
   min-width: 0;
   margin-left: auto;
+}
+/* The box that sends them opens under the whole row, Volver included. */
+.ftool .cmt-end .cmt-acts {
+  position: static;
 }
 /* What failed gives way first, cut with «…». */
 .ftool .cmt-end .cmt-acts,
