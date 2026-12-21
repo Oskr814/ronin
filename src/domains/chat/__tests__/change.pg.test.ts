@@ -12,6 +12,7 @@ import { answered, newConversation, says, serving } from './helpers.js';
 
 const ANA = 'ana-dev';
 const RUN = 'Espera a que termine la corrida de fix-ci; después sigue solo.';
+const SUBJECT_RULE = 'El asunto se escribe como los commits de la rama:\n- feat: PYT-1 cobrar con tarjeta';
 
 // The workshop as change-ops.ts gives it, in memory.
 class FakeWorkshop implements ChangeOps {
@@ -36,6 +37,10 @@ class FakeWorkshop implements ChangeOps {
 
   async holder(): Promise<string> {
     return RUN;
+  }
+
+  async subjectRule(): Promise<string> {
+    return SUBJECT_RULE;
   }
 
   async begin(asked: { login: string; n: number; request: string }) {
@@ -98,6 +103,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a turn of the chat in Cambiar', () => {
     expect(workshop.held).toBe(1);
     expect(agents[1]!.choice.mode).toBe('change');
     expect(agents[1]!.asked[0]).toContain(CHANGE_TEXT);
+    expect(agents[1]!.asked[0]).toContain(SUBJECT_RULE);
     expect(workshop.begun).toEqual([{ login: ANA, n, request: 'Que el botón diga «Pagar»' }]);
     expect(workshop.commits).toEqual([{ files: ['src/cart.tsx'], reply: 'Cambié el texto del botón en `src/cart.tsx:12`.\nCommit: El botón dice Pagar' }]);
     expect((await answers(conversation.id))[0]).toMatchObject({

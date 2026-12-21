@@ -278,7 +278,7 @@ export class ChatConversation extends ChatSessionState {
     ]);
     // What it may do in this turn, when it isn't what it was told last: a new context starts in Preguntar.
     const before = intro ? 'ask' : this.toldMode;
-    const mode = this.mode === 'change' ? [CHANGE_TEXT] : before === 'change' ? [ASK_AGAIN_TEXT] : [];
+    const mode = this.mode === 'change' ? [CHANGE_TEXT, await this.init.change!.subjectRule()] : before === 'change' ? [ASK_AGAIN_TEXT] : [];
     this.toldMode = this.mode;
 
     return turnText({

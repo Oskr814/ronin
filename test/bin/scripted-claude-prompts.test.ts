@@ -173,7 +173,7 @@ describe("the scripted claude reads ronin's live prompts", () => {
   it('live-edit: the skill', () => {
     const change = { askedBy: 'ana', path: 'src/cart.ts', from: 3, to: 4, quote: 'total', request: 'Redondea el total.' } as unknown as StoredChange;
 
-    const text = changeText(change, undefined, []);
+    const text = changeText(change, undefined, [], 'El asunto, en una frase corta.');
 
     expect(skillOf(text)).toBe('live-edit');
   });

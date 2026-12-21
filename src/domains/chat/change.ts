@@ -16,6 +16,8 @@ export interface ChangeOps {
   hold(fn: () => Promise<void>): Promise<boolean>;
   // What holds it, as the conversation says it while it waits.
   holder(): Promise<string>;
+  // How the agent writes the subject of its commit: like the branch's.
+  subjectRule(): Promise<string>;
   // The change of one answer, from its start.
   begin(asked: { login: string; n: number; request: string }): Promise<ChangeWork>;
 }
@@ -39,6 +41,6 @@ export const CHANGE_TEXT = [
   'En este turno puedes cambiar el código de tu carpeta, que es la rama del cambio: con Edit y Write, `git rm` para borrar un archivo, y los comandos con los que el repositorio se construye y se prueba (pnpm, npm, make y parecidos) para comprobar lo que cambiaste.',
   'Si las pruebas necesitan una base de datos u otro servicio del compose del repositorio, levántalo con `ronin-act services.up` y apunta las pruebas a los puertos que devuelve, o córrelas dentro del servicio con `ronin-act services.run`. Siguen arriba mientras dure la conversación.',
   'Haz solo lo que te pide el mensaje. No hagas commit ni push y no actúes en GitHub: al terminar tu respuesta, ronin hace un commit con lo que escribiste, sin enviarlo; quien te lo pidió decide si se envía.',
-  'Responde en texto qué cambiaste y en qué archivos, y termina con una línea `Commit: <asunto>`, el asunto del commit en una frase corta.',
+  'Responde en texto qué cambiaste y en qué archivos, y termina con una línea `Commit: <asunto>`, el asunto del commit.',
 ].join(' ');
 export const ASK_AGAIN_TEXT = '(Este turno es de Preguntar otra vez: lees, sin cambiar archivos.)';

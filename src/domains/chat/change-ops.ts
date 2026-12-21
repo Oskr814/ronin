@@ -4,6 +4,7 @@ import type { AgentUser } from '@platform/agents/agent-user.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { headSha, type LiveCheckout } from '@platform/git/live-checkout.js';
 import { dropEdits } from '@platform/git/workshop-commits.js';
+import { branchSubjects, subjectRule } from '@platform/git/commit-style.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import { changeRefusal, finishChange } from '@domains/review/companion/changes-store.js';
@@ -74,6 +75,7 @@ export function changeOps(at: ChangeAt): ChangeOps {
 
       return 'Espera a que se libere la rama; después sigue solo.';
     },
+    subjectRule: async () => subjectRule(await branchSubjects(dir, branch)),
     begin: async ({ login, n, request }) => {
       const number = (await prOf())!;
       await markChanges(checkout, { owner: login, pr: number });
