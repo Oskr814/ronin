@@ -9,6 +9,7 @@ import { dropStaged, presentationDue, reviewDue, stagedById, stagedFor, type Sta
 import { modelWrites } from '@domains/model/writes.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import { recordStagedReview, reviewStaged } from '@domains/review/internal.js';
+import { followUp } from '@domains/review/findings/store.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
 import { keepStagedFindings, keepStagedPresentation, presentStaged } from '@domains/review/present/staged.js';
 import type { Presentation } from '@domains/review/present/types.js';
@@ -81,7 +82,11 @@ export async function publishStaged(issue: TrackingIssue, staged: StagedChange):
     }
   }
 
-  if (staged.title !== null) {
+  // A commit for its published pull request (#1256): on it, reviewed, and nothing to open.
+  if (staged.prNumber !== null) {
+    log.info(`${nameOf(issue)}: subidos los commits revisados de la parte ${staged.position} a #${staged.prNumber}`);
+    await onPublished(staged.prNumber, staged).catch((error) => log.error(`${nameOf(issue)}: no se pudo dejar la review de #${staged.prNumber}`, error));
+  } else if (staged.title !== null) {
     const opened = await modelWrites().openChange(targetOf(issue), staged.position - 1, {
       branch,
       base: staged.base,
@@ -103,6 +108,28 @@ export async function publishStaged(issue: TrackingIssue, staged: StagedChange):
   await dropStaged(getDb(), staged.taskId);
 
   return true;
+}
+
+// Its review on the commit it went out with, what it left for a person,
+// the findings the new commits fixed closed, and the presentation of the new head.
+async function onPublished(pr: number, staged: StagedChange): Promise<void> {
+  const review = staged.review?.sha === staged.sha ? staged.review : null;
+  if (review) {
+    await recordStagedReview(pr, review);
+    await keepStagedFindings(pr, staged);
+    if (review.resolved?.length) {
+      const done = await followUp(getDb(), {
+        repo: activeRepo().productRepo,
+        pr,
+        headSha: staged.sha,
+        said: { fixed: review.resolved, still: [] },
+        lineText: () => null,
+      });
+      log.info(`#${pr}: ${done.fixed.length} hallazgos resueltos por los commits nuevos`);
+    }
+  }
+
+  await presentOwnPr(pr, staged.sha);
 }
 
 // The presentation made before publishing, under its PR; without one (it

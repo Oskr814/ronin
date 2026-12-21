@@ -80,6 +80,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         'staged.reviewed_sha as staged_reviewed_sha',
         'staged.review_failed as staged_review_failed',
         'staged.presentation as staged_presentation',
+        'staged.pr_number as staged_pr',
         'tasks.work_id',
         'tasks.position',
         'tasks.title',
@@ -149,7 +150,8 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         prNumber: prNumberIn(repo, t.external_id),
         ...(t.change_state !== null ? { change: { state: t.change_state as 'open' | 'merged' | 'closed', draft: t.change_draft === true } } : {}),
         ...(t.body !== null ? { dependsOn: t.depends_on.map((n) => n - 1) } : {}),
-        ...(t.staged_sha !== null
+        // A commit for its published pull request (#1256) isn't the part being implemented.
+        ...(t.staged_sha !== null && t.staged_pr === null
           ? {
               staged: stagedPhaseOfRow({
                 title: t.staged_title,

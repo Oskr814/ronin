@@ -10,7 +10,7 @@ import type { TaskIssue } from './types.js';
 import { runServices } from '@domains/runtime/services.js';
 import { withCodeKnowledge } from '@domains/knowledge/code.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { stageChange, stageCommit } from '@domains/model/staged.js';
+import { stageChange, stageCommit, stageForPr } from '@domains/model/staged.js';
 import { blockAnswers } from '@domains/model/block-detail.js';
 import { getDb } from '@platform/db/db.js';
 import { workBase } from '@domains/model/work-base.js';
@@ -255,6 +255,8 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
 
     case 'fix-e2e': {
       const pr = await readPrHead(task.prNumber);
+      // Its push goes out reviewed (#1256): staged, if the pull request is a task's.
+      const stage = await stageForPr(task.prNumber, pr.baseRefName);
       return {
         branch: pr.headRefName,
         checkout: { kind: 'pr-branch' },
@@ -268,6 +270,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
           triggers: [],
           allowed: ['git.push', 'services.up', 'services.run', 'result.report'],
         },
+        ...(stage ? { stage } : {}),
         services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
         prompt: [
           `Usa la skill ronin:fix-ci. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${task.issue.number !== null ? `el issue #${task.issue.number}` : `el issue ${task.issue.key}`}: su CI está fallando. Este checkout es la cabeza del PR, en detached HEAD; su rama es "${pr.headRefName}".`,

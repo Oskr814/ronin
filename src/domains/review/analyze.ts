@@ -72,7 +72,11 @@ export async function knownAt(candidate: Pick<ReviewCandidate, 'baseRefName' | '
 }
 
 // The ones the review said the new commits fixed, closed on this head; the rest still hold.
-async function closeResolved(candidate: ReviewCandidate, run: ReviewRun, key: Key): Promise<{ fixed: string[]; still: string[] }> {
+export async function closeResolved(
+  candidate: Pick<ReviewCandidate, 'known'>,
+  run: Pick<ReviewRun, 'output'>,
+  key: Key,
+): Promise<{ fixed: string[]; still: string[] }> {
   const known = candidate.known ?? [];
   const resolved = run.output.resolveFindings.map((r) => r.findingId);
   if (!resolved.length) return { fixed: [], still: known.map((f) => f.id) };

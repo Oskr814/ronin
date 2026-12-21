@@ -57,7 +57,14 @@ const PATCH = '@@ -1,1 +1,3 @@\n const a = 1;\n+const b = 2;\n+const c = 3;';
 const branchFilesAt = vi.fn(async (..._args: unknown[]) => [{ path: 'src/a.ts', status: 'modified', additions: 2, deletions: 0, patch: PATCH }]);
 vi.mock('../present/local-files.js', () => ({ branchFilesAt: (...args: unknown[]) => branchFilesAt(...args) }));
 const saveFindings = vi.fn(async (..._args: unknown[]) => ({ added: 1, updated: 0, kept: 0, skipped: 0, ids: ['f1'] }));
-vi.mock('../findings/store.js', () => ({ saveFindings: (...args: unknown[]) => saveFindings(...args) }));
+const known = vi.hoisted(() => ({ findings: [] as Array<Record<string, unknown>> }));
+const followUp = vi.fn(async (_db: unknown, a: { said: { fixed: string[] } }) => ({ fixed: a.said.fixed, still: [] }));
+vi.mock('../findings/store.js', () => ({
+  saveFindings: (...args: unknown[]) => saveFindings(...args),
+  listFindings: async () => known.findings,
+  reanchor: async () => 0,
+  followUp: (db: unknown, a: { said: { fixed: string[] } }) => followUp(db, a),
+}));
 
 const { internalReviewDue, recordStagedReview, reviewStaged, runInternalReview } = await import('../internal.js');
 const { AgentQuotaError } = await import('@platform/agents/errors.js');
@@ -68,6 +75,8 @@ let pr: { number: number; headRefName: string; headRefOid: string; baseRefName: 
 
 // ronin/review's statuses on the PR, as setStatus got them: [state, description, commit].
 const statuses = () => vi.mocked(repo.code.setStatus).mock.calls.map(([, s]) => [s.state, s.description, s.commitSha]);
+
+const NO_OUTPUT = { findings: [], resolveThreads: [], resolveFindings: [], mentionReplies: [] };
 
 function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
   return {
@@ -97,7 +106,7 @@ beforeEach(async () => {
   staged.sha = 'b2';
   staged.marked = [];
   reviews = { reviewed: {}, failed: {}, seeded: true };
-  reviewPr.mockResolvedValue({ findings: [], scope: { mode: 'full' }, agentMs: 1 });
+  reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [], scope: { mode: 'full' }, agentMs: 1 });
   isCommitAvailable.mockResolvedValue(true);
   pinReviewedSha.mockResolvedValue(undefined);
 });
@@ -151,6 +160,7 @@ describe('runInternalReview', () => {
     const bug = finding();
     const decision = finding({ type: 'decision', title: '¿Es a propósito?' });
     reviewPr.mockResolvedValue({
+      output: NO_OUTPUT,
       findings: [bug, finding({ severity: 'minor' }), finding({ origin: { kind: 'preexisting', note: 'no lo toca' } }), decision],
       scope: { mode: 'full' },
       agentMs: 1,
@@ -180,7 +190,12 @@ describe('runInternalReview', () => {
   it('leaves on the PR, on the commit it ends on, what it decided and what only a person judges (#1244)', async () => {
     // Arrange
     const decision = finding({ type: 'decision', title: '¿Así?', line: 2 });
-    reviewPr.mockResolvedValue({ findings: [decision, finding({ kind: 'assumption', title: 'Un supuesto', line: 3 })], scope: { mode: 'full' }, agentMs: 1 });
+    reviewPr.mockResolvedValue({
+      output: NO_OUTPUT,
+      findings: [decision, finding({ kind: 'assumption', title: 'Un supuesto', line: 3 })],
+      scope: { mode: 'full' },
+      agentMs: 1,
+    });
     let fixed = '';
     runAgentTask.mockImplementation(async (task: { onReport: (r: unknown) => void }) => {
       fixed = repo.code.world.push(PROJECT, 'ronin/7/slice-1', { 'src/a.ts': 'const a = 2;\n' });
@@ -213,6 +228,27 @@ describe('runInternalReview', () => {
     await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
 
     expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ previousSha: 'head0' }));
+  });
+
+  it('tells an incremental round the findings it shows, and closes the ones the new commits fixed (#1256)', async () => {
+    // Arrange
+    reviews = { reviewed: { [pr.number]: 'head0' }, failed: {}, seeded: true };
+    isCommitAvailable.mockResolvedValue(true);
+    known.findings = [{ id: 'k1', status: 'open', kind: 'risk', path: 'src/a.ts', lineFrom: 2, lineText: 'const b = 2;', title: 'Sin validar' }];
+    reviewPr.mockResolvedValue({
+      output: { ...NO_OUTPUT, resolveFindings: [{ findingId: 'k1', reason: 'ya valida' }] },
+      findings: [],
+      scope: { mode: 'incremental' },
+      agentMs: 1,
+    });
+
+    // Act
+    await runInternalReview({ number: 7, key: 'acme/web#7' }, pr);
+
+    // Assert
+    expect(reviewPr.mock.calls[0][0].known.map((f: { id: string }) => f.id)).toEqual(['k1']);
+    expect(followUp).toHaveBeenCalledWith({}, expect.objectContaining({ pr: pr.number, said: { fixed: ['k1'], still: [] } }));
+    known.findings = [];
   });
 
   it('reviews the whole PR when the last reviewed commit is gone', async () => {
@@ -283,11 +319,12 @@ describe('the internal review of a staged change (#1220)', () => {
     closes: false,
     review: null,
     presentation: null,
+    prNumber: null,
   };
 
   it('reviews its commit before it has a PR, has its findings fixed where it stays staged, and keeps the commit it ends on', async () => {
     // Arrange
-    reviewPr.mockResolvedValue({ findings: [finding(), finding({ severity: 'minor' })], scope: { mode: 'full' }, agentMs: 1 });
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [finding(), finding({ severity: 'minor' })], scope: { mode: 'full' }, agentMs: 1 });
 
     // Act
     await reviewStaged(ISSUE, STAGED);
@@ -321,7 +358,7 @@ describe('the internal review of a staged change (#1220)', () => {
     // Arrange
     const decision = finding({ type: 'decision', title: '¿Así?', line: 2 });
     const shortcut = finding({ kind: 'shortcut', title: 'Un atajo', line: 3 });
-    reviewPr.mockResolvedValue({ findings: [finding(), decision, shortcut], scope: { mode: 'full' }, agentMs: 1 });
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [finding(), decision, shortcut], scope: { mode: 'full' }, agentMs: 1 });
     runAgentTask.mockImplementation(async (task: { onReport: (r: unknown) => void }) =>
       task.onReport({
         summary: 'listo',
@@ -353,6 +390,32 @@ describe('the internal review of a staged change (#1220)', () => {
         },
       ],
     ]);
+  });
+
+  it('on a published pull request, reviews only what came after it, and keeps what the new commits fixed for when they go out (#1256)', async () => {
+    // Arrange
+    isCommitAvailable.mockResolvedValue(true);
+    known.findings = [{ id: 'k1', status: 'open', kind: 'risk', path: 'src/a.ts', lineFrom: 2, lineText: 'const b = 2;', title: 'Sin validar' }];
+    reviewPr.mockResolvedValue({
+      output: { ...NO_OUTPUT, resolveFindings: [{ findingId: 'k1', reason: 'ya valida' }] },
+      findings: [finding()],
+      scope: { mode: 'incremental' },
+      agentMs: 1,
+    });
+
+    // Act
+    await reviewStaged(ISSUE, { ...STAGED, lease: 'head0', prNumber: 52 });
+
+    // Assert
+    expect(reviewPr).toHaveBeenCalledWith(
+      expect.objectContaining({ staged: true, onPr: 52, previousSha: 'head0', known: [expect.objectContaining({ id: 'k1' })] }),
+    );
+    expect(runAgentTask).toHaveBeenCalledWith(
+      expect.objectContaining({ prNumber: 52, staged: { taskId: '41', branch: 'ronin/7/slice-1', sliceIndex: 0, onPr: true } }),
+    );
+    expect(staged.marked).toEqual([['41', expect.objectContaining({ sha: 'b2', failed: false, resolved: ['k1'] })]]);
+    expect(followUp).not.toHaveBeenCalled();
+    known.findings = [];
   });
 
   it('waits without quota, marking nothing, and goes out saying it did not run when it fails', async () => {

@@ -8,7 +8,17 @@ import type { Action, Counters, PlannerDeps } from '../types.js';
 import { planWork } from '../planner.js';
 import { TABLERO_MENTION_KINDS } from '@platform/commands/mentions.js';
 import { createCommand, finishCommand, waitingCommands } from '@platform/commands/store.js';
-import { describeStaged, markStagedPresentation, markStagedReview, restage, stageChange, stageCommit, stagedById, stagedOf } from '@domains/model/staged.js';
+import {
+  describeStaged,
+  markStagedPresentation,
+  markStagedReview,
+  restage,
+  stageChange,
+  stageCommit,
+  stagedById,
+  stagedOf,
+  stageOnPr,
+} from '@domains/model/staged.js';
 
 // The planner against a real Postgres and the fake code host: what it reads
 // of a work and what it decides from it.
@@ -180,6 +190,29 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     });
     // Reviewed, its presentation is still to be made, with quota.
     expect(reviewed?.snapshot.tasks.map((t) => t.staged)).toEqual(['review']);
+    expect(planned?.snapshot.tasks.map((t) => t.staged)).toEqual(['publish']);
+    expect(planned?.actions).toEqual([{ kind: 'publish' }]);
+  });
+
+  it('keeps a commit for a published pull request by its task, reviews it before anything else, and publishes it without a presentation (#1256)', async () => {
+    // Arrange
+    const { ref, id } = await addChange(1);
+    await addTask(1, 'in_review', id);
+    const pr = Number(ref.id.split('#')[1]);
+    const unknown = await stageOnPr(db, REPO, 999, { sha: 'x1', branch: 'otra', base: 'main', lease: 'x0' });
+    await stageOnPr(db, REPO, pr, { sha: 'a1', branch: 'ronin/12/slice-1', base: 'main', lease: 'h0' });
+    await stageOnPr(db, REPO, pr, { sha: 'b2', branch: 'ronin/12/slice-1', base: 'main', lease: 'a1' });
+    const due = await planWork(deps({ quota: async () => true }), 12);
+    const [{ taskId }] = await stagedOf(db, work);
+    await markStagedReview(db, taskId, { sha: 'b2', failed: false, note: 'Sin hallazgos para atender', resolved: ['k1'] });
+
+    // Act
+    const planned = await planWork(deps({ quota: async () => false }), 12);
+
+    // Assert
+    expect(unknown).toBe(false);
+    expect(await stagedById(db, taskId)).toMatchObject({ sha: 'b2', lease: 'h0', title: null, prNumber: pr, review: { sha: 'b2', resolved: ['k1'] } });
+    expect(due?.snapshot.tasks.map((t) => t.staged)).toEqual(['review']);
     expect(planned?.snapshot.tasks.map((t) => t.staged)).toEqual(['publish']);
     expect(planned?.actions).toEqual([{ kind: 'publish' }]);
   });

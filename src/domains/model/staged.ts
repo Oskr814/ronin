@@ -1,7 +1,9 @@
 import { sql } from 'kysely';
-import type { Db } from '@platform/db/db.js';
+import type { RunStage } from '@platform/actions/executors.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { getDb, type Db } from '@platform/db/db.js';
 import type { WorkTarget } from './types.js';
-import { lookupWork, taskAt } from './writes-rows.js';
+import { changeIdOf, lookupWork, taskAt } from './writes-rows.js';
 
 // A task's change that ronin publishes itself (#1220): what the run's
 // git.push and pr.create left, the commit in ronin's repo and the pull
@@ -27,6 +29,9 @@ export interface StagedChange {
   // Its presentation, on the commit the review ended on: what Archivos
   // shows (the review domain's Presentation), or why it couldn't be made.
   presentation: StagedPresentation | null;
+  // A commit for a pull request already published (#1256): its number.
+  // ronin pushes it there, reviewed, and opens nothing.
+  prNumber: number | null;
 }
 
 export type StagedPresentation = { data: unknown } | { error: string };
@@ -36,6 +41,8 @@ export interface StagedReview {
   failed: boolean;
   note: string;
   findings?: unknown[];
+  // On a published pull request (#1256): the ids of the findings the new commits fixed.
+  resolved?: string[];
 }
 
 async function taskIdOf(db: Db, repo: string, target: WorkTarget, index: number): Promise<string> {
@@ -62,6 +69,55 @@ export async function stageCommit(
     .values({ task_id: taskId, ...values })
     .onConflict((c) => c.column('task_id').doUpdateSet({ ...values, updated_at: sql`now()` }))
     .execute();
+}
+
+// A commit for a pull request ronin already published (#1256), by the
+// task whose change it is: what the branch has on the pull request, its
+// lease, is what the run started from. False when the pull request is no
+// task's: then the run pushes as before.
+export async function stageOnPr(
+  db: Db,
+  repo: string,
+  prNumber: number,
+  commit: { sha: string; branch: string; base: string; lease: string | null },
+): Promise<boolean> {
+  const taskId = await taskOfPr(db, repo, prNumber);
+  if (!taskId) return false;
+
+  const values = { branch: commit.branch, base: commit.base, sha: commit.sha, lease: commit.lease, pr_number: prNumber };
+  // Staged again by a second run before it went out: the lease of the first stays.
+  await db
+    .insertInto('staged_changes')
+    .values({ task_id: taskId, ...values })
+    .onConflict((c) => c.column('task_id').doUpdateSet({ sha: commit.sha, updated_at: sql`now()` }))
+    .execute();
+
+  return true;
+}
+
+// The push of a run on a pull request ronin published (#1256), staged
+// for the review before it goes out: null when the pull request is no
+// task's, and the run pushes as before.
+export async function stageForPr(prNumber: number, base: string): Promise<RunStage | null> {
+  const repo = activeRepo().productRepo;
+  if (!(await taskOfPr(getDb(), repo, prNumber))) return null;
+
+  return {
+    commit: async (c) => {
+      // tone: keep, an answer to the agent.
+      if (!(await stageOnPr(getDb(), repo, prNumber, { ...c, base }))) throw new Error(`el pull request #${prNumber} ya no es de un trabajo`);
+    },
+  };
+}
+
+// The task whose change a pull request of the repository is.
+export async function taskOfPr(db: Db, repo: string, prNumber: number): Promise<string | null> {
+  const changeId = await changeIdOf(db, repo, prNumber);
+  if (!changeId) return null;
+
+  const row = await db.selectFrom('tasks').select('id').where('change_id', '=', changeId).executeTakeFirst();
+
+  return row ? String(row.id) : null;
 }
 
 // Its pull request: false while there's no commit to open it on.
@@ -100,6 +156,7 @@ export async function markStagedReview(db: Db, taskId: string, review: StagedRev
       review_failed: review.failed,
       review_note: review.note,
       review_findings: review.findings?.length ? JSON.stringify(review.findings) : null,
+      review_resolved: review.resolved?.length ? JSON.stringify(review.resolved) : null,
       presentation: null,
       updated_at: sql`now()`,
     })
@@ -154,18 +211,22 @@ function fromRow(r: Row): StagedChange {
             failed: r.review_failed,
             note: r.review_note ?? '',
             ...(Array.isArray(r.review_findings) && r.review_findings.length ? { findings: r.review_findings as unknown[] } : {}),
+            ...(Array.isArray(r.review_resolved) && r.review_resolved.length ? { resolved: r.review_resolved as string[] } : {}),
           },
     presentation: (r.presentation as StagedPresentation | null) ?? null,
+    prNumber: r.pr_number,
   };
 }
 
 // Whether it still needs its internal review before going out: only a
-// change with a pull request asked for, and not on the commit it has now.
-// Then its presentation, once reviewed, unless the review didn't run.
-export const reviewDue = (staged: StagedPhaseOf): boolean => staged.title !== null && (staged.review?.sha !== staged.sha || presentationDue(staged));
+// change with a pull request, asked for or already published (#1256), and
+// not on the commit it has now. Then the presentation of a new one, once
+// reviewed, unless the review didn't run.
+export const reviewDue = (staged: StagedPhaseOf): boolean =>
+  (staged.title !== null || (staged.prNumber ?? null) !== null) && (staged.review?.sha !== staged.sha || presentationDue(staged));
 
 export const presentationDue = (staged: StagedPhaseOf): boolean =>
-  staged.title !== null && staged.review?.sha === staged.sha && !staged.review.failed && staged.presentation === null;
+  staged.title !== null && (staged.prNumber ?? null) === null && staged.review?.sha === staged.sha && !staged.review.failed && staged.presentation === null;
 
 // The same, by the work as the tick names it.
 export async function stagedFor(db: Db, repo: string, target: WorkTarget): Promise<StagedChange[]> {
@@ -178,7 +239,7 @@ export async function dropStaged(db: Db, taskId: string): Promise<void> {
   await db.deleteFrom('staged_changes').where('task_id', '=', taskId).execute();
 }
 
-type StagedPhaseOf = Pick<StagedChange, 'title' | 'sha' | 'review' | 'presentation'>;
+type StagedPhaseOf = Pick<StagedChange, 'title' | 'sha' | 'review' | 'presentation'> & { prNumber?: number | null };
 
 // Where it stands, for the planner and the tablero: still to be reviewed
 // (and presented), or ready to go out.

@@ -98,6 +98,7 @@ export {
   reviewDue,
   stageChange,
   stageCommit,
+  stageForPr,
   stagedById,
   stagedFor,
   stagedOf,
