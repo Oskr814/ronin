@@ -255,9 +255,9 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
         inProgress = await cycleFirst(inProgress);
         log.info(`${inProgress.length} issue(s) en progreso`);
       }
-      // One batched read for every issue's stack instead of a `gh pr list` +
-      // a `gh pr view` per PR per issue — see
-      // docs/superpowers/specs/2026-08-01-pr-list-batching-design.md. Without
+      // One batched read for every issue's stack: the changes the model has
+      // open, read by number (openRoninPrs), not a listing of the
+      // repository's open PRs, which took minutes in one with thousands. Without
       // it no issue job is built: that failure is shared by every issue (not
       // attributable to any one of them), so it gets the same treatment as
       // AgentQuotaError: log and retry next run, never escalate.

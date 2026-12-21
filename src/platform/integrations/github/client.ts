@@ -1,4 +1,5 @@
 import { IntegrationError, type IntegrationErrorCode } from '../contract/errors.js';
+import { timedGithub } from '@platform/timing.js';
 import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type RateLimitReading } from './rate-limit-headers.js';
 
 // The GitHub API as the integration adapters call it (#501, S3 step 1): a
@@ -179,20 +180,24 @@ export class GithubClient {
       if (error instanceof IntegrationError) throw error;
       throw networkError(label, error);
     }
+    // Counted in the tick's and the API's github (timing.ts), as githubFetch's
+    // are: without it, a tick of GraphQL listings said 0 calls.
     try {
-      return await fetch(url, {
-        method,
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'ronin',
-          Authorization: `Bearer ${token}`,
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          ...extra,
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      return await timedGithub(() =>
+        fetch(url, {
+          method,
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'ronin',
+            Authorization: `Bearer ${token}`,
+            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+            ...extra,
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          signal: AbortSignal.timeout(this.timeoutMs),
+        }),
+      );
     } catch (error) {
       throw networkError(label, error);
     }

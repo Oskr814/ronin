@@ -133,6 +133,12 @@ Del 7 al 14 de noviembre, el tick del repo A llegó a 43 s de mediana. Casi todo
 
 Ahora el tablero lo dice. Si la mediana de los últimos 6 ticks sin agentes de un repo pasa de 15 s o de 20 llamadas a GitHub, la barra de estado muestra *tick lento*. Al pasar el mouse dice cuál y cuánto, y *Runner*, que se abre desde el tick de esa barra, también. Son unas 3 horas de ticks: el salto del 7 de noviembre se hubiera visto esa misma tarde, y un tick lento suelto no lo dispara. `pnpm timings` lo marca con ⚠ debajo del repo. Se calcula con el final del log del tick que el tablero ya leía para el último tick, y solo cuando el log cambió.
 
+### Los PRs de ronin en el tick
+
+En diciembre, el aviso marcó un repo con unos 1900 PRs abiertos: 415 s de mediana, cuando el objetivo es 15 s. Casi todo era leer cuáles PRs abiertos eran de ronin. La lista se pedía completa, de 50 en 50, y se quedaban los de sus ramas. Eran 38 consultas, y se repetían dos veces por tick: en `sweeps` y en el descubrimiento (`openPrs`). Ahora la lista sale de los cambios que el modelo tiene abiertos, y GitHub se consulta solo por esos números, en una consulta. Un PR que se abrió pero no quedó en el modelo aparece cuando su parte vuelve a intentar abrirlo, porque `openChange` reusa el que ya tiene su rama. También se puede asociar a mano desde el issue.
+
+El aviso tampoco veía el límite de llamadas: el tick decía 0 llamadas a GitHub. Solo contaba las de `githubFetch`, y las del cliente de las conexiones (GraphQL y REST) no pasaban por ahí. Ahora también se cuentan.
+
 ### Los despliegues, después
 
 La lectura de GitHub de cada repo (los releases y los PRs mergeados) ya se guardaba un minuto. Lo que tardaba era otra cosa:
