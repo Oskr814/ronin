@@ -22,9 +22,10 @@ vi.mock('@platform/config/repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/config/repos.js')>()),
   loadRepos: async () => [{ productRepo: 'northwind/shoppingcart' }, { productRepo: 'northwind/backoffice' }, { productRepo: 'contoso/contoso' }],
 }));
+const mode = vi.hoisted(() => ({ takes: 'assigned' }));
 vi.mock('@platform/config/reach.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/config/reach.js')>()),
-  install: () => ({ takes: 'assigned' }),
+  install: () => ({ takes: mode.takes }),
 }));
 const manifest = vi.hoisted(() => ({ repoApps: vi.fn(async () => ['web']) }));
 vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
@@ -118,6 +119,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     tracker.types = null;
+    mode.takes = 'assigned';
     const opened = await startConversation(db!, { workspaceId: workspace, owner: 'persona', repo: SHOP, text: 'Ideas para el envío' });
     conversation = opened.id;
     message = (await addMessage(db!, opened, { kind: 'person', author: 'persona', text: 'Ábrelos', status: 'taken' })).n;
@@ -221,6 +223,60 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       text: 'Cada zona con su tarifa, editable.',
       app: 'web',
     });
+  });
+
+  it('asks for the spike of the one created with it, with what to look into, and says so on the card (#1146)', async () => {
+    // Arrange
+    const row = await asked('issues.create', {
+      issues: [issue('Envío gratis'), issue('Retiro en tienda', { spike: true, start: 'Los horarios de cada tienda.' })],
+    });
+
+    // Act
+    const confirmed = await confirm(row.id);
+
+    // Assert
+    expect(row.card?.notes).toEqual([
+      'Se crean a tu nombre.',
+      'Al crear «Retiro en tienda», ronin lo investiga en web en solo lectura y agrega una sección de contexto al issue.',
+    ]);
+    expect(confirmed.body).toMatchObject({ status: 'done' });
+    expect(made.createIssueFor.mock.calls.map(([, , raw]) => raw)).toEqual([
+      { title: 'Envío gratis', body: 'Contexto de envío gratis.', after: 'none', key: keyOf(row.id, 0) },
+      {
+        title: 'Retiro en tienda',
+        body: 'Contexto de retiro en tienda.',
+        after: 'spike',
+        key: keyOf(row.id, 1),
+        app: 'web',
+        instruction: 'Los horarios de cada tienda.',
+      },
+    ]);
+    expect(spec.askSpec).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with a spec too', () => {}, { spec: true }, '«Envío gratis»: se pide un spec o un spike, no los dos.'],
+    [
+      'in personal mode',
+      () => (mode.takes = 'delegated'),
+      {},
+      '«Envío gratis»: En modo personal, /spike no se pide al crear el issue: créalo y pide el spike desde Acciones del issue.',
+    ],
+    [
+      'with the issues in another tracker',
+      () => (tracker.types = []),
+      {},
+      '«Envío gratis»: Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo a ronin.',
+    ],
+  ])('refuses a spike %s, as Nuevo issue does', async (_case, arrange, more, why) => {
+    // Arrange
+    arrange();
+
+    // Act
+    const row = await asked('issues.create', { issues: [issue('Envío gratis', { spike: true, ...more })] });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'refused', error: why });
   });
 
   describe('in a tracker with types (#1260)', () => {
