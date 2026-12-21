@@ -16,7 +16,8 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const done = currentRound(data).filter((c) => c.status === 'done');
-  const going = (data?.actions ?? []).some((a) => a.status === 'pending' || a.status === 'running');
+  // What's going on, said as the thread says it: «Enviando…», «Descartando…».
+  const going = (data?.actions ?? []).find((a) => a.status === 'pending' || a.status === 'running');
   // The last send or discard that failed: nothing changed, and the bar says why.
   const last = data?.actions?.[0];
   const failed = last?.status === 'failed' && (last.action === 'send' || last.action === 'discard') ? last : null;
@@ -38,8 +39,9 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
   return (
     <span className="cmt-acts">
       {going ? (
-        <span className="m">
-          <span className="dot live" aria-hidden="true" /> trabajando…
+        <span className="busy" role="status">
+          <span className="dot live" aria-hidden="true" />
+          {going.action === 'send' ? 'Enviando…' : going.action === 'discard' ? 'Descartando…' : 'Trabajando…'}
         </span>
       ) : (
         <>
