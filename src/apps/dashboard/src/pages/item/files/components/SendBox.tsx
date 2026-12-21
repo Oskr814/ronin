@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSession, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { proposedMessage, type PrChange, type SendHow } from '../changes.js';
 import { useCommits } from '../commits.js';
+import { Busy } from './Busy.js';
 
 // How the changes asked of ronin go to the PR (#1028): into one of its
 // commits (an amend or a rebase, pushed with a lease), as one new commit,
@@ -77,12 +78,18 @@ export function SendBox({
         )}
       </div>
       <div className="dfoot">
-        <button type="button" className="btn-s" onClick={cancel}>
-          Cancelar
-        </button>
-        <button type="button" className="btn-s primary" disabled={sending || !how} onClick={() => how && send(how)}>
-          Enviar {w.change.to}
-        </button>
+        {sending ? (
+          <Busy>Enviando…</Busy>
+        ) : (
+          <>
+            <button type="button" className="btn-s" onClick={cancel}>
+              Cancelar
+            </button>
+            <button type="button" className="btn-s primary" disabled={!how} onClick={() => how && send(how)}>
+              Enviar {w.change.to}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
