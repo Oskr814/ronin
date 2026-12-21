@@ -27,7 +27,7 @@ import {
 } from './components/Actions/model.js';
 import { PrPick } from './components/Actions/PrPick.js';
 import { LinkedPick } from './components/Actions/LinkedPick.js';
-import { BaseBranchPick, type PickedBase } from './components/Actions/BaseBranchPick.js';
+import { DelegatePick, type PickedBase, type PickedRun } from './components/Actions/DelegatePick.js';
 import { PreviewVarsField, useVarsDraft } from './components/Actions/PreviewVarsField.js';
 export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
 export type { Asked } from './components/Actions/model.js';
@@ -72,6 +72,7 @@ export function ActionDialog({
   const pick = useRef<HTMLInputElement>(null);
   // The branch Delegar a ronin starts from (#1040).
   const [base, setBase] = useState<PickedBase | null>(null);
+  const [run, setRun] = useState<PickedRun | null>(null);
   const assigning = action.id === 'assign';
   // Sent once: the dialog closes as it goes, so the page's Escape is never held up by it.
   const sent = useRef(false);
@@ -101,6 +102,7 @@ export function ActionDialog({
       ...(LINKS.has(action.id) && linked !== null ? { pr: linked } : {}),
       ...(LINKS.has(action.id) && old !== null ? { old } : {}),
       ...(assigning && base && base.name !== base.root ? { base: base.name } : {}),
+      ...(assigning && run ? { run } : {}),
     };
     if (action.opens) return toSpec(action.opens);
     // Awaited only with some written: the dialog closes as it's sent.
@@ -339,7 +341,7 @@ export function ActionDialog({
               refOf={change.ref}
             />
           )}
-          {assigning && <BaseBranchPick item={asked.item} repo={action.repos ? repo : v.item.repo} onPick={setBase} />}
+          {assigning && <DelegatePick item={asked.item} repo={action.repos ? repo : v.item.repo} onBase={setBase} onRun={setRun} />}
           {action.prs && <PrPick prs={action.prs} repo={v.item.repo} words={change} value={linked} onPick={setLinked} inputRef={pick} />}
           {action.text && (
             <label className="field">

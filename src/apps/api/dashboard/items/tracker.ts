@@ -7,6 +7,7 @@ import { connectionRegistry } from '@platform/integrations/registry/registry.js'
 import { adoptTrackerWork } from '@domains/model/tracker-work.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 import { modelWrites } from '@domains/model/writes.js';
+import type { RunChoice } from '@domains/model/work-run.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { ActionError, type ActionView } from './actions.js';
 import type { WorkItemRef } from './types.js';
@@ -86,12 +87,12 @@ export async function runPendingAction(
   ref: WorkItemRef & { pending: NonNullable<WorkItemRef['pending']> },
   login: string,
   action: Pick<ActionView, 'id'>,
-  ask: { app?: string; text?: string; base?: string },
+  ask: { app?: string; text?: string; base?: string; run?: RunChoice },
 ): Promise<{ key: string; workId: string; command?: Command; existing?: boolean }> {
   const { workspace } = ref.pending;
   const done =
     action.id === 'assign'
-      ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login, ask.base)
+      ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login, ask.base, ask.run)
       : action.id === 'explore' && ask.app
         ? await exploreTrackerIssue(entry, workspace, ref.tracker.id, login, { app: ask.app, ...(ask.text ? { text: ask.text } : {}) })
         : null;
@@ -197,12 +198,13 @@ export async function delegateTrackerIssue(
   issueId: string,
   login: string,
   base?: string,
+  run?: RunChoice,
 ): Promise<{ key: string; workId: string }> {
   const db = getDb();
 
   const ext = await trackerIssue(entry, workspace, issueId);
   const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
-  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login, base ? { base } : {}));
+  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login, { ...(base ? { base } : {}), ...(run ? { run } : {}) }));
   log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}${base ? `, sobre ${base}` : ''}`);
 
   return { key: ext.key, workId: id };

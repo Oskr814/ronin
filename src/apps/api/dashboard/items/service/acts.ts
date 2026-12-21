@@ -11,6 +11,7 @@ import { branchIdOf } from '@domains/model/stack.js';
 import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
 import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
 import { checkBase } from '../actions/branches.js';
+import { checkRun, type AskedRun } from '../actions/run-choice.js';
 import { isApproved, isSpecPr, type DecideId } from '../actions/decide.js';
 import { runLinkAction } from '../actions/link.js';
 import { runDecision } from '../decision.js';
@@ -196,6 +197,7 @@ export interface AskedAction {
   pr?: number;
   old?: number;
   base?: string;
+  run?: AskedRun;
   fresh?: boolean;
 }
 
@@ -217,11 +219,12 @@ async function askPending(person: Person, ctx: Ctx, asked: AskedAction, wake: Wa
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
   const text = typeof asked.text === 'string' ? asked.text.trim().replace(/\s+/g, ' ').slice(0, 2000) : '';
   // The branch it starts from (#1040), one the repo has.
-  const base = action.id === 'assign' ? await checkBase(entry, asked.base) : undefined;
+  const [base, run] = action.id === 'assign' ? await Promise.all([checkBase(entry, asked.base), checkRun(repo, asked.run)]) : [];
   const done = await runPendingAction(entry, ref, person.session.login, action, {
     ...(app ? { app } : {}),
     ...(text ? { text } : {}),
     ...(base ? { base } : {}),
+    ...(run ? { run } : {}),
   });
   if (!done.existing)
     await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(done.key))], action.id === 'assign' ? ['assign', 'issues'] : ['issue-commands']).catch(
@@ -233,7 +236,7 @@ async function askPending(person: Person, ctx: Ctx, asked: AskedAction, wake: Wa
 
 // One of the item's actions, as the person; `wake` starts its run now.
 export async function itemActionFor(person: Person, id: string, asked: AskedAction, wake?: Wake) {
-  const { action, text, app, repo, pr, old, base, fresh } = asked;
+  const { action, text, app, repo, pr, old, base, run, fresh } = asked;
   const ctx = await itemContext(person.access, id);
   if (!ctx) throw new DomainError(NO_ITEM.error, { status: 404 });
   const own = ctx.entry.productRepo;
@@ -248,11 +251,11 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
     expireGithub(own);
     return done;
   }
-  if (ctx.ref.kind === 'work' && ctx.ref.pending) return await askPending(person, ctx, { action, text, app, repo, base }, wake);
+  if (ctx.ref.kind === 'work' && ctx.ref.pending) return await askPending(person, ctx, { action, text, app, repo, base, run }, wake);
   // One the model has that nobody delegated: delegated, a spec or an exploration asked, the same way, in its repo.
   if (ctx.ref.kind === 'work' && PENDING_ACTIONS.has(action) && actions.some((a) => a.id === action)) {
     const pending = { workspace: ctx.ref.id.split('/')[0], repos: [own] };
-    return await askPending(person, { ...ctx, ref: { ...ctx.ref, pending } }, { action, text, app, base }, wake);
+    return await askPending(person, { ...ctx, ref: { ...ctx.ref, pending } }, { action, text, app, base, run }, wake);
   }
   // Closing a portal request's issue with a reason: the person gets it
   // too, as when its PR is closed from the tablero (the decision).
@@ -264,7 +267,7 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
       ? await noteClosing(own, ctx.ref.kind === 'work' ? { work: ctx.ref.tracker.id } : { issue: ctx.ref.number }, reason, person.session.login)
       : null;
   try {
-    const done = await runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base, fresh }, { wake });
+    const done = await runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base, run, fresh }, { wake });
     // The next read shows the comment and whatever the action changed.
     expireItem(own, refNumbers(ctx.ref), { files: false });
     // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.

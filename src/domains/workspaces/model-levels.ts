@@ -55,7 +55,7 @@ async function workspaceOf(slug: string) {
   return w;
 }
 
-async function levelsOf(integration: string, account: string): Promise<LevelMap> {
+export async function levelsOf(integration: string, account: string): Promise<LevelMap> {
   const rows = await getDb()
     .selectFrom('agent_levels')
     .select(['level', 'model', 'effort'])

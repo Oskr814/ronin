@@ -767,6 +767,32 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
       expect(after).toBeNull();
     });
 
+    it('keeps the agent and level, or model, it was delegated with, and forgets them when delegated again without (#1137)', async () => {
+      // Arrange
+      const dashboard = new ModelWrites({ db, repo: REPO, source: 'dashboard' });
+      const codex = (
+        await db
+          .insertInto('connections')
+          .values({ integration: 'codex', name: 'Codex', roles: ['agent'], actor_profile: 'service_account', config: '{"account":"equipo"}' })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+      const row = () => db.selectFrom('works').select(['options', 'agent_connection_id']).where('id', '=', work).executeTakeFirstOrThrow();
+
+      // Act
+      await dashboard.delegate(12, 'ana', { run: { agent: codex, level: 'fast' } });
+      const level = await row();
+      await dashboard.delegate(12, 'ana', { run: { agent: codex, model: 'gpt-9-luna' } });
+      const model = await row();
+      await dashboard.delegate(12, 'ana');
+      const after = await row();
+
+      // Assert
+      expect(level).toEqual({ options: { run: { level: 'fast' } }, agent_connection_id: codex });
+      expect(model).toEqual({ options: { run: { model: 'gpt-9-luna' } }, agent_connection_id: codex });
+      expect(after).toEqual({ options: {}, agent_connection_id: null });
+    });
+
     it("delegates without assigning when ronin acts as an app or as the dev's own account", async () => {
       await new ModelWrites({ db, repo: REPO, source: 'dashboard', integrations: issuesActing('app', { id: '5', login: 'ronin[bot]' }) }).delegate(12, 'ana');
       const second = await addWork(13, 'new');

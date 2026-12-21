@@ -12,6 +12,7 @@ import type { ActionView, ItemDetail, ItemRef, Wake } from '../types.js';
 import { stopSpecOf } from '@apps/api/dashboard/spec/stop.js';
 import { askRonin } from './ask.js';
 import { checkBase } from './branches.js';
+import { checkRun, type AskedRun } from './run-choice.js';
 import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
 import { ActionError, actionComment, MAX_TEXT } from './view.js';
 
@@ -45,6 +46,8 @@ export interface AskedAction {
   app?: unknown;
   // The branch Delegar a ronin starts from (#1040).
   base?: string;
+  // The agent and level, or model, it runs with (#1137).
+  run?: AskedRun;
   // A preview up brought up again from scratch (#1073).
   fresh?: boolean;
 }
@@ -79,7 +82,7 @@ export async function runAction(
   ref: ItemRef,
   actions: ActionView[],
   session: Session,
-  { id, text: rawText, app: rawApp, base: rawBase, fresh }: AskedAction,
+  { id, text: rawText, app: rawApp, base: rawBase, run: rawRun, fresh }: AskedAction,
   { wake, post = postAsPerson, close = closeIssueAs, rerun = rerunAsPerson }: RunActionDeps = {},
 ): Promise<{ url?: string; command?: Command; existing?: boolean; runs?: number }> {
   const action = actions.find((a) => a.id === id);
@@ -136,9 +139,9 @@ export async function runAction(
   const target = action.target;
   const on = target === (ref.kind === 'pr' ? ref.number : ref.pr) ? 'pr' : 'issue';
   if (action.id === 'assign') {
-    const base = await checkBase(entry, rawBase);
+    const [base, run] = await Promise.all([checkBase(entry, rawBase), checkRun(entry.productRepo, rawRun)]);
     // The context alongside: it's on the issue before the wake, when ronin reads it.
-    await Promise.all([text ? post(session.login, entry.productRepo, target, text, on) : null, delegateIssue(entry, target, session.login, base)]);
+    await Promise.all([text ? post(session.login, entry.productRepo, target, text, on) : null, delegateIssue(entry, target, session.login, base, run)]);
     await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['assign', 'issues']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${target}; lo toma el próximo tick`, error),
     );

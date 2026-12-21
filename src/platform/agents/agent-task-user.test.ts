@@ -15,6 +15,8 @@ vi.mock('../config/config.js', () => ({
 }));
 vi.mock('./repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'contoso/contoso', productRepoPath: '/tmp/repo', worktreeBasePath: '/tmp/worktrees' }),
+  // No work delegated with its own model (#1137): runs read none.
+  currentRepo: () => null,
   withActiveRepo: (_repo: unknown, fn: () => unknown) => fn(),
 }));
 

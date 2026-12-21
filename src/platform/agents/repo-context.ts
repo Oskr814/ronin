@@ -114,6 +114,9 @@ export interface AgentDefaults {
   // that agent (null: it took ronin's own away).
   level?: Level;
   tasks?: Record<string, Level | null>;
+  // A model outside the levels, chosen when a work was delegated (#1137):
+  // every task of the work runs with it, at the model's own effort.
+  model?: string;
   // Replaces the reviewers' default model (also the self-review subagent).
   reviewWorkerModel?: string;
 }

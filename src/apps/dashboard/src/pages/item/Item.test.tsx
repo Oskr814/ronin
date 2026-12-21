@@ -19,7 +19,10 @@ let snap: unknown;
 let gate: Promise<void> | null = null;
 let failNext: string | null = null;
 let failStatus = 502;
+// What Delegar a ronin offers to run with (#1137): nothing, unless a test says.
+let runChoices: unknown = {};
 beforeEach(() => {
+  runChoices = {};
   gate = null;
   failNext = null;
   failStatus = 502;
@@ -39,6 +42,8 @@ beforeEach(() => {
         if (url.endsWith('/detail')) return json(detail());
         if (url.endsWith('/preview-vars')) return json({ vars: [], suggested: ['API_TOKEN'], up: false });
         if (url === '/api/snapshot') return json(snap);
+        // The agents and models Delegar a ronin offers (#1137).
+        if (url.includes('/run-choices')) return json(runChoices);
         // What Delegar a ronin offers as its base (#1040).
         if (url.includes('/branches'))
           return json({
@@ -811,6 +816,66 @@ describe('an item’s page', () => {
     expect(said).toContain('ronin parte de ronin/eng-11-total y abre su pull request contra ella. Cuando ronin/eng-11-total llegue a main');
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total' }]);
+  });
+
+  it('delegates it with another level or another model of its agents, and says what that runs with (#1137)', async () => {
+    // Arrange
+    runChoices = {
+      level: 'balanced',
+      agents: [
+        {
+          id: '7',
+          integration: 'claude',
+          account: 'acme',
+          default: true,
+          levels: { fast: { model: 'haiku' }, balanced: { model: 'sonnet', effort: 'medium' }, advanced: { model: 'opus', effort: 'high' }, ultra: null },
+          others: [{ value: 'claude-opus-8', name: 'Opus 8' }],
+        },
+        {
+          id: '9',
+          integration: 'codex',
+          account: 'equipo',
+          default: false,
+          levels: { fast: null, balanced: null, advanced: { model: 'gpt-9-luna', effort: 'high' }, ultra: { model: 'gpt-9-luna', effort: 'xhigh' } },
+          others: [],
+        },
+      ],
+    };
+    const assign = inMenu({ id: 'assign' as const, label: 'Delegar a ronin', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' });
+    const pending = detail({
+      ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
+      issue: undefined,
+      pr: undefined,
+      work: { tracker: 'Linear', key: 'ENG-12', title: 'El PDF', body: '', url: '', status: 'open', stateName: 'Todo', comments: [] },
+      actions: [assign],
+    } as Partial<ItemDetail>);
+    show({
+      item: { id: 'tienda/ENG-12', number: undefined, key: 'ENG-12', title: 'El PDF', status: 'open', listed: false, pr: undefined },
+      detail: pending,
+      doc: 'issue',
+    });
+    fireEvent.keyDown(document, { key: 'm' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
+    await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
+    const select = (await screen.findByLabelText('Modelo')) as HTMLSelectElement;
+    const line = () => document.getElementById('dlg-run-line')!.textContent;
+    const first = [select.options[0].textContent, line()];
+
+    // Act
+    fireEvent.change(select, { target: { value: '9|ultra' } });
+    const ultra = line();
+    fireEvent.change(select, { target: { value: '7*claude-opus-8' } });
+    const other = line();
+    fireEvent.change(select, { target: { value: '9|advanced' } });
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
+
+    // Assert
+    expect(first).toEqual(['Por defecto: Equilibrado · Claude', 'sonnet · medium']);
+    expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Claude', 'Codex', 'Otros modelos de Claude']);
+    expect(ultra).toBe('gpt-9-luna · xhigh · gasta mucha cuota');
+    expect(other).toBe('claude-opus-8, fuera de los niveles, con el esfuerzo del modelo');
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0][1]).toEqual({ action: 'assign', run: { agent: '9', level: 'advanced' } });
   });
 
   describe("the head's buttons, from the item's list (#1081)", () => {

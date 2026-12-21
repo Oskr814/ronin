@@ -42,6 +42,7 @@ import { toolsLine } from './agent-setup/prompt.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
 import { AGENT_RUN_ENV, agentRunMark } from '../workers/process.js';
 import { killRunLeftovers } from './leftovers.js';
+import { workRunEntry } from './work-run.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -107,6 +108,14 @@ function runsAsAgent({ checkout, actions, sealed }: PreparedTask): boolean {
 // Nothing starts while the repo's agent account is out of quota (#508):
 // asked before preparing, so a task that waits leaves nothing behind.
 export async function runAgentTask(task: AgentTask): Promise<string> {
+  // A work delegated with its own agent or model (#1137) runs with them, its quota too.
+  const chosen = await workRunEntry(task);
+  if (chosen) return withActiveRepo(chosen, () => runTask(task));
+
+  return runTask(task);
+}
+
+async function runTask(task: AgentTask): Promise<string> {
   await requireAgentQuota();
 
   const prepared = await task.prepare();

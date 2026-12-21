@@ -24,6 +24,8 @@ vi.mock('@platform/config/config.js', () => ({
 const activeRepo = vi.fn();
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: (...args: unknown[]) => activeRepo(...args),
+  // No work delegated with its own model (#1137): runs read none.
+  currentRepo: () => null,
 }));
 
 const ensureWorktree = vi.fn();

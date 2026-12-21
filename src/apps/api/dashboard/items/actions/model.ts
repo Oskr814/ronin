@@ -1,5 +1,6 @@
 import { adoptRepoIssue } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
+import type { RunChoice } from '@domains/model/work-run.js';
 import type { ClosedAs, WorkTarget } from '@domains/model/types.js';
 import { InvalidMoveError } from '@domains/model/work/states.js';
 import { log } from '@platform/logger.js';
@@ -53,13 +54,14 @@ export async function pauseWork(target: WorkTarget, login: string, name: string,
 // (adoptRepoIssue, #838), and its work goes to ready: the next pass starts
 // it (discoverDelegatedIssues) as a work of its own fix, since it didn't
 // come from a spec. No label goes on it (#970).
-export async function delegateIssue(entry: RepoEntry, issue: number, login: string, base?: string): Promise<void> {
+export async function delegateIssue(entry: RepoEntry, issue: number, login: string, base?: string, run?: RunChoice): Promise<void> {
   const db = getDb();
 
   await withActiveRepo(entry, async () => {
     try {
       await adoptRepoIssue(db, entry.productRepo, issue, { by: login });
-      await (base ? modelWrites('dashboard').delegate(issue, login, { base }) : modelWrites('dashboard').delegate(issue, login));
+      const opts = { ...(base ? { base } : {}), ...(run ? { run } : {}) };
+      await (Object.keys(opts).length ? modelWrites('dashboard').delegate(issue, login, opts) : modelWrites('dashboard').delegate(issue, login));
     } catch (error) {
       log.error(`tablero: no se pudo delegar #${issue} en el modelo`, error);
       throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Vuelve a intentarlo.`);
